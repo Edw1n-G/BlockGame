@@ -142,4 +142,56 @@ public class SchedulerMeshingTests
         Assert.True(scheduler.Stop());
         Assert.Equal((0,0), scheduler.QueueDepths);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BlockEditDuringHeldMeshBuildSupersedesItsResult(bool remove)
+    {
+        using var session = new EngineSession(new GameSettings());
+        var provider = session.ChunkProvider;
+        for (int x = -1; x <= 1; x++)
+        for (int y = -1; y <= 1; y++)
+        for (int z = -1; z <= 1; z++)
+        {
+            var coord = new ChunkCoord(x, y, z, 0);
+            provider.Chunkdata[coord] = new ChunkData(coord);
+        }
+        ushort stone = session.BlockRegistry.GetBlockId("core:stone");
+        var data = provider.Chunkdata[Origin];
+        if (remove) data.SetBlock(8, 8, 8, stone);
+        provider.QueueMesh(Origin);
+        Assert.True(provider.PendingMeshRequests.TryDequeue(out var request));
+        using var built = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        BaseMesher? stale = null;
+        var context = new JobContext(session.TerrainGenerator, provider, session.BlockRegistry);
+        var job = new MeshGenerateJob(request, provider)
+        {
+            BeforePublish = mesh => { stale = mesh; built.Set(); release.Wait(); }
+        };
+        Task running = Task.Run(() => job.Execute(context));
+        try
+        {
+            Assert.True(built.Wait(TimeSpan.FromSeconds(5)));
+            Assert.Equal(!remove, stale!.IsEmpty);
+            Assert.True(provider.ModifyBlock(8, 8, 8, remove ? (ushort)0 : stone));
+            Assert.Same(data, provider.Chunkdata[Origin]);
+            Assert.NotEqual(request.Generation, provider.QueuedForMeshing[Origin]);
+        }
+        finally { release.Set(); await running; }
+
+        Assert.Empty(provider.UploadQueue);
+        Assert.Throws<InvalidOperationException>(() => { _ = stale!.CpuIndices.Length; });
+        Assert.True(provider.QueuedForMeshing.ContainsKey(Origin));
+        session.JobScheduler.Start(1, context);
+        provider.RequestMeshes();
+        Assert.True(await TestHelpers.WaitUntil(() => provider.UploadQueue.Count == 1 && provider.MeshJobsInFlight == 0));
+        Assert.True(provider.UploadQueue.TryDequeue(out var replacement));
+        Assert.Equal(remove, replacement!.IsEmpty);
+        replacement.UploadToGpu();
+        Assert.True(provider.AcceptUpload(replacement));
+        Assert.Same(replacement, provider.LoadedChunks[Origin]);
+        Assert.Empty(provider.QueuedForMeshing);
+    }
 }

@@ -9,6 +9,8 @@ public class MeshGenerateJob : IJob
     private readonly MeshRequest _request;
     private readonly ChunkProvider _provider;
     private Action? _release;
+    // Deterministic synchronization point for tests of edits during an in-flight build.
+    internal Action<BaseMesher>? BeforePublish { get; init; }
 
     public MeshGenerateJob(MeshRequest request, ChunkProvider provider, Action? release = null)
     {
@@ -32,9 +34,14 @@ public class MeshGenerateJob : IJob
                 _ => throw new InvalidOperationException($"Invalid LOD {_request.Coord.LodLevel}")
             };
             _provider.Metrics.Meshed();
-            // Only the request that still owns the marker can publish its result.
-            if (_provider.CompleteMeshRequest(_request)) _provider.UploadQueue.Enqueue(mesh);
-            else mesh.Dispose();
+            try
+            {
+                BeforePublish?.Invoke(mesh);
+                // Only the request that still owns the marker can publish its result.
+                if (_provider.CompleteMeshRequest(_request)) _provider.UploadQueue.Enqueue(mesh);
+                else mesh.Dispose();
+            }
+            catch { mesh.Dispose(); throw; }
         }
         finally { Discard(context); }
     }

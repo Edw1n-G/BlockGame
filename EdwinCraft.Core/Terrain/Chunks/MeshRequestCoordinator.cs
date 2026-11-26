@@ -17,8 +17,14 @@ internal sealed class MeshRequestCoordinator
 
     public void Queue(ChunkCoord coord)
     {
-        long generation = Interlocked.Increment(ref _generation);
-        if (Queued.TryAdd(coord, generation)) Pending.Enqueue(new(coord, generation));
+        lock (_dispatchGate)
+        {
+            // Every edit supersedes in-flight work. Serialize publication so concurrent
+            // callers cannot replace a newer generation with an older one.
+            long generation = ++_generation;
+            Queued[coord] = generation;
+            Pending.Enqueue(new(coord, generation));
+        }
     }
 
     public bool Complete(MeshRequest request) =>

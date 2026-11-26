@@ -113,14 +113,18 @@ public class ChunkProviderTests : EngineTestBase
     }
 
     [Fact]
-    public void RemeshChunk_CalledTwice_QueuesTheChunkOnce()
+    public void RemeshChunk_CalledTwice_SupersedesTheOlderGeneration()
     {
         LoadEmptyCube(1);
 
         Provider.RemeshChunk(Origin);
         Provider.RemeshChunk(Origin);
 
-        Assert.Single(Provider.PendingMeshRequests);
+        var requests = Provider.PendingMeshRequests.ToArray();
+        Assert.Equal(2, requests.Length);
+        Assert.True(requests[1].Generation > requests[0].Generation);
+        Assert.False(Provider.CompleteMeshRequest(requests[0]));
+        Assert.Equal(requests[1].Generation, Provider.QueuedForMeshing[Origin]);
     }
 
     // ---------- Mesh request throttling ----------

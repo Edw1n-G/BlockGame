@@ -69,6 +69,37 @@ public sealed class BenchmarkTierTests : IDisposable
     }
 
     [Theory]
+    [InlineData(false, null, 3)]
+    [InlineData(false, "", 3)]
+    [InlineData(false, "other", 3)]
+    [InlineData(false, "environment", 0)]
+    [InlineData(true, null, 3)]
+    [InlineData(true, "", 3)]
+    [InlineData(true, "other", 3)]
+    [InlineData(true, "environment", 0)]
+    public void FrameCommandsRequireMatchingReference(bool sweep, string? fingerprint, int expected)
+    {
+        string baseline = Path.Combine(_directory.FullName, "baseline");
+        string candidate = Path.Combine(_directory.FullName, "candidate");
+        foreach (var (root, count) in new[] { (baseline, 5), (candidate, 3) })
+        {
+            string runs = sweep ? Path.Combine(root, "rd-12") : root;
+            Directory.CreateDirectory(runs);
+            if (sweep) File.WriteAllText(Path.Combine(root, "sweep.json"), "[]");
+            for (int i = 0; i < count; i++)
+            {
+                string run = Directory.CreateDirectory(Path.Combine(runs, $"run-{i:00}")).FullName;
+                EvidenceJson.Write(Path.Combine(run, "summary.json"), Frame());
+            }
+        }
+        string reference = Path.Combine(_directory.FullName, "reference.json");
+        if (fingerprint != null) EvidenceJson.Write(reference, new FrameReference("reference", fingerprint));
+        Assert.Equal(expected, BenchCli.Run(["frame", "compare", baseline, candidate, "--reference", reference]));
+        // The revision runner uses this same entry point after collecting each pair.
+        Assert.Equal(expected, BenchCli.CompareSaved("frame", baseline, candidate, null, reference));
+    }
+
+    [Theory]
     [InlineData(50, 0)]
     [InlineData(100, 0)]
     [InlineData(101, 2)]

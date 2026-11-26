@@ -1,0 +1,108 @@
+using EdwinCraft.Core.Terrain.Chunks;
+using Silk.NET.Maths;
+
+namespace EdwinCraft.Core.PhysicsSystem;
+
+/// <summary>Traverses voxel cells to find the first non-air block along a ray.</summary>
+public class Raycaster
+{
+    private const float Tolerance = 1e-5f;
+    private readonly ChunkProvider _chunkProvider;
+
+    public Raycaster(ChunkProvider chunkProvider)
+    {
+        _chunkProvider = chunkProvider;
+    }
+
+    /// <summary>Casts an Amanatides-Woo voxel ray from world coordinates, up to the requested distance.</summary>
+    public BlockResult CastBlockRay(Vector3D<float> start, Vector3D<float> direction, float maxDistance)
+    {
+        direction = Vector3D.Normalize(direction);
+
+        // Floor the start position so negative coordinates select the correct voxel.
+        int x = (int)MathF.Floor(start.X);
+        int y = (int)MathF.Floor(start.Y);
+        int z = (int)MathF.Floor(start.Z);
+
+        int stepX = MathF.Sign(direction.X);
+        int stepY = MathF.Sign(direction.Y);
+        int stepZ = MathF.Sign(direction.Z);
+
+        // Ray distance needed to cross one voxel along each axis.
+        float tDeltaX = stepX != 0 ? MathF.Abs(1.0f / direction.X) : float.PositiveInfinity;
+        float tDeltaY = stepY != 0 ? MathF.Abs(1.0f / direction.Y) : float.PositiveInfinity;
+        float tDeltaZ = stepZ != 0 ? MathF.Abs(1.0f / direction.Z) : float.PositiveInfinity;
+
+        // Ray distance to the first voxel boundary on each axis.
+        float tMaxX = ComputeTMax(start.X, stepX, tDeltaX);
+        float tMaxY = ComputeTMax(start.Y, stepY, tDeltaY);
+        float tMaxZ = ComputeTMax(start.Z, stepZ, tDeltaZ);
+
+        Vector3D<int> hitNormal = new Vector3D<int>(0, 0, 0);
+        float distanceTravelled = 0.0f;
+
+        while (distanceTravelled <= maxDistance)
+        {
+            ushort blockId = _chunkProvider.GetBlockAt(x, y, z);
+
+            // Every nonzero block ID is treated as solid.
+            if (blockId != 0)
+            {
+                return new BlockResult
+                {
+                    Hit = true, HitPosition = new Vector3D<int>(x, y, z), HitNormal = hitNormal
+                };
+            }
+
+            if (tMaxX < tMaxY)
+            {
+                if (tMaxX < tMaxZ)
+                {
+                    x += stepX;
+                    distanceTravelled = tMaxX;
+                    tMaxX += tDeltaX;
+                    hitNormal = new Vector3D<int>(-stepX, 0, 0);
+                }
+                else
+                {
+                    z += stepZ;
+                    distanceTravelled = tMaxZ;
+                    tMaxZ += tDeltaZ;
+                    hitNormal = new Vector3D<int>(0, 0, -stepZ);
+                }
+            }
+            else
+            {
+                if (tMaxY < tMaxZ)
+                {
+                    y += stepY;
+                    distanceTravelled = tMaxY;
+                    tMaxY += tDeltaY;
+                    hitNormal = new Vector3D<int>(0, -stepY, 0);
+                }
+                else
+                {
+                    z += stepZ;
+                    distanceTravelled = tMaxZ;
+                    tMaxZ += tDeltaZ;
+                    hitNormal = new Vector3D<int>(0, 0, -stepZ);
+                }
+            }
+        }
+
+        return new BlockResult { Hit = false };
+    }
+    /// <summary>Computes the ray distance to the first voxel boundary on one axis.</summary>
+    float ComputeTMax(float startCoord, int step, float tDelta)
+    {
+        if (step == 0) return float.PositiveInfinity;
+
+        float floorVal = MathF.Floor(startCoord);
+        float frac = startCoord - floorVal;
+
+        if (step > 0)
+            return (floorVal + 1.0f - startCoord) * tDelta;
+
+        return (Math.Abs(frac) < Tolerance ? 1.0f : frac) * tDelta;
+    }
+}

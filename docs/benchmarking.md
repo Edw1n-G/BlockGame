@@ -4,10 +4,128 @@ Use the SDK pinned in `global.json` on Windows x64. Run from the repository root
 Benchmark results, measured SHAs, tables and result-specific limitations belong in
 [benchmark-history.md](benchmark-history.md). Raw output stays under ignored `artifacts/`.
 
-## Compare Git revisions
+## Tiers and required evidence
+
+| Tier | Question | Required for |
+|---|---|---|
+| A — headless algorithms | Did a function get faster or allocate less? Deterministic workloads, native DLL required, gated Measure timings. | Algorithm/allocation changes; also storage, rendering, streaming and culling |
+| B — memory census | How many exact block payload bytes are retained? No timing; logical fingerprints must match. | Storage changes, together with A |
+| C — full game | Does the actual game render and stream faster? Requires a local display/GPU and the same GPU, driver, OS and SDK. | Rendering, streaming and culling changes, together with A |
+
+All tiers carry an `EvidenceHeader` (schema, engine SHA, clean flag, harness identity,
+mode, environment fingerprint and machine label). CPU format is v5, census v3 and
+frame v3; old formats require fresh runs. The harness identity includes committed
+benchmark code, game recorder, shared diagnostics, scripted input and SDK pin.
+The game records JSON and raw CSV; Benchmarks owns comparison gates and Markdown.
+
+## Baseline lifecycle
+
+Establish the baseline **after merge to main**, from a clean revision:
+
+1. Tag its exact SHA `bench-baseline-YYYY-MM-DD`.
+2. Run the full Release suite and comparator controls.
+3. Run all Tier A workloads in Measure mode and the Tier B census.
+4. Run Tier C on the reference 7900X + RTX 5070 Ti machine, five fresh repeats per
+   distance. Confirm the driver/OS/SDK and copy the evidence environment fingerprint
+   into `docs/benchmark-reference.json`; changes to that profile start a new era.
+5. Fill the live history header and generate the first cumulative tables from
+   comparisons. Preserve the clean measured SHA even if documentation is committed later.
+
+Commit workload contracts/tests with the engine unchanged first, then commit the
+optimization. Compare those clean revisions with a matching harness. New workloads
+start a new harness epoch at the workload commit; mark cumulative rows “since <SHA>”.
+Re-measure baseline against current at milestones. Review a reset after 10 accepted
+entries or 20% cumulative change in a normal scenario; never sum entry percentages.
+Incompatible harness, GPU, driver or SDK changes require a fresh baseline. To reset,
+archive the live history under `docs/benchmark-history/archive/<date>.md`, tag the
+new baseline and start a new header linking to the prior era.
+
+## Unified commands
+
+`bench` is the Benchmarks CLI; from PowerShell use `./bench.ps1` or
+`dotnet run -c Release --project EdwinCraft.Benchmarks --` before the arguments.
+Set `DOTNET_HOST_PATH` to an installed SDK executable when using the wrapper if
+`dotnet` is not on PATH. No PATH editing is necessary.
 
 ```powershell
-dotnet run -c Release --project BlockGame.Benchmarks -- revisions --baseline <ref> --candidate <ref> --case 'mesh/*' --output artifacts/revision-comparison
+./bench.ps1 cpu compare <baseline> <candidate> --output artifacts/cpu-comparison.json
+./bench.ps1 frame compare <baseline> <candidate> --output artifacts/frame-comparison.json
+./bench.ps1 memory compare <baseline> <candidate> --output artifacts/memory-comparison.json
+```
+
+Two existing paths compare saved evidence; two Git refs run tested, detached
+worktrees in A/B/B/A order. Do not mix a path and a ref. For revision comparisons,
+`--output` is a fresh directory, not a JSON filename. CPU accepts repeated `--case`;
+frame requires explicit `--sweep` and accepts `--world`, `--duration`, `--frame-cap` (1–500 Hz), and `--reference` (reference profile).
+Frame pairs use five baseline and three candidate repeats per distance **in each
+pair**, without pooling samples. Saved sweeps compare every distance, including
+missing-distance checks. `--dotnet` and `--timeout-seconds` configure revision runs.
+Frame worktree comparisons are manual/local because they require a display.
+
+```powershell
+./bench.ps1 cpu compare main HEAD --output artifacts/cpu-revisions
+./bench.ps1 frame compare main HEAD --sweep 14,16 --frame-cap 500 --world checkerboard --output artifacts/frame-revisions
+./bench.ps1 memory run --output artifacts/memory
+./bench.ps1 record artifacts/cpu-revisions/comparison.json artifacts/memory-comparison.json --output artifacts/entry.md --change "What changed and why" --decision "accepted/rejected/reverted and limitations" --baseline-tests 572 --candidate-tests 572
+```
+
+`record` expands independent pair reports, includes revisions, harnesses, allocation
+values, frame/load metrics and environment context, and rejects mixed revision pairs.
+Revision-run entries include counts parsed from full test output. For saved comparisons,
+`--baseline-tests`/`--candidate-tests` supply explicit attestations; missing counts are
+reported as not recorded, never inferred from performance results. Review
+and insert its Markdown below the live cumulative table, newest first. Commit only
+Markdown tables and small reference metadata; comparison JSON and raw output remain
+under ignored `artifacts/`. Generated entries contain no machine-local result paths.
+
+## Agent branches and CI
+
+Branch from main using `codex/`, read the live history header, commit workload/tests
+before the engine candidate, run the applicable tiers, generate the entry, and open
+a PR. Use `bench cpu compare main HEAD` for the CPU gate. Rendering/streaming/culling
+PRs require local reference-machine frame results; cloud runs cannot substitute.
+Mention cumulative drift and a reset review in the PR near either threshold above.
+The Windows CI workflow runs full correctness tests, deterministic controls and
+Smoke only. Hosted timings never establish Measure performance or frame verdicts.
+
+## Manual workflow
+
+Pass the full suite and commit source before each Measure run. Preserve baseline
+results before editing the engine. Use fresh output directories; never overwrite evidence.
+
+```powershell
+dotnet test --solution EdwinCraft.sln -c Release
+dotnet run -c Release --project EdwinCraft.Benchmarks -- --mode Measure --output artifacts/baseline
+# Implement the candidate, run the full suite, and commit it.
+dotnet test --solution EdwinCraft.sln -c Release
+dotnet run -c Release --project EdwinCraft.Benchmarks -- --mode Measure --output artifacts/candidate
+dotnet run -c Release --project EdwinCraft.Benchmarks -- compare artifacts/baseline artifacts/candidate
+```
+
+Measure requires a clean Git tree, Release build and no debugger. Comparison accepts
+saved result directories and an optional third argument specifying a new `report.json`;
+existing JSON or Markdown reports are never overwritten. Omit `--case` for full coverage;
+use a family filter such as `--case 'mesh/*'` only for targeted investigation.
+The full test suite is a manual prerequisite for saved-directory comparison; the
+revision command runs it automatically. Stop if any command fails.
+
+```powershell
+# Discover workloads or perform a functional smoke check.
+dotnet run --project EdwinCraft.Benchmarks -- --list
+dotnet run -c Release --project EdwinCraft.Benchmarks -- --mode Smoke --output artifacts/smoke
+dotnet run --project EdwinCraft.Benchmarks -- validate-controls
+```
+
+Smoke allows dirty source and uses BenchmarkDotNet's Dry job. Its timings cannot
+establish performance. Measure uses normal sampling. Optional wrappers under
+`scripts/` invoke the same CLI and propagate its exit status.
+The manual workflow does not require scripted result hashes, portable ZIPs or
+session drift checks.
+
+## Optional: compare Git revisions automatically
+
+```powershell
+dotnet run -c Release --project EdwinCraft.Benchmarks -- revisions --baseline <ref> --candidate <ref> --case 'mesh/*' --output artifacts/revision-comparison
 ```
 
 The command resolves both refs to commit SHAs, creates separate detached worktrees,
@@ -16,7 +134,8 @@ baseline/candidate, then candidate/baseline. This balances first/second position
 does not eliminate machine drift. Each pair is compared independently without pooling
 samples; both must pass. Any regression fails; otherwise insufficient evidence returns 3.
 It stops on test or measurement failure. Both revisions must contain a compatible
-benchmark harness and support `dotnet test --solution Rendering.sln -c Release`.
+benchmark harness. The command detects `EdwinCraft.sln` and `EdwinCraft.Benchmarks`
+in renamed checkouts, and `Rendering.sln` and `BlockGame.Benchmarks` in older revisions.
 No reference implementation is substituted for either engine revision.
 
 Repeat `--case` to select multiple patterns; omit it for all workloads. `--dotnet <executable>`
@@ -29,36 +148,6 @@ preserves that worktree for inspection. The current checkout is not switched or 
 `--timeout-seconds` bounds each child command (default 1800, range 1–86400). On timeout
 the process tree is terminated, output is retained, and the run returns 1.
 
-## Manual workflow
-
-Pass the full suite and commit source before each Measure run. Preserve baseline
-results before editing the engine. Use fresh output directories; never overwrite evidence.
-
-```powershell
-dotnet test --solution Rendering.sln -c Release
-dotnet run -c Release --project BlockGame.Benchmarks -- --mode Measure --case 'mesh/*' --output artifacts/baseline
-# Implement the candidate, run the full suite, and commit it.
-dotnet test --solution Rendering.sln -c Release
-dotnet run -c Release --project BlockGame.Benchmarks -- --mode Measure --case 'mesh/*' --output artifacts/candidate
-dotnet run -c Release --project BlockGame.Benchmarks -- compare artifacts/baseline artifacts/candidate
-```
-
-Measure requires a clean Git tree, Release build and no debugger. Comparison accepts
-saved result directories and an optional third argument specifying `report.json`.
-The full test suite is a manual prerequisite for saved-directory comparison; the
-revision command runs it automatically. Stop if any command fails.
-
-```powershell
-# Discover workloads or perform a functional smoke check.
-dotnet run --project BlockGame.Benchmarks -- --list
-dotnet run -c Release --project BlockGame.Benchmarks -- --mode Smoke --case 'mesh/*' --output artifacts/smoke
-dotnet run --project BlockGame.Benchmarks -- validate-controls
-```
-
-Smoke allows dirty source and uses BenchmarkDotNet's Dry job. Its timings cannot
-establish performance. Measure uses normal sampling. Optional wrappers under
-`scripts/` invoke the same CLI and propagate its exit status.
-
 ## Comparison gate
 
 | Exit | Meaning |
@@ -70,8 +159,10 @@ establish performance. Measure uses normal sampling. Optional wrappers under
 
 CPU comparisons pair scenario ID/version/unit/input fingerprint and correctness
 output. They reject dirty/non-revision/Smoke runs and incompatible environments.
-A changed benchmark harness tree blocks the gate pending a comparison with matching
-workloads; per-row results remain visible. Full reports and warnings are retained.
+Missing allocation measurements make the gate indeterminate. A known comparable row
+regression still fails when another row is missing; incompatible environments or
+harnesses remain indeterminate. A changed benchmark harness tree blocks the gate pending a comparison with matching
+workloads; per-row results remain visible. Full reports and warnings are retained. Shared verdict words are pass, fail and indeterminate.
 
 The timing policy uses a 5% practical threshold, 10 ns absolute threshold, 100 ns
 near-zero floor, maximum 3% CV, at least 10 samples, and a three-standard-error
@@ -82,7 +173,7 @@ This policy detects regressions in the measured workloads; it cannot establish
 end-to-end FPS gains or eliminate systematic measurement bias.
 
 Retain BenchmarkDotNet reports, raw measurements, `manifest.json`, `children/`
-correctness checks and `benchmark-run.json` together. Run format v4 records engine
+correctness checks and `benchmark-run.json` together. Run format v5 records engine
 revision, benchmark tree, OS, CPU/core counts, architecture, SDK/runtime and job.
 Use the same machine, runtime, workload, power plan and power source; avoid concurrent
 builds or other heavy work. Repeat uncertain results. Older formats require fresh runs.
@@ -91,27 +182,44 @@ builds or other heavy work. Repeat uncertain results. Older formats require fres
 
 Frame benchmarks run the real game, including streaming and GPU submission. They
 use fixed distances, never calibration. Distances must be supplied with `--sweep`
-or `--render-distance`; there is no default distance list. Each distance uses three
-fresh processes by default. Keep the exact same distance list, world, duration and script across revisions.
+or `--render-distance`. All frame testing is capped at 500 FPS or lower. Zero/uncapped and >500
+options are rejected. When cap-limited, increase workload and retest under the
+memory watchdog, then freeze the same workload for both revisions. Distances 14/16
+are memory-safe in five-second checks but cap-limited at 500 FPS; 18/20 exceed the
+watchdog and 30 is untested. No eligible frame gate workload has yet been established.
+The examples below are functional runs, not baseline evidence. Use five baseline
+repeats and three candidate repeats; the producer defaults to three. Keep the exact
+same distance list, world, duration and script across revisions.
 Pass the full tests and commit source before collecting comparison evidence.
 
 ```powershell
-dotnet run -c Release --project BlockGame -- --benchmark --sweep 5,8,12 --world terrain --output artifacts/frame-base
+dotnet run -c Release --project EdwinCraft -- --benchmark --sweep 14,16 --frame-cap 500 --repeats 5 --world checkerboard --output artifacts/frame-base
 # Run the same command on the candidate with a fresh output directory.
-dotnet run -c Release --project BlockGame -- --benchmark --sweep 5,8,12 --world terrain --output artifacts/frame-candidate
-dotnet run -c Release --project BlockGame -- --benchmark compare artifacts/frame-base/rd-08 artifacts/frame-candidate/rd-08
+dotnet run -c Release --project EdwinCraft -- --benchmark --sweep 14,16 --frame-cap 500 --repeats 3 --world checkerboard --output artifacts/frame-candidate
+./bench.ps1 frame compare artifacts/frame-base artifacts/frame-candidate
 ```
 
-Compare each matching `rd-NN` separately; sweep roots are rejected because they mix
-workloads. `--render-distance 8` selects one fixed distance instead of a sweep.
+Compare matching `rd-NN` folders or full sweeps through `bench frame compare`; the sweep gate checks each distance separately. `--render-distance 8` selects one fixed distance instead of a sweep.
 Both axes accept 5–60. Other options: `--duration` (30 seconds, range 1–600),
 `--repeats` (3, range 1–20), `--world terrain|checkerboard`, `--script fly-sweep`,
 and `--output` (new or empty directory). Calibration, `--baseline` replay and
 `--max-render-distance` are no longer supported.
 
+For frustum work, measure the isolated `frustum/*` CPU cases at distances 20
+and 32, then validate the real renderer at **render distance 10 or higher**.
+For a short functional GPU check:
+
+```powershell
+dotnet run -c Release --project EdwinCraft -- --benchmark --render-distance 10 --world checkerboard --duration 5 --repeats 1 --output artifacts/frustum-rd10-smoke
+```
+
+This one-repeat check is not frame performance evidence. For a frame comparison,
+use the same distance of at least 10, workload and duration on both clean
+revisions with five baseline and three candidate repeats, then apply the frame comparison gate.
+
 The script starts at `(0,150,0)`, yaw -90°, pitch -45°, flies horizontally at
 32 blocks/s, and adds 12°/s yaw halfway through. Seed is 1, VSync off, frame cap
-1000 Hz, MSAA 2, window 800×600, nominal updates 60 Hz. Checkerboard uses the exact
+500 Hz maximum, MSAA 2, window 800×600, nominal updates 60 Hz. Checkerboard uses the exact
 FastNoise tree `Ag@BBABA==`. World graph and script settings are recorded in the workload.
 Do not resize, minimize or interact with the window. Escape aborts.
 
@@ -121,18 +229,20 @@ Parents stop children after duration + 120 seconds or resident memory above half
 runtime-reported available memory (minimum limit 1 GiB). A single-process run has no
 parent watchdog. Larger distances may exceed memory limits, especially for checkerboard.
 
-Each repeat writes `summary.json`, `summary.md`, `frames.csv`, `updates.csv` and
-`streaming.csv`. Parents write `repeats.json`/`.md`; sweeps write `sweep.json`/`.md`.
+Each repeat writes `summary.json`, `frames.csv`, `updates.csv` and `streaming.csv`.
+Parents write `repeats.json`; sweeps write `sweep.json`. Benchmarks generates report Markdown.
 Reports include frame p50/p95/p99, update gaps, streaming throughput/queues and coverage,
 plus revision, OS/runtime, CPU and GL device/driver. CPU render duration excludes swap;
 frame intervals include loop scheduling, updates and prior swap. Neither is GPU timer time.
 
 Frame comparison uses the same exit meanings, but gates median frame p50/p95/p99:
-a slowdown over 5% fails. It requires at least three valid repeats per side, matching
+a slowdown over 5% fails. It requires at least five baseline and three candidate valid repeats, matching
 workloads/environments, clean revisions, no update degradation, comparable work and
 coverage, and at most 5% repeat spread in those frame metrics. Otherwise it returns 3.
-This is a regression budget, not a statistical confidence interval. Cap-limited
-results cannot support strong speedup claims. Invalid benchmark runs return 2;
+This is a regression budget, not a statistical confidence interval. A p50 at or below 105% of the cap interval is flagged `CAP-LIMITED` and returns
+indeterminate, even if a timing metric improved. Environments outside the recorded
+reference fingerprint are informational and return indeterminate. Reports include
+warm-up/settle and first drawn terrain times, measured from recorder initialization. Invalid benchmark runs return 2;
 launch/runtime errors return 1.
 
 Path must be within 5% of speed × duration. Fewer than 90% of nominal updates is
@@ -143,28 +253,79 @@ block comparison. Resident coverage includes empty meshes; drawn coverage counts
 nonempty target meshes submitted after frustum culling, not visible-terrain completeness.
 Counters include completed work later discarded as stale and are approximate across workers.
 
-## Adding workloads
+## Coverage
 
-### Retained chunk storage census
+| Family / command | What it exercises |
+|---|---|
+| `mesh/*` | LOD0 air, exposed/occluded solid, floor, checkerboard and frozen terrain; pooled buffers and AO |
+| `mesh-lod1/*`, `mesh-lod2/*` | Same seven voxel fixtures at each coarse LOD, with all neighbors at the matching level. Each operation builds one CPU mesh and returns both buffers. |
+| `frustum/*` | Full six-plane culling scans of fully resident LOD0 selections at distances 20 and 32; excludes dictionary traversal and GPU drawing |
+| `terrain/*` | Air, solid, surface and outside-map generation for seeds 1 and 42 |
+| `noise/*` | Native density grids and output allocation for both seeds |
+| `block-access/*` | Positive, negative, mixed and missing world block reads |
+| `physics-raycast/*` | One provider-backed voxel traversal starting at negative X, either hitting across a chunk boundary or missing along a diagonal |
+| `provider-load/*` | Three readers and one writer share eight resident chunks. Each lane performs 2,048 accesses. The batch includes task dispatch, synchronization and remesh eligibility checks. |
+| `scheduler/*` | One producer enqueues 512 preallocated counting jobs at alternating priorities and waits for completion on one or four running workers. Jobs per second equals 512 divided by batch seconds. |
+| `selection-full/*` | Fresh complete sets at zero, vertical, negative and typical selections |
+| `selection-cold/*` | Fresh planner/shape/scratch and active-set population at the same selections |
+| `selection-movement/*` | Warm same-position, walking, diagonal, vertical, teleport, resize and burst paths |
+| `requestor-cold/*` | One notification at the origin through completion of the first population |
+| `requestor-coalescing/*` | One in-flight request plus 32 overlapping diagonal movement notifications through the final commit |
+| `selection-capacity` | Active-set and scratch-list counts and capacities after each warm movement path |
+| `chunk-memory` | Retained generated block storage and logical content fingerprints |
+| Game `--benchmark` | Real streaming, scheduling, uploads and frame/update intervals at explicit distances |
 
-`dotnet run -c Release --project BlockGame.Benchmarks -- chunk-memory --output artifacts/chunk-memory-base`
+The full test suite covers geometry/AO, coordinates, raycasts, generation/storage,
+selection cancellation/reset/failure/wraparound, scheduler shutdown, stale uploads,
+engine isolation, workload contracts and comparison rejection paths. Tests do not
+require a GL context. GPU behavior needs the real-game frame run.
+
+Both requestor benchmarks begin each iteration with a fresh player, requestor,
+provider and scheduler. Timing includes notification, background planning, provider
+locking, generation-job enqueueing and waiting for completion. The scheduler has
+no generation workers. Both cases use horizontal radius 8 and vertical radius 5.
+The burst gates the first provider call until all 32 notifications arrive. Its timing
+includes that synchronization. Setup validates the final coordinates, enqueue count,
+commits and rollbacks. Run both with `--mode Smoke --case "requestor-cold/*" --case "requestor-coalescing/*"`.
+
+## Retained selection capacity
+
+`dotnet run -c Release --project EdwinCraft.Benchmarks -- selection-capacity --output artifacts/selection-capacity`
+writes one JSON row per movement scenario. Each row records live counts and allocated
+coordinate slots for the active hash set and both delta lists after initial population,
+after the first closed path, and after repeating that path warm. Compare capacities
+for matching paths and final selection fingerprints. Slots describe collection capacity
+and exclude cached shapes, object overhead and process memory.
+
+## Retained chunk storage census
+
+`dotnet run -c Release --project EdwinCraft.Benchmarks -- chunk-memory --output artifacts/chunk-memory-base`
 retains generated chunks in radius-12 selections around spawn, surface and deep terrain
 (seed 1, frozen world graph). Repeat on the candidate with a fresh output directory.
-Compare logical fingerprints and exact block payload bytes; the forced-GC managed heap
+`bench memory compare <base> <candidate>` checks exact region/workload/logical fingerprints,
+returns 3 on mismatch, 2 on increased payload, otherwise 0, and reports byte deltas; the forced-GC managed heap
 delta is approximate. This headless census excludes meshes, provider storage, GPU memory
 and process RSS, and does not establish timing performance. Use the terrain Measure
 workloads and frame comparison separately. Pass the full tests and commit before both runs.
 
+## Adding workloads
+
 Define stable IDs, versions, units, timing class, serialized inputs and independent
-correctness expectations/output fingerprints. Register discovery and Smoke checks.
+correctness expectations/output fingerprints. The correctness suite checks each
+benchmark class and method against harness discovery, including controls. It runs
+one discovered parameter combination per method with an in-process BenchmarkDotNet
+Dry job and checks the output fingerprint. The standalone Smoke command exercises
+every selected parameter combination in a generated Release runner.
 Bump versions when inputs or semantics change. Keep fresh-set and movement workloads
-separate. Commit harness changes before collecting both baseline and candidate runs.
+separate. When adding a workload and an optimization together, first commit the workload
+and correctness tests with the engine unchanged; use that commit as the baseline.
+Then commit the engine optimization as the candidate without changing the harness.
+Do not compare the pre-workload revision against the combined change. If the harness
+changes again, collect a new baseline and candidate with that same harness.
 
 ## Open follow-ups
 
 | Priority | Follow-up | Reason |
 |---|---|---|
-| P1 | Add cold requestor population and asynchronous request-coalescing benchmarks with separate units. | Warm movement cases exclude provider calls, tasks and locks. |
-| P2 | Measure retained capacity after a warm movement path. | Zero allocated bytes does not measure storage retained by lists and sets. |
 | P3 | Print a copyable benchmark command with the resolved .NET executable. | The pinned SDK and optional executable override do not expose the resolved command in reports. |
 | P3 | Normalize additional case-level BenchmarkDotNet statistical warnings. | Raw reports contain warnings beyond the currently normalized diagnostics. |

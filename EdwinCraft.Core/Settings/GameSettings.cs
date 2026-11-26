@@ -1,0 +1,179 @@
+using EdwinCraft.Core.Engine;
+
+namespace EdwinCraft.Core.Settings;
+
+/// <summary>Stores settings for one engine instance; the static facade resolves the active context.</summary>
+public class GameSettings
+{
+    private readonly Lock _lock = new();
+
+    // Gameplay minimum; raw properties remain available for low-level geometry tests.
+    public const int MinimumRenderDistance = 5;
+
+    // Render distances
+    public int RenderDistance { get; set; } = 20;
+    public int Lod1Distance { get; set; } = 15;
+    public int Lod2Distance { get; set; } = 20;
+    public int VerticalRenderDistance { get; set; } = 15;
+    
+    // Chunk generation
+    public int MaxChunkMeshesInRam { get; set; } = 200;
+    
+    // Movement
+    public float PlayerMoveSpeed { get; set; } = 10f;
+    public float MouseSensitivity { get; set; } = 0.1f;
+    
+    // World generation
+    public int Seed { get; set; } = 1;
+    public string Worldtype { get; set; } = "KBE@CgL8EFQkVCRcJIQBvEgM8CQ0AB@CkG@BY0MUAwAA8EIEAhcJFgMAAKBCCgQIAACAPwwDzczMPgwCFwkbCRYDAABIwgr/BQAMAw@AEAMAhkJJQB7@BCSEAKVwPPQkNAAI@BJBiQLWDk0PRPsUTg9BA==";
+    public int MapSize { get; set; } = 100;
+    
+    // Graphics
+    public int Msaa { get; set; } = 2;
+    
+    // Frame scheduling
+    public int FrameRate { get; set; } = 120;
+    public event Action<int>? OnFpsChanged;
+    
+    public bool VSync { get; set; } = true;
+    public event Action<bool>? OnVSyncChanged;
+
+    public GameSettings()
+    {
+    }
+
+    public GameSettings Clone()
+    {
+        lock (_lock)
+        {
+            return new GameSettings
+            {
+                RenderDistance = this.RenderDistance,
+                Lod1Distance = this.Lod1Distance,
+                Lod2Distance = this.Lod2Distance,
+                VerticalRenderDistance = this.VerticalRenderDistance,
+                MaxChunkMeshesInRam = this.MaxChunkMeshesInRam,
+                PlayerMoveSpeed = this.PlayerMoveSpeed,
+                MouseSensitivity = this.MouseSensitivity,
+                Seed = this.Seed,
+                Worldtype = this.Worldtype,
+                MapSize = this.MapSize,
+                Msaa = this.Msaa,
+                FrameRate = this.FrameRate,
+                VSync = this.VSync
+            };
+        }
+    }
+
+    public void SetRenderDistance(int distance)
+    {
+        lock (_lock)
+        {
+            RenderDistance = Math.Max(MinimumRenderDistance, distance);
+        }
+    }
+
+    public void SetLod1Distance(int distance)
+    {
+        lock (_lock)
+        {
+            Lod1Distance = Math.Max(2, distance);
+        }
+    }
+
+    public void SetLod2Distance(int distance)
+    {
+        lock (_lock)
+        {
+            Lod2Distance = Math.Max(3, distance);
+        }
+    }
+
+    public void SetMaxChunkMeshesInRam(int size)
+    {
+        lock (_lock)
+        {
+            MaxChunkMeshesInRam = Math.Max(1, size);
+        }
+    }
+
+    public void SetVerticalRenderDistance(int distance)
+    {
+        lock (_lock)
+        {
+            VerticalRenderDistance = Math.Max(MinimumRenderDistance, distance);
+        }
+    }
+
+    public void SetPlayerMoveSpeed(float speed)
+    {
+        lock (_lock)
+        {
+            PlayerMoveSpeed = Math.Max(0.1f, speed);
+        }
+    }
+
+    public void SetMouseSensitivity(float sensitivity)
+    {
+        lock (_lock)
+        {
+            MouseSensitivity = Math.Max(0.01f, sensitivity);
+        }
+    }
+
+    public void SetSeed(int seed)
+    {
+        lock (_lock)
+        {
+            Seed = seed;
+        }
+    }
+
+    public void SetMapSize(int size)
+    {
+        lock (_lock)
+        {
+            MapSize = Math.Max(10, size);
+        }
+    }
+
+    public void SetMsaa(int aa)
+    {
+        lock (_lock)
+        {
+            Msaa = aa;
+        }
+    }
+
+    public void SetFrameRate(int newFrameRate)
+    {
+        lock (_lock)
+        {
+            FrameRate = newFrameRate;
+        }
+        OnFpsChanged?.Invoke(newFrameRate);
+    }
+
+    public void SetVSync(bool vsync)
+    {
+        lock (_lock)
+        {
+            VSync = vsync;
+        }
+        OnVSyncChanged?.Invoke(vsync);
+    }
+
+    // =========================================================================
+    // Static facade for the active engine context.
+    // =========================================================================
+
+    private static GameSettings _defaultInstance = new();
+
+    public static GameSettings Current =>
+        EngineContext.Current?.Settings ?? _defaultInstance;
+
+    public static void SetGlobalDefault(GameSettings settings)
+    {
+        _defaultInstance = settings ?? new GameSettings();
+    }
+}

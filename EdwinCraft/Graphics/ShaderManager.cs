@@ -1,0 +1,80 @@
+using EdwinCraft.Core.Common;
+using EdwinCraft.Core.Player;
+using EdwinCraft.Player;
+using EdwinCraft.Textures;
+using EdwinCraft.Window;
+using System.Numerics;
+using Silk.NET.OpenGL;
+
+namespace EdwinCraft.Graphics;
+
+/// <summary>Configures terrain shaders, view/projection uniforms, and texture binding.</summary>
+public class ShaderManager : IDisposable
+{
+    
+    private readonly Shader _shader;
+    private GL _gl; 
+    
+    public ShaderManager(GL gl, string vertexShaderFile, string fragmentShaderFile)
+    {
+        _gl = gl;
+
+        string vertPath = Path.Combine(AppContext.BaseDirectory, "Graphics", "Shader", vertexShaderFile);
+        string fragPath = Path.Combine(AppContext.BaseDirectory, "Graphics", "Shader", fragmentShaderFile);
+        
+        _shader = new Shader(gl, vertPath, fragPath);
+    }
+    
+    /// <summary>Applies rendering state and camera uniforms, returning the camera's culling frustum.</summary>
+    public unsafe Frustum Use(GL gl, Camera camera)
+    {
+        gl.Enable(EnableCap.DepthTest);
+        gl.Enable(EnableCap.CullFace);
+        
+        gl.CullFace(GLEnum.Back);
+        gl.FrontFace(FrontFaceDirection.Ccw);
+        
+        _shader.Use();
+        
+        var size = WindowSetup.Window.FramebufferSize;
+        camera.AspectRatio = (float)size.X / size.Y; 
+        
+        var view = camera.GetViewMatrix();
+        var projection = Matrix4x4.CreatePerspectiveFieldOfView(MathHelper.DegreesToRadians(45.0f), camera.AspectRatio, camera.nearPlane, camera.farPlane);
+        Frustum frustum = camera.CreateFrustum(view, projection);
+        
+        if (global::EdwinCraft.States.Game.DebugCamera != null)
+        {
+            global::EdwinCraft.States.Game.DebugCamera.AspectRatio = (float)size.X / size.Y;
+            var debugView = global::EdwinCraft.States.Game.DebugCamera.GetViewMatrix();
+            var debugProjection = Matrix4x4.CreatePerspectiveFieldOfView(MathHelper.DegreesToRadians(45.0f), global::EdwinCraft.States.Game.DebugCamera.AspectRatio, global::EdwinCraft.States.Game.DebugCamera.nearPlane, global::EdwinCraft.States.Game.DebugCamera.farPlane);
+            _shader.SetUniform("uView", debugView);
+            _shader.SetUniform("uProjection", debugProjection);
+        }
+        else
+        {
+            _shader.SetUniform("uView", view);
+            _shader.SetUniform("uProjection", projection);
+        }
+
+        _shader.SetUniform("uTexture", 0);
+
+        return frustum;
+    }
+    
+    public void SetModelMatrix(Matrix4x4 model)
+    {
+        _shader.SetUniform("uModel", model);
+    }
+    
+    /// <summary>Binds the terrain texture array to texture slot zero.</summary>
+    public void BindTexture(TextureArray texture)
+    {
+        texture.Bind(TextureUnit.Texture0);
+    }
+
+    public void Dispose()
+    {
+        _shader.Dispose();
+    }
+}

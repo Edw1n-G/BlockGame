@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <PlatformTarget>x64</PlatformTarget>
+    <RootNamespace>EdwinCraft.Benchmarks</RootNamespace>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="EdwinCraft.Tests" />
+    <PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
+    <ProjectReference Include="../EdwinCraft.Core/EdwinCraft.Core.csproj" />
+    <ProjectReference Include="../EdwinCraft/EdwinCraft.csproj" />
+    <EmbeddedResource Include="Workloads/FrozenTerrain.json" LogicalName="FrozenTerrain.json" />
+    <Content Include="../EdwinCraft/Content/**/*.png;../EdwinCraft/Content/**/*.json"
+             Link="Content/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

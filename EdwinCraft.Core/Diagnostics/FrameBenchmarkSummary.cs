@@ -1,0 +1,38 @@
+namespace EdwinCraft.Core.Diagnostics;
+
+public sealed record FrameBenchmarkSummary
+{
+    public int SchemaVersion { get; init; } = 3;
+    public EvidenceHeader Header { get; init; } = EvidenceHeader.Unknown;
+    public double FrameCapHz { get; init; } = 500;
+    public double? FirstDrawnTerrainSeconds { get; init; }
+    public bool CapLimited => FrameCapHz > 0 && FrameP50Ms <= 1000 / FrameCapHz * 1.05;
+    public int RenderDistance { get; init; }
+    public string World { get; init; } = "terrain";
+    public required string Workload { get; init; }
+    public required string Revision { get; init; }
+    public required string Environment { get; init; }
+    public System.Text.Json.JsonElement? EnvironmentInfo { get; init; }
+    public required string Graphics { get; init; }
+    public double DurationSeconds { get; init; }
+    public double MeasuredSeconds { get; init; }
+    public double WarmupSeconds { get; init; }
+    public int Frames { get; init; }
+    public int Updates { get; init; }
+    public double FrameP50Ms { get; init; }
+    public double FrameP95Ms { get; init; }
+    public double FrameP99Ms { get; init; }
+    public double FrameMaxMs { get; init; }
+    public double RenderCpuP95Ms { get; init; }
+    public double MaxUpdateGapMs { get; init; }
+    public double LongestUpdateHitchMs { get; init; }
+    public double Distance { get; init; }
+    public double ExpectedDistance { get; init; }
+    public PipelineCounts Counts { get; init; }
+    public double MeanDrawnFraction { get; init; }
+    public double MeanResidentFraction { get; init; }
+    public required string[] InvalidReasons { get; init; }
+    public string[] DegradedReasons { get; init; } = [];
+    public bool Valid => InvalidReasons.Length == 0;
+}
+

@@ -1,4 +1,4 @@
-Voxel game
+# EdwinCraft
 
 [Benchmarking guide](docs/benchmarking.md)
 

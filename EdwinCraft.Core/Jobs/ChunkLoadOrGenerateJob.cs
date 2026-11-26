@@ -1,0 +1,70 @@
+using EdwinCraft.Core.Common;
+using EdwinCraft.Core.Terrain;
+using EdwinCraft.Core.Terrain.Chunks;
+
+namespace EdwinCraft.Core.Jobs;
+
+/// <summary>Generates chunk data and publishes it only while its request token remains current.</summary>
+public class ChunkLoadOrGenerateJob : IJob
+{
+    private ChunkCoord ChunkCoord;
+    private readonly long _generation;
+    
+    public ChunkLoadOrGenerateJob(ChunkCoord chunkCoord, long generation)
+    {
+        this.ChunkCoord = chunkCoord;
+        _generation = generation;
+    }
+    
+    public void Execute(JobContext context)
+    {
+        try
+        {
+            ChunkData newChunk = context.TerrainGen.GenerateChunk(ChunkCoord);
+            context.Provider.Metrics.Generated();
+            if (!context.Provider.TryPublishChunkData(ChunkCoord, _generation, newChunk)) return;
+
+            OnChunkDataGenerated(context.Provider, ChunkCoord);
+        }
+        finally { context.Provider.CompleteChunkRequest(ChunkCoord, _generation); }
+    }
+
+    public void Discard(JobContext? context) => context?.Provider.CompleteChunkRequest(ChunkCoord, _generation);
+    
+    /// <summary>Requests remeshing for the generated chunk and any neighbors whose meshes may now be ready.</summary>
+    public void OnChunkDataGenerated(ChunkProvider provider, ChunkCoord coord)
+    {
+        TryQueueForMeshing(provider, coord);
+
+        TryQueueForMeshing(provider, new ChunkCoord(coord.X + 1, coord.Y, coord.Z, coord.LodLevel));
+        TryQueueForMeshing(provider, new ChunkCoord(coord.X - 1, coord.Y, coord.Z, coord.LodLevel));
+        TryQueueForMeshing(provider, new ChunkCoord(coord.X, coord.Y + 1, coord.Z, coord.LodLevel));
+        TryQueueForMeshing(provider, new ChunkCoord(coord.X, coord.Y - 1, coord.Z, coord.LodLevel));
+        TryQueueForMeshing(provider, new ChunkCoord(coord.X, coord.Y, coord.Z + 1, coord.LodLevel));
+        TryQueueForMeshing(provider, new ChunkCoord(coord.X, coord.Y, coord.Z - 1, coord.LodLevel));
+        // Twelve edge neighbors
+        TryQueueForMeshing(provider, new ChunkCoord(coord.X, coord.Y + 1, coord.Z + 1, coord.LodLevel));
+        TryQueueForMeshing(provider, new ChunkCoord(coord.X, coord.Y + 1, coord.Z - 1, coord.LodLevel));
+        TryQueueForMeshing(provider, new ChunkCoord(coord.X, coord.Y - 1, coord.Z + 1, coord.LodLevel));
+        TryQueueForMeshing(provider, new ChunkCoord(coord.X, coord.Y - 1, coord.Z - 1, coord.LodLevel));
+        TryQueueForMeshing(provider, new ChunkCoord(coord.X + 1, coord.Y, coord.Z + 1, coord.LodLevel));
+        TryQueueForMeshing(provider, new ChunkCoord(coord.X + 1, coord.Y, coord.Z - 1, coord.LodLevel));
+        TryQueueForMeshing(provider, new ChunkCoord(coord.X - 1, coord.Y, coord.Z + 1, coord.LodLevel));
+        TryQueueForMeshing(provider, new ChunkCoord(coord.X - 1, coord.Y, coord.Z - 1, coord.LodLevel));
+        TryQueueForMeshing(provider, new ChunkCoord(coord.X + 1, coord.Y + 1, coord.Z, coord.LodLevel));
+        TryQueueForMeshing(provider, new ChunkCoord(coord.X + 1, coord.Y - 1, coord.Z, coord.LodLevel));
+        TryQueueForMeshing(provider, new ChunkCoord(coord.X - 1, coord.Y + 1, coord.Z, coord.LodLevel));
+        TryQueueForMeshing(provider, new ChunkCoord(coord.X - 1, coord.Y - 1, coord.Z, coord.LodLevel));
+        // Eight corner neighbors
+        TryQueueForMeshing(provider, new ChunkCoord(coord.X + 1, coord.Y + 1, coord.Z + 1, coord.LodLevel));
+        TryQueueForMeshing(provider, new ChunkCoord(coord.X + 1, coord.Y + 1, coord.Z - 1, coord.LodLevel));
+        TryQueueForMeshing(provider, new ChunkCoord(coord.X + 1, coord.Y - 1, coord.Z + 1, coord.LodLevel));
+        TryQueueForMeshing(provider, new ChunkCoord(coord.X + 1, coord.Y - 1, coord.Z - 1, coord.LodLevel));
+        TryQueueForMeshing(provider, new ChunkCoord(coord.X - 1, coord.Y + 1, coord.Z + 1, coord.LodLevel));
+        TryQueueForMeshing(provider, new ChunkCoord(coord.X - 1, coord.Y + 1, coord.Z - 1, coord.LodLevel));
+        TryQueueForMeshing(provider, new ChunkCoord(coord.X - 1, coord.Y - 1, coord.Z + 1, coord.LodLevel));
+        TryQueueForMeshing(provider, new ChunkCoord(coord.X - 1, coord.Y - 1, coord.Z - 1, coord.LodLevel));
+    }
+    
+    private void TryQueueForMeshing(ChunkProvider provider, ChunkCoord coord) => provider.RemeshChunk(coord);
+}

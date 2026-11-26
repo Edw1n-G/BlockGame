@@ -1,0 +1,180 @@
+using EdwinCraft.Core.Common;
+using EdwinCraft.Core.Engine;
+using EdwinCraft.Core.Jobs;
+using EdwinCraft.Core.Terrain.Meshing;
+using EdwinCraft.Core.Settings;
+using System.Collections.Concurrent;
+
+namespace EdwinCraft.Core.Terrain.Chunks;
+
+public readonly record struct MeshRequest(ChunkCoord Coord, long Generation);
+
+/// <summary>Coordinates chunk data, generation, remeshing, and mesh residency for one engine instance.</summary>
+public class ChunkProvider : IDisposable
+{
+    public EdwinCraft.Core.Diagnostics.ChunkPipelineMetrics Metrics { get; } = new();
+    public ConcurrentDictionary<ChunkCoord, ChunkData> Chunkdata => _lifetime.Data;
+    
+    public ConcurrentDictionary<ChunkCoord, long> QueuedForMeshing => _meshRequests.Queued;
+    private readonly MeshRequestCoordinator _meshRequests = new();
+    private readonly ChunkBlockAccess _blockAccess;
+    private readonly ChunkLifetimeStore _lifetime = new();
+    
+    /// <summary>Uploaded meshes available for reuse on the main thread.</summary>
+    public ConcurrentQueue<PooledMeshBuffer> VramPool => _resources.VramPool;
+    
+    public BoundedConcurrentPool<List<byte>> VertexListPool => _resources.VertexListPool;
+    
+    public BoundedConcurrentPool<List<uint>> IndexListPool => _resources.IndexListPool;
+    
+    public ConcurrentQueue<MeshRequest> PendingMeshRequests => _meshRequests.Pending;
+
+    /// <summary>Completed CPU meshes awaiting upload on the main thread.</summary>
+    public ConcurrentQueue<BaseMesher> UploadQueue => _resources.UploadQueue;
+    
+    public ConcurrentDictionary<ChunkCoord, BaseMesher> LoadedChunks => _resources.LoadedChunks;
+    
+    /// <summary>Retired meshes awaiting disposal on the main thread.</summary>
+    public ConcurrentQueue<BaseMesher> UnloadQueue => _resources.UnloadQueue;
+    
+    private readonly JobScheduler? _jobScheduler;
+    
+    private readonly GameSettings _settings;
+
+    public GameSettings Settings => _settings;
+    
+    public JobScheduler? JobScheduler => _jobScheduler;
+
+    private readonly ChunkMeshResources _resources = new();
+    internal IChunkGpuMeshFactory GpuMeshFactory { get; }
+    
+    public ChunkProvider(IChunkGpuMeshFactory gpuMeshFactory, JobScheduler? jobScheduler = null, GameSettings? settings = null)
+    {
+        GpuMeshFactory = gpuMeshFactory;
+        _blockAccess = new ChunkBlockAccess(Chunkdata, RemeshChunk);
+        _jobScheduler = jobScheduler;
+        _settings = settings ?? EngineContext.Current?.Settings ?? GameSettings.Current;
+    }
+
+    /// <summary>Requests generation of a chunk unless it is already loaded or pending.</summary>
+    public virtual void RequestChunk(ChunkCoord coord)
+    {
+        if (_jobScheduler is null) return;
+        long? generation = BeginChunkRequest(coord);
+        if (generation is null) return;
+        Metrics.Requested();
+        var job = new ChunkLoadOrGenerateJob(coord, generation.Value);
+        if (!_jobScheduler.EnqueueLow(job)) CompleteChunkRequest(coord, generation.Value);
+    }
+
+    internal long? BeginChunkRequest(ChunkCoord coord) => _lifetime.Begin(coord, () => LoadedChunks.ContainsKey(coord));
+    internal bool TryPublishChunkData(ChunkCoord coord, long generation, ChunkData data) => _lifetime.Publish(coord, generation, data);
+    internal void CompleteChunkRequest(ChunkCoord coord, long generation) => _lifetime.Complete(coord, generation);
+
+    /// <summary>Dispatches pending CPU mesh jobs while the upload backlog is below its limit.</summary>
+    public void RequestMeshes()
+    {
+        _meshRequests.Dispatch(_settings.MaxChunkMeshesInRam, UploadQueue, _jobScheduler, this);
+    }
+
+    /// <summary>Checks whether all 26 neighboring chunks are loaded for face culling and AO.</summary>
+    public bool ModifyBlock(int worldX, int worldY, int worldZ, ushort newBlockId) =>
+        _blockAccess.ModifyBlock(worldX, worldY, worldZ, newBlockId);
+
+    /// <summary>Requests a replacement mesh while keeping the current mesh visible until acceptance.</summary>
+    public void RemeshChunk(ChunkCoord coord)
+    {
+        if (!Chunkdata.ContainsKey(coord)) return;
+        if (!ChunkNeighbors.HasAll(Chunkdata, coord)) return;
+
+        QueueMesh(coord);
+    }
+
+    internal void QueueMesh(ChunkCoord coord) => _meshRequests.Queue(coord);
+
+    internal bool CompleteMeshRequest(MeshRequest request) => _meshRequests.Complete(request);
+
+    /// <summary>Cheap early check; acceptance must still be checked after GPU upload.</summary>
+    public bool IsUploadCurrent(BaseMesher mesh)
+    {
+        lock (_lifetime.Gate)
+            return mesh.SourceChunkData is not null &&
+                   Chunkdata.TryGetValue(mesh.ChunkPosition, out var current) &&
+                   ReferenceEquals(current, mesh.SourceChunkData);
+    }
+
+    /// <summary>Installs only a mesh built from the current chunk lifetime.</summary>
+    public bool AcceptUpload(BaseMesher mesh)
+    {
+        lock (_lifetime.Gate)
+        {
+            if (mesh.SourceChunkData is null ||
+                !Chunkdata.TryGetValue(mesh.ChunkPosition, out var current) ||
+                !ReferenceEquals(current, mesh.SourceChunkData))
+            {
+                mesh.Dispose();
+                return false;
+            }
+
+            if (LoadedChunks.TryGetValue(mesh.ChunkPosition, out var oldMesh))
+                UnloadQueue.Enqueue(oldMesh);
+            LoadedChunks[mesh.ChunkPosition] = mesh;
+            return true;
+        }
+    }
+
+    public ChunkData? GetChunkData(ChunkCoord coord)
+    {
+        Chunkdata.TryGetValue(coord, out ChunkData? data);
+        return data;
+    }
+
+    /// <summary>Reads a world-space block ID, returning air when its chunk is not loaded.</summary>
+    public ushort GetBlockAt(int worldX, int worldY, int worldZ) => _blockAccess.GetBlockAt(worldX, worldY, worldZ);
+
+    public void UnloadChunk(ChunkCoord coord)
+    {
+        lock (_lifetime.Gate)
+        {
+            if (LoadedChunks.TryRemove(coord, out BaseMesher? chunk))
+                UnloadQueue.Enqueue(chunk);
+
+            Chunkdata.TryRemove(coord, out _);
+            _lifetime.Cancel(coord);
+            // Unload drops whichever request currently owns this coordinate.
+            QueuedForMeshing.TryRemove(coord, out _);
+        }
+    }
+
+    public IEnumerable<BaseMesher> GetLoadedChunks()
+    {
+        return LoadedChunks.Values;
+    }
+
+    public bool IsChunkLoaded(ChunkCoord coord)
+    {
+        return LoadedChunks.ContainsKey(coord);
+    }
+
+    public void Dispose()
+    {
+        _resources.Dispose();
+        Chunkdata.Clear();
+        lock (_lifetime.Gate) _lifetime.ClearPending();
+        QueuedForMeshing.Clear();
+        while (PendingMeshRequests.TryDequeue(out _)) { }
+    }
+
+    // =========================================================================
+    // Static facade for the active engine context.
+    // =========================================================================
+
+    private static ChunkProvider? _fallbackInstance;
+    
+    /// <summary>Resolves the active context's provider, falling back to a default provider.</summary>
+    public static ChunkProvider Current
+    {
+        get => EngineContext.Current?.ChunkProvider ?? (_fallbackInstance ??= new ChunkProvider(NullChunkGpuMeshFactory.Instance));
+        set => _fallbackInstance = value;
+    }
+}

@@ -10,7 +10,7 @@ Push-Location (Join-Path $PSScriptRoot '..')
 try {
     & $Dotnet test
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    $benchmarkArgs = @('run', '-c', 'Release', '--project', 'BlockGame.Benchmarks', '--', '--mode', $Mode)
+    $benchmarkArgs = @('run', '-c', 'Release', '--project', 'EdwinCraft.Benchmarks', '--', '--mode', $Mode)
     foreach ($pattern in $Case) { $benchmarkArgs += @('--case', $pattern) }
     if ($OutputDirectory) { $benchmarkArgs += @('--output', $OutputDirectory) }
     & $Dotnet @benchmarkArgs

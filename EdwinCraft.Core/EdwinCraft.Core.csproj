@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <RootNamespace>EdwinCraft.Core</RootNamespace>
+        <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <AssemblyMetadata Include="BuildSdk" Value="$(NETCoreSdkVersion)" />
+        <PackageReference Include="Silk.NET.Maths" Version="2.23.0" />
+        <InternalsVisibleTo Include="EdwinCraft" />
+        <InternalsVisibleTo Include="EdwinCraft.Tests" />
+        <InternalsVisibleTo Include="EdwinCraft.Benchmarks" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <None Update="FastNoise.dll" CopyToOutputDirectory="PreserveNewest" />
+        <Content Include="Content/**/Blocks/**/*.json" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+</Project>

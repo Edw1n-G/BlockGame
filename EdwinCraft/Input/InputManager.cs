@@ -1,0 +1,210 @@
+using System.Numerics;
+using Silk.NET.Input;
+
+namespace EdwinCraft.Input;
+
+/// <summary>Semantic keyboard and mouse actions used by gameplay and UI bindings.</summary>
+public enum Actions
+{
+    Close,
+    Fullscreen,
+    Borderless,
+    ToggleDebugCamera,
+    Up,
+    Down,
+    Left,
+    Right,
+    Forward,
+    Backward,
+    ToggleMouseLock,
+    DestroyBlock,
+    PlaceBlock
+}
+
+/// <summary>Maps keyboard and mouse input to semantic actions and registered callbacks.</summary>
+public class InputManager
+{
+    private IKeyboard? _keyboard;
+    private IMouse? _mouse;
+    
+    private Boolean _isMouseLocked = false;
+    public bool IsMouseLocked => _isMouseLocked;
+
+    public void Initialize(IInputContext input)
+    {
+        InitializeDevices(input.Keyboards.FirstOrDefault(), input.Mice.FirstOrDefault());
+    }
+    
+    /// <summary>Initializes devices directly so tests do not need a window input context.</summary>
+    internal void InitializeDevices(IKeyboard? keyboard, IMouse? mouse)
+    {
+        _keyboard = keyboard;
+        if (_keyboard != null)
+        {
+            _keyboard.KeyDown += KeyDown;
+            _keyboard.KeyUp += KeyUp;
+        }
+
+        _mouse = mouse;
+        if (_mouse != null)
+        {
+            _mouse.Cursor.CursorMode = CursorMode.Raw;
+            _isMouseLocked = true;
+            _mouse.MouseMove += OnMouseMove;
+            _mouse.Scroll += OnMouseWheel;
+            _mouse.Click += OnMouseClick;
+        }
+
+        DefaultKeyBindings();
+        DefaultMouseBindings();
+        SetActionBindings(Actions.ToggleMouseLock, ToggleMouseLock);
+    }
+    
+    // ==========================================================
+    private Dictionary<Actions, Key> _keyBindings = new Dictionary<Actions, Key>();
+    
+    private void DefaultKeyBindings()
+    {
+        _keyBindings.Add(Actions.Close, Key.Escape);
+        _keyBindings.Add(Actions.Fullscreen, Key.F11);
+        _keyBindings.Add(Actions.Borderless, Key.F12);
+        _keyBindings.Add(Actions.ToggleDebugCamera, Key.F1);
+        _keyBindings.Add(Actions.Up, Key.Space);
+        _keyBindings.Add(Actions.Down, Key.ShiftLeft);
+        _keyBindings.Add(Actions.Left, Key.A);
+        _keyBindings.Add(Actions.Right, Key.D);
+        _keyBindings.Add(Actions.Forward, Key.W);
+        _keyBindings.Add(Actions.Backward, Key.S);
+        _keyBindings.Add(Actions.ToggleMouseLock, Key.F);
+    }
+    
+    public void SetkeyBindings(Actions action, Key key)
+    {
+        if (_keyBindings.ContainsKey(action))
+        {
+            _keyBindings[action] = key;
+        }
+        else
+        {
+            _keyBindings.Add(action, key);
+        }
+    }
+    
+    private Dictionary<Actions, MouseButton> _mouseBindings = new Dictionary<Actions, MouseButton>();
+    
+    private void DefaultMouseBindings()
+    {
+        _mouseBindings.Add(Actions.DestroyBlock, MouseButton.Left);
+        _mouseBindings.Add(Actions.PlaceBlock, MouseButton.Right);
+    }
+    // ==========================================================
+    
+    // Action-to-callback bindings
+    // ==========================================================
+    private Dictionary<Actions, Action> _actionBindings = new Dictionary<Actions, Action>();
+    
+    public void SetActionBindings(Actions action, Action method)
+    {
+        if (_actionBindings.ContainsKey(action))
+        {
+            _actionBindings[action] = method;
+        }
+        else
+        {
+            _actionBindings.Add(action, method);
+        }
+    }
+    // ==========================================================
+    
+    // ==========================================================
+    public bool IsKeyPressed(IKeyboard keyboard, Key key)
+    {
+        if (_keyboard == null) return false;
+        return _keyboard.IsKeyPressed(key);
+    }
+    
+    public bool IsActionPressed(Actions action)
+    {
+        if (_keyboard == null) return false;
+        if (_keyBindings.TryGetValue(action, out Key key))
+        {
+            return _keyboard.IsKeyPressed(key);
+        }
+        
+        if (_mouse != null && _mouseBindings.TryGetValue(action, out MouseButton button))
+        {
+            if (_mouse.IsButtonPressed(button)) return true;
+        }
+        
+        return false;
+    }
+    // ==========================================================
+
+    internal void KeyDown(IKeyboard keyboard, Key key, int arg3)
+    {
+        // Resolve every action bound to this key; multiple actions may share a binding.
+        foreach (var binding in _keyBindings)
+        {
+            if (binding.Value == key) 
+            {
+                if (_actionBindings.TryGetValue(binding.Key, out var callback))
+                {
+                    callback?.Invoke();
+                }
+            }
+        }
+    }
+
+    internal void KeyUp(IKeyboard keyboard, Key key, int arg3)
+    {
+        
+    }
+    
+    internal void OnMouseMove(IMouse mouse, Vector2 position)
+    {
+        MouseMoved?.Invoke(position); 
+    }
+    
+    public event Action<Vector2>? MouseMoved;
+
+    internal void OnMouseWheel(IMouse mouse, ScrollWheel scrollWheel)
+    {
+        
+    }
+    
+    internal void OnMouseClick(IMouse mouse, MouseButton button, Vector2 pos)
+    {
+        // Check if the clicked button is bound to an action
+        foreach (var binding in _mouseBindings)
+        {
+            if (binding.Value == button)
+            {
+                // If yes, invoke the corresponding logic
+                if (_actionBindings.TryGetValue(binding.Key, out var callback))
+                {
+                    callback?.Invoke();
+                }
+            }
+        }
+    }
+    
+    public void LockMouse()
+    {
+        if (_mouse == null) return;
+        _mouse.Cursor.CursorMode = CursorMode.Raw;
+        _isMouseLocked = true;
+    }
+    
+    public void UnlockMouse()
+    {
+        if (_mouse == null) return;
+        _mouse.Cursor.CursorMode = CursorMode.Normal;
+        _isMouseLocked = false;
+    }
+    
+    private void ToggleMouseLock()
+    {
+        if (_isMouseLocked) UnlockMouse();
+        else LockMouse();
+    }
+}

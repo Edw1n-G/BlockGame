@@ -294,7 +294,7 @@ Counters include completed work later discarded as stale and are approximate acr
 | `block-access/*` | Positive, negative, mixed and missing world block reads |
 | `physics-raycast/*` | One provider-backed voxel traversal starting at negative X, either hitting across a chunk boundary or missing along a diagonal |
 | `provider-load/*` | Three readers and one writer share eight resident chunks. Each lane performs 2,048 accesses. The batch includes task dispatch, synchronization and remesh eligibility checks. |
-| `scheduler/*` | One producer enqueues 512 preallocated counting jobs at alternating priorities and waits for completion on one or four running workers. Jobs per second equals 512 divided by batch seconds. |
+| `scheduler/*` | One producer enqueues 512 preallocated counting jobs cycling all four priorities (workload v2) and waits for completion on one or four running workers. Jobs per second equals 512 divided by batch seconds. |
 | `selection-full/*` | Fresh complete sets at zero, vertical, negative and typical selections |
 | `selection-cold/*` | Fresh planner/shape/scratch and active-set population at the same selections |
 | `selection-movement/*` | Warm same-position, walking, diagonal, vertical, teleport, resize and burst paths |
@@ -336,6 +336,15 @@ returns 3 on mismatch, 2 on increased payload, otherwise 0, and reports byte del
 delta is approximate. This headless census excludes meshes, provider storage, GPU memory
 and process RSS, and does not establish timing performance. Use the terrain Measure
 workloads and frame comparison separately. Pass the full tests and commit before both runs.
+
+## Scheduler workload epoch
+
+The four-queue scheduler uses strict NextFrame precedence and 8:4:1 dispatch shares
+for Interactive/Streaming/Background. The 512-job scheduler workload now cycles all
+four priorities and has contract version 2. Its input fingerprint and harness epoch
+change; collect fresh matching-harness baselines after this work lands. This is a
+functional scheduling change, not measured performance evidence. See
+[queue semantics and memory limits](../Documentation.md#four-cpu-job-queues).
 
 ## Adding workloads
 

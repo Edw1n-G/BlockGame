@@ -58,7 +58,7 @@ public static class ScenarioContracts
                 unit = "one-concurrent-provider-access-batch"; break;
             case "scheduler" when scenario is "one-worker" or "four-workers":
                 inputs = new { workers = scenario == "one-worker" ? 1 : 4, jobs = SchedulerBenchmarks.JobsPerBatch,
-                    producer = 1, priority = "alternating high and low", payload = "preallocated counting jobs",
+                    producer = 1, priority = "cycle NextFrame, Interactive, Streaming, Background", payload = "preallocated counting jobs",
                     includes = "enqueue through last job signal", dependencies };
                 unit = "one-512-job-batch"; break;
             case "mesh":
@@ -85,6 +85,6 @@ public static class ScenarioContracts
             default: throw new ArgumentException("Unknown scenario family: "+family);
         }
         if(NeedsNative(family) && dependencies is null) throw new InvalidOperationException("Native/content identity required for "+family);
-        return ScenarioContract.Create(family+"/"+scenario,family == "terrain" ? 2 : 1,unit,new {definition=inputs,parameters=extraParameters},timing);
+        return ScenarioContract.Create(family+"/"+scenario,family is "terrain" or "scheduler" ? 2 : 1,unit,new {definition=inputs,parameters=extraParameters},timing);
     }
 }

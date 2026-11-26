@@ -18,6 +18,7 @@ public class MeshBackpressureTests
         Parallel.For(0, 20, _ => provider.RequestMeshes());
         Assert.Equal(3, provider.MeshJobsInFlight);
         Assert.Equal(3, session.Context.JobScheduler.QueueDepths.Mesh);
+        Assert.Equal(new JobQueueDepths(0,3,0,0), session.JobScheduler.PriorityQueueDepths);
         Assert.Equal(17, provider.PendingMeshRequests.Count);
         Assert.True(session.Context.JobScheduler.Stop());
         Assert.Equal(0, provider.MeshJobsInFlight);
@@ -75,7 +76,7 @@ public class MeshBackpressureTests
         var coord = new ChunkCoord(0, 0, 0, 0);
         session.ChunkProvider.Chunkdata[coord] = new ChunkData(coord);
         var probe = new Probe(session.ChunkProvider);
-        session.Context.JobScheduler.EnqueueLow(probe);
+        session.Context.JobScheduler.Enqueue(probe, JobPriority.Streaming);
         session.ChunkProvider.QueueMesh(coord);
         session.ChunkProvider.RequestMeshes();
         session.Context.JobScheduler.Start(1, new JobContext(session.TerrainGenerator, session.ChunkProvider, session.BlockRegistry));

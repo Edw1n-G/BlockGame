@@ -65,7 +65,7 @@ public class ChunkProvider : IDisposable
         if (generation is null) return;
         Metrics.Requested();
         var job = new ChunkLoadOrGenerateJob(coord, generation.Value);
-        if (!_jobScheduler.EnqueueLow(job)) CompleteChunkRequest(coord, generation.Value);
+        if (!_jobScheduler.Enqueue(job, JobPriority.Streaming)) CompleteChunkRequest(coord, generation.Value);
     }
 
     internal long? BeginChunkRequest(ChunkCoord coord) => _lifetime.Begin(coord, () => LoadedChunks.ContainsKey(coord));

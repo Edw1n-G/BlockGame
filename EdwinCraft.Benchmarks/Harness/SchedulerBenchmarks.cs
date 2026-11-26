@@ -50,7 +50,7 @@ public class SchedulerBenchmarks
         _remaining = JobsPerBatch;
         for (int i = 0; i < _jobs.Length; i++)
         {
-            bool accepted = i % 2 == 0 ? _scheduler.EnqueueHigh(_jobs[i]) : _scheduler.EnqueueLow(_jobs[i]);
+            bool accepted = _scheduler.Enqueue(_jobs[i], (JobPriority)(i % 4));
             if (!accepted) throw new InvalidOperationException("Scheduler rejected work");
         }
         if (!_completed.Task.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException("Job batch did not finish");

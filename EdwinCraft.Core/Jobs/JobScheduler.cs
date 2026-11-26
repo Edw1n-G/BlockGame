@@ -7,8 +7,16 @@ public class JobScheduler
 {
     private enum State { Created, Running, Stopping, Stopped }
     private readonly object _gate = new();
-    private readonly Queue<IJob> _high = new();
-    private readonly Queue<IJob> _low = new();
+    private readonly Queue<IJob>[] _queues = [new(), new(), new(), new()];
+    // Non-critical work gets 8:4:1 dispatch opportunities per cycle; empty slots are skipped.
+    private static readonly JobPriority[] ServiceOrder =
+    [
+        JobPriority.Interactive, JobPriority.Interactive, JobPriority.Interactive, JobPriority.Interactive,
+        JobPriority.Interactive, JobPriority.Interactive, JobPriority.Interactive, JobPriority.Interactive,
+        JobPriority.Streaming, JobPriority.Streaming, JobPriority.Streaming, JobPriority.Streaming,
+        JobPriority.Background
+    ];
+    private int _serviceSlot;
     private readonly List<Thread> _workers = new();
     private State _state;
     private int _generationQueued, _meshQueued;
@@ -54,38 +62,55 @@ public class JobScheduler
         get { lock (_gate) return (_generationQueued, _meshQueued); }
     }
 
+    public JobQueueDepths PriorityQueueDepths
+    {
+        get { lock (_gate) return new(_queues[0].Count, _queues[1].Count, _queues[2].Count, _queues[3].Count); }
+    }
+
     private void CountQueued(IJob job, int delta)
     {
         if (job is ChunkLoadOrGenerateJob) _generationQueued += delta;
         else if (job is MeshGenerateJob) _meshQueued += delta;
     }
 
-    public bool EnqueueHigh(IJob job) => Enqueue(job, _high);
-    public bool EnqueueLow(IJob job) => Enqueue(job, _low);
-
-    private bool Enqueue(IJob job, Queue<IJob> queue)
+    /// <summary>Returns false after shutdown begins; the caller then owns discarding the rejected job.</summary>
+    public bool Enqueue(IJob job, JobPriority priority)
     {
         ArgumentNullException.ThrowIfNull(job);
+        if ((uint)priority >= (uint)_queues.Length) throw new ArgumentOutOfRangeException(nameof(priority));
         lock (_gate)
         {
             if (_state is State.Stopping or State.Stopped) return false;
-            queue.Enqueue(job);
+            _queues[(int)priority].Enqueue(job);
             CountQueued(job, 1);
             Monitor.Pulse(_gate);
             return true;
         }
     }
 
+    // Called under _gate. FIFO order is preserved within every queue, across all workers.
+    private bool TryTake(out IJob job)
+    {
+        if (_queues[(int)JobPriority.NextFrame].TryDequeue(out job!)) return true;
+        for (int checkedSlots = 0; checkedSlots < ServiceOrder.Length; checkedSlots++)
+        {
+            JobPriority priority = ServiceOrder[_serviceSlot];
+            _serviceSlot = (_serviceSlot + 1) % ServiceOrder.Length;
+            if (_queues[(int)priority].TryDequeue(out job!)) return true;
+        }
+        job = null!;
+        return false;
+    }
+
     private void WorkerLoop()
     {
         while (true)
         {
-            IJob job;
+            IJob job = null!;
             lock (_gate)
             {
-                while (_state == State.Running && _high.Count == 0 && _low.Count == 0) Monitor.Wait(_gate);
+                while (_state == State.Running && !TryTake(out job)) Monitor.Wait(_gate);
                 if (_state != State.Running) return;
-                job = _high.Count > 0 ? _high.Dequeue() : _low.Dequeue();
                 CountQueued(job, -1);
             }
             try { job.Execute(_context!); }
@@ -109,11 +134,12 @@ public class JobScheduler
             {
                 _state = State.Stopping;
                 // Cancellation is bookkeeping only; no GPU operations are allowed here.
-                foreach (IJob job in _high.Concat(_low))
-                    try { job.Discard(_context); }
-                    catch (Exception ex) { ReportFailure(ex); }
-                _high.Clear();
-                _low.Clear();
+                foreach (var queue in _queues)
+                {
+                    while (queue.TryDequeue(out var job))
+                        try { job.Discard(_context); }
+                        catch (Exception ex) { ReportFailure(ex); }
+                }
                 _generationQueued = _meshQueued = 0;
                 Monitor.PulseAll(_gate);
             }

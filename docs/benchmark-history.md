@@ -29,6 +29,21 @@ optimization entries must never be added. Review a reset after 10 accepted entri
 or 20% cumulative change in a normal scenario. A new workload starts at its own
 harness epoch and is marked “since <SHA>”.
 
+## Four-queue scheduler — 2026-11-26
+
+The scheduler now has explicit NextFrame, Interactive, Streaming and Background FIFO
+queues. NextFrame gets first selection; the other queues share dispatches 8:4:1 so
+streaming and background work progress under a sustained interactive backlog.
+Meshing uses Interactive and generation uses Streaming. The existing reservation
+budget still covers queued/running meshes and completed uploads; priority does not
+bypass it. No frame deadline or speedup is claimed.
+
+Scheduler workload v2 cycles all four priorities. The future baseline must include
+this policy and matching workload; the old two-queue timings are not comparable.
+Pre-commit verification passed 587 tests, including FIFO, urgency, fairness,
+concurrent dispatch, shutdown and mesh backpressure tests. Exact clean-commit
+validation is recorded with the merge-request evidence before baseline collection.
+
 ## Pre-merge review fixes — 2026-11-26
 
 Mesh dispatch now reserves capacity for queued/running jobs plus completed CPU

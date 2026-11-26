@@ -40,7 +40,7 @@ internal sealed class MeshRequestCoordinator
             // Never acquire the scheduler lock while holding _dispatchGate: Stop calls Discard.
             var job = new MeshGenerateJob(request, provider, Release);
             // Bounded meshing takes priority over generation to get resident terrain on screen.
-            if (scheduler is null || !scheduler.EnqueueHigh(job)) job.Discard(null);
+            if (scheduler is null || !scheduler.Enqueue(job, JobPriority.Interactive)) job.Discard(null);
         }
     }
 

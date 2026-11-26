@@ -78,7 +78,7 @@ EdwinCraft.Core/                    graphics-free library
 ├─ Common/                         ChunkCoord, CoreAvailability, MathHelper
 ├─ Diagnostics/                   FrameMetrics, ChunkPipelineMetrics, FrameBenchmarkSummary, BenchmarkEvidence
 ├─ Player/                        IMovementInput, MovementSample, ScriptedMovementInput
-├─ Jobs/                           JobScheduler, IJob, JobContext, ChunkLoadOrGenerateJob, MeshGenerateJob
+├─ Jobs/                           JobScheduler, JobPriority, IJob, JobContext, ChunkLoadOrGenerateJob, MeshGenerateJob
 ├─ Settings/                       GameSettings
 ├─ PhysicsSystem/                  Physics, Raycaster, raycast results, AABB
 ├─ Terrain/                        ChunkData, World
@@ -155,10 +155,10 @@ Per frame: `Update` → `PlayerMovement.MovementUpdate` (or benchmark movement) 
 
 1. `PlayerCharacter.Move` raises `OnChunkChanged` when the player enters a new chunk (also on `ForceChunkUpdate`, which is bound to `UIManager.OnRenderDistanceChanged`).
 2. `ChunkRequestor` runs one coalescing task. A reusable `ChunkSelectionPlan` compares Y intervals in cached ellipsoid X/Z columns to find entering/leaving LOD-0 chunks, without rebuilding and comparing full sets on every movement. `Calculate` remains the complete-set API and uses scanlines plus result preallocation (a bounded direct scan for tiny radii). The ellipsoid predicate is preserved. Update/reset versions cancel obsolete planning and further requests; provisional additions are rolled back before retry. Completed transitions commit the active region and unload departed chunks. `UnloadAllChunks()` invalidates that region and leaves it empty until another notification.
-3. `RequestChunk` skips chunks already in `LoadedChunks`/`Chunkdata`, otherwise enqueues `ChunkLoadOrGenerateJob` on the low-priority queue.
+3. `RequestChunk` skips chunks already in `LoadedChunks`/`Chunkdata`, otherwise enqueues `ChunkLoadOrGenerateJob` on the `Streaming` queue.
 4. `ChunkLoadOrGenerateJob` generates data and publishes through `ChunkLifetimeStore` only if its generation still owns the request. It then asks the provider to remesh the chunk and its 26 neighbors.
 5. A chunk is queued only if it exists and all 26 neighbors exist in `Chunkdata` (so AO and face culling across borders are correct). `QueuedForMeshing` de-duplicates by coordinate and stores a generation number; `PendingMeshRequests` carries the coordinate and generation. Chunks beyond `MapSize` are generated as empty chunks so neighbors can still mesh.
-6. `Game.Update` → `ChunkProvider.RequestMeshes()` moves pending requests to the scheduler as `MeshGenerateJob`s with reservations enforcing `queued/running mesh jobs + completed uploads <= MaxChunkMeshesInRam`. Mesh jobs use high priority to make terrain visible before more low-priority generation; the bounded queue limits their demand. Completion, failure and discard release reservations after publication; GPU operations remain on the main thread.
+6. `Game.Update` → `ChunkProvider.RequestMeshes()` moves pending requests to the scheduler as `MeshGenerateJob`s with reservations enforcing `queued/running mesh jobs + completed uploads <= MaxChunkMeshesInRam`. Mesh jobs use `Interactive` priority and generation uses `Streaming`; their weighted scheduling shares are described below. The reservation limit applies before jobs enter any scheduler queue. Completion, failure and discard release reservations after publication; GPU operations remain on the main thread.
 7. `MeshGenerateJob` picks `Lod0Mesher` / `Lod1Mesher` / `Lod2Mesher` by `ChunkCoord.LodLevel` (other levels throw), builds the CPU mesh and enqueues it on `UploadQueue`.
 8. `Renderer.Render` (main thread) checks `IsUploadCurrent` before uploading and calls `AcceptUpload` to publish the mesh; stale generations are discarded and replaced meshes go to `UnloadQueue`. Uploads have a ~5 ms budget. It then draws non-empty, frustum-visible `GlChunkMesh` instances and disposes meshes in `UnloadQueue`.
 9. `ChunkProvider.ModifyBlock` edits `ChunkData`, remeshes that chunk and, if the block is on a border, the adjacent chunk(s) via `RemeshChunk` (requires all neighbors loaded). The old mesh stays visible until the new one is uploaded.
@@ -171,9 +171,65 @@ The provider delegates instance-owned state: `ChunkLifetimeStore` owns data/load
 
 - Background (via `JobScheduler`): chunk generation, meshing. Anything touching `ChunkProvider` concurrent collections must stay thread-safe.
 - Main thread only: every OpenGL call (`UploadToGpu`, draw calls, texture creation, Egui rendering), input handling, `Game.Update/Render`.
-- `JobScheduler`: worker threads wait on a monitor and prefer the high-priority queue. Stopping rejects new work, discards queued jobs, and joins in-flight jobs with a ten-second default deadline. Exceptions are recorded and logged. On timeout, context shutdown returns false and leaves worker dependencies alive. `ChunkRequestor` has its own task, which `Game.Exit` stops before context shutdown.
+- `JobScheduler`: worker threads wait on a monitor and select from four FIFO priority queues as described below. Stopping rejects new work, discards queued jobs, and joins in-flight jobs with a ten-second default deadline. Exceptions are recorded and logged. On timeout, context shutdown returns false and leaves worker dependencies alive. `ChunkRequestor` has its own task, which `Game.Exit` stops before context shutdown.
 - Worker count: `CoreAvailability` default = `max(1, ProcessorCount − 2) / 2 + 4`. A positive explicit constructor count overrides this default. The ignored `coreconfig.txt` loader was removed; there is no implicit worker-count config file.
 - `ChunkRequestor` uses a lock plus a single running `Task` loop for chunk-set recomputation.
+
+### Four CPU job queues
+
+Every enqueue explicitly selects one `JobPriority`. All queues share the same worker
+pool; this changes job selection, not OS thread priority. These are latency intentions,
+not hard deadlines or a promise that a job finishes within a particular duration.
+
+| Priority | Intended latency | Current use / appropriate work |
+|---|---|---|
+| `NextFrame` (0) | Needed before the next rendered frame, when worker capacity permits | Reserved for short frame-critical CPU tasks. No current terrain job uses this queue. |
+| `Interactive` (1) | Prompt visible feedback over the next few frames | Bounded chunk mesh generation. |
+| `Streaming` (2) | World loading can lag behind immediate visible work | Chunk load/generation requests. |
+| `Background` (3) | Multiple seconds of delay are acceptable | Reserved for maintenance or speculative work; no current terrain producer uses it. |
+
+When a worker becomes available, it selects `NextFrame` first. Running jobs are not
+interrupted: even a `NextFrame` job can wait for an existing job to finish. Keep these
+jobs short; blocking work or an endless stream here can starve the other queues.
+Jobs must not synchronously wait for other jobs on the same worker pool.
+
+In the absence of waiting `NextFrame` jobs, a shared cycle grants **8 Interactive,
+4 Streaming and 1 Background** dispatch opportunities. Empty queues are skipped
+immediately. This favors visible meshes while allowing generation and background
+work to progress under a sustained mesh backlog. A nonempty Background queue gets
+an opportunity within 13 non-critical dispatches; this is a job-count bound, not a
+wall-clock bound. Shares describe dispatches, not CPU time. A long-running job can
+occupy a worker regardless of its priority.
+
+Each queue is FIFO at dequeue time. Multiple workers can finish jobs in a different
+order. The service cursor and all dequeue/enqueue operations are protected by the
+scheduler gate, so the weights are shared across workers rather than per worker.
+
+```csharp
+if (!scheduler.Enqueue(job, JobPriority.Background))
+    job.Discard(context); // Rejected work remains owned by the caller.
+```
+
+There are no ambiguous `EnqueueHigh` / `EnqueueLow` entry points. The scheduler's
+`PriorityQueueDepths` reports waiting jobs in all four queues, excluding running
+jobs. Existing `QueueDepths` remains a separate generation/mesh classification for
+streaming metrics; it is not a priority classification. Shutdown rejects enqueues,
+discards all four queues once, releases mesh reservations, and joins executing jobs.
+
+`MaxChunkMeshesInRam` remains a **count budget** for reserved queued/running mesh
+jobs plus completed CPU meshes awaiting upload. A mesh reserves one slot before
+enqueue, publishes output before releasing its job reservation, and releases that
+reservation on failure, stale completion or discard as well. A main-thread upload
+already removed from the queue can additionally own one mesh while it uploads.
+Reducing the limit below current occupancy stops further dispatch until it drains;
+it does not cancel running jobs. Pending request records, resident/GPU meshes,
+VramPool buffers and unrelated CPU jobs are outside this budget. Priority never
+bypasses the budget. All OpenGL operations still run on the main thread under the
+renderer upload budget; `NextFrame` does not authorize GPU work on a worker.
+
+The scheduler benchmark cycles all four priorities (workload version 2). Establish
+fresh baseline evidence with this scheduling policy; do not compare its timings to
+the old two-queue workload or infer FPS gains from these functional changes.
 
 ### 4.7 GC and GPU memory mitigation
 

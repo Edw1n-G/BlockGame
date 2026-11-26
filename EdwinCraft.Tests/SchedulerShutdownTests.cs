@@ -22,14 +22,14 @@ public class SchedulerShutdownTests
         using var entered = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
         int ran = 0, discarded = 0;
-        session.JobScheduler.EnqueueLow(new TestJob(_ => { entered.Set(); release.Wait(); }));
+        session.JobScheduler.Enqueue(new TestJob(_ => { entered.Set(); release.Wait(); }), JobPriority.Streaming);
         try
         {
             Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
-            session.JobScheduler.EnqueueLow(new TestJob(_ => Interlocked.Increment(ref ran), () => Interlocked.Increment(ref discarded)));
+            session.JobScheduler.Enqueue(new TestJob(_ => Interlocked.Increment(ref ran), () => Interlocked.Increment(ref discarded)), JobPriority.Streaming);
             Assert.False(session.JobScheduler.Stop(TimeSpan.FromMilliseconds(50)));
             Assert.Equal(1, discarded);
-            Assert.False(session.JobScheduler.EnqueueLow(new TestJob(_ => { })));
+            Assert.False(session.JobScheduler.Enqueue(new TestJob(_ => { }), JobPriority.Streaming));
             Assert.Equal(0, ran);
         }
         finally { release.Set(); }
@@ -87,7 +87,7 @@ public class SchedulerShutdownTests
         using var release = new ManualResetEventSlim();
         var coord = new ChunkCoord(0, 0, 0, 0);
         session.ChunkProvider.Chunkdata[coord] = new ChunkData(coord);
-        session.JobScheduler.EnqueueLow(new TestJob(_ => { entered.Set(); release.Wait(); }));
+        session.JobScheduler.Enqueue(new TestJob(_ => { entered.Set(); release.Wait(); }), JobPriority.Streaming);
         try
         {
             Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
@@ -104,8 +104,8 @@ public class SchedulerShutdownTests
     {
         using var session = new EngineSession(new EngineContext(NullChunkGpuMeshFactory.Instance, new GameSettings(), startJobScheduler: true, workerCores: 1));
         using var finished = new ManualResetEventSlim();
-        session.JobScheduler.EnqueueLow(new TestJob(_ => throw new InvalidOperationException("test failure")));
-        session.JobScheduler.EnqueueLow(new TestJob(_ => finished.Set()));
+        session.JobScheduler.Enqueue(new TestJob(_ => throw new InvalidOperationException("test failure")), JobPriority.Streaming);
+        session.JobScheduler.Enqueue(new TestJob(_ => finished.Set()), JobPriority.Streaming);
         Assert.True(await Task.Run(() => finished.Wait(TimeSpan.FromSeconds(5))));
         Assert.Contains(session.JobScheduler.Failures, error => error is InvalidOperationException && error.Message == "test failure");
     }

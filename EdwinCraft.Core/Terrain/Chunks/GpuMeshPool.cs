@@ -6,27 +6,27 @@ namespace EdwinCraft.Core.Terrain.Chunks;
 /// </summary>
 public sealed class GpuMeshPool : IDisposable
 {
-    public const int DefaultMaxCount = 64;
-    public const ulong DefaultMaxBytes = 64UL * 1024 * 1024;
     private readonly Queue<(PooledMeshBuffer Buffer, ulong Bytes)> _buffers = new();
-    private readonly int _maxCount;
-    private readonly ulong _maxBytes;
+    public ulong BudgetBytes { get; private set; }
     private bool _disposed;
     public int Count => _buffers.Count;
     public bool IsEmpty => Count == 0;
     public ulong RetainedBytes { get; private set; }
 
-    public GpuMeshPool(int maxCount = DefaultMaxCount, ulong maxBytes = DefaultMaxBytes)
+    /// <summary>No idle retention until the graphics layer supplies a memory budget.</summary>
+    public GpuMeshPool(ulong budgetBytes = 0) => BudgetBytes = budgetBytes;
+
+    /// <summary>Retain at most one eighth of currently free GPU memory; unknown means no cache.</summary>
+    public void UpdateAvailableMemory(ulong? availableBytes)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(maxCount);
-        _maxCount = maxCount;
-        _maxBytes = maxBytes;
+        BudgetBytes = availableBytes.GetValueOrDefault() / 8;
+        while (RetainedBytes > BudgetBytes && TryDequeue(out var buffer)) buffer.Mesh.Dispose();
     }
 
     public void Enqueue(PooledMeshBuffer buffer)
     {
         ulong bytes = buffer.Mesh.AllocatedBytes;
-        if (_disposed || !buffer.Mesh.CanReuse || Count >= _maxCount || bytes > _maxBytes - RetainedBytes)
+        if (_disposed || !buffer.Mesh.CanReuse || bytes == 0 || bytes > BudgetBytes - RetainedBytes)
         {
             buffer.Mesh.Dispose();
             return;

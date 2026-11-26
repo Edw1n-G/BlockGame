@@ -29,6 +29,27 @@ optimization entries must never be added. Review a reset after 10 accepted entri
 or 20% cumulative change in a normal scenario. A new workload starts at its own
 harness epoch and is marked “since <SHA>”.
 
+## Bounded idle GPU pool — 2026-11-26
+
+Clean measured revision: `2e2ea9a3db4e38409444ec595ac49fa7d791a7cb`.
+Idle GPU mesh retention is limited to 64 meshes and 64 MiB of allocated vertex/index
+capacity. Excess returns are disposed on the graphics thread. Active meshes and
+driver overhead are outside this budget. Checkout releases the reservation, and
+shutdown drains the pool before disposing active meshes. The future baseline must
+include this change; no timing or VRAM reduction measurement is claimed.
+
+| Validation | Result |
+|---|---|
+| Release build / correctness | Passed; 598 tests, no failures or skips |
+| Tier A Smoke | All 59 cases completed; no Measure verdict |
+| Tier C Smoke, checkerboard 26 horizontal / 10 vertical, 5 seconds, one repeat | Completed and valid; cap-limited at the configured 500 FPS cap, update-count degraded |
+| Peak process resident memory / watchdog limit | 15.43 / 15.57 GiB; this is process memory, not GPU allocation |
+
+CPU and frame evidence report the clean revision above. The heavier frame workload
+remains close to the watchdog limit, so no larger distance was attempted. Tier C
+performance gate remains pending. Unload/reload measurements and limit tuning
+remain follow-ups; the pool's count/byte/disposal invariants have headless tests.
+
 ## Four-queue scheduler — 2026-11-26
 
 The scheduler now has explicit NextFrame, Interactive, Streaming and Background FIFO

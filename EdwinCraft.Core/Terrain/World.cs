@@ -52,7 +52,7 @@ public class World : IWorld
 
     /// <summary>Resolves the world from the active context or the explicitly initialized fallback.</summary>
     public static World Current =>
-        EngineContext.Current?.World ?? _activeInstance ?? throw new InvalidOperationException("World wurde nicht initialisiert!");
+        EngineContext.Current?.World ?? _activeInstance ?? throw new InvalidOperationException("World has not been initialized.");
 
     public static void Initialize(ChunkProvider provider)
     {

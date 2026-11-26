@@ -14,9 +14,19 @@ Benchmark results, measured SHAs, tables and result-specific limitations belong 
 
 All tiers carry an `EvidenceHeader` (schema, engine SHA, clean flag, harness identity,
 mode, environment fingerprint and machine label). CPU format is v5, census v3 and
-frame v3; old formats require fresh runs. The harness identity includes committed
-benchmark code, game recorder, shared diagnostics, scripted input and SDK pin.
+frame v4; old formats require fresh runs. The harness identity includes committed
+benchmark code, game recorder/coverage, shared diagnostics, scripted input, worker/settings
+configuration, Game/StateManager/Program wiring, WindowSetup, Renderer, UIManager and SDK pin.
+Wiring files are conservatively included in full: changes there start a new harness epoch.
+Frame summaries store the revision only in the common header; the overlay is hidden.
 The game records JSON and raw CSV; Benchmarks owns comparison gates and Markdown.
+
+**Tier C is not an active performance gate yet.** The reference profile has no
+fingerprint, and no validated memory-safe workload below the 500 FPS cap has been
+established. Rendering PRs currently require a real-game Smoke check and an explicit
+"Tier C performance gate pending" statement, not a fictional passing frame verdict.
+After the baseline/profile and suitable workload are established, the full frame
+gate becomes required. Cloud runners cannot replace a local GPU check.
 
 ## Baseline lifecycle
 
@@ -56,7 +66,9 @@ Set `DOTNET_HOST_PATH` to an installed SDK executable when using the wrapper if
 Two existing paths compare saved evidence; two Git refs run tested, detached
 worktrees in A/B/B/A order. Do not mix a path and a ref. For revision comparisons,
 `--output` is a fresh directory, not a JSON filename. CPU accepts repeated `--case`;
-frame requires explicit `--sweep` and accepts `--world`, `--duration`, `--frame-cap` (1–500 Hz), and `--reference` (reference profile).
+frame requires explicit `--sweep` and accepts `--vertical-distance` (default 15),
+`--world` (default checkerboard), `--duration` (Measure minimum 30 seconds),
+`--frame-cap` (1–500 Hz), and `--reference` (reference profile).
 Frame pairs use five baseline and three candidate repeats per distance **in each
 pair**, without pooling samples. Saved sweeps compare every distance, including
 missing-distance checks. `--dotnet` and `--timeout-seconds` configure revision runs.
@@ -64,7 +76,7 @@ Frame worktree comparisons are manual/local because they require a display.
 
 ```powershell
 ./bench.ps1 cpu compare main HEAD --output artifacts/cpu-revisions
-./bench.ps1 frame compare main HEAD --sweep 14,16 --frame-cap 500 --world checkerboard --output artifacts/frame-revisions
+./bench.ps1 frame compare main HEAD --sweep 22,24 --vertical-distance 10 --frame-cap 500 --world checkerboard --output artifacts/frame-revisions
 ./bench.ps1 memory run --output artifacts/memory
 ./bench.ps1 record artifacts/cpu-revisions/comparison.json artifacts/memory-comparison.json --output artifacts/entry.md --change "What changed and why" --decision "accepted/rejected/reverted and limitations" --baseline-tests 572 --candidate-tests 572
 ```
@@ -83,7 +95,8 @@ under ignored `artifacts/`. Generated entries contain no machine-local result pa
 Branch from main using `codex/`, read the live history header, commit workload/tests
 before the engine candidate, run the applicable tiers, generate the entry, and open
 a PR. Use `bench cpu compare main HEAD` for the CPU gate. Rendering/streaming/culling
-PRs require local reference-machine frame results; cloud runs cannot substitute.
+PRs require local real-game validation. While Tier C is pending, disclose that no
+frame performance verdict exists; once activated, require reference-machine gate results.
 Mention cumulative drift and a reset review in the PR near either threshold above.
 The Windows CI workflow runs full correctness tests, deterministic controls and
 Smoke only. Hosted timings never establish Measure performance or frame verdicts.
@@ -95,15 +108,15 @@ results before editing the engine. Use fresh output directories; never overwrite
 
 ```powershell
 dotnet test --solution EdwinCraft.sln -c Release
-dotnet run -c Release --project EdwinCraft.Benchmarks -- --mode Measure --output artifacts/baseline
+./bench.ps1 cpu run --mode Measure --output artifacts/baseline
 # Implement the candidate, run the full suite, and commit it.
 dotnet test --solution EdwinCraft.sln -c Release
-dotnet run -c Release --project EdwinCraft.Benchmarks -- --mode Measure --output artifacts/candidate
-dotnet run -c Release --project EdwinCraft.Benchmarks -- compare artifacts/baseline artifacts/candidate
+./bench.ps1 cpu run --mode Measure --output artifacts/candidate
+./bench.ps1 cpu compare artifacts/baseline artifacts/candidate
 ```
 
 Measure requires a clean Git tree, Release build and no debugger. Comparison accepts
-saved result directories and an optional third argument specifying a new `report.json`;
+saved result directories and `--output <report.json>`;
 existing JSON or Markdown reports are never overwritten. Omit `--case` for full coverage;
 use a family filter such as `--case 'mesh/*'` only for targeted investigation.
 The full test suite is a manual prerequisite for saved-directory comparison; the
@@ -111,8 +124,8 @@ revision command runs it automatically. Stop if any command fails.
 
 ```powershell
 # Discover workloads or perform a functional smoke check.
-dotnet run --project EdwinCraft.Benchmarks -- --list
-dotnet run -c Release --project EdwinCraft.Benchmarks -- --mode Smoke --output artifacts/smoke
+./bench.ps1 cpu run --list
+./bench.ps1 cpu run --mode Smoke --output artifacts/smoke
 dotnet run --project EdwinCraft.Benchmarks -- validate-controls
 ```
 
@@ -122,10 +135,10 @@ establish performance. Measure uses normal sampling. Optional wrappers under
 The manual workflow does not require scripted result hashes, portable ZIPs or
 session drift checks.
 
-## Optional: compare Git revisions automatically
+## Revision comparison execution
 
 ```powershell
-dotnet run -c Release --project EdwinCraft.Benchmarks -- revisions --baseline <ref> --candidate <ref> --case 'mesh/*' --output artifacts/revision-comparison
+./bench.ps1 cpu compare <ref> <ref> --case 'mesh/*' --output artifacts/revision-comparison
 ```
 
 The command resolves both refs to commit SHAs, creates separate detached worktrees,
@@ -147,6 +160,11 @@ them. Cleanup does not force removal of unexpected changes: it reports an error 
 preserves that worktree for inspection. The current checkout is not switched or edited.
 `--timeout-seconds` bounds each child command (default 1800, range 1–86400). On timeout
 the process tree is terminated, output is retained, and the run returns 1.
+
+Legacy `compare` and `revisions` commands remain compatibility aliases, not separate
+workflows. `revisions --tier cpu|frame|memory --baseline <ref> --candidate <ref>` is
+the lower-level runner used by `bench <tier> compare`; `--tier` defaults to cpu.
+Use the unified commands above for new work.
 
 ## Comparison gate
 
@@ -184,23 +202,28 @@ Frame benchmarks run the real game, including streaming and GPU submission. They
 use fixed distances, never calibration. Distances must be supplied with `--sweep`
 or `--render-distance`. All frame testing is capped at 500 FPS or lower. Zero/uncapped and >500
 options are rejected. When cap-limited, increase workload and retest under the
-memory watchdog, then freeze the same workload for both revisions. Distances 14/16
-are memory-safe in five-second checks but cap-limited at 500 FPS; 18/20 exceed the
-watchdog and 30 is untested. No eligible frame gate workload has yet been established.
-The examples below are functional runs, not baseline evidence. Use five baseline
-repeats and three candidate repeats; the producer defaults to three. Keep the exact
-same distance list, world, duration and script across revisions.
+memory watchdog, then freeze the same workload for both revisions. Horizontal
+distances 18/20/22/24 with vertical 10 passed short functional checks after bounded
+mesh dispatch, using roughly 7.4–13.1 GiB, but remained cap-limited. This supersedes
+the earlier equal-axis memory failures, not the need for a qualifying frame workload.
+
+The producer defaults to checkerboard and Smoke. `--world terrain` remains an
+explicit exploratory choice; the fixed y=150 flight may draw no terrain and then
+invalidates the run. Vertical distance is independent (`--vertical-distance`,
+default 15, matching the normal game default). Never compare different axes.
+Use `--mode Measure --duration 30` or longer for performance evidence, with five
+baseline and three candidate repeats. Short or single-repeat Smoke runs cannot gate.
 Pass the full tests and commit source before collecting comparison evidence.
 
 ```powershell
-dotnet run -c Release --project EdwinCraft -- --benchmark --sweep 14,16 --frame-cap 500 --repeats 5 --world checkerboard --output artifacts/frame-base
+dotnet run -c Release --project EdwinCraft -- --benchmark --sweep 22,24 --vertical-distance 10 --frame-cap 500 --mode Measure --repeats 5 --world checkerboard --output artifacts/frame-base
 # Run the same command on the candidate with a fresh output directory.
-dotnet run -c Release --project EdwinCraft -- --benchmark --sweep 14,16 --frame-cap 500 --repeats 3 --world checkerboard --output artifacts/frame-candidate
+dotnet run -c Release --project EdwinCraft -- --benchmark --sweep 22,24 --vertical-distance 10 --frame-cap 500 --mode Measure --repeats 3 --world checkerboard --output artifacts/frame-candidate
 ./bench.ps1 frame compare artifacts/frame-base artifacts/frame-candidate
 ```
 
 Compare matching `rd-NN` folders or full sweeps through `bench frame compare`; the sweep gate checks each distance separately. `--render-distance 8` selects one fixed distance instead of a sweep.
-Both axes accept 5–60. Other options: `--duration` (30 seconds, range 1–600),
+Horizontal and explicit vertical distances each accept 5–60. Other options: `--duration` (30 seconds, range 1–600),
 `--repeats` (3, range 1–20), `--world terrain|checkerboard`, `--script fly-sweep`,
 and `--output` (new or empty directory). Calibration, `--baseline` replay and
 `--max-render-distance` are no longer supported.
@@ -226,13 +249,19 @@ Do not resize, minimize or interact with the window. Escape aborts.
 Warm-up waits for streaming to settle and 30 consecutive render intervals below
 50 ms; a 60-second timeout invalidates the run. The unmeshable outer shell is expected.
 Parents stop children after duration + 120 seconds or resident memory above half the
-runtime-reported available memory (minimum limit 1 GiB). A single-process run has no
+runtime-reported total available memory (minimum limit 1 GiB), not half the currently
+free memory. The child receives an invalid summary containing the stop reason and
+observed peak/limit. Repeats and sweeps are saved incrementally; later distances
+are recorded as unattempted after failure, without discarding completed evidence. A single-process run has no
 parent watchdog. Larger distances may exceed memory limits, especially for checkerboard.
 
 Each repeat writes `summary.json`, `frames.csv`, `updates.csv` and `streaming.csv`.
 Parents write `repeats.json`; sweeps write `sweep.json`. Benchmarks generates report Markdown.
 Reports include frame p50/p95/p99, update gaps, streaming throughput/queues and coverage,
-plus revision, OS/runtime, CPU and GL device/driver. CPU render duration excludes swap;
+plus common revision header, Smoke/Measure mode, OS/runtime, CPU, worker count,
+mesh limit, both distance axes and GL device/driver. Output inside the source repository
+must be under artifacts/; external directories are allowed, so earlier repeats cannot
+dirty the measured source. CPU render duration excludes swap;
 frame intervals include loop scheduling, updates and prior swap. Neither is GPU timer time.
 
 Frame comparison uses the same exit meanings, but gates median frame p50/p95/p99:
@@ -299,7 +328,7 @@ and exclude cached shapes, object overhead and process memory.
 
 ## Retained chunk storage census
 
-`dotnet run -c Release --project EdwinCraft.Benchmarks -- chunk-memory --output artifacts/chunk-memory-base`
+`./bench.ps1 memory run --output artifacts/chunk-memory-base`
 retains generated chunks in radius-12 selections around spawn, surface and deep terrain
 (seed 1, frozen world graph). Repeat on the candidate with a fresh output directory.
 `bench memory compare <base> <candidate>` checks exact region/workload/logical fingerprints,
@@ -327,5 +356,6 @@ changes again, collect a new baseline and candidate with that same harness.
 
 | Priority | Follow-up | Reason |
 |---|---|---|
+| P2 | Bound retained GPU buffers in VramPool by bytes/count and measure unload/reload. | Retired GPU buffers currently remain pooled until shutdown; the CPU mesh job cap does not bound GPU residency. |
 | P3 | Print a copyable benchmark command with the resolved .NET executable. | The pinned SDK and optional executable override do not expose the resolved command in reports. |
 | P3 | Normalize additional case-level BenchmarkDotNet statistical warnings. | Raw reports contain warnings beyond the currently normalized diagnostics. |

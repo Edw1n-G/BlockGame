@@ -14,7 +14,7 @@ public class TextureArray : IDisposable
     {
         if (texturePaths == null || texturePaths.Count == 0)
         {
-            throw new ArgumentException("Mindestens eine Textur wird benötigt.", nameof(texturePaths));
+            throw new ArgumentException("At least one texture is required.", nameof(texturePaths));
         }
 
         _gl = gl;
@@ -39,7 +39,7 @@ public class TextureArray : IDisposable
             if (image.Width != width || image.Height != height)
             {
                 throw new InvalidDataException(
-                    $"Texturgröße stimmt nicht: '{texturePaths[i]}' hat {image.Width}x{image.Height}, erwartet {width}x{height}.");
+                    $"Texture size mismatch: '{texturePaths[i]}' is {image.Width}x{image.Height}; expected {width}x{height}.");
             }
 
             UploadLayer(gl, image, i);

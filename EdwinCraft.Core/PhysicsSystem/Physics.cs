@@ -41,7 +41,7 @@ public class Physics : IPhysics
 
     /// <summary>Resolves physics from the active context or the explicitly initialized fallback.</summary>
     public static Physics Current =>
-        EngineContext.Current?.Physics ?? _activeInstance ?? throw new InvalidOperationException("Physics wurde nicht initialisiert!");
+        EngineContext.Current?.Physics ?? _activeInstance ?? throw new InvalidOperationException("Physics has not been initialized.");
 
     public static void Initialize(Raycaster raycaster)
     {

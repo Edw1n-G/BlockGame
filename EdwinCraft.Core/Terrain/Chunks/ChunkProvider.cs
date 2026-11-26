@@ -28,6 +28,7 @@ public class ChunkProvider : IDisposable
     public BoundedConcurrentPool<List<uint>> IndexListPool => _resources.IndexListPool;
     
     public ConcurrentQueue<MeshRequest> PendingMeshRequests => _meshRequests.Pending;
+    internal int MeshJobsInFlight => _meshRequests.InFlight;
 
     /// <summary>Completed CPU meshes awaiting upload on the main thread.</summary>
     public ConcurrentQueue<BaseMesher> UploadQueue => _resources.UploadQueue;
@@ -71,7 +72,7 @@ public class ChunkProvider : IDisposable
     internal bool TryPublishChunkData(ChunkCoord coord, long generation, ChunkData data) => _lifetime.Publish(coord, generation, data);
     internal void CompleteChunkRequest(ChunkCoord coord, long generation) => _lifetime.Complete(coord, generation);
 
-    /// <summary>Dispatches pending CPU mesh jobs while the upload backlog is below its limit.</summary>
+    /// <summary>Bounds scheduled/running mesh jobs plus completed uploads by MaxChunkMeshesInRam.</summary>
     public void RequestMeshes()
     {
         _meshRequests.Dispatch(_settings.MaxChunkMeshesInRam, UploadQueue, _jobScheduler, this);

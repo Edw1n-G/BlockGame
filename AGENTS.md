@@ -36,6 +36,6 @@ These are the coding constraints for EdwinCraft. See [Documentation.md](Document
 
 ## Verification and performance work
 
-- Run the full correctness suite before accepting engine changes; GPU changes also need real-game validation.
+- Run the full correctness suite before accepting engine changes; GPU changes also need real-game validation. Tier C is currently pending reference/profile and a non-cap-limited workload: require a real-game Smoke check and disclose the missing performance gate until it is established. All benchmark runs must stay capped at 500 FPS or lower.
 - Follow [docs/benchmarking.md](docs/benchmarking.md) for the benchmark workflow, baseline lifecycle, evidence requirements and comparison gates.
 - Record measured SHAs, result tables and result-specific limitations in [docs/benchmark-history.md](docs/benchmark-history.md). Keep raw run output under ignored `artifacts/` and never commit it.

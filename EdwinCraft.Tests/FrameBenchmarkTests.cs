@@ -11,22 +11,23 @@ namespace EdwinCraft.Tests;
 
 public class FrameBenchmarkTests
 {
+    private static int Gate(FrameBenchmarkSummary[] a, FrameBenchmarkSummary[] b) => FrameComparison.Compare(a, b, new("test", "env")).GateExitCode;
     [Theory]
     [InlineData(double.NaN)]
     [InlineData(double.PositiveInfinity)]
     [InlineData(-1d)]
     public void InvalidDurationOrDistanceCannotPassFrameGate(double value)
     {
-        var good = Summary() with { Revision = new string('a', 40), FrameP95Ms = 12, FrameP99Ms = 14 };
+        var good = Summary() with { FrameP95Ms = 12, FrameP99Ms = 14 };
         foreach (var bad in new[] { good with { MeasuredSeconds = value }, good with { Distance = value } })
-            Assert.Equal(3, FrameBenchmarkReport.ComparisonExitCode([good, good, good, good, good], [bad, bad, bad]));
+            Assert.Equal(3, Gate([good, good, good, good, good], [bad, bad, bad]));
     }
 
     [Fact]
     public void ImpossibleCoverageCannotPassEvenWhenBothSidesMatch()
     {
-        var bad = Summary() with { Revision = new string('a', 40), FrameP95Ms = 12, FrameP99Ms = 14, MeanResidentFraction = 1.1 };
-        Assert.Equal(3, FrameBenchmarkReport.ComparisonExitCode([bad, bad, bad, bad, bad], [bad, bad, bad]));
+        var bad = Summary() with { FrameP95Ms = 12, FrameP99Ms = 14, MeanResidentFraction = 1.1 };
+        Assert.Equal(3, Gate([bad, bad, bad, bad, bad], [bad, bad, bad]));
     }
     [Fact]
     public void FixedSweepsReplaceCalibrationAndKeepExactCheckerboardGraph()
@@ -150,7 +151,7 @@ public class FrameBenchmarkTests
     {
         Header = new(1, new string('a',40), true, "harness", "Measure", "env", "test machine"),
         FirstDrawnTerrainSeconds = 1,
-        Workload = "test-v1", Revision = "a", Environment = "test", Graphics = "test",
+        Workload = "test-v1", Environment = "test", Graphics = "test",
         DurationSeconds = 10, MeasuredSeconds = 10, Updates = 600, FrameP50Ms = 10,
         Counts = new(100,100,100,100), InvalidReasons = []
     };
@@ -164,8 +165,8 @@ public class FrameBenchmarkTests
     [InlineData("few", 3)]
     public void FrameComparisonReturnsGateStatus(string mutation, int expected)
     {
-        var a = Summary() with { Revision = new string('a', 40), FrameP95Ms = 12, FrameP99Ms = 14 };
-        var b = a with { Revision = new string('b', 40), Header = a.Header with { EngineRevision = new string('b',40) } };
+        var a = Summary() with { FrameP95Ms = 12, FrameP99Ms = 14 };
+        var b = a with { Header = a.Header with { EngineRevision = new string('b',40) } };
         b = mutation switch
         {
             "regressed" => b with { FrameP95Ms = 15 },
@@ -175,7 +176,7 @@ public class FrameBenchmarkTests
         };
         FrameBenchmarkSummary[] candidate = mutation == "few" ? [b] : [b,b,b];
         if (mutation == "noise") candidate[1] = b with { FrameP50Ms = 20 };
-        Assert.Equal(expected, FrameBenchmarkReport.ComparisonExitCode([a,a,a,a,a], candidate));
+        Assert.Equal(expected, Gate([a,a,a,a,a], candidate));
     }
 
     [Fact]
@@ -192,12 +193,12 @@ public class FrameBenchmarkTests
     [Fact]
     public void FrameGateAllowsZeroCountersAndDoesNotApplyTimingSpreadToCounters()
     {
-        var a = Summary() with { Revision = new string('a', 40), FrameP95Ms = 12, FrameP99Ms = 14, Counts = new(0,0,0,0) };
+        var a = Summary() with { FrameP95Ms = 12, FrameP99Ms = 14, Counts = new(0,0,0,0) };
         // 0 to 1 has large relative spread but is within the absolute work-count tolerance.
         var b = a with { Counts = new(1,1,1,1) };
-        Assert.Equal(0, FrameBenchmarkReport.ComparisonExitCode([a,b,a,b,a], [b,a,b]));
-        Assert.Equal(3, FrameBenchmarkReport.ComparisonExitCode([a,a,a,a,a], [a with { MeanDrawnFraction = double.NaN },a,a]));
-        Assert.Equal(3, FrameBenchmarkReport.ComparisonExitCode([a,a,a,a,a], [a with { Counts = new(-1,0,0,0) },a,a]));
+        Assert.Equal(0, Gate([a,b,a,b,a], [b,a,b]));
+        Assert.Equal(3, Gate([a,a,a,a,a], [a with { MeanDrawnFraction = double.NaN },a,a]));
+        Assert.Equal(3, Gate([a,a,a,a,a], [a with { Counts = new(-1,0,0,0) },a,a]));
     }
 
     [Fact]
@@ -285,15 +286,4 @@ public class FrameBenchmarkTests
         Assert.Equal(0f, script.Read(1).MovementFraction);
     }
 
-    [Fact]
-    public void SchedulerQueueCountersResetWhenWaitingJobsAreDiscarded()
-    {
-        var scheduler = new EdwinCraft.Core.Jobs.JobScheduler();
-        using var provider = new EdwinCraft.Core.Terrain.Chunks.ChunkProvider(EdwinCraft.Core.Terrain.Chunks.NullChunkGpuMeshFactory.Instance);
-        scheduler.EnqueueLow(new EdwinCraft.Core.Jobs.ChunkLoadOrGenerateJob(new(0,0,0,0), 1));
-        scheduler.EnqueueHigh(new EdwinCraft.Core.Jobs.MeshGenerateJob(new(new(0,0,0,0), 1), provider));
-        Assert.Equal((1,1), scheduler.QueueDepths);
-        Assert.True(scheduler.Stop());
-        Assert.Equal((0,0), scheduler.QueueDepths);
-    }
 }

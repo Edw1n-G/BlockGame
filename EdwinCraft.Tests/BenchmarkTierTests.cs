@@ -12,7 +12,7 @@ public sealed class BenchmarkTierTests : IDisposable
     private static EvidenceHeader Header(string mode) => new(1, new string('a', 40), true, "harness", mode, "environment", "reference");
     private static FrameBenchmarkSummary Frame() => new()
     {
-        Header = Header("Measure"), Revision = new string('a', 40), Workload = "test", Environment = "test", Graphics = "test",
+        Header = Header("Measure"), Workload = "test", Environment = "test", Graphics = "test",
         MeasuredSeconds = 30, DurationSeconds = 30, FrameP50Ms = 10, FrameP95Ms = 12, FrameP99Ms = 15,
         RenderDistance = 12, WarmupSeconds = 2, FirstDrawnTerrainSeconds = 1, InvalidReasons = []
     };

@@ -38,8 +38,8 @@ public sealed class FrameBenchmarkRun
         _metrics = new((int)(options.Duration * Math.Max(1000, options.FrameCapHz * 2) + 100), (int)(options.Duration * ScriptedMovementInput.NominalUpdatesPerSecond * 4 + 100), (int)options.Duration + 3);
         _shape = ChunkSelectionShape.Create(settings.RenderDistance, settings.VerticalRenderDistance)!;
         _environment = JsonSerializer.SerializeToElement(BenchmarkEvidence.EnvironmentInfo(graphics), BenchmarkEvidence.Json);
-        _header = BenchmarkEvidence.Capture("Measure", _environment, AppContext.BaseDirectory);
-        _workload = FormattableString.Invariant($"{options.Script}/v{ScriptedMovementInput.Version}; duration={options.Duration}; seed={settings.Seed}; start={ScriptedMovementInput.StartPosition.X},{ScriptedMovementInput.StartPosition.Y},{ScriptedMovementInput.StartPosition.Z}; yaw={ScriptedMovementInput.StartYawDegrees}; pitch={ScriptedMovementInput.StartPitchDegrees}; speed={settings.PlayerMoveSpeed}; yawRate={ScriptedMovementInput.YawDegreesPerSecond}; rd={settings.RenderDistance}; vertical={settings.VerticalRenderDistance}; msaa={settings.Msaa}; vsync=false; cap={options.FrameCapHz}; updates={ScriptedMovementInput.NominalUpdatesPerSecond}; size=800x600; warmup=initial-streaming-settled-30-consecutive-under-50ms; worldName={options.World}; mapSize={settings.MapSize}; world={settings.Worldtype}");
+        _header = BenchmarkEvidence.Capture(options.Mode, _environment, AppContext.BaseDirectory);
+        _workload = FormattableString.Invariant($"{options.Script}/v{ScriptedMovementInput.Version}; duration={options.Duration}; seed={settings.Seed}; start={ScriptedMovementInput.StartPosition.X},{ScriptedMovementInput.StartPosition.Y},{ScriptedMovementInput.StartPosition.Z}; yaw={ScriptedMovementInput.StartYawDegrees}; pitch={ScriptedMovementInput.StartPitchDegrees}; speed={settings.PlayerMoveSpeed}; yawRate={ScriptedMovementInput.YawDegreesPerSecond}; rd={settings.RenderDistance}; vertical={settings.VerticalRenderDistance}; msaa={settings.Msaa}; vsync=false; cap={options.FrameCapHz}; updates={ScriptedMovementInput.NominalUpdatesPerSecond}; size=800x600; overlay=false; meshLimit={settings.MaxChunkMeshesInRam}; workers={EdwinCraft.Core.Common.CoreAvailability.GetTaskCores()}; warmup=initial-streaming-settled-30-consecutive-under-50ms; worldName={options.World}; mapSize={settings.MapSize}; world={settings.Worldtype}");
     }
     internal ChunkSelectionRegion Region(Camera camera) => new(camera.GetChunkCoord(camera.Position), _shape);
 
@@ -118,9 +118,9 @@ public sealed class FrameBenchmarkRun
         double maxGap = _metrics.MaxUpdateGapMs(elapsed);
         var summary = new FrameBenchmarkSummary
         {
-            Workload = _workload, Revision = _header.EngineRevision, Header = _header,
+            Workload = _workload, Header = _header,
             FirstDrawnTerrainSeconds = _firstDrawnTerrain, FrameCapHz = _options.FrameCapHz,
-            RenderDistance = _options.RenderDistance, World = _options.World,
+            RenderDistance = _options.RenderDistance, VerticalRenderDistance = _options.VerticalRenderDistance, World = _options.World,
             Environment = $"{System.Runtime.InteropServices.RuntimeInformation.OSDescription}; {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}; CPUs={System.Environment.ProcessorCount}; runtime={System.Environment.Version}; CPU={System.Environment.GetEnvironmentVariable("PROCESSOR_IDENTIFIER")}",
             EnvironmentInfo = _environment, Graphics = _graphics, DurationSeconds = _options.Duration, MeasuredSeconds = elapsed,
             WarmupSeconds = Started ? _start : _clock.Elapsed.TotalSeconds,

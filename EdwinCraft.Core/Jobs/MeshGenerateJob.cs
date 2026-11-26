@@ -8,11 +8,13 @@ public class MeshGenerateJob : IJob
 {
     private readonly MeshRequest _request;
     private readonly ChunkProvider _provider;
+    private Action? _release;
 
-    public MeshGenerateJob(MeshRequest request, ChunkProvider provider)
+    public MeshGenerateJob(MeshRequest request, ChunkProvider provider, Action? release = null)
     {
         _request = request;
         _provider = provider;
+        _release = release;
     }
 
     public void Execute(JobContext context)
@@ -34,8 +36,12 @@ public class MeshGenerateJob : IJob
             if (_provider.CompleteMeshRequest(_request)) _provider.UploadQueue.Enqueue(mesh);
             else mesh.Dispose();
         }
-        finally { _provider.CompleteMeshRequest(_request); }
+        finally { Discard(context); }
     }
 
-    public void Discard(JobContext? context) => _provider.CompleteMeshRequest(_request);
+    public void Discard(JobContext? context)
+    {
+        _provider.CompleteMeshRequest(_request);
+        Interlocked.Exchange(ref _release, null)?.Invoke();
+    }
 }

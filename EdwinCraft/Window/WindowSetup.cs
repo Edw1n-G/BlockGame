@@ -17,7 +17,7 @@ public class WindowSetup
         options.Title = "EdwinCraft";
         
         options.FramesPerSecond = GameSettings.Current.FrameRate;
-        options.UpdatesPerSecond = EdwinCraft.Core.Player.ScriptedMovementInput.NominalUpdatesPerSecond;
+        options.UpdatesPerSecond = GameSettings.Current.UpdateRate;
         options.VSync = GameSettings.Current.VSync;
         
         Window = Silk.NET.Windowing.Window.Create(options);
@@ -45,7 +45,6 @@ public class WindowSetup
     
         // The frame cap generally takes effect only when VSync is disabled.
         Window.FramesPerSecond = newFps;
-        Window.UpdatesPerSecond = newFps;
     }
     
     private static void OnVSyncChanged(bool VSync)

@@ -1,6 +1,6 @@
 # Benchmark history
 
-## Integration baseline status � 2026-11-19
+## Integration baseline status — 2026-11-19
 
 **Pending the push to main.** No new performance baseline or speedup is established
 by branch cleanup. The last reviewed branch commit before cleanup was
@@ -212,7 +212,7 @@ Reports: `artifacts/face-batch-baseline-20261117/`, `artifacts/face-batch-candid
 
 Result notes
 
-- **Superseded optimization claim.** The copied double-precision model did not reproduce the actual float arithmetic or set preallocation at Git revision `c2a6ab2`. Use the [current workflow for comparing Git revisions](benchmarking.md#manual-workflow).
+- **Superseded optimization claim.** The copied double-precision model did not reproduce the actual float arithmetic or set preallocation at Git revision `c2a6ab2`. Use the [current workflow for comparing Git revisions](../../benchmarking.md#manual-workflow).
 
 ## Terrain density buffer pooling — 2026-11-11
 

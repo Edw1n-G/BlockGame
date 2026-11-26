@@ -2,15 +2,17 @@ namespace EdwinCraft.Core.Diagnostics;
 
 public sealed record FrameBenchmarkSummary
 {
-    public int SchemaVersion { get; init; } = 3;
+    public int SchemaVersion { get; init; } = 4;
     public EvidenceHeader Header { get; init; } = EvidenceHeader.Unknown;
+    public long PeakWorkingSetBytes { get; init; }
+    public long MemoryLimitBytes { get; init; }
     public double FrameCapHz { get; init; } = 500;
     public double? FirstDrawnTerrainSeconds { get; init; }
     public bool CapLimited => FrameCapHz > 0 && FrameP50Ms <= 1000 / FrameCapHz * 1.05;
     public int RenderDistance { get; init; }
+    public int VerticalRenderDistance { get; init; }
     public string World { get; init; } = "terrain";
     public required string Workload { get; init; }
-    public required string Revision { get; init; }
     public required string Environment { get; init; }
     public System.Text.Json.JsonElement? EnvironmentInfo { get; init; }
     public required string Graphics { get; init; }

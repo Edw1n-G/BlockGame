@@ -130,4 +130,15 @@ public class SchedulerMeshingTests
         var mesh = Assert.Single(session.ChunkProvider.UploadQueue);
         Assert.Equal(center, mesh.ChunkPosition);
     }
+    [Fact]
+    public void SchedulerQueueCountersResetWhenWaitingJobsAreDiscarded()
+    {
+        var scheduler = new EdwinCraft.Core.Jobs.JobScheduler();
+        using var provider = new EdwinCraft.Core.Terrain.Chunks.ChunkProvider(EdwinCraft.Core.Terrain.Chunks.NullChunkGpuMeshFactory.Instance);
+        scheduler.EnqueueLow(new EdwinCraft.Core.Jobs.ChunkLoadOrGenerateJob(new(0,0,0,0), 1));
+        scheduler.EnqueueHigh(new EdwinCraft.Core.Jobs.MeshGenerateJob(new(new(0,0,0,0), 1), provider));
+        Assert.Equal((1,1), scheduler.QueueDepths);
+        Assert.True(scheduler.Stop());
+        Assert.Equal((0,0), scheduler.QueueDepths);
+    }
 }

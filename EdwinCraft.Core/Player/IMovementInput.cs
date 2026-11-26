@@ -20,7 +20,7 @@ public sealed class ScriptedMovementInput(double duration) : IMovementInput
     public static readonly Vector3 StartPosition = new(0, 150, 0);
     public const float StartYawDegrees = -90;
     public const float StartPitchDegrees = -45;
-    public const int NominalUpdatesPerSecond = 60;
+    public const int NominalUpdatesPerSecond = EdwinCraft.Core.Settings.GameSettings.DefaultUpdateRate;
     public double Elapsed { get; private set; }
     public MovementSample Read(double deltaSeconds)
     {

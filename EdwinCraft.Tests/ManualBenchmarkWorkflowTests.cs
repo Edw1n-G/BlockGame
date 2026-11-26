@@ -190,8 +190,11 @@ public class ManualBenchmarkWorkflowTests : IDisposable
     {
         string log = Path.Combine(_directory.FullName, "timeout.log");
         var timer = System.Diagnostics.Stopwatch.StartNew();
-        Assert.Throws<TimeoutException>(() => RevisionComparison.Execute("powershell.exe", _directory.FullName, log, 1,
-            "-NoProfile", "-NonInteractive", "-Command", "Write-Output started; Start-Sleep -Seconds 30"));
+        string executable = OperatingSystem.IsWindows() ? "powershell.exe" : "/bin/sh";
+        string[] args = OperatingSystem.IsWindows()
+            ? ["-NoProfile", "-NonInteractive", "-Command", "Write-Output started; Start-Sleep -Seconds 30"]
+            : ["-c", "echo started; sleep 30"];
+        Assert.Throws<TimeoutException>(() => RevisionComparison.Execute(executable, _directory.FullName, log, 1, args));
         Assert.True(timer.Elapsed < TimeSpan.FromSeconds(15));
         Assert.True(File.Exists(log));
     }

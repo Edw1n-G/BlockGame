@@ -107,9 +107,9 @@ Source content is split between `EdwinCraft.Core/Content/` (block JSONs) and `Ed
 
 ### 4.1 State machine and lifecycle
 
-- `Program.Main` → `new StateManager().Run()`.
+- `Program.Main` first dispatches `--benchmark` commands. Parent repeats/sweeps return without a window; a child configures benchmark settings before `new StateManager().Run()`.
 - `StateManager.Run` calls `WindowSetup.CreateWindow()`, hooks `Load/Render/Update/FramebufferResize`, runs the window loop, then disposes the window.
-- `onLoad` creates the GL and input contexts, initializes the shared `InputManager`, binds window actions and enters `Menu`.
+- `onLoad` creates the GL and input contexts, initializes the shared `InputManager`, binds window actions and enters `Menu`. Benchmark mode then schedules `Game` automatically via `StateChange`, applied at the end of the update.
 - `StateManager.StateChange(IStates)` only stores `_nextState`; the swap (`Exit()` of old, `Enter()` of new) happens at the end of the next `onUpdate`. Never switch states immediately.
 - `IStates`: `Enter(GL, IInputContext, InputManager, StateManager)`, `Update`, `Render`, `FramebufferResize`, `Exit`.
 - `Menu`: Egui main menu (title "EdwinCraft", start / settings / quit), a settings window (render distance, world size), a controls hint box and the embedded portrait image. "Spiel starten" calls `StateChange(new Game())`.
@@ -120,12 +120,16 @@ Source content is split between `EdwinCraft.Core/Content/` (block JSONs) and `Ed
 
 1. Uses the initialized `InputManager` supplied by `StateManager`, locks the mouse and binds the debug camera toggle for normal gameplay.
 2. Creates `EngineContext(new GlChunkMeshFactory(gl), settings: GameSettings.Current)` and registers it with `EngineContext.SetGlobal`. The context initializes block definitions and discovers texture paths without GL.
-3. Initializes worker-core settings and calls `BlockTextureLoader.Load(gl, registry)` to create the app-owned `TextureArray` on the main thread.
+3. Uses the context worker-core count and calls `BlockTextureLoader.Load(gl, registry)` to create the app-owned `TextureArray` on the main thread.
 4. Creates `PlayerCharacter` at (0, 100, 0), `Renderer` (+ `Setup`), and `PlayerMovement`. Frame benchmarks supply their scripted input and starting pose.
 5. Creates the Egui `Context` and `GameEguiIntegration`, which wraps the package integration.
 6. Creates `ChunkRequestor` (subscribes to `PlayerCharacter.OnChunkChanged`).
 7. Starts the `JobScheduler` with `CoreAvailability.GetCores()` workers and a `JobContext`.
 8. Creates `UIManager`, then `_player.ForceChunkUpdate()` to trigger the first chunk request.
+
+The window uses `GameSettings.UpdateRate` (60 Hz by default), independently of its
+frame cap. FPS changes do not modify the update rate. Benchmark coverage bookkeeping
+lives in `Diagnostics/FrameCoverage`; the settings/debug overlay is hidden.
 
 Per frame: `Update` → `PlayerMovement.MovementUpdate` (or benchmark movement) and `ChunkProvider.RequestMeshes()`; `Render` → `Renderer.Clear/Render`, depth test off, then Egui via `GameEguiIntegration.Run`. Many fields in `Game` and `Renderer` are `static`, so only one game instance is expected at a time.
 
@@ -154,7 +158,7 @@ Per frame: `Update` → `PlayerMovement.MovementUpdate` (or benchmark movement) 
 3. `RequestChunk` skips chunks already in `LoadedChunks`/`Chunkdata`, otherwise enqueues `ChunkLoadOrGenerateJob` on the low-priority queue.
 4. `ChunkLoadOrGenerateJob` generates data and publishes through `ChunkLifetimeStore` only if its generation still owns the request. It then asks the provider to remesh the chunk and its 26 neighbors.
 5. A chunk is queued only if it exists and all 26 neighbors exist in `Chunkdata` (so AO and face culling across borders are correct). `QueuedForMeshing` de-duplicates by coordinate and stores a generation number; `PendingMeshRequests` carries the coordinate and generation. Chunks beyond `MapSize` are generated as empty chunks so neighbors can still mesh.
-6. `Game.Update` → `ChunkProvider.RequestMeshes()` moves pending requests to the scheduler as `MeshGenerateJob`s while `UploadQueue.Count < MaxChunkMeshesInRam`.
+6. `Game.Update` → `ChunkProvider.RequestMeshes()` moves pending requests to the scheduler as `MeshGenerateJob`s with reservations enforcing `queued/running mesh jobs + completed uploads <= MaxChunkMeshesInRam`. Mesh jobs use high priority to make terrain visible before more low-priority generation; the bounded queue limits their demand. Completion, failure and discard release reservations after publication; GPU operations remain on the main thread.
 7. `MeshGenerateJob` picks `Lod0Mesher` / `Lod1Mesher` / `Lod2Mesher` by `ChunkCoord.LodLevel` (other levels throw), builds the CPU mesh and enqueues it on `UploadQueue`.
 8. `Renderer.Render` (main thread) checks `IsUploadCurrent` before uploading and calls `AcceptUpload` to publish the mesh; stale generations are discarded and replaced meshes go to `UnloadQueue`. Uploads have a ~5 ms budget. It then draws non-empty, frustum-visible `GlChunkMesh` instances and disposes meshes in `UnloadQueue`.
 9. `ChunkProvider.ModifyBlock` edits `ChunkData`, remeshes that chunk and, if the block is on a border, the adjacent chunk(s) via `RemeshChunk` (requires all neighbors loaded). The old mesh stays visible until the new one is uploaded.
@@ -168,7 +172,7 @@ The provider delegates instance-owned state: `ChunkLifetimeStore` owns data/load
 - Background (via `JobScheduler`): chunk generation, meshing. Anything touching `ChunkProvider` concurrent collections must stay thread-safe.
 - Main thread only: every OpenGL call (`UploadToGpu`, draw calls, texture creation, Egui rendering), input handling, `Game.Update/Render`.
 - `JobScheduler`: worker threads wait on a monitor and prefer the high-priority queue. Stopping rejects new work, discards queued jobs, and joins in-flight jobs with a ten-second default deadline. Exceptions are recorded and logged. On timeout, context shutdown returns false and leaves worker dependencies alive. `ChunkRequestor` has its own task, which `Game.Exit` stops before context shutdown.
-- Worker count: `CoreAvailability.DefaultConfig` = `max(1, ProcessorCount − 2) / 2 + 4`. `coreconfig.txt` is checked for but loading is a TODO that falls back to the default.
+- Worker count: `CoreAvailability` default = `max(1, ProcessorCount − 2) / 2 + 4`. A positive explicit constructor count overrides this default. The ignored `coreconfig.txt` loader was removed; there is no implicit worker-count config file.
 - `ChunkRequestor` uses a lock plus a single running `Task` loop for chunk-set recomputation.
 
 ### 4.7 GC and GPU memory mitigation
@@ -244,7 +248,7 @@ Block definitions live at `Content/<Namespace>/Blocks/**/*.json` (nesting allowe
 ## 7. UI and input
 
 - **Egui.NET**: `GameEguiIntegration` wraps the package `SilkGlIntegration` and removes pointer-move events while the mouse is locked. Headless tests do not validate rendering or live input; those require a real-game check.
-- **In game** (`UIManager.Draw`): crosshair, "Engine Settings" window (horizontal/vertical render distance sliders raising `OnRenderDistanceChanged`, "Unload All Chunks"), "PlayerSettings" window (move speed, mouse sensitivity), and a player info box (position, chunk, FPS). Press F to unlock the mouse before using the windows.
+- **In game** (`UIManager.Draw`, skipped during benchmarks): crosshair, "Engine Settings" window (horizontal/vertical render distance sliders raising `OnRenderDistanceChanged`, "Unload All Chunks"), "PlayerSettings" window (move speed, mouse sensitivity), and a player info box (position, chunk, FPS). Press F to unlock the mouse before using the windows.
 - **InputManager** (instance): `Actions` enum → key (`_keyBindings`) or mouse button (`_mouseBindings`), and `Actions` → callback (`SetActionBindings`). Key-down and mouse-click events invoke callbacks; held-key polling uses `IsActionPressed`. Do not map raw Silk.NET inputs directly; add an `Actions` entry, a default binding and a callback. `PlayerMovement.MovementUpdate` polls movement actions each update; `LookUpdate` handles mouse deltas via `Camera.Rotate`.
 - **Movement**: the player is a free-flying camera (no gravity or collision). `PlayerCharacter.Move` moves relative to the horizontal look direction. The debug camera (`F1`) moves independently with no chunk streaming events.
 
@@ -263,7 +267,7 @@ Per-engine-instance settings (`Clone()` supports session copies; `GameSettings.C
 | `RenderDistance` | 20 | horizontal, in chunks; setter minimum 5 |
 | `VerticalRenderDistance` | 15 | in chunks; setter minimum 5 |
 | `Lod1Distance` / `Lod2Distance` | 15 / 20 | stored, not used by the requestor yet |
-| `MaxChunkMeshesInRam` | 200 | cap on `UploadQueue` backlog |
+| `MaxChunkMeshesInRam` | 200 | cap on queued/running mesh jobs plus completed uploads |
 | `PlayerMoveSpeed` | 10 | blocks/s |
 | `MouseSensitivity` | 0.1 | |
 | `Seed` | 1 | passed to FastNoise |

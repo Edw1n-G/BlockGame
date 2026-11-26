@@ -9,11 +9,11 @@ internal static class BlockTextureLoader
     {
         string root = BlockRegistry.ResolveContentRoot(contentRoot);
         if (!Directory.Exists(root))
-            throw new DirectoryNotFoundException($"Content root nicht gefunden: {Path.GetFullPath(root)}");
+            throw new DirectoryNotFoundException($"Content root not found: {Path.GetFullPath(root)}");
 
         registry.InitializeHeadless(root);
         if (registry.TexturePaths.Count == 0)
-            throw new InvalidDataException($"Keine Texturen unter '{root}/<namespace>/Textures' gefunden.");
+            throw new InvalidDataException($"No textures found under '{root}/<namespace>/Textures'.");
 
         return new TextureArray(gl, registry.TexturePaths);
     }

@@ -63,7 +63,6 @@ public class Game : IStates
         _context = new EngineContext(new GlChunkMeshFactory(gl), settings: GameSettings.Current);
         EngineContext.SetGlobal(_context);
         
-        _context.CoreAvailability.InitializeInstance();
         _terrainTexture = BlockTextureLoader.Load(_gl, _context.BlockRegistry);
         
         _chunkProvider = _context.ChunkProvider;
@@ -78,6 +77,7 @@ public class Game : IStates
 
         if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options is { } options)
         {
+            _playerRenderer.Coverage = new();
             _benchmark = new(options, _context.Settings, $"{gl.GetStringS(StringName.Vendor)} / {gl.GetStringS(StringName.Renderer)} / {gl.GetStringS(StringName.Version)}");
             _playerMovement = new PlayerMovement(_player, _benchmark.Input, _context.Settings);
             _inputManager.SetActionBindings(Actions.DestroyBlock, () => { });
@@ -107,7 +107,7 @@ public class Game : IStates
     public unsafe void Render(double deltaTime)
     {
         long renderStart = System.Diagnostics.Stopwatch.GetTimestamp();
-        if (_benchmark != null) _playerRenderer.CoverageRegion = _benchmark.Region(PlayerCamera);
+        if (_benchmark != null) _playerRenderer.Coverage!.Region = _benchmark.Region(PlayerCamera);
         _fpsFrames++;
         double fpsSeconds = System.Diagnostics.Stopwatch.GetElapsedTime(_fpsStart).TotalSeconds;
         if (fpsSeconds >= 1)
@@ -121,9 +121,9 @@ public class Game : IStates
         
         _gl.Disable(EnableCap.DepthTest);// Keep UI visible over the world; ShaderManager.Use restores depth testing next frame.
         
-        _uiIntegration.Run(ctx => _uiManager.Draw(ctx));
+        if (_benchmark == null) _uiIntegration.Run(ctx => _uiManager.Draw(ctx));
         _benchmark?.EndFrame(deltaTime, System.Diagnostics.Stopwatch.GetElapsedTime(renderStart).TotalMilliseconds,
-            _chunkProvider, _playerRenderer.TargetResident, _playerRenderer.TargetDrawn, _chunkRequestor.LastUpdateFailure != null, !_chunkRequestor.IsUpdating);
+            _chunkProvider, _playerRenderer.Coverage?.Resident ?? 0, _playerRenderer.Coverage?.Drawn ?? 0, _chunkRequestor.LastUpdateFailure != null, !_chunkRequestor.IsUpdating);
         if (_benchmark?.Finished == true) WindowSetup.Window.Close();
     }
     
@@ -165,14 +165,14 @@ public class Game : IStates
             };
             _playerMovement.SetActiveCamera(DebugCamera);
             _playerRenderer.SetCamera(DebugCamera);
-            Console.WriteLine("Debug Camera aktiviert");
+            Console.WriteLine("Debug camera enabled");
         }
         else
         {
             _playerMovement.UsePlayerCamera();
             _playerRenderer.SetCamera(PlayerCamera);
             DebugCamera = null;
-            Console.WriteLine("Debug Camera deaktiviert");
+            Console.WriteLine("Debug camera disabled");
         }
     }
 }

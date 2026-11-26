@@ -16,7 +16,7 @@ public static class RevisionComparison
             string output = Path.GetFullPath(Path.Combine("artifacts", "revisions", $"{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}"));
             string dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet";
             int timeoutSeconds = 1800;
-            string tier = "cpu", sweep = "", frameCap = "500", world = "checkerboard", duration = "30";
+            string tier = "cpu", sweep = "", frameCap = "500", vertical = "15", world = "checkerboard", duration = "30";
             string reference = Path.GetFullPath("docs/benchmark-reference.json");
             string Invoke(string executable, string directory, string? log, params string[] command) =>
                 execute(executable, directory, log, timeoutSeconds, command);
@@ -27,6 +27,7 @@ public static class RevisionComparison
                 switch (args[i])
                 {
                     case "--tier": tier = args[i + 1]; break;
+                    case "--vertical-distance": vertical = args[i + 1]; break;
                     case "--frame-cap": frameCap = args[i + 1]; break;
                     case "--sweep": sweep = args[i + 1]; break;
                     case "--world": world = args[i + 1]; break;
@@ -44,7 +45,7 @@ public static class RevisionComparison
             if (baseline == null || candidate == null) throw new ArgumentException("Use revisions --baseline <ref> --candidate <ref> [--case pattern] [--output directory] [--dotnet executable]");
             if (tier is not ("cpu" or "frame" or "memory")) throw new ArgumentException("Unknown tier");
             if (tier != "cpu" && cases.Count > 0) throw new ArgumentException("--case applies only to cpu");
-            if (tier == "frame") EdwinCraft.Diagnostics.FrameBenchmarkOptions.Parse(["--benchmark", "--frame-cap", frameCap, "--sweep", sweep, "--world", world, "--duration", duration, "--output", Path.Combine(output, "validate")]);
+            if (tier == "frame") EdwinCraft.Diagnostics.FrameBenchmarkOptions.Parse(["--benchmark", "--mode", "Measure", "--vertical-distance", vertical, "--frame-cap", frameCap, "--sweep", sweep, "--world", world, "--duration", duration, "--output", Path.Combine(output, "validate")]);
             if (timeoutSeconds is < 1 or > 86400) throw new ArgumentException("Timeout must be 1..86400 seconds per command.");
             string root = Invoke("git", Environment.CurrentDirectory, null, "rev-parse", "--show-toplevel").Trim();
             // Resolve both before creating worktrees: branch names may move during a run.
@@ -87,7 +88,7 @@ public static class RevisionComparison
                         {
                             string game = benchmarkProjects[name].Replace(".Benchmarks", "");
                             command = ["run", "--no-build", "-c", "Release", "--project", game, "--", "--benchmark", "--sweep", sweep,
-                                "--frame-cap", frameCap, "--world", world, "--duration", duration, "--repeats", name == "baseline" ? "5" : "3", "--output", Path.Combine(pairOutput, name)];
+                                "--mode", "Measure", "--vertical-distance", vertical, "--frame-cap", frameCap, "--world", world, "--duration", duration, "--repeats", name == "baseline" ? "5" : "3", "--output", Path.Combine(pairOutput, name)];
                         }
                         else if (tier == "memory")
                             command = ["run", "--no-build", "-c", "Release", "--project", benchmarkProjects[name], "--", "chunk-memory", "--output", Path.Combine(pairOutput, name)];

@@ -32,6 +32,8 @@ public class GameSettings
     public int Msaa { get; set; } = 2;
     
     // Frame scheduling
+    public const int DefaultUpdateRate = 60;
+    public int UpdateRate { get; set; } = DefaultUpdateRate;
     public int FrameRate { get; set; } = 120;
     public event Action<int>? OnFpsChanged;
     
@@ -60,6 +62,7 @@ public class GameSettings
                 MapSize = this.MapSize,
                 Msaa = this.Msaa,
                 FrameRate = this.FrameRate,
+                UpdateRate = this.UpdateRate,
                 VSync = this.VSync
             };
         }

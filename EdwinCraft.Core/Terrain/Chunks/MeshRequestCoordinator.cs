@@ -9,6 +9,9 @@ namespace EdwinCraft.Core.Terrain.Chunks;
 internal sealed class MeshRequestCoordinator
 {
     private long _generation;
+    private readonly object _dispatchGate = new();
+    private int _inFlight;
+    internal int InFlight { get { lock (_dispatchGate) return _inFlight; } }
     public ConcurrentDictionary<ChunkCoord, long> Queued { get; } = new();
     public ConcurrentQueue<MeshRequest> Pending { get; } = new();
 
@@ -23,11 +26,23 @@ internal sealed class MeshRequestCoordinator
 
     public void Dispatch(int limit, ConcurrentQueue<BaseMesher> uploads, JobScheduler? scheduler, ChunkProvider provider)
     {
-        while (uploads.Count < limit && Pending.TryDequeue(out MeshRequest request))
+        while (true)
         {
-            if (!Queued.TryGetValue(request.Coord, out long current) || current != request.Generation) continue;
-            var job = new MeshGenerateJob(request, provider);
-            if (scheduler is null || !scheduler.EnqueueLow(job)) job.Discard(null);
+            MeshRequest request;
+            lock (_dispatchGate)
+            {
+                // Reservations cover waiting/running jobs until their output is published.
+                // Publishing precedes release, so this can over-count briefly but never under-count.
+                if (_inFlight + uploads.Count >= limit || !Pending.TryDequeue(out request)) return;
+                if (!Queued.TryGetValue(request.Coord, out long current) || current != request.Generation) continue;
+                _inFlight++;
+            }
+            // Never acquire the scheduler lock while holding _dispatchGate: Stop calls Discard.
+            var job = new MeshGenerateJob(request, provider, Release);
+            // Bounded meshing takes priority over generation to get resident terrain on screen.
+            if (scheduler is null || !scheduler.EnqueueHigh(job)) job.Discard(null);
         }
     }
+
+    private void Release() { lock (_dispatchGate) _inFlight--; }
 }

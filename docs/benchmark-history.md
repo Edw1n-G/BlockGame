@@ -8,7 +8,7 @@
 | Reference machine | Ryzen 9 7900X + NVIDIA GeForce RTX 5070 Ti |
 | GPU driver / OS | NVIDIA 610.62 / Windows 10.0.26200 observed in preflight; reconfirm after merge |
 | SDK | 10.0.103 pinned in global.json; verify the actual build SDK |
-| Reference distances | No eligible frame gate list yet: 14/16 safe but cap-limited; 18/20 exceed watchdog; 30 untested |
+| Reference distances | No eligible frame gate list yet: 18–24 horizontal / 10 vertical passed Smoke but remain cap-limited; 30 untested |
 | Harness epoch commit / tree | Pending clean merged SHA / common evidence header |
 | Previous era | [Preserved history](benchmark-history/archive/2026-11-26-pre-unified.md) |
 
@@ -28,6 +28,43 @@ Re-measure main against the baseline at milestones; percentages from separate
 optimization entries must never be added. Review a reset after 10 accepted entries
 or 20% cumulative change in a normal scenario. A new workload starts at its own
 harness epoch and is marked “since <SHA>”.
+
+## Pre-merge review fixes — 2026-11-26
+
+Mesh dispatch now reserves capacity for queued/running jobs plus completed CPU
+uploads, rather than inspecting only the upload queue before dispatch. Reservations
+release on publication, failure or discard. Bounded mesh jobs have high priority to
+make terrain visible ahead of further generation. This changes engine scheduling;
+the future baseline must include this change. No speedup is claimed.
+
+Frame schema v4 has one revision field in the evidence header, explicit Smoke/Measure
+mode, independent horizontal/vertical distances, and one reference-aware comparison
+gate. Checkerboard is the default; the overlay is hidden and coverage bookkeeping
+lives in Diagnostics. Watchdog failures preserve completed results and record invalid
+or unattempted runs. The harness identity includes all measurement wiring. Update
+rate is a shared setting independent of FPS; the ignored worker config loader is removed.
+
+Incremental verification: 582 full-suite tests passed before commit. Post-commit
+verification must rerun the suite, controls and all Smoke cases on the exact clean
+SHA and include that SHA in the merge-request evidence. The prior dirty-tree checks
+below are historical functional evidence, not that clean validation.
+
+Short GPU checks with the new code (still pre-commit), checkerboard, vertical 10,
+500 FPS cap, five seconds and one repeat:
+
+| Horizontal distance | Peak process GiB | Outcome |
+|---:|---:|---|
+| 18 | 7.40 | Valid Smoke, cap-limited |
+| 20 | see raw run | Valid Smoke, cap-limited |
+| 22 | 11.02 | Valid Smoke, cap-limited |
+| 24 | 13.12 | Valid Smoke, cap-limited |
+
+**Tier C does not gate performance yet.** The profile remains intentionally empty
+until after merge, and these heavier memory-safe workloads are still cap-limited.
+Rendering PRs must disclose this limitation and retain real-game Smoke validation.
+The earlier equal-axis watchdog failures do not apply to these new configurations.
+The unbounded GPU VramPool is an explicit follow-up; the new CPU job limit does not
+bound GPU residency. Post-merge tagging and baseline/profile establishment remain pending.
 
 ## Pipeline implementation — 2026-11-26
 

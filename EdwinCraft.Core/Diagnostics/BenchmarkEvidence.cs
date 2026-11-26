@@ -44,6 +44,9 @@ public static class BenchmarkEvidence
         // Include the game recorder and shared contracts: changes there are harness changes too.
         string tree = Git("ls-tree", "-r", revision, "--", "EdwinCraft.Benchmarks", "BlockGame.Benchmarks",
             "EdwinCraft/Diagnostics", "BlockGame/Diagnostics", "EdwinCraft.Core/Diagnostics", "BlockGame.Core/Diagnostics",
+            "EdwinCraft/States/Game.cs", "EdwinCraft/States/StateManager.cs", "EdwinCraft/Program.cs",
+            "EdwinCraft/Window/WindowSetup.cs", "EdwinCraft/Graphics/Renderer.cs", "EdwinCraft/Graphics/UI/UIManager.cs",
+            "EdwinCraft.Core/Common/CoreAvailability.cs", "EdwinCraft.Core/Settings/GameSettings.cs",
             "EdwinCraft.Core/Player/IMovementInput.cs", "BlockGame.Core/Player/IMovementInput.cs", "global.json");
         if (tree.Length == 0) throw new InvalidOperationException("Missing committed benchmark harness");
         return (revision, Git("status", "--porcelain=v1", "--untracked-files=all").Length == 0, Hash(tree));

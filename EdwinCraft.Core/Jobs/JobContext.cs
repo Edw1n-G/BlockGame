@@ -20,7 +20,7 @@ public class JobContext
         
         if (BlockRegistry == null)
         {
-            throw new InvalidOperationException("JobContext: BlockRegistry konnte nicht gefunden werden.");
+            throw new InvalidOperationException("JobContext: BlockRegistry could not be found.");
         }
     }
 }

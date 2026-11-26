@@ -49,9 +49,7 @@ public class Renderer
         _camera = camera;
     }
 
-    internal EdwinCraft.Core.Terrain.Selection.ChunkSelectionRegion? CoverageRegion { get; set; }
-    public int TargetResident { get; private set; }
-    public int TargetDrawn { get; private set; }
+    internal EdwinCraft.Diagnostics.FrameCoverage? Coverage { get; set; }
     
     /// <summary>Uploads meshes with an approximate 5 ms budget, draws visible chunks, and disposes retired meshes.</summary>
     public unsafe void Render()
@@ -81,19 +79,18 @@ public class Renderer
             }
         }
 
-        TargetResident = 0; TargetDrawn = 0;
+        Coverage?.Reset();
         foreach (var kvp in ChunkProvider.LoadedChunks) 
         {
             BaseMesher chunk = kvp.Value;
             
-            bool inTarget = CoverageRegion?.Contains(kvp.Key) == true;
-            if (inTarget) TargetResident++;
+            bool inTarget = Coverage?.Visit(kvp.Key) == true;
             if (chunk.IsEmpty) continue;
             if (!frustum.IsInFrustum(chunk.ChunkPosition)) continue;
             if (chunk.GpuMesh is GlChunkMesh mesh)
             {
                 mesh.Render(_terrainshader, chunk.Model, chunk.IndexCount);
-                if (inTarget) TargetDrawn++;
+                Coverage?.Submit(inTarget);
             }
         }
         

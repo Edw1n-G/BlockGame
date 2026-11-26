@@ -28,10 +28,11 @@ public static class FrameBenchmarkCommand
     }
 
     /// <summary>Fixed render distances, each with its own repeats folder (<c>rd-NN</c>); no calibration.</summary>
-    internal static void RunSweep(FrameBenchmarkOptions options)
+    internal static void RunSweep(FrameBenchmarkOptions options, Func<FrameBenchmarkOptions, FrameBenchmarkSummary>? runChild = null)
     {
         Directory.CreateDirectory(options.Output);
         var results = new List<(int Distance, FrameBenchmarkSummary[] Runs)>();
+        bool stopped = false;
         foreach (int distance in options.Sweep!)
         {
             Console.WriteLine($"Sweep: render distance {distance}...");
@@ -39,24 +40,28 @@ public static class FrameBenchmarkCommand
             {
                 RenderDistance = distance, Sweep = null,
                 Output = Path.Combine(options.Output, $"rd-{distance:00}")
-            });
+            }, stopped ? o => Failed(o, "Not run: an earlier distance failed") : runChild);
             results.Add((distance, runs));
+            stopped |= runs.Any(r => !r.Valid);
+            File.WriteAllText(Path.Combine(options.Output, "sweep.json"),
+                JsonSerializer.Serialize(results.Select(r => new { r.Distance, r.Runs }), BenchmarkEvidence.Json));
         }
-        File.WriteAllText(Path.Combine(options.Output, "sweep.json"),
-            JsonSerializer.Serialize(results.Select(r => new { r.Distance, r.Runs }), BenchmarkEvidence.Json));
     }
 
-    internal static FrameBenchmarkSummary[] RunRepeats(FrameBenchmarkOptions options)
+    internal static FrameBenchmarkSummary[] RunRepeats(FrameBenchmarkOptions options, Func<FrameBenchmarkOptions, FrameBenchmarkSummary>? runChild = null)
     {
         Directory.CreateDirectory(options.Output);
         var runs = new List<FrameBenchmarkSummary>();
         for (int i = 1; i <= options.Repeats; i++)
         {
-            var run = RunChild(options with { Output = Path.Combine(options.Output, $"run-{i:00}") });
+            var child = options with { Output = Path.Combine(options.Output, $"run-{i:00}") };
+            FrameBenchmarkSummary run;
+            try { run = (runChild ?? RunChild)(child); }
+            catch (Exception ex) { run = Failed(child, ex.Message); }
             runs.Add(run);
-            if (!run.Valid) System.Environment.ExitCode = 2;
+            File.WriteAllText(Path.Combine(options.Output, "repeats.json"), JsonSerializer.Serialize(runs, BenchmarkEvidence.Json));
+            if (!run.Valid) { System.Environment.ExitCode = 2; break; }
         }
-        File.WriteAllText(Path.Combine(options.Output, "repeats.json"), JsonSerializer.Serialize(runs, BenchmarkEvidence.Json));
         return runs.ToArray();
     }
 
@@ -72,6 +77,7 @@ public static class FrameBenchmarkCommand
         string[] childArgs = ["--benchmark", "--render-distance", options.RenderDistance.ToString(CultureInfo.InvariantCulture),
             "--duration", options.Duration.ToString(CultureInfo.InvariantCulture), "--script", options.Script,
             "--frame-cap", options.FrameCapHz.ToString(CultureInfo.InvariantCulture),
+            "--vertical-distance", options.VerticalRenderDistance.ToString(CultureInfo.InvariantCulture), "--mode", options.Mode,
             "--world", options.World, "--output", options.Output, "--repeats", "1"];
         foreach (string arg in childArgs) info.ArgumentList.Add(arg);
         // Logs sit beside the child folder: the child requires an empty output directory.
@@ -84,19 +90,39 @@ public static class FrameBenchmarkCommand
         var clock = Stopwatch.StartNew();
         long memoryLimit = Math.Max(1024L * 1024 * 1024, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 2);
         string? stopped = null;
+        long peak = 0;
         while (!process.WaitForExit(250))
         {
             process.Refresh();
-            if (process.WorkingSet64 > memoryLimit) stopped = $"Process exceeded the {memoryLimit / (1024d * 1024 * 1024):F1} GiB resident-memory limit (half of available physical memory)";
+            peak = Math.Max(peak, process.WorkingSet64);
+            if (process.WorkingSet64 > memoryLimit) stopped = $"Process exceeded the {memoryLimit / (1024d * 1024 * 1024):F1} GiB resident-memory limit (half of the runtime-reported total available memory)";
             if (clock.Elapsed.TotalSeconds > options.Duration + 120) stopped = "Process exceeded the warm-up/run/shutdown deadline";
             if (stopped != null) { process.Kill(entireProcessTree: true); process.WaitForExit(); break; }
         }
         Task.WaitAll(output, error);
-        if (stopped != null) throw new InvalidOperationException(stopped);
+        if (stopped != null) return Failed(options, stopped, peak, memoryLimit);
         string summary = Path.Combine(options.Output, "summary.json");
         if (!File.Exists(summary) || process.ExitCode is not (0 or 2))
             throw new InvalidOperationException($"Run failed (exit {process.ExitCode}); see {options.Output}.stderr.log");
-        return JsonSerializer.Deserialize<FrameBenchmarkSummary>(File.ReadAllText(summary), BenchmarkEvidence.Json)
+        var result = JsonSerializer.Deserialize<FrameBenchmarkSummary>(File.ReadAllText(summary), BenchmarkEvidence.Json)
             ?? throw new InvalidDataException("Missing frame summary");
+        result = result with { PeakWorkingSetBytes = peak, MemoryLimitBytes = memoryLimit };
+        File.WriteAllText(summary, JsonSerializer.Serialize(result, BenchmarkEvidence.Json));
+        return result;
+    }
+    private static FrameBenchmarkSummary Failed(FrameBenchmarkOptions options, string reason, long peak = 0, long limit = 0)
+    {
+        var summary = new FrameBenchmarkSummary
+        {
+            Header = BenchmarkEvidence.Capture(options.Mode, BenchmarkEvidence.EnvironmentInfo()),
+            RenderDistance = options.RenderDistance, VerticalRenderDistance = options.VerticalRenderDistance,
+            World = options.World, Workload = $"{options.Script}; rd={options.RenderDistance}; vertical={options.VerticalRenderDistance}",
+            Environment = System.Runtime.InteropServices.RuntimeInformation.OSDescription, Graphics = "unavailable",
+            FrameCapHz = options.FrameCapHz, DurationSeconds = options.Duration, InvalidReasons = [reason],
+            PeakWorkingSetBytes = peak, MemoryLimitBytes = limit
+        };
+        Directory.CreateDirectory(options.Output);
+        File.WriteAllText(Path.Combine(options.Output, "summary.json"), JsonSerializer.Serialize(summary, BenchmarkEvidence.Json));
+        return summary;
     }
 }

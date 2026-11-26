@@ -14,7 +14,7 @@ public static class FrameBenchmarkReport
     {
         var warnings = new List<string>();
         if (baseline.SchemaVersion != candidate.SchemaVersion || baseline.Workload != candidate.Workload ||
-            baseline.RenderDistance != candidate.RenderDistance || baseline.World != candidate.World ||
+            baseline.RenderDistance != candidate.RenderDistance || baseline.VerticalRenderDistance != candidate.VerticalRenderDistance || baseline.World != candidate.World ||
             baseline.FrameCapHz != candidate.FrameCapHz || baseline.DurationSeconds != candidate.DurationSeconds)
             warnings.Add("INCOMPATIBLE: workload/settings/schema differ");
         if (!baseline.Header.IsVerified || !candidate.Header.IsVerified ||
@@ -67,7 +67,7 @@ public static class FrameBenchmarkReport
             text.AppendLine(FormattableString.Invariant($"| {name} | {FrameMetrics.Percentile(values,.5):F3} | {values.Min():F3} | {values.Max():F3} | {spread:P1}{(spread > .05 ? " NOISY" : "")} |"));
         }
         if (runs.Length < 3) text.AppendLine("Fewer than three repeats: exploratory result.");
-        text.AppendLine("\nRevisions: " + string.Join(", ", runs.Select(r => r.Revision).Distinct()));
+        text.AppendLine("\nRevisions: " + string.Join(", ", runs.Select(r => r.Header.EngineRevision).Distinct()));
         foreach (string warning in runs.Skip(1).SelectMany(run => CompareWarnings(runs[0], run)).Distinct())
             text.AppendLine(warning);
         return text.ToString();
@@ -121,25 +121,4 @@ public static class FrameBenchmarkReport
         return text.ToString();
     }
 
-    public static int ComparisonExitCode(FrameBenchmarkSummary[] baseline, FrameBenchmarkSummary[] candidate)
-    {
-        if (baseline.Length < 5 || candidate.Length < 3) return 3;
-        var all = baseline.Concat(candidate).ToArray();
-        if (all.Any(r => r.SchemaVersion != 3 || !r.Header.IsVerified || r.Header.EngineRevision != r.Revision || r.Revision.Length != 40 || !r.Revision.All(Uri.IsHexDigit) ||
-            !double.IsFinite(r.FrameCapHz) || r.FrameCapHz < 1 || r.FrameCapHz > 500 ||
-            !double.IsFinite(r.MeasuredSeconds) || r.MeasuredSeconds <= 0 ||
-            !double.IsFinite(r.Distance) || r.Distance < 0 ||
-            r.MeanResidentFraction > 1 || r.MeanDrawnFraction > 1 ||
-            Metrics.Any(m => !double.IsFinite(m.Get(r)) || m.Get(r) < 0))) return 3;
-        if (baseline.Select(r => r.Revision).Distinct().Count() != 1 || candidate.Select(r => r.Revision).Distinct().Count() != 1) return 3;
-        if (all.Any(r => CompareWarnings(baseline[0], r).Length > 0)) return 3;
-        foreach (var (_, selector) in Metrics.Take(3))
-        {
-            if (baseline.Any(r => selector(r) <= 0) || candidate.Any(r => selector(r) <= 0) ||
-                FrameMetrics.RelativeSpread(baseline.Select(selector)) > .05 ||
-                FrameMetrics.RelativeSpread(candidate.Select(selector)) > .05) return 3;
-        }
-        return Metrics.Take(3).Any(m => FrameMetrics.Percentile(candidate.Select(m.Get), .5) >
-            FrameMetrics.Percentile(baseline.Select(m.Get), .5) * 1.05) ? 2 : 0;
-    }
 }

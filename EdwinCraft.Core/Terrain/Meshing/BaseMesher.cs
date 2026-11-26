@@ -53,7 +53,7 @@ public class BaseMesher : IDisposable
         
         if (_blockRegistry == null)
         {
-            throw new InvalidOperationException("BlockRegistry konnte nicht gefunden werden.");
+            throw new InvalidOperationException("BlockRegistry could not be found.");
         }
         
         if (!_provider.VertexListPool.TryDequeue(out var vertices))

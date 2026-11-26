@@ -14,7 +14,7 @@ public static class FrameComparison
         bool referenceMatches = reference != null && !string.IsNullOrWhiteSpace(reference.EnvironmentFingerprint) &&
             baseline.Concat(candidate).All(r => r.Header.EnvironmentFingerprint == reference.EnvironmentFingerprint);
         if (!referenceMatches) warnings.Add("INFORMATIONAL: environment is not the established reference machine/driver/OS/runtime");
-        int code = FrameBenchmarkReport.ComparisonExitCode(baseline, candidate);
+        int code = Evaluate(baseline, candidate);
         if (code == 3) warnings.Add("Frame evidence is indeterminate: inspect validity, provenance, repeat count, 5% spread, work/coverage and cap flags");
         if (baseline.Length < 5 || candidate.Length < 3) { warnings.Add("Baseline requires five repeats; candidate requires three"); code = 3; }
         if (!referenceMatches) code = 3;
@@ -37,5 +37,26 @@ public static class FrameComparison
     {
         var reference = File.Exists(referencePath) ? TierReports.Read<FrameReference>(referencePath) : null;
         return TierReports.Write(Compare(FrameBenchmarkReport.ReadRuns(baseline), FrameBenchmarkReport.ReadRuns(candidate), reference), output);
+    }
+    private static int Evaluate(FrameBenchmarkSummary[] baseline, FrameBenchmarkSummary[] candidate)
+    {
+        if (baseline.Length < 5 || candidate.Length < 3) return 3;
+        var all = baseline.Concat(candidate).ToArray();
+        if (all.Any(r => r.SchemaVersion != 4 || !r.Header.IsVerified ||
+            !double.IsFinite(r.FrameCapHz) || r.FrameCapHz < 1 || r.FrameCapHz > 500 ||
+            !double.IsFinite(r.MeasuredSeconds) || r.MeasuredSeconds <= 0 ||
+            !double.IsFinite(r.Distance) || r.Distance < 0 ||
+            r.MeanResidentFraction > 1 || r.MeanDrawnFraction > 1 ||
+            FrameBenchmarkReport.Metrics.Any(m => !double.IsFinite(m.Get(r)) || m.Get(r) < 0))) return 3;
+        if (baseline.Select(r => r.Header.EngineRevision).Distinct().Count() != 1 || candidate.Select(r => r.Header.EngineRevision).Distinct().Count() != 1) return 3;
+        if (all.Any(r => FrameBenchmarkReport.CompareWarnings(baseline[0], r).Length > 0)) return 3;
+        foreach (var (_, selector) in FrameBenchmarkReport.Metrics.Take(3))
+        {
+            if (baseline.Any(r => selector(r) <= 0) || candidate.Any(r => selector(r) <= 0) ||
+                FrameMetrics.RelativeSpread(baseline.Select(selector)) > .05 ||
+                FrameMetrics.RelativeSpread(candidate.Select(selector)) > .05) return 3;
+        }
+        return FrameBenchmarkReport.Metrics.Take(3).Any(m => FrameMetrics.Percentile(candidate.Select(m.Get), .5) >
+            FrameMetrics.Percentile(baseline.Select(m.Get), .5) * 1.05) ? 2 : 0;
     }
 }

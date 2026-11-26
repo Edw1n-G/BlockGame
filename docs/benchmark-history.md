@@ -40,9 +40,22 @@ bypass it. No frame deadline or speedup is claimed.
 
 Scheduler workload v2 cycles all four priorities. The future baseline must include
 this policy and matching workload; the old two-queue timings are not comparable.
-Pre-commit verification passed 587 tests, including FIFO, urgency, fairness,
-concurrent dispatch, shutdown and mesh backpressure tests. Exact clean-commit
-validation is recorded with the merge-request evidence before baseline collection.
+Clean measured code revision: `5cfa9efccc55fe50280f14d130051dc2fb9d4a17`. Release rebuild passed (29 warnings,
+zero errors), 587 tests passed with no failures/skips, comparator controls passed
+4/4, and all 59 CPU Smoke cases completed. CPU and frame evidence headers confirm
+this SHA and a clean tree. No Measure timing or speedup is claimed.
+
+Real-game Smoke used checkerboard, a 500 FPS cap, five seconds and one repeat:
+
+| Horizontal / vertical | Peak process GiB | Result |
+|---|---:|---|
+| 24 / 10 | 13.13 | Valid functional Smoke; cap-limited |
+| 26 / 10 | 15.44 | Update-rate degraded; cap-limited |
+
+Distance 26 was the requested workload increase after distance 24 reached the cap.
+It approached the 15.57 GiB watchdog limit and missed the 90% update-count target,
+so no further memory increase was attempted. Neither run qualifies for a frame
+performance baseline. **Tier C performance gate pending.**
 
 ## Pre-merge review fixes — 2026-11-26
 

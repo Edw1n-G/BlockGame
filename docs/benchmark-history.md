@@ -29,6 +29,29 @@ optimization entries must never be added. Review a reset after 10 accepted entri
 or 20% cumulative change in a normal scenario. A new workload starts at its own
 harness epoch and is marked “since <SHA>”.
 
+## Preserve block edits during meshing — 2026-11-26
+
+Clean measured revision: `2a3a55b8b497fad9349a9fd46be3e7d70d49957a`.
+Every remesh request now replaces the coordinate's generation marker and enqueues
+that generation. Superseded queued jobs are skipped; already-running jobs discard
+their CPU mesh when completion no longer owns the marker. Serialized publication
+prevents concurrent request writers from restoring an older generation.
+
+Deterministic place/break regression tests hold a real completed CPU mesh before
+publication, edit the same ChunkData instance, then verify stale-result disposal,
+preservation of the replacement request, and acceptance of the updated geometry.
+
+| Validation | Result |
+|---|---|
+| Release build / correctness | Passed; 601 tests, no failures/skips |
+| CPU Smoke | All 59 cases completed |
+| GPU Smoke: checkerboard 26 horizontal / 10 vertical, five seconds, one repeat, 500 FPS cap | Valid, no degradation; cap-limited |
+| Peak process memory / watchdog | 15.39 / 15.57 GiB |
+
+The frame check is functional evidence, not a performance verdict. No larger
+workload was attempted near the memory watchdog limit. Tier C performance gate
+remains pending; no baseline or speedup is claimed.
+
 ## Adaptive idle GPU budget — 2026-11-26
 
 Clean measured revision: `3df6b8acd8e3498c9753a2c69e8504e2e3d799cd`.

@@ -365,6 +365,6 @@ changes again, collect a new baseline and candidate with that same harness.
 
 | Priority | Follow-up | Reason |
 |---|---|---|
-| P2 | Bound retained GPU buffers in VramPool by bytes/count and measure unload/reload. | Retired GPU buffers currently remain pooled until shutdown; the CPU mesh job cap does not bound GPU residency. |
+| P2 | Measure unload/reload and tune the bounded GPU pool. | Idle retention is now limited to 64 meshes / 64 MiB of buffer capacity; active GPU residency and driver overhead remain outside that budget. No performance gain is established. |
 | P3 | Print a copyable benchmark command with the resolved .NET executable. | The pinned SDK and optional executable override do not expose the resolved command in reports. |
 | P3 | Normalize additional case-level BenchmarkDotNet statistical warnings. | Raw reports contain warnings beyond the currently normalized diagnostics. |

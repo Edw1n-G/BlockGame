@@ -7,7 +7,7 @@ namespace EdwinCraft.Core.Terrain.Chunks;
 /// <summary>Owns mesh queues and pools; disposal must run on the graphics thread.</summary>
 internal sealed class ChunkMeshResources : IDisposable
 {
-    public ConcurrentQueue<PooledMeshBuffer> VramPool { get; } = new();
+    public GpuMeshPool VramPool { get; } = new();
     public BoundedConcurrentPool<List<byte>> VertexListPool { get; } = new(Environment.ProcessorCount);
     public BoundedConcurrentPool<List<uint>> IndexListPool { get; } = new(Environment.ProcessorCount);
     public ConcurrentQueue<BaseMesher> UploadQueue { get; } = new();
@@ -16,11 +16,11 @@ internal sealed class ChunkMeshResources : IDisposable
 
     public void Dispose()
     {
+        VramPool.Dispose();
         foreach (var mesh in LoadedChunks.Values) mesh.Dispose();
         LoadedChunks.Clear();
         while (UploadQueue.TryDequeue(out var mesh)) mesh.Dispose();
         while (UnloadQueue.TryDequeue(out var mesh)) mesh.Dispose();
-        while (VramPool.TryDequeue(out var buffer)) buffer.Mesh.Dispose();
         while (VertexListPool.TryDequeue(out _)) { }
         while (IndexListPool.TryDequeue(out _)) { }
     }

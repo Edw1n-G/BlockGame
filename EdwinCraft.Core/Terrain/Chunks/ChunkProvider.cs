@@ -21,7 +21,7 @@ public class ChunkProvider : IDisposable
     private readonly ChunkLifetimeStore _lifetime = new();
     
     /// <summary>Uploaded meshes available for reuse on the main thread.</summary>
-    public ConcurrentQueue<PooledMeshBuffer> VramPool => _resources.VramPool;
+    public GpuMeshPool VramPool => _resources.VramPool;
     
     public BoundedConcurrentPool<List<byte>> VertexListPool => _resources.VertexListPool;
     

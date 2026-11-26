@@ -10,6 +10,7 @@ public sealed class NullChunkGpuMeshFactory : IChunkGpuMeshFactory
 
 internal sealed class NullChunkGpuMesh : IChunkGpuMesh
 {
+    public ulong AllocatedBytes => 0;
     public bool CanReuse => false;
     public void Dispose() { }
 }

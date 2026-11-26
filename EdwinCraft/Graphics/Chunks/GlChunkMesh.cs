@@ -12,6 +12,8 @@ internal sealed class GlChunkMesh(GL gl) : IChunkGpuMesh
     private nuint _vboCapacity;
     private nuint _eboCapacity;
 
+    public ulong AllocatedBytes => (ulong)_vboCapacity + (ulong)_eboCapacity;
+
     public bool CanReuse => _vao != 0 && _vbo != 0 && _ebo != 0;
 
     internal unsafe void Create(ReadOnlySpan<byte> vertexSpan, ReadOnlySpan<uint> indexSpan)
@@ -113,5 +115,7 @@ internal sealed class GlChunkMesh(GL gl) : IChunkGpuMesh
         _gl.DeleteVertexArray(_vao);
         _gl.DeleteBuffer(_vbo);
         _gl.DeleteBuffer(_ebo);
+        _vao = _vbo = _ebo = 0;
+        _vboCapacity = _eboCapacity = 0;
     }
 }

@@ -186,7 +186,7 @@ public class BaseMesher : IDisposable
             }
         }
         
-        if (GpuMesh is { CanReuse: true } mesh)
+        if (GpuMesh is { } mesh)
             _provider.VramPool.Enqueue(new PooledMeshBuffer(mesh));
         GpuMesh = null;
 

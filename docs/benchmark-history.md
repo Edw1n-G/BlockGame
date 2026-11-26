@@ -29,6 +29,29 @@ optimization entries must never be added. Review a reset after 10 accepted entri
 or 20% cumulative change in a normal scenario. A new workload starts at its own
 harness epoch and is marked “since <SHA>”.
 
+## Adaptive idle GPU budget — 2026-11-26
+
+Clean measured revision: `3df6b8acd8e3498c9753a2c69e8504e2e3d799cd`.
+Supersedes the fixed pool limits below: idle buffer retention now uses 12.5% of
+currently free GPU memory, refreshed once per second. Falling budgets trim the
+pool immediately. NVIDIA NVX and ATI VBO memory queries are supported; unavailable
+telemetry disables caching. Active meshes remain outside this idle budget.
+
+| Validation | Result |
+|---|---|
+| Release build / full suite | Passed; 599 tests, zero failures/skips |
+| CPU Smoke | All 59 cases completed |
+| GPU Smoke: checkerboard, 26 horizontal / 10 vertical, 5 seconds, one repeat, 500 FPS cap | Valid, no degradation; cap-limited |
+| NVIDIA memory query at startup | 13,722 MiB free; initial adaptive budget 1,715 MiB |
+| Peak process memory / watchdog | 15.45 / 15.57 GiB (not a VRAM measurement) |
+
+The GPU run confirms the real NVIDIA query path. ATI and unsupported hardware
+were not available for real-device validation; pool tests cover changing budgets,
+zero/unknown availability, trimming and ownership. Near-watchdog process memory
+precludes increasing this distance further. No speedup or optimal budget fraction
+is established; Tier C performance gate remains pending. New memory-query wiring
+is included in the harness fingerprint; future baselines must include this change.
+
 ## Bounded idle GPU pool — 2026-11-26
 
 Clean measured revision: `2e2ea9a3db4e38409444ec595ac49fa7d791a7cb`.

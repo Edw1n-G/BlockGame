@@ -45,6 +45,8 @@ public static class BenchmarkEvidence
         string tree = Git("ls-tree", "-r", revision, "--", "EdwinCraft.Benchmarks",
             "EdwinCraft/Diagnostics", "EdwinCraft.Core/Diagnostics",
             "EdwinCraft/States/Game.cs", "EdwinCraft/States/StateManager.cs", "EdwinCraft/Program.cs",
+            "EdwinCraft/States/GameResources.cs", "Directory.Build.targets",
+            "EdwinCraft/EdwinCraft.csproj", "EdwinCraft.Core/EdwinCraft.Core.csproj", "EdwinCraft.Core/native",
             "EdwinCraft/Window/WindowSetup.cs", "EdwinCraft/Graphics/Renderer.cs", "EdwinCraft/Graphics/UI/UIManager.cs",
             "EdwinCraft/Graphics/Chunks/GlGpuMemory.cs",
             "EdwinCraft.Core/Common/CoreAvailability.cs", "EdwinCraft.Core/Settings/GameSettings.cs",

@@ -303,6 +303,8 @@ Block definitions live at `Content/<Namespace>/Blocks/**/*.json` (nesting allowe
 
 ## 7. UI and input
 
+The vendored Silk integration files were removed after the package-backed build and the user's manual UI smoke check passed.
+
 - **Egui.NET**: `GameEguiIntegration` wraps the package `SilkGlIntegration` and removes pointer-move events while the mouse is locked. Headless tests do not validate rendering or live input; those require a real-game check.
 - **In game** (`UIManager.Draw`, skipped during benchmarks): crosshair, "Engine Settings" window (horizontal/vertical render distance sliders raising `OnRenderDistanceChanged`, "Unload All Chunks"), "PlayerSettings" window (move speed, mouse sensitivity), and a player info box (position, chunk, FPS). Press F to unlock the mouse before using the windows.
 - **InputManager** (instance): `Actions` enum → key (`_keyBindings`) or mouse button (`_mouseBindings`), and `Actions` → callback (`SetActionBindings`). Key-down and mouse-click events invoke callbacks; held-key polling uses `IsActionPressed`. Do not map raw Silk.NET inputs directly; add an `Actions` entry, a default binding and a callback. `PlayerMovement.MovementUpdate` polls movement actions each update; `LookUpdate` handles mouse deltas via `Camera.Rotate`.

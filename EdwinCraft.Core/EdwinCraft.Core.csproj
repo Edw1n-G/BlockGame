@@ -17,7 +17,6 @@
     </ItemGroup>
 
     <ItemGroup>
-        <None Update="FastNoise.dll" CopyToOutputDirectory="PreserveNewest" />
         <Content Include="Content/**/Blocks/**/*.json" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 </Project>

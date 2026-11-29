@@ -116,11 +116,9 @@ public class ManualBenchmarkWorkflowTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    [InlineData(true, true)]
-    public void RevisionWorkflowTestsBeforeMeasuringAndStopsOnFailure(bool failTests, bool legacyBaseline)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RevisionWorkflowTestsBeforeMeasuringAndStopsOnFailure(bool failTests)
     {
         string output = Path.Combine(_directory.FullName, "revision-run");
         var commands = new List<string>();
@@ -131,10 +129,9 @@ public class ManualBenchmarkWorkflowTests : IDisposable
             if (args[0] == "worktree" && args[1] == "add")
             {
                 string checkout = args[^2];
-                bool legacy = legacyBaseline && args[^1][0] == 'a';
-                string project = legacy ? "BlockGame.Benchmarks" : "EdwinCraft.Benchmarks";
+                string project = "EdwinCraft.Benchmarks";
                 Directory.CreateDirectory(Path.Combine(checkout, project));
-                File.WriteAllText(Path.Combine(checkout, legacy ? "Rendering.sln" : "EdwinCraft.sln"), "");
+                File.WriteAllText(Path.Combine(checkout, "EdwinCraft.sln"), "");
                 File.WriteAllText(Path.Combine(checkout, project, project + ".csproj"), "");
             }
             if (args[0] == "test" && failTests) throw new InvalidOperationException("test failure");
@@ -153,7 +150,7 @@ public class ManualBenchmarkWorkflowTests : IDisposable
         var stages = commands.Where(c => c.StartsWith("test ") || c.StartsWith("run ")).ToArray();
         Assert.Equal(failTests ? 1 : 6, stages.Length);
         Assert.StartsWith("test ", stages[0]);
-        Assert.Contains(legacyBaseline ? "--solution Rendering.sln" : "--solution EdwinCraft.sln", stages[0]);
+        Assert.Contains("--solution EdwinCraft.sln", stages[0]);
         if (!failTests)
         {
             Assert.StartsWith("test ", stages[1]);
@@ -163,7 +160,7 @@ public class ManualBenchmarkWorkflowTests : IDisposable
             Assert.Contains("candidate", measurements[2]); Assert.Contains("baseline", measurements[3]);
             Assert.All(stages.Where(c => c.StartsWith("run ")), c => Assert.Contains("--case mesh/*", c));
             Assert.All(measurements.Where(c => c.Contains("baseline")), c => Assert.Contains(
-                legacyBaseline ? "--project BlockGame.Benchmarks" : "--project EdwinCraft.Benchmarks", c));
+                "--project EdwinCraft.Benchmarks", c));
             Assert.All(measurements.Where(c => c.Contains("candidate")), c => Assert.Contains("--project EdwinCraft.Benchmarks", c));
             Assert.True(File.Exists(Path.Combine(output, "comparison.json")));
         }

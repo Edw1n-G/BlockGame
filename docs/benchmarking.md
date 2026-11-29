@@ -1,6 +1,6 @@
 # Benchmarking
 
-Use the SDK pinned in `global.json` on Windows x64. Run from the repository root.
+Use the SDK pinned in `global.json` on Windows or Linux x64. Reference GPU validation remains local to the documented Windows machine. Run from the repository root.
 Benchmark results, measured SHAs, tables and result-specific limitations belong in
 [benchmark-history.md](benchmark-history.md). Raw output stays under ignored `artifacts/`.
 
@@ -102,7 +102,7 @@ a PR. Use `bench cpu compare main HEAD` for the CPU gate. Rendering/streaming/cu
 PRs require local real-game validation. While Tier C is pending, disclose that no
 frame performance verdict exists; once activated, require reference-machine gate results.
 Mention cumulative drift and a reset review in the PR near either threshold above.
-The Windows CI workflow runs full correctness tests, deterministic controls and
+The Windows/Linux CI workflow runs full correctness tests, deterministic controls and
 Smoke only. Hosted timings never establish Measure performance or frame verdicts.
 
 ## Manual workflow
@@ -134,8 +134,9 @@ dotnet run --project EdwinCraft.Benchmarks -- validate-controls
 ```
 
 Smoke allows dirty source and uses BenchmarkDotNet's Dry job. Its timings cannot
-establish performance. Measure uses normal sampling. Optional wrappers under
-`scripts/` invoke the same CLI and propagate its exit status.
+establish performance. Measure uses normal sampling. `bench.ps1` is the PowerShell launcher; all benchmark
+commands dispatch through `BenchCli`. On Linux without PowerShell, use the documented
+`dotnet run` prefix with the same arguments.
 The manual workflow does not require scripted result hashes, portable ZIPs or
 session drift checks.
 
@@ -151,8 +152,8 @@ baseline/candidate, then candidate/baseline. This balances first/second position
 does not eliminate machine drift. Each pair is compared independently without pooling
 samples; both must pass. Any regression fails; otherwise insufficient evidence returns 3.
 It stops on test or measurement failure. Both revisions must contain a compatible
-benchmark harness. The command detects `EdwinCraft.sln` and `EdwinCraft.Benchmarks`
-in renamed checkouts, and `Rendering.sln` and `BlockGame.Benchmarks` in older revisions.
+benchmark harness with `EdwinCraft.sln` and `EdwinCraft.Benchmarks`. Pre-rename
+checkouts are not supported in this baseline era.
 No reference implementation is substituted for either engine revision.
 
 Repeat `--case` to select multiple patterns; omit it for all workloads. `--dotnet <executable>`
@@ -165,10 +166,11 @@ preserves that worktree for inspection. The current checkout is not switched or 
 `--timeout-seconds` bounds each child command (default 1800, range 1–86400). On timeout
 the process tree is terminated, output is retained, and the run returns 1.
 
-Legacy `compare` and `revisions` commands remain compatibility aliases, not separate
-workflows. `revisions --tier cpu|frame|memory --baseline <ref> --candidate <ref>` is
-the lower-level runner used by `bench <tier> compare`; `--tier` defaults to cpu.
-Use the unified commands above for new work.
+Bare `--mode`, `compare`, `revisions`, `chunk-memory` and `selection-capacity` entry
+points have been removed. Use `cpu run`, `<tier> compare`, `memory run`, and
+`memory selection-capacity`. `validate-controls` remains the single control command.
+`--dotnet <executable>` on CPU runs/revision comparisons overrides `DOTNET_HOST_PATH`;
+otherwise the current dotnet host or PATH is used.
 
 ## Comparison gate
 
@@ -345,7 +347,7 @@ to the new instrumentation.
 | `selection-movement/*` | Warm same-position, walking, diagonal, vertical, teleport, resize and burst paths |
 | `requestor-cold/*` | One notification at the origin through completion of the first population |
 | `requestor-coalescing/*` | One in-flight request plus 32 overlapping diagonal movement notifications through the final commit |
-| `selection-capacity` | Active-set and scratch-list counts and capacities after each warm movement path |
+| `memory selection-capacity` | Active-set and scratch-list counts and capacities after each warm movement path |
 | `chunk-memory` | Retained generated block storage and logical content fingerprints |
 | Game `--benchmark` | Real streaming, scheduling, uploads and frame/update intervals at explicit distances |
 
@@ -364,7 +366,7 @@ commits and rollbacks. Run both with `--mode Smoke --case "requestor-cold/*" --c
 
 ## Retained selection capacity
 
-`dotnet run -c Release --project EdwinCraft.Benchmarks -- selection-capacity --output artifacts/selection-capacity`
+`dotnet run -c Release --project EdwinCraft.Benchmarks -- memory selection-capacity --output artifacts/selection-capacity`
 writes one JSON row per movement scenario. Each row records live counts and allocated
 coordinate slots for the active hash set and both delta lists after initial population,
 after the first closed path, and after repeating that path warm. Compare capacities

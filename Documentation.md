@@ -11,16 +11,16 @@ This document describes the implementation and layout. [AGENTS.md](AGENTS.md) de
 | Language / runtime | C#, `net10.0`, nullable + implicit usings enabled, unsafe code allowed |
 | Windowing / input / GL | Silk.NET 2.23.0 (`Windowing`, `Input`, `OpenGL`) |
 | UI | `Egui.Silk.NET` + `Egui.Silk.NET.OpenGL` 0.10.5 (package integration, see §7) |
-| Noise | FastNoise2 via native `FastNoise.dll` (P/Invoke wrapper `FastNoise2.cs`) |
+| Noise | FastNoise2 1.1.1 (`903c1f2`), platform-native library through `FastNoise2.cs`; see §2 |
 | Images | StbImageSharp (textures) |
 | Chunk size | 16×16×16 blocks (`ChunkData.ChunkSize`) |
 | World bounds | X/Z limited by `GameSettings.MapSize` (in chunks, default 100); Y unbounded |
 | Chunk model | "Cubic chunks": chunks stack in Y as well as X/Z |
-| Platform notes | Bundled native DLLs (`FastNoise.dll`, `NodeEditorIpc.dll`) are Windows binaries. DPI scaling code (`GetDpiForWindow`) is Windows-only but guarded by a Win32 handle check. |
+| Platforms | Windows/Linux x64 native binaries; OpenGL 4.6 core is requested explicitly. DPI calls remain guarded by a Win32 handle check. |
 
 ## 2. Quick start
 
-Requirements: .NET 10 SDK, a GPU/driver with OpenGL 4.6, the native DLLs next to the executable (the csproj copies them).
+Requirements: .NET 10 SDK, a GPU/driver with OpenGL 4.6, the matching native libraries next to the executable (the csproj copies them).
 
 ```
 dotnet restore EdwinCraft/EdwinCraft.csproj
@@ -29,11 +29,36 @@ dotnet run --project EdwinCraft/EdwinCraft.csproj
 
 The working directory must allow `Content/` to be found. `BlockRegistry.ResolveContentRoot` tries `./Content`, `<AppBase>/Content`, `<cwd>/EdwinCraft/Content`, `<cwd>/../EdwinCraft/Content`. The projects copy the block JSON, PNG textures and shaders to the output directory. Shaders are loaded from `Graphics/Shader/` under the executable directory.
 
-Headless correctness tests (Windows x64, pinned SDK from `global.json`; no GL context required):
+Headless correctness tests (Windows/Linux x64, pinned SDK from `global.json`; no GL context required):
 
 ```
 dotnet test --solution EdwinCraft.sln -c Release
 ```
+
+### Native library provenance and selection
+
+The supplied builds are FastNoise2 **1.1.1**, source commit
+[`903c1f2d2f9d53ddce94cd223f32727d9ab3aeaa`](https://github.com/Auburn/FastNoise2/commit/903c1f2d2f9d53ddce94cd223f32727d9ab3aeaa)
+(upstream commit message: “Bump v1.1.1”), licensed under [MIT](licenses/FastNoise2-LICENSE).
+The version attribution comes from the supplied library set; the hashes below identify
+the exact binaries, without claiming a reproducible source-to-binary verification.
+
+`Directory.Build.targets` selects `native/<RuntimeIdentifier>/` (or the SDK host RID
+when no target is supplied), flattens the matching libraries into output/publish,
+and propagates them to tests/benchmarks through project references. Supported RIDs
+are `win-x64` and `linux-x64`. Cross-publish with an explicit `-r`; Linux needs its
+normal C/C++ runtime and a display/OpenGL driver for the game. CPU tests need no display.
+Clean the build when replacing native libraries to avoid stale output copies.
+
+`NodeEditorIpc` has no current C# caller. It is retained for planned realtime noise
+editing; copying it does not enable that feature. The old project-root DLLs were removed.
+
+| Native file | SHA-256 |
+|---|---|
+| Core `native/win-x64/FastNoise.dll` | `B41124E53B4211326DAA425A9AFE3DD3A9252FAFEA8E32E8A196CB651A8FFAD9` |
+| Core `native/linux-x64/libFastNoise.so` | `77140F976F0877435BF12AC4B454655EC42F0AECD1797582E22A5DEA9069359C` |
+| App `native/win-x64/NodeEditorIpc.dll` | `A1B4CEBAE3EF7D3345F8AD2C1AEB86B30388A6FB7A549C6A5E4C73509A51C167` |
+| App `native/linux-x64/libNodeEditorIpc.so` | `BF72BF83EB1EDDF37EFE54205AB1CB88FE504289B038180DC142D85EB281B71F` |
 
 ### Controls (defaults from `InputManager`)
 
@@ -57,7 +82,7 @@ EdwinCraft.sln
 README.md, Documentation.md, AGENTS.md
 EdwinCraft/                         main project (Exe)
 ├─ Program.cs                     entry point (class "Program") → StateManager.Run()
-├─ NodeEditorIpc.dll               native library (copied to output)
+├─ native/{win-x64,linux-x64}/     NodeEditorIpc native builds
 ├─ States/                        StateManager, IStates, Menu, Game
 ├─ Diagnostics/                   FrameBenchmarkCommand, FrameBenchmarkOptions, FrameBenchmarkRun, GpuFrameTimer
 ├─ Window/WindowSetup.cs           window creation, fullscreen/borderless, fps/vsync hooks
@@ -87,13 +112,13 @@ EdwinCraft.Core/                    graphics-free library
 │  ├─ Generation/                  TerrainGenerator, Noise/
 │  └─ Meshing/                     BaseMesher, Lod0Mesher, Lod1Mesher, Lod2Mesher, ChunkVertexFormat
 ├─ Content/Core/Blocks/stupid/     dirt, grass, snow, stone JSON
-└─ FastNoise.dll                    native library (copied to output)
+└─ native/{win-x64,linux-x64}/      FastNoise2 native builds
 EdwinCraft.Tests/                   xUnit v3 / Microsoft.Testing.Platform executable
-EdwinCraft.Benchmarks/              BenchmarkDotNet executable (Release, Windows x64)
+EdwinCraft.Benchmarks/              BenchmarkDotNet executable (Release, Windows/Linux x64)
 ├─ Harness/                        discovery, execution and evidence
 ├─ Workloads/                      versioned CPU fixtures and frozen terrain
 └─ Comparison/                     comparison gates, frame reports, memory comparisons and deterministic controls
-scripts/                           bounded verification and benchmark entry points
+bench.ps1                          PowerShell launcher for BenchCli
 docs/                              benchmarking.md, benchmark-history.md
 ```
 
@@ -113,8 +138,8 @@ Source content is split between `EdwinCraft.Core/Content/` (block JSONs) and `Ed
 - `StateManager.StateChange(IStates)` only stores `_nextState`; the swap (`Exit()` of old, `Enter()` of new) happens at the end of the next `onUpdate`. Never switch states immediately.
 - `IStates`: `Enter(GL, IInputContext, InputManager, StateManager)`, `Update`, `Render`, `FramebufferResize`, `Exit`.
 - `Menu`: Egui main menu (title "EdwinCraft", start / settings / quit), a settings window (render distance, world size), a controls hint box and the embedded portrait image. "Spiel starten" calls `StateChange(new Game())`.
-- `Game`: owns the gameplay loop (see 4.2). Its idempotent `Exit()` disposes UI, movement and player bindings, stops the requestor, then shuts down the context. Terrain textures are released after successful context shutdown. Window closing also invokes the active state's `Exit()`.
-- `CloseEngine()` currently only disposes the GL object; it does not close the window.
+- `Game`: owns the gameplay loop (see 4.2). Its idempotent `Exit()` disposes UI, movement and player bindings, stops the requestor, then shuts down the context. Renderer-owned shaders and game-owned terrain textures are released after successful context shutdown; timeouts keep those resources alive for a retry. Window closing also invokes the active state's `Exit()`.
+- `CloseEngine()` requests window closure. The Closing callback exits the active state before disposing the shared input and GL contexts.
 
 ### 4.2 Game state initialization (`Game.Enter`)
 
@@ -131,7 +156,7 @@ The window uses `GameSettings.UpdateRate` (60 Hz by default), independently of i
 frame cap. FPS changes do not modify the update rate. Benchmark coverage bookkeeping
 lives in `Diagnostics/FrameCoverage`; the settings/debug overlay is hidden.
 
-Per frame: `Update` → `PlayerMovement.MovementUpdate` (or benchmark movement) and `ChunkProvider.RequestMeshes()`; `Render` → `Renderer.Clear/Render`, depth test off, then Egui via `GameEguiIntegration.Run`. Many fields in `Game` and `Renderer` are `static`, so only one game instance is expected at a time.
+Per frame: `Update` → `PlayerMovement.MovementUpdate` (or benchmark movement) and `ChunkProvider.RequestMeshes()`; `Render` → `Renderer.Clear/Render`, depth test off, then Egui via `GameEguiIntegration.Run`. Many fields in `Game` are `static`, so only one game instance is expected at a time.
 
 ### 4.3 EngineContext and EngineSession
 
@@ -335,7 +360,7 @@ Per-engine-instance settings (`Clone()` supports session copies; `GameSettings.C
 | `FrameRate` | 120 | window FPS cap; `SetFrameRate` fires `OnFpsChanged` |
 | `VSync` | true | `SetVSync` fires `OnVSyncChanged`; frame benchmarks override it |
 
-Window defaults (`WindowSetup`): 800×600, title "EdwinCraft", 60 updates/s initially (set to the frame rate after `OnFpsChanged`).
+Window defaults (`WindowSetup`): 800×600, title "EdwinCraft", 60 updates/s independently of the frame cap; OpenGL 4.6 core with forward-compatible flags.
 
 ## 10. Terrain generation details
 
@@ -346,24 +371,31 @@ Window defaults (`WindowSetup`): 800×600, title "EdwinCraft", 60 updates/s init
 3. If the chunk's 16×16×16 cells contain no solid voxel, return an empty chunk without allocating block storage. Otherwise allocate `ushort[4096]` and assign solid cells: top solid block above world y 80 → `snow`; other top solid → `grass`; within 4×step of the surface (`density <= 4 * stepSize`) → `dirt`; else `stone`. `density <= 0` → air.
 4. Return the rented density buffer in `finally`.
 
-`FastNoise2.cs` is the stock FastNoise2 C# wrapper (metadata lookup, `Set`, `GenUniformGrid2D/3D/4D`, position arrays, single samples) loading `FastNoise.dll` via `DllImport`. Node handles are freed in `Dispose`/finalizer.
+`FastNoise2.cs` is the stock FastNoise2 C# wrapper (metadata lookup, `Set`, `GenUniformGrid2D/3D/4D`, position arrays, single samples) loading `FastNoise` via platform-neutral `DllImport` (Windows resolves `FastNoise.dll`, Linux resolves `libFastNoise.so`). Node handles are freed in `Dispose`/finalizer.
 
 ## 11. Tests and benchmarks
 
-Run `dotnet test --solution EdwinCraft.sln -c Release` for the full MTP correctness suite; `./scripts/verify-tests.ps1` invokes the suite with the default build configuration. The nonparallel StaticFacades collection isolates process-wide events/facades. Headless engine tests still need Windows native DLLs/content; GPU validation remains separate.
+Run `dotnet test --solution EdwinCraft.sln -c Release` for the full MTP correctness suite. The nonparallel StaticFacades collection isolates process-wide events/facades. Headless engine tests still need the matching native libraries/content; GPU validation remains separate.
 
 `CoarseLodMesherTests` checks LOD 1/2 face positions, triangle winding, texture layers, all six chunk boundaries, same-LOD neighbor culling, model transforms, and dirty pooled-buffer reuse. Scheduler tests exercise `MeshGenerateJob` dispatch for LOD 0, 1, and 2 in concurrent sessions.
 
 Use the [benchmarking guide](docs/benchmarking.md) for full tests, CPU and frame measurements, comparison gates and baseline replacement. [Benchmark history](docs/benchmark-history.md) retains measured revisions, result tables and limitations.
 
+For line coverage, use `dotnet test --solution EdwinCraft.sln -c Release --coverage
+--coverage-output-format cobertura --coverage-output <absolute-artifacts-path>`. The
+Microsoft Testing Platform coverage extension is registered in the test project.
+Keep raw reports under ignored `artifacts/`. Headless line coverage excludes actual
+GL execution and is not a substitute for a GPU Smoke run.
+
+CI checks formatting of the consolidated benchmark entry points with
+`dotnet format EdwinCraft.sln --no-restore --verify-no-changes --include
+EdwinCraft.Benchmarks/BenchCli.cs EdwinCraft.Benchmarks/Harness/HarnessRunner.cs`.
+The scope intentionally avoids unrelated repository-wide reformatting.
+
 ## 12. Conventions
 
-- Keep gameplay/world logic going through `World`, `Physics`, `ChunkProvider` and `GameSettings` (instance or facade), not through ad-hoc statics.
-- Use `StateManager.StateChange` for state transitions.
-- Meshing and generation must not call GL. Anything creating GL objects belongs on the main thread (`Renderer.Render` / `UploadToGpu`).
-- Reuse pooled lists and GPU buffers (see 4.7); do not allocate per-face or per-mesh in hot paths.
-- A mesh vertex is exactly 16 bytes with the layout in 5.1. Keep `ChunkVertexFormat`, `BaseMesher`/other mesh writers, `ChunkVertexLayout`, and `shader.vert` consistent when changing it.
-- New block = new JSON in `EdwinCraft.Core/Content/<ns>/Blocks/` plus matching PNGs in `EdwinCraft/Content/<ns>/Textures/` of the same size as the others.
+[AGENTS.md](AGENTS.md) owns coding constraints. Architecture and ownership are described
+above; the [benchmarking guide](docs/benchmarking.md) owns verification workflows and gates.
 
 ## 13. Known limitations and inconsistencies
 
@@ -373,8 +405,6 @@ Use the [benchmarking guide](docs/benchmarking.md) for full tests, CPU and frame
 - `AABB` is not yet integrated into gameplay. No gravity, collision, transparency, water, lighting beyond AO, sound, or trees.
 - Block `properties` (hardness, isSolid, isTransparent, lightEmission) are in the JSON but unused; `name` is ignored.
 - Block IDs depend on file-name sort order and differ between real and fallback (headless) registries.
-- `StateManager.CloseEngine` only disposes the GL object.
-- The menu text says "F1 - Debug Cam (No worki)".
-- Chunk size, packed vertex layout and the approximate upload budget are documented in `AGENTS.md` and should be updated alongside their implementation.
-- `Renderer` and `Game` keep much of their state in statics, so run a single game instance per process (headless sessions are fine).
-- `Renderer.Dispose` is never called from `Game.Exit`.
+- `Game` keeps much of its state in statics, so run a single game instance per process (headless sessions are fine).
+
+- Debug-view camera behavior still needs a focused live-game fix/validation; headless movement tests do not establish the rendered view is correct.

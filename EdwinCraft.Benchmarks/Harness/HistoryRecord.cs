@@ -27,14 +27,14 @@ public static class HistoryRecord
                 default: throw new ArgumentException("Unknown record option " + key);
             }
         }
-        if (inputs.Count == 0 || output == null) throw new ArgumentException("bench record <comparison.json> ... --output <entry.md> [--change text] [--decision text]");
+        if (inputs.Count == 0 || output == null || string.IsNullOrWhiteSpace(change) || string.IsNullOrWhiteSpace(decision)) throw new ArgumentException("bench record <comparison.json> ... --output <entry.md> --change text --decision text");
         if (Path.GetExtension(output) != ".md" || File.Exists(output)) throw new IOException("Use a new Markdown output file");
-        var text = new StringBuilder($"## Optimization — {DateTime.UtcNow:yyyy-MM-dd}\n\nWhat changed and why: {change ?? "TODO"}\n\n" +
+        var text = new StringBuilder($"## Optimization — {DateTime.UtcNow:yyyy-MM-dd}\n\nWhat changed and why: {change}\n\n" +
             $"Full correctness tests: baseline {baselineTests ?? "not recorded"}; candidate {candidateTests ?? "not recorded"}.\n\n");
         var revisions = new HashSet<string>();
         foreach (string path in inputs) Append(path, text, revisions);
         if (revisions.Count != 1) throw new InvalidDataException("All entry comparisons must refer to the same baseline/candidate revisions");
-        text.AppendLine($"\nDecision and evidence limitations: {decision ?? "TODO: accepted, rejected or reverted, with reason"}.\n");
+        text.AppendLine($"\nDecision and evidence limitations: {decision}.\n");
         text.AppendLine("Cumulative drift: remeasure baseline against current at milestones; never add per-entry percentages. Review reset after 10 accepted entries or 20% cumulative change in a normal scenario.");
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
         File.WriteAllText(output, text.ToString());

@@ -62,7 +62,6 @@ public class Menu : IStates
 
     public void Exit()
     {
-        Console.WriteLine("Exiting Menu State");
         _uiIntegration?.Dispose();
         _uiIntegration = null;
     }
@@ -142,7 +141,7 @@ public class Menu : IStates
                     {
                         frameUi.Label("WASD Shift Space - Movement");
                         frameUi.Label("F - Mouse Toggle");
-                        frameUi.Label("F1 - Debug Cam (No worki)");
+                        frameUi.Label("F1 - Debug Camera");
                         frameUi.Label("F11 - Fullscreen");
                         frameUi.Label("F12 - Borderless Fullscreen");
                     });

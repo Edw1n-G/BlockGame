@@ -17,6 +17,18 @@ namespace EdwinCraft.States
         
         private IInputContext _inputContext = null!;
         private InputManager _inputManager = null!;
+        private readonly Action<IStates> _enterState;
+
+        public StateManager()
+        {
+            _enterState = state => state.Enter(_gl, _inputContext, _inputManager, this);
+        }
+
+        internal StateManager(IStates initial, Action<IStates> enterState)
+        {
+            _currentState = initial;
+            _enterState = enterState;
+        }
         
         public void Run()
         {
@@ -26,7 +38,12 @@ namespace EdwinCraft.States
             WindowSetup.Window.Render += onRender;
             WindowSetup.Window.Update += onUpdate;
             WindowSetup.Window.FramebufferResize += onFramebufferResize;
-            WindowSetup.Window.Closing += () => _currentState?.Exit();
+            WindowSetup.Window.Closing += () =>
+            {
+                _currentState?.Exit();
+                _inputContext?.Dispose();
+                _gl?.Dispose();
+            };
         
             WindowSetup.Run();
         
@@ -54,16 +71,17 @@ namespace EdwinCraft.States
         }
 
         /// <summary>Updates the active state, then applies any scheduled transition.</summary>
-        private void onUpdate(double delta)
+        internal void onUpdate(double delta)
         {
             _currentState.Update(delta);
             
             if (_nextState != null)
             {
-                _currentState.Exit();
-                _currentState = _nextState;
-                _currentState.Enter(_gl, _inputContext, _inputManager, this);
+                var next = _nextState;
                 _nextState = null;
+                _currentState.Exit();
+                _currentState = next;
+                _enterState(_currentState);
             }
         }
 
@@ -78,10 +96,10 @@ namespace EdwinCraft.States
             _nextState = newState;
         }
         
-        /// <summary>Disposes the graphics API object; this does not close the window.</summary>
+        /// <summary>Requests window shutdown; resources remain valid until the Closing callback.</summary>
         public void CloseEngine()
         {
-            _gl.Dispose();
+            WindowSetup.Window.Close();
         }
     }
 }

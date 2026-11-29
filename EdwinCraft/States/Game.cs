@@ -30,6 +30,7 @@ public class Game : IStates
     private EdwinCraft.Diagnostics.FrameBenchmarkRun? _benchmark;
     private EngineContext _context = null!;
     private TextureArray? _terrainTexture;
+    private GameResources? _resources;
     
     private static Renderer _playerRenderer = null!;
     private static TerrainGenerator _terrainGenerator = null!;
@@ -94,6 +95,7 @@ public class Game : IStates
         
         // The requestor subscribes to player chunk changes and schedules terrain requests.
         _chunkRequestor = new ChunkRequestor(_player, _chunkProvider, _context.Settings);
+        _resources = new(() => _chunkRequestor.Stop(), () => _context.Shutdown(), _playerRenderer, _terrainTexture);
         
         var jobContext = new JobContext(_terrainGenerator, _chunkProvider, _context.BlockRegistry);
         _context.JobScheduler.Start(_context.CoreAvailability.GetCores(), jobContext);
@@ -152,18 +154,21 @@ public class Game : IStates
     }
 
     private bool _exited;
+    private bool _exitStarted;
 
     public void Exit()
     {
         if (_exited) return; // Window.Closing and a state change can both request Exit.
-        _exited = true;
-        _benchmark?.Abort(_chunkProvider);
-        _benchmark?.DisposeGpuTimer();
-        _uiIntegration?.Dispose();
-        _playerMovement?.Dispose();
-        _player?.Dispose();
-        if (_chunkRequestor != null && !_chunkRequestor.Stop()) return;
-        if (_context?.Shutdown() == true) _terrainTexture?.Dispose();
+        if (!_exitStarted)
+        {
+            _exitStarted = true;
+            _benchmark?.Abort(_chunkProvider);
+            _benchmark?.DisposeGpuTimer();
+            _uiIntegration?.Dispose();
+            _playerMovement?.Dispose();
+            _player?.Dispose();
+        }
+        _exited = _resources?.TryShutdown() ?? true;
     }
     
     private static void ToggleDebugCamera()
@@ -178,14 +183,12 @@ public class Game : IStates
             };
             _playerMovement.SetActiveCamera(DebugCamera);
             _playerRenderer.SetCamera(DebugCamera);
-            Console.WriteLine("Debug camera enabled");
         }
         else
         {
             _playerMovement.UsePlayerCamera();
             _playerRenderer.SetCamera(PlayerCamera);
             DebugCamera = null;
-            Console.WriteLine("Debug camera disabled");
         }
     }
 }

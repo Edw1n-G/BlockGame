@@ -12,6 +12,7 @@ public class WindowSetup
     public static void CreateWindow()
     {
         WindowOptions options = WindowOptions.Default;
+        options.API = new GraphicsAPI(ContextAPI.OpenGL, ContextProfile.Core, ContextFlags.ForwardCompatible, new APIVersion(4, 6));
         options.Size = new Vector2D<int>(800, 600);
         options.Samples = GameSettings.Current.Msaa;
         options.Title = "EdwinCraft";

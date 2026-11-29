@@ -55,7 +55,6 @@ public static class RevisionComparison
             Directory.CreateDirectory(output);
             File.WriteAllText(Path.Combine(output, "revisions.txt"), $"baseline={before}\ncandidate={after}\n");
             var checkouts = new Dictionary<string, string>();
-            var benchmarkProjects = new Dictionary<string, string>();
             var testCounts = new Dictionary<string, int?>();
             try
             {
@@ -64,12 +63,8 @@ public static class RevisionComparison
                     string checkout = Path.Combine(output, name + "-source");
                     Invoke("git", root, Path.Combine(output, name + "-checkout.log"), "worktree", "add", "--detach", checkout, revision);
                     checkouts.Add(name, checkout);
-                    // Older revisions retain the solution and project names from before the rename.
-                    string solution = File.Exists(Path.Combine(checkout, "EdwinCraft.sln")) ? "EdwinCraft.sln" : "Rendering.sln";
-                    benchmarkProjects.Add(name, File.Exists(Path.Combine(checkout, "EdwinCraft.Benchmarks", "EdwinCraft.Benchmarks.csproj"))
-                        ? "EdwinCraft.Benchmarks" : "BlockGame.Benchmarks");
                     Console.WriteLine($"{name}: {revision}; testing full solution...");
-                    string tests = Invoke(dotnet, checkout, Path.Combine(output, name + "-tests.log"), "test", "--solution", solution, "-c", "Release");
+                    string tests = Invoke(dotnet, checkout, Path.Combine(output, name + "-tests.log"), "test", "--solution", "EdwinCraft.sln", "-c", "Release");
                     var total = System.Text.RegularExpressions.Regex.Match(tests, @"(?im)^\s*total:\s*(\d+)");
                     testCounts[name] = total.Success ? int.Parse(total.Groups[1].Value) : null;
                     if (Invoke("git", checkout, null, "status", "--porcelain").Length != 0)
@@ -83,15 +78,14 @@ public static class RevisionComparison
                     Directory.CreateDirectory(pairOutput);
                     foreach (string name in pair == 1 ? new[] { "baseline", "candidate" } : new[] { "candidate", "baseline" })
                     {
-                        var command = new List<string> { "run", "-c", "Release", "--project", benchmarkProjects[name], "--", "--mode", "Measure", "--output", Path.Combine(pairOutput, name) };
+                        var command = new List<string> { "run", "-c", "Release", "--project", "EdwinCraft.Benchmarks", "--", "cpu", "run", "--dotnet", dotnet, "--mode", "Measure", "--output", Path.Combine(pairOutput, name) };
                         if (tier == "frame")
                         {
-                            string game = benchmarkProjects[name].Replace(".Benchmarks", "");
-                            command = ["run", "--no-build", "-c", "Release", "--project", game, "--", "--benchmark", "--sweep", sweep,
+                            command = ["run", "--no-build", "-c", "Release", "--project", "EdwinCraft", "--", "--benchmark", "--sweep", sweep,
                                 "--mode", "Measure", "--vertical-distance", vertical, "--frame-cap", frameCap, "--world", world, "--duration", duration, "--repeats", name == "baseline" ? "5" : "3", "--output", Path.Combine(pairOutput, name)];
                         }
                         else if (tier == "memory")
-                            command = ["run", "--no-build", "-c", "Release", "--project", benchmarkProjects[name], "--", "chunk-memory", "--output", Path.Combine(pairOutput, name)];
+                            command = ["run", "--no-build", "-c", "Release", "--project", "EdwinCraft.Benchmarks", "--", "memory", "run", "--output", Path.Combine(pairOutput, name)];
                         foreach (string pattern in cases) command.AddRange(["--case", pattern]);
                         Console.WriteLine($"Pair {pair}: {name}; measuring...");
                         Invoke(dotnet, checkouts[name], Path.Combine(pairOutput, name + "-measure.log"), command.ToArray());

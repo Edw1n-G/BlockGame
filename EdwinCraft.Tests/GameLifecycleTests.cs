@@ -16,6 +16,32 @@ namespace EdwinCraft.Tests;
 [Collection("StaticFacades")]
 public class GameLifecycleTests
 {
+    [Fact]
+    public void GraphicsResourcesWaitForWorkersAndDisposeExactlyOnceAfterRetry()
+    {
+        var calls = new List<string>();
+        bool requestorStopped = false, workersStopped = false;
+        var resources = new EdwinCraft.States.GameResources(
+            () => { calls.Add("requestor"); return requestorStopped; },
+            () => { calls.Add("engine"); return workersStopped; },
+            new Disposal(() => calls.Add("renderer")), new Disposal(() => calls.Add("texture")));
+        Assert.False(resources.TryShutdown());
+        Assert.Equal(["requestor"], calls);
+        requestorStopped = true;
+        Assert.False(resources.TryShutdown());
+        Assert.DoesNotContain("renderer", calls);
+        workersStopped = true;
+        Assert.True(resources.TryShutdown());
+        Assert.Equal(["requestor", "requestor", "engine", "requestor", "engine", "renderer", "texture"], calls);
+        Assert.True(resources.TryShutdown());
+        Assert.Equal(7, calls.Count);
+    }
+
+    private sealed class Disposal(Action dispose) : IDisposable
+    {
+        public void Dispose() => dispose();
+    }
+
     private sealed class BlockingProvider(GameSettings settings) : ChunkProvider(NullChunkGpuMeshFactory.Instance, settings: settings)
     {
         public readonly ManualResetEventSlim Entered = new();

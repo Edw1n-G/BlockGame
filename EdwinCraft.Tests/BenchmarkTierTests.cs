@@ -166,7 +166,7 @@ public sealed class BenchmarkTierTests : IDisposable
         var report = Comparator.Compare(ControlFixtures.Run("positive-before"), ControlFixtures.Run("positive-after"), calibration: true);
         string json = Path.Combine(_directory.FullName, "cpu.json"), markdown = Path.Combine(_directory.FullName, "cpu.md");
         EvidenceJson.Write(json, report);
-        Assert.Equal(0, BenchCli.Run(["record", json, "--output", markdown]));
+        Assert.Equal(0, BenchCli.Run(["record", json, "--output", markdown, "--change", "CPU trial", "--decision", "accepted with limitations"]));
         string text = File.ReadAllText(markdown);
         Assert.Contains("4096", text);
         Assert.Contains("-97.00%", text);

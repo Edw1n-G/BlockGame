@@ -1,0 +1,16 @@
+<Project>
+  <PropertyGroup>
+    <EdwinCraftNativeRid Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</EdwinCraftNativeRid>
+    <EdwinCraftNativeRid Condition="'$(EdwinCraftNativeRid)' == ''">$(NETCoreSdkRuntimeIdentifier)</EdwinCraftNativeRid>
+  </PropertyGroup>
+  <!-- Flatten only the selected platform's libraries, including in test/benchmark output. -->
+  <ItemGroup Condition="Exists('$(MSBuildProjectDirectory)/native/$(EdwinCraftNativeRid)')">
+    <None Update="native/$(EdwinCraftNativeRid)/*"
+          Link="%(Filename)%(Extension)" TargetPath="%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="ValidateNativePlatform" BeforeTargets="PrepareForBuild"
+          Condition="Exists('$(MSBuildProjectDirectory)/native') And '$(EdwinCraftNativeRid)' != 'win-x64' And '$(EdwinCraftNativeRid)' != 'linux-x64'">
+    <Error Text="Native libraries support win-x64 and linux-x64. Set RuntimeIdentifier to a supported target or provide matching native builds." />
+  </Target>
+</Project>

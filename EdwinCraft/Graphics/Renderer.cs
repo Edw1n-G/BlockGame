@@ -12,13 +12,14 @@ using Silk.NET.OpenGL;
 namespace EdwinCraft.Graphics;
 
 /// <summary>Uploads and draws chunk meshes. All GPU operations must run on the main thread.</summary>
-public class Renderer
+public class Renderer : IDisposable
 {
-    private static GL _gl = null!;
+    private GL _gl = null!;
 
-    private static ShaderManager _terrainshader = null!;
-    private static TextureArray _terrainTexture = null!;
-    private static Camera _camera = null!;
+    private ShaderManager _terrainshader = null!;
+    private TextureArray _terrainTexture = null!;
+    private Camera _camera = null!;
+    private bool _disposed;
     
     public ChunkProvider ChunkProvider { get; set; }
     private GlGpuMemory? _gpuMemory;
@@ -121,10 +122,10 @@ public class Renderer
     
     public void Dispose()
     {
+        if (_disposed) return;
+        // Game owns the texture, EngineContext owns chunks, and StateManager owns GL.
         _terrainshader.Dispose();
-        _terrainTexture.Dispose();
-        ChunkProvider.Dispose();
-        _gl.Dispose();
+        _disposed = true;
     }
     
     public void FramebufferResize(Vector2D<int> size)

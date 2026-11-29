@@ -14,12 +14,12 @@ public sealed class WorkloadEnvironment : IDisposable
     public NoiseCalculator Noise { get; }
     public TerrainGenerator Generator { get; }
     public uint FeatureSet => Noise.ActiveFeatureSet;
-    public static string NativePath => Path.Combine(AppContext.BaseDirectory, "FastNoise.dll");
+    public static string NativePath => Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "FastNoise.dll" : "libFastNoise.so");
 
     public WorkloadEnvironment(int seed = 1)
     {
-        if (!OperatingSystem.IsWindows() || System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture != System.Runtime.InteropServices.Architecture.X64)
-            throw new PlatformNotSupportedException("Workloads require Windows x64.");
+        if (!(OperatingSystem.IsWindows() || OperatingSystem.IsLinux()) || System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture != System.Runtime.InteropServices.Architecture.X64)
+            throw new PlatformNotSupportedException("Workloads require Windows or Linux x64.");
         if (!File.Exists(NativePath)) throw new FileNotFoundException("Required native binary missing", NativePath);
         // Explicit app-local content: never accept registry fallback or a different working directory.
         ContentRoot = Path.Combine(AppContext.BaseDirectory, "Content");

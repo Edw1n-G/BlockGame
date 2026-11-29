@@ -14,19 +14,23 @@ Benchmark results, measured SHAs, tables and result-specific limitations belong 
 
 All tiers carry an `EvidenceHeader` (schema, engine SHA, clean flag, harness identity,
 mode, environment fingerprint and machine label). CPU format is v5, census v3 and
-frame v4; old formats require fresh runs. The harness identity includes committed
+frame v5; old formats require fresh runs. The harness identity includes committed
 benchmark code, game recorder/coverage, shared diagnostics, scripted input, worker/settings
 configuration, Game/StateManager/Program wiring, WindowSetup, Renderer, UIManager and SDK pin.
 Wiring files are conservatively included in full: changes there start a new harness epoch.
 Frame summaries store the revision only in the common header; the overlay is hidden.
 The game records JSON and raw CSV; Benchmarks owns comparison gates and Markdown.
 
-**Tier C is not an active performance gate yet.** The reference profile has no
+**Tier C is not an active reference performance gate yet.** The reference profile has no
 fingerprint, and no validated memory-safe workload below the 500 FPS cap has been
 established. Rendering PRs currently require a real-game Smoke check and an explicit
 "Tier C performance gate pending" statement, not a fictional passing frame verdict.
 After the baseline/profile and suitable workload are established, the full frame
 gate becomes required. Cloud runners cannot replace a local GPU check.
+
+GPU elapsed timing is now recorded independently of frame pacing. A capped workload
+can qualify for GPU comparisons after the reference/profile and fresh matching-harness
+evidence are established; this does not activate the end-to-end frame gate.
 
 ## Baseline lifecycle
 
@@ -262,7 +266,8 @@ plus common revision header, Smoke/Measure mode, OS/runtime, CPU, worker count,
 mesh limit, both distance axes and GL device/driver. Output inside the source repository
 must be under artifacts/; external directories are allowed, so earlier repeats cannot
 dirty the measured source. CPU render duration excludes swap;
-frame intervals include loop scheduling, updates and prior swap. Neither is GPU timer time.
+frame intervals include loop scheduling, updates and prior swap. GPU elapsed timing
+is recorded separately as described below.
 
 Frame comparison uses the same exit meanings, but gates median frame p50/p95/p99:
 a slowdown over 5% fails. It requires at least five baseline and three candidate valid repeats, matching
@@ -281,6 +286,46 @@ Work counts/distance differing by over 5%, or coverage by over five percentage p
 block comparison. Resident coverage includes empty meshes; drawn coverage counts
 nonempty target meshes submitted after frustum culling, not visible-terrain completeness.
 Counters include completed work later discarded as stale and are approximate across workers.
+
+### GPU elapsed timing, including capped runs
+
+Frame schema v5 records `render_gpu_ms` in `frames.csv` and `renderGpuP50Ms`,
+`renderGpuP95Ms`, `renderGpuP99Ms`, `gpuTimingMethod`, `gpuSamples`,
+`gpuDroppedSamples` and `gpuPendingSamples` in each summary. Missing GPU values
+are null/blank, never zero. Only measured frames issue queries; warm-up is excluded.
+
+The app uses 64-bit `GL_TIME_ELAPSED` queries around clear + `Renderer.Render()`:
+mesh uploads, terrain submission and retirement are inside the scope; UI, buffer
+swap and the FPS limiter are outside. This is elapsed GPU timeline time for the
+scope, not shader-only busy time or utilization: command-submission gaps and GPU
+clock/power behavior can affect it. Keep the same cap, hardware/driver, workload
+and power conditions for comparisons. See the [Khronos timer query specification](https://registry.khronos.org/OpenGL/extensions/ARB/ARB_timer_query.txt).
+
+A preallocated 32-query ring checks availability before retrieving 64-bit results.
+It never waits for a result or reuses a pending query. Each delayed result is attached
+to its original frame. At the end of measurement, CPU/streaming evidence is frozen
+and capped callbacks drain pending queries for up to two seconds without more
+rendering. Unsupported timers (including counters below 64 bits), a full ring or
+undrained results remain explicit; incomplete GPU evidence cannot establish improvement.
+Queries are created, polled and deleted on the main GL thread, only in benchmarks.
+
+`bench frame compare` now includes GPU p50/p95/p99 rows and separate frame/GPU
+exit codes in its context. GPU comparison retains clean Measure provenance, schema,
+harness, reference environment, matching workload/work/coverage and update-health
+requirements. It additionally requires >=30-second runs, five baseline and three
+candidate repeats, a positive finite result for every frame, no dropped/pending
+samples, matching query scope, and <=5% repeat spread for each GPU percentile.
+The FPS-cap warning alone does not disqualify GPU evidence. Median GPU percentiles
+improving by >5% are labelled `improved`; regressions >5% are labelled `regressed`.
+These are practical thresholds, not statistical confidence intervals.
+
+A qualifying GPU regression returns exit 2 even when FPS is capped. GPU success
+does not override an indeterminate frame-pacing gate: capped runs still return 3
+overall, with independently qualified GPU rows. CPU render p95 is also reported
+as informational. Neither GPU nor CPU render improvements alone establish an FPS
+gain. The empty reference profile still prevents a qualifying GPU verdict; collect
+fresh schema-v5 evidence before filling it. Old schema-v4 results cannot be compared
+to the new instrumentation.
 
 ## Coverage
 

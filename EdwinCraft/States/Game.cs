@@ -79,6 +79,7 @@ public class Game : IStates
         {
             _playerRenderer.Coverage = new();
             _benchmark = new(options, _context.Settings, $"{gl.GetStringS(StringName.Vendor)} / {gl.GetStringS(StringName.Renderer)} / {gl.GetStringS(StringName.Version)}");
+            _benchmark.AttachGpuTimer(new(new EdwinCraft.Diagnostics.GlTimerQueries(gl)));
             _playerMovement = new PlayerMovement(_player, _benchmark.Input, _context.Settings);
             _inputManager.SetActionBindings(Actions.DestroyBlock, () => { });
             _inputManager.SetActionBindings(Actions.PlaceBlock, () => { });
@@ -106,6 +107,11 @@ public class Game : IStates
 
     public unsafe void Render(double deltaTime)
     {
+        if (_benchmark?.DrainGpuResults(_chunkProvider) == true)
+        {
+            if (_benchmark.Finished) WindowSetup.Window.Close();
+            return;
+        }
         long renderStart = System.Diagnostics.Stopwatch.GetTimestamp();
         if (_benchmark != null) _playerRenderer.Coverage!.Region = _benchmark.Region(PlayerCamera);
         _fpsFrames++;
@@ -116,8 +122,13 @@ public class Game : IStates
             FrameMilliseconds = fpsSeconds * 1000 / _fpsFrames;
             _fpsFrames = 0; _fpsStart = renderStart;
         }
-        _playerRenderer.Clear();
-        _playerRenderer.Render();
+        _benchmark?.BeginGpuFrame();
+        try
+        {
+            _playerRenderer.Clear();
+            _playerRenderer.Render();
+        }
+        finally { _benchmark?.EndGpuFrame(); }
         
         _gl.Disable(EnableCap.DepthTest);// Keep UI visible over the world; ShaderManager.Use restores depth testing next frame.
         
@@ -129,6 +140,7 @@ public class Game : IStates
     
     public void Update(double deltaTime)
     {
+        if (_benchmark?.MeasurementComplete == true) return;
         if (_benchmark == null) _playerMovement.MovementUpdate(deltaTime);
         else _benchmark.Update(_playerMovement, PlayerCamera);
         _chunkProvider.RequestMeshes();
@@ -146,6 +158,7 @@ public class Game : IStates
         if (_exited) return; // Window.Closing and a state change can both request Exit.
         _exited = true;
         _benchmark?.Abort(_chunkProvider);
+        _benchmark?.DisposeGpuTimer();
         _uiIntegration?.Dispose();
         _playerMovement?.Dispose();
         _player?.Dispose();

@@ -28,14 +28,21 @@ public sealed class FrameBenchmarkRun
     private double _start = -1, _lastUpdate, _lastFrame, _nextSample = 1;
     private int _stableFrames;
     private PipelineCounts _baseline;
+    private GpuFrameTimer? _gpuTimer;
+    private readonly Action<int, double> _recordGpuTime;
+    private double? _measurementEnd;
+    private StreamingSample? _finalSample;
+    private bool _finalRequestorFailed;
     public ScriptedMovementInput Input { get; }
     public bool Finished { get; private set; }
     public bool Started => _start >= 0;
+    public bool MeasurementComplete => _measurementEnd.HasValue;
     public FrameBenchmarkRun(FrameBenchmarkOptions options, GameSettings settings, string graphics)
     {
         _options = options; _graphics = graphics;
         Input = new(options.Duration);
         _metrics = new((int)(options.Duration * Math.Max(1000, options.FrameCapHz * 2) + 100), (int)(options.Duration * ScriptedMovementInput.NominalUpdatesPerSecond * 4 + 100), (int)options.Duration + 3);
+        _recordGpuTime = _metrics.GpuTime;
         _shape = ChunkSelectionShape.Create(settings.RenderDistance, settings.VerticalRenderDistance)!;
         _environment = JsonSerializer.SerializeToElement(BenchmarkEvidence.EnvironmentInfo(graphics), BenchmarkEvidence.Json);
         _header = BenchmarkEvidence.Capture(options.Mode, _environment, AppContext.BaseDirectory);
@@ -43,9 +50,29 @@ public sealed class FrameBenchmarkRun
     }
     internal ChunkSelectionRegion Region(Camera camera) => new(camera.GetChunkCoord(camera.Position), _shape);
 
+    internal void AttachGpuTimer(GpuFrameTimer timer) => _gpuTimer = timer;
+    internal void BeginGpuFrame()
+    {
+        _gpuTimer?.Poll(_recordGpuTime);
+        if (Started && !MeasurementComplete && !Finished) _gpuTimer?.Begin(_metrics.FrameCount);
+    }
+    internal void EndGpuFrame() => _gpuTimer?.End();
+    internal void DisposeGpuTimer() => _gpuTimer?.Dispose();
+
+    // Drain on subsequent capped render callbacks, without rendering more measured work or
+    // blocking on the driver. Freeze CPU/streaming evidence before this bounded tail phase.
+    internal bool DrainGpuResults(ChunkProvider provider)
+    {
+        if (!MeasurementComplete) return false;
+        _gpuTimer?.Poll(_recordGpuTime);
+        if (_gpuTimer == null || _gpuTimer.Pending == 0 || _clock.Elapsed.TotalSeconds - _measurementEnd!.Value >= 2)
+            Finish(provider, _finalSample!.Value.Resident, _finalSample.Value.Drawn, _finalRequestorFailed);
+        return true;
+    }
+
     public void Update(PlayerMovement movement, Camera camera)
     {
-        if (!Started || Finished) return;
+        if (!Started || Finished || MeasurementComplete) return;
         double elapsed = _clock.Elapsed.TotalSeconds - _start;
         // No catch-up after the deadline: a starved loop must not fabricate movement.
         if (elapsed >= _options.Duration) return;
@@ -85,7 +112,12 @@ public sealed class FrameBenchmarkRun
             _metrics.Sample(Sample(elapsed, provider, resident, drawn));
             _nextSample = Math.Floor(elapsed) + 1;
         }
-        if (elapsed >= _options.Duration) Finish(provider, resident, drawn, requestorFailed);
+        if (elapsed >= _options.Duration)
+        {
+            _measurementEnd = now;
+            _finalSample = Sample(elapsed, provider, resident, drawn);
+            _finalRequestorFailed = requestorFailed;
+        }
     }
 
     private StreamingSample Sample(double elapsed, ChunkProvider provider, int resident, int drawn)
@@ -99,9 +131,10 @@ public sealed class FrameBenchmarkRun
 
     private void Finish(ChunkProvider provider, int resident, int drawn, bool requestorFailed, string? failure = null)
     {
+        if (Finished) return;
         Finished = true;
-        double elapsed = Started ? _clock.Elapsed.TotalSeconds - _start : 0;
-        if (Started) _metrics.Sample(Sample(elapsed, provider, resident, drawn));
+        double elapsed = Started ? (_measurementEnd ?? _clock.Elapsed.TotalSeconds) - _start : 0;
+        if (Started) _metrics.Sample(_finalSample ?? Sample(elapsed, provider, resident, drawn));
         var reasons = new List<string>();
         var degraded = new List<string>();
         if (failure != null) reasons.Add(failure);
@@ -113,6 +146,7 @@ public sealed class FrameBenchmarkRun
         if (elapsed > _options.Duration * 1.05) reasons.Add("Wall-clock duration overshot by over 5%");
         if (requestorFailed || provider.JobScheduler!.Failures.Count > 0) reasons.Add("Chunk pipeline failure");
         var frames = _metrics.Frames.ToArray();
+        var gpuTimes = frames.Where(f => f.RenderGpuMs.HasValue).Select(f => f.RenderGpuMs!.Value).ToArray();
         var streaming = _metrics.Streaming.ToArray();
         if (!streaming.Any(s => s.Drawn > 0)) reasons.Add("No target terrain was drawn; empty-scene timing is not rendering performance evidence");
         double maxGap = _metrics.MaxUpdateGapMs(elapsed);
@@ -130,9 +164,15 @@ public sealed class FrameBenchmarkRun
             FrameP99Ms = FrameMetrics.Percentile(frames.Select(f => f.IntervalMs), .99),
             FrameMaxMs = frames.Length == 0 ? 0 : frames.Max(f => f.IntervalMs),
             RenderCpuP95Ms = FrameMetrics.Percentile(frames.Select(f => f.RenderCpuMs), .95),
+            GpuTimingMethod = _gpuTimer?.Supported == true ? GpuFrameTimer.Method : "unavailable",
+            GpuSamples = gpuTimes.Length, GpuDroppedSamples = _gpuTimer?.Dropped ?? 0,
+            GpuPendingSamples = _gpuTimer?.Pending ?? 0,
+            RenderGpuP50Ms = gpuTimes.Length == 0 ? null : FrameMetrics.Percentile(gpuTimes, .5),
+            RenderGpuP95Ms = gpuTimes.Length == 0 ? null : FrameMetrics.Percentile(gpuTimes, .95),
+            RenderGpuP99Ms = gpuTimes.Length == 0 ? null : FrameMetrics.Percentile(gpuTimes, .99),
             MaxUpdateGapMs = maxGap, LongestUpdateHitchMs = Math.Max(0, maxGap - 1000d / ScriptedMovementInput.NominalUpdatesPerSecond),
             Distance = _metrics.Distance, ExpectedDistance = expected,
-            Counts = Started ? provider.Metrics.Snapshot() - _baseline : default,
+            Counts = Started ? _finalSample?.Counts ?? provider.Metrics.Snapshot() - _baseline : default,
             MeanDrawnFraction = streaming.Length == 0 ? 0 : streaming.Average(s => s.DrawnFraction),
             MeanResidentFraction = streaming.Length == 0 ? 0 : streaming.Average(s => s.ResidentFraction),
             InvalidReasons = reasons.ToArray(), DegradedReasons = degraded.ToArray()
@@ -141,8 +181,8 @@ public sealed class FrameBenchmarkRun
         File.WriteAllText(Path.Combine(_options.Output, "summary.json"), JsonSerializer.Serialize(summary, BenchmarkEvidence.Json));
         using (var csv = new StreamWriter(Path.Combine(_options.Output, "frames.csv")))
         {
-            csv.WriteLine("seconds,interval_ms,render_cpu_ms");
-            foreach (var f in frames) csv.WriteLine(FormattableString.Invariant($"{f.Seconds:R},{f.IntervalMs:R},{f.RenderCpuMs:R}"));
+            csv.WriteLine("seconds,interval_ms,render_cpu_ms,render_gpu_ms");
+            foreach (var f in frames) csv.WriteLine(FormattableString.Invariant($"{f.Seconds:R},{f.IntervalMs:R},{f.RenderCpuMs:R},{f.RenderGpuMs:R}"));
         }
         using (var csv = new StreamWriter(Path.Combine(_options.Output, "updates.csv")))
         {

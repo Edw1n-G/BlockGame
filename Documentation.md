@@ -59,7 +59,7 @@ EdwinCraft/                         main project (Exe)
 ├─ Program.cs                     entry point (class "Program") → StateManager.Run()
 ├─ NodeEditorIpc.dll               native library (copied to output)
 ├─ States/                        StateManager, IStates, Menu, Game
-├─ Diagnostics/                   FrameBenchmarkCommand, FrameBenchmarkOptions, FrameBenchmarkRun
+├─ Diagnostics/                   FrameBenchmarkCommand, FrameBenchmarkOptions, FrameBenchmarkRun, GpuFrameTimer
 ├─ Window/WindowSetup.cs           window creation, fullscreen/borderless, fps/vsync hooks
 ├─ Graphics/                       Renderer, ShaderManager, Shader, Frustum,
 │                                  Chunks/, UI/, Shader/

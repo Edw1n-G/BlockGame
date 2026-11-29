@@ -1,6 +1,6 @@
 namespace EdwinCraft.Core.Diagnostics;
 
-public readonly record struct FrameSample(double Seconds, double IntervalMs, double RenderCpuMs);
+public readonly record struct FrameSample(double Seconds, double IntervalMs, double RenderCpuMs, double? RenderGpuMs = null);
 public readonly record struct StreamingSample(double Seconds, PipelineCounts Counts, int GenerationQueue,
     int MeshQueue, int UploadQueue, int Target, int Resident, int Drawn)
 {
@@ -36,6 +36,12 @@ public sealed class FrameMetrics
     {
         if (UpdateCount == _updates.Length) { Overflow = true; return; }
         _updates[UpdateCount++] = seconds;
+    }
+    public void GpuTime(int frame, double milliseconds)
+    {
+        if ((uint)frame >= (uint)FrameCount || _frames[frame].RenderGpuMs.HasValue)
+            throw new InvalidOperationException("GPU result must belong to one previously recorded frame");
+        _frames[frame] = _frames[frame] with { RenderGpuMs = milliseconds };
     }
     public void Sample(StreamingSample sample)
     {

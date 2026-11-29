@@ -29,6 +29,41 @@ optimization entries must never be added. Review a reset after 10 accepted entri
 or 20% cumulative change in a normal scenario. A new workload starts at its own
 harness epoch and is marked “since <SHA>”.
 
+## Asynchronous GPU elapsed measurements — 2026-11-29
+
+Functional validation of uncommitted instrumentation on top of
+`ae231537c0718a292fd9603fa93593917e4c3f62`; the evidence explicitly records
+`engineClean=false`. That SHA identifies the parent, not a clean measured candidate.
+Frame schema v5 adds per-frame GPU elapsed samples and GPU p50/p95/p99 summaries.
+The harness epoch changes; no old result is promoted to a new baseline.
+
+| Validation | Result |
+|---|---|
+| Release build | Passed; zero errors |
+| Full correctness suite | 626 passed, zero failed/skipped; direct test executable (the standard launcher hit sandbox named-pipe denial before running tests) |
+| Comparator controls | 4/4 passed |
+| GPU Smoke | Checkerboard, 10 horizontal / 10 vertical, 500 FPS cap, 5 seconds, one repeat; valid, no update degradation |
+| GPU samples / measured frames | 2,412 / 2,412; zero dropped or pending, including the last frame |
+| Frame p50 / p95 / p99 | 1.998 / 2.055 / 5.786 ms; cap-limited |
+| GPU elapsed p50 / p95 / p99 | 0.244 / 0.491 / 5.188 ms |
+| CPU render p95 | 0.276 ms |
+| Peak process memory / watchdog | 2.63 / 15.57 GiB |
+| Saved Smoke self-comparison | Correctly indeterminate (exit 3); GPU rows and sample diagnostics retained |
+
+Actual device: RTX 5070 Ti, NVIDIA 610.62, OpenGL 3.3 context, Windows
+10.0.26200, .NET 10.0.3, build SDK 10.0.103. Queries bracket clear + renderer,
+including uploads and submission; they exclude swap and the FPS limiter. Elapsed
+GPU time can include command-submission gaps and does not measure shader-only busy
+time. All results are functional instrumentation evidence, not an improvement claim.
+
+Deterministic tests verify asynchronous frame association, ring exhaustion without
+overwriting pending queries, 64-bit results, unsupported timers and disposal. They
+also cover capped GPU improvements/regressions and rejection of missing, noisy,
+short, dirty, incompatible or unreferenced evidence. A qualifying GPU regression
+fails comparison even at the FPS cap; GPU success leaves capped frame pacing
+indeterminate. Reference/profile and clean repeated Measure evidence remain pending.
+Raw logs, CSV and JSON remain under ignored `artifacts/`.
+
 ## Preserve block edits during meshing — 2026-11-26
 
 Clean measured revision: `2a3a55b8b497fad9349a9fd46be3e7d70d49957a`.

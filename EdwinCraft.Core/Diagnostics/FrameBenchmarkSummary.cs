@@ -2,7 +2,8 @@ namespace EdwinCraft.Core.Diagnostics;
 
 public sealed record FrameBenchmarkSummary
 {
-    public int SchemaVersion { get; init; } = 4;
+    public const string CurrentGpuTimingMethod = "GL_TIME_ELAPSED/clear-render/v1";
+    public int SchemaVersion { get; init; } = 5;
     public EvidenceHeader Header { get; init; } = EvidenceHeader.Unknown;
     public long PeakWorkingSetBytes { get; init; }
     public long MemoryLimitBytes { get; init; }
@@ -26,6 +27,13 @@ public sealed record FrameBenchmarkSummary
     public double FrameP99Ms { get; init; }
     public double FrameMaxMs { get; init; }
     public double RenderCpuP95Ms { get; init; }
+    public string GpuTimingMethod { get; init; } = "unavailable";
+    public int GpuSamples { get; init; }
+    public int GpuDroppedSamples { get; init; }
+    public int GpuPendingSamples { get; init; }
+    public double? RenderGpuP50Ms { get; init; }
+    public double? RenderGpuP95Ms { get; init; }
+    public double? RenderGpuP99Ms { get; init; }
     public double MaxUpdateGapMs { get; init; }
     public double LongestUpdateHitchMs { get; init; }
     public double Distance { get; init; }

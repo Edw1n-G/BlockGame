@@ -29,6 +29,35 @@ optimization entries must never be added. Review a reset after 10 accepted entri
 or 20% cumulative change in a normal scenario. A new workload starts at its own
 harness epoch and is marked “since <SHA>”.
 
+## Merge-readiness cleanup — 2026-11-29
+
+Clean measured code revision: `2f910eaa5f659ff2c72d868688a9227958166474`.
+Main is merged into `codex/test-and-refactor`. Native libraries now come from the
+supplied Windows/Linux directories; the unified CLI, resource ownership and explicit
+OpenGL 4.6 request are included in this harness epoch. Baseline establishment remains
+post-merge; no timing improvement is claimed.
+
+| Validation | Result |
+|---|---|
+| Standard Release solution test command | 643 passed, zero failures/skips; clean source, normal named-pipe access |
+| CI-scoped formatting verification | Passed |
+| Comparator controls | 4/4 passed |
+| CPU Smoke | All 59 cases completed; clean evidence header |
+| GPU Smoke | Checkerboard 10 horizontal / 10 vertical, five seconds, one repeat, 500 FPS cap; valid, no degradation |
+| GPU context | NVIDIA RTX 5070 Ti, OpenGL 4.6.0, driver 610.62 |
+| GPU samples / frames | 2,402 / 2,402, no dropped/pending queries |
+| Frame p50 | 1.999 ms; cap-limited |
+| GPU elapsed p50 / p95 / p99 | 0.250 / 0.512 / 5.386 ms |
+| Peak process memory / watchdog | 2.71 / 15.57 GiB |
+| Managed line coverage: Core / app / benchmarks | 85.25% / 31.73% / 78.09% |
+
+Windows line coverage was collected with the MTP coverage extension on the same
+code revision. Coverage includes managed code only; headless coverage cannot validate
+rendering or native library internals. Linux validation is assigned to the new CI job;
+the local machine validates Windows. Reference/profile and Measure baselines remain
+pending. The older dirty-tree GPU instrumentation entry below is preserved as history,
+not used as clean validation. Raw logs and coverage remain under ignored `artifacts/`.
+
 ## Asynchronous GPU elapsed measurements — 2026-11-29
 
 Functional validation of uncommitted instrumentation on top of

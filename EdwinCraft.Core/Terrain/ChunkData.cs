@@ -10,24 +10,38 @@ public class ChunkData
     public const int ChunkArea = 256;
     public const int BlockCount = 4096;
     
-    /// <summary>Block IDs in local-coordinate order, or null for an all-air chunk.</summary>
-    public ushort[]? Blocks;
+    private readonly object _blockGate = new();
+    private ushort[]? _blocks;
+    private bool _blocksShared;
+
+    /// <summary>Immutable borrowed snapshot, or null for an all-air chunk. Never modify the returned array.</summary>
+    internal ushort[]? Blocks
+    {
+        get
+        {
+            lock (_blockGate)
+            {
+                _blocksShared = true;
+                return _blocks;
+            }
+        }
+    }
     
     public readonly ChunkCoord Coord;
     
     /// <summary>Whether block edits have not yet been reflected in the rendered mesh.</summary>
     public bool IsDirty { get; set; }
 
+    /// <summary>Takes ownership of the supplied array; the caller must not modify it afterwards.</summary>
     public ChunkData(ChunkCoord coord, ushort[] blocks)
     {
         Coord = coord;
-        Blocks = blocks;
+        _blocks = blocks;
     }
     
     public ChunkData(ChunkCoord coord)
     {
         Coord = coord;
-        Blocks = null;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -40,21 +54,27 @@ public class ChunkData
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ushort GetBlock(int x, int y, int z)
     {
-        if (Blocks == null) return 0;
-        return Blocks[x * 256 + y * 16 + z];
+        var blocks = Volatile.Read(ref _blocks);
+        return blocks == null ? (ushort)0 : blocks[x * 256 + y * 16 + z];
     }
 
     /// <summary>Writes a local block without bounds checks; coordinates must be in 0..15.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void SetBlock(int x, int y, int z, ushort blockId)
     {
-        if (Blocks == null)
+        lock (_blockGate)
         {
-            if (blockId == 0) return;
-            Blocks =  new ushort[BlockCount];
+            var blocks = _blocks;
+            if (blocks == null && blockId == 0) return;
+            // Builders share snapshots without copying. Only the first edit after a
+            // snapshot needs a private buffer; bulk writes before publication stay cheap.
+            if (blocks == null) blocks = new ushort[BlockCount];
+            else if (_blocksShared) blocks = (ushort[])blocks.Clone();
+            blocks[x * 256 + y * 16 + z] = blockId;
+            Volatile.Write(ref _blocks, blocks);
+            _blocksShared = false;
+            IsDirty = true;
         }
-        Blocks[x * 256 + y * 16 + z] = blockId;
-        IsDirty = true;
     }
 
     /// <summary>Reads a local block, returning air for coordinates outside 0..15.</summary>
@@ -63,8 +83,7 @@ public class ChunkData
     {
         if ((uint)x >= 16u || (uint)y >= 16u || (uint)z >= 16u)
             return 0;
-        if (Blocks == null) return 0;
-        return Blocks[x * 256 + y * 16 + z];
+        return GetBlock(x, y, z);
     }
 
     /// <summary>Writes a local block, returning false for coordinates outside 0..15.</summary>
@@ -72,13 +91,7 @@ public class ChunkData
     {
         if ((uint)x >= 16u || (uint)y >= 16u || (uint)z >= 16u)
             return false;
-        if (Blocks == null)
-        {
-            if (blockId == 0) return true;
-            Blocks = new ushort[BlockCount];
-        }
-        Blocks[x * 256 + y * 16 + z] = blockId;
-        IsDirty = true;
+        SetBlock(x, y, z, blockId);
         return true;
     }
 
@@ -87,8 +100,7 @@ public class ChunkData
     {
         if ((uint)x >= 16u || (uint)y >= 16u || (uint)z >= 16u)
             return false;
-        if (Blocks == null) return false;
-        return Blocks[x * 256 + y * 16 + z] != 0;
+        return GetBlock(x, y, z) != 0;
     }
 
     /// <summary>Maps world coordinates to local coordinates in 0..15, including negative positions.</summary>
@@ -111,11 +123,14 @@ public class ChunkData
 
     public bool IsEmpty()
     {
-        if (Blocks == null) return true;
-        for (int i = 0; i < BlockCount; i++)
+        lock (_blockGate)
         {
-            if (Blocks[i] != 0) return false;
+            if (_blocks == null) return true;
+            for (int i = 0; i < BlockCount; i++)
+            {
+                if (_blocks[i] != 0) return false;
+            }
+            return true;
         }
-        return true;
     }
 }

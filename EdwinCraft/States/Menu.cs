@@ -60,10 +60,11 @@ public class Menu : IStates
         
     }
 
-    public void Exit()
+    public bool TryExit()
     {
         _uiIntegration?.Dispose();
         _uiIntegration = null;
+        return true;
     }
 
     public void Draw(Context ctx)

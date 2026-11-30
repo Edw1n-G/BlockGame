@@ -95,7 +95,7 @@ public class Game : IStates
         
         // The requestor subscribes to player chunk changes and schedules terrain requests.
         _chunkRequestor = new ChunkRequestor(_player, _chunkProvider, _context.Settings);
-        _resources = new(() => _chunkRequestor.Stop(), () => _context.Shutdown(), _playerRenderer, _terrainTexture);
+        _resources = new(() => _chunkRequestor.Stop(TimeSpan.Zero), () => _context.Shutdown(TimeSpan.Zero), _playerRenderer, _terrainTexture);
         
         var jobContext = new JobContext(_terrainGenerator, _chunkProvider, _context.BlockRegistry);
         _context.JobScheduler.Start(_context.CoreAvailability.GetCores(), jobContext);
@@ -156,9 +156,9 @@ public class Game : IStates
     private bool _exited;
     private bool _exitStarted;
 
-    public void Exit()
+    public bool TryExit()
     {
-        if (_exited) return; // Window.Closing and a state change can both request Exit.
+        if (_exited) return true;
         if (!_exitStarted)
         {
             _exitStarted = true;
@@ -169,6 +169,7 @@ public class Game : IStates
             _player?.Dispose();
         }
         _exited = _resources?.TryShutdown() ?? true;
+        return _exited;
     }
     
     private static void ToggleDebugCamera()

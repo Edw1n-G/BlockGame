@@ -13,13 +13,18 @@ public class Lod2Mesher : BaseMesher
     private ushort[]?[] _neighborCache = new ushort[27][];
     
     public Lod2Mesher(ChunkCoord position, ChunkData chunkData, ChunkProvider? provider = null, BlockRegistry? blockRegistry = null)
+        : this(position, chunkData, provider, blockRegistry, null) { }
+
+    internal Lod2Mesher(ChunkCoord position, ChunkData chunkData, ChunkProvider? provider,
+        BlockRegistry? blockRegistry, Action? snapshotsCaptured)
     : base(provider, blockRegistry)
     {
         this.ChunkPosition = position;
         SourceChunkData = chunkData;
-        if (chunkData == null || chunkData.Blocks == null) return;
-        this._blockData = chunkData.Blocks;
+        if (chunkData.Blocks is not { } blocks) return;
+        this._blockData = blocks;
         CreateNeighborCache();
+        snapshotsCaptured?.Invoke();
         BuildMeshData();
     }
     

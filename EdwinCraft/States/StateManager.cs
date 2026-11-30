@@ -18,16 +18,22 @@ namespace EdwinCraft.States
         private IInputContext _inputContext = null!;
         private InputManager _inputManager = null!;
         private readonly Action<IStates> _enterState;
+        private readonly Action _disposeWindowResources;
+        private bool _exiting;
+        private bool _closing;
+        private bool _closed;
 
         public StateManager()
         {
             _enterState = state => state.Enter(_gl, _inputContext, _inputManager, this);
+            _disposeWindowResources = () => { _inputContext?.Dispose(); _gl?.Dispose(); };
         }
 
-        internal StateManager(IStates initial, Action<IStates> enterState)
+        internal StateManager(IStates initial, Action<IStates> enterState, Action? disposeWindowResources = null)
         {
             _currentState = initial;
             _enterState = enterState;
+            _disposeWindowResources = disposeWindowResources ?? (() => { });
         }
         
         public void Run()
@@ -38,16 +44,14 @@ namespace EdwinCraft.States
             WindowSetup.Window.Render += onRender;
             WindowSetup.Window.Update += onUpdate;
             WindowSetup.Window.FramebufferResize += onFramebufferResize;
+            // Closing can fire inside Render or input callbacks. Defer disposal until
+            // the loop has unwound, retaining the native context throughout retries.
             WindowSetup.Window.Closing += () =>
             {
-                _currentState?.Exit();
-                _inputContext?.Dispose();
-                _gl?.Dispose();
+                _closing = true;
+                _inputManager.Enabled = false;
             };
-        
-            WindowSetup.Run();
-        
-            WindowSetup.Window.Dispose();
+            WindowSetup.Run(TryShutdown);
         }
 
         private void onLoad()
@@ -65,29 +69,47 @@ namespace EdwinCraft.States
             if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options != null) StateChange(new Game());
         }
 
-        private void onRender(double delta)
+        internal void onRender(double delta)
         {
-            _currentState.Render(delta);
+            if (!_exiting && !_closing) _currentState.Render(delta);
         }
 
         /// <summary>Updates the active state, then applies any scheduled transition.</summary>
         internal void onUpdate(double delta)
         {
-            _currentState.Update(delta);
+            if (_closing) return;
+            if (!_exiting) _currentState.Update(delta);
+            if (_closing) return;
             
             if (_nextState != null)
             {
+                _exiting = true;
+                if (_inputManager != null) _inputManager.Enabled = false;
+                if (!_currentState.TryExit()) return;
                 var next = _nextState;
                 _nextState = null;
-                _currentState.Exit();
                 _currentState = next;
+                _exiting = false;
                 _enterState(_currentState);
+                if (_inputManager != null && !_closing) _inputManager.Enabled = true;
             }
         }
 
-        private void onFramebufferResize(Vector2D<int> newSize)
+        internal void onFramebufferResize(Vector2D<int> newSize)
         {
-            _currentState.FramebufferResize(newSize);
+            if (!_exiting && !_closing) _currentState.FramebufferResize(newSize);
+        }
+
+        internal bool TryShutdown()
+        {
+            if (_closed) return true;
+            _closing = true;
+            if (_inputManager != null) _inputManager.Enabled = false;
+            _nextState = null;
+            if (_currentState?.TryExit() == false) return false;
+            _disposeWindowResources();
+            _closed = true;
+            return true;
         }
 
         /// <summary>Schedules a state transition for the end of the update callback.</summary>
@@ -96,7 +118,7 @@ namespace EdwinCraft.States
             _nextState = newState;
         }
         
-        /// <summary>Requests window shutdown; resources remain valid until the Closing callback.</summary>
+        /// <summary>Requests shutdown; resources remain valid until state cleanup succeeds outside the window loop.</summary>
         public void CloseEngine()
         {
             WindowSetup.Window.Close();

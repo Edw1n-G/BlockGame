@@ -147,7 +147,8 @@ public class ChunkRequestor
         try
         {
             if (task is null || task.Wait(timeout ?? TimeSpan.FromSeconds(10))) return true;
-            Console.Error.WriteLine("[ChunkRequestor] Timed out; provider resources remain alive.");
+            if (timeout != TimeSpan.Zero)
+                Console.Error.WriteLine("[ChunkRequestor] Timed out; provider resources remain alive.");
             return false;
         }
         catch (AggregateException ex)

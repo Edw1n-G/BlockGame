@@ -24,6 +24,9 @@ public enum Actions
 /// <summary>Maps keyboard and mouse input to semantic actions and registered callbacks.</summary>
 public class InputManager
 {
+    // Keep devices alive while state cleanup retries, without dispatching callbacks
+    // into resources that have already started shutting down.
+    internal bool Enabled { get; set; } = true;
     private IKeyboard? _keyboard;
     private IMouse? _mouse;
     
@@ -125,6 +128,7 @@ public class InputManager
     
     public bool IsActionPressed(Actions action)
     {
+        if (!Enabled) return false;
         if (_keyboard == null) return false;
         if (_keyBindings.TryGetValue(action, out Key key))
         {
@@ -145,6 +149,7 @@ public class InputManager
         // Resolve every action bound to this key; multiple actions may share a binding.
         foreach (var binding in _keyBindings)
         {
+            if (!Enabled) return;
             if (binding.Value == key) 
             {
                 if (_actionBindings.TryGetValue(binding.Key, out var callback))
@@ -162,7 +167,7 @@ public class InputManager
     
     internal void OnMouseMove(IMouse mouse, Vector2 position)
     {
-        MouseMoved?.Invoke(position); 
+        if (Enabled) MouseMoved?.Invoke(position);
     }
     
     public event Action<Vector2>? MouseMoved;
@@ -177,6 +182,7 @@ public class InputManager
         // Check if the clicked button is bound to an action
         foreach (var binding in _mouseBindings)
         {
+            if (!Enabled) return;
             if (binding.Value == button)
             {
                 // If yes, invoke the corresponding logic

@@ -6,6 +6,31 @@ namespace EdwinCraft.Tests;
 
 public class InputManagerTests
 {
+    [Fact]
+    public void SuspendedInputSuppressesCallbacksAndPollingWithoutDisposingDevices()
+    {
+        var (manager, keyboard, mouse) = CreateInitializedManager();
+        int calls = 0;
+        manager.SetActionBindings(Actions.Forward, () => calls++);
+        manager.SetActionBindings(Actions.DestroyBlock, () => calls++);
+        manager.MouseMoved += _ => calls++;
+        keyboard.PressKey(Key.W);
+        mouse.PressButton(MouseButton.Left);
+        manager.Enabled = false;
+        manager.KeyDown(keyboard, Key.W, 0);
+        mouse.RaiseClick(MouseButton.Left, Vector2.Zero);
+        manager.OnMouseMove(mouse, Vector2.One);
+        Assert.False(manager.IsActionPressed(Actions.Forward));
+        Assert.False(manager.IsActionPressed(Actions.DestroyBlock));
+        Assert.Equal(0, calls);
+        manager.Enabled = true;
+        manager.KeyDown(keyboard, Key.W, 0);
+        mouse.RaiseClick(MouseButton.Left, Vector2.Zero);
+        manager.OnMouseMove(mouse, Vector2.One);
+        Assert.True(manager.IsActionPressed(Actions.Forward));
+        Assert.Equal(3, calls);
+    }
+
     private static (InputManager manager, FakeKeyboard keyboard, FakeMouse mouse) CreateInitializedManager()
     {
         var manager = new InputManager();

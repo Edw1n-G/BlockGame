@@ -18,6 +18,6 @@ public interface IStates
     
     void FramebufferResize(Vector2D<int> newSize);
     
-    /// <summary>Releases state resources before a transition or window shutdown.</summary>
-    void Exit();
+    /// <summary>Attempts to release state resources. Retry while false; do not update or render after the first attempt.</summary>
+    bool TryExit();
 }

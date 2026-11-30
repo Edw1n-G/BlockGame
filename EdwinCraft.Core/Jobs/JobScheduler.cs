@@ -150,7 +150,8 @@ public class JobScheduler
             if (remaining < TimeSpan.Zero) remaining = TimeSpan.Zero;
             if (worker == Thread.CurrentThread || !worker.Join(remaining))
             {
-                Console.Error.WriteLine("[JobScheduler] Timed out waiting for workers; resources remain alive.");
+                if (limit > TimeSpan.Zero)
+                    Console.Error.WriteLine("[JobScheduler] Timed out waiting for workers; resources remain alive.");
                 return false;
             }
         }

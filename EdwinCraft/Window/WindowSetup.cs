@@ -35,9 +35,25 @@ public class WindowSetup
         inputManager.SetActionBindings(Actions.Borderless, ToggleBorderless);
     }
 
-    public static void Run()
+    public static void Run(Func<bool> tryShutdown) => Run(Window, tryShutdown);
+
+    internal static void Run(IWindow window, Func<bool> tryShutdown)
     {
-        Window.Run();
+        // The parameterless Silk Run extension resets the native context on return.
+        // Own that boundary so a timed-out state exit can safely retry GL cleanup.
+        window.Initialize();
+        window.Run(() =>
+        {
+            window.DoEvents();
+            if (!window.IsClosing) window.DoUpdate();
+            if (!window.IsClosing) window.DoRender();
+        });
+        while (!tryShutdown())
+        {
+            window.DoEvents();
+            Thread.Sleep(10);
+        }
+        window.Dispose();
     }
     
     private static void OnFpsChanged(int newFps)

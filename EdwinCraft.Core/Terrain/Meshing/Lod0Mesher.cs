@@ -17,13 +17,18 @@ public class Lod0Mesher : BaseMesher
     // The shader converts the packed AO level (0..3) to brightness.
     
     public Lod0Mesher(ChunkCoord position, ChunkData chunkData, ChunkProvider? provider = null, BlockRegistry? blockRegistry = null)
+        : this(position, chunkData, provider, blockRegistry, null) { }
+
+    internal Lod0Mesher(ChunkCoord position, ChunkData chunkData, ChunkProvider? provider,
+        BlockRegistry? blockRegistry, Action? snapshotsCaptured)
     : base(provider, blockRegistry)
     {
         this.ChunkPosition = position;
         SourceChunkData = chunkData;
-        if (chunkData.Blocks == null) return;
-        this._blockData = chunkData.Blocks;
+        if (chunkData.Blocks is not { } blocks) return;
+        this._blockData = blocks;
         CreateNeighborCache();
+        snapshotsCaptured?.Invoke();
         BuildMeshData();
     }
     
@@ -103,6 +108,7 @@ public class Lod0Mesher : BaseMesher
         
         model = Matrix4x4.CreateTranslation(new Vector3(ChunkPosition.X * 16, ChunkPosition.Y * 16, ChunkPosition.Z * 16));
         _neighborCache = [];
+        _blockData = [];
     }
     
     // Write into an already reserved face; this helper must not resize the pooled list.

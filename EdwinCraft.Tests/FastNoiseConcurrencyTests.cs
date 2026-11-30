@@ -8,8 +8,8 @@ public class FastNoiseConcurrencyTests
     [Trait("Category", "Threaded")]
     public async Task SharedNode_ConcurrentGenerationMatchesSerialReference()
     {
-        using var noise = FastNoise.FromEncodedNodeTree(new GameSettings().Worldtype);
-        Assert.NotNull(noise);
+        using var noise = FastNoise.FromEncodedNodeTree(new GameSettings().Worldtype)
+            ?? throw new InvalidOperationException("Failed to decode FastNoise node tree from default worldtype");
         TestContext.Current.TestOutputHelper?.WriteLine($"FastNoise active feature set: {noise.GetActiveFeatureSet()}");
         const int workers = 4, rounds = 30;
         float[] Generate(int i)

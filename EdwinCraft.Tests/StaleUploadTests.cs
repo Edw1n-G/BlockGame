@@ -8,6 +8,48 @@ namespace EdwinCraft.Tests;
 
 public class StaleUploadTests
 {
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void QueuedMeshIsRejectedAfterSourceEditEvenAfterEarlyValidation(int lod)
+    {
+        using var session = new EngineSession(new GameSettings());
+        var provider = session.ChunkProvider;
+        var coord = new ChunkCoord(0, 0, 0, (byte)lod);
+        var data = new ChunkData(coord);
+        provider.Chunkdata[coord] = data;
+        var mesh = TestHelpers.CreateMesher(session, lod, coord, data);
+        provider.UploadQueue.Enqueue(mesh);
+        Assert.True(provider.IsUploadCurrent(mesh));
+        data.SetBlock(1, 1, 1, session.BlockRegistry.GetBlockId("core:stone"));
+        Assert.True(provider.UploadQueue.TryDequeue(out var queued));
+        Assert.False(provider.IsUploadCurrent(queued!));
+        Assert.False(provider.AcceptUpload(queued!));
+        Assert.Empty(provider.LoadedChunks);
+        mesh.Dispose();
+        Assert.Single(provider.VertexListPool);
+        Assert.Single(provider.IndexListPool);
+        var fresh = TestHelpers.CreateMesher(session, lod, coord, data);
+        Assert.True(provider.AcceptUpload(fresh));
+    }
+
+    [Fact]
+    public void BoundaryEditInvalidatesNeighborUploadWithoutChangingNeighborData()
+    {
+        using var session = new EngineSession(new GameSettings());
+        var provider = session.ChunkProvider;
+        var data = new ChunkData(Coord);
+        provider.Chunkdata[Coord] = data;
+        provider.Chunkdata[new(1, 0, 0, 0)] = new ChunkData(new(1, 0, 0, 0));
+        var mesh = TestHelpers.CreateMesher(session, 0, Coord, data);
+        Assert.True(provider.IsUploadCurrent(mesh));
+        Assert.True(provider.ModifyBlock(16, 1, 1, session.BlockRegistry.GetBlockId("core:stone")));
+        Assert.True(data.IsEmpty());
+        Assert.False(provider.IsUploadCurrent(mesh));
+        Assert.False(provider.AcceptUpload(mesh));
+    }
+
     private static readonly ChunkCoord Coord = new(0, 0, 0, 0);
 
     [Fact]

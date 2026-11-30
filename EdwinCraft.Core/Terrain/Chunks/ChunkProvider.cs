@@ -89,10 +89,15 @@ public class ChunkProvider : IDisposable
     /// <summary>Requests a replacement mesh while keeping the current mesh visible until acceptance.</summary>
     public void RemeshChunk(ChunkCoord coord)
     {
-        if (!Chunkdata.ContainsKey(coord)) return;
-        if (!ChunkNeighbors.HasAll(Chunkdata, coord)) return;
+        lock (_lifetime.Gate)
+        {
+            if (!Chunkdata.TryGetValue(coord, out var data)) return;
+            // Invalidate queued uploads even if missing neighbors prevent a new build.
+            data.InvalidateMesh();
+            if (!ChunkNeighbors.HasAll(Chunkdata, coord)) return;
 
-        QueueMesh(coord);
+            QueueMesh(coord);
+        }
     }
 
     internal void QueueMesh(ChunkCoord coord) => _meshRequests.Queue(coord);
@@ -105,7 +110,7 @@ public class ChunkProvider : IDisposable
         lock (_lifetime.Gate)
             return mesh.SourceChunkData is not null &&
                    Chunkdata.TryGetValue(mesh.ChunkPosition, out var current) &&
-                   ReferenceEquals(current, mesh.SourceChunkData);
+                   ReferenceEquals(current, mesh.SourceChunkData) && current.MeshRevision == mesh.SourceMeshRevision;
     }
 
     /// <summary>Installs only a mesh built from the current chunk lifetime.</summary>
@@ -115,7 +120,7 @@ public class ChunkProvider : IDisposable
         {
             if (mesh.SourceChunkData is null ||
                 !Chunkdata.TryGetValue(mesh.ChunkPosition, out var current) ||
-                !ReferenceEquals(current, mesh.SourceChunkData))
+                !ReferenceEquals(current, mesh.SourceChunkData) || current.MeshRevision != mesh.SourceMeshRevision)
             {
                 mesh.Dispose();
                 return false;

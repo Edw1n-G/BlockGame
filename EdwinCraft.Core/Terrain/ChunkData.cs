@@ -13,6 +13,9 @@ public class ChunkData
     private readonly object _blockGate = new();
     private ushort[]? _blocks;
     private bool _blocksShared;
+    private long _meshRevision;
+    internal long MeshRevision => Volatile.Read(ref _meshRevision);
+    internal void InvalidateMesh() => Interlocked.Increment(ref _meshRevision);
 
     /// <summary>Immutable borrowed snapshot, or null for an all-air chunk. Never modify the returned array.</summary>
     internal ushort[]? Blocks
@@ -74,6 +77,7 @@ public class ChunkData
             Volatile.Write(ref _blocks, blocks);
             _blocksShared = false;
             IsDirty = true;
+            InvalidateMesh();
         }
     }
 

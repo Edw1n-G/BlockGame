@@ -3,7 +3,8 @@
     <EdwinCraftNativeRid Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</EdwinCraftNativeRid>
     <EdwinCraftNativeRid Condition="'$(EdwinCraftNativeRid)' == ''">$(NETCoreSdkRuntimeIdentifier)</EdwinCraftNativeRid>
   </PropertyGroup>
-  <!-- Flatten only the selected platform's libraries, including in test/benchmark output. -->
+  <!-- Declare assets in their owning project. SDK project-reference copy targets propagate
+       CopyToOutputDirectory/CopyToPublishDirectory items transitively to consumers. -->
   <ItemGroup Condition="Exists('$(MSBuildProjectDirectory)/native/$(EdwinCraftNativeRid)')">
     <None Update="native/$(EdwinCraftNativeRid)/*"
           Link="%(Filename)%(Extension)" TargetPath="%(Filename)%(Extension)"

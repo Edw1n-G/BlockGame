@@ -21,7 +21,21 @@ jobs:
       - name: Full correctness suite
         run: dotnet test --solution EdwinCraft.sln -c Release
       - name: Benchmark entry point formatting
+        shell: pwsh
         run: dotnet format EdwinCraft.sln --no-restore --verify-no-changes --include EdwinCraft.Benchmarks/BenchCli.cs EdwinCraft.Benchmarks/Harness/HarnessRunner.cs
+      - name: Verify native libraries in consumer outputs
+        shell: pwsh
+        run: |
+          $noise = if ($IsWindows) { 'FastNoise.dll' } else { 'libFastNoise.so' }
+          $node = if ($IsWindows) { 'NodeEditorIpc.dll' } else { 'libNodeEditorIpc.so' }
+          foreach ($project in 'EdwinCraft', 'EdwinCraft.Tests', 'EdwinCraft.Benchmarks') {
+            $path = "$project/bin/Release/net10.0/$noise"
+            if (!(Test-Path -LiteralPath $path)) { throw "Missing native output: $path" }
+          }
+          foreach ($project in 'EdwinCraft', 'EdwinCraft.Tests') {
+            $path = "$project/bin/Release/net10.0/$node"
+            if (!(Test-Path -LiteralPath $path)) { throw "Missing native output: $path" }
+          }
       - name: Deterministic comparison controls
         run: dotnet run --no-build -c Release --project EdwinCraft.Benchmarks -- validate-controls
       - name: All workload smoke cases

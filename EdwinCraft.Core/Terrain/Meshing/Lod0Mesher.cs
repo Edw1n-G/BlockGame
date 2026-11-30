@@ -25,6 +25,8 @@ public class Lod0Mesher : BaseMesher
     {
         this.ChunkPosition = position;
         SourceChunkData = chunkData;
+        // Capture before borrowing blocks: an edit during capture conservatively rejects this build.
+        SourceMeshRevision = chunkData.MeshRevision;
         if (chunkData.Blocks is not { } blocks) return;
         this._blockData = blocks;
         CreateNeighborCache();

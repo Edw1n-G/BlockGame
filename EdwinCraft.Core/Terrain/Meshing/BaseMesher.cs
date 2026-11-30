@@ -18,6 +18,7 @@ public class BaseMesher : IDisposable
     public ChunkCoord ChunkPosition;
     /// <summary>The exact chunk data instance from which this mesh was built.</summary>
     public ChunkData? SourceChunkData { get; protected set; }
+    internal long SourceMeshRevision { get; set; }
     
     protected List<uint> _indices;
     protected List<byte> _vertices;

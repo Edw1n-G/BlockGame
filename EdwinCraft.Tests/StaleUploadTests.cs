@@ -28,8 +28,7 @@ public class StaleUploadTests
         Assert.False(provider.AcceptUpload(queued!));
         Assert.Empty(provider.LoadedChunks);
         mesh.Dispose();
-        Assert.Single(provider.VertexListPool);
-        Assert.Single(provider.IndexListPool);
+        Assert.Single(provider.FaceListPool);
         var fresh = TestHelpers.CreateMesher(session, lod, coord, data);
         Assert.True(provider.AcceptUpload(fresh));
     }
@@ -68,11 +67,9 @@ public class StaleUploadTests
 
         Assert.False(provider.AcceptUpload(oldMesh));
         Assert.False(provider.LoadedChunks.ContainsKey(Coord));
-        Assert.Single(provider.VertexListPool);
-        Assert.Single(provider.IndexListPool);
+        Assert.Single(provider.FaceListPool);
         oldMesh.Dispose();
-        Assert.Single(provider.VertexListPool);
-        Assert.Single(provider.IndexListPool);
+        Assert.Single(provider.FaceListPool);
 
         var newMesh = TestHelpers.CreateMesher(session, 0, Coord, newData);
         Assert.True(provider.AcceptUpload(newMesh));
@@ -96,8 +93,7 @@ public class StaleUploadTests
         Assert.True(provider.UnloadQueue.TryDequeue(out var retired));
         retired.Dispose();
         retired.Dispose();
-        Assert.Single(provider.VertexListPool);
-        Assert.Single(provider.IndexListPool);
+        Assert.Single(provider.FaceListPool);
     }
 
     [Fact]
@@ -141,7 +137,6 @@ public class StaleUploadTests
         Assert.False(provider.LoadedChunks.ContainsKey(Coord));
         while (provider.UnloadQueue.TryDequeue(out var mesh)) mesh.Dispose();
         oldMesh.Dispose();
-        Assert.Single(provider.VertexListPool);
-        Assert.Single(provider.IndexListPool);
+        Assert.Single(provider.FaceListPool);
     }
 }

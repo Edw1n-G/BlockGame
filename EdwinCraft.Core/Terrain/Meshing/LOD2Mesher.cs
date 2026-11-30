@@ -71,8 +71,7 @@ public class Lod2Mesher : BaseMesher
     {
         
         // BaseMesher clears rented lists; only grow their retained capacity when needed.
-        _vertices.EnsureCapacity(EstimatedVertexBytes);
-        _indices.EnsureCapacity(EstimatedIndices);
+        Faces.EnsureCapacity(EstimatedFaceWords);
         
         ushort[] data = _blockData;
 
@@ -96,7 +95,6 @@ public class Lod2Mesher : BaseMesher
             }
         }
         
-        _indicesCount = (uint)_indices.Count;
         // Scale local blocks by four before translating to world coordinates.
         model = Matrix4x4.CreateScale(4f) * Matrix4x4.CreateTranslation(new Vector3(ChunkPosition.X * 16 * 4, ChunkPosition.Y * 16 * 4, ChunkPosition.Z * 16 * 4));
         // Release local references; the provider retains the block data.
@@ -109,48 +107,7 @@ public class Lod2Mesher : BaseMesher
         int id = _blockData[x * 256 + y * 16 + z];
         ushort textureLayer = _blockRegistry.Get(id, face);
         
-        switch (face)
-        {
-            case BlockDefinitionLoader.Top:
-                AddVertex(x,     y + 1, z + 1, textureLayer);
-                AddVertex(x + 1, y + 1, z + 1, textureLayer);
-                AddVertex(x + 1, y + 1, z,     textureLayer);
-                AddVertex(x,     y + 1, z,     textureLayer);
-                break;
-            case BlockDefinitionLoader.Bottom:
-                AddVertex(x,     y, z,     textureLayer);
-                AddVertex(x + 1, y, z,     textureLayer);
-                AddVertex(x + 1, y, z + 1, textureLayer);
-                AddVertex(x,     y, z + 1, textureLayer);
-                break;
-            case BlockDefinitionLoader.Front:
-                AddVertex(x,     y,     z + 1, textureLayer);
-                AddVertex(x + 1, y,     z + 1, textureLayer);
-                AddVertex(x + 1, y + 1, z + 1, textureLayer);
-                AddVertex(x,     y + 1, z + 1, textureLayer);
-                break;
-            case BlockDefinitionLoader.Back:
-                AddVertex(x + 1, y,     z, textureLayer);
-                AddVertex(x,     y,     z, textureLayer);
-                AddVertex(x,     y + 1, z, textureLayer);
-                AddVertex(x + 1, y + 1, z, textureLayer);
-                break;
-            case BlockDefinitionLoader.Left:
-                AddVertex(x, y,     z,     textureLayer);
-                AddVertex(x, y,     z + 1, textureLayer);
-                AddVertex(x, y + 1, z + 1, textureLayer);
-                AddVertex(x, y + 1, z,     textureLayer);
-                break;
-            case BlockDefinitionLoader.Right:
-                AddVertex(x + 1, y,     z + 1, textureLayer);
-                AddVertex(x + 1, y,     z,     textureLayer);
-                AddVertex(x + 1, y + 1, z,     textureLayer);
-                AddVertex(x + 1, y + 1, z + 1, textureLayer);
-                break;
-        }
-        
-        AddIndices((uint)(_vertexCount - 4));
-        
+        AddFace(x, y, z, face, textureLayer);
     }
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool IsBlock(int x, int y, int z)

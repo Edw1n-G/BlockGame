@@ -168,16 +168,11 @@ public class WorkloadTests
             expectedIndices = MeshWorkload.Indices(mesh).ToArray();
         }
 
-        Assert.True(fixture.Provider.VertexListPool.TryDequeue(out var vertices));
-        Assert.True(fixture.Provider.IndexListPool.TryDequeue(out var indices));
+        Assert.True(fixture.Provider.FaceListPool.TryDequeue(out var vertices));
         vertices.Clear();
-        vertices.Capacity = 17; // Force growth, including a partial vertex's worth of stale data.
-        vertices.AddRange(Enumerable.Repeat((byte)255, 17));
-        indices.Clear();
-        indices.Capacity = 1;
-        indices.Add(uint.MaxValue);
-        fixture.Provider.VertexListPool.Enqueue(vertices);
-        fixture.Provider.IndexListPool.Enqueue(indices);
+        vertices.Capacity = 17; // Force growth, including a partial face's worth of stale data.
+        vertices.AddRange(Enumerable.Repeat(uint.MaxValue, 17));
+        fixture.Provider.FaceListPool.Enqueue(vertices);
 
         using (var mesh = fixture.Build())
         {

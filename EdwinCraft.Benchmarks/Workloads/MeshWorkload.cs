@@ -77,9 +77,9 @@ public sealed class MeshWorkload : IDisposable
         2 => new Lod2Mesher(Data.Coord, Data, Provider, _registry),
         _ => throw new InvalidOperationException("Unsupported mesh LOD")
     };
-    public static ReadOnlySpan<byte> Vertices(BaseMesher mesh) => mesh.CpuVertices;
-    public static ReadOnlySpan<uint> Indices(BaseMesher mesh) => mesh.CpuIndices;
-    public static int Summary(BaseMesher mesh) => mesh.CpuVertices.Length + mesh.CpuIndices.Length;
+    public static ReadOnlySpan<byte> Vertices(BaseMesher mesh) => PackedFaceDecoder.Vertices(mesh);
+    public static ReadOnlySpan<uint> Indices(BaseMesher mesh) => PackedFaceDecoder.Indices(mesh);
+    public static int Summary(BaseMesher mesh) => mesh.CpuFaces.Length / 2 * 70;
 
     public string Fingerprint()
     {
@@ -94,7 +94,7 @@ public sealed class MeshWorkload : IDisposable
 
     public void ValidateRetainedState()
     {
-        if (Provider.Chunkdata.Count != 27 || Provider.VertexListPool.Count != 1 || Provider.IndexListPool.Count != 1 ||
+        if (Provider.Chunkdata.Count != 27 || Provider.FaceListPool.Count != 1 ||
             !Provider.VramPool.IsEmpty || !Provider.UploadQueue.IsEmpty || !Provider.UnloadQueue.IsEmpty ||
             !Provider.LoadedChunks.IsEmpty || !Provider.PendingMeshRequests.IsEmpty || !Provider.QueuedForMeshing.IsEmpty)
             throw new InvalidOperationException("CPU workload leaked buffers or changed queues/neighborhood");

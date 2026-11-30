@@ -104,7 +104,7 @@ public class Renderer : IDisposable
             if (!frustum.IsInFrustum(chunk.ChunkPosition)) continue;
             if (chunk.GpuMesh is GlChunkMesh mesh)
             {
-                mesh.Render(_terrainshader, chunk.Model, chunk.IndexCount);
+                mesh.Render(_terrainshader, chunk.Model, chunk.FaceCount);
                 Coverage?.Submit(inTarget);
             }
         }

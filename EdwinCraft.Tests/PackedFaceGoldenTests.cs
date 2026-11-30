@@ -1,3 +1,4 @@
+using MeshDecoder = EdwinCraft.Benchmarks.Workloads.PackedFaceDecoder;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Terrain;
 
@@ -23,13 +24,15 @@ public class PackedFaceGoldenTests : EngineTestBase
                 AddChunk(new(origin.X + dx, origin.Y + dy, origin.Z + dz, lod), blocks);
             }
             using var mesh = CreateMesher(lod, origin, Provider.Chunkdata[origin]);
+            var vertices = MeshDecoder.Vertices(mesh);
+            var indices = MeshDecoder.Indices(mesh);
             using var stream = new MemoryStream();
             using (var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, true))
             {
-                writer.Write(mesh.CpuVertices.Length);
-                writer.Write(mesh.CpuVertices);
-                writer.Write(mesh.CpuIndices.Length);
-                foreach (uint index in mesh.CpuIndices) writer.Write(index);
+                writer.Write(vertices.Length);
+                writer.Write(vertices);
+                writer.Write(indices.Length);
+                foreach (uint index in indices) writer.Write(index);
             }
             var path = Path.Combine(AppContext.BaseDirectory, "Golden", $"mesh-{seed}-lod{lod}.bin");
             Assert.Equal(File.ReadAllBytes(path), stream.ToArray());

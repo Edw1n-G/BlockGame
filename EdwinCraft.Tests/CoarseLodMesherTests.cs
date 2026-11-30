@@ -1,3 +1,4 @@
+using MeshDecoder = EdwinCraft.Benchmarks.Workloads.PackedFaceDecoder;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Terrain;
 using EdwinCraft.Core.Terrain.Meshing;
@@ -25,8 +26,8 @@ public class CoarseLodMesherTests : EngineTestBase
         ushort[] blocks = new ushort[ChunkData.BlockCount];
         blocks[ChunkData.ToIndex(x, y, z)] = grass;
         using var mesh = CreateMesher(lod, coord, new ChunkData(coord, blocks));
-        var vertices = mesh.CpuVertices;
-        var indices = mesh.CpuIndices;
+        var vertices = MeshDecoder.Vertices(mesh).AsSpan();
+        var indices = MeshDecoder.Indices(mesh).AsSpan();
         var origin = new Vector3(x, y, z);
 
         Assert.Equal(6 * 4 * 16, vertices.Length);
@@ -95,13 +96,14 @@ public class CoarseLodMesherTests : EngineTestBase
         AddChunk(neighborCoord, neighborBlocks);
 
         using var mesh = CreateMesher(lod, coord, new ChunkData(coord, blocks));
-        Assert.Equal((matchingVoxel ? 5 : 6) * 6, mesh.CpuIndices.Length);
+        Assert.Equal((matchingVoxel ? 5 : 6) * 6, MeshDecoder.Indices(mesh).AsSpan().Length);
+        var vertices = MeshDecoder.Vertices(mesh).AsSpan();
         bool hasBoundaryFace = false;
-        for (int vertex = 0; vertex < mesh.CpuVertices.Length / 16; vertex += 4)
+        for (int vertex = 0; vertex < vertices.Length / 16; vertex += 4)
         {
-            Vector3 a = Position(mesh.CpuVertices, vertex);
-            Vector3 b = Position(mesh.CpuVertices, vertex + 1);
-            Vector3 c = Position(mesh.CpuVertices, vertex + 2);
+            Vector3 a = Position(vertices, vertex);
+            Vector3 b = Position(vertices, vertex + 1);
+            Vector3 c = Position(vertices, vertex + 2);
             hasBoundaryFace |= Vector3.Cross(b - a, c - a) == normal;
         }
         Assert.Equal(!matchingVoxel, hasBoundaryFace);
@@ -121,8 +123,8 @@ public class CoarseLodMesherTests : EngineTestBase
             AddChunk(new ChunkCoord(coord.X + (int)normal.X, coord.Y + (int)normal.Y, coord.Z + (int)normal.Z, (byte)neighborLod), SolidBlocks());
 
         using var mesh = CreateMesher(lod, coord, new ChunkData(coord, SolidBlocks()));
-        Assert.Equal(expectedFaces * 4 * 16, mesh.CpuVertices.Length);
-        Assert.Equal(expectedFaces * 6, mesh.CpuIndices.Length);
+        Assert.Equal(expectedFaces * 4 * 16, MeshDecoder.Vertices(mesh).AsSpan().Length);
+        Assert.Equal(expectedFaces * 6, MeshDecoder.Indices(mesh).AsSpan().Length);
         Assert.Equal(expectedFaces == 0, mesh.IsEmpty);
     }
 
@@ -151,29 +153,22 @@ public class CoarseLodMesherTests : EngineTestBase
         uint[] expectedIndices;
         using (var mesh = CreateMesher(lod, coord, data))
         {
-            expectedVertices = mesh.CpuVertices.ToArray();
-            expectedIndices = mesh.CpuIndices.ToArray();
+            expectedVertices = MeshDecoder.Vertices(mesh);
+            expectedIndices = MeshDecoder.Indices(mesh);
         }
-        Assert.True(Provider.VertexListPool.TryDequeue(out var vertices));
-        Assert.True(Provider.IndexListPool.TryDequeue(out var indices));
+        Assert.True(Provider.FaceListPool.TryDequeue(out var vertices));
         vertices.Capacity = 500_000;
-        indices.Capacity = 50_000;
-        vertices.AddRange(Enumerable.Repeat(byte.MaxValue, 17));
-        indices.Add(uint.MaxValue);
-        Provider.VertexListPool.Enqueue(vertices);
-        Provider.IndexListPool.Enqueue(indices);
+        vertices.AddRange(Enumerable.Repeat(uint.MaxValue, 17));
+        Provider.FaceListPool.Enqueue(vertices);
 
         using (var mesh = CreateMesher(lod, coord, data))
         {
-            Assert.Equal(expectedVertices, mesh.CpuVertices.ToArray());
-            Assert.Equal(expectedIndices, mesh.CpuIndices.ToArray());
+            Assert.Equal(expectedVertices, MeshDecoder.Vertices(mesh));
+            Assert.Equal(expectedIndices, MeshDecoder.Indices(mesh));
         }
-        Assert.Same(vertices, Assert.Single(Provider.VertexListPool));
-        Assert.Same(indices, Assert.Single(Provider.IndexListPool));
+        Assert.Same(vertices, Assert.Single(Provider.FaceListPool));
         Assert.Empty(vertices);
-        Assert.Empty(indices);
         Assert.Equal(500_000, vertices.Capacity);
-        Assert.Equal(50_000, indices.Capacity);
     }
 
     private static Vector3 Position(ReadOnlySpan<byte> vertices, int vertex)

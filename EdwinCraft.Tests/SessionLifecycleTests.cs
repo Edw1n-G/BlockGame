@@ -24,8 +24,7 @@ public class SessionLifecycleTests
         Assert.True(p.UnloadQueue.IsEmpty, $"{because}: UnloadQueue");
         Assert.True(p.PendingMeshRequests.IsEmpty, $"{because}: PendingMeshRequests");
         Assert.True(p.QueuedForMeshing.IsEmpty, $"{because}: QueuedForMeshing");
-        Assert.True(p.VertexListPool.IsEmpty, $"{because}: VertexListPool");
-        Assert.True(p.IndexListPool.IsEmpty, $"{because}: IndexListPool");
+        Assert.True(p.FaceListPool.IsEmpty, $"{because}: FaceListPool");
     }
 
     [Fact]
@@ -67,8 +66,7 @@ public class SessionLifecycleTests
         p.UploadQueue.Enqueue(TestHelpers.CreateMesher(session, 0, other, new ChunkData(other)));
         p.UnloadQueue.Enqueue(TestHelpers.CreateMesher(session, 0, other, new ChunkData(other)));
         p.QueueMesh(other);
-        p.VertexListPool.Enqueue(new List<byte>());
-        p.IndexListPool.Enqueue(new List<uint>());
+        p.FaceListPool.Enqueue(new List<uint>());
 
         session.Dispose();
 

@@ -23,9 +23,8 @@ public class ChunkProvider : IDisposable
     /// <summary>Uploaded meshes available for reuse on the main thread.</summary>
     public GpuMeshPool VramPool => _resources.VramPool;
     
-    public BoundedConcurrentPool<List<byte>> VertexListPool => _resources.VertexListPool;
+    public BoundedConcurrentPool<List<uint>> FaceListPool => _resources.FaceListPool;
     
-    public BoundedConcurrentPool<List<uint>> IndexListPool => _resources.IndexListPool;
     
     public ConcurrentQueue<MeshRequest> PendingMeshRequests => _meshRequests.Pending;
     internal int MeshJobsInFlight => _meshRequests.InFlight;

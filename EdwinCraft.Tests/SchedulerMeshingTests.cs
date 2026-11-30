@@ -182,7 +182,7 @@ public class SchedulerMeshingTests
         finally { release.Set(); await running; }
 
         Assert.Empty(provider.UploadQueue);
-        Assert.Throws<InvalidOperationException>(() => { _ = stale!.CpuIndices.Length; });
+        Assert.Throws<InvalidOperationException>(() => { _ = stale!.CpuFaces.Length; });
         Assert.True(provider.QueuedForMeshing.ContainsKey(Origin));
         session.JobScheduler.Start(1, context);
         provider.RequestMeshes();

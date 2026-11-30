@@ -1,34 +1,37 @@
 #version 460 core
 
-layout (location = 0) in vec3 aPos;
-layout (location = 1) in uint aLayer;   // Texture layer stored as an unsigned 16-bit integer
-layout (location = 2) in int aAoLevel;  // AO level 0..3 stored as an unsigned byte
-
+layout(std430, binding = 0) readonly buffer FaceBuffer { uint faceWords[]; };
 uniform mat4 uModel;
 uniform mat4 uView;
 uniform mat4 uProjection;
-
 out vec3 fragTexCoords;
 out float fragbrightness;
 
-// AO lookup: level 0 is brightest, level 3 is darkest.
 const float aoLookup[4] = float[4](1.0, 0.8, 0.6, 0.4);
+const vec2 quadUVs[4] = vec2[4](vec2(0,0), vec2(1,0), vec2(1,1), vec2(0,1));
+const int defaultCorners[6] = int[6](0,1,2,0,2,3);
+const int flippedCorners[6] = int[6](1,2,3,1,3,0);
+// Original CCW quad order: top, bottom, +Z, -Z, -X, +X.
+const vec3 corners[24] = vec3[24](
+    vec3(0,1,1), vec3(1,1,1), vec3(1,1,0), vec3(0,1,0),
+    vec3(0,0,0), vec3(1,0,0), vec3(1,0,1), vec3(0,0,1),
+    vec3(0,0,1), vec3(1,0,1), vec3(1,1,1), vec3(0,1,1),
+    vec3(1,0,0), vec3(0,0,0), vec3(0,1,0), vec3(1,1,0),
+    vec3(0,0,0), vec3(0,0,1), vec3(0,1,1), vec3(0,1,0),
+    vec3(1,0,1), vec3(1,0,0), vec3(1,1,0), vec3(1,1,1)
+);
 
 void main()
 {
-    // UV coordinates for the four corners of each quad.
-    vec2 quadUVs[4] = vec2[4](
-    vec2(0.0, 0.0), // Vertex 0: bottom left
-    vec2(1.0, 0.0), // Vertex 1: bottom right
-    vec2(1.0, 1.0), // Vertex 2: top right
-    vec2(0.0, 1.0)  // Vertex 3: top left
-    );
-    
-    int cornerIndex = gl_VertexID % 4;
-    
-    vec2 uv = quadUVs[cornerIndex];
-    
-    gl_Position = uProjection * uView * uModel* vec4(aPos, 1.0);
-    fragTexCoords = vec3(uv.x, uv.y, float(aLayer));
-    fragbrightness = aoLookup[aAoLevel];
+    int faceIndex = gl_VertexID / 6;
+    uint faceData = faceWords[faceIndex * 2];
+    uint ao = faceWords[faceIndex * 2 + 1];
+    bool flip = (ao & 3u) + ((ao >> 4) & 3u) > ((ao >> 2) & 3u) + ((ao >> 6) & 3u);
+    int corner = flip ? flippedCorners[gl_VertexID % 6] : defaultCorners[gl_VertexID % 6];
+    int face = int((faceData >> 12) & 7u);
+    vec3 blockPosition = vec3(faceData & 15u, (faceData >> 4) & 15u, (faceData >> 8) & 15u);
+    vec3 position = blockPosition + corners[face * 4 + corner];
+    gl_Position = uProjection * uView * uModel * vec4(position, 1.0);
+    fragTexCoords = vec3(quadUVs[corner], float((faceData >> 15) & 65535u));
+    fragbrightness = aoLookup[(ao >> (2 * corner)) & 3u];
 }

@@ -3,8 +3,6 @@ using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Terrain.Chunks;
 using System.Numerics;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
-using System.Buffers.Binary;
 
 namespace EdwinCraft.Core.Terrain.Meshing;
 
@@ -71,9 +69,8 @@ public class Lod0Mesher : BaseMesher
     
     private void BuildMeshData()
     {
-        _vertices.Clear();
-        _indices.Clear();
-        _vertexCount = 0;
+        Faces.Clear();
+        _faceCount = 0;
         
         ushort[] data = _blockData;
         for (int idx = 0; idx < 16 * 16 * 16; idx++)
@@ -106,25 +103,12 @@ public class Lod0Mesher : BaseMesher
             }
         }
         
-        _indicesCount = (uint)_indices.Count;
         
         model = Matrix4x4.CreateTranslation(new Vector3(ChunkPosition.X * 16, ChunkPosition.Y * 16, ChunkPosition.Z * 16));
         _neighborCache = [];
         _blockData = [];
     }
     
-    // Write into an already reserved face; this helper must not resize the pooled list.
-    // Explicit little-endian writes preserve the existing GPU byte layout and zero padding.
-    private static void WriteVertex(Span<byte> vertex, float x, float y, float z, ushort layer, byte aoLevel)
-    {
-        BinaryPrimitives.WriteSingleLittleEndian(vertex, x);
-        BinaryPrimitives.WriteSingleLittleEndian(vertex.Slice(4), y);
-        BinaryPrimitives.WriteSingleLittleEndian(vertex.Slice(8), z);
-        BinaryPrimitives.WriteUInt16LittleEndian(vertex.Slice(12), layer);
-        vertex[14] = aoLevel;
-        vertex[15] = 0;
-    }
-
     private void CreateCubeFace(int x, int y, int z, int face)
     {
         int id = _blockData[x * 256 + y * 16 + z];
@@ -135,63 +119,7 @@ public class Lod0Mesher : BaseMesher
         byte ao2 = CalcAoLevel(x, y, z, face, 2);
         byte ao3 = CalcAoLevel(x, y, z, face, 3);
         
-        // Reserve the entire quad before borrowing its span. No list growth while it is live.
-        int offset = _vertices.Count;
-        CollectionsMarshal.SetCount(_vertices, checked(offset + 64));
-        Span<byte> faceVertices = CollectionsMarshal.AsSpan(_vertices).Slice(offset, 64);
-
-        switch (face)
-        {
-            case BlockDefinitionLoader.Top:
-                WriteVertex(faceVertices.Slice(0, 16), x,     y + 1, z + 1, textureLayer, ao0);
-                WriteVertex(faceVertices.Slice(16, 16), x + 1, y + 1, z + 1, textureLayer, ao1);
-                WriteVertex(faceVertices.Slice(32, 16), x + 1, y + 1, z,     textureLayer, ao2);
-                WriteVertex(faceVertices.Slice(48, 16), x,     y + 1, z,     textureLayer, ao3);
-                break;
-            case BlockDefinitionLoader.Bottom:
-                WriteVertex(faceVertices.Slice(0, 16), x,     y, z,     textureLayer, ao0);
-                WriteVertex(faceVertices.Slice(16, 16), x + 1, y, z,     textureLayer, ao1);
-                WriteVertex(faceVertices.Slice(32, 16), x + 1, y, z + 1, textureLayer, ao2);
-                WriteVertex(faceVertices.Slice(48, 16), x,     y, z + 1, textureLayer, ao3);
-                break;
-            case BlockDefinitionLoader.Front:
-                WriteVertex(faceVertices.Slice(0, 16), x,     y,     z + 1, textureLayer, ao0);
-                WriteVertex(faceVertices.Slice(16, 16), x + 1, y,     z + 1, textureLayer, ao1);
-                WriteVertex(faceVertices.Slice(32, 16), x + 1, y + 1, z + 1, textureLayer, ao2);
-                WriteVertex(faceVertices.Slice(48, 16), x,     y + 1, z + 1, textureLayer, ao3);
-                break;
-            case BlockDefinitionLoader.Back:
-                WriteVertex(faceVertices.Slice(0, 16), x + 1, y,     z, textureLayer, ao0);
-                WriteVertex(faceVertices.Slice(16, 16), x,     y,     z, textureLayer, ao1);
-                WriteVertex(faceVertices.Slice(32, 16), x,     y + 1, z, textureLayer, ao2);
-                WriteVertex(faceVertices.Slice(48, 16), x + 1, y + 1, z, textureLayer, ao3);
-                break;
-            case BlockDefinitionLoader.Left:
-                WriteVertex(faceVertices.Slice(0, 16), x, y,     z,     textureLayer, ao0);
-                WriteVertex(faceVertices.Slice(16, 16), x, y,     z + 1, textureLayer, ao1);
-                WriteVertex(faceVertices.Slice(32, 16), x, y + 1, z + 1, textureLayer, ao2);
-                WriteVertex(faceVertices.Slice(48, 16), x, y + 1, z,     textureLayer, ao3);
-                break;
-            case BlockDefinitionLoader.Right:
-                WriteVertex(faceVertices.Slice(0, 16), x + 1, y,     z + 1, textureLayer, ao0);
-                WriteVertex(faceVertices.Slice(16, 16), x + 1, y,     z,     textureLayer, ao1);
-                WriteVertex(faceVertices.Slice(32, 16), x + 1, y + 1, z,     textureLayer, ao2);
-                WriteVertex(faceVertices.Slice(48, 16), x + 1, y + 1, z + 1, textureLayer, ao3);
-                break;
-        }
-        
-        uint baseIdx = (uint)_vertexCount;
-        _vertexCount += 4;
-        if (ao0 + ao2 > ao1 + ao3)
-        {
-            _indices.Add(baseIdx + 1); _indices.Add(baseIdx + 2); _indices.Add(baseIdx + 3);
-            _indices.Add(baseIdx + 1); _indices.Add(baseIdx + 3); _indices.Add(baseIdx);
-        }
-        else
-        {
-            _indices.Add(baseIdx);     _indices.Add(baseIdx + 1); _indices.Add(baseIdx + 2);
-            _indices.Add(baseIdx);     _indices.Add(baseIdx + 2); _indices.Add(baseIdx + 3);
-        }
+        AddFace(x, y, z, face, textureLayer, ao0, ao1, ao2, ao3);
     }
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool IsBlock(int x, int y, int z)

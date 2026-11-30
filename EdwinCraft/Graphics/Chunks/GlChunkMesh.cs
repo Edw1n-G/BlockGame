@@ -7,115 +7,50 @@ internal sealed class GlChunkMesh(GL gl) : IChunkGpuMesh
 {
     private readonly GL _gl = gl;
     private uint _vao;
-    private uint _vbo;
-    private uint _ebo;
-    private nuint _vboCapacity;
-    private nuint _eboCapacity;
+    private uint _ssbo;
+    private nuint _capacity;
 
-    public ulong AllocatedBytes => (ulong)_vboCapacity + (ulong)_eboCapacity;
+    public ulong AllocatedBytes => (ulong)_capacity;
+    public bool CanReuse => _vao != 0 && _ssbo != 0;
 
-    public bool CanReuse => _vao != 0 && _vbo != 0 && _ebo != 0;
-
-    internal unsafe void Create(ReadOnlySpan<byte> vertexSpan, ReadOnlySpan<uint> indexSpan)
+    internal void Create(ReadOnlySpan<uint> faces)
     {
-        nuint neededVboSize = (nuint)vertexSpan.Length;
-        nuint neededEboSize = (nuint)(indexSpan.Length * sizeof(uint));
-
         _vao = _gl.GenVertexArray();
-        _gl.BindVertexArray(_vao);
-
-        // VBO
-        _vbo = _gl.GenBuffer();
-        _vboCapacity = neededVboSize;
-        _gl.BindBuffer(BufferTargetARB.ArrayBuffer, _vbo);
-
-        fixed (byte* vPtr = vertexSpan) {
-            _gl.BufferData(BufferTargetARB.ArrayBuffer, _vboCapacity, vPtr, BufferUsageARB.DynamicDraw);
-        }
-
-        // EBO
-        _ebo = _gl.GenBuffer();
-        _eboCapacity = neededEboSize;
-        _gl.BindBuffer(BufferTargetARB.ElementArrayBuffer, _ebo);
-
-        fixed (uint* iPtr = indexSpan) {
-            _gl.BufferData(BufferTargetARB.ElementArrayBuffer, _eboCapacity, iPtr, BufferUsageARB.DynamicDraw);
-        }
-
-        ChunkVertexLayout.Configure(_gl);
+        _ssbo = _gl.GenBuffer();
+        Update(faces);
     }
 
-    internal unsafe void Update(ReadOnlySpan<byte> vertexSpan, ReadOnlySpan<uint> indexSpan)
+    internal unsafe void Update(ReadOnlySpan<uint> faces)
     {
-        nuint neededVboSize = (nuint)vertexSpan.Length;
-        nuint neededEboSize = (nuint)(indexSpan.Length * sizeof(uint));
-
-        _gl.BindVertexArray(_vao);
-
-        // VBO
-        _gl.BindBuffer(BufferTargetARB.ArrayBuffer, _vbo);
-        fixed (byte* vPtr = vertexSpan)
+        nuint needed = (nuint)faces.Length * sizeof(uint);
+        _gl.BindBuffer(BufferTargetARB.ShaderStorageBuffer, _ssbo);
+        fixed (uint* data = faces)
         {
-            if (neededVboSize <= _vboCapacity)
+            // Preserve capacity reuse and shrink oversized buffers on their next upload.
+            if (needed > _capacity || (_capacity > needed * 2 && _capacity > 100_000))
             {
-                // Shrink oversized buffers to avoid retaining unnecessary GPU memory.
-                if (_vboCapacity > neededVboSize * 2 && _vboCapacity > 100_000)
-                {
-                    _gl.BufferData(BufferTargetARB.ArrayBuffer, neededVboSize, vPtr, BufferUsageARB.DynamicDraw);
-                    _vboCapacity = neededVboSize;
-                }
-                else
-                {
-                    _gl.BufferSubData(BufferTargetARB.ArrayBuffer, 0, neededVboSize, vPtr);
-                }
+                _gl.BufferData(BufferTargetARB.ShaderStorageBuffer, needed, data, BufferUsageARB.DynamicDraw);
+                _capacity = needed;
             }
             else
-            {
-                _gl.BufferData(BufferTargetARB.ArrayBuffer, neededVboSize, vPtr, BufferUsageARB.DynamicDraw);
-                _vboCapacity = neededVboSize;
-            }
-        }
-
-        // EBO
-        _gl.BindBuffer(BufferTargetARB.ElementArrayBuffer, _ebo);
-        fixed (uint* iPtr = indexSpan)
-        {
-            if (neededEboSize <= _eboCapacity)
-            {
-                if (_eboCapacity > neededEboSize * 2 && _eboCapacity > 20_000)
-                {
-                    _gl.BufferData(BufferTargetARB.ElementArrayBuffer, neededEboSize, iPtr,
-                        BufferUsageARB.DynamicDraw);
-                    _eboCapacity = neededEboSize;
-                }
-                else
-                {
-                    _gl.BufferSubData(BufferTargetARB.ElementArrayBuffer, 0, neededEboSize, iPtr);
-                }
-            }
-            else
-            {
-                _gl.BufferData(BufferTargetARB.ElementArrayBuffer, neededEboSize, iPtr, BufferUsageARB.DynamicDraw);
-                _eboCapacity = neededEboSize;
-            }
+                _gl.BufferSubData(BufferTargetARB.ShaderStorageBuffer, 0, needed, data);
         }
     }
 
-    internal unsafe void Render(ShaderManager shaderManager, System.Numerics.Matrix4x4 model, uint indicesCount)
+    internal void Render(ShaderManager shaderManager, System.Numerics.Matrix4x4 model, uint faceCount)
     {
-        if (_vao == 0) return;
-
+        if (_vao == 0 || faceCount == 0) return;
         shaderManager.SetModelMatrix(model);
         _gl.BindVertexArray(_vao);
-        _gl.DrawElements(PrimitiveType.Triangles, indicesCount, DrawElementsType.UnsignedInt, (void*)0);
+        _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 0, _ssbo);
+        _gl.DrawArrays(PrimitiveType.Triangles, 0, checked(faceCount * 6));
     }
 
     public void Dispose()
     {
         _gl.DeleteVertexArray(_vao);
-        _gl.DeleteBuffer(_vbo);
-        _gl.DeleteBuffer(_ebo);
-        _vao = _vbo = _ebo = 0;
-        _vboCapacity = _eboCapacity = 0;
+        _gl.DeleteBuffer(_ssbo);
+        _vao = _ssbo = 0;
+        _capacity = 0;
     }
 }

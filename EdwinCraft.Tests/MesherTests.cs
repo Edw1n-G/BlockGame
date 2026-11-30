@@ -1,10 +1,11 @@
+using MeshDecoder = EdwinCraft.Benchmarks.Workloads.PackedFaceDecoder;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Terrain;
 
 namespace EdwinCraft.Tests;
 
 /// <summary>
-/// Meshing is pure CPU work (vertex/index lists), so it runs without OpenGL. The tests only use the
+/// Meshing is pure CPU work (packed face lists), so it runs without OpenGL. The tests only use the
 /// public surface of the meshers (<c>IsEmpty</c>, <c>ChunkPosition</c>, <c>Dispose</c>).
 /// </summary>
 public class MesherTests : EngineTestBase
@@ -19,11 +20,11 @@ public class MesherTests : EngineTestBase
         var mesh = CreateMesher(lod, coord, new ChunkData(coord, FloorBlocks()));
         mesh.Dispose();
         using var next = CreateMesher(lod, coord, new ChunkData(coord, FloorBlocks()));
-        var vertices = next.CpuVertices.ToArray();
-        var indices = next.CpuIndices.ToArray();
+        var vertices = MeshDecoder.Vertices(next);
+        var indices = MeshDecoder.Indices(next);
         Assert.Throws<ObjectDisposedException>(() => mesh.UploadToGpu());
-        Assert.Equal(vertices, next.CpuVertices.ToArray());
-        Assert.Equal(indices, next.CpuIndices.ToArray());
+        Assert.Equal(vertices, MeshDecoder.Vertices(next));
+        Assert.Equal(indices, MeshDecoder.Indices(next));
     }
 
     [Theory]
@@ -33,7 +34,7 @@ public class MesherTests : EngineTestBase
     {
         var coord = new ChunkCoord(0, 0, 0, (byte)lod);
         using var mesh = CreateMesher(lod, coord, new ChunkData(coord, FloorBlocks()));
-        var vertices = mesh.CpuVertices;
+        var vertices = MeshDecoder.Vertices(mesh).AsSpan();
         Assert.NotEqual(0, vertices.Length);
         Assert.Equal(0, vertices.Length % 16);
         for (int offset = 0; offset < vertices.Length; offset += 16)
@@ -153,14 +154,12 @@ public class MesherTests : EngineTestBase
     public void Dispose_ReturnsTheListsToThePool()
     {
         var coord = new ChunkCoord(0, 0, 0, 0);
-        Assert.Empty(Provider.VertexListPool);
-        Assert.Empty(Provider.IndexListPool);
+        Assert.Empty(Provider.FaceListPool);
 
         var mesher = CreateMesher(0, coord, new ChunkData(coord));
         mesher.Dispose();
 
-        Assert.Single(Provider.VertexListPool);
-        Assert.Single(Provider.IndexListPool);
+        Assert.Single(Provider.FaceListPool);
     }
 
     [Fact]
@@ -172,8 +171,7 @@ public class MesherTests : EngineTestBase
         mesher.Dispose();
         mesher.Dispose();
 
-        Assert.Single(Provider.VertexListPool);
-        Assert.Single(Provider.IndexListPool);
+        Assert.Single(Provider.FaceListPool);
     }
 
     [Fact]
@@ -181,11 +179,10 @@ public class MesherTests : EngineTestBase
     {
         var coord = new ChunkCoord(0, 0, 0, 0);
         CreateMesher(0, coord, new ChunkData(coord)).Dispose();
-        Assert.Single(Provider.VertexListPool);
+        Assert.Single(Provider.FaceListPool);
 
         using var second = CreateMesher(0, coord, new ChunkData(coord));
 
-        Assert.Empty(Provider.VertexListPool); // taken from the pool instead of allocating
-        Assert.Empty(Provider.IndexListPool);
+        Assert.Empty(Provider.FaceListPool); // taken from the pool instead of allocating
     }
 }

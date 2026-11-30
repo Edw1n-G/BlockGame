@@ -78,9 +78,13 @@ public class ChunkProvider : IDisposable
         _meshRequests.Dispatch(_settings.MaxChunkMeshesInRam, UploadQueue, _jobScheduler, this);
     }
 
-    /// <summary>Checks whether all 26 neighboring chunks are loaded for face culling and AO.</summary>
-    public bool ModifyBlock(int worldX, int worldY, int worldZ, ushort newBlockId) =>
-        _blockAccess.ModifyBlock(worldX, worldY, worldZ, newBlockId);
+    /// <summary>Edits a loaded chunk and invalidates meshes atomically with respect to unload.</summary>
+    public bool ModifyBlock(int worldX, int worldY, int worldZ, ushort newBlockId)
+    {
+        // Keep lookup, edit and remesh invalidation in the same lifetime as unload.
+        lock (_lifetime.Gate)
+            return _blockAccess.ModifyBlock(worldX, worldY, worldZ, newBlockId);
+    }
 
     /// <summary>Requests a replacement mesh while keeping the current mesh visible until acceptance.</summary>
     public void RemeshChunk(ChunkCoord coord)

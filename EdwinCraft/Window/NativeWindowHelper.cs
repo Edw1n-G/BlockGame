@@ -13,7 +13,7 @@ internal static class NativeWindowHelper
     /// <summary>Disables or restores DWM transitions to avoid flicker when changing window styles.</summary>
     public static void DisableWindowAnimations(nint hwnd, bool disable)
     {
-        if (hwnd == nint.Zero) return;
+        if (!OperatingSystem.IsWindows() || hwnd == nint.Zero) return;
         int value = disable ? 1 : 0;
         DwmSetWindowAttribute(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, ref value, sizeof(int));
     }

@@ -29,6 +29,40 @@ optimization entries must never be added. Review a reset after 10 accepted entri
 or 20% cumulative change in a normal scenario. A new workload starts at its own
 harness epoch and is marked “since <SHA>”.
 
+## PR review correctness fixes — 2026-11-30
+
+Clean candidate: `aa658c559ae3ae2fd2171d3fdef5637023e9c469`.
+Pre-fix comparison revision: `1c12cddf8d887937f370d04fdf5ef8798ebe8519`.
+Changes: all LOD meshers now borrow immutable center/neighbor block snapshots;
+edits use copy-on-write under a per-chunk lock. State exit reports completion,
+and window shutdown polls pending work before disposing input, GL or the native
+window. State/input callbacks are suspended during exit retries.
+Decision: retain both correctness fixes. No timing improvement is claimed.
+
+| Validation | Result |
+|---|---|
+| Full Release tests | Candidate 656/656; pre-fix 643/643; zero failures/skips |
+| Regression coverage | Held LOD 0/1/2 builds with center/neighbor edits, concurrent writers, exit retries, pending transitions, input suspension and native-window disposal order |
+| CI-scoped formatting / comparator controls | Passed / 4 of 4 |
+| Tier A CPU Smoke | All 59 cases completed on clean candidate |
+| Tier B exact payload / logical content | Unchanged in spawn, surface and deep; 7,153 chunks per region |
+| Tier B approximate retained heap change | +228,224 / +228,296 / +228,320 bytes (spawn / surface / deep), approximately 32 bytes per chunk |
+| Tier B comparison gate | Indeterminate (exit 3): shutdown wiring changed the harness epoch; all individual payload rows match |
+| Tier C real-game Smoke | Valid, no degradation; checkerboard 10 horizontal / 10 vertical, 5 seconds, one repeat, 500 FPS cap; process exited successfully |
+| GPU samples / frames | 2,402 / 2,402; zero dropped/pending samples |
+| GPU elapsed p50 / p95 / p99 | 0.254 / 0.301 / 5.305 ms |
+| Frame p50 / cap | 2.000 ms / cap-limited |
+| Peak process memory / watchdog | 2.59 / 15.57 GiB |
+
+The census excludes transient old block snapshots retained by in-flight builds;
+the first edit after a snapshot may allocate one additional 8 KiB payload. This
+is a correctness cost, not a memory optimization. The GPU run used RTX 5070 Ti,
+OpenGL 4.6.0 / NVIDIA 610.62, Windows 10.0.26200 and SDK 10.0.103. Smoke timings
+cannot establish performance, and no Tier A Measure comparison was made across
+these incompatible harness epochs. Tier C performance gate pending: fresh
+matching-harness Measure evidence and the reference/profile baseline are still
+required after merge. Raw logs and evidence remain under ignored `artifacts/`.
+
 ## Merge-readiness cleanup — 2026-11-29
 
 Clean measured code revision: `2f910eaa5f659ff2c72d868688a9227958166474`.

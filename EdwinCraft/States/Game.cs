@@ -1,0 +1,195 @@
+using EdwinCraft.Core.Engine;
+using EdwinCraft.Core.Terrain.Generation;
+using EdwinCraft.Graphics;
+using EdwinCraft.Graphics.Chunks;
+using EdwinCraft.Graphics.UI;
+using EdwinCraft.Input;
+using EdwinCraft.Core.Jobs;
+using EdwinCraft.Core.Player;
+using EdwinCraft.Player;
+using EdwinCraft.Core.Settings;
+using EdwinCraft.Core.Terrain.Chunks;
+using EdwinCraft.Core.Terrain.Selection;
+using EdwinCraft.Terrain.Selection;
+using EdwinCraft.Textures;
+using EdwinCraft.Window;
+using System.Numerics;
+using Egui;
+using Silk.NET.Input;
+using Silk.NET.Maths;
+using Silk.NET.OpenGL;
+
+namespace EdwinCraft.States;
+
+/// <summary>Owns the gameplay update/render loop and its window-bound resources.</summary>
+public class Game : IStates
+{
+    private long _fpsStart = System.Diagnostics.Stopwatch.GetTimestamp();
+    private int _fpsFrames;
+    public static double FrameMilliseconds;
+    private EdwinCraft.Diagnostics.FrameBenchmarkRun? _benchmark;
+    private EngineContext _context = null!;
+    private TextureArray? _terrainTexture;
+    private GameResources? _resources;
+    
+    private static Renderer _playerRenderer = null!;
+    private static TerrainGenerator _terrainGenerator = null!;
+    private static ChunkProvider _chunkProvider = null!;
+    private static ChunkRequestor _chunkRequestor = null!;
+    public static float Fps = 0;
+    
+    private static GL _gl = null!;
+    
+    // Input
+    private static InputManager _inputManager = null!;
+
+    private static PlayerCharacter _player = null!;
+    private static PlayerMovement _playerMovement = null!;
+    public static Camera PlayerCamera = null!;
+    public static Camera? DebugCamera = null!;
+    private static readonly Vector3 PlayerStartPosition = new Vector3(0, 100, 0);
+    
+    private static UIManager _uiManager = null!;
+    private static Context _uiContext = null!;
+    private static GameEguiIntegration _uiIntegration = null!; // Connect Egui to the Silk.NET window and input events.
+    
+    public unsafe void Enter(GL gl, IInputContext inputContext, InputManager inputManager, StateManager manager)
+    {   
+        _gl = gl;
+        _inputManager = inputManager;
+        _inputManager.LockMouse();
+        if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options == null)
+            _inputManager.SetActionBindings(Actions.ToggleDebugCamera, ToggleDebugCamera);
+
+        _context = new EngineContext(new GlChunkMeshFactory(gl), settings: GameSettings.Current);
+        EngineContext.SetGlobal(_context);
+        
+        _terrainTexture = BlockTextureLoader.Load(_gl, _context.BlockRegistry);
+        
+        _chunkProvider = _context.ChunkProvider;
+        _terrainGenerator = _context.TerrainGenerator;
+        
+        _player = new PlayerCharacter(EdwinCraft.Diagnostics.FrameBenchmarkRun.Options != null ? EdwinCraft.Core.Player.ScriptedMovementInput.StartPosition : PlayerStartPosition, _inputManager, _context.World, _context.Physics);
+        PlayerCamera = _player.Camera;
+        if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options != null) PlayerCamera.Rotate(0, -EdwinCraft.Core.Player.ScriptedMovementInput.StartPitchDegrees);
+
+        _playerRenderer = new Renderer(_chunkProvider);
+        _playerRenderer.Setup(PlayerCamera, _gl, _terrainTexture);
+
+        if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options is { } options)
+        {
+            _playerRenderer.Coverage = new();
+            _benchmark = new(options, _context.Settings, $"{gl.GetStringS(StringName.Vendor)} / {gl.GetStringS(StringName.Renderer)} / {gl.GetStringS(StringName.Version)}");
+            _benchmark.AttachGpuTimer(new(new EdwinCraft.Diagnostics.GlTimerQueries(gl)));
+            _playerMovement = new PlayerMovement(_player, _benchmark.Input, _context.Settings);
+            _inputManager.SetActionBindings(Actions.DestroyBlock, () => { });
+            _inputManager.SetActionBindings(Actions.PlaceBlock, () => { });
+            _inputManager.SetActionBindings(Actions.Fullscreen, () => { });
+            _inputManager.SetActionBindings(Actions.Borderless, () => { });
+        }
+        else _playerMovement = new PlayerMovement(_player, _inputManager, _context.Settings);
+
+        //Egui.NET
+        _uiContext = new Context();
+        _uiIntegration = new GameEguiIntegration(_uiContext, WindowSetup.Window, inputContext, _inputManager);
+        
+        // The requestor subscribes to player chunk changes and schedules terrain requests.
+        _chunkRequestor = new ChunkRequestor(_player, _chunkProvider, _context.Settings);
+        _resources = new(() => _chunkRequestor.Stop(TimeSpan.Zero), () => _context.Shutdown(TimeSpan.Zero), _playerRenderer, _terrainTexture);
+        
+        var jobContext = new JobContext(_terrainGenerator, _chunkProvider, _context.BlockRegistry);
+        _context.JobScheduler.Start(_context.CoreAvailability.GetCores(), jobContext);
+        
+        _uiManager = new UIManager(_chunkRequestor);
+
+        // Request the initial chunk selection around the player.
+        _player.ForceChunkUpdate();
+
+    }
+
+    public unsafe void Render(double deltaTime)
+    {
+        if (_benchmark?.DrainGpuResults(_chunkProvider) == true)
+        {
+            if (_benchmark.Finished) WindowSetup.Window.Close();
+            return;
+        }
+        long renderStart = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (_benchmark != null) _playerRenderer.Coverage!.Region = _benchmark.Region(PlayerCamera);
+        _fpsFrames++;
+        double fpsSeconds = System.Diagnostics.Stopwatch.GetElapsedTime(_fpsStart).TotalSeconds;
+        if (fpsSeconds >= 1)
+        {
+            Fps = (float)(_fpsFrames / fpsSeconds);
+            FrameMilliseconds = fpsSeconds * 1000 / _fpsFrames;
+            _fpsFrames = 0; _fpsStart = renderStart;
+        }
+        _benchmark?.BeginGpuFrame();
+        try
+        {
+            _playerRenderer.Clear();
+            _playerRenderer.Render();
+        }
+        finally { _benchmark?.EndGpuFrame(); }
+        
+        _gl.Disable(EnableCap.DepthTest);// Keep UI visible over the world; ShaderManager.Use restores depth testing next frame.
+        
+        if (_benchmark == null) _uiIntegration.Run(ctx => _uiManager.Draw(ctx));
+        _benchmark?.EndFrame(deltaTime, System.Diagnostics.Stopwatch.GetElapsedTime(renderStart).TotalMilliseconds,
+            _chunkProvider, _playerRenderer.Coverage?.Resident ?? 0, _playerRenderer.Coverage?.Drawn ?? 0, _chunkRequestor.LastUpdateFailure != null, !_chunkRequestor.IsUpdating);
+        if (_benchmark?.Finished == true) WindowSetup.Window.Close();
+    }
+    
+    public void Update(double deltaTime)
+    {
+        if (_benchmark?.MeasurementComplete == true) return;
+        if (_benchmark == null) _playerMovement.MovementUpdate(deltaTime);
+        else _benchmark.Update(_playerMovement, PlayerCamera);
+        _chunkProvider.RequestMeshes();
+    }
+    
+    public void FramebufferResize(Vector2D<int> newSize)
+    {
+        _playerRenderer.FramebufferResize(newSize);
+    }
+
+    private bool _exited;
+    private bool _exitStarted;
+
+    public bool TryExit()
+    {
+        if (_exited) return true;
+        if (!_exitStarted)
+        {
+            _exitStarted = true;
+            _benchmark?.Abort(_chunkProvider);
+            _benchmark?.DisposeGpuTimer();
+            _uiIntegration?.Dispose();
+            _playerMovement?.Dispose();
+            _player?.Dispose();
+        }
+        _exited = _resources?.TryShutdown() ?? true;
+        return _exited;
+    }
+    
+    private static void ToggleDebugCamera()
+    {
+        if (DebugCamera == null)
+        {
+            DebugCamera = new Camera(PlayerCamera.Position)
+            {
+                Front = PlayerCamera.Front,
+                Pitch = PlayerCamera.Pitch,
+                Yaw = PlayerCamera.Yaw
+            };
+            _playerMovement.SetActiveCamera(DebugCamera);
+            _playerRenderer.SetCamera(DebugCamera);
+        }
+        else
+        {
+            _playerMovement.UsePlayerCamera();
+            _playerRenderer.SetCamera(PlayerCamera);
+            DebugCamera = null;
+        }
+    }
+}

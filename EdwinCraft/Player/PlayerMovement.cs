@@ -1,0 +1,75 @@
+using EdwinCraft.Core.Player;
+using EdwinCraft.Core.Engine;
+using EdwinCraft.Input;
+using EdwinCraft.Core.Settings;
+using System.Numerics;
+
+namespace EdwinCraft.Player;
+
+/// <summary>Applies movement and look input to the player or active debug camera.</summary>
+public class PlayerMovement : IDisposable
+{
+    private readonly PlayerCharacter _player;
+    private readonly IMovementInput _input;
+    private readonly GameSettings _settings;
+    private Camera _activeCamera;
+
+    public PlayerMovement(PlayerCharacter player, InputManager inputManager, GameSettings? settings = null)
+        : this(player, new RealMovementInput(inputManager, settings ?? GameSettings.Current), settings) { }
+
+    public PlayerMovement(PlayerCharacter player, IMovementInput input, GameSettings? settings = null)
+    {
+        _player = player; _input = input;
+        _settings = settings ?? EngineContext.Current?.Settings ?? GameSettings.Current;
+        _activeCamera = player.Camera;
+    }
+
+    public void Dispose() { if (_input is IDisposable disposable) disposable.Dispose(); }
+
+    public void SetActiveCamera(Camera camera)
+    {
+        _activeCamera = camera;
+        _input.ResetLook();
+    }
+
+    public void UsePlayerCamera()
+    {
+        _activeCamera = _player.Camera;
+        _input.ResetLook();
+    }
+
+    public void MovementUpdate(double deltaTime)
+    {
+        var sample = _input.Read(deltaTime);
+        _activeCamera.Rotate(sample.LookDegrees.X, sample.LookDegrees.Y);
+        Vector3 direction = sample.Direction;
+
+        if (direction == Vector3.Zero)
+            return;
+
+        direction = Vector3.Normalize(direction) * _settings.PlayerMoveSpeed * (float)deltaTime * sample.MovementFraction;
+        
+        // Only movement of the player camera triggers chunk streaming.
+        if (ReferenceEquals(_activeCamera, _player.Camera))
+        {
+            _player.Move(direction);
+            return;
+        }
+
+        // The debug camera moves freely without raising chunk-streaming events.
+        MoveCamera(_activeCamera, direction);
+    }
+
+    public void LookUpdate(Vector2 mousePosition)
+    {
+        if (_input is RealMovementInput real) real.LookUpdate(mousePosition);
+    }
+
+    private static void MoveCamera(Camera camera, Vector3 direction)
+    {
+        Vector3 groundedFront = Vector3.Normalize(new Vector3(camera.Front.X, 0, camera.Front.Z));
+        camera.Position += groundedFront * direction.Z;
+        camera.Position += camera.Right * direction.X;
+        camera.Position += camera.GlobalUp * direction.Y;
+    }
+}

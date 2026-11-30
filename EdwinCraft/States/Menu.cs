@@ -1,0 +1,159 @@
+using EdwinCraft.Input;
+using EdwinCraft.Core.Settings;
+using EdwinCraft.Window;
+using Silk.NET.Input;
+using Silk.NET.Maths;
+using Silk.NET.OpenGL;
+using Egui;
+using Egui.Containers;
+namespace EdwinCraft.States;
+
+/// <summary>Displays the main menu, settings, and control hints.</summary>
+public class Menu : IStates
+{
+    private GL _gl = null!;
+    
+    private IInputContext _inputContext = null!;
+    
+    private InputManager _inputManager = null!;
+    
+    private StateManager _manager = null!;
+
+    private GameEguiIntegration? _uiIntegration;
+    
+    private bool _showSettings = false;
+    
+    public void Enter(GL gl, IInputContext inputContext,InputManager inputManager, StateManager manager)
+    {
+        _gl = gl;
+        _inputContext = inputContext;
+        _manager = manager;
+        _inputManager = inputManager;
+        _inputManager.UnlockMouse();
+        
+        foreach (var mouse in _inputContext.Mice)
+        {
+            mouse.Cursor.CursorMode = CursorMode.Normal;
+        }
+        
+        //Egui.NET
+        var uiContext = new Context();
+        
+        _uiIntegration = new GameEguiIntegration(uiContext, WindowSetup.Window, _inputContext, _inputManager);
+    }
+
+    public void Update(double delta)
+    {
+        
+    }
+
+    public void Render(double delta)
+    {
+        _gl.ClearColor(0.1f, 0.15f, 0.2f, 1.0f);
+        _gl.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
+        
+        _uiIntegration?.Run(ctx => Draw(ctx));
+    }
+
+    public void FramebufferResize(Vector2D<int> newSize)
+    {
+        
+    }
+
+    public bool TryExit()
+    {
+        _uiIntegration?.Dispose();
+        _uiIntegration = null;
+        return true;
+    }
+
+    public void Draw(Context ctx)
+    {
+        new Area("MainMenuArea")
+            .Anchor(Align2.CenterCenter, new EVec2(0, 0))
+            .Show(ctx, ui =>
+            {
+                var backgroundFrame = new Frame
+                {
+                    Fill = Color32.DarkBlue,
+                    CornerRadius = new CornerRadius { Nw = 10, Ne = 10, Sw = 10, Se = 10 }
+                };
+
+                backgroundFrame.Show(ui, frameUi =>
+                {
+                    frameUi.Heading("EdwinCraft");
+                    frameUi.Label("Version 0.12.0 Alpha");
+                    
+                    frameUi.Separator();
+                    
+                    if (frameUi.Button("Spiel starten").Clicked)
+                    {
+                        _manager.StateChange(new Game());
+                    }
+
+                    if (frameUi.Button("Einstellungen").Clicked)
+                    {
+                        _showSettings = !_showSettings; 
+                    }
+
+                    if (frameUi.Button("Beenden").Clicked)
+                    {
+                        _manager.CloseEngine(); 
+                    }
+                });
+            });
+        
+        if (_showSettings)
+        {
+            new Egui.Containers.Window("Menü Einstellungen")
+                .Resizable((false, false))
+                .Show(ctx, ui =>
+                {
+                    int dist = GameSettings.Current.RenderDistance;
+                    if (ui.Add(new Egui.Widgets.Slider<int>(ref dist, GameSettings.MinimumRenderDistance, 40).Text("Render Distance")).Changed)
+                    {
+                        GameSettings.Current.SetRenderDistance(dist);
+                    }
+                    
+                    int size = GameSettings.Current.MapSize;
+                    if (ui.Add(new Egui.Widgets.Slider<int>(ref size, 1, 500).Text("World size (in Chunks)")).Changed)
+                    {
+                        GameSettings.Current.SetMapSize(size);
+                    }
+                    
+                    if (ui.Button("Schließen").Clicked)
+                    {
+                        _showSettings = false;
+                    }
+                });
+        }
+        
+        new Egui.Containers.Area("Controlls")
+                .Anchor(Align2.RightBottom, new EVec2(20, 10))
+                .Show(ctx, ui =>
+                {
+                    var backgroundFrame = new Egui.Containers.Frame
+                    {
+                        Fill = Color32.Black,
+                        CornerRadius = new CornerRadius { Nw = 5, Ne = 5, Sw = 5, Se = 5 }
+                    };
+
+                    backgroundFrame.Show(ui, frameUi =>
+                    {
+                        frameUi.Label("WASD Shift Space - Movement");
+                        frameUi.Label("F - Mouse Toggle");
+                        frameUi.Label("F1 - Debug Camera");
+                        frameUi.Label("F11 - Fullscreen");
+                        frameUi.Label("F12 - Borderless Fullscreen");
+                    });
+                });
+
+        new Egui.Containers.Area("Pfp")
+            .Anchor(Align2.RightTop, new EVec2(10, 10))
+            .Show(ctx, ui =>
+            {
+                ui.Add(new Egui.Widgets.Image(EguiHelpers.IncludeImageResource("Core.images.me.png"))
+                    .FitToExactSize((128f, 128f)));
+            });
+    }
+}

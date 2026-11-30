@@ -1,0 +1,6 @@
+# Keep source, documentation and scripts consistent across editors and hosts.
+* text=auto eol=lf
+*.dll binary
+*.png binary
+*.jpg binary
+*.zip binary

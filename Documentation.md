@@ -1,37 +1,64 @@
-# EdwinCraft (BlockGame) Documentation
+# EdwinCraft Documentation
 
 ## 1. Overview
 
-EdwinCraft (solution `Rendering.sln`, project `BlockGame`, root namespace `Basics`) is a voxel terrain engine/game written in C# on Silk.NET (OpenGL 4.6) with an Egui.NET UI layer. It streams cubic 16×16×16 chunks around the player, generates terrain from 3D FastNoise2 density fields on background threads, meshes chunks with per-vertex ambient occlusion, and lets the player break and place blocks via voxel raycasting.
+EdwinCraft (solution `EdwinCraft.sln`, project `EdwinCraft`, root namespace `EdwinCraft`) is a voxel terrain engine/game written in C# on Silk.NET (OpenGL 4.6) with an Egui.NET UI layer. It streams cubic 16×16×16 chunks around the player, generates terrain from 3D FastNoise2 density fields on background threads, meshes chunks with per-vertex ambient occlusion, and lets the player break and place blocks via voxel raycasting.
+
+This document describes the implementation and layout. [AGENTS.md](AGENTS.md) defines coding constraints; [docs/benchmarking.md](docs/benchmarking.md) owns performance workflows and gates; [docs/benchmark-history.md](docs/benchmark-history.md) retains measured results.
 
 | Topic | Value |
 |---|---|
 | Language / runtime | C#, `net10.0`, nullable + implicit usings enabled, unsafe code allowed |
 | Windowing / input / GL | Silk.NET 2.23.0 (`Windowing`, `Input`, `OpenGL`) |
 | UI | `Egui.Silk.NET` + `Egui.Silk.NET.OpenGL` 0.10.5 (package integration, see §7) |
-| Noise | FastNoise2 via native `FastNoise.dll` (P/Invoke wrapper `FastNoise2.cs`) |
-| Images | StbImageSharp (textures), System.Drawing.Common |
+| Noise | FastNoise2 1.1.1 (`903c1f2`), platform-native library through `FastNoise2.cs`; see §2 |
+| Images | StbImageSharp (textures) |
 | Chunk size | 16×16×16 blocks (`ChunkData.ChunkSize`) |
 | World bounds | X/Z limited by `GameSettings.MapSize` (in chunks, default 100); Y unbounded |
 | Chunk model | "Cubic chunks": chunks stack in Y as well as X/Z |
-| Platform notes | Bundled native DLLs (`FastNoise.dll`, `NodeEditorIpc.dll`) are Windows binaries. DPI scaling code (`GetDpiForWindow`) is Windows-only but guarded by a Win32 handle check. |
+| Platforms | Windows/Linux x64 native binaries; OpenGL 4.6 core is requested explicitly. DPI calls remain guarded by a Win32 handle check. |
 
 ## 2. Quick start
 
-Requirements: .NET 10 SDK, a GPU/driver with OpenGL 4.6, the native DLLs next to the executable (the csproj copies them).
+Requirements: .NET 10 SDK, a GPU/driver with OpenGL 4.6, the matching native libraries next to the executable (the csproj copies them).
 
 ```
-dotnet restore BlockGame/BlockGame.csproj
-dotnet run --project BlockGame/BlockGame.csproj
+dotnet restore EdwinCraft/EdwinCraft.csproj
+dotnet run --project EdwinCraft/EdwinCraft.csproj
 ```
 
-The working directory must allow `Content/` to be found. `BlockRegistry.ResolveContentRoot` tries `./Content`, `<AppBase>/Content`, `<cwd>/BlockGame/Content`, `<cwd>/../BlockGame/Content`. The csproj also copies `Content/**/*.json` and `*.png` and the shaders to the output directory. Shaders are loaded from `Game/Graphics/Shader/` relative to the working directory.
+The working directory must allow `Content/` to be found. `BlockRegistry.ResolveContentRoot` tries `./Content`, `<AppBase>/Content`, `<cwd>/EdwinCraft/Content`, `<cwd>/../EdwinCraft/Content`. The projects copy the block JSON, PNG textures and shaders to the output directory. Shaders are loaded from `Graphics/Shader/` under the executable directory.
 
-Tests / benchmarks (a console `Exe`, not a test framework):
+Headless correctness tests (Windows/Linux x64, pinned SDK from `global.json`; no GL context required):
 
 ```
-dotnet run --project BlockGame.Tests/BlockGame.Tests.csproj
+dotnet test --solution EdwinCraft.sln -c Release
 ```
+
+### Native library provenance and selection
+
+The supplied builds are FastNoise2 **1.1.1**, source commit
+[`903c1f2d2f9d53ddce94cd223f32727d9ab3aeaa`](https://github.com/Auburn/FastNoise2/commit/903c1f2d2f9d53ddce94cd223f32727d9ab3aeaa)
+(upstream commit message: “Bump v1.1.1”), licensed under [MIT](licenses/FastNoise2-LICENSE).
+The version attribution comes from the supplied library set; the hashes below identify
+the exact binaries, without claiming a reproducible source-to-binary verification.
+
+`Directory.Build.targets` selects `native/<RuntimeIdentifier>/` (or the SDK host RID
+when no target is supplied), flattens the matching libraries into output/publish,
+and propagates them to tests/benchmarks through project references. Supported RIDs
+are `win-x64` and `linux-x64`. Cross-publish with an explicit `-r`; Linux needs its
+normal C/C++ runtime and a display/OpenGL driver for the game. CPU tests need no display.
+Clean the build when replacing native libraries to avoid stale output copies.
+
+`NodeEditorIpc` has no current C# caller. It is retained for planned realtime noise
+editing; copying it does not enable that feature. The old project-root DLLs were removed.
+
+| Native file | SHA-256 |
+|---|---|
+| Core `native/win-x64/FastNoise.dll` | `B41124E53B4211326DAA425A9AFE3DD3A9252FAFEA8E32E8A196CB651A8FFAD9` |
+| Core `native/linux-x64/libFastNoise.so` | `77140F976F0877435BF12AC4B454655EC42F0AECD1797582E22A5DEA9069359C` |
+| App `native/win-x64/NodeEditorIpc.dll` | `A1B4CEBAE3EF7D3345F8AD2C1AEB86B30388A6FB7A549C6A5E4C73509A51C167` |
+| App `native/linux-x64/libNodeEditorIpc.so` | `BF72BF83EB1EDDF37EFE54205AB1CB88FE504289B038180DC142D85EB281B71F` |
 
 ### Controls (defaults from `InputManager`)
 
@@ -51,66 +78,85 @@ Placing always places `core:dirt`. There is no block selection or inventory.
 ## 3. Repository layout
 
 ```
-Rendering.sln
+EdwinCraft.sln
 README.md, Documentation.md, AGENTS.md
-BlockGame/                         main project (Exe)
-├─ Programm.cs                     entry point (class "Programm") → StateManager.Run()
-├─ FastNoise.dll, NodeEditorIpc.dll  native libs (copied to output)
-├─ EngineStates/                   StateManager, IStates, Menu, Game
+EdwinCraft/                         main project (Exe)
+├─ Program.cs                     entry point (class "Program") → StateManager.Run()
+├─ native/{win-x64,linux-x64}/     NodeEditorIpc native builds
+├─ States/                        StateManager, IStates, Menu, Game
+├─ Diagnostics/                   FrameBenchmarkCommand, FrameBenchmarkOptions, FrameBenchmarkRun, GpuFrameTimer
 ├─ Window/WindowSetup.cs           window creation, fullscreen/borderless, fps/vsync hooks
-├─ Game/
-│  ├─ EngineContext.cs, EngineSession.cs   subsystem container + isolated session
-│  ├─ Configurations/              BlockRegistry (data-driven blocks), BlockLoader (static facade)
-│  ├─ Graphics/                    Renderer, ShaderManager, Shader, Frustum, Transform,
-│  │                               BufferObject, VertexArrayObject, UI/UIManager, Shader/*.vert|frag
-│  ├─ Input/InputManager.cs        action bindings
-│  ├─ Jobs/                        JobScheduler, IJob, JobContext, ChunkLoadorGenerateJob, MeshgenerateJob
-│  ├─ Logic/
-│  │  ├─ GameSettings.cs, GameLogic.cs (empty placeholder)
-│  │  ├─ Player/                   PlayerCharacter, Camera, PlayerMovement
-│  │  └─ TerrainManaging/          ChunkProvider, ChunkRequestor, ChunkData, World, PooledMeshBuffer
-│  │     ├─ Generation/            TerrainGenerator
-│  │     │  └─ Noise/              NoiseCalculator, WorldtypeNoiseCalculator, FastNoise2.cs (wrapper)
-│  │     └─ Meshing/               BaseMesher, Lod0Mesher, LOD1Mesher, LOD2Mesher, LOD3Mesher (stub)
-│  ├─ PhysicsSystem/               Physics, Raycaster, Structs/ (BlockResult, EntityResult, AABB)
-│  ├─ Utilities/                   ChunkCoord, CoreAvailability, MathHelper
-│  └─ texture/                     Texture, TextureArray
+├─ Graphics/                       Renderer, ShaderManager, Shader, Frustum,
+│                                  Chunks/, UI/, Shader/
+├─ Input/                         InputManager, GameEguiIntegration
+├─ Player/                        PlayerCharacter, Camera, PlayerMovement, RealMovementInput
+├─ Terrain/Selection/              ChunkRequestor
+├─ Textures/                       BlockTextureLoader, TextureArray
 └─ Content/
    └─ Core/                        namespace "core"
-      ├─ Blocks/stupid/*.json      dirt, grass, snow, stone
       ├─ Textures/*.png            one PNG per texture (all must share one size)
       ├─ WorldTypes/               1.txt (encoded noise tree), overworld/world_def.json (empty)
       └─ images/me.png             menu portrait (embedded resource)
-BlockGame.Tests/                   console test/benchmark runner (Program.cs)
+EdwinCraft.Core/                    graphics-free library
+├─ Engine/                         EngineContext, EngineSession
+├─ Blocks/                         BlockRegistry, BlockDefinitionLoader
+├─ Common/                         ChunkCoord, CoreAvailability, MathHelper
+├─ Diagnostics/                   FrameMetrics, ChunkPipelineMetrics, FrameBenchmarkSummary, BenchmarkEvidence
+├─ Player/                        IMovementInput, MovementSample, ScriptedMovementInput
+├─ Jobs/                           JobScheduler, JobPriority, IJob, JobContext, ChunkLoadOrGenerateJob, MeshGenerateJob
+├─ Settings/                       GameSettings
+├─ PhysicsSystem/                  Physics, Raycaster, raycast results, AABB
+├─ Terrain/                        ChunkData, World
+│  ├─ Chunks/                      ChunkProvider, lifetime/mesh coordination, queues/pools, GPU interfaces
+│  ├─ Selection/                   ChunkSelection, ChunkSelectionPlan
+│  ├─ Generation/                  TerrainGenerator, Noise/
+│  └─ Meshing/                     BaseMesher, Lod0Mesher, Lod1Mesher, Lod2Mesher, ChunkVertexFormat
+├─ Content/Core/Blocks/stupid/     dirt, grass, snow, stone JSON
+└─ native/{win-x64,linux-x64}/      FastNoise2 native builds
+EdwinCraft.Tests/                   xUnit v3 / Microsoft.Testing.Platform executable
+EdwinCraft.Benchmarks/              BenchmarkDotNet executable (Release, Windows/Linux x64)
+├─ Harness/                        discovery, execution and evidence
+├─ Workloads/                      versioned CPU fixtures and frozen terrain
+└─ Comparison/                     comparison gates, frame reports, memory comparisons and deterministic controls
+bench.ps1                          PowerShell launcher for BenchCli
+docs/                              benchmarking.md, benchmark-history.md
 ```
 
-Namespaces do not always mirror folders. Examples: jobs live in `Basics.Game.Utilities`, `PlayerMovement` in `Basics.Game.Player`, `PlayerCharacter` in `Basics.Game.Logic.Player`, the physics structs in `Basics.PhysicsSystem.Structs`, input in `Basics.Input`, `Renderer`/`Frustum` in `Basics.Game.Graphics`, `Shader` in `Basics.Graphics`. Source comments and XML docs are mostly in German.
+Namespaces follow their folder paths under each project's root: `EdwinCraft`, `EdwinCraft.Core`, `EdwinCraft.Tests`, and `EdwinCraft.Benchmarks`. Source comments and XML documentation use English.
+
+Core contains CPU engine logic and GPU interfaces, with no OpenGL, windowing, input-device or image-library dependencies. The app implements `IChunkGpuMesh` and `IChunkGpuMeshFactory` in `Graphics/Chunks/` (`GlChunkMesh`, `GlChunkMeshFactory`); `ChunkVertexLayout` configures GL attributes there. Core owns the packed layout constants in `ChunkVertexFormat`. Headless `EngineSession`s supply `NullChunkGpuMeshFactory`.
+
+Source content is split between `EdwinCraft.Core/Content/` (block JSONs) and `EdwinCraft/Content/` (textures, world-type placeholders and menu image). Project copy rules combine the block JSONs and textures under the executable's `Content/`; Core does not load image data.
 
 ## 4. Runtime architecture
 
 ### 4.1 State machine and lifecycle
 
-- `Programm.Main` → `new StateManager().Run()`.
+- `Program.Main` first dispatches `--benchmark` commands. Parent repeats/sweeps return without a window; a child configures benchmark settings before `new StateManager().Run()`.
 - `StateManager.Run` calls `WindowSetup.CreateWindow()`, hooks `Load/Render/Update/FramebufferResize`, runs the window loop, then disposes the window.
-- `onLoad` creates the GL and input contexts and enters `Menu`.
-- `StateManager.StateChange(IStates)` only stores `_nextState`; the swap (`Exit()` of old, `Enter()` of new) happens at the end of the next `onUpdate`. Never switch states immediately.
-- `IStates`: `Enter(GL, IInputContext, StateManager)`, `Update`, `Render`, `FramebufferResize`, `Exit`.
-- `Menu`: Egui main menu (title "MeinKraft", start / settings / quit), a settings window (render distance, world size), a controls hint box and the embedded portrait image. "Spiel starten" calls `StateChange(new Game())`.
-- `Game`: owns the gameplay loop (see 4.2). `Game.Exit()` disposes the `EngineContext`.
-- `CloseEngine()` currently only disposes the GL object; it does not close the window.
+- `onLoad` creates the GL and input contexts, initializes the shared `InputManager`, binds window actions and enters `Menu`. Benchmark mode then schedules `Game` automatically via `StateChange`, applied at the end of the update.
+- `StateManager.StateChange(IStates)` only stores `_nextState`; the swap (`TryExit()` of old, `Enter()` of new) happens at the end of `onUpdate`, once exit succeeds. A failed exit is retried on later updates with state callbacks and input dispatch suspended. Never switch states immediately.
+- `IStates`: `Enter(GL, IInputContext, InputManager, StateManager)`, `Update`, `Render`, `FramebufferResize`, `TryExit`.
+- `Menu`: Egui main menu (title "EdwinCraft", start / settings / quit), a settings window (render distance, world size), a controls hint box and the embedded portrait image. "Spiel starten" calls `StateChange(new Game())`.
+- `Game`: owns the gameplay loop (see 4.2). Its idempotent `TryExit()` disposes UI, movement and player subscriptions, polls requestor shutdown, then polls context shutdown. Renderer-owned shaders and game-owned terrain textures are released after successful context shutdown. Window closing only requests cleanup: after the render/event loop unwinds, `WindowSetup.Run` retries shutdown while pumping events and keeping the native GL context alive. Input dispatch is suspended, and input, GL and the native window are disposed only after state cleanup succeeds. Zero-timeout shutdown polls do not log timeout warnings.
+- `CloseEngine()` requests window closure. The Closing callback exits the active state before disposing the shared input and GL contexts.
 
 ### 4.2 Game state initialization (`Game.Enter`)
 
-1. Creates `EngineContext(settings: GameSettings.Current)` and registers it with `EngineContext.SetGlobal`.
-2. `CoreAvailability.InitializeInstance()` and `BlockRegistry.Initialize(gl, "Content")`, which loads textures into a `TextureArray` and block JSONs.
-3. Creates `PlayerCharacter` at (0, 100, 0), `Renderer` (+ `Setup`), `PlayerMovement`.
-4. Creates the Egui `Context` and `SilkGlIntegration`.
-5. `InputManager.Initialize` (locks the mouse), binds `PlayerMovement` and the debug camera toggle.
+1. Uses the initialized `InputManager` supplied by `StateManager`, locks the mouse and binds the debug camera toggle for normal gameplay.
+2. Creates `EngineContext(new GlChunkMeshFactory(gl), settings: GameSettings.Current)` and registers it with `EngineContext.SetGlobal`. The context initializes block definitions and discovers texture paths without GL.
+3. Uses the context worker-core count and calls `BlockTextureLoader.Load(gl, registry)` to create the app-owned `TextureArray` on the main thread.
+4. Creates `PlayerCharacter` at (0, 100, 0), `Renderer` (+ `Setup`), and `PlayerMovement`. Frame benchmarks supply their scripted input and starting pose.
+5. Creates the Egui `Context` and `GameEguiIntegration`, which wraps the package integration.
 6. Creates `ChunkRequestor` (subscribes to `PlayerCharacter.OnChunkChanged`).
 7. Starts the `JobScheduler` with `CoreAvailability.GetCores()` workers and a `JobContext`.
 8. Creates `UIManager`, then `_player.ForceChunkUpdate()` to trigger the first chunk request.
 
-Per frame: `Update` → `PlayerMovement.MovementUpdate` and `ChunkProvider.RequestMeshes()`; `Render` → `Renderer.Clear/Render`, depth test off, then Egui via `SilkIntegration.Run`. Many fields in `Game` and `Renderer` are `static`, so only one game instance is expected at a time.
+The window uses `GameSettings.UpdateRate` (60 Hz by default), independently of its
+frame cap. FPS changes do not modify the update rate. Benchmark coverage bookkeeping
+lives in `Diagnostics/FrameCoverage`; the settings/debug overlay is hidden.
+
+Per frame: `Update` → `PlayerMovement.MovementUpdate` (or benchmark movement) and `ChunkProvider.RequestMeshes()`; `Render` → `Renderer.Clear/Render`, depth test off, then Egui via `GameEguiIntegration.Run`. Many fields in `Game` are `static`, so only one game instance is expected at a time.
 
 ### 4.3 EngineContext and EngineSession
 
@@ -118,9 +164,9 @@ Per frame: `Update` → `PlayerMovement.MovementUpdate` and `ChunkProvider.Reque
 
 - `EngineContext.Current` resolves to the `AsyncLocal` scoped context (`Activate()` / `Use()` return an `IDisposable` scope), falling back to the global context set by `SetGlobal`.
 - `EngineSession` wraps a context for isolated runs (benchmarks, parallel A/B sessions). It exposes the subsystems and `Activate()`.
-- Static facades delegate to `Current`: `World.ModifyBlock/GetBlock`, `Physics.Raycast`, `GameSettings.Current`, `BlockLoader.*`, `CoreAvailability.Current`, `ChunkProvider.Current`, `NoiseCalculator.Instance`, `WorldtypeNoiseCalculator.Instance`. Most have a lazily created fallback if no context exists.
+- Static facades delegate to `Current`: `World.ModifyBlock/GetBlock`, `Physics.Raycast`, `GameSettings.Current`, `BlockDefinitionLoader.*`, `CoreAvailability.Current`, `ChunkProvider.Current`, `NoiseCalculator.Instance`, `WorldtypeNoiseCalculator.Instance`. Most have a lazily created fallback if no context exists.
 - Subsystem constructors take optional dependencies and fall back to `EngineContext.Current` and then to the facades. Prefer passing dependencies explicitly in new code.
-- `Dispose` stops the scheduler and disposes `ChunkProvider`, `NoiseCalculator` and `BlockRegistry`.
+- `Shutdown` stops the scheduler before disposing `ChunkProvider`, `NoiseCalculator` and `BlockRegistry`, then clears matching active/global references. A scheduler timeout returns false and keeps its dependencies alive. `Dispose` delegates to `Shutdown`; callers needing its success status use `Shutdown` directly.
 
 ### 4.4 Coordinate systems and storage
 
@@ -133,37 +179,99 @@ Per frame: `Update` → `PlayerMovement.MovementUpdate` and `ChunkProvider.Reque
 ### 4.5 Terrain pipeline (streaming → generation → meshing → upload)
 
 1. `PlayerCharacter.Move` raises `OnChunkChanged` when the player enters a new chunk (also on `ForceChunkUpdate`, which is bound to `UIManager.OnRenderDistanceChanged`).
-2. `ChunkRequestor` (on a `Task.Run`, coalescing updates) computes an ellipsoid of LOD-0 chunks around the player: `(x²+z²)/RenderDistance² + y²/VerticalRenderDistance² ≤ 1`. It calls `ChunkProvider.RequestChunk` for new ones, then unloads chunks that left the set. `UnloadAllChunks()` clears everything (UI button).
-3. `RequestChunk` skips chunks already in `LoadedChunks`/`Chunkdata`, otherwise enqueues `ChunkLoadorGenerateJob` on the low-priority queue.
-4. `ChunkLoadorGenerateJob` tries loading from disk (placeholder, always fails), otherwise `TerrainGenerator.GenerateChunk`, stores the result in `Chunkdata`, and calls `OnChunkDataGenerated`. That tries to queue the chunk and its 26 neighbors for meshing.
-5. A chunk is queued only if it exists and all 26 neighbors exist in `Chunkdata` (so AO and face culling across borders are correct). `QueuedForMeshing` de-duplicates by coordinate and stores a generation number; `PendingMeshRequests` carries the coordinate and generation. Chunks beyond `MapSize` are generated as empty chunks so neighbors can still mesh.
-6. `Game.Update` → `ChunkProvider.RequestMeshes()` moves pending requests to the scheduler as `MeshgenerateJob`s while `UploadQueue.Count < MaxChunkMeshesInRam`.
-7. `MeshgenerateJob` picks `Lod0Mesher` / `Lod1Mesher` / `Lod2Mesher` by `ChunkCoord.LodLevel` (other levels throw), builds the CPU mesh and enqueues it on `UploadQueue`.
-8. `Renderer.Render` (main thread) drains `UploadQueue` with a ~5 ms time budget: it uploads to the GPU, swaps in the new mesh (the old one goes to `UnloadQueue`) and registers it in `LoadedChunks`. Meshes whose chunk data is no longer loaded are disposed. Then it renders all non-empty, frustum-visible meshes and disposes the `UnloadQueue`.
+2. `ChunkRequestor` runs one coalescing task. A reusable `ChunkSelectionPlan` compares Y intervals in cached ellipsoid X/Z columns to find entering/leaving LOD-0 chunks, without rebuilding and comparing full sets on every movement. `Calculate` remains the complete-set API and uses scanlines plus result preallocation (a bounded direct scan for tiny radii). The ellipsoid predicate is preserved. Update/reset versions cancel obsolete planning and further requests; provisional additions are rolled back before retry. Completed transitions commit the active region and unload departed chunks. `UnloadAllChunks()` invalidates that region and leaves it empty until another notification.
+3. `RequestChunk` skips chunks already in `LoadedChunks`/`Chunkdata`, otherwise enqueues `ChunkLoadOrGenerateJob` on the `Streaming` queue.
+4. `ChunkLoadOrGenerateJob` generates data and publishes through `ChunkLifetimeStore` only if its generation still owns the request. It then asks the provider to remesh the chunk and its 26 neighbors.
+5. A chunk is queued only if it exists and all 26 neighbors exist in `Chunkdata` (so AO and face culling across borders are correct). `QueuedForMeshing` stores the latest generation for each coordinate. Every request replaces that marker and enqueues a new coordinate/generation pair, including edits during an in-flight mesh build. Dispatch skips superseded pairs; an old job cannot remove the newer marker or publish its result after supersession. Generation allocation and queue publication are serialized. Chunks beyond `MapSize` are generated as empty chunks so neighbors can still mesh.
+6. `Game.Update` → `ChunkProvider.RequestMeshes()` moves pending requests to the scheduler as `MeshGenerateJob`s with reservations enforcing `queued/running mesh jobs + completed uploads <= MaxChunkMeshesInRam`. Mesh jobs use `Interactive` priority and generation uses `Streaming`; their weighted scheduling shares are described below. The reservation limit applies before jobs enter any scheduler queue. Completion, failure and discard release reservations after publication; GPU operations remain on the main thread.
+7. `MeshGenerateJob` picks `Lod0Mesher` / `Lod1Mesher` / `Lod2Mesher` by `ChunkCoord.LodLevel` (other levels throw), builds the CPU mesh and enqueues it on `UploadQueue`.
+8. `Renderer.Render` (main thread) checks `IsUploadCurrent` before uploading and calls `AcceptUpload` to publish the mesh; meshes from unloaded/replaced chunk data are discarded and replaced meshes go to `UnloadQueue`. Uploads have a ~5 ms budget. It then draws non-empty, frustum-visible `GlChunkMesh` instances and disposes meshes in `UnloadQueue`.
 9. `ChunkProvider.ModifyBlock` edits `ChunkData`, remeshes that chunk and, if the block is on a border, the adjacent chunk(s) via `RemeshChunk` (requires all neighbors loaded). The old mesh stays visible until the new one is uploaded.
 
 Note: the requestor currently only requests LOD 0. LOD 1/2 meshers exist and are reachable only if LOD>0 coordinates get into the pipeline.
+
+The provider delegates instance-owned state: `ChunkLifetimeStore` owns data/load generations and the lifetime gate; `MeshRequestCoordinator` owns mesh generations/dispatch; `ChunkMeshResources` owns queues and pools; `ChunkBlockAccess` converts world coordinates and requests remeshing; `ChunkNeighbors` checks neighbor availability. Public provider APIs remain the coordination boundary. `ChunkSelection.Calculate` computes a full ellipsoid independently; `ChunkSelectionPlan` provides incremental geometry differences. `ChunkRequestor` retains asynchronous coalescing, reset/movement bookkeeping, event subscription and stop/join ownership. Pure selection or closed CPU movement-path timings must not be presented as asynchronous requestor or streaming throughput.
 
 ### 4.6 Threading rules
 
 - Background (via `JobScheduler`): chunk generation, meshing. Anything touching `ChunkProvider` concurrent collections must stay thread-safe.
 - Main thread only: every OpenGL call (`UploadToGpu`, draw calls, texture creation, Egui rendering), input handling, `Game.Update/Render`.
-- `JobScheduler`: worker threads wait on a monitor and prefer the high-priority queue. Stopping rejects new work, discards queued jobs, and joins in-flight jobs with a ten-second default deadline. Exceptions are recorded and logged. On timeout, context shutdown returns false and leaves worker dependencies alive. `ChunkRequestor` has its own task, which `Game.Exit` stops before context shutdown.
-- Worker count: `CoreAvailability.DefaultConfig` = `max(1, ProcessorCount − 2) / 2 + 4`. `coreconfig.txt` is checked for but loading is a TODO that falls back to the default.
+- `JobScheduler`: worker threads wait on a monitor and select from four FIFO priority queues as described below. Stopping rejects new work, discards queued jobs, and joins in-flight jobs with a ten-second default deadline. Exceptions are recorded and logged. On timeout, context shutdown returns false and leaves worker dependencies alive. `ChunkRequestor` has its own task, which `Game.TryExit` stops before context shutdown.
+
+`ChunkData` owns its block buffer. Constructor callers transfer array ownership and must not mutate it afterwards. All LOD meshers borrow immutable snapshots for the center and 26 neighbors under each chunk's edit lock. The first edit after a snapshot copies the 8 KiB buffer; subsequent edits reuse that private buffer until another snapshot is borrowed. Mesh construction does not copy block arrays, and releases its snapshot references after building. Snapshots are consistent per chunk, not an atomic world snapshot; mesh request generations still reject superseded results. This adds a lock object per chunk and can temporarily retain old arrays during concurrent edits/builds; the retained payload census does not count that transient overhead.
+- Worker count: `CoreAvailability` default = `max(1, ProcessorCount − 2) / 2 + 4`. A positive explicit constructor count overrides this default. The ignored `coreconfig.txt` loader was removed; there is no implicit worker-count config file.
 - `ChunkRequestor` uses a lock plus a single running `Task` loop for chunk-set recomputation.
+
+### Four CPU job queues
+
+Every enqueue explicitly selects one `JobPriority`. All queues share the same worker
+pool; this changes job selection, not OS thread priority. These are latency intentions,
+not hard deadlines or a promise that a job finishes within a particular duration.
+
+| Priority | Intended latency | Current use / appropriate work |
+|---|---|---|
+| `NextFrame` (0) | Needed before the next rendered frame, when worker capacity permits | Reserved for short frame-critical CPU tasks. No current terrain job uses this queue. |
+| `Interactive` (1) | Prompt visible feedback over the next few frames | Bounded chunk mesh generation. |
+| `Streaming` (2) | World loading can lag behind immediate visible work | Chunk load/generation requests. |
+| `Background` (3) | Multiple seconds of delay are acceptable | Reserved for maintenance or speculative work; no current terrain producer uses it. |
+
+When a worker becomes available, it selects `NextFrame` first. Running jobs are not
+interrupted: even a `NextFrame` job can wait for an existing job to finish. Keep these
+jobs short; blocking work or an endless stream here can starve the other queues.
+Jobs must not synchronously wait for other jobs on the same worker pool.
+
+In the absence of waiting `NextFrame` jobs, a shared cycle grants **8 Interactive,
+4 Streaming and 1 Background** dispatch opportunities. Empty queues are skipped
+immediately. This favors visible meshes while allowing generation and background
+work to progress under a sustained mesh backlog. A nonempty Background queue gets
+an opportunity within 13 non-critical dispatches; this is a job-count bound, not a
+wall-clock bound. Shares describe dispatches, not CPU time. A long-running job can
+occupy a worker regardless of its priority.
+
+Each queue is FIFO at dequeue time. Multiple workers can finish jobs in a different
+order. The service cursor and all dequeue/enqueue operations are protected by the
+scheduler gate, so the weights are shared across workers rather than per worker.
+
+```csharp
+if (!scheduler.Enqueue(job, JobPriority.Background))
+    job.Discard(context); // Rejected work remains owned by the caller.
+```
+
+There are no ambiguous `EnqueueHigh` / `EnqueueLow` entry points. The scheduler's
+`PriorityQueueDepths` reports waiting jobs in all four queues, excluding running
+jobs. Existing `QueueDepths` remains a separate generation/mesh classification for
+streaming metrics; it is not a priority classification. Shutdown rejects enqueues,
+discards all four queues once, releases mesh reservations, and joins executing jobs.
+
+`MaxChunkMeshesInRam` remains a **count budget** for reserved queued/running mesh
+jobs plus completed CPU meshes awaiting upload. A mesh reserves one slot before
+enqueue, publishes output before releasing its job reservation, and releases that
+reservation on failure, stale completion or discard as well. A main-thread upload
+already removed from the queue can additionally own one mesh while it uploads.
+Reducing the limit below current occupancy stops further dispatch until it drains;
+it does not cancel running jobs. Pending request records, resident/GPU meshes,
+VramPool buffers and unrelated CPU jobs are outside this budget. Priority never
+bypasses the budget. All OpenGL operations still run on the main thread under the
+renderer upload budget; `NextFrame` does not authorize GPU work on a worker.
+
+The scheduler benchmark cycles all four priorities (workload version 2). Establish
+fresh baseline evidence with this scheduling policy; do not compare its timings to
+the old two-queue workload or infer FPS gains from these functional changes.
 
 ### 4.7 GC and GPU memory mitigation
 
-`ChunkProvider` owns pools that must be used instead of allocating per mesh:
-- `VertexListPool` (`List<byte>`) and `IndexListPool` (`List<uint>`): `BaseMesher` dequeues them on construction and returns them after upload or `Dispose`.
-- `VramPool` (`PooledMeshBuffer`: VAO, VBO, EBO + capacities): `UploadToGpu` reuses buffers (`BufferSubData`, or re-`BufferData` if too small or more than 2× too large) and `Dispose` returns them.
+`ChunkMeshResources`, owned by `ChunkProvider`, manages the pools:
+
+- `VertexListPool` (`List<byte>`) and `IndexListPool` (`List<uint>`) use `BoundedConcurrentPool`, each retaining at most `Environment.ProcessorCount` lists. `BaseMesher` rents on construction and returns the cleared lists after upload or disposal; pool misses allocate and surplus returns are discarded.
+- `VramPool` stores `PooledMeshBuffer(IChunkGpuMesh Mesh)`. `BaseMesher.UploadToGpu` delegates create/update to the injected factory. The app's `GlChunkMesh` owns VAO/VBO/EBO handles and capacities; it updates fitting buffers with `BufferSubData` and reallocates growing or sufficiently oversized buffers. Disposal returns reusable meshes to `GpuMeshPool`, budgeted at one eighth (12.5%) of driver-reported currently free GPU memory, refreshed once per second by Renderer. There is no fixed mesh-count or MiB limit. NVIDIA `GL_NVX_gpu_memory_info` supplies current free dedicated memory; AMD/ATI `GL_ATI_meminfo` supplies free VBO memory (excluding auxiliary memory). Unsupported or invalid telemetry disables idle retention rather than substituting CPU RAM. Falling budgets immediately trim queued buffers, even without an unload. A return exceeding the current byte budget, a zero-capacity mesh, or a non-reusable mesh is disposed immediately on the graphics thread. Checkout releases its byte reservation before update can resize buffers. Active meshes and driver/VAO overhead are outside this idle budget. Shutdown closes and drains the pool before retiring active meshes; late returns are disposed directly. All pool access stays on the graphics thread. The 12.5% fraction is a conservative initial policy, not a measured optimum. Driver values are approximate hints, not allocation guarantees; active buffer sizes still follow mesh geometry. Unload/reload performance tuning still requires measurements. See the [NVX specification](https://registry.khronos.org/OpenGL/extensions/NVX/NVX_gpu_memory_info.txt) and [ATI specification](https://registry.khronos.org/OpenGL/extensions/ATI/ATI_meminfo.txt).
+- `TerrainGenerator` rents the 16×17×16 density buffer from `ArrayPool<float>.Shared` and returns it in `finally`.
 
 ## 5. Rendering
 
 ### 5.1 Vertex format and shaders
 
-- Vertex = 16 bytes (`BaseMesher.VertexStride`): `float x, y, z` (12 B, chunk-local), `ushort textureLayer` (2 B), `byte aoLevel` (1 B), 1 byte padding.
-- Attributes (set up in `BaseMesher.UploadToGpu`): location 0 `vec3 aPos` (float), location 1 `uint aLayer` (`VertexAttribIPointer`, unsigned short at offset 12), location 2 `int aAoLevel` (`VertexAttribIPointer`, unsigned byte at offset 14).
+- Vertex = 16 bytes (`ChunkVertexFormat.VertexStride`): `float x, y, z` (12 B, chunk-local), `ushort textureLayer` (2 B), `byte aoLevel` (1 B), 1 byte padding. `BaseMesher` writes this CPU format.
+- Attributes (configured by `ChunkVertexLayout.Configure` when `GlChunkMesh` creates the VAO): location 0 `vec3 aPos` (float), location 1 `uint aLayer` (`VertexAttribIPointer`, unsigned short at offset 12), location 2 `int aAoLevel` (`VertexAttribIPointer`, unsigned byte at offset 14).
 - There are no UVs in the vertex data. `shader.vert` derives them from `gl_VertexID % 4` using the corner order (0,0), (1,0), (1,1), (0,1). Quads therefore must be emitted as exactly 4 vertices in that corner order.
 - AO is a lookup in the vertex shader: levels 0..3 → brightness 1.0 / 0.8 / 0.6 / 0.4. The fragment shader samples `sampler2DArray uTexture` at `(u, v, layer)` and multiplies RGB by brightness.
 - Uniforms: `uModel`, `uView`, `uProjection`, `uTexture`. `Shader.SetUniform(int)` throws if a uniform is missing; the matrix/vector/bool overloads silently skip missing uniforms.
@@ -171,20 +279,19 @@ Note: the requestor currently only requests LOD 0. LOD 1/2 meshers exist and are
 
 ### 5.2 Texture array
 
-`BlockRegistry.LoadTextures` gathers every `Content/<namespace>/Textures/**/*.png`, ids are `<namespace>:<filename-without-ext>` (lowercase), sorted ordinally. The sorted order defines the layer index. All PNGs must have identical dimensions or loading throws. Rows are flipped on upload. Sampler: clamp-to-edge, nearest mag, nearest-mipmap-nearest min, 16× anisotropy, mipmaps generated. There is also an atlas constructor (`TextureArray(gl, atlasPath, tileSize)`) that is not used by the registry.
+`BlockDefinitionLoader.Load`, used by `BlockRegistry.InitializeHeadless`, discovers `Content/<namespace>/Textures/**/*.png`; IDs are `<namespace>:<filename-without-ext>` (lowercase), sorted ordinally. The registry retains paths and layer indices. `BlockTextureLoader.Load` passes those paths to `TextureArray` for GPU upload. All PNGs must have identical dimensions or loading throws. Rows are flipped on upload. Sampler: clamp-to-edge, nearest mag, nearest-mipmap-nearest min, 16× anisotropy, mipmaps generated. An atlas constructor (`TextureArray(gl, atlasPath, tileSize)`) also exists but is not used by `BlockTextureLoader`.
 
 ### 5.3 Meshing
 
 - Faces are only emitted where the neighboring block is air (non-air = occluder; there is no transparency handling yet, `isTransparent` in JSON is unused).
 - `Lod0Mesher`: per-vertex AO (`CalcAoLevel` with the `AoOffsets` table: side1, side2, corner per vertex per face). The quad diagonal is flipped depending on AO (`ao0 + ao2 > ao1 + ao3`) to avoid interpolation artifacts. Neighbors are accessed through a 27-entry `_neighborCache` of block arrays; unloaded neighbors count as air. Inner blocks use a fast path without neighbor checks.
-- `Lod1Mesher` / `Lod2Mesher`: same face culling, no AO, scaled by 2 / 4. They look up neighbors at their own LOD level, so those chunks must be generated with that `LodLevel`.
-- `LOD3Mesher` is an empty class.
-- Face indices: `Top=0, Bottom=1, Front=2 (+Z), Back=3 (−Z), Left=4 (−X), Right=5 (+X)` (`BlockRegistry`, mirrored in `BlockLoader`).
+- `Lod1Mesher` / `Lod2Mesher`: same face culling, no AO, scaled by 2 / 4. They look up neighbors at their own LOD level, so those chunks must be generated with that `LodLevel`. Both use `BaseMesher` for vertex packing, quad indices, and rented-list clearing; capacity reservations only grow reusable buffers, with no per-build trimming.
+- Face indices: `Top=0, Bottom=1, Front=2 (+Z), Back=3 (−Z), Left=4 (−X), Right=5 (+X)` (`BlockRegistry`, mirrored in `BlockDefinitionLoader`).
 - Mesh data is kept in `List<byte>`/`List<uint>` and uploaded as `DynamicDraw`; after upload the CPU lists are cleared and returned to the pools.
 
 ### 5.4 Frustum culling
 
-`Camera.CreateFrustum(view, projection)` extracts six planes. `Frustum.IsInFrustum(ChunkCoord)` tests the chunk's AABB (size scales with LOD) against the planes. While the debug camera is active, the frustum is still built from the player camera (the camera passed to `ShaderManager.Use`), but view/projection uniforms come from the debug camera. This is intentional so culling can be inspected from outside.
+`Camera.CreateFrustum(view, projection)` extracts six planes. `Frustum.IsInFrustum(ChunkCoord)` tests the chunk's AABB (size scales with LOD) against the planes. `Game.ToggleDebugCamera` calls `Renderer.SetCamera`, so both the culling frustum and rendered view follow the active debug camera. Chunk streaming still follows the player.
 
 ## 6. Data-driven content
 
@@ -201,12 +308,12 @@ Block definitions live at `Content/<Namespace>/Blocks/**/*.json` (nesting allowe
 }
 ```
 
-- `textures` is required. Each of `top, bottom, front, back, left, right` falls back to `sides` if absent. Values are texture ids (`namespace:filename`) and must exist, otherwise `InvalidDataException`.
+- `textures` is required. Each of `top, bottom, front, back, left, right` falls back to `sides` if absent. A missing/blank face texture raises `InvalidDataException`; an unknown texture ID currently resolves to layer 0.
 - `tags` are normalized (trim + lowercase) and indexed for `HasTag` / `GetByTag`.
 - `name` and `properties` are not used by the engine at the moment (`properties` is ignored by the deserializer).
 - IDs are assigned by ordinal sort of `namespace:name`, starting at 1 (0 = `core:air`). With the current content: `dirt=1, grass=2, snow=3, stone=4`. IDs are not stable when blocks are added or renamed, which matters once saving to disk exists.
 - Headless mode (`InitializeHeadless`) discovers texture layers without GL (unknown textures resolve to layer 0). If there is no Content folder it uses hard-coded fallback blocks (dirt=1, grass=2, stone=3, snow=4; a different order than the real registry).
-- `BlockLoader` is the static facade over the current `BlockRegistry`; the `TerrainGenerator` resolves `core:dirt/grass/stone/snow` by name at construction.
+- `BlockDefinitionLoader` is the static facade over the current `BlockRegistry`; the `TerrainGenerator` resolves `core:dirt/grass/stone/snow` by name at construction.
 
 ### 6.2 Textures
 
@@ -214,7 +321,7 @@ Block definitions live at `Content/<Namespace>/Blocks/**/*.json` (nesting allowe
 
 ### 6.3 World types
 
-- The active terrain definition is `GameSettings.Worldtype`, an encoded FastNoise2 node tree string (default value equals the contents of `Content/Core/WorldTypes/1.txt`, presumably exported from the FastNoise2 node editor).
+- The active terrain definition is the encoded FastNoise2 node tree string in `GameSettings.Worldtype`. The generator takes this setting directly rather than loading world-type files.
 - `Content/Core/WorldTypes/overworld/world_def.json` is currently empty. World type files are not read by the generator yet.
 
 ### 6.4 Embedded resources
@@ -223,27 +330,29 @@ Block definitions live at `Content/<Namespace>/Blocks/**/*.json` (nesting allowe
 
 ## 7. UI and input
 
-- **Egui.NET**: `GameEguiIntegration` wraps the `Egui.Silk.NET` package's `SilkGlIntegration` and removes pointer-move events while the mouse is locked. The vendored Silk integration files were removed after the package-backed build and the user's manual UI smoke check passed.
-- **In game** (`UIManager.Draw`): crosshair, "Engine Settings" window (horizontal/vertical render distance sliders raising `OnRenderDistanceChanged`, "Unload All Chunks"), "PlayerSettings" window (move speed, mouse sensitivity), and a player info box (position, chunk, FPS). Press F to unlock the mouse before using the windows.
+The vendored Silk integration files were removed after the package-backed build and the user's manual UI smoke check passed.
+
+- **Egui.NET**: `GameEguiIntegration` wraps the package `SilkGlIntegration` and removes pointer-move events while the mouse is locked. Headless tests do not validate rendering or live input; those require a real-game check.
+- **In game** (`UIManager.Draw`, skipped during benchmarks): crosshair, "Engine Settings" window (horizontal/vertical render distance sliders raising `OnRenderDistanceChanged`, "Unload All Chunks"), "PlayerSettings" window (move speed, mouse sensitivity), and a player info box (position, chunk, FPS). Press F to unlock the mouse before using the windows.
 - **InputManager** (instance): `Actions` enum → key (`_keyBindings`) or mouse button (`_mouseBindings`), and `Actions` → callback (`SetActionBindings`). Key-down and mouse-click events invoke callbacks; held-key polling uses `IsActionPressed`. Do not map raw Silk.NET inputs directly; add an `Actions` entry, a default binding and a callback. `PlayerMovement.MovementUpdate` polls movement actions each update; `LookUpdate` handles mouse deltas via `Camera.Rotate`.
 - **Movement**: the player is a free-flying camera (no gravity or collision). `PlayerCharacter.Move` moves relative to the horizontal look direction. The debug camera (`F1`) moves independently with no chunk streaming events.
 
 ## 8. Physics and interaction
 
-- `Raycaster.CastBlockRay` is an Amanatides–Woo DDA voxel traversal. It returns a `BlockResult { Hit, HitPosition, HitNormal }` for the first non-air block (any ID ≠ 0; unloaded chunks read as air). `CastEntityRay` is a stub.
+- `Raycaster.CastBlockRay` is an Amanatides–Woo DDA voxel traversal. It returns a `BlockResult { Hit, HitPosition, HitNormal }` for the first non-air block (any ID ≠ 0; unloaded chunks read as air).
 - `Physics` wraps the raycaster (`CastRay`; static `Physics.Raycast` facade). `AABB` exists but is unused. There is no collision or gravity yet.
 - `PlayerCharacter` binds `DestroyBlock` (sets block 0) and `PlaceBlock` (places `core:dirt` at `HitPosition + HitNormal`) to the mouse actions. Both use a reach of 5.0.
 
 ## 9. Configuration (`GameSettings`)
 
-Per-engine-instance settings (thread-safe setters with clamping; `Clone()` supports session copies; `GameSettings.Current` resolves via the active `EngineContext`).
+Per-engine-instance settings (`Clone()` supports session copies; `GameSettings.Current` resolves via the active `EngineContext`). The `Set...` methods lock and apply their validation/events; direct property assignments bypass those methods.
 
 | Setting | Default | Notes |
 |---|---|---|
-| `RenderDistance` | 20 | horizontal, in chunks (min 1) |
-| `VerticalRenderDistance` | 15 | in chunks |
+| `RenderDistance` | 20 | horizontal, in chunks; setter minimum 5 |
+| `VerticalRenderDistance` | 15 | in chunks; setter minimum 5 |
 | `Lod1Distance` / `Lod2Distance` | 15 / 20 | stored, not used by the requestor yet |
-| `MaxChunkMeshesInRam` | 200 | cap on `UploadQueue` backlog |
+| `MaxChunkMeshesInRam` | 200 | cap on queued/running mesh jobs plus completed uploads |
 | `PlayerMoveSpeed` | 10 | blocks/s |
 | `MouseSensitivity` | 0.1 | |
 | `Seed` | 1 | passed to FastNoise |
@@ -251,49 +360,53 @@ Per-engine-instance settings (thread-safe setters with clamping; `Clone()` suppo
 | `MapSize` | 100 | chunks in ±X/±Z (min 10 via setter) |
 | `Msaa` | 2 | window sample count, read at window creation |
 | `FrameRate` | 120 | window FPS cap; `SetFrameRate` fires `OnFpsChanged` |
-| `VSync` | false | `SetVSync` fires `OnVSyncChanged` |
-| `LowLatencyRenderer` | false | not used |
+| `VSync` | true | `SetVSync` fires `OnVSyncChanged`; frame benchmarks override it |
 
-Window defaults (`WindowSetup`): 800×600, title "Game", 60 updates/s initially (set to the frame rate after `OnFpsChanged`).
+Window defaults (`WindowSetup`): 800×600, title "EdwinCraft", 60 updates/s independently of the frame cap; OpenGL 4.6 core with forward-compatible flags.
 
 ## 10. Terrain generation details
 
 `TerrainGenerator.GenerateChunk(coord)`:
+
 1. If `|X|` or `|Z|` > `MapSize`, return an empty `ChunkData`.
-2. Request a 16×17×16 density grid from `NoiseCalculator.GetNoiseValues` (3D `GenUniformGrid3D`, step size `2^LOD`, seed from settings). The extra Y row is used to detect the top surface. The grid layout is `x + y*16 + z*16*17` (note the `NoiseCalculator` x-fastest ordering versus the chunk array's x-slowest).
-3. For each cell with `density > 0`: top solid block above world y 80 → `snow`; other top solid → `grass`; within 4×step of the surface (`density <= 4 * stepSize`) → `dirt`; else `stone`. `density <= 0` → air.
-4. The former unused 2D debug-noise exporter was removed; terrain generation uses 3D noise.
+2. Rent a density buffer and fill a 16×17×16 grid with `NoiseCalculator.FillNoiseValues` (3D `GenUniformGrid3D`, step size `2^LOD`, seed from settings). The extra Y row detects the top surface. Layout is `x + y*16 + z*16*17`, unlike the chunk array's x-slowest order.
+3. If the chunk's 16×16×16 cells contain no solid voxel, return an empty chunk without allocating block storage. Otherwise allocate `ushort[4096]` and assign solid cells: top solid block above world y 80 → `snow`; other top solid → `grass`; within 4×step of the surface (`density <= 4 * stepSize`) → `dirt`; else `stone`. `density <= 0` → air.
+4. Return the rented density buffer in `finally`.
 
-`FastNoise2.cs` is the stock FastNoise2 C# wrapper (metadata lookup, `Set`, `GenUniformGrid2D/3D/4D`, position arrays, single samples) loading `FastNoise.dll` via `DllImport`. Node handles are freed in `Dispose`/finalizer.
+`FastNoise2.cs` is the stock FastNoise2 C# wrapper (metadata lookup, `Set`, `GenUniformGrid2D/3D/4D`, position arrays, single samples) loading `FastNoise` via platform-neutral `DllImport` (Windows resolves `FastNoise.dll`, Linux resolves `libFastNoise.so`). Node handles are freed in `Dispose`/finalizer.
 
-## 11. Tests
+## 11. Tests and benchmarks
 
-`BlockGame.Tests` is a console program (references the main project, copies the native DLLs and `Content`). It runs:
-1. `TestIsolatedSessionsSideBySide`: two `EngineSession`s with different settings, verifying isolation of settings, chunks, `World`, `Physics` and pools.
-2. `TestScopedStaticFacades`: static facades (`GameSettings.Current`, `World`, `Physics`) follow `session.Activate()`.
-3. `TestFiftyBenchmarkIterationsLoop`: 50 create/generate/mesh/dispose iterations with a clean-state check.
+Run `dotnet test --solution EdwinCraft.sln -c Release` for the full MTP correctness suite. The nonparallel StaticFacades collection isolates process-wide events/facades. Headless engine tests still need the matching native libraries/content; GPU validation remains separate.
 
-`TestConcurrentSessionsWithDifferentRegistriesMeshCorrectly` exists but is not called from `Main`. Tests run headless (no GL); sessions use `BlockRegistry.InitializeHeadless`. The process returns exit code 0/1.
+`CoarseLodMesherTests` checks LOD 1/2 face positions, triangle winding, texture layers, all six chunk boundaries, same-LOD neighbor culling, model transforms, and dirty pooled-buffer reuse. Scheduler tests exercise `MeshGenerateJob` dispatch for LOD 0, 1, and 2 in concurrent sessions.
+
+Use the [benchmarking guide](docs/benchmarking.md) for full tests, CPU and frame measurements, comparison gates and baseline replacement. [Benchmark history](docs/benchmark-history.md) retains measured revisions, result tables and limitations.
+
+For line coverage, use `dotnet test --solution EdwinCraft.sln -c Release --coverage
+--coverage-output-format cobertura --coverage-output <absolute-artifacts-path>`. The
+Microsoft Testing Platform coverage extension is registered in the test project.
+Keep raw reports under ignored `artifacts/`. Headless line coverage excludes actual
+GL execution and is not a substitute for a GPU Smoke run.
+
+CI checks formatting of the consolidated benchmark entry points with
+`dotnet format EdwinCraft.sln --no-restore --verify-no-changes --include
+EdwinCraft.Benchmarks/BenchCli.cs EdwinCraft.Benchmarks/Harness/HarnessRunner.cs`.
+The scope intentionally avoids unrelated repository-wide reformatting.
 
 ## 12. Conventions
 
-- Keep gameplay/world logic going through `World`, `Physics`, `ChunkProvider` and `GameSettings` (instance or facade), not through ad-hoc statics.
-- Use `StateManager.StateChange` for state transitions.
-- Meshing and generation must not call GL. Anything creating GL objects belongs on the main thread (`Renderer.Render` / `UploadToGpu`).
-- Reuse pooled lists and GPU buffers (see 4.7); do not allocate per-face or per-mesh in hot paths.
-- A mesh vertex is exactly 16 bytes with the layout in 5.1. If you change it, update `BaseMesher` (`VertexStride`, `AddVertex`, attribute pointers), `shader.vert` and all meshers together.
-- New block = new JSON in `Content/<ns>/Blocks/` plus a matching PNG in `Content/<ns>/Textures/` of the same size as the others.
+[AGENTS.md](AGENTS.md) owns coding constraints. Architecture and ownership are described
+above; the [benchmarking guide](docs/benchmarking.md) owns verification workflows and gates.
 
 ## 13. Known limitations and inconsistencies
 
-- Chunk save/load is a placeholder (`TryLoadFromDisk` returns false). Block edits are lost on exit.
-- LOD: LOD1/LOD2 meshers exist but the requestor only requests LOD 0; `LOD3Mesher` is empty; `Lod1Distance`/`Lod2Distance` are unused.
+- Chunk save/load is not implemented. Block edits are lost on exit.
+- LOD: LOD1/LOD2 meshers exist but the requestor only requests LOD 0; `Lod1Distance`/`Lod2Distance` are unused.
 - World type files are not wired into the generator; `world_def.json` is empty.
-- `GameLogic`, `CastEntityRay`, `AABB`, `Transform`, `LowLatencyRenderer` are placeholders or unused. No gravity, collision, transparency, water, lighting beyond AO, sound, or trees.
+- `AABB` is not yet integrated into gameplay. No gravity, collision, transparency, water, lighting beyond AO, sound, or trees.
 - Block `properties` (hardness, isSolid, isTransparent, lightEmission) are in the JSON but unused; `name` is ignored.
 - Block IDs depend on file-name sort order and differ between real and fallback (headless) registries.
-- `StateManager.CloseEngine` only disposes the GL object.
-- The menu text says "F1 - Debug Cam (No worki)".
-- Chunk size, packed vertex layout and the approximate upload budget are documented in `AGENTS.md` and should be updated alongside their implementation.
-- `Renderer` and `Game` keep much of their state in statics, so run a single game instance per process (headless sessions are fine).
-- `Renderer.Dispose` is never called from `Game.Exit`.
+- `Game` keeps much of its state in statics, so run a single game instance per process (headless sessions are fine).
+
+- Debug-view camera behavior still needs a focused live-game fix/validation; headless movement tests do not establish the rendered view is correct.

@@ -1,0 +1,253 @@
+
+namespace EdwinCraft.Core.Blocks;
+
+/// <summary>Loads block definitions and texture paths, assigning block IDs and per-face texture layers without GPU access.</summary>
+public class BlockRegistry : IDisposable
+{
+    private sealed class BlockDefinition
+    {
+        public required string Name { get; init; }
+        public required ushort[] Layers { get; init; }
+        public required HashSet<string> Tags { get; init; }
+    }
+
+    private readonly Dictionary<string, ushort> _blockIdByName = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, HashSet<ushort>> _blockIdsByTag = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ushort> _textureLayersByName = new(StringComparer.OrdinalIgnoreCase);
+    private List<BlockDefinition> _definitions = new();
+
+    internal IReadOnlyList<string> TexturePaths { get; private set; } = [];
+    private bool _initialized;
+
+    public const int Top = 0;
+    
+    public const int Bottom = 1;
+    
+    public const int Front = 2;
+    
+    public const int Back = 3;
+    
+    public const int Left = 4;
+    
+    public const int Right = 5;
+
+    public ushort Air => 0;
+
+    public bool IsInitialized => _initialized;
+
+    /// <summary>Finds content relative to the working directory, executable, or app project.</summary>
+    public static string ResolveContentRoot(string contentRoot = "Content")
+    {
+        if (Directory.Exists(contentRoot)) return contentRoot;
+
+        string inBaseDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, contentRoot);
+        if (Directory.Exists(inBaseDir)) return inBaseDir;
+
+        string inEdwinCraft = Path.Combine(Directory.GetCurrentDirectory(), "EdwinCraft", contentRoot);
+        if (Directory.Exists(inEdwinCraft)) return inEdwinCraft;
+
+        string parentEdwinCraft = Path.Combine(Directory.GetCurrentDirectory(), "..", "EdwinCraft", contentRoot);
+        if (Directory.Exists(parentEdwinCraft)) return Path.GetFullPath(parentEdwinCraft);
+
+        return contentRoot;
+    }
+
+    /// <summary>Loads block definitions and discovers texture paths without creating GPU resources.</summary>
+    public void InitializeHeadless(string contentRoot = "Content")
+    {
+        if (_initialized)
+        {
+            return;
+        }
+
+        string root = ResolveContentRoot(contentRoot);
+
+        if (Directory.Exists(root))
+        {
+            var (blocks, textures) = BlockDefinitionLoader.Load(root);
+            TexturePaths = textures.Select(texture => texture.FullPath).ToArray();
+            for (ushort i = 0; i < textures.Count; i++)
+                _textureLayersByName[textures[i].TextureId] = i;
+            RegisterBlocks(blocks);
+        }
+        else
+        {
+            LoadDefaultFallbackBlocks();
+        }
+
+        _initialized = true;
+    }
+
+    private void LoadDefaultFallbackBlocks()
+    {
+        _definitions = new List<BlockDefinition>
+        {
+            new() { Name = "core:air", Layers = new ushort[6], Tags = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "tag:air" } },
+            new() { Name = "core:dirt", Layers = new ushort[6], Tags = new HashSet<string>(StringComparer.OrdinalIgnoreCase) },
+            new() { Name = "core:grass", Layers = new ushort[6], Tags = new HashSet<string>(StringComparer.OrdinalIgnoreCase) },
+            new() { Name = "core:stone", Layers = new ushort[6], Tags = new HashSet<string>(StringComparer.OrdinalIgnoreCase) },
+            new() { Name = "core:snow", Layers = new ushort[6], Tags = new HashSet<string>(StringComparer.OrdinalIgnoreCase) }
+        };
+        _blockIdByName["core:air"] = 0;
+        _blockIdByName["core:dirt"] = 1;
+        _blockIdByName["core:grass"] = 2;
+        _blockIdByName["core:stone"] = 3;
+        _blockIdByName["core:snow"] = 4;
+    }
+
+    public void Reset()
+    {
+        _blockIdByName.Clear();
+        _blockIdsByTag.Clear();
+        _textureLayersByName.Clear();
+        _definitions.Clear();
+        TexturePaths = [];
+        _initialized = false;
+    }
+
+    /// <summary>Returns the texture layer for a block face; face indices must be in 0..5.</summary>
+    public ushort Get(int blockId, int faceIndex)
+    {
+        if (!_initialized)
+        {
+            InitializeHeadless();
+        }
+
+        if ((uint)blockId >= _definitions.Count)
+        {
+            return 0;
+        }
+
+        if ((uint)faceIndex >= 6)
+        {
+            throw new ArgumentOutOfRangeException(nameof(faceIndex), "Face index muss zwischen 0 und 5 liegen.");
+        }
+
+        return _definitions[blockId].Layers[faceIndex];
+    }
+
+    public ushort GetBlockId(string blockName)
+    {
+        if (!_initialized)
+        {
+            InitializeHeadless();
+        }
+
+        string normalized = NormalizeId(blockName);
+        if (!_blockIdByName.TryGetValue(normalized, out ushort id))
+        {
+            throw new KeyNotFoundException($"Unbekannter Block '{blockName}'.");
+        }
+
+        return id;
+    }
+
+    public bool HasTag(ushort blockId, string tag)
+    {
+        if (!_initialized)
+        {
+            InitializeHeadless();
+        }
+
+        if ((uint)blockId >= _definitions.Count)
+        {
+            return false;
+        }
+
+        return _definitions[blockId].Tags.Contains(NormalizeId(tag));
+    }
+
+    public IReadOnlyCollection<ushort> GetByTag(string tag)
+    {
+        if (!_initialized)
+        {
+            InitializeHeadless();
+        }
+
+        string normalized = NormalizeId(tag);
+        return _blockIdsByTag.TryGetValue(normalized, out HashSet<ushort>? ids)
+            ? ids
+            : Array.Empty<ushort>();
+    }
+
+    private void RegisterBlocks(List<(string BlockId, string FullPath, BlockDefinitionLoader.BlockFile Data)> blocks)
+    {
+        _definitions = new List<BlockDefinition>
+        {
+            new()
+            {
+                Name = "core:air",
+                Layers = new ushort[6],
+                Tags = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "tag:air" }
+            }
+        };
+        _blockIdByName["core:air"] = Air;
+
+        foreach (var (blockId, fullPath, block) in blocks)
+        {
+            ushort id = (ushort)_definitions.Count;
+            ushort[] layers = ResolveLayers(blockId, block.Textures!, fullPath);
+            var tags = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            if (block.Tags != null)
+            {
+                foreach (string tag in block.Tags)
+                {
+                    string normalizedTag = NormalizeId(tag);
+                    tags.Add(normalizedTag);
+
+                    if (!_blockIdsByTag.TryGetValue(normalizedTag, out HashSet<ushort>? entries))
+                    {
+                        entries = new HashSet<ushort>();
+                        _blockIdsByTag[normalizedTag] = entries;
+                    }
+
+                    entries.Add(id);
+                }
+            }
+
+            _definitions.Add(new BlockDefinition
+            {
+                Name = blockId,
+                Layers = layers,
+                Tags = tags
+            });
+
+            _blockIdByName[blockId] = id;
+        }
+    }
+
+    private ushort[] ResolveLayers(string blockId, BlockDefinitionLoader.BlockTextureFaces textures, string sourcePath)
+    {
+        return new ushort[]
+        {
+            ResolveTextureId(textures.Top ?? textures.Sides, blockId, "top", sourcePath),
+            ResolveTextureId(textures.Bottom ?? textures.Sides, blockId, "bottom", sourcePath),
+            ResolveTextureId(textures.Front ?? textures.Sides, blockId, "front", sourcePath),
+            ResolveTextureId(textures.Back ?? textures.Sides, blockId, "back", sourcePath),
+            ResolveTextureId(textures.Left ?? textures.Sides, blockId, "left", sourcePath),
+            ResolveTextureId(textures.Right ?? textures.Sides, blockId, "right", sourcePath)
+        };
+    }
+
+    private ushort ResolveTextureId(string? textureName, string blockId, string faceName, string sourcePath)
+    {
+        if (string.IsNullOrWhiteSpace(textureName))
+        {
+            throw new InvalidDataException($"Textur fehlt für {blockId}:{faceName} in {sourcePath}");
+        }
+
+        string normalized = NormalizeId(textureName);
+        return _textureLayersByName.GetValueOrDefault(normalized);
+    }
+
+    private static string NormalizeId(string value)
+    {
+        return value.Trim().ToLowerInvariant();
+    }
+
+    public void Dispose()
+    {
+        Reset();
+    }
+}

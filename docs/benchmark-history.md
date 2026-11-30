@@ -29,6 +29,23 @@ optimization entries must never be added. Review a reset after 10 accepted entri
 or 20% cumulative change in a normal scenario. A new workload starts at its own
 harness epoch and is marked “since <SHA>”.
 
+## Queued upload revision checks — 2026-11-30
+
+Clean measured revision: `6094fbff9eb1988343291ada8da9e53b0e0b8c9f`.
+Retain the correctness fix: meshers capture the source mesh revision; early
+upload validation and final acceptance reject revisions invalidated by edits or
+neighbor remesh requests, including when missing neighbors prevent rebuilding.
+Full Release tests passed 662/662, including a fresh checkout build. The fresh
+build placed FastNoise in app/benchmark/test outputs and NodeEditorIpc in
+app/test outputs through existing project-reference propagation; CI now checks
+these consumer paths explicitly on Windows and Linux.
+All 59 CPU Smoke cases completed after removing the temporary nested checkout
+that initially caused BenchmarkDotNet's duplicate-project discovery error.
+Real-game checkerboard Smoke (10 horizontal / 10 vertical, five seconds, one
+repeat, 500 FPS cap) was valid without degradation: 2,402 GPU samples for 2,402
+frames. No performance gain is claimed; Tier C performance gate remains pending.
+Raw evidence stays under ignored `artifacts/`.
+
 ## PR lifetime and platform follow-up — 2026-11-30
 
 Clean measured revision: `37c4223f6bdae6fb27d481355ac9d45580ff06da`.

@@ -29,6 +29,18 @@ optimization entries must never be added. Review a reset after 10 accepted entri
 or 20% cumulative change in a normal scenario. A new workload starts at its own
 harness epoch and is marked “since <SHA>”.
 
+## PR lifetime and platform follow-up — 2026-11-30
+
+Clean measured revision: `37c4223f6bdae6fb27d481355ac9d45580ff06da`.
+Block lookup/edit/remesh invalidation now share the unload lifetime gate, and
+native DWM calls explicitly require Windows. Retain both correctness fixes.
+Full Release tests: 658 passed; all 59 CPU Smoke cases completed. Real-game
+checkerboard Smoke at 10 horizontal / 10 vertical, five seconds, one repeat,
+500 FPS cap was valid without degradation: 2,408 GPU samples for 2,408 frames.
+No timing improvement is claimed; Tier C performance gate remains pending.
+This does not add persistence of edits across subsequent chunk unload/reload.
+Raw evidence remains under ignored `artifacts/`.
+
 ## PR review correctness fixes — 2026-11-30
 
 Clean candidate: `aa658c559ae3ae2fd2171d3fdef5637023e9c469`.

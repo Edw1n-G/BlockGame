@@ -22,8 +22,8 @@ Frame summaries store the revision only in the common header; the overlay is hid
 The game records JSON and raw CSV; Benchmarks owns comparison gates and Markdown.
 
 **Tier C is not an active reference performance gate yet.** The reference profile has no
-fingerprint, and no validated memory-safe workload below the 500 FPS cap has been
-established. Rendering PRs currently require a real-game Smoke check and an explicit
+fingerprint. The [2026-12-01 baseline report](../BASELINE_REPORT.md) records a valid
+36/10 Measure workload below the 500 FPS cap; reference-profile activation remains pending. Rendering PRs currently require a real-game Smoke check and an explicit
 "Tier C performance gate pending" statement, not a fictional passing frame verdict.
 After the baseline/profile and suitable workload are established, the full frame
 gate becomes required. Cloud runners cannot replace a local GPU check.
@@ -95,6 +95,11 @@ Markdown tables and small reference metadata; comparison JSON and raw output rem
 under ignored `artifacts/`. Generated entries contain no machine-local result paths.
 
 ## Agent branches and CI
+
+Use the fixed reference linked from the live history and complete its
+[review before recording branch results](../BASELINE_REPORT.md#review-before-recording-branch-results).
+Keep immediate branch comparisons separate from cumulative baseline comparisons.
+
 
 Branch from main using `codex/`, read the live history header, commit workload/tests
 before the engine candidate, run the applicable tiers, generate the entry, and open

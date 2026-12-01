@@ -1,3 +1,4 @@
+using MeshDecoder = EdwinCraft.Benchmarks.Workloads.PackedFaceDecoder;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Terrain;
 using EdwinCraft.Core.Terrain.Meshing;
@@ -25,8 +26,8 @@ public class MeshSnapshotTests : EngineTestBase
             neighbor.SetBlock(0, 8, 8, Stone);
         }
         using var expected = CreateMesher(lod, coord, center);
-        byte[] expectedVertices = expected.CpuVertices.ToArray();
-        uint[] expectedIndices = expected.CpuIndices.ToArray();
+        byte[] expectedVertices = MeshDecoder.Vertices(expected);
+        uint[] expectedIndices = MeshDecoder.Indices(expected);
         using var captured = new ManualResetEventSlim();
         using var resume = new ManualResetEventSlim();
         void HoldBuild()
@@ -50,10 +51,10 @@ public class MeshSnapshotTests : EngineTestBase
         finally { resume.Set(); }
         using var held = await build.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Same(center, held.SourceChunkData);
-        Assert.Equal(expectedVertices, held.CpuVertices.ToArray());
-        Assert.Equal(expectedIndices, held.CpuIndices.ToArray());
+        Assert.Equal(expectedVertices, MeshDecoder.Vertices(held));
+        Assert.Equal(expectedIndices, MeshDecoder.Indices(held));
         using var fresh = CreateMesher(lod, coord, center);
-        Assert.NotEqual(expectedVertices, fresh.CpuVertices.ToArray());
+        Assert.NotEqual(expectedVertices, MeshDecoder.Vertices(fresh));
     }
 
     [Fact]

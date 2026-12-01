@@ -102,13 +102,12 @@ public class SessionIsolationTests
         using var a = NewSession(1);
         using var b = NewSession(1);
 
-        a.ChunkProvider.VertexListPool.Enqueue([1, 2, 3]);
-        b.ChunkProvider.IndexListPool.Enqueue([10u, 20u]);
-
-        Assert.Single(a.ChunkProvider.VertexListPool);
-        Assert.Empty(b.ChunkProvider.VertexListPool);
-        Assert.Empty(a.ChunkProvider.IndexListPool);
-        Assert.Single(b.ChunkProvider.IndexListPool);
+        a.ChunkProvider.FaceListPool.Enqueue([1, 2, 3]);
+        Assert.Single(a.ChunkProvider.FaceListPool);
+        Assert.Empty(b.ChunkProvider.FaceListPool);
+        b.ChunkProvider.FaceListPool.Enqueue([10u, 20u]);
+        Assert.Equal(new uint[] { 1, 2, 3 }, Assert.Single(a.ChunkProvider.FaceListPool));
+        Assert.Equal(new uint[] { 10, 20 }, Assert.Single(b.ChunkProvider.FaceListPool));
     }
 
     [Fact]

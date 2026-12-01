@@ -22,12 +22,12 @@ These are the coding constraints for EdwinCraft. See [Documentation.md](Document
   - **IMPORTANT:** ALL OpenGL/GPU interactions (`UploadToGpu`, `gl.DrawElements`, etc.) MUST run on the main thread. Meshes are queued to `UploadQueue` and uploaded by `Renderer.Render()` with a roughly 5 ms frame budget.
 - **Job priorities**: Use explicit `JobPriority.NextFrame`, `Interactive`, `Streaming`, or `Background`; see [Documentation.md](Documentation.md#four-cpu-job-queues). NextFrame is for short CPU work, not a deadline guarantee or GPU access. Mesh jobs use Interactive and generation uses Streaming. Keep the mesh reservation limit independent of priority and retain all-queue shutdown/fairness tests.
 - **Coordinate Systems**: The game strictly separates World Coordinates (`x, y, z`) and Chunk Grid Coordinates (`ChunkCoord`). A single chunk is 16x16x16 blocks. Use `ChunkData` helper methods (`WorldToChunkCoord`, `WorldToLocal`) to convert safely.
-- **GC Pressure Mitigation**: We avoid allocations during meshing. Always use the object pools provided by `ChunkProvider` (`VramPool`, `VertexListPool`, `IndexListPool`) instead of instantiating new lists for vertex/index arrays.
+- **GC Pressure Mitigation**: We avoid allocations during meshing. Always use the object pools provided by `ChunkProvider` (`VramPool`, `FaceListPool`) instead of instantiating new lists for packed face arrays.
 
 ## Rendering Pipeline & Shader Quirks
 
-- **No UV Data in Vertices**: We use `Texture2DArray` for block textures. UVs are computationally generated in `shader.vert` using `gl_VertexID % 4`. 
-- **Vertex Layout**: Each vertex is 16 bytes: three position floats, a `ushort` texture layer, a byte AO level (0–3), and one padding byte. Keep `ChunkVertexFormat` (Core), `ChunkVertexLayout` (app), mesh writers and shaders consistent.
+- **No UV Data in Vertices**: We use `Texture2DArray` for block textures. UVs are computationally generated in `shader.vert` using the triangle corner selected from `gl_VertexID % 6`.
+- **Packed Face Layout**: Each face is exactly 8 bytes (two uints). Word 0: local x/y/z (4 bits each), face (3 bits), texture layer (16 bits); word 1: four 2-bit AO levels. Unused bits are zero. Keep `BaseMesher.AddFace`, the SSBO vertex-pulling shader and golden geometry tests consistent. No index buffer or diagonal bit; the shader recomputes the AO flip.
 - **Meshing & AO Flow**: Adding new block geometries? You must correctly split quads based on the AO brightness gradient (`CalcAoLevel()`) to prevent interpolation artifacts across the diagonal.
 
 ## Input & UI Patterns

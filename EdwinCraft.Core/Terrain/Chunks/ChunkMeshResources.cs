@@ -8,8 +8,7 @@ namespace EdwinCraft.Core.Terrain.Chunks;
 internal sealed class ChunkMeshResources : IDisposable
 {
     public GpuMeshPool VramPool { get; } = new();
-    public BoundedConcurrentPool<List<byte>> VertexListPool { get; } = new(Environment.ProcessorCount);
-    public BoundedConcurrentPool<List<uint>> IndexListPool { get; } = new(Environment.ProcessorCount);
+    public BoundedConcurrentPool<List<uint>> FaceListPool { get; } = new(Environment.ProcessorCount);
     public ConcurrentQueue<BaseMesher> UploadQueue { get; } = new();
     public ConcurrentQueue<BaseMesher> UnloadQueue { get; } = new();
     public ConcurrentDictionary<ChunkCoord, BaseMesher> LoadedChunks { get; } = new();
@@ -21,7 +20,6 @@ internal sealed class ChunkMeshResources : IDisposable
         LoadedChunks.Clear();
         while (UploadQueue.TryDequeue(out var mesh)) mesh.Dispose();
         while (UnloadQueue.TryDequeue(out var mesh)) mesh.Dispose();
-        while (VertexListPool.TryDequeue(out _)) { }
-        while (IndexListPool.TryDequeue(out _)) { }
+        while (FaceListPool.TryDequeue(out _)) { }
     }
 }

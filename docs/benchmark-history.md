@@ -29,6 +29,121 @@ optimization entries must never be added. Review a reset after 10 accepted entri
 or 20% cumulative change in a normal scenario. A new workload starts at its own
 harness epoch and is marked “since <SHA>”.
 
+## Packed face vertex pulling — 2026-12-01
+
+Branch: `perf/vertex-pulling`. Baseline engine was
+`e8a33676a9ea48ebf264b62c46c37ea8692c45cb`; geometry was frozen first in
+`3f74384ca9134c4618b71aae6525d3cf6b72eba3` without changing the engine. All baseline
+measurements use that clean snapshot commit. Retained implementation measurements
+use clean `ff48ba49f9515adf342fa8af2bc1c96d82e29087`.
+
+Change: replace four 16-byte vertices and six uint indices per face with two
+uint words (8 bytes). CPU meshers retain neighbor/AO logic and emit packed faces;
+the main-thread renderer uploads one SSBO and pulls six triangle vertices per face.
+The shader derives the original corners, UVs and AO-selected diagonal. The
+fragment shader and sky/fog behavior were not changed.
+
+Decision: retain the implementation on the requested branch for review, but do
+**not** mark performance acceptance complete. No measured frame-pacing percentile
+regressed beyond the practical budget, and frame tails were lower, but GPU median
+elapsed time increased 18.55%. Both formal comparison gates returned indeterminate
+(exit 3). The harness hash changed because the mesh correctness adapter and
+Renderer draw-count path changed; Tier C additionally remains cap-limited with an
+unset reference fingerprint. Baseline frame-p95 repeat spread was about 13%, above
+the 5% gate limit. Do not treat these results as a qualified FPS or GPU speedup.
+
+### Correctness and visual checks
+
+- Baseline Release suite: 663/663; candidate/final C# suite: 666/666. Golden binary
+  fixtures are unchanged. Seeds 1/42, a fixed negative chunk coordinate, all three
+  LODs, populated neighbors, full texture-layer range and all 256 AO combinations
+  are covered. Fixture provenance and hashes are in `EdwinCraft.Tests/Golden/README.md`.
+- Rider build succeeded. Full Release builds had zero errors and the same 26
+  existing warnings on baseline and candidate; no new suppressions were introduced.
+  Comparator controls passed 4/4.
+- Scripted camera replay: eight fixed views (above and below) for each LOD,
+  800x600, actual terrain textures/shaders, CCW culling enabled. All 24 framebuffer
+  captures match byte-for-byte, including after SSBO growth, shrink and same-size
+  `BufferSubData` reuse. This is a deterministic mesh-scene camera replay, separate
+  from the full-game fly-sweep timing runs.
+- Raw screenshots, RGBA captures, replay source and comparison are retained under
+  `artifacts/vertex-visual/`; the retained shader's captures are `candidate/` and
+  `candidate-reuse/`, compared with `base/`.
+
+### Headless meshing measurements
+
+All 21 LOD0/1/2 Measure cases completed; all input and decoded geometry output
+fingerprints match. No per-case timing regression was detected. Managed allocation
+was 416 -> 400 bytes/build in all cases; pooled backing storage is not allocated
+on every operation. Decoding to canonical vertices/indices occurs only during
+correctness setup, outside measured meshing. The timed operation still builds,
+summarizes and returns the mesh buffers.
+
+| Workload | Baseline mean (us) | Candidate mean (us) | Observed change |
+|---|---:|---:|---:|
+| LOD0 checkerboard | 387.373 | 211.010 | -45.53% |
+| LOD0 frozen terrain | 17.089 | 16.154 | -5.47% |
+| LOD1 checkerboard | 1286.793 | 40.356 | -96.86% |
+| LOD1 frozen terrain | 30.704 | 16.763 | -45.40% |
+| LOD2 checkerboard | 1289.692 | 40.117 | -96.89% |
+| LOD2 frozen terrain | 30.939 | 16.806 | -45.68% |
+
+Air/fully occluded cases were within the practical budget or below the timing
+resolution floor. Formal aggregate verdict remains indeterminate because of the
+harness change. Raw runs: `artifacts/vertex-pulling-cpu-base/` and
+`artifacts/vertex-pulling-cpu-candidate/`; comparison:
+`artifacts/vertex-pulling-cpu-comparison.md` (and JSON).
+
+### Full-game timing and memory
+
+Same RTX 5070 Ti / NVIDIA 610.62, .NET 10.0.3 / SDK 10.0.103. Checkerboard
+fly-sweep, render distance 24 horizontal / 10 vertical, 800x600, MSAA 2, VSync off,
+500 FPS cap, 30 measured seconds, five baseline and three candidate repeats.
+Every repeat was valid, with complete GPU query samples and no degradation flags.
+Percentiles below are medians across repeats; average FPS is total measured frames
+divided by total measured seconds across repeats.
+
+| Metric | Baseline | Candidate |
+|---|---:|---:|
+| Mesh payload bytes/face | 88 | 8 |
+| Exact GPU buffer capacity, 4674-face replay mesh | 411312 B | 37392 B |
+| Frame p50 | 1.999 ms | 2.000 ms |
+| Frame p95 | 5.690 ms | 2.272 ms |
+| Frame p99 | 8.290 ms | 3.885 ms |
+| Average FPS (capped workload) | 427.79 | 487.79 |
+| GPU elapsed p50 | 0.650880 ms | 0.771616 ms |
+| GPU elapsed p95 | 5.031558 ms | 1.025930 ms |
+| GPU elapsed p99 | 7.858406 ms | 2.731451 ms |
+| Median peak process working set | 14321475584 B | 1761513472 B |
+
+Exact face-buffer VRAM falls 90.91%; this excludes driver/VAO overhead and idle
+pool retention. Whole-device NVIDIA telemetry reached 12837 MiB during baseline
+runs. The first candidate telemetry file did not flush before monitor termination;
+a separate ten-second capped memory Smoke sampled about 2893 MiB, and the later
+shader trial sampled 2895 MiB. These whole-device samples include other applications
+and differ in duration/sampling, so they are not an exact paired VRAM census or
+performance evidence. The exact replay allocation above is the controlled VRAM
+comparison. The baseline process already approached the 16.72 GB memory watchdog,
+so the workload was not enlarged beyond distance 24 to chase an uncapped median.
+
+Raw game runs: `artifacts/vertex-pulling-frame-base/` and
+`artifacts/vertex-pulling-frame-candidate/`; comparison:
+`artifacts/vertex-pulling-frame-comparison.md` (and JSON). GPU elapsed is the
+clear-plus-renderer scope, not shader-only time or an FPS verdict.
+
+### Shader lookup trial
+
+Clean `dc35cc5d8dbb9ba5fa0d345a31e6e0206ebe88bd` replaced the readable corner
+arrays with bit tables, keeping every captured pixel identical. Three further
+matching game repeats measured median GPU p50 0.767296 ms, only 0.56% below the
+retained candidate and still above baseline. The trial did not establish a useful
+improvement and was reverted to the measured `ff48ba4` shader. CPU meshing code
+was unchanged throughout this trial. Its raw runs are in
+`artifacts/vertex-pulling-frame-final/` and `artifacts/vertex-visual/candidate-compact/`;
+`artifacts/vertex-pulling-compact-comparison.md` remains indeterminate. The final
+production code matches `ff48ba4`; subsequent differences are fixture provenance
+and this evidence record.
+
 ## Queued upload revision checks — 2026-11-30
 
 Clean measured revision: `6094fbff9eb1988343291ada8da9e53b0e0b8c9f`.

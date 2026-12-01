@@ -12,37 +12,31 @@ public class BaseMesher : IDisposable
 {
     /// <summary>Estimated visible-face count used to size initial mesh buffers.</summary>
     protected static readonly int EstimatedSurfaceFaces = 6 * 16 * 16;
-    protected static readonly int EstimatedVertexBytes = EstimatedSurfaceFaces * 4 * ChunkVertexFormat.VertexStride;
-    protected static readonly int EstimatedIndices = EstimatedSurfaceFaces * 6;
+    protected static readonly int EstimatedFaceWords = EstimatedSurfaceFaces * 2;
     
     public ChunkCoord ChunkPosition;
     /// <summary>The exact chunk data instance from which this mesh was built.</summary>
     public ChunkData? SourceChunkData { get; protected set; }
     internal long SourceMeshRevision { get; set; }
     
-    protected List<uint> _indices;
-    protected List<byte> _vertices;
-    
-    protected int _vertexCount;
-    /// <summary>Index count retained for drawing after the CPU list has returned to its pool.</summary>
-    protected uint _indicesCount;
-    
+    private List<uint>? _faces;
+    protected List<uint> Faces => _faces ?? throw new InvalidOperationException("CPU mesh buffer no longer owned.");
+    protected uint _faceCount;
+
     protected Matrix4x4 model;
     
     internal IChunkGpuMesh? GpuMesh { get; private set; }
     internal Matrix4x4 Model => model;
-    internal uint IndexCount => _indicesCount;
+    internal uint FaceCount => _faceCount;
 
     private bool _uploaded = false;
     private bool _disposed = false;
-    public bool IsEmpty => _indicesCount == 0;
+    public bool IsEmpty => _faceCount == 0;
 
     // Borrowed CPU views: valid only until upload or disposal; never retain across pool reuse.
-    internal ReadOnlySpan<byte> CpuVertices => !_disposed && !_uploaded
-        ? CollectionsMarshal.AsSpan(_vertices) : throw new InvalidOperationException("CPU mesh buffers no longer owned.");
-    internal ReadOnlySpan<uint> CpuIndices => !_disposed && !_uploaded
-        ? CollectionsMarshal.AsSpan(_indices) : throw new InvalidOperationException("CPU mesh buffers no longer owned.");
-    
+    internal ReadOnlySpan<uint> CpuFaces => !_disposed && !_uploaded
+        ? CollectionsMarshal.AsSpan(Faces) : throw new InvalidOperationException("CPU mesh buffer no longer owned.");
+
     protected readonly ChunkProvider _provider;
     protected readonly BlockRegistry _blockRegistry;
     public ChunkProvider Provider => _provider;
@@ -57,62 +51,21 @@ public class BaseMesher : IDisposable
             throw new InvalidOperationException("BlockRegistry could not be found.");
         }
         
-        if (!_provider.VertexListPool.TryDequeue(out var vertices))
-        {
-            // Reserve an initial capacity on pool misses to reduce list growth.
-            vertices = new List<byte>(60_000);
-        }
-        _vertices = vertices;
-        _vertices.Clear();
+        if (!_provider.FaceListPool.TryDequeue(out var faces))
+            faces = new List<uint>(EstimatedFaceWords);
+        _faces = faces;
+        _faces.Clear();
+    }
 
-        if (!_provider.IndexListPool.TryDequeue(out var indices))
-        {
-            indices = new List<uint>(10_000);
-        }
-        _indices = indices;
-        _indices.Clear();
-    }
-    
-    /// <summary>Adds a quad's indices without selecting an AO-dependent diagonal.</summary>
-    protected void AddIndices(uint baseIndex)
+    /// <summary>Packs local block coordinates, face, full texture layer and four AO levels into two words.</summary>
+    protected void AddFace(int x, int y, int z, int face, ushort layer,
+        byte ao0 = 0, byte ao1 = 0, byte ao2 = 0, byte ao3 = 0)
     {
-        _indices.Add(baseIndex);     _indices.Add(baseIndex + 1); _indices.Add(baseIndex + 2);
-        _indices.Add(baseIndex);     _indices.Add(baseIndex + 2); _indices.Add(baseIndex + 3);
+        // Word 0: xyz (12 bits), face (3), layer (16). Word 1: four 2-bit AO levels.
+        Faces.Add((uint)x | ((uint)y << 4) | ((uint)z << 8) | ((uint)face << 12) | ((uint)layer << 15));
+        Faces.Add((uint)ao0 | ((uint)ao1 << 2) | ((uint)ao2 << 4) | ((uint)ao3 << 6));
+        _faceCount++;
     }
-    
-    protected void AddVertex(float x, float y, float z, ushort layer, byte aoLevel)
-    {
-        // Write float bytes directly to avoid temporary arrays.
-        int ix = BitConverter.SingleToInt32Bits(x);
-        _vertices.Add((byte)(ix));
-        _vertices.Add((byte)(ix >> 8));
-        _vertices.Add((byte)(ix >> 16));
-        _vertices.Add((byte)(ix >> 24));
-        
-        // Y Float
-        int iy = BitConverter.SingleToInt32Bits(y);
-        _vertices.Add((byte)(iy));
-        _vertices.Add((byte)(iy >> 8));
-        _vertices.Add((byte)(iy >> 16));
-        _vertices.Add((byte)(iy >> 24));
-        
-        // Z Float
-        int iz = BitConverter.SingleToInt32Bits(z);
-        _vertices.Add((byte)(iz));
-        _vertices.Add((byte)(iz >> 8));
-        _vertices.Add((byte)(iz >> 16));
-        _vertices.Add((byte)(iz >> 24));
-        
-        // Texture layer (ushort), AO (byte), and one padding byte complete the 16-byte vertex.
-        _vertices.Add((byte)layer);
-        _vertices.Add((byte)(layer >> 8));
-        _vertices.Add(aoLevel);
-        _vertices.Add(0);
-        
-        _vertexCount++;
-    }
-    
-    protected void AddVertex(float x, float y, float z, ushort layer) => AddVertex(x, y, z, layer, 0);
 
     public bool IsUploaded => _uploaded;
     
@@ -122,75 +75,39 @@ public class BaseMesher : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_uploaded) return;
 
-        if (IsEmpty)
+        if (!IsEmpty)
         {
-            _indicesCount = 0;
-            
-            this._vertices?.Clear();
-            this._indices?.Clear();
-            
-            if (this._vertices != null) _provider.VertexListPool.Enqueue(this._vertices);
-            if (this._indices != null) _provider.IndexListPool.Enqueue(this._indices);
-            
-            this._vertices = null!;
-            this._indices = null!;
-            _uploaded = true;
-            return; 
-        }
-        
-        _indicesCount = (uint)_indices.Count;
-        
-        var vertices = CollectionsMarshal.AsSpan(_vertices);
-        var indices = CollectionsMarshal.AsSpan(_indices);
-        var factory = _provider.GpuMeshFactory;
-        if (_provider.VramPool.TryDequeue(out var pooled))
-        {
-            GpuMesh = pooled.Mesh;
-            factory.Update(GpuMesh, vertices, indices);
-        }
-        else
-        {
-            GpuMesh = factory.Create(vertices, indices);
+            var faces = CollectionsMarshal.AsSpan(Faces);
+            var factory = _provider.GpuMeshFactory;
+            if (_provider.VramPool.TryDequeue(out var pooled))
+            {
+                GpuMesh = pooled.Mesh;
+                factory.Update(GpuMesh, faces);
+            }
+            else
+                GpuMesh = factory.Create(faces);
         }
 
-        // GPU upload is complete; return the cleared CPU lists to their pools.
-        this._vertices.Clear();
-        this._indices.Clear();
-        
-        _provider.VertexListPool.Enqueue(_vertices);
-        _provider.IndexListPool.Enqueue(_indices);
-        
-        this._vertices = null!;
-        this._indices = null!;
+        ReturnCpuBuffer();
         _uploaded = true;
     }
 
-    /// <summary>Returns owned CPU lists or a reusable uploaded mesh to the provider's pools.</summary>
+    private void ReturnCpuBuffer()
+    {
+        var faces = Faces;
+        faces.Clear();
+        _provider.FaceListPool.Enqueue(faces);
+        _faces = null;
+    }
+
+    /// <summary>Returns owned CPU storage or an uploaded mesh to the provider's pools.</summary>
     public void Dispose()
     {
         if (_disposed) return;
-        
-        // Return lists to pool if never uploaded
-        if (!_uploaded)
-        {
-            if (_vertices != null)
-            {
-                _vertices.Clear();
-                _provider.VertexListPool.Enqueue(_vertices);
-                _vertices = null!;
-            }
-            if (_indices != null)
-            {
-                _indices.Clear();
-                _provider.IndexListPool.Enqueue(_indices);
-                _indices = null!;
-            }
-        }
-        
+        if (!_uploaded) ReturnCpuBuffer();
         if (GpuMesh is { } mesh)
             _provider.VramPool.Enqueue(new PooledMeshBuffer(mesh));
         GpuMesh = null;
-
         _disposed = true;
     }
 }

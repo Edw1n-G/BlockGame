@@ -65,7 +65,8 @@ class FastNoise : IDisposable
         }
     }
 
-    public static FastNoise FromEncodedNodeTree(string encodedNodeTree)
+    /// <summary>Decodes an encoded node tree. Returns null when the native decoder rejects the tree.</summary>
+    public static FastNoise? FromEncodedNodeTree(string encodedNodeTree)
     {
         IntPtr nodeHandle = fnNewFromEncodedNodeTree(encodedNodeTree);
 
@@ -367,11 +368,12 @@ class FastNoise : IDisposable
             public float maxFloat;
         }
 
+        // Defaults keep the fields non-null before the static FastNoise constructor populates them.
         public int id;
-        public string name;
-        public string description;
-        public string[] groups;
-        public Dictionary<string, Member> members;
+        public string name = string.Empty;
+        public string description = string.Empty;
+        public string[] groups = Array.Empty<string>();
+        public Dictionary<string, Member> members = new Dictionary<string, Member>();
     }
 
     static FastNoise()
@@ -479,9 +481,15 @@ class FastNoise : IDisposable
         return name;
     }
 
-    // Ignores spaces and caps, harder to mistype strings
-    private static string FormatLookup(string s)
+    // Ignores spaces and caps, harder to mistype strings.
+    // Native metadata strings are marshalled as string?, so a missing name is normalized to empty.
+    private static string FormatLookup(string? s)
     {
+        if (string.IsNullOrEmpty(s))
+        {
+            return string.Empty;
+        }
+
         return s.Replace(" ", "").ToLower();
     }
 

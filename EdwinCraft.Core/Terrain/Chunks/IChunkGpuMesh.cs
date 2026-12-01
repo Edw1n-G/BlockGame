@@ -3,7 +3,7 @@ namespace EdwinCraft.Core.Terrain.Chunks;
 /// <summary>Handle to an uploaded chunk mesh.</summary>
 public interface IChunkGpuMesh : IDisposable
 {
-    /// <summary>Allocated vertex and index buffer capacity in bytes; excludes driver overhead.</summary>
+    /// <summary>Allocated packed face buffer capacity in bytes; excludes driver overhead.</summary>
     ulong AllocatedBytes { get; }
 
     bool CanReuse { get; }

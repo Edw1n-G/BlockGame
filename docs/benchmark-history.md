@@ -1,33 +1,175 @@
 # Benchmark history
 
-## Unified pipeline era — baseline pending
+## Unified pipeline era
 
 | Baseline field | Value |
-|---|---|
-| Baseline SHA / date / tag | Pending merge to main and fresh measurements |
-| Reference machine | Ryzen 9 7900X + NVIDIA GeForce RTX 5070 Ti |
-| GPU driver / OS | NVIDIA 610.62 / Windows 10.0.26200 observed in preflight; reconfirm after merge |
-| SDK | 10.0.103 pinned in global.json; verify the actual build SDK |
-| Reference distances | No eligible frame gate list yet: 18–24 horizontal / 10 vertical passed Smoke but remain cap-limited; 30 untested |
-| Harness epoch commit / tree | Pending clean merged SHA / common evidence header |
+| --- | --- |
+| Baseline SHA / date / tag | `f6296d11ced250266f7700a1c4e933213d9aca44` / 2026-12-01 / — |
+| Reference machine | AMD Ryzen 9 7900X + NVIDIA GeForce RTX 5070 Ti |
+| GPU driver / OS | NVIDIA 610.62 / Windows 11 (10.0.26200.9457/25H2/2025Update/HudsonValley2) |
+| SDK | 10.0.103 |
+| Reference distances | 36 horizontal / 10 vertical, checkerboard fly-sweep, 800 × 600 |
+| Harness epoch commit / tree | `f6296d11ced250266f7700a1c4e933213d9aca44` / `5C6C3450C901C6692EF89FA049D5CB67A198A7003AA8BCEAEA4303087AA8C707` |
 | Previous era | [Preserved history](benchmark-history/archive/2026-11-26-pre-unified.md) |
+<!-- Evidence: artifacts/baseline-2026-12-01-f6296d11/tier-a/benchmark-run.json -->
+<!-- Evidence: artifacts/baseline-2026-12-01-f6296d11/tier-c-measure-36-1/rd-36/run-01/summary.json -->
 
 ## Cumulative baseline against current
 
-No cumulative performance result exists for this harness epoch. The old evidence
-formats cannot be promoted to new baselines. After the merge, generate the first
-rows from fresh Tier A, B and C comparisons using `bench record`.
+Baseline recorded `f6296d11ced250266f7700a1c4e933213d9aca44`. No candidate yet.
 
 | Tier / scenario or distance | Baseline SHA | Current SHA | Baseline | Current | Change | Verdict / epoch |
-|---|---|---|---:|---:|---:|---|
-| A / all scenarios | pending | pending | — | — | — | Not measured |
-| B / spawn, surface, deep | pending | pending | — | — | — | Not measured |
-| C / reference workload pending | pending | pending | — | — | — | 500 FPS cap / memory limit prevents baseline |
+| --- | --- | --- | --- | --- | --- | --- |
+| A / all scenarios | pending | pending | — | — | — | Pending candidate |
+| B / spawn, surface, deep | pending | pending | — | — | — | Pending candidate |
+| C / reference workload | pending | pending | — | — | — | Pending candidate |
 
 Re-measure main against the baseline at milestones; percentages from separate
 optimization entries must never be added. Review a reset after 10 accepted entries
 or 20% cumulative change in a normal scenario. A new workload starts at its own
 harness epoch and is marked “since <SHA>”.
+
+## Baseline measurements — 2026-12-01
+
+| Field | Value |
+| --- | --- |
+| Measured SHA | `f6296d11ced250266f7700a1c4e933213d9aca44` |
+| Date | 2026-12-01 |
+| Machine | AMD Ryzen 9 7900X + NVIDIA GeForce RTX 5070 Ti |
+| Driver / OS | NVIDIA 610.62 / Windows 11 (10.0.26200.9457/25H2/2025Update/HudsonValley2) |
+| SDK / runtime | 10.0.103 / .NET 10.0.3 |
+| Harness epoch commit | `f6296d11ced250266f7700a1c4e933213d9aca44` |
+| Harness tree | `5C6C3450C901C6692EF89FA049D5CB67A198A7003AA8BCEAEA4303087AA8C707` |
+<!-- Evidence: artifacts/baseline-2026-12-01-f6296d11/tier-a/benchmark-run.json -->
+<!-- Evidence: artifacts/baseline-2026-12-01-f6296d11/tier-c-measure-36-1/rd-36/run-01/summary.json -->
+
+### Tier A — CPU
+
+Tier A is partially valid, with 57 of 59 scenarios recorded from tier-a and the flagged scenarios pending.
+
+| Scenario | Mean (ns per operation) | p95 (ns per operation) | Status |
+| --- | --- | --- | --- |
+| block-access/missing | 965.0667063395182 | 968.8456344604492 | Valid |
+| block-access/mixed | 1500.4535088172327 | 1504.0620040893555 | Valid |
+| block-access/negative | 1598.4586334228516 | 1601.941318511963 | Valid |
+| block-access/positive | 1442.376543680827 | 1445.9317016601562 | Valid |
+| frustum/distance-20 | 115371.28718449519 | 115720.146484375 | Valid |
+| frustum/distance-32 | 544415.6315104166 | 552663.61328125 | Valid |
+| mesh-lod1/allocated-air | 1819.165267944336 | 1823.9346313476562 | Valid |
+| mesh-lod1/checkerboard | 40021.49517352764 | 40067.864990234375 | Valid |
+| mesh-lod1/exposed-solid | 19601.26694899339 | 19667.294311523438 | Valid |
+| mesh-lod1/floor | 11270.067545572916 | 11284.903106689453 | Valid |
+| mesh-lod1/frozen-terrain | 16700.57856241862 | 16722.477569580078 | Valid |
+| mesh-lod1/null-air | 29.755202787263052 | 29.80703592300415 | Valid |
+| mesh-lod1/occluded-solid | 16743.674723307293 | 16774.74639892578 | Valid |
+| mesh-lod2/allocated-air | 1748.2242329915364 | 1752.3067092895508 | Valid |
+| mesh-lod2/checkerboard | 39977.737896259016 | 40314.86999511719 | Valid |
+| mesh-lod2/exposed-solid | 19470.074666341145 | 19507.374572753906 | Valid |
+| mesh-lod2/floor | 11347.5339617048 | 11371.6748046875 | Valid |
+| mesh-lod2/frozen-terrain | 16694.07784598214 | 16718.701782226562 | Valid |
+| mesh-lod2/null-air | 29.16999672140394 | 29.51063483953476 | Valid |
+| mesh-lod2/occluded-solid | 16716.584065755207 | 16770.41229248047 | Valid |
+| mesh/allocated-air | 1436.2331517537434 | 1443.957176208496 | Valid |
+| mesh/checkerboard | 212099.40842848556 | 212680.1123046875 | Valid |
+| mesh/exposed-solid | 62492.212727864586 | 63039.517822265625 | Valid |
+| mesh/floor | 36988.563537597656 | 37055.7080078125 | Valid |
+| mesh/frozen-terrain | 16890.264485677082 | 16938.397216796875 | Valid |
+| mesh/null-air | 30.584436229297093 | 30.646244287490845 | Valid |
+| mesh/occluded-solid | 12593.841435359074 | 12608.440551757812 | Valid |
+| noise/grid-s1 | 46074.95300292969 | 46234.78088378906 | Valid |
+| noise/grid-s42 | 46395.32084147135 | 46575.26794433594 | Valid |
+| physics-raycast/axis-hit | 146.32689586052527 | 146.7643117904663 | Valid |
+| physics-raycast/diagonal-miss | 456.02116925375805 | 457.9453706741333 | Valid |
+| provider-load/three-readers-one-writer | 119276.65257309422 | 126853.93676757812 | Valid |
+| requestor-coalescing/diagonal-burst | pending | pending | Indeterminate noise |
+| requestor-cold/origin | pending | pending | Indeterminate noise |
+| scheduler/four-workers | 53551.577962239586 | 54165.68908691406 | Valid |
+| scheduler/one-worker | 29376.788799579328 | 29732.37548828125 | Valid |
+| selection-cold/negative | 169.973775545756 | 170.37047147750854 | Valid |
+| selection-cold/typical | 506441.9075520833 | 518607.51953125 | Valid |
+| selection-cold/vertical | 127.15445359547932 | 127.67876148223877 | Valid |
+| selection-cold/zero | 48.58656505743662 | 48.715189695358276 | Valid |
+| selection-full/negative | 77.55710986944345 | 77.85045385360718 | Valid |
+| selection-full/typical | 427374.0104166667 | 434725.4931640625 | Valid |
+| selection-full/vertical | 67.01788783073425 | 67.42106676101685 | Valid |
+| selection-full/zero | 12.442041536172232 | 12.480422109365463 | Valid |
+| selection-movement/burst | 782528.6733774039 | 785868.8671875 | Valid |
+| selection-movement/diagonal | 87490.93729654948 | 87637.29736328125 | Valid |
+| selection-movement/resize | 344184.06325120194 | 345597.28515625 | Valid |
+| selection-movement/same | 28.696200251579285 | 28.749398291110992 | Valid |
+| selection-movement/teleport | 1418678.4765625 | 1422251.640625 | Valid |
+| selection-movement/vertical | 64963.54736328125 | 65270.94482421875 | Valid |
+| selection-movement/walk-x | 57526.96309407552 | 58229.30969238281 | Valid |
+| terrain/air-s1 | 46965.880533854164 | 47088.021240234375 | Valid |
+| terrain/air-s42 | 46917.730712890625 | 47029.517822265625 | Valid |
+| terrain/outside-s1 | 5.416348775227864 | 5.4825372993946075 | Valid |
+| terrain/outside-s42 | 5.043619324763616 | 5.124635919928551 | Valid |
+| terrain/solid-s1 | 52992.16735839844 | 53363.51379394531 | Valid |
+| terrain/solid-s42 | 53006.324986049105 | 53095.794982910156 | Valid |
+| terrain/surface-s1 | 52637.5107828776 | 52770.59814453125 | Valid |
+| terrain/surface-s42 | 52841.4786202567 | 52937.86102294922 | Valid |
+<!-- Evidence: artifacts/baseline-2026-12-01-f6296d11/tier-a/benchmark-run.json -->
+<!-- Evidence: artifacts/baseline-2026-12-01-f6296d11/tier-a/results/EdwinCraft.Benchmarks.Harness.BlockAccessBenchmarks-report-full.json -->
+<!-- Evidence: artifacts/baseline-2026-12-01-f6296d11/tier-a/results/EdwinCraft.Benchmarks.Harness.FrustumBenchmarks-report-full.json -->
+<!-- Evidence: artifacts/baseline-2026-12-01-f6296d11/tier-a/results/EdwinCraft.Benchmarks.Harness.Lod1MeshingBenchmarks-report-full.json -->
+<!-- Evidence: artifacts/baseline-2026-12-01-f6296d11/tier-a/results/EdwinCraft.Benchmarks.Harness.Lod2MeshingBenchmarks-report-full.json -->
+<!-- Evidence: artifacts/baseline-2026-12-01-f6296d11/tier-a/results/EdwinCraft.Benchmarks.Harness.MeshingBenchmarks-report-full.json -->
+<!-- Evidence: artifacts/baseline-2026-12-01-f6296d11/tier-a/results/EdwinCraft.Benchmarks.Harness.NoiseBenchmarks-report-full.json -->
+<!-- Evidence: artifacts/baseline-2026-12-01-f6296d11/tier-a/results/EdwinCraft.Benchmarks.Harness.ProviderLoadBenchmarks-report-full.json -->
+<!-- Evidence: artifacts/baseline-2026-12-01-f6296d11/tier-a/results/EdwinCraft.Benchmarks.Harness.RaycastBenchmarks-report-full.json -->
+<!-- Evidence: artifacts/baseline-2026-12-01-f6296d11/tier-a/results/EdwinCraft.Benchmarks.Harness.SchedulerBenchmarks-report-full.json -->
+<!-- Evidence: artifacts/baseline-2026-12-01-f6296d11/tier-a/results/EdwinCraft.Benchmarks.Harness.SelectionBenchmarks-report-full.json -->
+<!-- Evidence: artifacts/baseline-2026-12-01-f6296d11/tier-a/results/EdwinCraft.Benchmarks.Harness.SelectionColdBenchmarks-report-full.json -->
+<!-- Evidence: artifacts/baseline-2026-12-01-f6296d11/tier-a/results/EdwinCraft.Benchmarks.Harness.SelectionDeltaBenchmarks-report-full.json -->
+<!-- Evidence: artifacts/baseline-2026-12-01-f6296d11/tier-a/results/EdwinCraft.Benchmarks.Harness.TerrainBenchmarks-report-full.json -->
+
+### Tier B — Retained chunk storage
+
+Tier B is valid for spawn, surface and deep in Census mode.
+
+| Region | Chunks | Allocated arrays | Air chunks | Uniform chunks | Block payload (bytes) | Logical fingerprint |
+| --- | --- | --- | --- | --- | --- | --- |
+| spawn | 7153 | 0 | 7153 | 7153 | 0 | `8309E4FE03DE48082D29EF81485C838E94252A931F2CC6A3A97ECF6FBB28557C` |
+| surface | 7153 | 6578 | 575 | 5895 | 53886976 | `166DF741077B872DA554177C1C475E17087A4578A93400441DFC91C35199A79B` |
+| deep | 7153 | 7038 | 115 | 6774 | 57655296 | `EC3F85711899FC9CB53C3F15B2F17C260A340021A802769D9D762C06B6800D7C` |
+<!-- Evidence: artifacts/baseline-2026-12-01-f6296d11/tier-b/chunk-memory.json -->
+
+### Tier C — Real-game frames
+
+Tier C is valid at 36 horizontal and 10 vertical.
+
+The ladder used checkerboard fly-sweep, an 800 × 600 window, MSAA 2, VSync off and a 500 FPS cap. The 42/10 Smoke rung had too few updates to qualify.
+
+#### Smoke ladder
+
+| Horizontal / vertical | Attempt | Recording | Cap-limited | Peak resident bytes | Watchdog bytes | Exit |
+| --- | --- | --- | --- | --- | --- | --- |
+| 24 / 10 | tier-c-smoke-24 | Valid recording | Yes | 1664536576 | 16721278976 | 0 |
+| 30 / 10 | tier-c-smoke-30 | Valid recording | Yes | 2451124224 | 16721278976 | 0 |
+| 36 / 10 | tier-c-smoke-36 | Valid recording | No | 3398586368 | 16721278976 | 0 |
+| 42 / 10 | tier-c-smoke-42 | Invalid | No | 4540309504 | 16721278976 | 0 |
+<!-- Evidence: artifacts/baseline-2026-12-01-f6296d11/tier-c-smoke-24/rd-24/repeats.json -->
+<!-- Evidence: artifacts/baseline-2026-12-01-f6296d11/tier-c-smoke-30/rd-30/repeats.json -->
+<!-- Evidence: artifacts/baseline-2026-12-01-f6296d11/tier-c-smoke-36/rd-36/repeats.json -->
+<!-- Evidence: artifacts/baseline-2026-12-01-f6296d11/tier-c-smoke-42/rd-42/repeats.json -->
+<!-- Evidence: artifacts/baseline-2026-12-01-f6296d11/tier-c-invocations.json -->
+
+#### Measure at 36/10
+
+Average FPS is the exact quotient of the recorded frame count and measurement seconds.
+
+| Repeat | Frame p50 (ms) | Frame p95 (ms) | Frame p99 (ms) | GPU p50 (ms) | GPU p95 (ms) | GPU p99 (ms) | Average FPS (frames ÷ seconds) | Peak resident bytes |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 2.922399999995662 | 5.291879999999516 | 6.713562000000898 | 0.974 | 1.2505087999999989 | 5.691360639999999 | 9422 ÷ 30.0011116 | 3695771648 |
+| 2 | 2.788799999997593 | 5.159400000000147 | 6.638899999999381 | 0.972864 | 1.243296 | 5.971840000000002 | 9741 ÷ 30.004081000000003 | 3634561024 |
+| 3 | 2.8338000000007746 | 5.176419999999029 | 6.554314999998415 | 0.973184 | 1.2433632000000001 | 5.835276479999999 | 9794 ÷ 30.0018907 | 3690242048 |
+| 4 | 2.897399999994832 | 5.29725999999986 | 6.652654000000526 | 0.975712 | 1.2733248000000004 | 5.80189568 | 9439 ÷ 30.0010348 | 3696271360 |
+| 5 | 2.809100000000342 | 5.204010000000281 | 6.685982000000488 | 0.9712 | 1.2446335999999991 | 5.791170560000002 | 9767 ÷ 30.002545299999998 | 3630952448 |
+<!-- Evidence: artifacts/baseline-2026-12-01-f6296d11/tier-c-measure-36-1/rd-36/run-01/summary.json -->
+<!-- Evidence: artifacts/baseline-2026-12-01-f6296d11/tier-c-measure-36-1/rd-36/run-02/summary.json -->
+<!-- Evidence: artifacts/baseline-2026-12-01-f6296d11/tier-c-measure-36-1/rd-36/run-03/summary.json -->
+<!-- Evidence: artifacts/baseline-2026-12-01-f6296d11/tier-c-measure-36-1/rd-36/run-04/summary.json -->
+<!-- Evidence: artifacts/baseline-2026-12-01-f6296d11/tier-c-measure-36-1/rd-36/run-05/summary.json -->
 
 ## Packed face vertex pulling — 2026-12-01
 

@@ -170,7 +170,7 @@ public class ChunkProviderTests : EngineTestBase
     {
         AddChunk(Origin);
         var mesher = CreateMesher(0, Origin, Provider.Chunkdata[Origin]);
-        Provider.LoadedChunks[Origin] = mesher;
+        Assert.True(Provider.AcceptUpload(mesher));
         Provider.QueuedForMeshing[Origin] = 1;
 
         Provider.UnloadChunk(Origin);
@@ -200,7 +200,7 @@ public class ChunkProviderTests : EngineTestBase
         AddChunk(Origin);
         Assert.False(Provider.IsChunkLoaded(Origin));
 
-        Provider.LoadedChunks[Origin] = CreateMesher(0, Origin, Provider.Chunkdata[Origin]);
+        Assert.True(Provider.AcceptUpload(CreateMesher(0, Origin, Provider.Chunkdata[Origin])));
 
         Assert.True(Provider.IsChunkLoaded(Origin));
         Assert.Single(Provider.GetLoadedChunks());

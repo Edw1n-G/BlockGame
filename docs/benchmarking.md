@@ -340,6 +340,7 @@ to the new instrumentation.
 |---|---|
 | `mesh/*` | LOD0 air, exposed/occluded solid, floor, checkerboard and frozen terrain; pooled buffers and AO |
 | `mesh-lod1/*`, `mesh-lod2/*` | Same seven voxel fixtures at each coarse LOD, with all neighbors at the matching level. Each operation builds one CPU mesh and returns both buffers. |
+| `mesh-pages/*` | Warm allocation, fragmented remesh (allocate before free), and unload of 256 varied meshes at 128/256/512/1024/2048 faces per page; pure CPU allocator, no GL |
 | `frustum/*` | Full six-plane culling scans of fully resident LOD0 selections at distances 20 and 32; excludes dictionary traversal and GPU drawing |
 | `terrain/*` | Air, solid, surface and outside-map generation for seeds 1 and 42 |
 | `noise/*` | Native density grids and output allocation for both seeds |
@@ -417,6 +418,6 @@ changes again, collect a new baseline and candidate with that same harness.
 
 | Priority | Follow-up | Reason |
 |---|---|---|
-| P2 | Measure unload/reload and tune the bounded GPU pool. | Idle retention now adapts to 12.5% of current free GPU memory, sampled each second (disabled if unavailable); active GPU residency and driver overhead remain outside that budget. No performance gain is established. |
+| P2 | Broaden paged mesh residency tuning. | Slab/page-size sweeps and the new allocator workload are recorded in benchmark history. Checkerboard has little page padding; terrain and other GPUs still need separate evidence. The new cap covers active plus idle slabs, rather than only idle per-chunk buffers. |
 | P3 | Print a copyable benchmark command with the resolved .NET executable. | The pinned SDK and optional executable override do not expose the resolved command in reports. |
 | P3 | Normalize additional case-level BenchmarkDotNet statistical warnings. | Raw reports contain warnings beyond the currently normalized diagnostics. |

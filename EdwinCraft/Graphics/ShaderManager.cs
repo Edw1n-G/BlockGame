@@ -62,11 +62,6 @@ public class ShaderManager : IDisposable
         return frustum;
     }
     
-    public void SetModelMatrix(Matrix4x4 model)
-    {
-        _shader.SetUniform("uModel", model);
-    }
-    
     /// <summary>Binds the terrain texture array to texture slot zero.</summary>
     public void BindTexture(TextureArray texture)
     {

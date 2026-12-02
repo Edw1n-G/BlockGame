@@ -89,10 +89,10 @@ public class TerrainGenerator
                         float density = densityField[densityIndex];
                         float densityAbove = densityField[aboveIndex];
 
-                        if (density > 0)
+                        if (density < 0)
                         {
-                            bool isTopSolidBlock = densityAbove <= 0;
-                            bool isNearSurface = isTopSolidBlock || density <= 4 * stepSize;
+                            bool isTopSolidBlock = densityAbove >= 0;
+                            bool isNearSurface = isTopSolidBlock || density >= 4 * stepSize;
 
                             if (globalY > 80 && isTopSolidBlock)
                             {

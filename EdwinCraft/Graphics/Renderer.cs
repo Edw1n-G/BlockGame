@@ -19,10 +19,12 @@ public class Renderer : IDisposable
     private ShaderManager _terrainshader = null!;
     private TextureArray _terrainTexture = null!;
     private Camera _camera = null!;
+    private readonly ChunkDrawList _drawList = new();
     private bool _disposed;
     
     public ChunkProvider ChunkProvider { get; set; }
     private GlGpuMemory? _gpuMemory;
+    private GlChunkMeshFactory? _pagedMeshes;
     private long _nextMemoryQuery;
 
     public Renderer(ChunkProvider? chunkProvider = null)
@@ -40,10 +42,8 @@ public class Renderer : IDisposable
         _gl = gl;
         _gpuMemory = new GlGpuMemory(gl);
         var available = _gpuMemory.AvailableBytes();
-        ChunkProvider.VramPool.UpdateAvailableMemory(available);
-        Console.WriteLine(available.HasValue
-            ? $"[GPU memory] Free: {available.Value / (1024 * 1024)} MiB; initial idle buffer budget: {ChunkProvider.VramPool.BudgetBytes / (1024 * 1024)} MiB (adaptive)."
-            : "[GPU memory] Free GPU memory unavailable; idle buffer retention disabled.");
+        _pagedMeshes = ChunkProvider.GpuMeshFactory as GlChunkMeshFactory;
+        _pagedMeshes?.UpdateBudget(available);
         _nextMemoryQuery = 0;
         _gl.ClearColor(100f / 255f, 149f / 255f, 237f / 255f, 1f); // CornflowerBlue
         
@@ -67,7 +67,7 @@ public class Renderer : IDisposable
         long startTimestamp = Stopwatch.GetTimestamp();
         if (startTimestamp >= _nextMemoryQuery)
         {
-            ChunkProvider.VramPool.UpdateAvailableMemory(_gpuMemory?.AvailableBytes());
+            _pagedMeshes?.UpdateBudget(_gpuMemory?.AvailableBytes());
             _nextMemoryQuery = startTimestamp + Stopwatch.Frequency;
         }
         long maxTicks = (long)(5.0 / 1000.0 * Stopwatch.Frequency);
@@ -83,6 +83,13 @@ public class Renderer : IDisposable
                 continue;
             }
             
+            if (_pagedMeshes != null && !_pagedMeshes.Allocator.CanAllocate(checked((int)chunk.FaceCount)))
+            {
+                // Keep CPU ownership and the previous resident mesh; retry after retirement or budget recovery.
+                ChunkProvider.UploadQueue.Enqueue(chunk);
+                _pagedMeshes.UploadDeferrals++;
+                break;
+            }
             chunk.UploadToGpu();
             ChunkProvider.Metrics.Uploaded();
 
@@ -94,21 +101,30 @@ public class Renderer : IDisposable
             }
         }
 
-        Coverage?.Reset();
-        foreach (var kvp in ChunkProvider.LoadedChunks) 
+        var coverage = Coverage;
+        coverage?.Reset();
+        _drawList.Begin(_camera.Front);
+        foreach (var chunk in ChunkProvider.GetRenderSnapshot())
         {
-            BaseMesher chunk = kvp.Value;
-            
-            bool inTarget = Coverage?.Visit(kvp.Key) == true;
+            bool inTarget = coverage?.Visit(chunk.ChunkPosition) == true;
             if (chunk.IsEmpty) continue;
             if (!frustum.IsInFrustum(chunk.ChunkPosition)) continue;
+            _drawList.Add(chunk, inTarget);
+        }
+
+        _pagedMeshes?.BeginDraw();
+        foreach (var entry in _drawList.Sort())
+        {
+            var chunk = entry.Chunk;
             if (chunk.GpuMesh is GlChunkMesh mesh)
             {
-                mesh.Render(_terrainshader, chunk.Model, chunk.FaceCount);
-                Coverage?.Submit(inTarget);
+                _pagedMeshes!.AddDraw(mesh);
+                coverage?.Submit(entry.InTarget);
             }
         }
         
+        _pagedMeshes?.Draw();
+
         while (ChunkProvider.UnloadQueue.TryDequeue(out BaseMesher? chunk))
         {
             chunk.Dispose();

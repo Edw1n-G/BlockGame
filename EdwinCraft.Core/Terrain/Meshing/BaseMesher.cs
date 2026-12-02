@@ -14,10 +14,11 @@ public class BaseMesher : IDisposable
     protected static readonly int EstimatedSurfaceFaces = 6 * 16 * 16;
     protected static readonly int EstimatedFaceWords = EstimatedSurfaceFaces * 2;
     
-    public ChunkCoord ChunkPosition;
+    public ChunkCoord ChunkPosition { get; protected init; }
     /// <summary>The exact chunk data instance from which this mesh was built.</summary>
     public ChunkData? SourceChunkData { get; protected set; }
     internal long SourceMeshRevision { get; set; }
+    internal int ResidentSlot { get; set; }
     
     private List<uint>? _faces;
     protected List<uint> Faces => _faces ?? throw new InvalidOperationException("CPU mesh buffer no longer owned.");
@@ -79,13 +80,7 @@ public class BaseMesher : IDisposable
         {
             var faces = CollectionsMarshal.AsSpan(Faces);
             var factory = _provider.GpuMeshFactory;
-            if (_provider.VramPool.TryDequeue(out var pooled))
-            {
-                GpuMesh = pooled.Mesh;
-                factory.Update(GpuMesh, faces);
-            }
-            else
-                GpuMesh = factory.Create(faces);
+            GpuMesh = factory.Create(faces, model);
         }
 
         ReturnCpuBuffer();
@@ -100,13 +95,13 @@ public class BaseMesher : IDisposable
         _faces = null;
     }
 
-    /// <summary>Returns owned CPU storage or an uploaded mesh to the provider's pools.</summary>
+    /// <summary>Returns CPU storage to its pool or releases the GPU allocation on the graphics thread.</summary>
     public void Dispose()
     {
         if (_disposed) return;
         if (!_uploaded) ReturnCpuBuffer();
         if (GpuMesh is { } mesh)
-            _provider.VramPool.Enqueue(new PooledMeshBuffer(mesh));
+            mesh.Dispose();
         GpuMesh = null;
         _disposed = true;
     }

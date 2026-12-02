@@ -12,6 +12,11 @@ public static class ScenarioContracts
         object inputs; string unit; string timing="normal";
         switch (family)
         {
+            case "mesh-pages":
+                inputs = new { slabBytes = 64 * 1024 * 1024, pageFaces = MeshPageBenchmarks.PageSize(scenario), maxSlabs = 8,
+                    chunks = 256, initial = "1 + i*73 % 4096", replacement = "1 + i*97 % 4096",
+                    order = "even slots then odd; allocate replacement before freeing old; release all; warmed slabs" };
+                unit = "one-256-chunk-upload-remesh-unload-cycle"; break;
             case "requestor-cold" when scenario == "origin":
             case "requestor-coalescing" when scenario == "diagonal-burst":
                 bool burst = family == "requestor-coalescing";

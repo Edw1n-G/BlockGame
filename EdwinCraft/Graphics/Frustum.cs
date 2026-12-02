@@ -24,11 +24,7 @@ public struct Frustum
         int scale = 1 << chunk.LodLevel;
         int halfSize = 8 * scale;
         
-        int x = halfSize + 16 * scale * chunk.X;
-        int y = halfSize + 16 * scale * chunk.Y;
-        int z = halfSize + 16 * scale * chunk.Z;
-        
-        Vector3 center = new Vector3(x, y, z);
+        Vector3 center = GetChunkCenter(chunk, halfSize);
         
         return IsOnOrForwardPlane(in NearFace, center, scale) &&
                IsOnOrForwardPlane(in LeftFace, center, scale) &&
@@ -36,6 +32,12 @@ public struct Frustum
                IsOnOrForwardPlane(in FarFace, center, scale) &&
                IsOnOrForwardPlane(in BottomFace, center, scale) &&
                IsOnOrForwardPlane(in TopFace, center, scale);
+    }
+
+    internal static Vector3 GetChunkCenter(ChunkCoord chunk, int halfSize)
+    {
+        int size = 2 * halfSize;
+        return new Vector3(halfSize + size * chunk.X, halfSize + size * chunk.Y, halfSize + size * chunk.Z);
     }
     
     /// <summary>Tests whether a box is on or in front of a plane using its projected half extents.</summary>

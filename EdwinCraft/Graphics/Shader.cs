@@ -10,6 +10,7 @@ namespace EdwinCraft.Graphics
     {
         private uint _handle;
         private GL _gl;
+        private readonly Dictionary<string, int> _uniformLocations = new(StringComparer.Ordinal);
 
         public Shader(GL gl, string vertexPath, string fragmentPath)
         {
@@ -40,7 +41,7 @@ namespace EdwinCraft.Graphics
         /// <summary>Sets an integer uniform, throwing when the uniform is missing.</summary>
         public void SetUniform(string name, int value)
         {
-            int location = _gl.GetUniformLocation(_handle, name);
+            int location = GetUniformLocation(name);
             if (location == -1)
             {
                 throw new Exception($"{name} uniform not found on shader.");
@@ -51,7 +52,7 @@ namespace EdwinCraft.Graphics
         /// <summary>Sets a float uniform, throwing when the uniform is missing.</summary>
         public void SetUniform(string name, float value)
         {
-            int location = _gl.GetUniformLocation(_handle, name);
+            int location = GetUniformLocation(name);
             if (location == -1)
             {
                 throw new Exception($"{name} uniform not found on shader.");
@@ -61,7 +62,7 @@ namespace EdwinCraft.Graphics
         
         public unsafe void SetUniform(string name, Matrix4x4 value)
         {
-            int location = _gl.GetUniformLocation(_handle, name);
+            int location = GetUniformLocation(name);
             if (location == -1)
             {
                 return;
@@ -72,7 +73,7 @@ namespace EdwinCraft.Graphics
         
         public unsafe void SetUniform(string name, Vector3 value)
         {
-            int location = _gl.GetUniformLocation(_handle, name);
+            int location = GetUniformLocation(name);
             if (location == -1)
             {
                 return;
@@ -82,7 +83,7 @@ namespace EdwinCraft.Graphics
 
         public unsafe void SetUniform(string name, bool value)
         {
-            int location = _gl.GetUniformLocation(_handle, name);
+            int location = GetUniformLocation(name);
             if (location == -1)
             {
                 return;
@@ -93,6 +94,16 @@ namespace EdwinCraft.Graphics
         public void Dispose()
         {
             _gl.DeleteProgram(_handle);
+        }
+
+        private int GetUniformLocation(string name)
+        {
+            if (_uniformLocations.TryGetValue(name, out int location))
+                return location;
+
+            location = _gl.GetUniformLocation(_handle, name);
+            _uniformLocations.Add(name, location);
+            return location;
         }
 
         private uint LoadShader(ShaderType type, string path)

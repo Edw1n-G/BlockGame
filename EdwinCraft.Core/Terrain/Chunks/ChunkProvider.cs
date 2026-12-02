@@ -20,8 +20,6 @@ public class ChunkProvider : IDisposable
     private readonly ChunkBlockAccess _blockAccess;
     private readonly ChunkLifetimeStore _lifetime = new();
     
-    /// <summary>Uploaded meshes available for reuse on the main thread.</summary>
-    public GpuMeshPool VramPool => _resources.VramPool;
     
     public BoundedConcurrentPool<List<uint>> FaceListPool => _resources.FaceListPool;
     
@@ -32,7 +30,10 @@ public class ChunkProvider : IDisposable
     /// <summary>Completed CPU meshes awaiting upload on the main thread.</summary>
     public ConcurrentQueue<BaseMesher> UploadQueue => _resources.UploadQueue;
     
-    public ConcurrentDictionary<ChunkCoord, BaseMesher> LoadedChunks => _resources.LoadedChunks;
+    /// <summary>Looks up resident meshes by coordinate. Publish and unload through the provider.</summary>
+    public IReadOnlyDictionary<ChunkCoord, BaseMesher> LoadedChunks => _resources.Resident.ByCoordinate;
+
+    internal ReadOnlySpan<BaseMesher> GetRenderSnapshot() => _resources.Resident.GetFrameSnapshot();
     
     /// <summary>Retired meshes awaiting disposal on the main thread.</summary>
     public ConcurrentQueue<BaseMesher> UnloadQueue => _resources.UnloadQueue;
@@ -45,11 +46,12 @@ public class ChunkProvider : IDisposable
     
     public JobScheduler? JobScheduler => _jobScheduler;
 
-    private readonly ChunkMeshResources _resources = new();
+    private readonly ChunkMeshResources _resources;
     internal IChunkGpuMeshFactory GpuMeshFactory { get; }
     
     public ChunkProvider(IChunkGpuMeshFactory gpuMeshFactory, JobScheduler? jobScheduler = null, GameSettings? settings = null)
     {
+        _resources = new(_lifetime.Gate);
         GpuMeshFactory = gpuMeshFactory;
         _blockAccess = new ChunkBlockAccess(Chunkdata, RemeshChunk);
         _jobScheduler = jobScheduler;
@@ -125,9 +127,8 @@ public class ChunkProvider : IDisposable
                 return false;
             }
 
-            if (LoadedChunks.TryGetValue(mesh.ChunkPosition, out var oldMesh))
+            if (_resources.Resident.Publish(mesh) is { } oldMesh)
                 UnloadQueue.Enqueue(oldMesh);
-            LoadedChunks[mesh.ChunkPosition] = mesh;
             return true;
         }
     }
@@ -145,7 +146,7 @@ public class ChunkProvider : IDisposable
     {
         lock (_lifetime.Gate)
         {
-            if (LoadedChunks.TryRemove(coord, out BaseMesher? chunk))
+            if (_resources.Resident.Remove(coord) is { } chunk)
                 UnloadQueue.Enqueue(chunk);
 
             Chunkdata.TryRemove(coord, out _);
@@ -168,6 +169,7 @@ public class ChunkProvider : IDisposable
     public void Dispose()
     {
         _resources.Dispose();
+        (GpuMeshFactory as IDisposable)?.Dispose();
         Chunkdata.Clear();
         lock (_lifetime.Gate) _lifetime.ClearPending();
         QueuedForMeshing.Clear();

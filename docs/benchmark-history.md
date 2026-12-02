@@ -29,9 +29,10 @@ location; use the direct earlier-archive link above when browsing it here.
 
 ## Cumulative baseline against current
 
-No candidate has been measured in this history. A missing candidate is not a pass
-or a measured zero-percent change. Baseline values and per-repeat data are in the
-fixed report; the machine-readable evidence remains under ignored `artifacts/`.
+No cumulative candidate comparison against the fixed reference has been established.
+The immediate-parent experiments below do not establish cumulative drift or a
+passing reference gate. Baseline values and per-repeat data are in the fixed report;
+the machine-readable evidence remains under ignored `artifacts/`.
 
 | Tier / scope | Baseline SHA | Current SHA | Change | Verdict |
 | --- | --- | --- | --- | --- |
@@ -59,3 +60,368 @@ baseline deltas. A new branch inherits this reference; it does not reset the bas
 ## Changes since baseline
 
 No candidate entries yet. Insert reviewed generated entries here, newest first.
+
+## Diagnostic follow-ups
+
+### Packed vertex-pulling GPU median at 24/10 — 2026-12-01
+
+The [archived vertex-pulling comparison](benchmark-history/archive/2026-12-01-pre-baseline-review.md#packed-face-vertex-pulling--2026-12-01)
+reported an 18.55% increase in GPU p50. The rerun used the same checkerboard
+fly-sweep at 24 horizontal / 10 vertical, 800 × 600, MSAA 2, VSync off, a
+500 FPS cap and 30 measured seconds per repeat. The fixed baseline uses 36/10.
+The rerun used the RTX 5070 Ti, NVIDIA 610.62, .NET 10.0.3 and SDK 10.0.103.
+
+| Renderer and measured revision | Repeats | GPU p50 median (range), ms | GPU p95, ms | GPU p99, ms | Median peak working set |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Legacy indexed mesh, `3f74384ca9134c4618b71aae6525d3cf6b72eba3` | 5 | 0.650976 (0.650464–0.659168) | 4.498888 | 7.809565 | 14.33 GB |
+| Packed faces with `DrawArrays`, `b21dac7bb652cf3bd6eedcc060520a57e1858cd9` | 3 | 0.767296 (0.766976–0.769104) | 1.021109 | 2.649628 | 1.76 GB |
+
+Packed-face GPU p50 rose 17.87%. The median of one-second GPU p50s showed a
+similar gap (0.650472 → 0.767264 ms), with each second weighted equally.
+All eight interleaved runs were valid, with a GPU result for each frame,
+healthy updates, comparable streaming counts, and median draw coverage of
+2.97% for both renderers. The legacy process reached 14.37 GB against the
+16.72 GB watchdog. The working-set gap leaves memory pressure as a possible
+contributor to the legacy tails.
+
+The Tier C comparator returned indeterminate (exit 3). The harness hashes
+differ, the reference fingerprint is unset, and legacy GPU p95 repeat spread
+was 29.90%. Frame p50 was cap-limited. Release suites passed 663/663 on legacy
+and 666/666 on packed pulling. Comparator controls passed 4/4. Raw sweeps,
+frame CSVs and comparisons are under `artifacts/gpu-p50-remeasure/`.
+
+#### Shared-quad-index experiment
+
+The repeatable median increase triggered a single trial in an isolated checkout.
+Revision `6350a0db125d962b23bc31f198c33749e80b34b7` pulls eight-byte faces
+with `DrawElements` and one shared 576 KiB static index buffer per game session.
+The quad pattern is 0, 1, 2, 0, 2, 3. The shader uses four vertex IDs per face
+and rotates the corners for the AO-selected diagonal.
+
+| Renderer | Repeats | GPU p50 median (range), ms | GPU p95, ms | GPU p99, ms | Median peak working set |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `DrawArrays` with two additional interleaved controls | 5 | 0.769104 (0.766976–0.775136) | 1.023387 | 2.649628 | 1.76 GB |
+| `DrawElements` with shared quad indices | 3 | 0.603232 (0.599760–0.606576) | 0.852448 | 2.689954 | 1.82 GB |
+
+The indexed prototype reduced GPU p50 by 21.57% against the five array-draw
+controls and by 7.33% against the legacy renderer. All repeats produced complete
+GPU timing samples and comparable coverage and streaming work. The result
+supports the reuse hypothesis. The trial also changes shader corner addressing,
+and vertex-shader invocation counts are unavailable.
+
+The prototype passed 666/666 Release tests, and all 24 framebuffer captures
+matched the array-draw path across three LODs, including after SSBO buffer reuse.
+The Tier C comparator returned indeterminate (exit 3). The harness hash includes
+the game-state file updated to release the shared buffer, and the reference
+fingerprint is unset. The patch and raw reports are retained locally under
+`artifacts/gpu-p50-remeasure/` for review.
+
+### Shader uniform location cache — 2026-12-01
+
+Cached uniform locations, including misses, for the lifetime of each linked
+shader program in `a1a33f1dd95eb8e9769486cbb360c243aa336cbf`. A native-call probe
+compared the cache with `b21dac7bb652cf3bd6eedcc060520a57e1858cd9` on the RTX
+5070 Ti. Across 24 terrain draws, `glGetUniformLocation` calls for each of
+`uModel`, `uView`, `uProjection` and `uTexture` fell from 24 to 1. All 24
+framebuffer captures matched byte-for-byte. A second linked program resolved its
+own `uModel` location and cached an absent uniform across all five setters.
+The required setters threw the expected exception and the optional setters
+skipped the absent uniform.
+
+The Release suite passed 666/666, comparator controls passed 4/4, and all 59
+headless CPU Smoke cases completed. The 24/10 checkerboard GPU Smoke passed at a
+500 FPS cap, with GPU timing for all 2,447 frames. Raw evidence is under
+`artifacts/uniform-location-cache/`.
+
+#### Frame timing versus shared quad indices
+
+The cached `DrawArrays` revision `a1a33f1dd95eb8e9769486cbb360c243aa336cbf`
+ran three 30-second Measure repeats on the same RTX 5070 Ti and checkerboard
+fly-sweep as the shared-index trial. The runs used 800 × 600, MSAA 2, VSync off,
+and a 500 FPS cap. The 24/10 comparison uses the saved array and indexed
+runs from that trial. Each cell is a median across repeats.
+
+| Renderer, 24/10 | Repeats | Frame p50, ms | Frame p95, ms | Frame p99, ms | CPU render p95, ms | GPU p50, ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `DrawArrays` | 5 | 2.000 | 2.188 | 3.845 | 1.630 | 0.769 |
+| Shared quad indices | 3 | 2.000 | 2.239 | 3.857 | 1.691 | 0.603 |
+| `DrawArrays` with uniform cache | 3 | 2.000 | 2.143 | 3.492 | 1.418 | 0.770 |
+
+At 24/10, the 500 FPS cap limited frame p50 in every run. With caching, frame
+p99 was 9.20% below the array control and 9.48% below shared indices. CPU
+render p95 was 12.97% and 16.12% lower, respectively. All 11 repeats were valid,
+with complete GPU samples, matching environment fingerprints, and comparable
+streaming and draw coverage. The GPU elapsed median was lowest with shared
+indices. Both Tier C comparisons returned indeterminate (exit 3).
+
+The 36/10 comparison collected fresh batches for all three renderers under the
+same environment fingerprint. Every retained repeat had a frame p50 above the
+cap-limited threshold. The 500 FPS cap and the memory watchdog stayed enabled.
+
+| Renderer, 36/10 | Repeats | Frame p50, ms | Frame p95, ms | Frame p99, ms | CPU render p95, ms | GPU p50, ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `DrawArrays` | 5 | 2.641 | 4.781 | 6.139 | 4.587 | 0.975 |
+| Shared quad indices | 3 | 2.717 | 5.015 | 6.374 | 4.811 | 0.739 |
+| `DrawArrays` with uniform cache | 3 | 2.454 | 4.294 | 5.776 | 4.098 | 0.976 |
+
+At 36/10, the cached path had a 7.09% lower frame p50 than the array control and
+a 9.69% lower frame p50 than shared indices. Every cached repeat had a lower
+frame p50 than every control and indexed repeat. CPU render p95 was 10.66%
+and 14.82% lower, respectively. Shared indices had the lowest GPU elapsed
+median. GPU p50 differed by 0.18% between the two array paths.
+
+The 11 retained runs had comparable streaming and draw coverage, healthy
+updates, and complete GPU timing samples. The benchmark parent rejected one
+uncached array run when it tried to sample the exited child. A fresh batch
+supplied the remaining two valid repeats. The formal Tier C comparisons
+returned indeterminate (exit 3). The reference fingerprint is unset, the
+indexed build has a different harness hash, and cache frame p95/p99 repeat
+spread exceeded 5% at 36/10. The raw sweeps, comparison reports, and per-repeat
+summaries are under `artifacts/uniform-location-cache/`.
+
+### Dense resident mesh snapshot — 2026-12-01
+
+The renderer in `a0f1d01b00c431fe179ccf3256796c43325675c2` scans a contiguous
+snapshot of resident meshes. The chunk provider maintains the dense list on
+accepted uploads and unloads, with swap-removal. The renderer reuses the
+snapshot between membership changes and finishes drawing before retired meshes
+are disposed. The control `a1a33f1dd95eb8e9769486cbb360c243aa336cbf` already
+includes the uniform-location cache.
+
+An isolated CPU scan used the 36/10 selection shape with 54,121 resident
+entries and the same empty-mesh and frustum checks in both paths. Each path
+found 1,240 visible entries. Median scan time across nine rounds of 150 passes
+was 1.100 ms for the dictionary and 0.142 ms for the snapshot. Forcing a fresh
+snapshot before every scan measured 0.148 ms, including the snapshot copy.
+The forced-refresh timer started after replacement publication.
+
+The real-game comparison used the 36/10 checkerboard fly-sweep, 800 × 600,
+MSAA 2, VSync off, and a 500 FPS cap. The five 30-second control repeats
+include three saved uniform-cache runs and two fresh runs. The candidate had
+three fresh repeats. Streaming counts, draw coverage, and the machine
+fingerprint matched within the benchmark's comparison tolerances. All retained
+repeats were valid with a GPU timing result for every frame.
+
+| Metric | Dictionary | Snapshot | Observed change |
+| --- | ---: | ---: | ---: |
+| Frame p50 | 2.454 ms | 1.999 ms | Snapshot cap-limited |
+| Frame p95 | 4.294 ms | 2.544 ms | -40.75% |
+| Frame p99 | 5.801 ms | 4.261 ms | -26.55% |
+| CPU render p95 | 4.098 ms | 2.067 ms | -49.56% |
+| GPU elapsed p50 | 0.976 ms | 1.115 ms | +14.25% |
+| GPU elapsed p95 | 1.236 ms | 1.410 ms | +14.05% |
+| GPU elapsed p99 | 5.242 ms | 3.292 ms | -37.20% |
+
+The 24/10 GPU Smoke passed. Both builds completed 40/10 Smoke with healthy
+updates, and the candidate still reached the frame cap. The frame comparator
+returned indeterminate (exit 3). The reference fingerprint is unset, the
+harness hash changed, the control frame tails exceeded the 5% repeat-spread
+threshold, and the candidate frame median was cap-limited. The GPU elapsed
+increase is observed in this run and its cause remains undetermined.
+
+Release tests passed 667/667, comparator controls passed 4/4, and all 59
+headless CPU Smoke cases completed. Raw sweeps, isolated scan measurements,
+and reports are under `artifacts/render-snapshot/`.
+
+### Front-to-back chunk ordering — 2026-12-01
+
+The renderer in `d8b2f2cf84fdd393fd9af2ff6ede8632304081b5` reuses a list of
+visible chunks and orders them by the nearest depth of their LOD-scaled bounds
+along the camera's view direction. Equal depths keep their snapshot order.
+The control was the unsorted snapshot in `a0f1d01b00c431fe179ccf3256796c43325675c2`.
+
+The 36/10 checkerboard fly-sweep used 800 × 600, MSAA 2, VSync off, and a
+500 FPS cap. The five 30-second control repeats comprise three saved snapshot
+runs and two fresh runs interleaved with the three candidate repeats. All
+retained runs had complete GPU samples, healthy updates, matching environment
+fingerprints, and comparable streaming and draw coverage. Values are medians
+across repeats.
+
+| Metric | Unsorted snapshot | Front-to-back | Observed change |
+| --- | ---: | ---: | ---: |
+| Frame p50 | 1.999 ms | 2.000 ms | Both cap-limited |
+| Frame p95 | 2.544 ms | 2.520 ms | -0.93% |
+| Frame p99 | 4.252 ms | 4.140 ms | -2.65% |
+| CPU render p95 | 2.067 ms | 2.039 ms | -1.37% |
+| GPU elapsed p50 | 1.115 ms | 0.945 ms | -15.28% |
+| GPU elapsed p95 | 1.410 ms | 1.193 ms | -15.38% |
+| GPU elapsed p99 | 3.255 ms | 3.234 ms | -0.65% |
+
+GPU p50 ranged from 0.943 to 0.945 ms with sorting and from 1.112 to 1.126 ms
+in the control. The CPU render p95 ranges overlapped. The GPU timer covers
+the whole render scope, and the runs collected no fragment invocation
+counters. The 24/10 and 40/10 GPU Smoke runs were valid, and
+the sorted path also reached the median frame cap at 40/10. The formal Tier C
+comparison returned indeterminate (exit 3). The renderer change updates the
+harness hash, the reference fingerprint is unset, and frame p50 was cap-limited.
+
+Release tests passed 668/668, comparator controls passed 4/4, and all 59
+headless CPU Smoke cases completed. All 24 framebuffer captures matched
+across three LODs and eight camera poses. Raw frame runs, renderer replays,
+and comparison reports are under
+`artifacts/front-to-back/`.
+
+## 2026-12-02 — Paged SSBO residency and indirect terrain submission
+
+Implemented shared page allocation and per-slab non-indexed multi-draw submission.
+The selected defaults are **128 MiB slabs and 512 faces/page (4 KiB)**. The 128 MiB
+slab result was measurably better than 64 MiB on this workload; the condition for
+keeping 64 MiB on a noise-level difference was not met. Page size remains a
+balanced default, not a demonstrated optimum for all terrain or GPUs.
+
+### Implementation and validation
+
+- `MeshPageAllocator` is pure Core code: fixed page free lists, fullest-slab-first
+  allocation, noncontiguous runs, atomic capacity failure, and three-second empty
+  slab retirement. Chunk replacements allocate/upload first; provider acceptance
+  swaps handles and old pages retire after drawing. CPU face lists remain pooled.
+- `GlMeshSlab` owns face and indirect buffers; `GlChunkMesh` owns page runs and a
+  persistent chunk slot. `ChunkCommandList` stages reusable CPU commands separately
+  from allocation and GL submission. Adjacent allocated pages coalesce into runs.
+  Commands are **16 bytes**, the four-uint `DrawArraysIndirect` layout, rather than
+  the 20-byte indexed layout. Each slab allocates command capacity for every page.
+- The 32-byte chunk-slot SSBO stores translation and LOD scale; it is updated on
+  upload/unload and copied when capacity grows. `uModel` and per-chunk GL buffers,
+  VAOs, buffer pooling, and draw calls are removed. A single shared VAO remains.
+  The shader reconstructs the model matrix to retain the previous floating-point
+  evaluation order: simplifying it to a world-position expression produced small
+  rasterization differences and was corrected before the measured candidate.
+- Commands retain front-to-back chunk order within a slab. Slabs themselves are
+  ordered by their nearest visible chunk. Grouping by slab cannot preserve the
+  complete global order, and this is not GPU culling or indirect-count submission.
+- The initial attempt reused the old **one-eighth idle-cache fraction as a total
+  residency cap**. Its 36/10 Smoke run stalled at 1.75 GiB, deferred uploads, and
+  failed warm-up. It is retained under `candidate-smoke36`, not performance evidence.
+  The final, distinct residency budget is one quarter of free-plus-owned GPU memory,
+  including command capacity and chunk metadata. Unknown telemetry uses 256 MiB.
+  Budget reductions block growth without evicting live meshes; exhausted capacity
+  defers uploads while retaining CPU data and the previous resident mesh. This is a
+  policy change, not a claim that the old idle-cache budget bounded active residency.
+- Baseline Release tests: **671/671**. Final Release tests: **672/672**. Tests include
+  randomized allocation/free ownership, fragmentation, capacity failure, retirement,
+  replacement lifetime, command offsets/partial pages, ordering, and GPU structure
+  layout. Comparator controls passed **4/4**.
+- **48/48 actual-renderer framebuffer captures were byte-identical** to the earlier
+  front-to-back renderer: eight views at each of three LODs, both selected defaults
+  and forced 64 KiB slabs/128-face pages. The replay also exercised remeshing,
+  explicit capacity exhaustion/retry, and delayed slab deletion/recreation; no GL
+  errors occurred. The default 24/10 and revised-budget 36/10 Smoke checks were valid.
+
+### Tier C — fresh heavy-workload comparison
+
+Baseline: `3f0d6060be24e14813c265d27a90a829d5d5b234` (front-to-back renderer
+`d8b2f2cf84fdd393fd9af2ff6ede8632304081b5` plus the new allocator workload/tests,
+before renderer integration). Final candidate:
+`e757be716cda8769403b686fc4ca18c2d33bb57e`. Both were clean isolated revisions.
+The main working tree retains the implementation without committing unrelated work.
+
+Five fresh baseline repeats and five final candidate repeats, 30 seconds each:
+36 horizontal / 10 vertical, checkerboard fly-sweep, 800×600, MSAA 2, VSync off,
+**500 FPS maximum**. Same Ryzen 9 7900X, RTX 5070 Ti, NVIDIA 610.62, Windows
+10.0.26200, SDK 10.0.103 and runtime 10.0.3. Environment fingerprint:
+`6B0F0BCA50BA9BCBFD53F43627C97F7BA30EA02855B730AD23597973A2C5BFF6`.
+Values below are medians of repeat percentiles, not pooled frame samples.
+
+| Metric | Baseline | Final | Change |
+| --- | ---: | ---: | ---: |
+| Frame p50 | 2.000 ms | 1.999 ms | Cap-limited |
+| Frame p95 | 2.513 ms | 2.140 ms | −14.86% |
+| Frame p99 | 4.227 ms | 3.702 ms | −12.43% |
+| CPU render p95 | 2.041 ms | 1.199 ms | −41.27% |
+| GPU elapsed p50 | 0.946144 ms | 1.021024 ms | **+7.91%** |
+| GPU elapsed p95 | 1.195 ms | 1.283 ms | +7.37% |
+| GPU elapsed p99 | 3.223 ms | 2.221 ms | −31.09% |
+
+GPU median is a repeatable regression: repeat medians were 0.942288–0.948160 ms
+before and 1.019680–1.024768 ms after. This is a CPU/submission and typical-tail
+tradeoff, **not an across-the-board GPU speedup**. The query includes clear,
+uploads, submission gaps, drawing, and retirement; these data do not isolate buffer
+churn as the cause of the tail change or shader/overdraw cost as the median cause.
+
+All runs were valid, with complete GPU query samples, healthy update counts and
+comparable meshing/upload throughput and resident/drawn coverage. However, the first
+final repeat had a **500.075 ms maximum frame interval**, a 492.673 ms maximum update
+gap, and about 4.26 GiB peak process memory. Its frame p99 was 6.073 ms, versus
+3.569–3.740 ms for the other four repeats. Two additional repeats were collected to
+investigate and **all five were retained**. GPU p99 ranged 2.204–2.571 ms, exceeding
+the 5% repeat-spread rule. The interruption's cause is unresolved; short GPU samples
+coincided with several long frame intervals. Do not describe the candidate as
+eliminating hitches. The baseline process peaked around 3.38–3.40 GiB, well below
+the 16.7 GB watchdog, unlike the much older memory-pressure-confounded baseline.
+
+Shutdown counters across the five candidate processes recorded **1,200,266 terrain
+API draw calls for 72,516,624 submitted chunks**: **98.34% fewer API calls** than one
+per submitted chunk. There were 79,143,044 page-run commands (1.091/chunk). These
+counters include warm-up, unlike the measured frame percentiles. Peak face slab
+reservation was 2.25 GiB; command/metadata storage is additional and budgeted.
+
+Formal frame/GPU comparator result: **indeterminate (exit 3)**. Renderer integration
+changes the harness tree, the reference fingerprint is still unset, frames remain
+cap-limited, and candidate tails exceed the repeat-spread threshold. **Tier C
+performance gate pending; no FPS gain is established.** This immediate-parent
+comparison does not reset or replace the fixed cumulative baseline.
+
+### Slab and page sweeps
+
+Each row below used three clean, tested, 30-second 36/10 repeats and the same cap.
+These tuning revisions used allocation-order slab submission, before the final
+nearest-visible-slab ordering. All were valid, with no deferred uploads.
+
+| Slab MiB | Faces/page | GPU p50 ms | CPU render p95 ms | Measured revision |
+| ---: | ---: | ---: | ---: | --- |
+| 32 | 512 | 1.309168 | 1.230940 | `c13e2d5d01dd15eea0f380f7fa60be36c084be11` |
+| 64 | 512 | 1.153984 | 1.219190 | `e5f615eaa97e95e231f87e7a7242e87694c3a003` |
+| 128 | 512 | 1.067488 | 1.211400 | `167202101da199923af7a3ef60d0b9875e8c95e9` |
+| 64 | 128 | 1.149696 | 1.231500 | `d353e195acd3ea0bcbe818bb3711fc6a17871d1a` |
+| 64 | 256 | 1.149696 | 1.231220 | `edb8e4a35d4bd15dd1d92c9d414093a608c13332` |
+| 64 | 1024 | 1.149664 | 1.202875 | `2c0950cc078287da09ec4aee5e936ae4bd5f9a6c` |
+| 64 | 2048 | 1.148560 | 1.209380 | `b125daf707fefe1d97e185039ebf59c46d6dc0ee` |
+| 64 | 512, repeated last | 1.145216 | 1.207170 | `d046016dc00c5e4b4f60fcb5daf9e0ccf3af2ac0` |
+
+The repeated control's GPU median changed −0.76%, much smaller than the slab-size
+separation. Selecting 128 MiB reduced GPU p50 by 7.50% against the initial 64 MiB
+case. Nearest-visible-slab ordering then reduced it by another 4.35%, to 1.021024 ms.
+The final candidate keeps 512-face pages. The page sweep was at 64 MiB, not a full
+factorial search at all slab sizes. Checkerboard geometry mostly fills pages exactly:
+observed peak padding ranged from 768 bytes at 128 faces/page to 46,848 bytes at 2048,
+with 9,984 bytes at 512, across these tuning runs. Coalescing adjacent pages also
+keeps command counts close to chunk counts. Broader terrain/fragmentation workloads
+may favor a different page size; do not generalize this narrow GPU result.
+
+Raw logs, exact sources, framebuffer replays, failed experiments, per-repeat CSVs,
+size sweeps, aggregate provenance, and comparison reports are retained under
+`artifacts/paged-ssbo/`.
+
+### Tier A — mixed-size allocator churn
+
+Added `mesh-pages/churn-{128,256,512,1024,2048}` before renderer integration, with
+stable contracts and independent expected total face count. Each operation uploads
+256 differently sized allocations, remeshes them in even/odd order by allocating
+replacements before freeing old pages, and then frees every allocation. Slabs are
+warmed; the allocator-only fixture uses 64 MiB slabs and an eight-slab limit.
+The unit is **one complete 256-chunk upload/remesh/unload cycle**, not one chunk.
+
+Both the pre-integration revision `3f0d6060be24e14813c265d27a90a829d5d5b234` and
+final `e757be716cda8769403b686fc4ca18c2d33bb57e` passed their full Release suites
+before clean Measure runs. All five cases completed on both revisions. CPU
+comparison returned **indeterminate (exit 3)** because the harness trees differ;
+all per-case timing changes were within the practical drift/uncertainty budget.
+This adds a useful allocator baseline, not a speedup claim against the removed GL
+buffer pool, which cannot be timed by this headless workload.
+
+| Faces/page | Baseline mean/cycle | Final mean/cycle | Final managed allocation/cycle | Calculated mean last-page padding/allocation |
+| ---: | ---: | ---: | ---: | ---: |
+| 128 | 88.89 µs | 86.39 µs | 512.71 KiB | 508 B |
+| 256 | 49.38 µs | 49.25 µs | 278.48 KiB | 1,020 B |
+| 512 | 31.21 µs | 31.22 µs | 161.01 KiB | 1,980 B |
+| 1024 | 21.80 µs | 21.92 µs | 111.38 KiB | 4,044 B |
+| 2048 | 17.68 µs | 18.00 µs | 103.68 KiB | 8,172 B |
+
+Padding is calculated from the exact 512 allocation sizes in the fixture, using
+`(ceil(faces/pageFaces) * pageFaces - faces) * 8`; it is not measured VRAM or a
+universal terrain average. Managed bytes include page-run ownership bookkeeping;
+GPU slab bytes are excluded. The 512-face choice avoids the much higher small-page
+bookkeeping cost without doubling/quadrupling typical partial-page waste for an
+unproven game-level benefit. All **64 CPU Smoke cases** also completed on the final
+revision. Raw BDN reports and comparison evidence remain under
+`artifacts/paged-ssbo/allocator-{baseline,final}` and `allocator-comparison.*`.

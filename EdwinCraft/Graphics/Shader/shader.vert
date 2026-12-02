@@ -1,7 +1,8 @@
 #version 460 core
 
 layout(std430, binding = 0) readonly buffer FaceBuffer { uint faceWords[]; };
-uniform mat4 uModel;
+struct ChunkTransform { vec4 originScale; vec4 reserved; };
+layout(std430, binding = 1) readonly buffer ChunkBuffer { ChunkTransform chunks[]; };
 uniform mat4 uView;
 uniform mat4 uProjection;
 out vec3 fragTexCoords;
@@ -31,7 +32,10 @@ void main()
     int face = int((faceData >> 12) & 7u);
     vec3 blockPosition = vec3(faceData & 15u, (faceData >> 4) & 15u, (faceData >> 8) & 15u);
     vec3 position = blockPosition + corners[face * 4 + corner];
-    gl_Position = uProjection * uView * uModel * vec4(position, 1.0);
+    vec4 transform = chunks[gl_BaseInstance].originScale;
+    mat4 model = mat4(vec4(transform.w, 0, 0, 0), vec4(0, transform.w, 0, 0),
+                      vec4(0, 0, transform.w, 0), vec4(transform.xyz, 1));
+    gl_Position = uProjection * uView * model * vec4(position, 1.0);
     fragTexCoords = vec3(quadUVs[corner], float((faceData >> 15) & 65535u));
     fragbrightness = aoLookup[(ao >> (2 * corner)) & 3u];
 }

@@ -25,7 +25,7 @@ public class GameSettings
     
     // World generation
     public int Seed { get; set; } = 1;
-    public string Worldtype { get; set; } = "KBE@CgL8EFQkVCRcJIQBvEgM8CQ0AB@CkG@BY0MUAwAA8EIEAhcJFgMAAKBCCgQIAACAPwwDzczMPgwCFwkbCRYDAABIwgr/BQAMAw@AEAMAhkJJQB7@BCSEAKVwPPQkNAAI@BJBiQLWDk0PRPsUTg9BA==";
+    public string Worldtype { get; set; } = "HAkM@BpkEJFgIECKabRDsb@BPwQKBhDsUTi+GI/C9T0UAhYCFwkNCQg@ADwQAQD4XoUPwt7FC4/BAOPwnW8BAocCS4AAQ@BklCQs@BlRBCPwvU9GGZmJsAgAg@ADgC@BCiQIzczMPgkJ@BPkIQH4XrPhjNzEw/DBIkCM3MzD4JCQ@ADBCCAE@BQzczMvhg@B/JAL/CwAL7FE4PgwLAACAPwQ=";
     public int MapSize { get; set; } = 100;
     
     // Graphics

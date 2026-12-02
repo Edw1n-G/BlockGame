@@ -135,6 +135,7 @@ public class StaleUploadTests
         await Task.WhenAll(publish, reload).WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.False(provider.LoadedChunks.ContainsKey(Coord));
+        Assert.True(provider.GetRenderSnapshot().IsEmpty);
         while (provider.UnloadQueue.TryDequeue(out var mesh)) mesh.Dispose();
         oldMesh.Dispose();
         Assert.Single(provider.FaceListPool);

@@ -19,7 +19,7 @@ public class SessionLifecycleTests
     {
         ChunkProvider p = session.ChunkProvider;
         Assert.True(p.Chunkdata.IsEmpty, $"{because}: Chunkdata");
-        Assert.True(p.LoadedChunks.IsEmpty, $"{because}: LoadedChunks");
+        Assert.Empty(p.LoadedChunks);
         Assert.True(p.UploadQueue.IsEmpty, $"{because}: UploadQueue");
         Assert.True(p.UnloadQueue.IsEmpty, $"{because}: UnloadQueue");
         Assert.True(p.PendingMeshRequests.IsEmpty, $"{because}: PendingMeshRequests");
@@ -61,7 +61,7 @@ public class SessionLifecycleTests
         var session = new EngineSession(new GameSettings());
         ChunkProvider p = session.ChunkProvider;
         p.Chunkdata[Origin] = new ChunkData(Origin);
-        p.LoadedChunks[Origin] = TestHelpers.CreateMesher(session, 0, Origin, p.Chunkdata[Origin]);
+        Assert.True(p.AcceptUpload(TestHelpers.CreateMesher(session, 0, Origin, p.Chunkdata[Origin])));
         var other = new ChunkCoord(1, 0, 0, 0);
         p.UploadQueue.Enqueue(TestHelpers.CreateMesher(session, 0, other, new ChunkData(other)));
         p.UnloadQueue.Enqueue(TestHelpers.CreateMesher(session, 0, other, new ChunkData(other)));

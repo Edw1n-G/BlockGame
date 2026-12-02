@@ -95,8 +95,8 @@ public sealed class MeshWorkload : IDisposable
     public void ValidateRetainedState()
     {
         if (Provider.Chunkdata.Count != 27 || Provider.FaceListPool.Count != 1 ||
-            !Provider.VramPool.IsEmpty || !Provider.UploadQueue.IsEmpty || !Provider.UnloadQueue.IsEmpty ||
-            !Provider.LoadedChunks.IsEmpty || !Provider.PendingMeshRequests.IsEmpty || !Provider.QueuedForMeshing.IsEmpty)
+            !Provider.UploadQueue.IsEmpty || !Provider.UnloadQueue.IsEmpty ||
+            Provider.LoadedChunks.Count != 0 || !Provider.PendingMeshRequests.IsEmpty || !Provider.QueuedForMeshing.IsEmpty)
             throw new InvalidOperationException("CPU workload leaked buffers or changed queues/neighborhood");
     }
     public void Dispose() => Provider.Dispose();

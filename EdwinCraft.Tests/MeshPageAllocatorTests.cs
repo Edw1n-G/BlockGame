@@ -1,0 +1,74 @@
+using EdwinCraft.Core.Terrain.Chunks;
+
+namespace EdwinCraft.Tests;
+
+public class MeshPageAllocatorTests
+{
+    [Fact]
+    public void GrowthPartialPagesAndFailureAreAtomic()
+    {
+        var a = new MeshPageAllocator(64, 2, 2);
+        Assert.True(a.TryAllocate(11, out var first));
+        Assert.Equal(2, a.SlabCount);
+        Assert.Equal(6, a.UsedPages);
+        Assert.Equal(8, a.PaddingBytes);
+        Assert.False(a.TryAllocate(5, out _));
+        Assert.Equal(6, a.UsedPages);
+        a.Free(first!, 10);
+        Assert.Equal(0, a.UsedPages);
+        Assert.Empty(a.RetireEmpty(12.99));
+        Assert.Equal(2, a.RetireEmpty(13).Length);
+    }
+
+    [Fact]
+    public void FullestSlabWinsAndReuseCancelsRetirement()
+    {
+        var a = new MeshPageAllocator(64, 2, 2);
+        a.TryAllocate(8, out var full);
+        a.TryAllocate(2, out var partial);
+        a.Free(full!, 0);
+        a.TryAllocate(2, out var next);
+        Assert.Equal(partial!.Runs[0].SlabId, next!.Runs[0].SlabId);
+        Assert.Single(a.RetireEmpty(3));
+        a.Free(partial, 4); a.Free(next, 4);
+        a.TryAllocate(1, out var reused);
+        Assert.Empty(a.RetireEmpty(100));
+        a.MaxSlabs = 0;
+        Assert.False(a.TryAllocate(100, out _));
+        a.Free(reused!, 100);
+        Assert.Throws<InvalidOperationException>(() => a.Free(reused!, 100));
+        Assert.Throws<InvalidOperationException>(() => new MeshPageAllocator().Free(reused!, 100));
+    }
+
+    [Fact]
+    public void RandomRemeshAndFragmentationNeverOverlapOrLeak()
+    {
+        var a = new MeshPageAllocator(1024, 4, 4);
+        var live = new List<MeshPageAllocator.Allocation>();
+        var random = new Random(715);
+        for (int i = 0; i < 3000; i++)
+        {
+            if (live.Count > 0 && random.Next(3) == 0)
+            { int index = random.Next(live.Count); a.Free(live[index], i); live.RemoveAt(index); }
+            else if (a.TryAllocate(random.Next(1, 80), out var allocation)) live.Add(allocation!);
+            var occupied = new HashSet<(int, int)>();
+            foreach (var mesh in live)
+            {
+                int faces = 0;
+                foreach (var run in mesh.Runs)
+                {
+                    Assert.InRange(run.FirstPage + run.PageCount, 1, a.PagesPerSlab);
+                    for (int p = 0; p < run.PageCount; p++) Assert.True(occupied.Add((run.SlabId, run.FirstPage + p)));
+                    faces += run.UsedFaces;
+                }
+                Assert.Equal(mesh.FaceCount, faces);
+            }
+            Assert.Equal(occupied.Count, a.UsedPages);
+            a.RetireEmpty(i);
+        }
+        foreach (var mesh in live) a.Free(mesh, 3000);
+        a.RetireEmpty(3003);
+        Assert.Equal(0, a.SlabCount);
+        Assert.Equal(0, a.PaddingBytes);
+    }
+}

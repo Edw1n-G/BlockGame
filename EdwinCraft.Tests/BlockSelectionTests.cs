@@ -45,12 +45,15 @@ public class BlockSelectionTests
         using var player = new PlayerCharacter(new Vector3(8.5f, 0.5f, 8.5f), input, session.World, session.Physics);
         player.Camera.Rotate(0, 89);
         int Broken() => Enumerable.Range(1, 4).Count(d => session.World.GetBlockAt(8, -d, 8) == 0);
+        var events = new List<(Vector3 Position, ushort Id)>();
+        player.BlockBroken += (position, id) => events.Add((position, id));
 
         mouse.PressButton(MouseButton.Left);
         player.UpdateHeldActions(0.2);
         Assert.Equal(0, Broken()); // Still inside the repeat delay.
         player.UpdateHeldActions(0.15);
         Assert.Equal(1, Broken());
+        Assert.Equal((new Vector3(8, -1, 8), registry.GetBlockId("core:stone")), Assert.Single(events));
         player.UpdateHeldActions(0.1);
         Assert.Equal(1, Broken());
         player.UpdateHeldActions(0.1);

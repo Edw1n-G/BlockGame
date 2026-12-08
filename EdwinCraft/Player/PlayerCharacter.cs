@@ -161,6 +161,9 @@ public class PlayerCharacter : IDisposable
         inputManager.MouseScrolled += OnScroll;
     }
 
+    /// <summary>Raised with the block position and ID just before a block is broken.</summary>
+    public event Action<Vector3, ushort>? BlockBroken;
+
     /// <summary>Seconds a break/place button must be held before it starts repeating.</summary>
     public const double RepeatDelay = 0.3;
     /// <summary>Seconds between repeated breaks/places while the button stays held.</summary>
@@ -216,6 +219,10 @@ public class PlayerCharacter : IDisposable
 
         if (hit.Hit)
         {
+            ushort broken = _world != null
+                ? _world.GetBlockAt(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z)
+                : World.GetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z);
+            BlockBroken?.Invoke(new Vector3(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z), broken);
             if (_world != null)
             {
                 _world.SetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z, 0);

@@ -34,6 +34,9 @@ public class Renderer : IDisposable
     private GlChunkMeshFactory? _pagedMeshes;
     private long _nextMemoryQuery;
     private BlockHighlight? _highlight;
+    private ParticleRenderer? _particleRenderer;
+    /// <summary>Block-break debris to draw after the terrain; null draws none.</summary>
+    public BlockParticles? Particles { get; set; }
 
     /// <summary>World position of the block to outline this frame, or null for none.</summary>
     public System.Numerics.Vector3? HighlightedBlock { get; set; }
@@ -69,6 +72,7 @@ public class Renderer : IDisposable
             };
         _highlight = new BlockHighlight(_gl);
         _sky = new Sky(_gl);
+        _particleRenderer = new ParticleRenderer(_gl);
         _terrainTexture = terrainTexture;
         
         _gl.Enable(EnableCap.Multisample);
@@ -175,6 +179,10 @@ public class Renderer : IDisposable
         
         _pagedMeshes?.Draw();
 
+        if (Particles is { Count: > 0 } particles)
+            _particleRenderer?.Draw(particles, _activeShader.View, _activeShader.Projection, _terrainTexture,
+                EdwinCraft.Window.WindowSetup.Window.FramebufferSize.Y, _activeShader.Daylight);
+
         if (HighlightedBlock is { } block)
             _highlight?.Draw(_activeShader.View, _activeShader.Projection, block);
 
@@ -205,6 +213,7 @@ public class Renderer : IDisposable
         _fluidShader?.Dispose();
         _sky?.Dispose();
         _highlight?.Dispose();
+        _particleRenderer?.Dispose();
         _disposed = true;
     }
     

@@ -136,6 +136,13 @@ public class Game : IStates
         try
         {
             _playerRenderer.Clear();
+            if (_benchmark == null)
+            {
+                var aim = _player.AimRay();
+                _playerRenderer.HighlightedBlock = aim.Hit
+                    ? new System.Numerics.Vector3(aim.HitPosition.X, aim.HitPosition.Y, aim.HitPosition.Z)
+                    : null;
+            }
             _playerRenderer.Render();
         }
         finally { _benchmark?.EndGpuFrame(); }

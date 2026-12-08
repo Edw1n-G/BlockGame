@@ -17,6 +17,8 @@ namespace EdwinCraft.Graphics.UI
         private readonly GameSettings _settings;
         private readonly System.Diagnostics.Stopwatch _throughputClock = System.Diagnostics.Stopwatch.StartNew();
         private EdwinCraft.Core.Diagnostics.PipelineCounts _previousCounts;
+        private (long Chunks, long Ticks) _previousCost;
+        private double? _lastGenerationMs;
         private double _lastThroughput;
         private string _throughputText = "Chunk throughput: collecting...";
         
@@ -109,8 +111,12 @@ namespace EdwinCraft.Graphics.UI
                 var delta = counts - _previousCounts;
                 double seconds = now - _lastThroughput;
                 var queues = provider.JobScheduler!.QueueDepths;
-                _throughputText = $"Chunks/s  gen {delta.Generated / seconds:F0}  mesh {delta.Meshed / seconds:F0}  upload {delta.Uploaded / seconds:F0}\nQueues  gen {queues.Generation}  mesh {queues.Mesh + provider.PendingMeshRequests.Count}  upload {provider.UploadQueue.Count}";
-                _previousCounts = counts; _lastThroughput = now;
+                var cost = provider.Metrics.GenerationCost;
+                // Worker time per generated chunk: how expensive the current node tree is (shown while chunks generate).
+                if (global::EdwinCraft.Core.Diagnostics.ChunkPipelineMetrics.MillisecondsPerChunk(_previousCost, cost) is { } ms) _lastGenerationMs = ms;
+                _throughputText = $"Chunks/s  gen {delta.Generated / seconds:F0}  mesh {delta.Meshed / seconds:F0}  upload {delta.Uploaded / seconds:F0}\nQueues  gen {queues.Generation}  mesh {queues.Mesh + provider.PendingMeshRequests.Count}  upload {provider.UploadQueue.Count}" +
+                    (_lastGenerationMs is { } last ? $"\nGeneration  {last:F2} ms per chunk" : "");
+                _previousCounts = counts; _previousCost = cost; _lastThroughput = now;
             }
             new Egui.Containers.Area("ChunkThroughput")
                 .Anchor(Align2.LeftBottom, new EVec2(10, -10))

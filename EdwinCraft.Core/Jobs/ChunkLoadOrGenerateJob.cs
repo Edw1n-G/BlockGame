@@ -20,7 +20,13 @@ public class ChunkLoadOrGenerateJob : IJob
     {
         try
         {
-            ChunkData newChunk = context.Provider.Store?.TryLoad(ChunkCoord) ?? context.TerrainGen.GenerateChunk(ChunkCoord);
+            ChunkData? newChunk = context.Provider.Store?.TryLoad(ChunkCoord);
+            if (newChunk is null)
+            {
+                long start = System.Diagnostics.Stopwatch.GetTimestamp();
+                newChunk = context.TerrainGen.GenerateChunk(ChunkCoord);
+                context.Provider.Metrics.GeneratedFromTree(System.Diagnostics.Stopwatch.GetTimestamp() - start);
+            }
             context.Provider.Metrics.Generated();
             if (!context.Provider.TryPublishChunkData(ChunkCoord, _generation, newChunk)) return;
 

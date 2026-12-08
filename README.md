@@ -36,6 +36,7 @@ F2 Screenshot (saved next to the saves folder, in screenshots)
 F3 Hide / show the debug windows
 F6 Send the terrain's node tree to a running FastNoise2 Node Editor (only with "Node Editor Live-Link" ticked in the start menu)
 F7 Start the FastNoise2 Node Editor with the terrain's tree (same option; the NodeEditor executable must be next to the game or named by FASTNOISE_NODE_EDITOR)
+F8 Copy the terrain's current node tree to the clipboard and the console (same option), e.g. to keep a live-edited tree as GameSettings.Worldtype
 
 
 High Prio Todos:

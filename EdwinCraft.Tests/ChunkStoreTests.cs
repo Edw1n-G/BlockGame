@@ -156,4 +156,18 @@ public sealed class ChunkStoreTests : IDisposable
         Assert.NotEqual(a, ChunkStore.WorldDirectory(_root, 2, "graph"));
         Assert.NotEqual(a, ChunkStore.WorldDirectory(_root, 1, "other"));
     }
+
+    [Fact]
+    public void DeleteWorldRemovesOnlyThatWorldsEdits()
+    {
+        var coord = new ChunkCoord(0, 0, 0, 0);
+        foreach (int seed in new[] { 1, 2 })
+            using (var store = new ChunkStore(ChunkStore.WorldDirectory(_root, seed, "graph"), _registry))
+                store.Save(new ChunkData(coord, MixedBlocks()));
+        Assert.True(ChunkStore.HasSavedWorld(_root, 1, "graph"));
+        Assert.True(ChunkStore.DeleteWorld(_root, 1, "graph"));
+        Assert.False(ChunkStore.HasSavedWorld(_root, 1, "graph"));
+        Assert.False(ChunkStore.DeleteWorld(_root, 1, "graph"));
+        Assert.True(ChunkStore.HasSavedWorld(_root, 2, "graph"));
+    }
 }

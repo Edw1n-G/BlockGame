@@ -421,7 +421,7 @@ above; the [benchmarking guide](docs/benchmarking.md) owns verification workflow
 
 ## 13. Known limitations and inconsistencies
 
-- Saved chunks: only edits are stored; there is no world menu or way to reset a world from the game (delete its folder under the save directory).
+- Saved chunks: only edits are stored. The main menu's settings window picks the seed (1–1000) and can reset the selected world's edits (two clicks); there is no list of saved worlds.
 - LOD: LOD1/LOD2 meshers exist but the requestor only requests LOD 0; `Lod1Distance`/`Lod2Distance` are unused.
 - World type files are not wired into the generator; `world_def.json` is empty.
 - Walking mode (`PlayerBody`) adds gravity and voxel collision; flying remains the default. No transparency, water, lighting beyond AO, sound, or trees.

@@ -85,6 +85,7 @@ public class Game : IStates
             _inputManager.SetActionBindings(Actions.ToggleDebugUi, () => UIManager.ShowDebugUi = !UIManager.ShowDebugUi);
             _inputManager.SetActionBindings(Actions.SendToNodeEditor, SendTreeToNodeEditor);
             _inputManager.SetActionBindings(Actions.StartNodeEditor, StartNodeEditor);
+            _inputManager.SetActionBindings(Actions.CopyNodeTree, CopyNodeTree);
         }
 
         // Frame benchmarks must not read or write saved worlds.
@@ -268,6 +269,16 @@ public class Game : IStates
         bool sent = OpenNodeEditorLink()?.SendImportRequest(_context.NoiseCalculator.CurrentNodeTree) == true;
         Console.WriteLine(sent ? "[NodeEditor] Sent the terrain tree to the editor." : "[NodeEditor] Could not send the terrain tree.");
         NodeEditorStatus = sent ? $"sent tree {DateTime.Now:HH:mm:ss}" : "could not send";
+    }
+
+    /// <summary>F8: copies the terrain's current encoded tree to the clipboard and the log, so a live-edited tree can be kept.</summary>
+    private void CopyNodeTree()
+    {
+        if (!_context.Settings.NodeEditorLink) return;
+        string tree = _context.NoiseCalculator.CurrentNodeTree;
+        bool copied = _inputManager.SetClipboardText(tree);
+        Console.WriteLine($"[NodeEditor] Current node tree{(copied ? " (copied to the clipboard)" : "")}: {tree}");
+        NodeEditorStatus = copied ? $"copied tree {DateTime.Now:HH:mm:ss}" : "tree written to the log";
     }
 
     /// <summary>F7: starts the FastNoise2 Node Editor with the terrain's current tree (only with the link enabled).</summary>

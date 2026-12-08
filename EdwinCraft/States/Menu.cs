@@ -182,6 +182,7 @@ public class Menu : IStates
                         frameUi.Label("F3 - Hide / Show Debug UI");
                         frameUi.Label("F6 - Terrain to Node Editor (Live-Link)");
                         frameUi.Label("F7 - Start Node Editor (Live-Link)");
+                        frameUi.Label("F8 - Copy terrain tree (Live-Link)");
                         frameUi.Label("F11 - Fullscreen");
                         frameUi.Label("F12 - Borderless Fullscreen");
                     });

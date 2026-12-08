@@ -373,7 +373,7 @@ The vendored Silk integration files were removed after the package-backed build 
 
 ### Walking (`PlayerBody`)
 
-`G` toggles walking. `PlayerCharacter.Body` is a 0.6 × 1.8 × 0.6 box (eyes at 1.62) that `PlayerMovement` steps every update at 5 blocks/s with gravity 28 blocks/s², a jump speed of 8.4 blocks/s (just over one block) and a 55 blocks/s terminal speed. Collision resolves Y, then X, then Z against `World.IsSolidForMovement`, which treats unloaded chunks as solid so the player waits for terrain instead of falling through it. Cells the body already overlaps are ignored, so a player inside unloaded terrain can still move out. Frames longer than 0.1 s are clamped. Block placement into the walking body is refused. Flight and the debug camera are unchanged.
+`G` toggles walking. `PlayerCharacter.Body` is a 0.6 × 1.8 × 0.6 box (eyes at 1.62) that `PlayerMovement` steps every update at 5 blocks/s with gravity 28 blocks/s², a jump speed of 8.4 blocks/s (just over one block) and a 55 blocks/s terminal speed. Collision resolves Y, then X, then Z against `World.IsSolidForMovement`, which treats unloaded chunks as solid so the player waits for terrain instead of falling through it. Cells the body already overlaps are ignored, so a player inside unloaded terrain can still move out. Frames longer than 0.1 s are clamped. Block placement into the walking body is refused. Flight and the debug camera are unchanged. A walking body whose feet fall below `PlayerCharacter.VoidY` (256 blocks under sea level, for example over a node tree without ground) is switched to flying and put back at `RescueY` (100) above the same x and z.
 
 ## 9. Configuration (`GameSettings`)
 

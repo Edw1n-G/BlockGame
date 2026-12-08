@@ -136,11 +136,24 @@ public class PlayerCharacter : IDisposable
         Body = new PlayerBody(Camera.Position - new Vector3(0, PlayerBody.EyeHeight, 0), world.IsSolidForMovement, world.IsFluid);
     }
 
+    /// <summary>A walking player whose feet fall below this height has left the world (for example
+    /// over a node tree with no ground) and is put back up, flying.</summary>
+    public const float VoidY = EdwinCraft.Core.Terrain.Generation.TerrainGenerator.SeaLevel - 256;
+    /// <summary>Height the player is put back to after falling into the void.</summary>
+    public const float RescueY = 100;
+
     /// <summary>Advances the walking body and moves the camera to its eyes.</summary>
     public void Walk(float seconds, Vector2 horizontalVelocity, bool jump, bool sneak = false)
     {
         if (Body is not { } body) return;
         body.Step(seconds, horizontalVelocity, jump, sneak);
+        if (body.Position.Y < VoidY)
+        {
+            // Flying, so the player is not stuck falling again or inside terrain at the rescue height.
+            Body = null;
+            SetPosition(new Vector3(Camera.Position.X, RescueY, Camera.Position.Z));
+            return;
+        }
         SetPosition(body.EyePosition);
     }
 

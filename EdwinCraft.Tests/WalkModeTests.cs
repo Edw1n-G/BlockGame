@@ -66,6 +66,24 @@ public class WalkModeTests
     }
 
     [Fact]
+    public void FallingIntoTheVoidPutsThePlayerBackUpFlying()
+    {
+        var session = new EngineSession(new GameSettings());
+        using var _ = session;
+        // Loaded air all the way down, as over a node tree with no ground.
+        for (int y = (int)MathF.Floor(PlayerCharacter.VoidY / 16) - 2; y <= 0; y++)
+            session.ChunkProvider.Chunkdata[new ChunkCoord(0, y, 0, 0)] = new ChunkData(new ChunkCoord(0, y, 0, 0));
+        var input = new InputManager();
+        input.InitializeDevices(new FakeKeyboard(), new FakeMouse());
+        using var player = new PlayerCharacter(new Vector3(8.5f, 10, 8.5f), input, session.World, session.Physics);
+
+        player.ToggleWalkMode();
+        for (int i = 0; i < 60 * 60 && player.IsWalking; i++) player.Walk(1f / 60, Vector2.Zero, false);
+        Assert.False(player.IsWalking);
+        Assert.Equal(new Vector3(8.5f, PlayerCharacter.RescueY, 8.5f), player.Camera.Position);
+    }
+
+    [Fact]
     public void DoubleTappingSpaceSwitchesBetweenFlyingAndWalking()
     {
         using var session = FloorWorld();

@@ -23,6 +23,9 @@ namespace EdwinCraft.Graphics.UI
 
         private IReadOnlyList<(int Key, ushort BlockId, string Label)>? _hotbar;
 
+        /// <summary>Whether the debug overlays are drawn; the crosshair, hotbar and pause menu always are.</summary>
+        public static bool ShowDebugUi { get; set; } = true;
+
         /// <summary>Pause menu buttons.</summary>
         public Action? Resume { get; init; }
         public Action? ReturnToMenu { get; init; }
@@ -77,6 +80,9 @@ namespace EdwinCraft.Graphics.UI
                                     id == selected ? $"[{key} {label}]" : $" {key} {label} ");
                         })));
             }
+
+            // F3 hides the debug overlays (throughput, settings windows, player information).
+            if (!ShowDebugUi) return;
 
             var provider = EngineContext.Current?.ChunkProvider;
             double now = _throughputClock.Elapsed.TotalSeconds;

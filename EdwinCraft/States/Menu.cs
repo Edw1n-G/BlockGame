@@ -172,6 +172,7 @@ public class Menu : IStates
                         frameUi.Label("1-9 / Wheel - Select Block");
                         frameUi.Label("Middle Click - Pick Block");
                         frameUi.Label("F2 - Screenshot");
+                        frameUi.Label("F3 - Hide / Show Debug UI");
                         frameUi.Label("F11 - Fullscreen");
                         frameUi.Label("F12 - Borderless Fullscreen");
                     });

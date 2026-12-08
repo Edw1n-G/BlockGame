@@ -64,4 +64,30 @@ public class WalkModeTests
         movement.MovementUpdate(0.5);
         Assert.True(player.Camera.Position.Y < 0);
     }
+
+    [Fact]
+    public void DoubleTappingSpaceSwitchesBetweenFlyingAndWalking()
+    {
+        using var session = FloorWorld();
+        using var scope = session.Activate();
+        var input = new InputManager();
+        input.InitializeDevices(new FakeKeyboard(), new FakeMouse());
+        using var player = new PlayerCharacter(new Vector3(8.5f, 10, 0.5f), input, session.World, session.Physics);
+        double now = 100;
+        player.Clock = () => now;
+
+        input.KeyDown(null!, Key.Space, 0);
+        now += 0.5; // Too slow: not a double tap.
+        input.KeyDown(null!, Key.Space, 0);
+        Assert.False(player.IsWalking);
+        now += 0.2;
+        input.KeyDown(null!, Key.Space, 0);
+        Assert.True(player.IsWalking);
+        now += 0.1; // The press that completed a double tap doesn't start another.
+        input.KeyDown(null!, Key.Space, 0);
+        Assert.True(player.IsWalking);
+        now += 0.1;
+        input.KeyDown(null!, Key.Space, 0);
+        Assert.False(player.IsWalking);
+    }
 }

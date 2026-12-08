@@ -12,18 +12,18 @@ public class ChunkStorageGenerationTests
     {
         var density = new float[16*17*16];
         for(int z=0;z<16;z++) for(int x=0;x<16;x++)
-            density[x+16*16+z*16*17]=1;
+            density[x+16*16+z*16*17]=-1;
         Assert.False(TerrainGenerator.HasSolidVoxel(density));
         for(int z=0;z<16;z++) for(int y=0;y<16;y++) for(int x=0;x<16;x++)
         {
             int index=x+y*16+z*16*17;
-            density[index]=float.Epsilon;
+            density[index]=-float.Epsilon;
             Assert.True(TerrainGenerator.HasSolidVoxel(density));
             density[index]=0;
         }
         Array.Fill(density,float.NaN);
         Assert.False(TerrainGenerator.HasSolidVoxel(density));
-        Array.Fill(density,-1f);
+        Array.Fill(density,1f);
         Assert.False(TerrainGenerator.HasSolidVoxel(density));
     }
 
@@ -66,10 +66,14 @@ public class ChunkStorageGenerationTests
             {
                 int index=x+y*16+z*16*17;
                 float density=noise[index];
-                bool top=noise[index+16]<=0;
-                ushort expected=density<=0 ? (ushort)0 : env.Registry.GetBlockId(
+                float above=noise[index+16];
+                bool top=above>=0;
+                // Independent oracle: negative density is solid; dirt lies within four blocks of the
+                // surface extrapolated from the vertical gradient.
+                bool near=above>density && -density*step<=4*(above-density);
+                ushort expected=density>=0 ? (ushort)0 : env.Registry.GetBlockId(
                     top ? (sy+y*step>80 ? "core:snow" : "core:grass") :
-                    density<=4*step ? "core:dirt" : "core:stone");
+                    near ? "core:dirt" : "core:stone");
                 Assert.Equal(expected,a.GetBlock(x,y,z));
                 Assert.Equal(expected,b.GetBlockSafe(x,y,z));
                 Assert.Equal(expected!=0,a.IsBlock(x,y,z));

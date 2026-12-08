@@ -89,10 +89,10 @@ public class TerrainGenerator
                         float density = densityField[densityIndex];
                         float densityAbove = densityField[aboveIndex];
 
-                        if (density < 0)
+                        if (IsSolid(density))
                         {
-                            bool isTopSolidBlock = densityAbove >= 0;
-                            bool isNearSurface = isTopSolidBlock || density >= 4 * stepSize;
+                            bool isTopSolidBlock = !IsSolid(densityAbove);
+                            bool isNearSurface = isTopSolidBlock || IsNearSurface(density, densityAbove, stepSize);
 
                             if (globalY > 80 && isTopSolidBlock)
                             {
@@ -131,9 +131,24 @@ public class TerrainGenerator
         {
             int start = z * 16 * 17;
             for (int i = start; i < start + ChunkData.ChunkArea; i++)
-                if (densityField[i] > 0) return true;
+                if (IsSolid(densityField[i])) return true;
         }
         return false;
     }
+
+    // Solid space is negative, matching the FastNoise2 node editor's terrain preview.
+    // NaN compares false and is treated as air.
+    internal static bool IsSolid(float density) => density < 0;
+
+    // Estimates the distance to the surface above by extrapolating the vertical density
+    // gradient, so the dirt layer depth stays in blocks regardless of the node tree's scale.
+    // Without an upward-increasing gradient (overhang interiors) the voxel is treated as deep.
+    internal static bool IsNearSurface(float density, float densityAbove, int stepSize)
+    {
+        float gradient = densityAbove - density;
+        return gradient > 0 && -density * stepSize <= SurfaceDepthBlocks * gradient;
+    }
+
+    private const float SurfaceDepthBlocks = 4;
     
 }

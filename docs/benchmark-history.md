@@ -425,3 +425,14 @@ bookkeeping cost without doubling/quadrupling typical partial-page waste for an
 unproven game-level benefit. All **64 CPU Smoke cases** also completed on the final
 revision. Raw BDN reports and comparison evidence remain under
 `artifacts/paged-ssbo/allocator-{baseline,final}` and `allocator-comparison.*`.
+
+## Workload change — terrain v3, noise v2 (2026-12-08)
+
+The default world graph changed in `fb4e63d` and now treats negative density as solid.
+The frozen benchmark graph (`WorkloadCatalog.NodeTree`) now uses that graph, the
+surface fixtures moved to chunk Y -1 (seed 1) and -2 (seed 42), and the dirt rule
+uses the gradient-based surface distance. `terrain/*` is contract version 3 and
+`noise/*` version 2, so their input fingerprints no longer match the baseline and
+comparisons against `2026-12-01-f6296d11` are rejected for those families. Other
+families are unaffected. A new terrain/noise baseline needs a measured run on the
+reference machine; none was recorded here.

@@ -170,6 +170,7 @@ public class Game : IStates
         {
             Resume = TogglePause,
             ReturnToMenu = ReturnToMenu,
+            ShowWorldGraph = ShowWorldGraph,
             Quit = () => WindowSetup.Window.Close()
         };
 
@@ -270,7 +271,7 @@ public class Game : IStates
         _liveTreeReload = null;
         double seconds = timer.Elapsed.TotalSeconds;
         Console.WriteLine($"[NodeEditor] Terrain regenerated in {seconds:0.00} s");
-        NodeEditorStatus = $"applied tree {DateTime.Now:HH:mm:ss}, ready in {seconds:0.0} s (saving off)";
+        NodeEditorStatus = $"{(ShowingWorldGraph ? "world graph" : "applied tree")} {DateTime.Now:HH:mm:ss}, ready in {seconds:0.0} s (saving off)";
     }
     /// <summary>The last node tree applied from the Node Editor this session; null when none was applied.</summary>
     public static string? LiveTree { get; internal set; }
@@ -309,6 +310,28 @@ public class Game : IStates
         }
         Console.WriteLine($"[NodeEditor] Applied node tree {tree}");
         LiveTree = tree;
+        ShowingWorldGraph = false;
+        RegenerateForSwappedTree("applied tree");
+    }
+
+    /// <summary>True while the terrain shows the world graph again after live trees (pause menu).</summary>
+    public static bool ShowingWorldGraph { get; private set; }
+
+    /// <summary>
+    /// Switches the terrain back to the world graph after live editing, for comparison (pause menu).
+    /// The next tree from the editor replaces it again; saving stays off for the session.
+    /// </summary>
+    private void ShowWorldGraph()
+    {
+        if (LiveTree == null || ShowingWorldGraph || !_context.NoiseCalculator.TrySetNodeTree(_context.Settings.Worldtype)) return;
+        Console.WriteLine("[NodeEditor] Showing the world graph again.");
+        ShowingWorldGraph = true;
+        RegenerateForSwappedTree("world graph");
+    }
+
+    /// <summary>Regenerates the loaded area after the node tree changed; the first change detaches the save.</summary>
+    private void RegenerateForSwappedTree(string what)
+    {
         if (!_liveTreeApplied)
         {
             // The world's save belongs to its own graph: from now on nothing is loaded from or written to it.
@@ -317,7 +340,7 @@ public class Game : IStates
             SavePlayer();
             Console.WriteLine("[NodeEditor] Saving is off for this session so the live terrain does not mix into the saved world.");
         }
-        NodeEditorStatus = $"applied tree {DateTime.Now:HH:mm:ss} (saving off)";
+        NodeEditorStatus = $"{what} {DateTime.Now:HH:mm:ss} (saving off)";
         _liveTreeReload = System.Diagnostics.Stopwatch.StartNew();
         _chunkRequestor.Reload();
     }
@@ -544,6 +567,7 @@ public class Game : IStates
             _sound = null;
             NodeEditorStatus = null;
             LiveTree = null;
+            ShowingWorldGraph = false;
             ThirdPersonCamera = null;
             // The next world may use another seed with the same tree: sample afresh.
             _densityTree = null; _densityBlock = _aimBlock = _densityAimBlock = null;

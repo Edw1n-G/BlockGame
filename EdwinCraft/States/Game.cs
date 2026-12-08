@@ -49,7 +49,7 @@ public class Game : IStates
 
     private static PlayerCharacter _player = null!;
     /// <summary>Current time of day (see <see cref="DayCycle"/>).</summary>
-    public static float TimeOfDay { get; private set; } = DayCycle.StartTime;
+    public static float TimeOfDay { get; internal set; } = DayCycle.StartTime;
     /// <summary>Selected placement block for the UI overlay.</summary>
     public static string SelectedBlockName => _player?.SelectedBlockName ?? "";
     /// <summary>Last Node Editor link event for the debug UI; null while the link is off.</summary>

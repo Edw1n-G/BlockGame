@@ -10,6 +10,9 @@ namespace EdwinCraft.Graphics.UI
     /// <summary>Draws the gameplay overlay and settings using Egui.</summary>
     public class UIManager
     {
+        // 24:00 is the next day's 0:00; stopping short keeps the handle from jumping back to the start.
+        private const float MaxSliderHour = 23.99f;
+
         private ChunkRequestor _chunkRequestor;
         private readonly GameSettings _settings;
         private readonly System.Diagnostics.Stopwatch _throughputClock = System.Diagnostics.Stopwatch.StartNew();
@@ -122,6 +125,13 @@ namespace EdwinCraft.Graphics.UI
                         if (ui.Checkbox(ref fog, "Distance Fog").Changed) _settings.Fog = fog;
                         bool dayNight = _settings.DayNight;
                         if (ui.Checkbox(ref dayNight, "Day/Night Cycle").Changed) _settings.DayNight = dayNight;
+                        if (dayNight)
+                        {
+                            // Jump to any hour, e.g. to check the night look; the cycle keeps running from there.
+                            float hours = global::EdwinCraft.States.Game.TimeOfDay * 24f;
+                            if (ui.Add(new Egui.Widgets.Slider<float>(ref hours, 0f, MaxSliderHour).Text("Time of Day (h)")).Changed)
+                                global::EdwinCraft.States.Game.TimeOfDay = Math.Clamp(hours, 0f, MaxSliderHour) / 24f;
+                        }
                         bool seeThrough = _settings.SeeThroughWater;
                         if (ui.Checkbox(ref seeThrough, "See-through Water").Changed) _settings.SeeThroughWater = seeThrough;
                         bool sky = _settings.SkyGradient;

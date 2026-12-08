@@ -23,7 +23,8 @@ public enum Actions
     HotbarSlot1, HotbarSlot2, HotbarSlot3, HotbarSlot4, HotbarSlot5,
     HotbarSlot6, HotbarSlot7, HotbarSlot8, HotbarSlot9,
     Sprint,
-    PickBlock
+    PickBlock,
+    Screenshot
 }
 
 /// <summary>Maps keyboard and mouse input to semantic actions and registered callbacks.</summary>
@@ -76,6 +77,7 @@ public class InputManager
         _keyBindings.Add(Actions.Close, Key.Escape);
         _keyBindings.Add(Actions.Fullscreen, Key.F11);
         _keyBindings.Add(Actions.Borderless, Key.F12);
+        _keyBindings.Add(Actions.Screenshot, Key.F2);
         _keyBindings.Add(Actions.ToggleDebugCamera, Key.F1);
         _keyBindings.Add(Actions.Up, Key.Space);
         _keyBindings.Add(Actions.Down, Key.ShiftLeft);

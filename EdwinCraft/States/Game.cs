@@ -101,6 +101,7 @@ public class Game : IStates
             _playerMovement = new PlayerMovement(_player, _benchmark.Input, _context.Settings);
             _inputManager.SetActionBindings(Actions.DestroyBlock, () => { });
             _inputManager.SetActionBindings(Actions.PlaceBlock, () => { });
+            _inputManager.SetActionBindings(Actions.PickBlock, () => { });
             _inputManager.SetActionBindings(Actions.ToggleWalkMode, () => { });
             for (int slot = 0; slot < 9; slot++) _inputManager.SetActionBindings(Actions.HotbarSlot1 + slot, () => { });
             _inputManager.SetActionBindings(Actions.Fullscreen, () => { });

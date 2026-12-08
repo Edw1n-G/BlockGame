@@ -161,6 +161,34 @@ public class PlayerCharacter : IDisposable
         inputManager.MouseScrolled += OnScroll;
     }
 
+    /// <summary>Seconds a break/place button must be held before it starts repeating.</summary>
+    public const double RepeatDelay = 0.3;
+    /// <summary>Seconds between repeated breaks/places while the button stays held.</summary>
+    public const double RepeatInterval = 0.2;
+    private readonly HeldAction _heldDestroy = new(), _heldPlace = new();
+
+    private sealed class HeldAction
+    {
+        private double _held, _next = RepeatDelay;
+        public void Update(bool pressed, double seconds, Action action)
+        {
+            if (!pressed) { _held = 0; _next = RepeatDelay; return; }
+            _held += seconds;
+            if (_held < _next) return;
+            action();
+            // At most one repeat per update, so a long frame doesn't dig a tunnel.
+            _next = Math.Max(_next + RepeatInterval, _held);
+        }
+    }
+
+    /// <summary>Repeats breaking or placing while the mouse button stays held (the click itself acts once).</summary>
+    public void UpdateHeldActions(double seconds)
+    {
+        if (_input == null) return;
+        _heldDestroy.Update(_input.IsActionPressed(Actions.DestroyBlock), seconds, DestroyBlock);
+        _heldPlace.Update(_input.IsActionPressed(Actions.PlaceBlock), seconds, PlaceBlock);
+    }
+
     /// <summary>Reach of block interaction, in blocks.</summary>
     public const float Reach = 5.0f;
 

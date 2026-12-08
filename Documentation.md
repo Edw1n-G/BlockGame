@@ -2,7 +2,7 @@
 
 ## 1. Overview
 
-EdwinCraft (solution `EdwinCraft.sln`, project `EdwinCraft`, root namespace `EdwinCraft`) is a voxel terrain engine/game written in C# on Silk.NET (OpenGL 4.6) with an Egui.NET UI layer. It streams cubic 16×16×16 chunks around the player, generates terrain from 3D FastNoise2 density fields on background threads, meshes chunks with per-vertex ambient occlusion, and lets the player break and place blocks via voxel raycasting.
+EdwinCraft (solution `EdwinCraft.sln`, project `EdwinCraft`, root namespace `EdwinCraft`) is a voxel terrain engine/game written in C# on Silk.NET (OpenGL 4.6) with an Egui.NET UI layer. It streams cubic 16×16×16 chunks around the player, generates terrain from 3D FastNoise2 density fields on background threads, meshes chunks with per-vertex ambient occlusion and a fixed light per face direction (`faceShade` in `shader.vert`: top 1.0, ±Z 0.85, ±X 0.7, bottom 0.55), and lets the player break and place blocks via voxel raycasting.
 
 This document describes the implementation and layout. [AGENTS.md](AGENTS.md) defines coding constraints; [docs/benchmarking.md](docs/benchmarking.md) owns performance workflows and gates; [docs/benchmark-history.md](docs/benchmark-history.md) retains measured results.
 

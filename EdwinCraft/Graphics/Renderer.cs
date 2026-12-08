@@ -26,6 +26,10 @@ public class Renderer : IDisposable
     private GlGpuMemory? _gpuMemory;
     private GlChunkMeshFactory? _pagedMeshes;
     private long _nextMemoryQuery;
+    private BlockHighlight? _highlight;
+
+    /// <summary>World position of the block to outline this frame, or null for none.</summary>
+    public System.Numerics.Vector3? HighlightedBlock { get; set; }
 
     public Renderer(ChunkProvider? chunkProvider = null)
     {
@@ -49,6 +53,7 @@ public class Renderer : IDisposable
         
         _camera = camera;
         _terrainshader = new ShaderManager(_gl, "shader.vert", "shader.frag");
+        _highlight = new BlockHighlight(_gl);
         _terrainTexture = terrainTexture;
         
         _gl.Enable(EnableCap.Multisample);
@@ -125,6 +130,9 @@ public class Renderer : IDisposable
         
         _pagedMeshes?.Draw();
 
+        if (HighlightedBlock is { } block)
+            _highlight?.Draw(_terrainshader.View, _terrainshader.Projection, block);
+
         while (ChunkProvider.UnloadQueue.TryDequeue(out BaseMesher? chunk))
         {
             chunk.Dispose();
@@ -141,6 +149,7 @@ public class Renderer : IDisposable
         if (_disposed) return;
         // Game owns the texture, EngineContext owns chunks, and StateManager owns GL.
         _terrainshader.Dispose();
+        _highlight?.Dispose();
         _disposed = true;
     }
     

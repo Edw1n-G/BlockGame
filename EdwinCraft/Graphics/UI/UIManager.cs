@@ -231,6 +231,10 @@ namespace EdwinCraft.Graphics.UI
                                     ? $"{density:0.000} ({(global::EdwinCraft.Core.Terrain.Generation.TerrainGenerator.IsSolid(density) ? "solid" : "air")})" : "-");
                                 gridUi.EndRow();
 
+                                gridUi.Label("Aimed block:");
+                                gridUi.Label(global::EdwinCraft.States.Game.AimedBlock ?? "-");
+                                gridUi.EndRow();
+
                                 gridUi.Label("Density at aim:");
                                 gridUi.Label(global::EdwinCraft.States.Game.DensityAimed is { } aimed
                                     ? $"{aimed:0.000} ({(global::EdwinCraft.Core.Terrain.Generation.TerrainGenerator.IsSolid(aimed) ? "solid" : "air")})" : "-");

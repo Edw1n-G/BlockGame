@@ -130,6 +130,9 @@ namespace EdwinCraft.Graphics.UI
                         if (ui.Checkbox(ref clouds, "Clouds").Changed) _settings.Clouds = clouds;
                         bool sound = _settings.Sound;
                         if (ui.Checkbox(ref sound, "Block Sounds").Changed) _settings.Sound = sound;
+                        float volume = _settings.SoundVolume * 100f;
+                        if (ui.Add(new Egui.Widgets.Slider<float>(ref volume, 0f, 100f).Text("Volume (%)")).Changed)
+                            _settings.SetSoundVolume(volume / 100f);
                         bool weather = _settings.Weather;
                         if (ui.Checkbox(ref weather, "Weather (Rain)").Changed) _settings.Weather = weather;
                         bool lod = _settings.Lod;

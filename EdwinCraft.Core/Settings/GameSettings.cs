@@ -69,6 +69,9 @@ public class GameSettings
     public bool Clouds { get; set; } = true;
     /// <summary>Short sounds when blocks are broken or placed (silent when no audio device exists).</summary>
     public bool Sound { get; set; } = true;
+    /// <summary>Overall sound volume, 0..1 (see <see cref="SetSoundVolume"/>).</summary>
+    public float SoundVolume { get; set; } = DefaultSoundVolume;
+    public const float DefaultSoundVolume = 0.8f;
     /// <summary>
     /// Follow node trees selected in a running FastNoise2 Node Editor (live terrain editing). A
     /// development and debugging tool, so off by default; switched on in the start menu before a world starts.
@@ -124,6 +127,7 @@ public class GameSettings
                 SkyGradient = this.SkyGradient,
                 Clouds = this.Clouds,
                 Sound = this.Sound,
+                SoundVolume = this.SoundVolume,
                 NodeEditorLink = this.NodeEditorLink,
                 Weather = this.Weather,
                 AutosaveSeconds = this.AutosaveSeconds,
@@ -180,6 +184,15 @@ public class GameSettings
         lock (_lock)
         {
             PlayerMoveSpeed = Math.Max(0.1f, speed);
+        }
+    }
+
+    public void SetSoundVolume(float volume)
+    {
+        if (!float.IsFinite(volume)) return;
+        lock (_lock)
+        {
+            SoundVolume = Math.Clamp(volume, 0f, 1f);
         }
     }
 

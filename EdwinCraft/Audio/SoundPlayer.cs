@@ -75,6 +75,9 @@ public sealed unsafe class SoundPlayer : IDisposable
         }
     }
 
+    /// <summary>Overall volume 0..1 (the listener gain scales every source).</summary>
+    public void SetVolume(float volume) => _al.SetListenerProperty(ListenerFloat.Gain, Math.Clamp(volume, 0f, 1f));
+
     /// <summary>Moves the listener to the viewing camera.</summary>
     public void SetListener(Vector3 position, Vector3 front, Vector3 up)
     {

@@ -57,6 +57,9 @@ public class Game : IStates
     /// <summary>Terrain density at the camera's block (negative = solid), for the debug UI.</summary>
     public static float? DensityHere { get; private set; }
     private static (int X, int Y, int Z)? _densityBlock;
+    /// <summary>Generator density at the block under the crosshair (debug overlay); null when nothing is aimed at.</summary>
+    public static float? DensityAimed { get; private set; }
+    private static (int X, int Y, int Z)? _aimBlock, _densityAimBlock;
     private static string? _densityTree;
     public static ushort SelectedBlockId => _player?.SelectedBlockId ?? 0;
     public static bool IsWalking => _player?.IsWalking == true;
@@ -206,6 +209,7 @@ public class Game : IStates
             if (_benchmark == null)
             {
                 var aim = _player.AimRay();
+                _aimBlock = aim.Hit ? (aim.HitPosition.X, aim.HitPosition.Y, aim.HitPosition.Z) : null;
                 _playerRenderer.HighlightedBlock = aim.Hit
                     ? new System.Numerics.Vector3(aim.HitPosition.X, aim.HitPosition.Y, aim.HitPosition.Z)
                     : null;
@@ -280,16 +284,24 @@ public class Game : IStates
         _chunkRequestor.Reload();
     }
 
-    /// <summary>Samples the density at the camera's block when it moves to another block or the tree changes.</summary>
+    /// <summary>Samples the density at the camera's block and at the aimed block when either moves or the tree changes.</summary>
     private void SampleDensityHere()
     {
         var p = (DebugCamera ?? PlayerCamera).Position;
         var block = ((int)MathF.Floor(p.X), (int)MathF.Floor(p.Y), (int)MathF.Floor(p.Z));
         string tree = _context.NoiseCalculator.CurrentNodeTree;
-        if (_densityBlock == block && ReferenceEquals(_densityTree, tree)) return;
-        _densityBlock = block;
+        bool treeChanged = !ReferenceEquals(_densityTree, tree);
         _densityTree = tree;
-        DensityHere = _context.NoiseCalculator.GetNoiseValues(block.Item1, block.Item2, block.Item3, 1, 1, 1)[0];
+        if (treeChanged || _densityBlock != block)
+        {
+            _densityBlock = block;
+            DensityHere = _context.NoiseCalculator.GetNoiseValues(block.Item1, block.Item2, block.Item3, 1, 1, 1)[0];
+        }
+        if (treeChanged || _densityAimBlock != _aimBlock)
+        {
+            _densityAimBlock = _aimBlock;
+            DensityAimed = _aimBlock is { } aim ? _context.NoiseCalculator.GetNoiseValues(aim.X, aim.Y, aim.Z, 1, 1, 1)[0] : null;
+        }
     }
 
     /// <summary>Sets up the shared memory once; null (and a status) when the native library is missing.</summary>
@@ -457,6 +469,9 @@ public class Game : IStates
             _nodeEditor?.Dispose();
             NodeEditorStatus = null;
             ThirdPersonCamera = null;
+            // The next world may use another seed with the same tree: sample afresh.
+            _densityTree = null; _densityBlock = _aimBlock = _densityAimBlock = null;
+            DensityHere = DensityAimed = null;
         }
         _exited = _resources?.TryShutdown() ?? true;
         return _exited;

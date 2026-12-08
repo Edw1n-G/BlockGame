@@ -163,8 +163,15 @@ public class Renderer : IDisposable
         }
     }
     
+    /// <summary>Time of day (see <see cref="DayCycle"/>); null keeps full daylight and the original sky.</summary>
+    public float? TimeOfDay { get; set; }
+
     public void Clear()
     {
+        var sky = TimeOfDay is { } time ? DayCycle.SkyColor(time) : DayCycle.DaySky;
+        _gl.ClearColor(sky.X, sky.Y, sky.Z, 1f);
+        _terrainshader.FogColor = sky;
+        _terrainshader.Daylight = TimeOfDay is { } t ? DayCycle.Light(t) : 1;
         _gl.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
     }
     

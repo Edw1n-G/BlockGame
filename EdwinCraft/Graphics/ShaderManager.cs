@@ -23,6 +23,8 @@ public class ShaderManager : IDisposable
     public float FogEnd { get; set; }
     /// <summary>Fog color; matches the sky clear color.</summary>
     public Vector3 FogColor { get; set; } = new(100f / 255f, 149f / 255f, 237f / 255f);
+    /// <summary>Terrain light multiplier from the day cycle; 1 is full daylight.</summary>
+    public float Daylight { get; set; } = 1;
     /// <summary>Fraction of <see cref="FogEnd"/> where fog begins.</summary>
     public const float FogStartFraction = 0.6f;
     
@@ -77,6 +79,7 @@ public class ShaderManager : IDisposable
         _shader.SetUniform("uFogColor", FogColor);
         _shader.SetUniform("uFogStart", FogEnd * FogStartFraction);
         _shader.SetUniform("uFogEnd", FogEnd);
+        _shader.SetUniform("uDaylight", Daylight);
 
         return frustum;
     }

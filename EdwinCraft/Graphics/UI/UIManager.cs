@@ -37,6 +37,10 @@ namespace EdwinCraft.Graphics.UI
         /// <summary>Switches the terrain back to the world graph after live Node Editor trees.</summary>
         public Action? ShowWorldGraph { get; init; }
         public Action? Quit { get; init; }
+        /// <summary>Teleports to typed coordinates; returns false when they cannot be read.</summary>
+        public Func<string, bool>? Teleport { get; init; }
+        private string _teleportText = "";
+        private bool _teleportFailed;
 
         public UIManager(ChunkRequestor requestor, GameSettings? settings = null)
         {
@@ -66,6 +70,17 @@ namespace EdwinCraft.Graphics.UI
                             if (menu.Button("Weiter").Clicked) Resume?.Invoke();
                             if (menu.Button("Zurück zum Hauptmenü").Clicked) ReturnToMenu?.Invoke();
                             if (menu.Button("Spiel beenden").Clicked) Quit?.Invoke();
+                            if (Teleport != null)
+                            {
+                                menu.Separator();
+                                menu.Label("Teleport (x z oder x y z):");
+                                menu.Horizontal(row =>
+                                {
+                                    if (row.TextEditSingleline(ref _teleportText).Changed) _teleportFailed = false;
+                                    if (row.Button("Los").Clicked) _teleportFailed = !Teleport(_teleportText);
+                                });
+                                if (_teleportFailed) menu.ColoredLabel(Color32.FromRgb(255, 120, 120), "Koordinaten nicht lesbar");
+                            }
                             if (global::EdwinCraft.States.Game.LiveTree is { } liveTree)
                             {
                                 menu.Separator();

@@ -166,6 +166,13 @@ public class PlayerCharacter : IDisposable
         SetPosition(Camera.Position + groundedFront * direction.Z + Camera.Right * direction.X + Camera.GlobalUp * direction.Y);
     }
 
+    /// <summary>Jumps to a position, flying, so the player does not fall through chunks that are not loaded yet.</summary>
+    public void Teleport(Vector3 position)
+    {
+        Body = null;
+        SetPosition(position);
+    }
+
     /// <summary>Places the camera at a world position and raises chunk-change events when needed.</summary>
     public void SetPosition(Vector3 position)
     {

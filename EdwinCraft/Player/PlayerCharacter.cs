@@ -12,7 +12,8 @@ namespace EdwinCraft.Player;
 /// <summary>Owns the player camera, chunk-change events, and block interactions.</summary>
 public class PlayerCharacter : IDisposable
 {
-    private static ushort DefaultPlaceBlockId => BlockDefinitionLoader.GetBlockId("core:dirt");
+    private ushort? _selectedBlockId;
+    private InputManager? _input;
 
     private readonly World? _world;
     private readonly Physics? _physics;
@@ -43,7 +44,36 @@ public class PlayerCharacter : IDisposable
         OnChunkChanged?.Invoke(_currentChunkCoord);
     }
 
-    public void Dispose() => UIManager.OnRenderDistanceChanged -= ForceChunkUpdate;
+    public void Dispose()
+    {
+        UIManager.OnRenderDistanceChanged -= ForceChunkUpdate;
+        if (_input != null) _input.MouseScrolled -= OnScroll;
+    }
+
+    private static BlockRegistry Registry => BlockDefinitionLoader.Current;
+
+    /// <summary>Block placed by the place action. Defaults to dirt.</summary>
+    public ushort SelectedBlockId => _selectedBlockId ??= Registry.GetBlockId("core:dirt");
+
+    /// <summary>Name of the block placed by the place action.</summary>
+    public string SelectedBlockName => Registry.GetBlockName(SelectedBlockId) ?? "?";
+
+    /// <summary>Selects the n-th placeable block (0-based, IDs ascending); out-of-range slots are ignored.</summary>
+    public void SelectSlot(int slot)
+    {
+        if (slot >= 0 && slot < Registry.BlockCount - 1) _selectedBlockId = (ushort)(slot + 1);
+    }
+
+    /// <summary>Cycles through placeable blocks, skipping air.</summary>
+    public void CycleBlock(int steps)
+    {
+        int placeable = Registry.BlockCount - 1;
+        if (placeable <= 0) return;
+        int index = ((SelectedBlockId - 1 + steps) % placeable + placeable) % placeable;
+        _selectedBlockId = (ushort)(index + 1);
+    }
+
+    private void OnScroll(float amount) => CycleBlock(amount > 0 ? -1 : 1);
 
     /// <summary>Switches between free flight and walking with gravity and collision.</summary>
     public void ToggleWalkMode()
@@ -87,6 +117,13 @@ public class PlayerCharacter : IDisposable
         inputManager.SetActionBindings(Actions.DestroyBlock, DestroyBlock);
         inputManager.SetActionBindings(Actions.PlaceBlock, PlaceBlock);
         inputManager.SetActionBindings(Actions.ToggleWalkMode, ToggleWalkMode);
+        for (int slot = 0; slot < 9; slot++)
+        {
+            int captured = slot;
+            inputManager.SetActionBindings(Actions.HotbarSlot1 + slot, () => SelectSlot(captured));
+        }
+        _input = inputManager;
+        inputManager.MouseScrolled += OnScroll;
     }
 
     private void DestroyBlock()
@@ -125,11 +162,11 @@ public class PlayerCharacter : IDisposable
 
             if (_world != null)
             {
-                _world.SetBlock(placeX, placeY, placeZ, DefaultPlaceBlockId);
+                _world.SetBlock(placeX, placeY, placeZ, SelectedBlockId);
             }
             else
             {
-                World.ModifyBlock(placeX, placeY, placeZ, DefaultPlaceBlockId);
+                World.ModifyBlock(placeX, placeY, placeZ, SelectedBlockId);
             }
         }
     }

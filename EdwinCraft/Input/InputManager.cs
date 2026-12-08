@@ -19,7 +19,9 @@ public enum Actions
     ToggleMouseLock,
     DestroyBlock,
     PlaceBlock,
-    ToggleWalkMode
+    ToggleWalkMode,
+    HotbarSlot1, HotbarSlot2, HotbarSlot3, HotbarSlot4, HotbarSlot5,
+    HotbarSlot6, HotbarSlot7, HotbarSlot8, HotbarSlot9
 }
 
 /// <summary>Maps keyboard and mouse input to semantic actions and registered callbacks.</summary>
@@ -81,6 +83,8 @@ public class InputManager
         _keyBindings.Add(Actions.Backward, Key.S);
         _keyBindings.Add(Actions.ToggleMouseLock, Key.F);
         _keyBindings.Add(Actions.ToggleWalkMode, Key.G);
+        for (int slot = 0; slot < 9; slot++)
+            _keyBindings.Add(Actions.HotbarSlot1 + slot, Key.Number1 + slot);
     }
     
     public void SetkeyBindings(Actions action, Key key)
@@ -176,8 +180,11 @@ public class InputManager
 
     internal void OnMouseWheel(IMouse mouse, ScrollWheel scrollWheel)
     {
-        
+        if (Enabled && scrollWheel.Y != 0) MouseScrolled?.Invoke(scrollWheel.Y);
     }
+
+    /// <summary>Vertical wheel movement; positive values scroll up.</summary>
+    public event Action<float>? MouseScrolled;
     
     internal void OnMouseClick(IMouse mouse, MouseButton button, Vector2 pos)
     {

@@ -173,7 +173,11 @@ public class Game : IStates
     public void Update(double deltaTime)
     {
         if (_benchmark?.MeasurementComplete == true) return;
-        if (_benchmark == null) _playerMovement.MovementUpdate(deltaTime);
+        if (_benchmark == null)
+        {
+            _playerMovement.MovementUpdate(deltaTime);
+            _player.UpdateHeldActions(deltaTime);
+        }
         else _benchmark.Update(_playerMovement, PlayerCamera);
         if (_context.Settings.DayNight) TimeOfDay = DayCycle.Advance(TimeOfDay, deltaTime, _context.Settings.DayLengthSeconds);
         _sinceAutosave += deltaTime;

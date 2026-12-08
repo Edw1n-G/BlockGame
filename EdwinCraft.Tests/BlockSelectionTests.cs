@@ -30,6 +30,42 @@ public class BlockSelectionTests
     }
 
     [Fact]
+    public void HoldingTheBreakButtonRepeatsAfterADelay()
+    {
+        using var session = new EngineSession(new GameSettings());
+        using var scope = session.Activate();
+        var registry = session.BlockRegistry;
+        var stone = new ushort[ChunkData.BlockCount];
+        Array.Fill(stone, registry.GetBlockId("core:stone"));
+        session.ChunkProvider.Chunkdata[new ChunkCoord(0, -1, 0, 0)] = new ChunkData(new ChunkCoord(0, -1, 0, 0), stone);
+        session.ChunkProvider.Chunkdata[new ChunkCoord(0, 0, 0, 0)] = new ChunkData(new ChunkCoord(0, 0, 0, 0));
+        var input = new InputManager();
+        var mouse = new FakeMouse();
+        input.InitializeDevices(new FakeKeyboard(), mouse);
+        using var player = new PlayerCharacter(new Vector3(8.5f, 0.5f, 8.5f), input, session.World, session.Physics);
+        player.Camera.Rotate(0, 89);
+        int Broken() => Enumerable.Range(1, 4).Count(d => session.World.GetBlockAt(8, -d, 8) == 0);
+
+        mouse.PressButton(MouseButton.Left);
+        player.UpdateHeldActions(0.2);
+        Assert.Equal(0, Broken()); // Still inside the repeat delay.
+        player.UpdateHeldActions(0.15);
+        Assert.Equal(1, Broken());
+        player.UpdateHeldActions(0.1);
+        Assert.Equal(1, Broken());
+        player.UpdateHeldActions(0.1);
+        Assert.Equal(2, Broken());
+        player.UpdateHeldActions(5); // A long frame repeats only once.
+        Assert.Equal(3, Broken());
+
+        mouse.ReleaseButton(MouseButton.Left);
+        player.UpdateHeldActions(1);
+        mouse.PressButton(MouseButton.Left);
+        player.UpdateHeldActions(0.2);
+        Assert.Equal(3, Broken()); // Releasing resets the delay.
+    }
+
+    [Fact]
     public void NumberKeysAndWheelSelectThePlacedBlock()
     {
         using var session = new EngineSession(new GameSettings());

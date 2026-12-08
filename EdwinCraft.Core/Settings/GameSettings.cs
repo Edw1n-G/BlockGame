@@ -31,6 +31,9 @@ public class GameSettings
     /// <summary>Root folder for saved worlds; null disables saving (tests and benchmarks).</summary>
     public string? SaveDirectory { get; set; }
 
+    /// <summary>Grow trees on grass during generation.</summary>
+    public bool Trees { get; set; } = true;
+
     /// <summary>Per-user default save root used by the game.</summary>
     public static string DefaultSaveDirectory =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EdwinCraft", "saves");
@@ -70,6 +73,7 @@ public class GameSettings
                 Worldtype = this.Worldtype,
                 MapSize = this.MapSize,
                 SaveDirectory = this.SaveDirectory,
+                Trees = this.Trees,
                 Msaa = this.Msaa,
                 Fog = this.Fog,
                 FrameRate = this.FrameRate,

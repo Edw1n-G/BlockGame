@@ -26,6 +26,12 @@ public class PlayerSaveTests : IDisposable
         Assert.Equal(save, PlayerSave.TryLoad(_root));
         Assert.False(File.Exists(Path.Combine(_root, PlayerSave.FileName + ".tmp")));
 
+        var timed = save with { TimeOfDay = 1.75f };
+        Assert.True(timed.TrySave(_root));
+        Assert.Equal(0.75f, PlayerSave.TryLoad(_root)!.TimeOfDay);
+        Assert.True(save.TrySave(_root));
+        Assert.Null(PlayerSave.TryLoad(_root)!.TimeOfDay);
+
         File.WriteAllText(Path.Combine(_root, PlayerSave.FileName), "{ not json");
         Assert.Null(PlayerSave.TryLoad(_root));
     }

@@ -74,6 +74,38 @@ public static class SoundSynth
         return samples;
     }
 
+    /// <summary>
+    /// Two seconds of rain to loop: a soft hiss with sparse droplet ticks. The filter runs over the end
+    /// once before recording, so the loop seam does not click.
+    /// </summary>
+    public static short[] RainLoop(int seed)
+    {
+        const float seconds = 2f;
+        int length = (int)(SampleRate * seconds);
+        var noise = new float[length];
+        var random = new Random(seed);
+        for (int i = 0; i < length; i++) noise[i] = (float)random.NextDouble() * 2 - 1;
+        // Droplets: short bright ticks at random times, wrapped around the loop.
+        var ticks = new float[length];
+        for (int d = 0; d < 60; d++)
+        {
+            int start = random.Next(length);
+            float amplitude = 0.2f + (float)random.NextDouble() * 0.4f;
+            for (int k = 0; k < 120; k++)
+                ticks[(start + k) % length] += ((float)random.NextDouble() * 2 - 1) * amplitude * MathF.Exp(-k / 20f);
+        }
+        float low = 0, band = 0;
+        for (int i = length - 2000; i < length; i++) { low += 0.2f * (noise[i] - low); band += 0.5f * (ticks[i] - band); }
+        var samples = new short[length];
+        for (int i = 0; i < length; i++)
+        {
+            low += 0.2f * (noise[i] - low);
+            band += 0.5f * (ticks[i] - band);
+            samples[i] = ToPcm(low * 0.6f + band * 0.8f);
+        }
+        return samples;
+    }
+
     /// <summary>A short low thump for a placed block.</summary>
     public static short[] Place(int seed)
     {

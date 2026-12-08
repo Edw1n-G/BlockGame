@@ -59,7 +59,7 @@ High Prio Todos:
 Low Prio Todos:
 - shading (AO and per-face direction shading done)
 - ~~Block breaking effects~~ (debris particles)
-- Sound and Music (first step: synthesized block break, place, footstep and splash sounds, "Block Sounds" setting; see Documentation.md)
+- Sound and Music (first step: synthesized block break, place, footstep, splash and rain sounds, "Block Sounds" setting; see Documentation.md)
 - ~~water~~ (static sea level water with swimming)
 - Data driven terrain generation
 - Engine Integration with the FastNoise 2 node editor (with "Node Editor Live-Link" ticked in the start menu: the engine follows the tree selected in a running Node Editor, F6 sends the terrain's tree to the editor, F7 starts the editor, F8 copies the tree; the world graph can be pasted in the start menu settings; see Documentation.md)

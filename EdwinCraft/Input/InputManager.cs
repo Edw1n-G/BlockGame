@@ -31,7 +31,8 @@ public enum Actions
     StartNodeEditor,
     CopyNodeTree,
     ToggleThirdPerson,
-    ToggleWireframe
+    ToggleWireframe,
+    ToggleChunkBorders
 }
 
 /// <summary>Maps keyboard and mouse input to semantic actions and registered callbacks.</summary>
@@ -102,6 +103,7 @@ public class InputManager
         _keyBindings.Add(Actions.CopyNodeTree, Key.F8);
         _keyBindings.Add(Actions.ToggleThirdPerson, Key.F5);
         _keyBindings.Add(Actions.ToggleWireframe, Key.F9);
+        _keyBindings.Add(Actions.ToggleChunkBorders, Key.F10);
         _keyBindings.Add(Actions.ToggleDebugCamera, Key.F1);
         _keyBindings.Add(Actions.Up, Key.Space);
         _keyBindings.Add(Actions.Down, Key.ShiftLeft);

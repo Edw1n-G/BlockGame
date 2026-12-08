@@ -7,6 +7,7 @@ using EdwinCraft.Core.Terrain.Meshing;
 using EdwinCraft.Core.Player;
 using EdwinCraft.Player;
 using EdwinCraft.Core.Terrain.Chunks;
+using EdwinCraft.Core.Terrain;
 using EdwinCraft.Textures;
 using System.Diagnostics;
 using Silk.NET.Maths;
@@ -38,6 +39,8 @@ public class Renderer : IDisposable
     private PlayerModel? _playerModel;
     /// <summary>Debug view (F9): terrain is drawn as triangle edges, so face and chunk structure show.</summary>
     public bool Wireframe { get; set; }
+    /// <summary>Debug view: outlines the chunk the camera is in.</summary>
+    public bool ChunkBorders { get; set; }
     /// <summary>Feet position of the player model to draw (third-person or debug camera); null draws none.</summary>
     public System.Numerics.Vector3? PlayerFeet { get; set; }
     /// <summary>Look direction of the player model; only its horizontal part turns the figure.</summary>
@@ -215,6 +218,10 @@ public class Renderer : IDisposable
         if (PlayerFeet is { } feet)
             _playerModel?.Draw(_activeShader.View, _activeShader.Projection, feet, PlayerLook, _activeShader.Daylight);
 
+        if (ChunkBorders)
+            _highlight?.Draw(_activeShader.View, _activeShader.Projection, ChunkCorner(_camera.Position),
+                ChunkData.ChunkSize, new System.Numerics.Vector3(1f, 0.85f, 0.1f));
+
         if (HighlightedBlock is { } block)
             _highlight?.Draw(_activeShader.View, _activeShader.Projection, block);
 
@@ -224,6 +231,13 @@ public class Renderer : IDisposable
         }
     }
     
+    /// <summary>World position of the lowest corner of the chunk that holds <paramref name="position"/>.</summary>
+    internal static System.Numerics.Vector3 ChunkCorner(System.Numerics.Vector3 position) =>
+        new System.Numerics.Vector3(
+            MathF.Floor(position.X / ChunkData.ChunkSize),
+            MathF.Floor(position.Y / ChunkData.ChunkSize),
+            MathF.Floor(position.Z / ChunkData.ChunkSize)) * ChunkData.ChunkSize;
+
     /// <summary>Time of day (see <see cref="DayCycle"/>); null keeps full daylight and the original sky.</summary>
     public float? TimeOfDay { get; set; }
 

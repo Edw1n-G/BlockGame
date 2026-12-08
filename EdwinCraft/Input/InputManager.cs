@@ -49,6 +49,9 @@ public class InputManager
         InitializeDevices(input.Keyboards.FirstOrDefault(), input.Mice.FirstOrDefault());
     }
     
+    /// <summary>The system clipboard's text; null without a keyboard.</summary>
+    public string? GetClipboardText() => _keyboard?.ClipboardText;
+
     /// <summary>Puts text on the system clipboard; false without a keyboard.</summary>
     public bool SetClipboardText(string text)
     {

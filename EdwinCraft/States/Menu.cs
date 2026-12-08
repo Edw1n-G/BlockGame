@@ -23,6 +23,8 @@ public class Menu : IStates
     
     private bool _showSettings = false;
     private bool _confirmReset;
+    private string? _worldtypeText;
+    private string? _worldtypeMessage;
     
     public void Enter(GL gl, IInputContext inputContext,InputManager inputManager, StateManager manager)
     {
@@ -127,6 +129,35 @@ public class Menu : IStates
                     if (ui.Add(new Egui.Widgets.Slider<int>(ref seed, 1, 1000).Text("Seed")).Changed)
                     {
                         settings.Seed = seed;
+                        _confirmReset = false;
+                    }
+
+                    // World graph: an encoded FastNoise2 node tree, e.g. copied with F8 or from the Node Editor.
+                    _worldtypeText ??= settings.Worldtype;
+                    ui.Label("Weltgraph (FastNoise2 Node Tree):");
+                    ui.TextEditSingleline(ref _worldtypeText);
+                    // Applied only on a click, so half-typed text never becomes the world graph.
+                    string? candidate = null;
+                    if (ui.Button("Übernehmen").Clicked) candidate = _worldtypeText.Trim();
+                    if (ui.Button("Aus Zwischenablage").Clicked) candidate = _inputManager.GetClipboardText()?.Trim();
+                    if (candidate != null)
+                    {
+                        if (EdwinCraft.Core.Terrain.Generation.Noise.NoiseCalculator.IsValidNodeTree(candidate))
+                        {
+                            settings.Worldtype = candidate;
+                            _worldtypeMessage = null;
+                            _confirmReset = false;
+                        }
+                        else _worldtypeMessage = "Ungültiger Node Tree, der vorherige gilt weiter";
+                        _worldtypeText = settings.Worldtype;
+                    }
+                    bool isDefault = settings.Worldtype == GameSettings.DefaultWorldtype;
+                    ui.Label(_worldtypeMessage ?? (isDefault ? "Standard-Weltgraph" : "Eigener Weltgraph"));
+                    if (!isDefault && ui.Button("Standard-Weltgraph").Clicked)
+                    {
+                        settings.Worldtype = GameSettings.DefaultWorldtype;
+                        _worldtypeText = settings.Worldtype;
+                        _worldtypeMessage = null;
                         _confirmReset = false;
                     }
 

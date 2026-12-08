@@ -61,6 +61,14 @@ public class NoiseCalculator : IDisposable
         return true;
     }
 
+    /// <summary>True when the string decodes to a FastNoise2 node tree.</summary>
+    public static bool IsValidNodeTree(string? encodedNodeTree)
+    {
+        if (string.IsNullOrWhiteSpace(encodedNodeTree)) return false;
+        using var node = FastNoise.FromEncodedNodeTree(encodedNodeTree);
+        return node != null;
+    }
+
     private string? _currentNodeTree;
 
     /// <summary>The encoded tree the terrain is generated from: the world type, or the last tree set live.</summary>

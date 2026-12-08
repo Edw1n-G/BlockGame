@@ -32,6 +32,23 @@ public class PlayerMovementTests
     }
 
     [Fact]
+    public void HoldingLeftControlSprintsInFlight()
+    {
+        var input = new InputManager();
+        var keyboard = new FakeKeyboard();
+        input.InitializeDevices(keyboard, new FakeMouse());
+        using var player = new PlayerCharacter(Vector3.Zero, input);
+        using var movement = new PlayerMovement(player, input, new GameSettings { PlayerMoveSpeed = 10 });
+        keyboard.PressKey(Key.W); keyboard.PressKey(Key.ControlLeft);
+        movement.MovementUpdate(1);
+        Assert.InRange(player.Camera.Position.Length(), 10 * PlayerMovement.SprintFlightMultiplier - 0.001f, 10 * PlayerMovement.SprintFlightMultiplier + 0.001f);
+        keyboard.ReleaseKey(Key.ControlLeft);
+        var before = player.Camera.Position;
+        movement.MovementUpdate(1);
+        Assert.InRange((player.Camera.Position - before).Length(), 9.999f, 10.001f);
+    }
+
+    [Fact]
     public void DebugCameraResetsLookAndMovesWithoutStreamingThenReturnsToPlayer()
     {
         var input = new SampleInput();

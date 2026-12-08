@@ -15,6 +15,10 @@ public class PlayerMovement : IDisposable
     private Camera _activeCamera;
     /// <summary>Walking speed in blocks per second; flight keeps using PlayerMoveSpeed.</summary>
     public const float WalkSpeed = 5f;
+    /// <summary>Walking speed while Sprint (left Ctrl) is held.</summary>
+    public const float SprintWalkSpeed = 8f;
+    /// <summary>Flight speed multiplier while Sprint is held.</summary>
+    public const float SprintFlightMultiplier = 3f;
 
     public PlayerMovement(PlayerCharacter player, InputManager inputManager, GameSettings? settings = null)
         : this(player, new RealMovementInput(inputManager, settings ?? GameSettings.Current), settings) { }
@@ -52,7 +56,7 @@ public class PlayerMovement : IDisposable
             Vector3 front = Vector3.Normalize(new Vector3(_activeCamera.Front.X, 0, _activeCamera.Front.Z));
             Vector3 wish = front * direction.Z + _activeCamera.Right * direction.X;
             wish.Y = 0;
-            if (wish != Vector3.Zero) wish = Vector3.Normalize(wish) * WalkSpeed * sample.MovementFraction;
+            if (wish != Vector3.Zero) wish = Vector3.Normalize(wish) * (sample.Sprint ? SprintWalkSpeed : WalkSpeed) * sample.MovementFraction;
             _player.Walk((float)deltaTime, new Vector2(wish.X, wish.Z), direction.Y > 0);
             return;
         }
@@ -60,7 +64,7 @@ public class PlayerMovement : IDisposable
         if (direction == Vector3.Zero)
             return;
 
-        direction = Vector3.Normalize(direction) * _settings.PlayerMoveSpeed * (float)deltaTime * sample.MovementFraction;
+        direction = Vector3.Normalize(direction) * _settings.PlayerMoveSpeed * (sample.Sprint ? SprintFlightMultiplier : 1) * (float)deltaTime * sample.MovementFraction;
         
         // Only movement of the player camera triggers chunk streaming.
         if (ReferenceEquals(_activeCamera, _player.Camera))

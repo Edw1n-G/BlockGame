@@ -21,7 +21,8 @@ public enum Actions
     PlaceBlock,
     ToggleWalkMode,
     HotbarSlot1, HotbarSlot2, HotbarSlot3, HotbarSlot4, HotbarSlot5,
-    HotbarSlot6, HotbarSlot7, HotbarSlot8, HotbarSlot9
+    HotbarSlot6, HotbarSlot7, HotbarSlot8, HotbarSlot9,
+    Sprint
 }
 
 /// <summary>Maps keyboard and mouse input to semantic actions and registered callbacks.</summary>
@@ -83,6 +84,7 @@ public class InputManager
         _keyBindings.Add(Actions.Backward, Key.S);
         _keyBindings.Add(Actions.ToggleMouseLock, Key.F);
         _keyBindings.Add(Actions.ToggleWalkMode, Key.G);
+        _keyBindings.Add(Actions.Sprint, Key.ControlLeft);
         for (int slot = 0; slot < 9; slot++)
             _keyBindings.Add(Actions.HotbarSlot1 + slot, Key.Number1 + slot);
     }

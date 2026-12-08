@@ -36,6 +36,7 @@ public class Game : IStates
     private static TerrainGenerator _terrainGenerator = null!;
     private static ChunkProvider _chunkProvider = null!;
     private static ChunkRequestor _chunkRequestor = null!;
+    private static LodRingRequestor _lodRing = null!;
     public static float Fps = 0;
     
     private static GL _gl = null!;
@@ -103,7 +104,9 @@ public class Game : IStates
         
         // The requestor subscribes to player chunk changes and schedules terrain requests.
         _chunkRequestor = new ChunkRequestor(_player, _chunkProvider, _context.Settings);
-        _resources = new(() => _chunkRequestor.Stop(TimeSpan.Zero), () => _context.Shutdown(TimeSpan.Zero), _playerRenderer, _terrainTexture);
+        _lodRing = new LodRingRequestor(_player, _chunkProvider, _context.Settings);
+        _chunkRequestor.AllChunksUnloaded += _lodRing.Invalidate;
+        _resources = new(() => _chunkRequestor.Stop(TimeSpan.Zero) & _lodRing.Stop(TimeSpan.Zero), () => _context.Shutdown(TimeSpan.Zero), _playerRenderer, _terrainTexture);
         
         var jobContext = new JobContext(_terrainGenerator, _chunkProvider, _context.BlockRegistry);
         _context.JobScheduler.Start(_context.CoreAvailability.GetCores(), jobContext);

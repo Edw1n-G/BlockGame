@@ -113,4 +113,34 @@ public class BlockSelectionTests
         Assert.False(player.PickBlock());
         Assert.Equal(snow, player.SelectedBlockId);
     }
+
+    [Fact]
+    public void PlacingABlockOnGrassTurnsItIntoDirt()
+    {
+        using var session = new EngineSession(new GameSettings());
+        using var scope = session.Activate();
+        var registry = session.BlockRegistry;
+        ushort grass = registry.GetBlockId("core:grass"), dirt = registry.GetBlockId("core:dirt");
+        var ground = new ushort[ChunkData.BlockCount];
+        Array.Fill(ground, grass);
+        session.ChunkProvider.Chunkdata[new ChunkCoord(0, -1, 0, 0)] = new ChunkData(new ChunkCoord(0, -1, 0, 0), ground);
+        session.ChunkProvider.Chunkdata[new ChunkCoord(0, 0, 0, 0)] = new ChunkData(new ChunkCoord(0, 0, 0, 0));
+        var input = new InputManager();
+        var mouse = new FakeMouse();
+        input.InitializeDevices(new FakeKeyboard(), mouse);
+        using var player = new PlayerCharacter(new Vector3(8.5f, 2, 8.5f), input, session.World, session.Physics);
+        player.Camera.Rotate(0, 89);
+
+        // Leaves let light through: the grass stays.
+        player.SelectSlot(registry.GetBlockId("core:tree_leaves") - 1);
+        input.OnMouseClick(mouse, MouseButton.Right, Vector2.Zero);
+        Assert.Equal(grass, session.World.GetBlockAt(8, -1, 8));
+
+        // Stone on top (placed on the leaves' neighbour column) covers the grass.
+        player.Camera.Position = new Vector3(5.5f, 2, 5.5f);
+        player.SelectSlot(registry.GetBlockId("core:stone") - 1);
+        input.OnMouseClick(mouse, MouseButton.Right, Vector2.Zero);
+        Assert.Equal(registry.GetBlockId("core:stone"), session.World.GetBlockAt(5, 0, 5));
+        Assert.Equal(dirt, session.World.GetBlockAt(5, -1, 5));
+    }
 }

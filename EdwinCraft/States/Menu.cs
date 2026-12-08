@@ -143,6 +143,11 @@ public class Menu : IStates
                     }
                     else ui.Label("Keine gespeicherten Änderungen für diese Welt");
 
+                    // Development tool: the world follows the tree selected in a running FastNoise2 Node Editor.
+                    bool nodeEditor = settings.NodeEditorLink;
+                    if (ui.Checkbox(ref nodeEditor, "Node Editor Live-Link (Entwicklung)").Changed)
+                        settings.NodeEditorLink = nodeEditor;
+
                     if (ui.Button("Schließen").Clicked)
                     {
                         _showSettings = false;

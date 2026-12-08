@@ -216,6 +216,7 @@ public class Game : IStates
     
     private NodeEditorLink? _nodeEditor;
     private bool _nodeEditorOpened;
+    private bool _liveTreeApplied;
     private double _sinceNodeEditorPoll;
     /// <summary>Seconds between checks of the FastNoise2 Node Editor's shared memory.</summary>
     public const double NodeEditorPollSeconds = 0.5;
@@ -235,7 +236,15 @@ public class Game : IStates
             return;
         }
         Console.WriteLine($"[NodeEditor] Applied node tree {tree}");
-        NodeEditorStatus = $"applied tree {DateTime.Now:HH:mm:ss}";
+        if (!_liveTreeApplied)
+        {
+            // The world's save belongs to its own graph: from now on nothing is loaded from or written to it.
+            _liveTreeApplied = true;
+            _chunkProvider.DetachStore();
+            SavePlayer();
+            Console.WriteLine("[NodeEditor] Saving is off for this session so the live terrain does not mix into the saved world.");
+        }
+        NodeEditorStatus = $"applied tree {DateTime.Now:HH:mm:ss} (saving off)";
         _chunkRequestor.Reload();
     }
 
@@ -392,7 +401,7 @@ public class Game : IStates
 
     private void SavePlayer()
     {
-        if (_player != null && _context?.ChunkStore is { } store)
+        if (_player != null && !_liveTreeApplied && _context?.ChunkStore is { } store)
             (_player.CaptureSave() with { TimeOfDay = TimeOfDay }).TrySave(store.Directory);
     }
 

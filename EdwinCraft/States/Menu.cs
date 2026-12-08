@@ -215,6 +215,7 @@ public class Menu : IStates
                         frameUi.Label("F6 - Terrain to Node Editor (Live-Link)");
                         frameUi.Label("F7 - Start Node Editor (Live-Link)");
                         frameUi.Label("F8 - Copy terrain tree (Live-Link)");
+                        frameUi.Label("F9 - Wireframe");
                         frameUi.Label("F11 - Fullscreen");
                         frameUi.Label("F12 - Borderless Fullscreen");
                     });

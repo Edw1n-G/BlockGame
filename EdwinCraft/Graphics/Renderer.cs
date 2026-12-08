@@ -59,6 +59,9 @@ public class Renderer : IDisposable
         _gl.Enable(EnableCap.Multisample);
     }
 
+    /// <summary>Opaque-fog distance in blocks for a horizontal render distance in chunks.</summary>
+    internal static float FogEndFor(int renderDistanceChunks) => Math.Max(1, renderDistanceChunks - 0.5f) * 16;
+
     public void SetCamera(Camera camera)
     {
         _camera = camera;
@@ -77,6 +80,9 @@ public class Renderer : IDisposable
         }
         long maxTicks = (long)(5.0 / 1000.0 * Stopwatch.Frequency);
         
+        var settings = ChunkProvider.Settings;
+        // End fog half a chunk inside the selection so the outermost ring never pops in visibly.
+        _terrainshader.FogEnd = settings.Fog ? FogEndFor(settings.RenderDistance) : 0;
         Frustum frustum = _terrainshader.Use(_gl, _camera);
         _terrainshader.BindTexture(_terrainTexture);
 

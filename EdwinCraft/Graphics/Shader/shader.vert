@@ -5,7 +5,9 @@ struct ChunkTransform { vec4 originScale; vec4 reserved; };
 layout(std430, binding = 1) readonly buffer ChunkBuffer { ChunkTransform chunks[]; };
 uniform mat4 uView;
 uniform mat4 uProjection;
+uniform vec3 uCameraPosition;
 out vec3 fragTexCoords;
+out float fragHorizontalDistance;
 out float fragbrightness;
 
 const float aoLookup[4] = float[4](1.0, 0.8, 0.6, 0.4);
@@ -35,7 +37,9 @@ void main()
     vec4 transform = chunks[gl_BaseInstance].originScale;
     mat4 model = mat4(vec4(transform.w, 0, 0, 0), vec4(0, transform.w, 0, 0),
                       vec4(0, 0, transform.w, 0), vec4(transform.xyz, 1));
-    gl_Position = uProjection * uView * model * vec4(position, 1.0);
+    vec4 world = model * vec4(position, 1.0);
+    gl_Position = uProjection * uView * world;
+    fragHorizontalDistance = length(world.xz - uCameraPosition.xz);
     fragTexCoords = vec3(quadUVs[corner], float((faceData >> 15) & 65535u));
     fragbrightness = aoLookup[(ao >> (2 * corner)) & 3u];
 }

@@ -54,4 +54,47 @@ public class NodeEditorLinkTests
         var after = calculator.GetNoiseValues(0, 0, 0, 4, 1, 1);
         Assert.Contains(after, v => v != before);
     }
+
+    [Fact]
+    public void ImportRequestIsWrittenLikeTheNativeIpcAndNotReadBack()
+    {
+        byte[] shared = Block(9, NodeEditorLink.SelectedNodeMessage, "editor tree");
+        var order = new List<int>();
+        bool Write(int offset, byte[] data) { order.Add(offset); data.CopyTo(shared, offset); return true; }
+        using var link = new NodeEditorLink(() => shared, write: Write);
+
+        Assert.True(link.SendImportRequest("Ag@BBABA=="));
+        Assert.Equal([2, 1, 0], order); // Payload, type, then the counter that announces it.
+        Assert.Equal(10, shared[0]);
+        Assert.Equal(NodeEditorLink.ImportRequestMessage, shared[1]);
+        Assert.Equal("Ag@BBABA==\0", Encoding.ASCII.GetString(shared, 2, 11));
+        Assert.Null(link.Poll()); // Our own message.
+
+        shared[0] = 255;
+        Assert.True(link.SendImportRequest("x"));
+        Assert.Equal(0, shared[0]); // The counter wraps like the native unsigned char.
+    }
+
+    [Fact]
+    public void ImportRequestFailsWithoutARunningEditor()
+    {
+        using var noEditor = new NodeEditorLink(() => null, write: (_, _) => false);
+        Assert.False(noEditor.SendImportRequest("Ag@BBABA=="));
+        using var readOnly = new NodeEditorLink(() => new byte[NodeEditorLink.SharedMemorySize]);
+        Assert.False(readOnly.SendImportRequest("Ag@BBABA=="));
+        using var link = new NodeEditorLink(() => new byte[NodeEditorLink.SharedMemorySize], write: (_, _) => true);
+        Assert.False(link.SendImportRequest(new string('A', NodeEditorLink.SharedMemorySize)));
+    }
+
+    [Fact]
+    public void CurrentNodeTreeFollowsLiveTrees()
+    {
+        var settings = new GameSettings();
+        using var calculator = new NoiseCalculator(settings);
+        Assert.Equal(settings.Worldtype, calculator.CurrentNodeTree);
+        Assert.False(calculator.TrySetNodeTree("not a tree"));
+        Assert.Equal(settings.Worldtype, calculator.CurrentNodeTree);
+        Assert.True(calculator.TrySetNodeTree("Ag@BBABA=="));
+        Assert.Equal("Ag@BBABA==", calculator.CurrentNodeTree);
+    }
 }

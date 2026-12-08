@@ -34,6 +34,7 @@ Middle Click Pick the block under the crosshair
 C (hold) Zoom
 F2 Screenshot (saved next to the saves folder, in screenshots)
 F3 Hide / show the debug windows
+F6 Send the terrain's node tree to a running FastNoise2 Node Editor (only with "Node Editor Live-Link" ticked in the start menu)
 
 
 High Prio Todos:

@@ -76,6 +76,7 @@ public class Game : IStates
             _inputManager.SetActionBindings(Actions.Close, TogglePause);
             _inputManager.SetActionBindings(Actions.Screenshot, () => _screenshotRequested = true);
             _inputManager.SetActionBindings(Actions.ToggleDebugUi, () => UIManager.ShowDebugUi = !UIManager.ShowDebugUi);
+            _inputManager.SetActionBindings(Actions.SendToNodeEditor, SendTreeToNodeEditor);
         }
 
         // Frame benchmarks must not read or write saved worlds.
@@ -225,6 +226,15 @@ public class Game : IStates
         }
         Console.WriteLine($"[NodeEditor] Applied node tree {tree}");
         _chunkRequestor.Reload();
+    }
+
+    /// <summary>F6: adds the terrain's current tree to a running Node Editor's graph (only with the link enabled).</summary>
+    private void SendTreeToNodeEditor()
+    {
+        if (!_context.Settings.NodeEditorLink) return;
+        _nodeEditor ??= NodeEditorLink.TryCreate();
+        bool sent = _nodeEditor?.SendImportRequest(_context.NoiseCalculator.CurrentNodeTree) == true;
+        Console.WriteLine(sent ? "[NodeEditor] Sent the terrain tree to the editor." : "[NodeEditor] No running Node Editor to send the terrain tree to.");
     }
 
     public void Update(double deltaTime)

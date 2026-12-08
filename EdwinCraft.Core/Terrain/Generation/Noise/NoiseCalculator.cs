@@ -56,14 +56,23 @@ public class NoiseCalculator : IDisposable
         if (node == null) return false;
         var old = _Node;
         _Node = node;
+        CurrentNodeTree = encodedNodeTree;
         if (old != null) lock (_retired) _retired.Add(old);
         return true;
     }
 
+    private string? _currentNodeTree;
+
+    /// <summary>The encoded tree the terrain is generated from: the world type, or the last tree set live.</summary>
+    public string CurrentNodeTree
+    {
+        get => _currentNodeTree ?? _customWorldtype ?? _settings?.Worldtype ?? GameSettings.Current.Worldtype;
+        private set => _currentNodeTree = value;
+    }
+
     private void SetNoiseParameters()
     {
-        string nodeTree = _customWorldtype ?? _settings?.Worldtype ?? GameSettings.Current.Worldtype;
-        _Node = FastNoise.FromEncodedNodeTree(nodeTree);
+        _Node = FastNoise.FromEncodedNodeTree(CurrentNodeTree);
     }
 
     /// <summary>Allocates a density grid in x-fastest order; step size is the world-space distance between samples.</summary>

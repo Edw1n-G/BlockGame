@@ -149,10 +149,43 @@ public class TerrainGenerator
             ArrayPool<float>.Shared.Return(densityField);
         }
 
+        if (_settings.Caves)
+            CarveCaves(chunkBlocks, chunkStartX, chunkStartY, chunkStartZ, stepSize);
+
         if (coord.LodLevel == 0 && _settings.Trees && _logId != 0 && _leavesId != 0)
             PlaceTrees(chunkBlocks, chunkStartX, chunkStartZ);
 
         return new ChunkData(coord, chunkBlocks);
+    }
+
+    /// <summary>
+    /// Carves tunnels (<see cref="CaveCarver"/>) through stone and dirt. Surface blocks (grass, snow
+    /// and sea floors) stay, so most caves open only where cliffs cut them. Carved cells below sea
+    /// level fill with water, like other underground air.
+    /// </summary>
+    private void CarveCaves(ushort[] blocks, int chunkStartX, int chunkStartY, int chunkStartZ, int stepSize)
+    {
+        bool[] carve = ArrayPool<bool>.Shared.Rent(ChunkData.BlockCount);
+        try
+        {
+            if (!CaveCarver.Fill(carve.AsSpan(0, ChunkData.BlockCount), _settings.Seed, chunkStartX, chunkStartY, chunkStartZ, stepSize))
+                return;
+            for (int i = 0; i < ChunkData.BlockCount; i++)
+            {
+                if (!carve[i]) continue;
+                ushort block = blocks[i];
+                if (block != _stoneId && block != _dirtId) continue;
+                // Keep a dirt block that is the top of a sea floor.
+                int y = (i >> 4) & 15;
+                if (block == _dirtId && y < 15 && blocks[i + 16] == _waterId && _waterId != 0) continue;
+                int globalY = chunkStartY + y * stepSize;
+                blocks[i] = _waterId != 0 && globalY < SeaLevel ? _waterId : (ushort)0;
+            }
+        }
+        finally
+        {
+            ArrayPool<bool>.Shared.Return(carve);
+        }
     }
 
     // One column in TreeChance gets a tree attempt.

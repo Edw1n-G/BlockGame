@@ -1,0 +1,92 @@
+namespace EdwinCraft.Core.Terrain.Generation;
+
+/// <summary>
+/// Spaghetti caves: a block is carved where two independent smooth 3D noise fields are both
+/// close to their middle value, which traces long winding tunnels. The fields are sampled on a
+/// 4-block grid and interpolated, so carving costs little next to terrain generation. Results
+/// are a pure function of seed and world position, so chunks agree at their borders.
+/// </summary>
+public static class CaveCarver
+{
+    /// <summary>Tunnel width threshold: larger values give wider, more frequent caves.</summary>
+    public const float Width = 0.07f;
+    /// <summary>World blocks per noise cell.</summary>
+    public const float Scale = 28f;
+    /// <summary>Caves only form below this world Y, keeping mountain tops intact.</summary>
+    public const int MaxY = 48;
+    private const int Grid = 4;
+    private const int GridPoints = 16 / Grid + 1;
+
+    /// <summary>
+    /// Fills <paramref name="carve"/> (16³, x*256 + y*16 + z) with whether each block is inside a tunnel.
+    /// Returns false (and leaves the mask untouched) when the chunk lies entirely above <see cref="MaxY"/>.
+    /// </summary>
+    public static bool Fill(Span<bool> carve, int seed, int chunkStartX, int chunkStartY, int chunkStartZ, int stepSize)
+    {
+        if (chunkStartY >= MaxY) return false;
+        Span<float> a = stackalloc float[GridPoints * GridPoints * GridPoints];
+        Span<float> b = stackalloc float[GridPoints * GridPoints * GridPoints];
+        for (int gx = 0; gx < GridPoints; gx++)
+        for (int gy = 0; gy < GridPoints; gy++)
+        for (int gz = 0; gz < GridPoints; gz++)
+        {
+            float wx = (chunkStartX + gx * Grid * stepSize) / Scale;
+            float wy = (chunkStartY + gy * Grid * stepSize) / Scale;
+            float wz = (chunkStartZ + gz * Grid * stepSize) / Scale;
+            int i = (gx * GridPoints + gy) * GridPoints + gz;
+            a[i] = ValueNoise(seed, wx, wy * 1.6f, wz);
+            b[i] = ValueNoise(seed ^ 0x5bd1e995, wx + 17.3f, wy * 1.6f, wz - 9.1f);
+        }
+
+        for (int x = 0; x < 16; x++)
+        for (int y = 0; y < 16; y++)
+        {
+            bool tooHigh = chunkStartY + y * stepSize >= MaxY;
+            for (int z = 0; z < 16; z++)
+            {
+                int index = x * 256 + y * 16 + z;
+                if (tooHigh) { carve[index] = false; continue; }
+                float na = Interpolate(a, x, y, z), nb = Interpolate(b, x, y, z);
+                carve[index] = MathF.Abs(na - 0.5f) < Width && MathF.Abs(nb - 0.5f) < Width;
+            }
+        }
+        return true;
+    }
+
+    private static float Interpolate(ReadOnlySpan<float> grid, int x, int y, int z)
+    {
+        int gx = x / Grid, gy = y / Grid, gz = z / Grid;
+        float fx = (x % Grid) / (float)Grid, fy = (y % Grid) / (float)Grid, fz = (z % Grid) / (float)Grid;
+        int i000 = (gx * GridPoints + gy) * GridPoints + gz;
+        const int dX = GridPoints * GridPoints, dY = GridPoints, dZ = 1;
+        float x00 = Lerp(grid[i000], grid[i000 + dX], fx), x10 = Lerp(grid[i000 + dY], grid[i000 + dX + dY], fx);
+        float x01 = Lerp(grid[i000 + dZ], grid[i000 + dX + dZ], fx), x11 = Lerp(grid[i000 + dY + dZ], grid[i000 + dX + dY + dZ], fx);
+        return Lerp(Lerp(x00, x10, fy), Lerp(x01, x11, fy), fz);
+    }
+
+    /// <summary>Smooth value noise in [0, 1].</summary>
+    internal static float ValueNoise(int seed, float x, float y, float z)
+    {
+        int ix = (int)MathF.Floor(x), iy = (int)MathF.Floor(y), iz = (int)MathF.Floor(z);
+        float fx = Smooth(x - ix), fy = Smooth(y - iy), fz = Smooth(z - iz);
+        float c000 = Hash(seed, ix, iy, iz), c100 = Hash(seed, ix + 1, iy, iz);
+        float c010 = Hash(seed, ix, iy + 1, iz), c110 = Hash(seed, ix + 1, iy + 1, iz);
+        float c001 = Hash(seed, ix, iy, iz + 1), c101 = Hash(seed, ix + 1, iy, iz + 1);
+        float c011 = Hash(seed, ix, iy + 1, iz + 1), c111 = Hash(seed, ix + 1, iy + 1, iz + 1);
+        return Lerp(Lerp(Lerp(c000, c100, fx), Lerp(c010, c110, fx), fy),
+                    Lerp(Lerp(c001, c101, fx), Lerp(c011, c111, fx), fy), fz);
+    }
+
+    private static float Hash(int seed, int x, int y, int z)
+    {
+        ulong h = (ulong)(uint)seed * 0x9E3779B97F4A7C15UL;
+        h ^= (ulong)(uint)x * 0xBF58476D1CE4E5B9UL;
+        h ^= (ulong)(uint)y * 0x94D049BB133111EBUL;
+        h ^= (ulong)(uint)z * 0xD6E8FEB86659FD93UL;
+        h ^= h >> 31; h *= 0xBF58476D1CE4E5B9UL; h ^= h >> 29;
+        return (h >> 40) / (float)(1 << 24);
+    }
+
+    private static float Smooth(float t) => t * t * (3 - 2 * t);
+    private static float Lerp(float a, float b, float t) => a + (b - a) * t;
+}

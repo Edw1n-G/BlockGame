@@ -223,6 +223,23 @@ public class Game : IStates
     private NodeEditorLink? _nodeEditor;
     private bool _nodeEditorOpened;
     private bool _liveTreeApplied;
+    private System.Diagnostics.Stopwatch? _liveTreeReload;
+
+    /// <summary>
+    /// After a live tree, reports how long the reload took until every queue (selection, generation,
+    /// meshing, upload) was empty: the editing latency for the loaded area.
+    /// </summary>
+    private void ReportLiveTreeReload()
+    {
+        if (_liveTreeReload is not { } timer) return;
+        var queues = _chunkProvider.JobScheduler!.QueueDepths;
+        if (_chunkRequestor.IsUpdating || queues.Generation > 0 || queues.Mesh > 0
+            || !_chunkProvider.PendingMeshRequests.IsEmpty || !_chunkProvider.UploadQueue.IsEmpty) return;
+        _liveTreeReload = null;
+        double seconds = timer.Elapsed.TotalSeconds;
+        Console.WriteLine($"[NodeEditor] Terrain regenerated in {seconds:0.00} s");
+        NodeEditorStatus = $"applied tree {DateTime.Now:HH:mm:ss}, ready in {seconds:0.0} s (saving off)";
+    }
     private double _sinceNodeEditorPoll;
     /// <summary>Seconds between checks of the FastNoise2 Node Editor's shared memory.</summary>
     public const double NodeEditorPollSeconds = 0.5;
@@ -251,6 +268,7 @@ public class Game : IStates
             Console.WriteLine("[NodeEditor] Saving is off for this session so the live terrain does not mix into the saved world.");
         }
         NodeEditorStatus = $"applied tree {DateTime.Now:HH:mm:ss} (saving off)";
+        _liveTreeReload = System.Diagnostics.Stopwatch.StartNew();
         _chunkRequestor.Reload();
     }
 
@@ -324,7 +342,7 @@ public class Game : IStates
             else _rain?.Update((float)deltaTime, (DebugCamera ?? PlayerCamera).Position, RainIntensity, _context.World.IsSolidForMovement);
         }
         else _benchmark.Update(_playerMovement, PlayerCamera);
-        if (_benchmark == null) PollNodeEditor(deltaTime);
+        if (_benchmark == null) { PollNodeEditor(deltaTime); ReportLiveTreeReload(); }
         if (_benchmark == null && UIManager.ShowDebugUi) SampleDensityHere();
         if (_context.Settings.DayNight) TimeOfDay = DayCycle.Advance(TimeOfDay, deltaTime, _context.Settings.DayLengthSeconds);
         _sinceAutosave += deltaTime;

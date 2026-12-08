@@ -126,6 +126,8 @@ namespace EdwinCraft.Graphics.UI
                         if (ui.Checkbox(ref seeThrough, "See-through Water").Changed) _settings.SeeThroughWater = seeThrough;
                         bool sky = _settings.SkyGradient;
                         if (ui.Checkbox(ref sky, "Sky Gradient").Changed) _settings.SkyGradient = sky;
+                        bool clouds = _settings.Clouds;
+                        if (ui.Checkbox(ref clouds, "Clouds").Changed) _settings.Clouds = clouds;
                         bool weather = _settings.Weather;
                         if (ui.Checkbox(ref weather, "Weather (Rain)").Changed) _settings.Weather = weather;
                         bool lod = _settings.Lod;

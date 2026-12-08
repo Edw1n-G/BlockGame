@@ -43,6 +43,28 @@ public class RainTests
     }
 
     [Fact]
+    public void AboveTheSnowLineDropsAreSnowAndFallSlowly()
+    {
+        Assert.True(Rain.IsSnow(new Vector3(0, Rain.SnowLine + 1, 0)));
+        Assert.False(Rain.IsSnow(new Vector3(0, Rain.SnowLine, 0)));
+
+        bool Open(int x, int y, int z) => false;
+        var high = new Rain(seed: 3);
+        var camera = new Vector3(0, Rain.SnowLine + 40, 0);
+        high.Update(1 / 60f, camera, 1, Open);
+        var before = high.Drops.ToArray();
+        Assert.All(before, d => Assert.True(Rain.IsSnow(d)));
+        high.Update(0.5f, camera, 0, Open);
+        Assert.Equal(before[0].Y - Rain.SnowFallSpeed * 0.5f, high.Drops[0].Y, 3);
+
+        var low = new Rain(seed: 3);
+        low.Update(1 / 60f, new Vector3(0, 0, 0), 1, Open);
+        float y = low.Drops[0].Y;
+        low.Update(0.1f, new Vector3(0, 0, 0), 0, Open);
+        Assert.Equal(y - Rain.FallSpeed * 0.1f, low.Drops[0].Y, 3);
+    }
+
+    [Fact]
     public void WeatherIsOnByDefaultPersistedAndOffForFrameBenchmarks()
     {
         Assert.True(new GameSettings().Weather);

@@ -23,6 +23,8 @@ public class TerrainGenerator
 
     /// <summary>Air below this world Y fills with water (seas, lakes and flooded caves).</summary>
     public const int SeaLevel = 0;
+    /// <summary>Top blocks above this world height are snow, and precipitation above it falls as snow.</summary>
+    public const int SnowLine = 80;
     
     public TerrainGenerator(
         NoiseCalculator? noiseCalculator = null,
@@ -118,7 +120,7 @@ public class TerrainGenerator
                                 // Sea and lake floors are dirt rather than grass.
                                 chunkBlocks[blockIndex] = _dirtId;
                             }
-                            else if (globalY > 80 && isTopSolidBlock)
+                            else if (globalY > SnowLine && isTopSolidBlock)
                             {
                                 chunkBlocks[blockIndex] = _snowId;
                             }

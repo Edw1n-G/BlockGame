@@ -13,6 +13,13 @@ public sealed class Rain
     public const float Radius = 18f;
     public const float SpawnHeight = 16f;
     public const float FallSpeed = 22f;
+    /// <summary>Drops above the snow line fall as snowflakes at this speed.</summary>
+    public const float SnowFallSpeed = 3f;
+    /// <summary>World height above which drops are snow (<see cref="Terrain.Generation.TerrainGenerator.SnowLine"/>).</summary>
+    public const float SnowLine = Terrain.Generation.TerrainGenerator.SnowLine;
+
+    /// <summary>Whether a drop at this height is a snowflake.</summary>
+    public static bool IsSnow(Vector3 drop) => drop.Y > SnowLine;
     /// <summary>Length of the weather cycle in seconds; it rains during the last <see cref="RainSeconds"/>.</summary>
     public const double CycleSeconds = 900;
     public const double RainSeconds = 180;
@@ -43,11 +50,10 @@ public sealed class Rain
     public void Update(float seconds, Vector3 camera, float intensity, Func<int, int, int, bool> isSolid)
     {
         if (seconds <= 0) return;
-        float fall = FallSpeed * seconds;
         for (int i = 0; i < Count;)
         {
             ref var drop = ref _drops[i];
-            drop.Y -= fall;
+            drop.Y -= (IsSnow(drop) ? SnowFallSpeed : FallSpeed) * seconds;
             bool outside = drop.Y < camera.Y - SpawnHeight
                 || MathF.Abs(drop.X - camera.X) > Radius || MathF.Abs(drop.Z - camera.Z) > Radius;
             if (outside || isSolid((int)MathF.Floor(drop.X), (int)MathF.Floor(drop.Y), (int)MathF.Floor(drop.Z)))

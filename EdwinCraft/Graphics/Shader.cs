@@ -12,9 +12,13 @@ namespace EdwinCraft.Graphics
         private GL _gl;
         private readonly Dictionary<string, int> _uniformLocations = new(StringComparer.Ordinal);
 
-        public Shader(GL gl, string vertexPath, string fragmentPath)
+        private readonly IReadOnlyList<string> _defines;
+
+        /// <param name="defines">Preprocessor symbols defined after each source's #version line.</param>
+        public Shader(GL gl, string vertexPath, string fragmentPath, IReadOnlyList<string>? defines = null)
         {
             _gl = gl;
+            _defines = defines ?? [];
 
             uint vertex = LoadShader(ShaderType.VertexShader, vertexPath);
             uint fragment = LoadShader(ShaderType.FragmentShader, fragmentPath);
@@ -106,9 +110,19 @@ namespace EdwinCraft.Graphics
             return location;
         }
 
+        /// <summary>Inserts <c>#define</c> lines after the first line (the #version directive).</summary>
+        internal static string InsertDefines(string source, IReadOnlyList<string> defines)
+        {
+            if (defines.Count == 0) return source;
+            int lineEnd = source.IndexOf('\n');
+            string header = lineEnd < 0 ? source + "\n" : source[..(lineEnd + 1)];
+            string rest = lineEnd < 0 ? "" : source[(lineEnd + 1)..];
+            return header + string.Concat(defines.Select(d => $"#define {d}\n")) + rest;
+        }
+
         private uint LoadShader(ShaderType type, string path)
         {
-            string src = File.ReadAllText(path);
+            string src = InsertDefines(File.ReadAllText(path), _defines);
             uint handle = _gl.CreateShader(type);
             _gl.ShaderSource(handle, src);
             _gl.CompileShader(handle);

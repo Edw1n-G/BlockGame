@@ -11,6 +11,9 @@ public class Lod0Mesher : BaseMesher
 {
     private ushort[] _blockData = [];
     private ushort[]?[] _neighborCache = new ushort[27][]; // Cache neighbor block arrays once because face and AO queries reuse them frequently.
+    // Fluid (water) is see-through: solid faces next to it are kept, fluid faces only border air,
+    // and fluid does not darken ambient occlusion. 0 when the registry has no fluid.
+    private ushort _fluidId;
     
     // The shader converts the packed AO level (0..3) to brightness.
     
@@ -27,6 +30,7 @@ public class Lod0Mesher : BaseMesher
         SourceMeshRevision = chunkData.MeshRevision;
         if (chunkData.Blocks is not { } blocks) return;
         this._blockData = blocks;
+        _fluidId = _blockRegistry.FluidId;
         CreateNeighborCache();
         snapshotsCaptured?.Invoke();
         BuildMeshData();
@@ -84,22 +88,24 @@ public class Lod0Mesher : BaseMesher
             // Interior blocks do not need neighbor-chunk lookups.
             if (x > 0 && x < 15 && y > 0 && y < 15 && z > 0 && z < 15)
             {
-                if (data[idx + 16] == 0)   CreateCubeFace(x, y, z, BlockDefinitionLoader.Top);     // y+1
-                if (data[idx - 16] == 0)   CreateCubeFace(x, y, z, BlockDefinitionLoader.Bottom);  // y-1
-                if (data[idx + 1] == 0)    CreateCubeFace(x, y, z, BlockDefinitionLoader.Front);   // z+1
-                if (data[idx - 1] == 0)    CreateCubeFace(x, y, z, BlockDefinitionLoader.Back);    // z-1
-                if (data[idx - 256] == 0)  CreateCubeFace(x, y, z, BlockDefinitionLoader.Left);    // x-1
-                if (data[idx + 256] == 0)  CreateCubeFace(x, y, z, BlockDefinitionLoader.Right);   // x+1
+                ushort self = data[idx];
+                if (IsOpen(self, data[idx + 16]))  CreateCubeFace(x, y, z, BlockDefinitionLoader.Top);     // y+1
+                if (IsOpen(self, data[idx - 16]))  CreateCubeFace(x, y, z, BlockDefinitionLoader.Bottom);  // y-1
+                if (IsOpen(self, data[idx + 1]))   CreateCubeFace(x, y, z, BlockDefinitionLoader.Front);   // z+1
+                if (IsOpen(self, data[idx - 1]))   CreateCubeFace(x, y, z, BlockDefinitionLoader.Back);    // z-1
+                if (IsOpen(self, data[idx - 256])) CreateCubeFace(x, y, z, BlockDefinitionLoader.Left);    // x-1
+                if (IsOpen(self, data[idx + 256])) CreateCubeFace(x, y, z, BlockDefinitionLoader.Right);   // x+1
             }
             // Boundary blocks may need neighbor-chunk data.
             else
             {
-                if (!IsBlock(x, y + 1, z)) CreateCubeFace(x, y, z, BlockDefinitionLoader.Top);
-                if (!IsBlock(x, y - 1, z)) CreateCubeFace(x, y, z, BlockDefinitionLoader.Bottom);
-                if (!IsBlock(x, y, z + 1)) CreateCubeFace(x, y, z, BlockDefinitionLoader.Front);
-                if (!IsBlock(x, y, z - 1)) CreateCubeFace(x, y, z, BlockDefinitionLoader.Back);
-                if (!IsBlock(x - 1, y, z)) CreateCubeFace(x, y, z, BlockDefinitionLoader.Left);
-                if (!IsBlock(x + 1, y, z)) CreateCubeFace(x, y, z, BlockDefinitionLoader.Right);
+                ushort self = data[idx];
+                if (IsOpen(self, BlockAt(x, y + 1, z))) CreateCubeFace(x, y, z, BlockDefinitionLoader.Top);
+                if (IsOpen(self, BlockAt(x, y - 1, z))) CreateCubeFace(x, y, z, BlockDefinitionLoader.Bottom);
+                if (IsOpen(self, BlockAt(x, y, z + 1))) CreateCubeFace(x, y, z, BlockDefinitionLoader.Front);
+                if (IsOpen(self, BlockAt(x, y, z - 1))) CreateCubeFace(x, y, z, BlockDefinitionLoader.Back);
+                if (IsOpen(self, BlockAt(x - 1, y, z))) CreateCubeFace(x, y, z, BlockDefinitionLoader.Left);
+                if (IsOpen(self, BlockAt(x + 1, y, z))) CreateCubeFace(x, y, z, BlockDefinitionLoader.Right);
             }
         }
         
@@ -121,22 +127,35 @@ public class Lod0Mesher : BaseMesher
         
         AddFace(x, y, z, face, textureLayer, ao0, ao1, ao2, ao3);
     }
+    /// <summary>Whether a face of <paramref name="self"/> toward <paramref name="neighbor"/> is visible.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool IsOpen(ushort self, ushort neighbor) =>
+        neighbor == 0 || (neighbor == _fluidId && self != _fluidId);
+
+    /// <summary>Whether a block occludes light for ambient occlusion (any non-air, non-fluid block).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool IsBlock(int x, int y, int z)
+    {
+        ushort id = BlockAt(x, y, z);
+        return id != 0 && id != _fluidId;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private ushort BlockAt(int x, int y, int z)
     {
         // All coordinates are in 0..15 exactly when their combined high bits are zero.
         // A negative coordinate retains its sign bit and fails the unsigned comparison.
         if ((uint)(x | y | z) < 16u)
         {
-            return _blockData[x * 256 + y * 16 + z] != 0;
+            return _blockData[x * 256 + y * 16 + z];
         }
 
         // Consult the neighbor cache only when coordinates leave this chunk.
-        return IsBlockNeighbor(x, y, z);
+        return BlockAtNeighbor(x, y, z);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private bool IsBlockNeighbor(int x, int y, int z)
+    private ushort BlockAtNeighbor(int x, int y, int z)
     {
         // Face/AO queries are at most one block outside the chunk (-1..16).
         // Arithmetic shifts map these to neighbor offsets -1/0/1, including -1.
@@ -145,13 +164,7 @@ public class Lod0Mesher : BaseMesher
         int cz = (z >> 4) + 1;
 
         var neighborData = _neighborCache[cx * 9 + cy * 3 + cz];
-
-        if (neighborData != null)
-        {
-            return neighborData[(x & 15) * 256 + (y & 15) * 16 + (z & 15)] != 0;
-        }
-
-        return false;
+        return neighborData != null ? neighborData[(x & 15) * 256 + (y & 15) * 16 + (z & 15)] : (ushort)0;
     }
     
     // Signed bytes suffice because AO offsets are limited to -1, 0, and 1.

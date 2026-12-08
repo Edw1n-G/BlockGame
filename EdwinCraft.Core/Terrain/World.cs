@@ -32,6 +32,15 @@ public class World : IWorld
         return _chunkProvider.GetBlockAt(x, y, z);
     }
 
+    /// <summary>Whether a block stops movement. Unloaded chunks count as solid so bodies wait for terrain.</summary>
+    public bool IsSolidForMovement(int x, int y, int z)
+    {
+        var data = _chunkProvider.GetChunkData(ChunkData.WorldToChunkCoord(x, y, z));
+        if (data is null) return true;
+        var (lx, ly, lz) = ChunkData.WorldToLocal(x, y, z);
+        return data.GetBlock(lx, ly, lz) != 0;
+    }
+
     /// <inheritdoc/>
     bool IWorld.ModifyBlock(int x, int y, int z, ushort blockId)
     {

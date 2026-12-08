@@ -26,6 +26,7 @@ F11 Fullscreen
 F12 Borderless
 WASD, Shift, Space Movement
 F Cursor Toggle
+G Walk / Fly (Space jumps while walking)
 
 
 High Prio Todos:
@@ -40,7 +41,7 @@ High Prio Todos:
 - LODs (idk how to make good ones with cubic chunks)
   - LOD0 chunks but without the data
 - Player Object
-- Physics
+- ~~Physics~~ (walking mode with gravity and collision, toggle with G)
 
 Low Prio Todos:
 - shading (AO done)

@@ -87,6 +87,7 @@ public class Game : IStates
             _playerMovement = new PlayerMovement(_player, _benchmark.Input, _context.Settings);
             _inputManager.SetActionBindings(Actions.DestroyBlock, () => { });
             _inputManager.SetActionBindings(Actions.PlaceBlock, () => { });
+            _inputManager.SetActionBindings(Actions.ToggleWalkMode, () => { });
             _inputManager.SetActionBindings(Actions.Fullscreen, () => { });
             _inputManager.SetActionBindings(Actions.Borderless, () => { });
         }

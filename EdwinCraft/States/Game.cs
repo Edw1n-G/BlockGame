@@ -214,6 +214,7 @@ public class Game : IStates
                 _playerRenderer.PlayerLook = PlayerCamera.Front;
                 var viewer = DebugCamera ?? ThirdPersonCamera ?? PlayerCamera;
                 _sound?.SetListener(viewer.Position, viewer.Front, viewer.GlobalUp);
+                _sound?.SetVolume(_context.Settings.SoundVolume);
                 PlayFootsteps();
                 var eye = viewer.Position;
                 _playerRenderer.CameraInWater = _context.World.IsFluid((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z));

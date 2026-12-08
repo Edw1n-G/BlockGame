@@ -21,6 +21,7 @@ public class UserSettingsTests : IDisposable
         source.SetMouseSensitivity(0.3f);
         source.SetFieldOfView(70f);
         source.InvertMouseY = true;
+        source.SetSoundVolume(0.25f);
         Assert.True(UserSettings.From(source).TrySave(_path));
 
         var target = new GameSettings();
@@ -30,6 +31,7 @@ public class UserSettingsTests : IDisposable
         Assert.Equal(0.3f, target.MouseSensitivity);
         Assert.Equal(70f, target.FieldOfView);
         Assert.True(target.InvertMouseY);
+        Assert.Equal(0.25f, target.SoundVolume);
         Assert.False(target.Fog);
         Assert.False(target.DayNight);
         Assert.False(target.Lod);
@@ -49,6 +51,7 @@ public class UserSettingsTests : IDisposable
         var defaults = new GameSettings();
         Assert.Equal(defaults.VerticalRenderDistance, target.VerticalRenderDistance);
         Assert.Equal(defaults.MouseSensitivity, target.MouseSensitivity);
+        Assert.Equal(GameSettings.DefaultSoundVolume, target.SoundVolume);
         Assert.True(target.Fog);
 
         File.WriteAllText(_path, "not json");
@@ -106,5 +109,16 @@ public class UserSettingsTests : IDisposable
         var fallback = new GameSettings { Worldtype = "Ag@BBABA==" };
         UserSettings.TryLoad(_path)!.ApplyTo(fallback);
         Assert.Equal(GameSettings.DefaultWorldtype, fallback.Worldtype);
+    }
+
+    [Theory]
+    [InlineData(-1f, 0f)]
+    [InlineData(2f, 1f)]
+    [InlineData(float.NaN, GameSettings.DefaultSoundVolume)]
+    public void SoundVolumeIsClampedAndIgnoresNaN(float input, float expected)
+    {
+        var settings = new GameSettings();
+        settings.SetSoundVolume(input);
+        Assert.Equal(expected, settings.SoundVolume);
     }
 }

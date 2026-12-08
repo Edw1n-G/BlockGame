@@ -4,7 +4,7 @@ using EdwinCraft.Core.Terrain.Chunks;
 
 namespace EdwinCraft.Core.Jobs;
 
-/// <summary>Generates chunk data and publishes it only while its request token remains current.</summary>
+/// <summary>Loads saved chunk data or generates it, and publishes it and publishes it only while its request token remains current.</summary>
 public class ChunkLoadOrGenerateJob : IJob
 {
     private ChunkCoord ChunkCoord;
@@ -20,7 +20,7 @@ public class ChunkLoadOrGenerateJob : IJob
     {
         try
         {
-            ChunkData newChunk = context.TerrainGen.GenerateChunk(ChunkCoord);
+            ChunkData newChunk = context.Provider.Store?.TryLoad(ChunkCoord) ?? context.TerrainGen.GenerateChunk(ChunkCoord);
             context.Provider.Metrics.Generated();
             if (!context.Provider.TryPublishChunkData(ChunkCoord, _generation, newChunk)) return;
 

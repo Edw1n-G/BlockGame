@@ -3,6 +3,7 @@ using EdwinCraft.Core.Engine;
 using EdwinCraft.Core.Jobs;
 using EdwinCraft.Core.Terrain.Meshing;
 using EdwinCraft.Core.Settings;
+using EdwinCraft.Core.Terrain.Persistence;
 using System.Collections.Concurrent;
 
 namespace EdwinCraft.Core.Terrain.Chunks;
@@ -48,6 +49,9 @@ public class ChunkProvider : IDisposable
 
     private readonly ChunkMeshResources _resources;
     internal IChunkGpuMeshFactory GpuMeshFactory { get; }
+
+    /// <summary>Optional disk store: edited chunks are saved on unload and loaded instead of regenerated.</summary>
+    public ChunkStore? Store { get; set; }
     
     public ChunkProvider(IChunkGpuMeshFactory gpuMeshFactory, JobScheduler? jobScheduler = null, GameSettings? settings = null)
     {
@@ -149,7 +153,8 @@ public class ChunkProvider : IDisposable
             if (_resources.Resident.Remove(coord) is { } chunk)
                 UnloadQueue.Enqueue(chunk);
 
-            Chunkdata.TryRemove(coord, out _);
+            if (Chunkdata.TryRemove(coord, out var data) && data.HasEdits)
+                Store?.Save(data);
             _lifetime.Cancel(coord);
             // Unload drops whichever request currently owns this coordinate.
             QueuedForMeshing.TryRemove(coord, out _);
@@ -170,6 +175,10 @@ public class ChunkProvider : IDisposable
     {
         _resources.Dispose();
         (GpuMeshFactory as IDisposable)?.Dispose();
+        if (Store is { } store)
+            lock (_lifetime.Gate)
+                foreach (var data in Chunkdata.Values)
+                    if (data.HasEdits) store.Save(data);
         Chunkdata.Clear();
         lock (_lifetime.Gate) _lifetime.ClearPending();
         QueuedForMeshing.Clear();

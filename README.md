@@ -34,7 +34,7 @@ High Prio Todos:
 - ~~add cubic chunks~~
 - ~~Store chunk data more efficiently~~ (accepted storage optimization; see benchmark history)
 - ~~Frustum Culling~~
-- Storing and loading chunks from disk space
+- ~~Storing and loading chunks from disk space~~ (edited chunks are saved per world; see Documentation.md)
 - ~~breaking and placing blocks~~
 - general debugging tools (added debug cam and ui)
 - LODs (idk how to make good ones with cubic chunks)

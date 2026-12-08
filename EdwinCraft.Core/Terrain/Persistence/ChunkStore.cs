@@ -1,0 +1,128 @@
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text;
+using EdwinCraft.Core.Blocks;
+using EdwinCraft.Core.Common;
+
+namespace EdwinCraft.Core.Terrain.Persistence;
+
+/// <summary>
+/// Saves edited LOD0 chunks to disk and loads them back in place of generated terrain.
+/// Writes run on one background thread; pending writes are visible to loads immediately,
+/// so a chunk that is unloaded and requested again before its write finishes keeps its edits.
+/// </summary>
+public sealed class ChunkStore : IDisposable
+{
+    private readonly ConcurrentDictionary<ChunkCoord, Snapshot> _pending = new();
+    private readonly BlockingCollection<ChunkCoord> _queue = new();
+    private readonly Thread _writer;
+    private readonly BlockRegistry _registry;
+    private int _disposed;
+    private int _outstanding;
+
+    public string Directory { get; }
+    /// <summary>Last write failure, kept for diagnostics; failed chunks stay pending in memory.</summary>
+    public Exception? LastWriteError { get; private set; }
+
+    // Name-based palette keeps saves valid when block IDs are reassigned by content changes.
+    private sealed record Snapshot(ushort[]? Blocks);
+
+    public ChunkStore(string directory, BlockRegistry registry)
+    {
+        Directory = directory;
+        _registry = registry;
+        System.IO.Directory.CreateDirectory(directory);
+        _writer = new Thread(WriteLoop) { IsBackground = true, Name = "ChunkStore writer" };
+        _writer.Start();
+    }
+
+    /// <summary>Directory for one world: seed plus a hash of the node tree, below <paramref name="root"/>.</summary>
+    public static string WorldDirectory(string root, int seed, string worldtype)
+    {
+        string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(worldtype)))[..12].ToLowerInvariant();
+        return Path.Combine(root, $"world-{seed}-{hash}");
+    }
+
+    /// <summary>Queues a copy-on-write snapshot of the chunk. Only LOD0 chunks are stored.</summary>
+    public void Save(ChunkData chunk)
+    {
+        if (chunk.Coord.LodLevel != 0) return;
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        _pending[chunk.Coord] = new Snapshot(chunk.Blocks);
+        Interlocked.Increment(ref _outstanding);
+        _queue.Add(chunk.Coord);
+    }
+
+    /// <summary>Returns stored chunk data, or null when the chunk was never saved.</summary>
+    public ChunkData? TryLoad(ChunkCoord coord)
+    {
+        if (coord.LodLevel != 0) return null;
+        if (_pending.TryGetValue(coord, out var pending))
+            return pending.Blocks is null ? new ChunkData(coord) : new ChunkData(coord, (ushort[])pending.Blocks.Clone());
+        string path = PathFor(coord);
+        if (!File.Exists(path)) return null;
+        try
+        {
+            using var stream = File.OpenRead(path);
+            ushort[]? blocks = ChunkFile.Read(stream, _registry);
+            return blocks is null ? new ChunkData(coord) : new ChunkData(coord, blocks);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            // Regenerate rather than stall streaming; the bad file is kept for inspection.
+            Console.Error.WriteLine($"[ChunkStore] Could not load {coord}, regenerating: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>Blocks until every queued write has been attempted.</summary>
+    public void Flush()
+    {
+        while (Volatile.Read(ref _outstanding) > 0 && _writer.IsAlive) Thread.Sleep(1);
+    }
+
+    internal string PathFor(ChunkCoord coord) => Path.Combine(Directory, $"c.{coord.X}.{coord.Y}.{coord.Z}.chunk");
+
+    private void WriteLoop()
+    {
+        foreach (var coord in _queue.GetConsumingEnumerable())
+        {
+            try
+            {
+                WritePending(coord);
+            }
+            finally { Interlocked.Decrement(ref _outstanding); }
+        }
+    }
+
+    private void WritePending(ChunkCoord coord)
+    {
+        if (!_pending.TryGetValue(coord, out var snapshot)) return;
+        try
+        {
+            string path = PathFor(coord);
+            string temp = path + ".tmp";
+            using (var stream = File.Create(temp))
+                ChunkFile.Write(stream, snapshot.Blocks, _registry);
+            // Replace atomically so a crash never leaves a half-written chunk file.
+            File.Move(temp, path, overwrite: true);
+            // A newer save may have replaced the snapshot while this one was written.
+            _pending.TryRemove(new KeyValuePair<ChunkCoord, Snapshot>(coord, snapshot));
+        }
+        catch (Exception ex)
+        {
+            // The snapshot stays pending, so the session keeps the edits even if the disk refuses them.
+            LastWriteError = ex;
+            Console.Error.WriteLine($"[ChunkStore] Could not save {coord}: {ex.Message}");
+        }
+    }
+
+    /// <summary>Finishes queued writes, then stops the writer.</summary>
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        _queue.CompleteAdding();
+        _writer.Join();
+        _queue.Dispose();
+    }
+}

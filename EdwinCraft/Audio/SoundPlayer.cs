@@ -21,6 +21,7 @@ public sealed unsafe class SoundPlayer : IDisposable
     private readonly Dictionary<float, uint[]> _breakBuffers = [];
     private readonly Dictionary<float, uint[]> _stepBuffers = [];
     private readonly uint[] _placeBuffers = new uint[Variants];
+    private readonly uint[] _splashBuffers = new uint[Variants];
     private readonly List<uint> _allBuffers = [];
     private readonly Random _random = new();
     private int _nextSource;
@@ -34,7 +35,11 @@ public sealed unsafe class SoundPlayer : IDisposable
             // Full volume within 4 blocks, then fading with distance.
             al.SetSourceProperty(_sources[i], SourceFloat.ReferenceDistance, 4f);
         }
-        for (int i = 0; i < Variants; i++) _placeBuffers[i] = Upload(SoundSynth.Place(100 + i));
+        for (int i = 0; i < Variants; i++)
+        {
+            _placeBuffers[i] = Upload(SoundSynth.Place(100 + i));
+            _splashBuffers[i] = Upload(SoundSynth.Splash(200 + i));
+        }
     }
 
     public static SoundPlayer? TryCreate()
@@ -96,6 +101,10 @@ public sealed unsafe class SoundPlayer : IDisposable
         }
         return buffers[_random.Next(Variants)];
     }
+
+    /// <summary>A splash where the player entered the water.</summary>
+    public void PlaySplash(Vector3 position) =>
+        Play(_splashBuffers[_random.Next(Variants)], position, 0.6f);
 
     public void PlayPlace(Vector3 blockCorner) =>
         Play(_placeBuffers[_random.Next(Variants)], blockCorner + new Vector3(0.5f), 0.8f);

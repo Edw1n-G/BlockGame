@@ -29,4 +29,14 @@ public class SoundSynthTests
     [Fact]
     public void SoundsAreDeterministicPerSeed() =>
         Assert.Equal(SoundSynth.Break(0.5f, 3), SoundSynth.Break(0.5f, 3));
+
+    [Fact]
+    public void SplashIsLongerThanABreakAndFadesOut()
+    {
+        var splash = SoundSynth.Splash(1);
+        Assert.True(splash.Length > SoundSynth.Break(0.3f, 1).Length);
+        Assert.True(splash.Max(s => Math.Abs((int)s)) > short.MaxValue / 10, "audible");
+        Assert.True(Math.Abs((int)splash[0]) < 2000, "no click at the start");
+        Assert.True(splash[^50..].All(s => Math.Abs((int)s) < short.MaxValue / 20), "fades out");
+    }
 }

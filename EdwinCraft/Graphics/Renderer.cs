@@ -201,7 +201,8 @@ public class Renderer : IDisposable
 
         if (Rain is { Count: > 0 } rain && !CameraInWater)
             _rainRenderer?.Draw(rain, _activeShader.View, _activeShader.Projection,
-                (_activeShader.FogColor * 0.5f + new System.Numerics.Vector3(0.4f)) * _activeShader.Daylight);
+                (_activeShader.FogColor * 0.5f + new System.Numerics.Vector3(0.4f)) * _activeShader.Daylight,
+                new System.Numerics.Vector3(0.95f) * _activeShader.Daylight);
 
         if (Particles is { Count: > 0 } particles)
             _particleRenderer?.Draw(particles, _activeShader.View, _activeShader.Projection, _terrainTexture,

@@ -36,6 +36,8 @@ public class Renderer : IDisposable
     private long _nextMemoryQuery;
     private BlockHighlight? _highlight;
     private PlayerModel? _playerModel;
+    /// <summary>Debug view (F9): terrain is drawn as triangle edges, so face and chunk structure show.</summary>
+    public bool Wireframe { get; set; }
     /// <summary>Feet position of the player model to draw (third-person or debug camera); null draws none.</summary>
     public System.Numerics.Vector3? PlayerFeet { get; set; }
     /// <summary>Look direction of the player model; only its horizontal part turns the figure.</summary>
@@ -197,7 +199,9 @@ public class Renderer : IDisposable
             }
         }
         
+        if (Wireframe) _gl.PolygonMode(TriangleFace.FrontAndBack, PolygonMode.Line);
         _pagedMeshes?.Draw();
+        if (Wireframe) _gl.PolygonMode(TriangleFace.FrontAndBack, PolygonMode.Fill);
 
         if (Rain is { Count: > 0 } rain && !CameraInWater)
             _rainRenderer?.Draw(rain, _activeShader.View, _activeShader.Projection,

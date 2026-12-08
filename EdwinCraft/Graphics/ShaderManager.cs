@@ -18,6 +18,13 @@ public class ShaderManager : IDisposable
     /// <summary>View and projection used by the last <see cref="Use"/> call, for overlays drawn in the same frame.</summary>
     public Matrix4x4 View { get; private set; }
     public Matrix4x4 Projection { get; private set; }
+
+    /// <summary>Horizontal distance in blocks where fog is opaque; 0 disables fog.</summary>
+    public float FogEnd { get; set; }
+    /// <summary>Fog color; matches the sky clear color.</summary>
+    public Vector3 FogColor { get; set; } = new(100f / 255f, 149f / 255f, 237f / 255f);
+    /// <summary>Fraction of <see cref="FogEnd"/> where fog begins.</summary>
+    public const float FogStartFraction = 0.6f;
     
     public ShaderManager(GL gl, string vertexShaderFile, string fragmentShaderFile)
     {
@@ -64,6 +71,12 @@ public class ShaderManager : IDisposable
         }
 
         _shader.SetUniform("uTexture", 0);
+        // Fog follows the viewing camera so the debug camera can inspect the streaming edge.
+        var viewer = global::EdwinCraft.States.Game.DebugCamera ?? camera;
+        _shader.SetUniform("uCameraPosition", viewer.Position);
+        _shader.SetUniform("uFogColor", FogColor);
+        _shader.SetUniform("uFogStart", FogEnd * FogStartFraction);
+        _shader.SetUniform("uFogEnd", FogEnd);
 
         return frustum;
     }

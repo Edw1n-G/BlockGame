@@ -27,7 +27,7 @@ F12 Borderless
 WASD, Shift, Space Movement
 Esc Pause menu (resume, main menu, quit)
 F Cursor Toggle
-G Walk / Fly (Space jumps, Shift sneaks and stops you at edges while walking)
+G Walk / Fly, or double-tap Space (Space jumps, Shift sneaks and stops you at edges while walking)
 Left Ctrl Sprint (walk 8 blocks/s, fly 3x speed)
 1-9, Mouse Wheel Select Block
 Middle Click Pick the block under the crosshair

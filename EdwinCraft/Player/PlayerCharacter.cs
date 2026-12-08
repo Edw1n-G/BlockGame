@@ -109,6 +109,25 @@ public class PlayerCharacter : IDisposable
 
     private void OnScroll(float amount) { if (InteractionEnabled) CycleBlock(amount > 0 ? -1 : 1); }
 
+    /// <summary>Two Space presses within this many seconds switch between flying and walking.</summary>
+    public const double DoubleTapSeconds = 0.3;
+    /// <summary>Seconds clock for double-tap detection; tests replace it.</summary>
+    public Func<double> Clock { get; set; } = () => System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
+    private double? _lastJumpPress;
+
+    private void OnJumpPressed()
+    {
+        if (!InteractionEnabled) return;
+        double now = Clock();
+        if (_lastJumpPress is { } last && now - last <= DoubleTapSeconds)
+        {
+            ToggleWalkMode();
+            _lastJumpPress = null; // A third press starts a new double tap.
+            return;
+        }
+        _lastJumpPress = now;
+    }
+
     /// <summary>Switches between free flight and walking with gravity and collision.</summary>
     public void ToggleWalkMode()
     {
@@ -152,6 +171,7 @@ public class PlayerCharacter : IDisposable
         inputManager.SetActionBindings(Actions.PlaceBlock, PlaceBlock);
         inputManager.SetActionBindings(Actions.PickBlock, () => PickBlock());
         inputManager.SetActionBindings(Actions.ToggleWalkMode, ToggleWalkMode);
+        inputManager.SetActionBindings(Actions.Up, OnJumpPressed);
         for (int slot = 0; slot < 9; slot++)
         {
             int captured = slot;

@@ -444,3 +444,10 @@ after the existing blocks and textures, so existing block IDs and texture layers
 unchanged, but the content hashes in the workload identity change for every
 native-dependent family. Benchmark settings set `Trees = false`, so generated terrain
 for the workloads is unchanged.
+
+## Content change — water (2026-12-08)
+
+`core:water` and its texture were added (names sort after existing content; IDs and
+layers unchanged). Benchmark and frame-benchmark settings set `Water = false`, so
+workload terrain is unchanged; content hashes in workload identities change again.
+Raycasters built without a registry (the raycast benchmark) keep the old solid test.

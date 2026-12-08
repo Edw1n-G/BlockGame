@@ -16,8 +16,8 @@ public static class WorkloadCatalog
     public static IEnumerable<string> TerrainCases => ["air-s1", "solid-s1", "surface-s1", "outside-s1", "air-s42", "solid-s42", "surface-s42", "outside-s42"];
     public static IEnumerable<string> NoiseCases => ["grid-s1", "grid-s42"];
     public static IEnumerable<string> SelectionCases => ["zero", "vertical", "negative", "typical"];
-    // Trees were added after the terrain workload was frozen; keep generated blocks unchanged.
-    public static GameSettings Settings(int seed = 1) => new() { Seed = seed, Worldtype = NodeTree, MapSize = 100, Trees = false };
+    // Trees and water were added after the terrain workload was frozen; keep generated blocks unchanged.
+    public static GameSettings Settings(int seed = 1) => new() { Seed = seed, Worldtype = NodeTree, MapSize = 100, Trees = false, Water = false };
 
     public static (int Seed, ChunkCoord Coord, string Kind) Terrain(string id)
     {

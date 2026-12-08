@@ -19,6 +19,10 @@ public class TerrainGenerator
     // Zero when the registry has no tree blocks (headless fallback registry).
     private readonly ushort _logId;
     private readonly ushort _leavesId;
+    private readonly ushort _waterId;
+
+    /// <summary>Air below this world Y fills with water (seas, lakes and flooded caves).</summary>
+    public const int SeaLevel = 0;
     
     public TerrainGenerator(
         NoiseCalculator? noiseCalculator = null,
@@ -35,6 +39,7 @@ public class TerrainGenerator
         _snowId = registry.GetBlockId("core:snow");
         registry.TryGetBlockId("core:tree_log", out _logId);
         registry.TryGetBlockId("core:tree_leaves", out _leavesId);
+        if (_settings.Water) registry.TryGetBlockId("core:water", out _waterId);
     }
     
     /// <summary>Generates blocks for a chunk, returning air outside the configured map bounds.</summary>
@@ -75,7 +80,16 @@ public class TerrainGenerator
             // Ignore the extra Y plane: it is sampled only for surface detection.
             // Exit as soon as a solid voxel is found, keeping the usual nonempty
             // generation loop free of a per-voxel allocation check.
-            if (!HasSolidVoxel(densityField.AsSpan(0, densityCount))) return new ChunkData(coord);
+            bool belowSea = _waterId != 0 && chunkStartY < SeaLevel;
+            if (!HasSolidVoxel(densityField.AsSpan(0, densityCount)))
+            {
+                if (!belowSea) return new ChunkData(coord);
+                // All air: fill the part below sea level with water.
+                chunkBlocks = new ushort[ChunkData.BlockCount];
+                for (int x = 0; x < 16; x++) for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++)
+                    if (chunkStartY + y * stepSize < SeaLevel) chunkBlocks[ChunkData.ToIndex(x, y, z)] = _waterId;
+                return new ChunkData(coord, chunkBlocks);
+            }
             chunkBlocks = new ushort[ChunkData.BlockCount];
 
             for (byte x = 0; x < 16; x++)
@@ -99,7 +113,12 @@ public class TerrainGenerator
                             bool isTopSolidBlock = !IsSolid(densityAbove);
                             bool isNearSurface = isTopSolidBlock || IsNearSurface(density, densityAbove, stepSize);
 
-                            if (globalY > 80 && isTopSolidBlock)
+                            if (isTopSolidBlock && belowSea && globalY < SeaLevel - 1)
+                            {
+                                // Sea and lake floors are dirt rather than grass.
+                                chunkBlocks[blockIndex] = _dirtId;
+                            }
+                            else if (globalY > 80 && isTopSolidBlock)
                             {
                                 chunkBlocks[blockIndex] = _snowId;
                             }
@@ -115,6 +134,10 @@ public class TerrainGenerator
                             {
                                 chunkBlocks[blockIndex] = _stoneId;
                             }
+                        }
+                        else if (belowSea && globalY < SeaLevel)
+                        {
+                            chunkBlocks[blockIndex] = _waterId;
                         }
                     }
                 }

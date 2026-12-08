@@ -18,19 +18,28 @@ public sealed class PlayerBody
     public const float TerminalSpeed = 55f;
     /// <summary>Longer frames are clamped so a hitch cannot tunnel the body through terrain.</summary>
     public const float MaxStepSeconds = 0.1f;
+    /// <summary>Upward speed while holding jump in water, and the slow sinking speed otherwise.</summary>
+    public const float SwimSpeed = 4f;
+    public const float SinkSpeed = 2f;
     private const float Epsilon = 1e-4f;
 
     private readonly Func<int, int, int, bool> _isSolid;
+    private readonly Func<int, int, int, bool>? _isFluid;
+
+    /// <summary>Whether the body's lower half is in fluid.</summary>
+    public bool InFluid => _isFluid != null &&
+        _isFluid((int)MathF.Floor(Position.X), (int)MathF.Floor(Position.Y + 0.4f), (int)MathF.Floor(Position.Z));
 
     public Vector3 Position { get; set; }
     public float VerticalVelocity { get; private set; }
     public bool OnGround { get; private set; }
 
     /// <param name="isSolid">Returns whether the block cell blocks movement; treat unloaded cells as solid.</param>
-    public PlayerBody(Vector3 feetPosition, Func<int, int, int, bool> isSolid)
+    public PlayerBody(Vector3 feetPosition, Func<int, int, int, bool> isSolid, Func<int, int, int, bool>? isFluid = null)
     {
         Position = feetPosition;
         _isSolid = isSolid;
+        _isFluid = isFluid;
     }
 
     public Vector3 EyePosition => Position + new Vector3(0, EyeHeight, 0);
@@ -61,8 +70,16 @@ public sealed class PlayerBody
     {
         float dt = Math.Clamp(seconds, 0, MaxStepSeconds);
         if (dt == 0) return;
-        if (jump && OnGround) VerticalVelocity = JumpSpeed;
-        VerticalVelocity = Math.Max(VerticalVelocity - Gravity * dt, -TerminalSpeed);
+        if (InFluid)
+        {
+            // Holding jump swims up (and out onto a shore); otherwise sink slowly.
+            VerticalVelocity = jump ? SwimSpeed : Math.Max(VerticalVelocity - Gravity * dt, -SinkSpeed);
+        }
+        else
+        {
+            if (jump && OnGround) VerticalVelocity = JumpSpeed;
+            VerticalVelocity = Math.Max(VerticalVelocity - Gravity * dt, -TerminalSpeed);
+        }
 
         var box = Bounds;
         float wantY = VerticalVelocity * dt;

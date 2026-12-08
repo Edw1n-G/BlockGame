@@ -48,7 +48,7 @@ Low Prio Todos:
 - shading (AO done)
 - Block breaking effects
 - Sound and Music
-- water
+- ~~water~~ (static sea level water with swimming)
 - Data driven terrain generation
 - Engine Integration with the FastNoise 2 node editor
 - better terrain (using node based fastnoise2)

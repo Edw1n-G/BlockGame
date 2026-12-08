@@ -8,10 +8,13 @@ public class Raycaster
 {
     private const float Tolerance = 1e-5f;
     private readonly ChunkProvider _chunkProvider;
+    // Rays pass through fluid so blocks under water can be edited. Zero disables the check.
+    private readonly ushort _fluidId;
 
-    public Raycaster(ChunkProvider chunkProvider)
+    public Raycaster(ChunkProvider chunkProvider, EdwinCraft.Core.Blocks.BlockRegistry? registry = null)
     {
         _chunkProvider = chunkProvider;
+        _fluidId = registry?.FluidId ?? 0;
     }
 
     /// <summary>Casts an Amanatides-Woo voxel ray from world coordinates, up to the requested distance.</summary>
@@ -45,8 +48,8 @@ public class Raycaster
         {
             ushort blockId = _chunkProvider.GetBlockAt(x, y, z);
 
-            // Every nonzero block ID is treated as solid.
-            if (blockId != 0)
+            // Every nonzero block ID except fluid is treated as solid.
+            if (blockId != 0 && blockId != _fluidId)
             {
                 return new BlockResult
                 {

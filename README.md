@@ -62,7 +62,7 @@ Low Prio Todos:
 - Sound and Music (first step: synthesized block break, place, footstep, splash and rain sounds, "Block Sounds" setting; see Documentation.md)
 - ~~water~~ (static sea level water with swimming)
 - Data driven terrain generation
-- Engine Integration with the FastNoise 2 node editor (with "Node Editor Live-Link" ticked in the start menu: the engine follows the tree selected in a running Node Editor, F6 sends the terrain's tree to the editor, F7 starts the editor, F8 copies the tree; the world graph can be pasted in the start menu settings; see Documentation.md)
+- Engine Integration with the FastNoise 2 node editor (with "Node Editor Live-Link" ticked in the start menu: the engine follows the tree selected in a running Node Editor, F6 sends the terrain's tree to the editor, F7 starts the editor, F8 copies the tree, and the pause menu can keep the live tree as the world graph; the world graph can be pasted in the start menu settings; see Documentation.md)
 - better terrain (using node based fastnoise2)
   - biomes
   - caves (simple noise tunnels; see Documentation.md)

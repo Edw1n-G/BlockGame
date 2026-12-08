@@ -69,4 +69,4 @@ Future Todos:
 - ui menu (start is done)
 - Main menü
 - funny character based on @xstinamendez
-- weather
+- weather (rain showers; see Documentation.md)

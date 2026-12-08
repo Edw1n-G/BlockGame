@@ -120,6 +120,8 @@ namespace EdwinCraft.Graphics.UI
                         if (ui.Checkbox(ref seeThrough, "See-through Water").Changed) _settings.SeeThroughWater = seeThrough;
                         bool sky = _settings.SkyGradient;
                         if (ui.Checkbox(ref sky, "Sky Gradient").Changed) _settings.SkyGradient = sky;
+                        bool weather = _settings.Weather;
+                        if (ui.Checkbox(ref weather, "Weather (Rain)").Changed) _settings.Weather = weather;
                         bool lod = _settings.Lod;
                         if (ui.Checkbox(ref lod, "Far Terrain (LOD)").Changed)
                         {
@@ -207,6 +209,11 @@ namespace EdwinCraft.Graphics.UI
 
                                 gridUi.Label("Time:");
                                 gridUi.Label(_settings.DayNight ? global::EdwinCraft.Core.Common.DayCycle.Clock(global::EdwinCraft.States.Game.TimeOfDay) : "off");
+                                gridUi.EndRow();
+
+                                gridUi.Label("Weather:");
+                                float rain = global::EdwinCraft.States.Game.RainIntensity;
+                                gridUi.Label(rain > 0 ? $"Rain {rain:P0}" : "Clear");
                                 gridUi.EndRow();
 
                                 gridUi.Label("Mode (G):");

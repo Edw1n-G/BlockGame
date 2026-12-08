@@ -35,6 +35,13 @@ public class Renderer : IDisposable
     private long _nextMemoryQuery;
     private BlockHighlight? _highlight;
     private ParticleRenderer? _particleRenderer;
+    private RainRenderer? _rainRenderer;
+    /// <summary>Rain drops to draw; null draws none.</summary>
+    public Rain? Rain { get; set; }
+    /// <summary>Rain strength in [0, 1]; darkens the sky and the terrain light.</summary>
+    public float RainIntensity { get; set; }
+    /// <summary>How much full rain darkens sky and light.</summary>
+    public const float RainDarkening = 0.35f;
     /// <summary>Block-break debris to draw after the terrain; null draws none.</summary>
     public BlockParticles? Particles { get; set; }
 
@@ -73,6 +80,7 @@ public class Renderer : IDisposable
         _highlight = new BlockHighlight(_gl);
         _sky = new Sky(_gl);
         _particleRenderer = new ParticleRenderer(_gl);
+        _rainRenderer = new RainRenderer(_gl);
         _terrainTexture = terrainTexture;
         
         _gl.Enable(EnableCap.Multisample);
@@ -124,7 +132,7 @@ public class Renderer : IDisposable
         {
             float time = TimeOfDay ?? 0.5f;
             _sky.Draw(_activeShader.View, _activeShader.Projection, _activeShader.FogColor,
-                DayCycle.ZenithColor(time), DayCycle.SunDirection(time), DayCycle.Night(time));
+                DayCycle.ZenithColor(time) * (1 - RainDarkening * Math.Clamp(RainIntensity, 0, 1)), DayCycle.SunDirection(time), DayCycle.Night(time));
             _activeShader.Use(_gl, _camera);
         }
         _activeShader.BindTexture(_terrainTexture);
@@ -180,6 +188,10 @@ public class Renderer : IDisposable
         
         _pagedMeshes?.Draw();
 
+        if (Rain is { Count: > 0 } rain && !CameraInWater)
+            _rainRenderer?.Draw(rain, _activeShader.View, _activeShader.Projection,
+                (_activeShader.FogColor * 0.5f + new System.Numerics.Vector3(0.4f)) * _activeShader.Daylight);
+
         if (Particles is { Count: > 0 } particles)
             _particleRenderer?.Draw(particles, _activeShader.View, _activeShader.Projection, _terrainTexture,
                 EdwinCraft.Window.WindowSetup.Window.FramebufferSize.Y, _activeShader.Daylight);
@@ -207,9 +219,12 @@ public class Renderer : IDisposable
     public void Clear()
     {
         var sky = TimeOfDay is { } time ? DayCycle.SkyColor(time) : DayCycle.DaySky;
-        if (CameraInWater) sky = UnderwaterColor * (TimeOfDay is { } tw ? DayCycle.Light(tw) : 1);
-        _gl.ClearColor(sky.X, sky.Y, sky.Z, 1f);
         float daylight = TimeOfDay is { } t ? DayCycle.Light(t) : 1;
+        if (CameraInWater) sky = UnderwaterColor * daylight;
+        float overcast = 1 - RainDarkening * Math.Clamp(RainIntensity, 0, 1);
+        sky *= overcast;
+        daylight *= overcast;
+        _gl.ClearColor(sky.X, sky.Y, sky.Z, 1f);
         foreach (var shader in new[] { _terrainshader, _fluidShader })
             if (shader != null) { shader.FogColor = sky; shader.Daylight = daylight; }
         _gl.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
@@ -224,6 +239,7 @@ public class Renderer : IDisposable
         _sky?.Dispose();
         _highlight?.Dispose();
         _particleRenderer?.Dispose();
+        _rainRenderer?.Dispose();
         _disposed = true;
     }
     

@@ -50,6 +50,7 @@ public class Game : IStates
     public static float TimeOfDay { get; private set; } = DayCycle.StartTime;
     /// <summary>Selected placement block for the UI overlay.</summary>
     public static string SelectedBlockName => _player?.SelectedBlockName ?? "";
+    public static ushort SelectedBlockId => _player?.SelectedBlockId ?? 0;
     public static bool IsWalking => _player?.IsWalking == true;
     private static PlayerMovement _playerMovement = null!;
     public static Camera PlayerCamera = null!;
@@ -82,7 +83,11 @@ public class Game : IStates
         _player = new PlayerCharacter(EdwinCraft.Diagnostics.FrameBenchmarkRun.Options != null ? EdwinCraft.Core.Player.ScriptedMovementInput.StartPosition : PlayerStartPosition, _inputManager, _context.World, _context.Physics);
         PlayerCamera = _player.Camera;
         if (_context.ChunkStore is { } store && EdwinCraft.Core.Terrain.Persistence.PlayerSave.TryLoad(store.Directory) is { } saved)
+        {
             _player.Restore(saved);
+            TimeOfDay = saved.TimeOfDay ?? DayCycle.StartTime;
+        }
+        else TimeOfDay = DayCycle.StartTime;
         if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options != null) PlayerCamera.Rotate(0, -EdwinCraft.Core.Player.ScriptedMovementInput.StartPitchDegrees);
 
         _playerRenderer = new Renderer(_chunkProvider);
@@ -170,12 +175,27 @@ public class Game : IStates
         if (_benchmark == null) _playerMovement.MovementUpdate(deltaTime);
         else _benchmark.Update(_playerMovement, PlayerCamera);
         if (_context.Settings.DayNight) TimeOfDay = DayCycle.Advance(TimeOfDay, deltaTime, _context.Settings.DayLengthSeconds);
+        _sinceAutosave += deltaTime;
+        if (_context.Settings.AutosaveSeconds > 0 && _sinceAutosave >= _context.Settings.AutosaveSeconds)
+        {
+            _sinceAutosave = 0;
+            SavePlayer();
+            _chunkProvider.SaveEditedChunks();
+        }
         _chunkProvider.RequestMeshes();
     }
     
     public void FramebufferResize(Vector2D<int> newSize)
     {
         _playerRenderer.FramebufferResize(newSize);
+    }
+
+    private double _sinceAutosave;
+
+    private void SavePlayer()
+    {
+        if (_player != null && _context?.ChunkStore is { } store)
+            (_player.CaptureSave() with { TimeOfDay = TimeOfDay }).TrySave(store.Directory);
     }
 
     private bool _exited;
@@ -191,7 +211,7 @@ public class Game : IStates
             _benchmark?.DisposeGpuTimer();
             _uiIntegration?.Dispose();
             _playerMovement?.Dispose();
-            if (_player != null && _context?.ChunkStore is { } store) _player.CaptureSave().TrySave(store.Directory);
+            SavePlayer();
             _player?.Dispose();
         }
         _exited = _resources?.TryShutdown() ?? true;

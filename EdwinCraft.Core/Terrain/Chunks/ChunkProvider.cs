@@ -182,6 +182,26 @@ public class ChunkProvider : IDisposable
         return LoadedChunks.ContainsKey(coord);
     }
 
+    /// <summary>
+    /// Queues every loaded chunk with edits since its last save for writing, so a crash loses at most
+    /// the edits since the last call. Returns the number of chunks queued.
+    /// </summary>
+    public int SaveEditedChunks()
+    {
+        if (Store is not { } store) return 0;
+        int saved = 0;
+        lock (_lifetime.Gate)
+            foreach (var data in Chunkdata.Values)
+            {
+                if (!data.HasUnsavedEdits) continue;
+                int version = data.EditVersion;
+                store.Save(data);
+                data.MarkSaved(version);
+                saved++;
+            }
+        return saved;
+    }
+
     public void Dispose()
     {
         _resources.Dispose();

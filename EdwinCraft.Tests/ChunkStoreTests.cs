@@ -127,6 +127,37 @@ public sealed class ChunkStoreTests : IDisposable
     }
 
     [Fact]
+    public void AutosaveWritesOnlyChunksEditedSinceTheLastSave()
+    {
+        using var store = new ChunkStore(_root, _registry);
+        var coord = new ChunkCoord(0, 0, 0, 0);
+        var other = new ChunkCoord(1, 0, 0, 0);
+        using var provider = new ChunkProvider(NullChunkGpuMeshFactory.Instance) { Store = store };
+        provider.Chunkdata[coord] = new ChunkData(coord);
+        provider.Chunkdata[other] = new ChunkData(other);
+        Assert.Equal(0, provider.SaveEditedChunks());
+
+        Assert.True(provider.ModifyBlock(1, 2, 3, Id("core:dirt")));
+        Assert.Equal(1, provider.SaveEditedChunks());
+        Assert.Equal(0, provider.SaveEditedChunks());
+        store.Flush();
+        Assert.Equal(Id("core:dirt"), store.TryLoad(coord)!.GetBlock(1, 2, 3));
+        Assert.False(File.Exists(store.PathFor(other)));
+
+        Assert.True(provider.ModifyBlock(1, 2, 3, Id("core:stone")));
+        Assert.Equal(1, provider.SaveEditedChunks());
+        store.Flush();
+        Assert.Equal(Id("core:stone"), store.TryLoad(coord)!.GetBlock(1, 2, 3));
+    }
+
+    [Fact]
+    public void AutosaveIsOnByDefaultAndCloned()
+    {
+        Assert.Equal(30f, new GameSettings().AutosaveSeconds);
+        Assert.Equal(0f, new GameSettings { AutosaveSeconds = 0 }.Clone().AutosaveSeconds);
+    }
+
+    [Fact]
     public void LoadJobPrefersStoredChunkOverGeneration()
     {
         var settings = new GameSettings { SaveDirectory = _root };

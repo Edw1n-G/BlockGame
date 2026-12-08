@@ -191,6 +191,7 @@ public class Game : IStates
                 _playerRenderer.PlayerFeet = DebugCamera != null || ThirdPersonCamera != null
                     ? PlayerCamera.Position - new System.Numerics.Vector3(0, EdwinCraft.Core.PhysicsSystem.PlayerBody.EyeHeight, 0)
                     : null;
+                _playerRenderer.PlayerLook = PlayerCamera.Front;
                 var eye = (DebugCamera ?? ThirdPersonCamera ?? PlayerCamera).Position;
                 _playerRenderer.CameraInWater = _context.World.IsFluid((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z));
             }

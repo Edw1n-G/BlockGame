@@ -82,6 +82,8 @@ public class TerrainGenerationTests
             registry.GetBlockId("core:grass"),
             registry.GetBlockId("core:stone"),
             registry.GetBlockId("core:snow"),
+            registry.GetBlockId("core:tree_log"),
+            registry.GetBlockId("core:tree_leaves"),
         };
 
         foreach (ChunkCoord coord in SampleCoords())

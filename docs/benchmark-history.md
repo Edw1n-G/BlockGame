@@ -436,3 +436,11 @@ uses the gradient-based surface distance. `terrain/*` is contract version 3 and
 comparisons against `2026-12-01-f6296d11` are rejected for those families. Other
 families are unaffected. A new terrain/noise baseline needs a measured run on the
 reference machine; none was recorded here.
+
+## Content change — tree blocks (2026-12-08)
+
+`core:tree_log` and `core:tree_leaves` plus three textures were added. Their names sort
+after the existing blocks and textures, so existing block IDs and texture layers are
+unchanged, but the content hashes in the workload identity change for every
+native-dependent family. Benchmark settings set `Trees = false`, so generated terrain
+for the workloads is unchanged.

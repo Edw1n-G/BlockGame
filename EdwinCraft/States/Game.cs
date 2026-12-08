@@ -57,9 +57,12 @@ public class Game : IStates
     /// <summary>Terrain density at the camera's block (negative = solid), for the debug UI.</summary>
     public static float? DensityHere { get; private set; }
     private static (int X, int Y, int Z)? _densityBlock;
+    /// <summary>Name and position of the block under the crosshair (debug overlay); null when nothing is aimed at.</summary>
+    public static string? AimedBlock { get; private set; }
     /// <summary>Generator density at the block under the crosshair (debug overlay); null when nothing is aimed at.</summary>
     public static float? DensityAimed { get; private set; }
-    private static (int X, int Y, int Z)? _aimBlock, _densityAimBlock;
+    private static (int X, int Y, int Z)? _aimBlock, _densityAimBlock, _describedAim;
+    private static ushort _describedAimId;
     private static string? _densityTree;
     public static ushort SelectedBlockId => _player?.SelectedBlockId ?? 0;
     public static bool IsWalking => _player?.IsWalking == true;
@@ -220,6 +223,7 @@ public class Game : IStates
             {
                 var aim = _player.AimRay();
                 _aimBlock = aim.Hit ? (aim.HitPosition.X, aim.HitPosition.Y, aim.HitPosition.Z) : null;
+                UpdateAimedBlock();
                 _playerRenderer.HighlightedBlock = aim.Hit
                     ? new System.Numerics.Vector3(aim.HitPosition.X, aim.HitPosition.Y, aim.HitPosition.Z)
                     : null;
@@ -294,6 +298,15 @@ public class Game : IStates
         NodeEditorStatus = $"applied tree {DateTime.Now:HH:mm:ss} (saving off)";
         _liveTreeReload = System.Diagnostics.Stopwatch.StartNew();
         _chunkRequestor.Reload();
+    }
+
+    /// <summary>Describes the aimed block for the overlay; the text is rebuilt only when the block or its id changes.</summary>
+    private void UpdateAimedBlock()
+    {
+        ushort id = _aimBlock is { } a ? _context.World.GetBlockAt(a.X, a.Y, a.Z) : (ushort)0;
+        if (_aimBlock == _describedAim && id == _describedAimId) return;
+        _describedAim = _aimBlock; _describedAimId = id;
+        AimedBlock = _aimBlock is { } b ? $"{_context.BlockRegistry.GetBlockName(id) ?? "?"} at {b.X}, {b.Y}, {b.Z}" : null;
     }
 
     /// <summary>Plays a step sound for the block under a walking player's feet every stride.</summary>
@@ -498,6 +511,7 @@ public class Game : IStates
             // The next world may use another seed with the same tree: sample afresh.
             _densityTree = null; _densityBlock = _aimBlock = _densityAimBlock = null;
             DensityHere = DensityAimed = null;
+            AimedBlock = null; _describedAim = null; _describedAimId = 0;
         }
         _exited = _resources?.TryShutdown() ?? true;
         return _exited;

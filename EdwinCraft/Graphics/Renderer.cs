@@ -88,6 +88,10 @@ public class Renderer : IDisposable
             {
                 FluidLayer = registry.Get(registry.FluidId, BlockDefinitionLoader.Top)
             };
+        float grass = registry.TryGetBlockId("core:grass", out ushort grassId) && grassId != 0 ? registry.Get(grassId, BlockDefinitionLoader.Top) : -1;
+        float leaves = registry.TryGetBlockId("core:tree_leaves", out ushort leavesId) && leavesId != 0 ? registry.Get(leavesId, BlockDefinitionLoader.Top) : -1;
+        foreach (var shader in new[] { _terrainshader, _fluidShader })
+            if (shader != null) { shader.GrassLayer = grass; shader.LeavesLayer = leaves; }
         _highlight = new BlockHighlight(_gl);
         _playerModel = new PlayerModel(_gl);
         _sky = new Sky(_gl);

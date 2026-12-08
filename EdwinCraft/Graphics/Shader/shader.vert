@@ -9,6 +9,7 @@ uniform vec3 uCameraPosition;
 out vec3 fragTexCoords;
 out float fragHorizontalDistance;
 out float fragbrightness;
+out vec3 fragWorld;
 
 const float aoLookup[4] = float[4](1.0, 0.8, 0.6, 0.4);
 // Fixed light per face direction (top, bottom, +Z, -Z, -X, +X) so block edges stay readable.
@@ -41,6 +42,7 @@ void main()
                       vec4(0, 0, transform.w, 0), vec4(transform.xyz, 1));
     vec4 world = model * vec4(position, 1.0);
     gl_Position = uProjection * uView * world;
+    fragWorld = world.xyz;
     fragHorizontalDistance = length(world.xz - uCameraPosition.xz);
     fragTexCoords = vec3(quadUVs[corner], float((faceData >> 15) & 65535u));
     fragbrightness = aoLookup[(ao >> (2 * corner)) & 3u] * faceShade[face];

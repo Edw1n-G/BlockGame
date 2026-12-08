@@ -105,6 +105,8 @@ public class Game : IStates
             var registry = _context.BlockRegistry;
             _player.BlockBroken += (position, id) => _particles.Spawn(position, registry.Get(id, EdwinCraft.Core.Blocks.BlockDefinitionLoader.Top));
             _playerRenderer.Particles = _particles;
+            _rain = new Rain();
+            _playerRenderer.Rain = _rain;
         }
 
         if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options is { } options)
@@ -208,6 +210,11 @@ public class Game : IStates
             _playerMovement.MovementUpdate(deltaTime);
             _player.UpdateHeldActions(deltaTime);
             _particles?.Update((float)deltaTime);
+            _weatherSeconds += deltaTime;
+            RainIntensity = _context.Settings.Weather ? Rain.Intensity(_weatherSeconds) : 0;
+            _playerRenderer.RainIntensity = RainIntensity;
+            if (RainIntensity == 0) _rain?.Clear();
+            else _rain?.Update((float)deltaTime, (DebugCamera ?? PlayerCamera).Position, RainIntensity, _context.World.IsSolidForMovement);
         }
         else _benchmark.Update(_playerMovement, PlayerCamera);
         if (_context.Settings.DayNight) TimeOfDay = DayCycle.Advance(TimeOfDay, deltaTime, _context.Settings.DayLengthSeconds);
@@ -284,6 +291,10 @@ public class Game : IStates
         _manager?.StateChange(new Menu());
     }
     private BlockParticles? _particles;
+    private Rain? _rain;
+    private double _weatherSeconds;
+    /// <summary>Current rain strength in [0, 1].</summary>
+    public static float RainIntensity { get; private set; }
 
     private void SavePlayer()
     {

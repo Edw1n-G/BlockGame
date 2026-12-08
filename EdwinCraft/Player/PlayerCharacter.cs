@@ -86,8 +86,12 @@ public class PlayerCharacter : IDisposable
     }
 
     /// <summary>Captures position, view direction, mode and selected block for saving.</summary>
-    public PlayerSave CaptureSave() => new(Camera.Position.X, Camera.Position.Y, Camera.Position.Z,
-        Camera.Yaw, Camera.Pitch, IsWalking, SelectedBlockName);
+    public PlayerSave CaptureSave()
+    {
+        // The body's true eye, not the camera, which may still trail a step up.
+        var eye = Body?.EyePosition ?? Camera.Position;
+        return new(eye.X, eye.Y, eye.Z, Camera.Yaw, Camera.Pitch, IsWalking, SelectedBlockName);
+    }
 
     /// <summary>Restores a saved state: position, view direction, walking mode and selected block.</summary>
     public void Restore(PlayerSave save)
@@ -154,7 +158,7 @@ public class PlayerCharacter : IDisposable
             SetPosition(new Vector3(Camera.Position.X, RescueY, Camera.Position.Z));
             return;
         }
-        SetPosition(body.EyePosition);
+        SetPosition(body.SmoothedEyePosition);
     }
 
     /// <summary>Moves relative to the horizontal look direction and raises chunk-change events when needed.</summary>

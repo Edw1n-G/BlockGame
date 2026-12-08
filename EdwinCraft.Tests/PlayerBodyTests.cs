@@ -47,6 +47,38 @@ public class PlayerBodyTests
     }
 
     [Fact]
+    public void SteppingUpEasesTheViewInsteadOfSnapping()
+    {
+        var ledge = Enumerable.Range(-5, 11).SelectMany(z => Enumerable.Range(3, 10).Select(x => (x, 0, z))).ToArray();
+        var body = new PlayerBody(new Vector3(0.5f, 0, 0.5f), Floor(ledge));
+        Run(body, 0.2f);
+        Assert.Equal(0, body.StepLag);
+        float lastView = body.SmoothedEyePosition.Y;
+        bool stepped = false;
+        for (int i = 0; i < 120 && !stepped; i++)
+        {
+            body.Step(Tick, new Vector2(4, 0), false);
+            stepped = body.Position.Y > 0.5f;
+        }
+        Assert.True(stepped);
+        // The feet are on the ledge at once, the view starts close to where it was.
+        Assert.Equal(1, body.Position.Y, 4);
+        Assert.True(body.SmoothedEyePosition.Y - lastView < 0.2f, $"View jumped by {body.SmoothedEyePosition.Y - lastView}.");
+
+        // It rises every tick without overshooting and settles within a quarter second.
+        lastView = body.SmoothedEyePosition.Y;
+        for (int i = 0; i < 15; i++)
+        {
+            body.Step(Tick, new Vector2(4, 0), false);
+            Assert.True(body.SmoothedEyePosition.Y >= lastView);
+            Assert.True(body.SmoothedEyePosition.Y <= body.EyePosition.Y + 1e-5f);
+            lastView = body.SmoothedEyePosition.Y;
+        }
+        Assert.Equal(0, body.StepLag);
+        Assert.Equal(body.EyePosition.Y, body.SmoothedEyePosition.Y, 5);
+    }
+
+    [Fact]
     public void AirborneBodiesDoNotStepUp()
     {
         var ledge = Enumerable.Range(-5, 11).SelectMany(z => Enumerable.Range(3, 10).Select(x => (x, 3, z))).ToArray();

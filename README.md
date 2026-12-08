@@ -48,7 +48,7 @@ High Prio Todos:
 
 Low Prio Todos:
 - shading (AO done)
-- Block breaking effects
+- ~~Block breaking effects~~ (debris particles)
 - Sound and Music
 - ~~water~~ (static sea level water with swimming)
 - Data driven terrain generation

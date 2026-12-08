@@ -36,6 +36,8 @@ public class GameSettings
 
     /// <summary>Grow trees on grass during generation.</summary>
     public bool Trees { get; set; } = true;
+    /// <summary>Carve spaghetti caves below y 48 (see CaveCarver).</summary>
+    public bool Caves { get; set; } = true;
 
     /// <summary>Fill air below <c>TerrainGenerator.SeaLevel</c> with water.</summary>
     public bool Water { get; set; } = true;
@@ -91,6 +93,7 @@ public class GameSettings
                 MapSize = this.MapSize,
                 SaveDirectory = this.SaveDirectory,
                 Trees = this.Trees,
+                Caves = this.Caves,
                 Water = this.Water,
                 Msaa = this.Msaa,
                 Fog = this.Fog,

@@ -62,6 +62,14 @@ namespace EdwinCraft.Graphics.UI
                             if (menu.Button("Weiter").Clicked) Resume?.Invoke();
                             if (menu.Button("Zurück zum Hauptmenü").Clicked) ReturnToMenu?.Invoke();
                             if (menu.Button("Spiel beenden").Clicked) Quit?.Invoke();
+                            if (global::EdwinCraft.States.Game.LiveTree is { } liveTree)
+                            {
+                                menu.Separator();
+                                if (liveTree == _settings.Worldtype)
+                                    menu.Label("Live-Baum ist Weltgraph ab dem nächsten Start.");
+                                else if (menu.Button("Live-Baum als Weltgraph behalten").Clicked)
+                                    global::EdwinCraft.States.Game.KeepLiveTreeAsWorldGraph(_settings);
+                            }
                         }));
             }
 

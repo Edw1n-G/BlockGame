@@ -272,6 +272,23 @@ public class Game : IStates
         Console.WriteLine($"[NodeEditor] Terrain regenerated in {seconds:0.00} s");
         NodeEditorStatus = $"applied tree {DateTime.Now:HH:mm:ss}, ready in {seconds:0.0} s (saving off)";
     }
+    /// <summary>The last node tree applied from the Node Editor this session; null when none was applied.</summary>
+    public static string? LiveTree { get; internal set; }
+
+    /// <summary>
+    /// Makes the live tree the world graph for the next start (pause menu). The current session keeps
+    /// running unsaved; the next start opens the world of that graph, which is separate from the old one.
+    /// </summary>
+    public static bool KeepLiveTreeAsWorldGraph(GameSettings settings, string? settingsPath = null)
+    {
+        if (LiveTree is not { } tree || !NoiseCalculator.IsValidNodeTree(tree)) return false;
+        settings.Worldtype = tree;
+        // Written now as well as on exit, so a crash does not lose the kept tree.
+        UserSettings.From(settings).TrySave(settingsPath ?? UserSettings.DefaultPath);
+        Console.WriteLine("[NodeEditor] The live tree is now the world graph for the next start.");
+        return true;
+    }
+
     private double _sinceNodeEditorPoll;
     /// <summary>Seconds between checks of the FastNoise2 Node Editor's shared memory.</summary>
     public const double NodeEditorPollSeconds = 0.5;
@@ -291,6 +308,7 @@ public class Game : IStates
             return;
         }
         Console.WriteLine($"[NodeEditor] Applied node tree {tree}");
+        LiveTree = tree;
         if (!_liveTreeApplied)
         {
             // The world's save belongs to its own graph: from now on nothing is loaded from or written to it.
@@ -525,6 +543,7 @@ public class Game : IStates
             _sound?.Dispose();
             _sound = null;
             NodeEditorStatus = null;
+            LiveTree = null;
             ThirdPersonCamera = null;
             // The next world may use another seed with the same tree: sample afresh.
             _densityTree = null; _densityBlock = _aimBlock = _densityAimBlock = null;

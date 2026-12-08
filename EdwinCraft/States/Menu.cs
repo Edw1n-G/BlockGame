@@ -168,6 +168,7 @@ public class Menu : IStates
                         frameUi.Label("F - Mouse Toggle");
                         frameUi.Label("F1 - Debug Camera");
                         frameUi.Label("G - Walk / Fly");
+                        frameUi.Label("Shift (walking) - Sneak");
                         frameUi.Label("Left Ctrl - Sprint");
                         frameUi.Label("1-9 / Wheel - Select Block");
                         frameUi.Label("Middle Click - Pick Block");

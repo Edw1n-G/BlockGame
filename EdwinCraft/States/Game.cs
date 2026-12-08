@@ -1,4 +1,5 @@
 using EdwinCraft.Core.Terrain.Generation.Noise;
+using EdwinCraft.Terrain.NodeEditor;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Engine;
 using EdwinCraft.Core.Terrain.Generation;
@@ -83,6 +84,7 @@ public class Game : IStates
             _inputManager.SetActionBindings(Actions.Screenshot, () => _screenshotRequested = true);
             _inputManager.SetActionBindings(Actions.ToggleDebugUi, () => UIManager.ShowDebugUi = !UIManager.ShowDebugUi);
             _inputManager.SetActionBindings(Actions.SendToNodeEditor, SendTreeToNodeEditor);
+            _inputManager.SetActionBindings(Actions.StartNodeEditor, StartNodeEditor);
         }
 
         // Frame benchmarks must not read or write saved worlds.
@@ -212,6 +214,7 @@ public class Game : IStates
     }
     
     private NodeEditorLink? _nodeEditor;
+    private bool _nodeEditorOpened;
     private double _sinceNodeEditorPoll;
     /// <summary>Seconds between checks of the FastNoise2 Node Editor's shared memory.</summary>
     public const double NodeEditorPollSeconds = 0.5;
@@ -223,9 +226,7 @@ public class Game : IStates
         _sinceNodeEditorPoll += deltaTime;
         if (_sinceNodeEditorPoll < NodeEditorPollSeconds) return;
         _sinceNodeEditorPoll = 0;
-        _nodeEditor ??= NodeEditorLink.TryCreate();
-        NodeEditorStatus ??= "waiting for editor";
-        if (_nodeEditor?.Poll() is not { } tree) return;
+        if (OpenNodeEditorLink()?.Poll() is not { } tree) return;
         if (!_context.NoiseCalculator.TrySetNodeTree(tree))
         {
             Console.WriteLine("[NodeEditor] Ignored a node tree that did not decode.");
@@ -249,14 +250,36 @@ public class Game : IStates
         DensityHere = _context.NoiseCalculator.GetNoiseValues(block.Item1, block.Item2, block.Item3, 1, 1, 1)[0];
     }
 
+    /// <summary>Sets up the shared memory once; null (and a status) when the native library is missing.</summary>
+    private NodeEditorLink? OpenNodeEditorLink()
+    {
+        if (_nodeEditorOpened) return _nodeEditor;
+        _nodeEditorOpened = true;
+        _nodeEditor = NodeEditorLink.TryCreate();
+        NodeEditorStatus = _nodeEditor == null ? "NodeEditorIpc library missing" : "listening";
+        if (_nodeEditor == null) Console.WriteLine("[NodeEditor] Could not load the NodeEditorIpc library; the live link is off.");
+        return _nodeEditor;
+    }
+
     /// <summary>F6: adds the terrain's current tree to a running Node Editor's graph (only with the link enabled).</summary>
     private void SendTreeToNodeEditor()
     {
         if (!_context.Settings.NodeEditorLink) return;
-        _nodeEditor ??= NodeEditorLink.TryCreate();
-        bool sent = _nodeEditor?.SendImportRequest(_context.NoiseCalculator.CurrentNodeTree) == true;
-        Console.WriteLine(sent ? "[NodeEditor] Sent the terrain tree to the editor." : "[NodeEditor] No running Node Editor to send the terrain tree to.");
-        NodeEditorStatus = sent ? $"sent tree {DateTime.Now:HH:mm:ss}" : "no editor to send to";
+        bool sent = OpenNodeEditorLink()?.SendImportRequest(_context.NoiseCalculator.CurrentNodeTree) == true;
+        Console.WriteLine(sent ? "[NodeEditor] Sent the terrain tree to the editor." : "[NodeEditor] Could not send the terrain tree.");
+        NodeEditorStatus = sent ? $"sent tree {DateTime.Now:HH:mm:ss}" : "could not send";
+    }
+
+    /// <summary>F7: starts the FastNoise2 Node Editor with the terrain's current tree (only with the link enabled).</summary>
+    private void StartNodeEditor()
+    {
+        if (!_context.Settings.NodeEditorLink) return;
+        OpenNodeEditorLink();
+        bool started = NodeEditorLink.StartEditor(_context.NoiseCalculator.CurrentNodeTree);
+        Console.WriteLine(started
+            ? "[NodeEditor] Started the Node Editor."
+            : $"[NodeEditor] NodeEditor executable not found: put it next to the game or set {NodeEditorLink.EditorPathVariable}.");
+        NodeEditorStatus = started ? $"started editor {DateTime.Now:HH:mm:ss}" : "editor executable not found";
     }
 
     public void Update(double deltaTime)
@@ -380,6 +403,7 @@ public class Game : IStates
             SavePlayer();
             _player?.Dispose();
             _nodeEditor?.Dispose();
+            NodeEditorStatus = null;
         }
         _exited = _resources?.TryShutdown() ?? true;
         return _exited;

@@ -3,10 +3,10 @@ using System.Text.Json;
 namespace EdwinCraft.Core.Terrain.Persistence;
 
 /// <summary>
-/// The player's state in one world, stored as <c>player.json</c> next to the world's chunk files.
+/// The player's state in one world (and the world's time of day), stored as <c>player.json</c> next to the world's chunk files.
 /// Resetting the world deletes it together with the chunks.
 /// </summary>
-public sealed record PlayerSave(float X, float Y, float Z, float Yaw, float Pitch, bool Walking, string? SelectedBlock)
+public sealed record PlayerSave(float X, float Y, float Z, float Yaw, float Pitch, bool Walking, string? SelectedBlock, float? TimeOfDay = null)
 {
     public const string FileName = "player.json";
 
@@ -21,7 +21,8 @@ public sealed record PlayerSave(float X, float Y, float Z, float Yaw, float Pitc
             if (!File.Exists(path)) return null;
             var save = JsonSerializer.Deserialize<PlayerSave>(File.ReadAllText(path), Options);
             return save != null && float.IsFinite(save.X) && float.IsFinite(save.Y) && float.IsFinite(save.Z)
-                && float.IsFinite(save.Yaw) && float.IsFinite(save.Pitch) ? save : null;
+                && float.IsFinite(save.Yaw) && float.IsFinite(save.Pitch)
+                ? save with { TimeOfDay = save.TimeOfDay is { } t && float.IsFinite(t) ? t - MathF.Floor(t) : null } : null;
         }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
         {

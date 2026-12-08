@@ -128,6 +128,8 @@ namespace EdwinCraft.Graphics.UI
                         if (ui.Checkbox(ref sky, "Sky Gradient").Changed) _settings.SkyGradient = sky;
                         bool clouds = _settings.Clouds;
                         if (ui.Checkbox(ref clouds, "Clouds").Changed) _settings.Clouds = clouds;
+                        bool sound = _settings.Sound;
+                        if (ui.Checkbox(ref sound, "Block Sounds").Changed) _settings.Sound = sound;
                         bool weather = _settings.Weather;
                         if (ui.Checkbox(ref weather, "Weather (Rain)").Changed) _settings.Weather = weather;
                         bool lod = _settings.Lod;

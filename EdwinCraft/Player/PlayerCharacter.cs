@@ -199,6 +199,8 @@ public class PlayerCharacter : IDisposable
 
     /// <summary>Raised with the block position and ID just before a block is broken.</summary>
     public event Action<Vector3, ushort>? BlockBroken;
+    /// <summary>Raised after a block was placed: its position and id.</summary>
+    public event Action<Vector3, ushort>? BlockPlaced;
 
     /// <summary>Seconds a break/place button must be held before it starts repeating.</summary>
     public const double RepeatDelay = 0.3;
@@ -288,6 +290,7 @@ public class PlayerCharacter : IDisposable
 
             SetBlock(placeX, placeY, placeZ, SelectedBlockId);
             CoverGrass(placeX, placeY - 1, placeZ, SelectedBlockId);
+            BlockPlaced?.Invoke(new Vector3(placeX, placeY, placeZ), SelectedBlockId);
         }
     }
 

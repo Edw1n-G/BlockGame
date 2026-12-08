@@ -1,0 +1,65 @@
+namespace EdwinCraft.Audio;
+
+/// <summary>
+/// Builds the short block sounds from noise and a sine, so the game ships no audio files.
+/// Output is mono 16-bit PCM at <see cref="SampleRate"/>.
+/// </summary>
+public static class SoundSynth
+{
+    public const int SampleRate = 22050;
+
+    /// <summary>
+    /// A crunchy noise burst for a broken block. <paramref name="brightness"/> (0..1) is how much high
+    /// frequency passes the low-pass filter: soft blocks are dull, stone is sharp.
+    /// </summary>
+    public static short[] Break(float brightness, int seed)
+    {
+        const float seconds = 0.18f;
+        var samples = new short[(int)(SampleRate * seconds)];
+        var random = new Random(seed);
+        float alpha = Math.Clamp(0.08f + 0.6f * brightness, 0.01f, 1f), filtered = 0;
+        for (int i = 0; i < samples.Length; i++)
+        {
+            float t = (float)i / SampleRate;
+            // A few grains: the envelope restarts quietly every 30 ms, so it crunches instead of hissing.
+            float grain = MathF.Exp(-(t % 0.03f) * 120f) * 0.5f + 0.5f;
+            float envelope = MathF.Exp(-t * 22f) * grain * Attack(t);
+            filtered += alpha * ((float)random.NextDouble() * 2 - 1 - filtered);
+            samples[i] = ToPcm(filtered * envelope * 1.6f);
+        }
+        return samples;
+    }
+
+    /// <summary>A short low thump for a placed block.</summary>
+    public static short[] Place(int seed)
+    {
+        const float seconds = 0.09f;
+        var samples = new short[(int)(SampleRate * seconds)];
+        var random = new Random(seed);
+        float filtered = 0;
+        for (int i = 0; i < samples.Length; i++)
+        {
+            float t = (float)i / SampleRate;
+            // The pitch drops from 180 Hz to about 90 Hz, which reads as a knock.
+            float phase = 2 * MathF.PI * (90f * t + 90f * (1 - MathF.Exp(-t * 40f)) / 40f);
+            filtered += 0.3f * ((float)random.NextDouble() * 2 - 1 - filtered);
+            float envelope = MathF.Exp(-t * 45f) * Attack(t);
+            samples[i] = ToPcm((MathF.Sin(phase) * 0.8f + filtered * 0.5f) * envelope);
+        }
+        return samples;
+    }
+
+    /// <summary>How bright a block sounds when broken, by its registry name.</summary>
+    public static float BrightnessFor(string? blockName) => blockName switch
+    {
+        "core:stone" => 0.9f,
+        "core:wood_planks" or "core:tree_log" => 0.5f,
+        "core:snow" or "core:tree_leaves" => 0.15f,
+        _ => 0.3f // dirt, grass and anything new
+    };
+
+    // 2 ms fade-in avoids a click at the start.
+    private static float Attack(float t) => Math.Min(1f, t / 0.002f);
+
+    private static short ToPcm(float value) => (short)(Math.Clamp(value, -1f, 1f) * short.MaxValue);
+}

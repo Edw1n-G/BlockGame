@@ -122,6 +122,13 @@ public class Game : IStates
             _particles = new BlockParticles();
             var registry = _context.BlockRegistry;
             _player.BlockBroken += (position, id) => _particles.Spawn(position, registry.Get(id, EdwinCraft.Core.Blocks.BlockDefinitionLoader.Top));
+            _sound = EdwinCraft.Audio.SoundPlayer.TryCreate();
+            if (_sound is { } sound)
+            {
+                var settings = _context.Settings;
+                _player.BlockBroken += (position, id) => { if (settings.Sound) sound.PlayBreak(position, registry.GetBlockName(id)); };
+                _player.BlockPlaced += (position, _) => { if (settings.Sound) sound.PlayPlace(position); };
+            }
             _playerRenderer.Particles = _particles;
             _rain = new Rain();
             _playerRenderer.Rain = _rain;
@@ -202,7 +209,9 @@ public class Game : IStates
                     ? PlayerCamera.Position - new System.Numerics.Vector3(0, EdwinCraft.Core.PhysicsSystem.PlayerBody.EyeHeight, 0)
                     : null;
                 _playerRenderer.PlayerLook = PlayerCamera.Front;
-                var eye = (DebugCamera ?? ThirdPersonCamera ?? PlayerCamera).Position;
+                var viewer = DebugCamera ?? ThirdPersonCamera ?? PlayerCamera;
+                _sound?.SetListener(viewer.Position, viewer.Front, viewer.GlobalUp);
+                var eye = viewer.Position;
                 _playerRenderer.CameraInWater = _context.World.IsFluid((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z));
             }
             _playerRenderer.Clear();
@@ -235,6 +244,7 @@ public class Game : IStates
     private bool _nodeEditorOpened;
     private bool _liveTreeApplied;
     private System.Diagnostics.Stopwatch? _liveTreeReload;
+    private EdwinCraft.Audio.SoundPlayer? _sound;
     private long _lastFovFrame = System.Diagnostics.Stopwatch.GetTimestamp();
 
     /// <summary>
@@ -467,6 +477,8 @@ public class Game : IStates
             SavePlayer();
             _player?.Dispose();
             _nodeEditor?.Dispose();
+            _sound?.Dispose();
+            _sound = null;
             NodeEditorStatus = null;
             ThirdPersonCamera = null;
             // The next world may use another seed with the same tree: sample afresh.

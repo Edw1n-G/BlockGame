@@ -67,6 +67,8 @@ public class GameSettings
     public bool SkyGradient { get; set; } = true;
     /// <summary>Drifting clouds in the sky gradient (needs <see cref="SkyGradient"/>).</summary>
     public bool Clouds { get; set; } = true;
+    /// <summary>Short sounds when blocks are broken or placed (silent when no audio device exists).</summary>
+    public bool Sound { get; set; } = true;
     /// <summary>
     /// Follow node trees selected in a running FastNoise2 Node Editor (live terrain editing). A
     /// development and debugging tool, so off by default; switched on in the start menu before a world starts.
@@ -121,6 +123,7 @@ public class GameSettings
                 SeeThroughWater = this.SeeThroughWater,
                 SkyGradient = this.SkyGradient,
                 Clouds = this.Clouds,
+                Sound = this.Sound,
                 NodeEditorLink = this.NodeEditorLink,
                 Weather = this.Weather,
                 AutosaveSeconds = this.AutosaveSeconds,

@@ -9,7 +9,7 @@ public static class WorkloadCatalog
 {
     public const int Version = 1;
     // Frozen rather than inherited from a mutable engine default.
-    public const string NodeTree = "KBE@CgL8EFQkVCRcJIQBvEgM8CQ0AB@CkG@BY0MUAwAA8EIEAhcJFgMAAKBCCgQIAACAPwwDzczMPgwCFwkbCRYDAABIwgr/BQAMAw@AEAMAhkJJQB7@BCSEAKVwPPQkNAAI@BJBiQLWDk0PRPsUTg9BA==";
+    public const string NodeTree = "HAkM@BpkEJFgIECKabRDsb@BPwQKBhDsUTi+GI/C9T0UAhYCFwkNCQg@ADwQAQD4XoUPwt7FC4/BAOPwnW8BAocCS4AAQ@BklCQs@BlRBCPwvU9GGZmJsAgAg@ADgC@BCiQIzczMPgkJ@BPkIQH4XrPhjNzEw/DBIkCM3MzD4JCQ@ADBCCAE@BQzczMvhg@B/JAL/CwAL7FE4PgwLAACAPwQ=";
     public static readonly string[] BlockNames = ["core:air", "core:dirt", "core:grass", "core:snow", "core:stone"];
     public static IEnumerable<string> MeshCases => ["null-air", "allocated-air", "exposed-solid", "occluded-solid", "floor", "checkerboard", "frozen-terrain"];
     public static IEnumerable<string> FrustumCases => ["distance-20", "distance-32"];
@@ -25,7 +25,7 @@ public static class WorkloadCatalog
         string kind = id.Split('-')[0];
         return (seed, kind switch {
             "air" => new(0, 64, 0, 0), "solid" => new(0, -64, 0, 0),
-            "surface" => new(0, seed == 1 ? -58 : -49, 0, 0), "outside" => new(101, 0, 0, 0),
+            "surface" => new(0, seed == 1 ? -1 : -2, 0, 0), "outside" => new(101, 0, 0, 0),
             _ => throw new ArgumentException(id)
         }, kind);
     }

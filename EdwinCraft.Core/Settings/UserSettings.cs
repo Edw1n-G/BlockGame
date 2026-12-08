@@ -1,0 +1,94 @@
+using System.Text.Json;
+
+namespace EdwinCraft.Core.Settings;
+
+/// <summary>
+/// The user-facing settings that persist between runs (<c>settings.json</c> next to the saves
+/// folder). Engine internals and world-type data stay at their defaults. Unknown or missing
+/// fields keep the defaults, and values go through the clamping setters.
+/// </summary>
+public sealed record UserSettings
+{
+    public int RenderDistance { get; init; }
+    public int VerticalRenderDistance { get; init; }
+    public bool Lod { get; init; }
+    public int Lod1Distance { get; init; }
+    public float PlayerMoveSpeed { get; init; }
+    public float MouseSensitivity { get; init; }
+    public int Seed { get; init; }
+    public bool Fog { get; init; }
+    public bool DayNight { get; init; }
+    public bool SeeThroughWater { get; init; }
+    public bool SkyGradient { get; init; }
+    public int FrameRate { get; init; }
+    public bool VSync { get; init; }
+
+    public const string FileName = "settings.json";
+    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
+
+    /// <summary>Default location: the parent folder of <see cref="GameSettings.DefaultSaveDirectory"/>.</summary>
+    public static string DefaultPath =>
+        Path.Combine(Path.GetDirectoryName(GameSettings.DefaultSaveDirectory)!, FileName);
+
+    public static UserSettings From(GameSettings s) => new()
+    {
+        RenderDistance = s.RenderDistance, VerticalRenderDistance = s.VerticalRenderDistance,
+        Lod = s.Lod, Lod1Distance = s.Lod1Distance, PlayerMoveSpeed = s.PlayerMoveSpeed,
+        MouseSensitivity = s.MouseSensitivity, Seed = s.Seed, Fog = s.Fog, DayNight = s.DayNight,
+        SeeThroughWater = s.SeeThroughWater, SkyGradient = s.SkyGradient, FrameRate = s.FrameRate, VSync = s.VSync
+    };
+
+    public void ApplyTo(GameSettings s)
+    {
+        s.SetRenderDistance(RenderDistance);
+        s.SetVerticalRenderDistance(VerticalRenderDistance);
+        s.Lod = Lod;
+        s.SetLod1Distance(Lod1Distance);
+        if (float.IsFinite(PlayerMoveSpeed)) s.SetPlayerMoveSpeed(PlayerMoveSpeed);
+        if (float.IsFinite(MouseSensitivity)) s.SetMouseSensitivity(MouseSensitivity);
+        s.SetSeed(Seed);
+        s.Fog = Fog;
+        s.DayNight = DayNight;
+        s.SeeThroughWater = SeeThroughWater;
+        s.SkyGradient = SkyGradient;
+        if (FrameRate > 0) s.SetFrameRate(FrameRate);
+        s.SetVSync(VSync);
+    }
+
+    /// <summary>Loads settings over a copy of the defaults; returns null when the file is missing or unreadable.</summary>
+    public static UserSettings? TryLoad(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return null;
+            // Start from the defaults so fields missing in older files keep their default values.
+            var defaults = JsonSerializer.SerializeToNode(From(new GameSettings()), Options)!.AsObject();
+            var stored = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))?.AsObject();
+            if (stored == null) return null;
+            foreach (var (key, value) in stored)
+                if (defaults.ContainsKey(key)) defaults[key] = value?.DeepClone();
+            return defaults.Deserialize<UserSettings>(Options);
+        }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Writes atomically (temporary file, then move). Returns false on I/O failure.</summary>
+    public bool TrySave(string path)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            string temp = path + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(this, Options));
+            File.Move(temp, path, overwrite: true);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+}

@@ -1,0 +1,55 @@
+using EdwinCraft.Core.Settings;
+
+namespace EdwinCraft.Tests;
+
+public class UserSettingsTests : IDisposable
+{
+    private readonly string _path = Path.Combine(Path.GetTempPath(), "edwincraft-settings-" + Guid.NewGuid().ToString("N"), UserSettings.FileName);
+
+    public void Dispose()
+    {
+        var dir = Path.GetDirectoryName(_path)!;
+        if (Directory.Exists(dir)) Directory.Delete(dir, true);
+    }
+
+    [Fact]
+    public void SettingsRoundTripThroughTheFile()
+    {
+        var source = new GameSettings { Fog = false, DayNight = false, Lod = false, SkyGradient = false };
+        source.SetRenderDistance(12);
+        source.SetSeed(77);
+        source.SetMouseSensitivity(0.3f);
+        Assert.True(UserSettings.From(source).TrySave(_path));
+
+        var target = new GameSettings();
+        UserSettings.TryLoad(_path)!.ApplyTo(target);
+        Assert.Equal(12, target.RenderDistance);
+        Assert.Equal(77, target.Seed);
+        Assert.Equal(0.3f, target.MouseSensitivity);
+        Assert.False(target.Fog);
+        Assert.False(target.DayNight);
+        Assert.False(target.Lod);
+        Assert.False(target.SkyGradient);
+        Assert.True(target.SeeThroughWater);
+    }
+
+    [Fact]
+    public void MissingFieldsKeepDefaultsAndBadValuesAreClampedOrIgnored()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+        File.WriteAllText(_path, """{ "RenderDistance": 1, "Seed": 5, "Unknown": true }""");
+        var target = new GameSettings();
+        UserSettings.TryLoad(_path)!.ApplyTo(target);
+        Assert.Equal(GameSettings.MinimumRenderDistance, target.RenderDistance);
+        Assert.Equal(5, target.Seed);
+        var defaults = new GameSettings();
+        Assert.Equal(defaults.VerticalRenderDistance, target.VerticalRenderDistance);
+        Assert.Equal(defaults.MouseSensitivity, target.MouseSensitivity);
+        Assert.True(target.Fog);
+
+        File.WriteAllText(_path, "not json");
+        Assert.Null(UserSettings.TryLoad(_path));
+        File.Delete(_path);
+        Assert.Null(UserSettings.TryLoad(_path));
+    }
+}

@@ -105,8 +105,10 @@ public class SchedulerMeshingTests
             "The centre chunk (all neighbours present) was never queued for meshing.");
 
         // Every other chunk is missing some of its neighbours, so only the centre may be queued.
+        // Two generation jobs can both see the centre become ready and queue it; the newer request
+        // supersedes the older one (MeshRequestCoordinator generations), so duplicates are allowed.
         Assert.DoesNotContain(session.ChunkProvider.PendingMeshRequests, r => r.Coord == corner);
-        Assert.Single(session.ChunkProvider.PendingMeshRequests);
+        Assert.All(session.ChunkProvider.PendingMeshRequests, r => Assert.Equal(center, r.Coord));
     }
 
     [Fact]

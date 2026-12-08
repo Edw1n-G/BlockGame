@@ -41,6 +41,39 @@ public class DayCycleTests
     }
 
     [Fact]
+    public void SunRisesInTheEastIsOverheadAtNoonAndBelowAtMidnight()
+    {
+        Assert.True(DayCycle.SunDirection(0.5f).Y > 0.9f);
+        Assert.True(DayCycle.SunDirection(0f).Y < -0.9f);
+        Assert.True(DayCycle.SunDirection(0.3f).X > 0.5f);
+        Assert.True(DayCycle.SunDirection(0.7f).X < -0.5f);
+        Assert.Equal(1f, DayCycle.SunDirection(0.37f).Length(), 4);
+        Assert.Equal(DayCycle.DayZenith, DayCycle.ZenithColor(0.5f));
+        Assert.Equal(DayCycle.NightZenith, DayCycle.ZenithColor(0f));
+    }
+
+    [Fact]
+    public void SkyInverseViewProjectionMapsTheScreenCenterToTheViewDirection()
+    {
+        var camera = new EdwinCraft.Player.Camera(new System.Numerics.Vector3(100, 50, -20));
+        camera.Rotate(30, -20);
+        var view = camera.GetViewMatrix();
+        var projection = System.Numerics.Matrix4x4.CreatePerspectiveFieldOfView(MathF.PI / 4, 1.5f, 0.1f, 1000f);
+        var inverse = EdwinCraft.Graphics.Sky.InverseViewProjection(view, projection);
+        var p = System.Numerics.Vector4.Transform(new System.Numerics.Vector4(0, 0, 1, 1), inverse);
+        var direction = System.Numerics.Vector3.Normalize(new System.Numerics.Vector3(p.X, p.Y, p.Z) / p.W);
+        Assert.True(System.Numerics.Vector3.Dot(direction, camera.Front) > 0.999f);
+    }
+
+    [Fact]
+    public void SkyGradientIsOnByDefaultClonedAndOffForFrameBenchmarks()
+    {
+        Assert.True(new GameSettings().SkyGradient);
+        Assert.False(new GameSettings { SkyGradient = false }.Clone().SkyGradient);
+        Assert.False(FrameBenchmarkOptions.Parse(["--benchmark", "--render-distance", "12"]).Settings().SkyGradient);
+    }
+
+    [Fact]
     public void DayNightIsOnByDefaultClonedAndOffForFrameBenchmarks()
     {
         Assert.True(new GameSettings().DayNight);

@@ -23,6 +23,7 @@ public class Renderer : IDisposable
     // Same shaders built with FLUID_DITHER: water drawn see-through. Null when there is no fluid block.
     private ShaderManager? _fluidShader;
     private ShaderManager _activeShader = null!;
+    private Sky? _sky;
     private TextureArray _terrainTexture = null!;
     private Camera _camera = null!;
     private readonly ChunkDrawList _drawList = new();
@@ -67,6 +68,7 @@ public class Renderer : IDisposable
                 FluidLayer = registry.Get(registry.FluidId, BlockDefinitionLoader.Top)
             };
         _highlight = new BlockHighlight(_gl);
+        _sky = new Sky(_gl);
         _terrainTexture = terrainTexture;
         
         _gl.Enable(EnableCap.Multisample);
@@ -113,6 +115,13 @@ public class Renderer : IDisposable
         _activeShader.FogEnd = !settings.Fog ? 0
             : settings.Lod ? Math.Max(Lod1FogEndFor(settings.Lod1Distance), FogEndFor(settings.RenderDistance)) : FogEndFor(settings.RenderDistance);
         Frustum frustum = _activeShader.Use(_gl, _camera);
+        if (settings.SkyGradient && _sky != null)
+        {
+            float time = TimeOfDay ?? 0.5f;
+            _sky.Draw(_activeShader.View, _activeShader.Projection, _activeShader.FogColor,
+                DayCycle.ZenithColor(time), DayCycle.SunDirection(time));
+            _activeShader.Use(_gl, _camera);
+        }
         _activeShader.BindTexture(_terrainTexture);
 
         while (ChunkProvider.UploadQueue.TryDequeue(out BaseMesher? chunk))
@@ -194,6 +203,7 @@ public class Renderer : IDisposable
         // Game owns the texture, EngineContext owns chunks, and StateManager owns GL.
         _terrainshader.Dispose();
         _fluidShader?.Dispose();
+        _sky?.Dispose();
         _highlight?.Dispose();
         _disposed = true;
     }

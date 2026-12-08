@@ -57,7 +57,7 @@ Low Prio Todos:
   - biomes
   - caves
 - looped world
-- skybox
+- skybox (sky gradient with a sun; see Documentation.md)
 - post processing
 - Client->Server<-Client Structure
 

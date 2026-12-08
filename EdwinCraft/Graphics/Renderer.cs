@@ -116,10 +116,11 @@ public class Renderer : IDisposable
         var settings = ChunkProvider.Settings;
         // End fog half a chunk inside the selection so the outermost ring never pops in visibly.
         _activeShader = settings.SeeThroughWater && _fluidShader != null ? _fluidShader : _terrainshader;
-        _activeShader.FogEnd = !settings.Fog ? 0
+        _activeShader.FogEnd = CameraInWater ? UnderwaterFogEnd
+            : !settings.Fog ? 0
             : settings.Lod ? Math.Max(Lod1FogEndFor(settings.Lod1Distance), FogEndFor(settings.RenderDistance)) : FogEndFor(settings.RenderDistance);
         Frustum frustum = _activeShader.Use(_gl, _camera);
-        if (settings.SkyGradient && _sky != null)
+        if (settings.SkyGradient && _sky != null && !CameraInWater)
         {
             float time = TimeOfDay ?? 0.5f;
             _sky.Draw(_activeShader.View, _activeShader.Projection, _activeShader.FogColor,
@@ -195,9 +196,18 @@ public class Renderer : IDisposable
     /// <summary>Time of day (see <see cref="DayCycle"/>); null keeps full daylight and the original sky.</summary>
     public float? TimeOfDay { get; set; }
 
+    /// <summary>Whether the viewing camera is inside water: short blue fog, no sky.</summary>
+    public bool CameraInWater { get; set; }
+
+    /// <summary>Underwater fog color at full daylight.</summary>
+    public static readonly System.Numerics.Vector3 UnderwaterColor = new(0.08f, 0.22f, 0.45f);
+    /// <summary>Underwater visibility in blocks.</summary>
+    public const float UnderwaterFogEnd = 24f;
+
     public void Clear()
     {
         var sky = TimeOfDay is { } time ? DayCycle.SkyColor(time) : DayCycle.DaySky;
+        if (CameraInWater) sky = UnderwaterColor * (TimeOfDay is { } tw ? DayCycle.Light(tw) : 1);
         _gl.ClearColor(sky.X, sky.Y, sky.Z, 1f);
         float daylight = TimeOfDay is { } t ? DayCycle.Light(t) : 1;
         foreach (var shader in new[] { _terrainshader, _fluidShader })

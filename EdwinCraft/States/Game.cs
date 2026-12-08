@@ -168,6 +168,11 @@ public class Game : IStates
         try
         {
             _playerRenderer.TimeOfDay = _context.Settings.DayNight ? TimeOfDay : null;
+            if (_benchmark == null)
+            {
+                var eye = (DebugCamera ?? PlayerCamera).Position;
+                _playerRenderer.CameraInWater = _context.World.IsFluid((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z));
+            }
             _playerRenderer.Clear();
             if (_benchmark == null)
             {

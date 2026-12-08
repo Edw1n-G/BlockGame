@@ -16,6 +16,7 @@ public sealed record UserSettings
     public float PlayerMoveSpeed { get; init; }
     public float MouseSensitivity { get; init; }
     public float FieldOfView { get; init; }
+    public bool InvertMouseY { get; init; }
     public int Seed { get; init; }
     public bool Fog { get; init; }
     public bool DayNight { get; init; }
@@ -37,7 +38,7 @@ public sealed record UserSettings
     {
         RenderDistance = s.RenderDistance, VerticalRenderDistance = s.VerticalRenderDistance,
         Lod = s.Lod, Lod1Distance = s.Lod1Distance, PlayerMoveSpeed = s.PlayerMoveSpeed,
-        MouseSensitivity = s.MouseSensitivity, FieldOfView = s.FieldOfView, Seed = s.Seed, Fog = s.Fog, DayNight = s.DayNight,
+        MouseSensitivity = s.MouseSensitivity, FieldOfView = s.FieldOfView, InvertMouseY = s.InvertMouseY, Seed = s.Seed, Fog = s.Fog, DayNight = s.DayNight,
         SeeThroughWater = s.SeeThroughWater, SkyGradient = s.SkyGradient, Clouds = s.Clouds, Weather = s.Weather, FrameRate = s.FrameRate, VSync = s.VSync
     };
 
@@ -50,6 +51,7 @@ public sealed record UserSettings
         if (float.IsFinite(PlayerMoveSpeed)) s.SetPlayerMoveSpeed(PlayerMoveSpeed);
         if (float.IsFinite(MouseSensitivity)) s.SetMouseSensitivity(MouseSensitivity);
         s.SetFieldOfView(FieldOfView);
+        s.InvertMouseY = InvertMouseY;
         s.SetSeed(Seed);
         s.Fog = Fog;
         s.DayNight = DayNight;

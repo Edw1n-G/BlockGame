@@ -20,6 +20,7 @@ public class UserSettingsTests : IDisposable
         source.SetSeed(77);
         source.SetMouseSensitivity(0.3f);
         source.SetFieldOfView(70f);
+        source.InvertMouseY = true;
         Assert.True(UserSettings.From(source).TrySave(_path));
 
         var target = new GameSettings();
@@ -28,6 +29,7 @@ public class UserSettingsTests : IDisposable
         Assert.Equal(77, target.Seed);
         Assert.Equal(0.3f, target.MouseSensitivity);
         Assert.Equal(70f, target.FieldOfView);
+        Assert.True(target.InvertMouseY);
         Assert.False(target.Fog);
         Assert.False(target.DayNight);
         Assert.False(target.Lod);
@@ -72,5 +74,19 @@ public class UserSettingsTests : IDisposable
         var loaded = new GameSettings();
         UserSettings.TryLoad(_path)!.ApplyTo(loaded);
         Assert.Equal(GameSettings.DefaultFieldOfView, loaded.FieldOfView);
+    }
+
+    [Fact]
+    public void InvertMouseYFlipsOnlyTheVerticalLook()
+    {
+        var settings = new GameSettings();
+        settings.SetMouseSensitivity(0.5f);
+        var normal = EdwinCraft.Player.RealMovementInput.LookDelta(new System.Numerics.Vector2(10, 4), settings, zoomed: false);
+        Assert.Equal(new System.Numerics.Vector2(5, 2), normal);
+        settings.InvertMouseY = true;
+        var inverted = EdwinCraft.Player.RealMovementInput.LookDelta(new System.Numerics.Vector2(10, 4), settings, zoomed: false);
+        Assert.Equal(new System.Numerics.Vector2(5, -2), inverted);
+        var zoomed = EdwinCraft.Player.RealMovementInput.LookDelta(new System.Numerics.Vector2(10, 4), settings, zoomed: true);
+        Assert.Equal(inverted * EdwinCraft.Graphics.Renderer.ZoomFactor, zoomed);
     }
 }

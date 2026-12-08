@@ -73,6 +73,7 @@ public class Game : IStates
             _inputManager.SetActionBindings(Actions.ToggleDebugCamera, ToggleDebugCamera);
             // Escape pauses instead of closing the window; TryExit restores the close binding.
             _inputManager.SetActionBindings(Actions.Close, TogglePause);
+            _inputManager.SetActionBindings(Actions.Screenshot, () => _screenshotRequested = true);
         }
 
         // Frame benchmarks must not read or write saved worlds.
@@ -188,6 +189,11 @@ public class Game : IStates
         _gl.Disable(EnableCap.DepthTest);// Keep UI visible over the world; ShaderManager.Use restores depth testing next frame.
         
         if (_benchmark == null) _uiIntegration.Run(ctx => _uiManager.Draw(ctx));
+        if (_screenshotRequested)
+        {
+            _screenshotRequested = false;
+            TakeScreenshot();
+        }
         _benchmark?.EndFrame(deltaTime, System.Diagnostics.Stopwatch.GetElapsedTime(renderStart).TotalMilliseconds,
             _chunkProvider, _playerRenderer.Coverage?.Resident ?? 0, _playerRenderer.Coverage?.Drawn ?? 0, _chunkRequestor.LastUpdateFailure != null, !_chunkRequestor.IsUpdating);
         if (_benchmark?.Finished == true) WindowSetup.Window.Close();
@@ -221,6 +227,40 @@ public class Game : IStates
     }
 
     private double _sinceAutosave;
+    private bool _screenshotRequested;
+
+    /// <summary>Folder for F2 screenshots, next to the saves folder.</summary>
+    public static string ScreenshotDirectory =>
+        Path.Combine(Path.GetDirectoryName(GameSettings.DefaultSaveDirectory)!, "screenshots");
+
+    /// <summary>Reads the finished frame and writes it as a PNG on a background thread.</summary>
+    private unsafe void TakeScreenshot()
+    {
+        var size = WindowSetup.Window.FramebufferSize;
+        int width = size.X, height = size.Y;
+        if (width <= 0 || height <= 0) return;
+        byte[] pixels = new byte[width * height * 4];
+        _gl.PixelStore(PixelStoreParameter.PackAlignment, 1);
+        fixed (byte* data = pixels)
+            _gl.ReadPixels(0, 0, (uint)width, (uint)height, PixelFormat.Rgba, PixelType.UnsignedByte, data);
+        string path = Path.Combine(ScreenshotDirectory, $"{DateTime.Now:yyyy-MM-dd_HH-mm-ss-fff}.png");
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                // The back buffer may carry alpha below 1; screenshots are opaque.
+                for (int i = 3; i < pixels.Length; i += 4) pixels[i] = 255;
+                PngWriter.FlipRows(pixels, width, height);
+                Directory.CreateDirectory(ScreenshotDirectory);
+                File.WriteAllBytes(path, PngWriter.Encode(pixels, width, height));
+                Console.WriteLine($"[Screenshot] {path}");
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine($"[Screenshot] Could not save {path}: {e.Message}");
+            }
+        });
+    }
     private StateManager? _manager;
 
     /// <summary>Whether the pause menu is open: movement, block actions and time stop, the mouse is free.</summary>

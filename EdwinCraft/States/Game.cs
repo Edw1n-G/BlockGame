@@ -187,6 +187,11 @@ public class Game : IStates
         {
             _playerRenderer.TimeOfDay = _context.Settings.DayNight ? TimeOfDay : null;
             _playerRenderer.Zoomed = _benchmark == null && !Paused && _inputManager.IsActionPressed(Actions.Zoom);
+            bool sprinting = _benchmark == null && !Paused && DebugCamera == null &&
+                _inputManager.IsActionPressed(Actions.Sprint) && _inputManager.IsActionPressed(Actions.Forward);
+            float frameSeconds = (float)System.Diagnostics.Stopwatch.GetElapsedTime(_lastFovFrame, renderStart).TotalSeconds;
+            _lastFovFrame = renderStart;
+            _playerRenderer.SprintFovBlend = Renderer.EaseSprintFov(_playerRenderer.SprintFovBlend, sprinting, frameSeconds);
             if (_benchmark == null)
             {
                 UpdateThirdPersonCamera();
@@ -226,6 +231,7 @@ public class Game : IStates
     private bool _nodeEditorOpened;
     private bool _liveTreeApplied;
     private System.Diagnostics.Stopwatch? _liveTreeReload;
+    private long _lastFovFrame = System.Diagnostics.Stopwatch.GetTimestamp();
 
     /// <summary>
     /// After a live tree, reports how long the reload took until every queue (selection, generation,

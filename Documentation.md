@@ -72,7 +72,7 @@ optional live link to the FastNoise2 Node Editor (start menu setting, off by def
 | F1 | Toggle debug free camera |
 | Esc | In game: pause menu (Weiter, Zurück zum Hauptmenü, Spiel beenden); movement, block actions and the day cycle stop and the mouse is freed. In the main menu: quit. |
 | G | Toggle walking (gravity, collision, Space jumps) / flying |
-| Left Ctrl (hold) | Sprint: walking 8 instead of 5 blocks/s, flight 3× `PlayerMoveSpeed` |
+| Left Ctrl (hold) | Sprint: walking 8 instead of 5 blocks/s, flight 3× `PlayerMoveSpeed`; while also moving forward the field of view eases to 12 % wider (`Renderer.SprintFovBlend`, rate 8/s) |
 | 1–9 / mouse wheel | Select the block to place |
 | F2 | Screenshot: the finished frame (with UI) is written as a PNG (`PngWriter`) to `screenshots` next to the `saves` folder |
 | F3 | Hide / show the debug overlays (throughput, Engine and Player Settings, Player Information); the crosshair, hotbar and pause menu stay (`UIManager.ShowDebugUi`, not saved) |

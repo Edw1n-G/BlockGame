@@ -38,6 +38,8 @@ public class Renderer : IDisposable
     private PlayerModel? _playerModel;
     /// <summary>Feet position of the player model to draw (third-person or debug camera); null draws none.</summary>
     public System.Numerics.Vector3? PlayerFeet { get; set; }
+    /// <summary>Look direction of the player model; only its horizontal part turns the figure.</summary>
+    public System.Numerics.Vector3 PlayerLook { get; set; } = -System.Numerics.Vector3.UnitZ;
     private ParticleRenderer? _particleRenderer;
     private RainRenderer? _rainRenderer;
     /// <summary>Rain drops to draw; null draws none.</summary>
@@ -206,7 +208,7 @@ public class Renderer : IDisposable
                 EdwinCraft.Window.WindowSetup.Window.FramebufferSize.Y, _activeShader.Daylight);
 
         if (PlayerFeet is { } feet)
-            _playerModel?.Draw(_activeShader.View, _activeShader.Projection, feet, _activeShader.Daylight);
+            _playerModel?.Draw(_activeShader.View, _activeShader.Projection, feet, PlayerLook, _activeShader.Daylight);
 
         if (HighlightedBlock is { } block)
             _highlight?.Draw(_activeShader.View, _activeShader.Projection, block);

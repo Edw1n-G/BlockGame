@@ -26,6 +26,7 @@ F11 Fullscreen
 F12 Borderless
 WASD, Shift, Space Movement
 F Cursor Toggle
+G Walk / Fly (Space jumps while walking)
 
 
 High Prio Todos:
@@ -34,13 +35,13 @@ High Prio Todos:
 - ~~add cubic chunks~~
 - ~~Store chunk data more efficiently~~ (accepted storage optimization; see benchmark history)
 - ~~Frustum Culling~~
-- Storing and loading chunks from disk space
+- ~~Storing and loading chunks from disk space~~ (edited chunks are saved per world; see Documentation.md)
 - ~~breaking and placing blocks~~
 - general debugging tools (added debug cam and ui)
 - LODs (idk how to make good ones with cubic chunks)
   - LOD0 chunks but without the data
 - Player Object
-- Physics
+- ~~Physics~~ (walking mode with gravity and collision, toggle with G)
 
 Low Prio Todos:
 - shading (AO done)

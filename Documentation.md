@@ -70,6 +70,7 @@ editing; copying it does not enable that feature. The old project-root DLLs were
 | Left / Right mouse | Destroy block / place block (reach 5 blocks) |
 | F | Toggle mouse lock (needed to use Egui windows in game) |
 | F1 | Toggle debug free camera |
+| G | Toggle walking (gravity, collision, Space jumps) / flying |
 | F11 / F12 | Fullscreen / borderless fullscreen |
 | Esc | Close window |
 
@@ -181,12 +182,20 @@ Per frame: `Update` → `PlayerMovement.MovementUpdate` (or benchmark movement) 
 1. `PlayerCharacter.Move` raises `OnChunkChanged` when the player enters a new chunk (also on `ForceChunkUpdate`, which is bound to `UIManager.OnRenderDistanceChanged`).
 2. `ChunkRequestor` runs one coalescing task. A reusable `ChunkSelectionPlan` compares Y intervals in cached ellipsoid X/Z columns to find entering/leaving LOD-0 chunks, without rebuilding and comparing full sets on every movement. `Calculate` remains the complete-set API and uses scanlines plus result preallocation (a bounded direct scan for tiny radii). The ellipsoid predicate is preserved. Update/reset versions cancel obsolete planning and further requests; provisional additions are rolled back before retry. Completed transitions commit the active region and unload departed chunks. `UnloadAllChunks()` invalidates that region and leaves it empty until another notification.
 3. `RequestChunk` skips chunks already in `LoadedChunks`/`Chunkdata`, otherwise enqueues `ChunkLoadOrGenerateJob` on the `Streaming` queue.
-4. `ChunkLoadOrGenerateJob` generates data and publishes through `ChunkLifetimeStore` only if its generation still owns the request. It then asks the provider to remesh the chunk and its 26 neighbors.
+4. `ChunkLoadOrGenerateJob` loads saved data from `ChunkProvider.Store` when present, otherwise generates it, and publishes through `ChunkLifetimeStore` only if its generation still owns the request. It then asks the provider to remesh the chunk and its 26 neighbors.
 5. A chunk is queued only if it exists and all 26 neighbors exist in `Chunkdata` (so AO and face culling across borders are correct). `QueuedForMeshing` stores the latest generation for each coordinate. Every request replaces that marker and enqueues a new coordinate/generation pair, including edits during an in-flight mesh build. Dispatch skips superseded pairs; an old job cannot remove the newer marker or publish its result after supersession. Generation allocation and queue publication are serialized. Chunks beyond `MapSize` are generated as empty chunks so neighbors can still mesh.
 6. `Game.Update` → `ChunkProvider.RequestMeshes()` moves pending requests to the scheduler as `MeshGenerateJob`s with reservations enforcing `queued/running mesh jobs + completed uploads <= MaxChunkMeshesInRam`. Mesh jobs use `Interactive` priority and generation uses `Streaming`; their weighted scheduling shares are described below. The reservation limit applies before jobs enter any scheduler queue. Completion, failure and discard release reservations after publication; GPU operations remain on the main thread.
 7. `MeshGenerateJob` picks `Lod0Mesher` / `Lod1Mesher` / `Lod2Mesher` by `ChunkCoord.LodLevel` (other levels throw), builds the CPU mesh and enqueues it on `UploadQueue`.
 8. `Renderer.Render` (main thread) checks `IsUploadCurrent` before uploading and calls `AcceptUpload` to publish the mesh; meshes from unloaded/replaced chunk data are discarded and replaced meshes go to `UnloadQueue`. Uploads have a ~5 ms budget. The provider keeps a dense resident list under the lifetime lock and refreshes the reusable render snapshot only after publication or removal. The renderer collects non-empty, frustum-visible meshes into a reusable draw list and sorts them by the nearest depth of each chunk's bounds in camera space. It builds one command stream per slab, preserving front-to-back order within each slab and ordering slabs by their nearest visible chunk, then draws before disposing retired meshes. Slab grouping does not preserve global depth order across slabs. Empty meshes still contribute to benchmark residency.
 9. `ChunkProvider.ModifyBlock` edits `ChunkData`, remeshes that chunk and, if the block is on a border, the adjacent chunk(s) via `RemeshChunk` (requires all neighbors loaded). The old mesh stays visible until the new one is uploaded.
+
+### Saved chunks (`Terrain/Persistence`)
+
+- `ChunkData.HasEdits` is set by the first `SetBlock` after generation or loading. `ChunkProvider.UnloadChunk` and `ChunkProvider.Dispose` queue edited LOD0 chunks on `ChunkProvider.Store`; untouched chunks are regenerated from noise and never written.
+- `ChunkStore` writes on one background thread, replacing each file atomically through a `.tmp` file. Queued snapshots answer `TryLoad` immediately, so a chunk that is unloaded and requested again before its write finishes keeps its edits. A failed write stays pending in memory and is reported in `LastWriteError`; an unreadable file is logged and the chunk is regenerated. `EngineContext.Shutdown` disposes the provider (queueing saves) and then the store (finishing writes).
+- Files live in `<SaveDirectory>/world-<seed>-<first 12 hex of SHA-256(Worldtype)>/c.<x>.<y>.<z>.chunk`, so changing the seed or world graph starts a separate world. `ChunkFile` stores magic `ECCH`, format version 1, a palette of block names and run-length pairs; unknown names load as air, so block ID reassignment does not corrupt saves.
+- `GameSettings.SaveDirectory` is null by default (tests, benchmarks and headless sessions never touch disk). `Game.Enter` sets it to `GameSettings.DefaultSaveDirectory` (`%LOCALAPPDATA%/EdwinCraft/saves` on Windows, `~/.local/share/EdwinCraft/saves` on Linux) unless a frame benchmark is running.
+- LOD1/LOD2 chunks are not saved and would show generated terrain if they were requested.
 
 Note: the requestor currently only requests LOD 0. LOD 1/2 meshers exist and are reachable only if LOD>0 coordinates get into the pipeline.
 
@@ -345,6 +354,10 @@ The vendored Silk integration files were removed after the package-backed build 
 - `Physics` wraps the raycaster (`CastRay`; static `Physics.Raycast` facade). `AABB` exists but is unused. There is no collision or gravity yet.
 - `PlayerCharacter` binds `DestroyBlock` (sets block 0) and `PlaceBlock` (places `core:dirt` at `HitPosition + HitNormal`) to the mouse actions. Both use a reach of 5.0.
 
+### Walking (`PlayerBody`)
+
+`G` toggles walking. `PlayerCharacter.Body` is a 0.6 × 1.8 × 0.6 box (eyes at 1.62) that `PlayerMovement` steps every update at 5 blocks/s with gravity 28 blocks/s², a jump speed of 8.4 blocks/s (just over one block) and a 55 blocks/s terminal speed. Collision resolves Y, then X, then Z against `World.IsSolidForMovement`, which treats unloaded chunks as solid so the player waits for terrain instead of falling through it. Cells the body already overlaps are ignored, so a player inside unloaded terrain can still move out. Frames longer than 0.1 s are clamped. Block placement into the walking body is refused. Flight and the debug camera are unchanged.
+
 ## 9. Configuration (`GameSettings`)
 
 Per-engine-instance settings (`Clone()` supports session copies; `GameSettings.Current` resolves via the active `EngineContext`). The `Set...` methods lock and apply their validation/events; direct property assignments bypass those methods.
@@ -405,10 +418,10 @@ above; the [benchmarking guide](docs/benchmarking.md) owns verification workflow
 
 ## 13. Known limitations and inconsistencies
 
-- Chunk save/load is not implemented. Block edits are lost on exit.
+- Saved chunks: only edits are stored; there is no world menu or way to reset a world from the game (delete its folder under the save directory).
 - LOD: LOD1/LOD2 meshers exist but the requestor only requests LOD 0; `Lod1Distance`/`Lod2Distance` are unused.
 - World type files are not wired into the generator; `world_def.json` is empty.
-- `AABB` is not yet integrated into gameplay. No gravity, collision, transparency, water, lighting beyond AO, sound, or trees.
+- Walking mode (`PlayerBody`) adds gravity and voxel collision; flying remains the default. No transparency, water, lighting beyond AO, sound, or trees.
 - Block `properties` (hardness, isSolid, isTransparent, lightEmission) are in the JSON but unused; `name` is ignored.
 - Block IDs depend on file-name sort order and differ between real and fallback (headless) registries.
 - `Game` keeps much of its state in statics, so run a single game instance per process (headless sessions are fine).

@@ -1,0 +1,127 @@
+using System.Numerics;
+
+namespace EdwinCraft.Core.PhysicsSystem;
+
+/// <summary>
+/// Axis-aligned player body with gravity, jumping and voxel collision. Position is the
+/// center of the feet. Collision resolves one axis at a time (Y, then X, then Z) and
+/// ignores cells the body already overlaps, so a body inside a freshly placed block or an
+/// unloaded chunk can still move out instead of getting stuck.
+/// </summary>
+public sealed class PlayerBody
+{
+    public const float HalfWidth = 0.3f;
+    public const float Height = 1.8f;
+    public const float EyeHeight = 1.62f;
+    public const float Gravity = 28f;
+    public const float JumpSpeed = 8.4f;
+    public const float TerminalSpeed = 55f;
+    /// <summary>Longer frames are clamped so a hitch cannot tunnel the body through terrain.</summary>
+    public const float MaxStepSeconds = 0.1f;
+    private const float Epsilon = 1e-4f;
+
+    private readonly Func<int, int, int, bool> _isSolid;
+
+    public Vector3 Position { get; set; }
+    public float VerticalVelocity { get; private set; }
+    public bool OnGround { get; private set; }
+
+    /// <param name="isSolid">Returns whether the block cell blocks movement; treat unloaded cells as solid.</param>
+    public PlayerBody(Vector3 feetPosition, Func<int, int, int, bool> isSolid)
+    {
+        Position = feetPosition;
+        _isSolid = isSolid;
+    }
+
+    public Vector3 EyePosition => Position + new Vector3(0, EyeHeight, 0);
+
+    public AABB Bounds => BoundsAt(Position);
+
+    public static AABB BoundsAt(Vector3 feet) => new()
+    {
+        MinX = feet.X - HalfWidth, MaxX = feet.X + HalfWidth,
+        MinY = feet.Y, MaxY = feet.Y + Height,
+        MinZ = feet.Z - HalfWidth, MaxZ = feet.Z + HalfWidth
+    };
+
+    /// <summary>Whether the body overlaps the given block cell.</summary>
+    public bool Overlaps(int x, int y, int z) => Bounds.Intersects(new AABB
+    {
+        MinX = x, MinY = y, MinZ = z, MaxX = x + 1, MaxY = y + 1, MaxZ = z + 1
+    });
+
+    public void Stop()
+    {
+        VerticalVelocity = 0;
+        OnGround = false;
+    }
+
+    /// <summary>Advances the body with a horizontal world-space velocity in blocks per second.</summary>
+    public void Step(float seconds, Vector2 horizontalVelocity, bool jump)
+    {
+        float dt = Math.Clamp(seconds, 0, MaxStepSeconds);
+        if (dt == 0) return;
+        if (jump && OnGround) VerticalVelocity = JumpSpeed;
+        VerticalVelocity = Math.Max(VerticalVelocity - Gravity * dt, -TerminalSpeed);
+
+        var box = Bounds;
+        float wantY = VerticalVelocity * dt;
+        float dy = MoveAxis(box, 1, wantY);
+        OnGround = wantY < 0 && dy > wantY;
+        if (dy != wantY) VerticalVelocity = 0;
+        Offset(ref box, 1, dy);
+        float dx = MoveAxis(box, 0, horizontalVelocity.X * dt);
+        Offset(ref box, 0, dx);
+        float dz = MoveAxis(box, 2, horizontalVelocity.Y * dt);
+        Position += new Vector3(dx, dy, dz);
+    }
+
+    // Returns the allowed displacement along one axis, stopping at the first solid cell entered.
+    private float MoveAxis(AABB box, int axis, float delta)
+    {
+        if (delta == 0) return 0;
+        int a = (axis + 1) % 3, b = (axis + 2) % 3;
+        int aMin = Floor(Min(box, a) + Epsilon), aMax = Floor(Max(box, a) - Epsilon);
+        int bMin = Floor(Min(box, b) + Epsilon), bMax = Floor(Max(box, b) - Epsilon);
+        if (delta > 0)
+        {
+            float edge = Max(box, axis);
+            for (int c = Floor(edge - Epsilon) + 1; c <= Floor(edge + delta - Epsilon); c++)
+                if (LayerSolid(axis, c, a, aMin, aMax, b, bMin, bMax)) return Math.Max(0, c - edge);
+        }
+        else
+        {
+            float edge = Min(box, axis);
+            for (int c = Floor(edge + Epsilon) - 1; c >= Floor(edge + delta + Epsilon); c--)
+                if (LayerSolid(axis, c, a, aMin, aMax, b, bMin, bMax)) return Math.Min(0, c + 1 - edge);
+        }
+        return delta;
+    }
+
+    private bool LayerSolid(int axis, int c, int a, int aMin, int aMax, int b, int bMin, int bMax)
+    {
+        Span<int> cell = stackalloc int[3];
+        cell[axis] = c;
+        for (int i = aMin; i <= aMax; i++)
+        for (int j = bMin; j <= bMax; j++)
+        {
+            cell[a] = i; cell[b] = j;
+            if (_isSolid(cell[0], cell[1], cell[2])) return true;
+        }
+        return false;
+    }
+
+    private static int Floor(float value) => (int)MathF.Floor(value);
+    private static float Min(AABB box, int axis) => axis switch { 0 => box.MinX, 1 => box.MinY, _ => box.MinZ };
+    private static float Max(AABB box, int axis) => axis switch { 0 => box.MaxX, 1 => box.MaxY, _ => box.MaxZ };
+
+    private static void Offset(ref AABB box, int axis, float d)
+    {
+        switch (axis)
+        {
+            case 0: box.MinX += d; box.MaxX += d; break;
+            case 1: box.MinY += d; box.MaxY += d; break;
+            default: box.MinZ += d; box.MaxZ += d; break;
+        }
+    }
+}

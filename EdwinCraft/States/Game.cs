@@ -61,6 +61,9 @@ public class Game : IStates
         if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options == null)
             _inputManager.SetActionBindings(Actions.ToggleDebugCamera, ToggleDebugCamera);
 
+        // Frame benchmarks must not read or write saved worlds.
+        if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options == null)
+            GameSettings.Current.SaveDirectory ??= GameSettings.DefaultSaveDirectory;
         _context = new EngineContext(new GlChunkMeshFactory(gl), settings: GameSettings.Current);
         EngineContext.SetGlobal(_context);
         
@@ -84,6 +87,7 @@ public class Game : IStates
             _playerMovement = new PlayerMovement(_player, _benchmark.Input, _context.Settings);
             _inputManager.SetActionBindings(Actions.DestroyBlock, () => { });
             _inputManager.SetActionBindings(Actions.PlaceBlock, () => { });
+            _inputManager.SetActionBindings(Actions.ToggleWalkMode, () => { });
             _inputManager.SetActionBindings(Actions.Fullscreen, () => { });
             _inputManager.SetActionBindings(Actions.Borderless, () => { });
         }

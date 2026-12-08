@@ -51,6 +51,12 @@ public class Game : IStates
     public static float TimeOfDay { get; private set; } = DayCycle.StartTime;
     /// <summary>Selected placement block for the UI overlay.</summary>
     public static string SelectedBlockName => _player?.SelectedBlockName ?? "";
+    /// <summary>Last Node Editor link event for the debug UI; null while the link is off.</summary>
+    public static string? NodeEditorStatus { get; private set; }
+    /// <summary>Terrain density at the camera's block (negative = solid), for the debug UI.</summary>
+    public static float? DensityHere { get; private set; }
+    private static (int X, int Y, int Z)? _densityBlock;
+    private static string? _densityTree;
     public static ushort SelectedBlockId => _player?.SelectedBlockId ?? 0;
     public static bool IsWalking => _player?.IsWalking == true;
     private static PlayerMovement _playerMovement = null!;
@@ -218,14 +224,29 @@ public class Game : IStates
         if (_sinceNodeEditorPoll < NodeEditorPollSeconds) return;
         _sinceNodeEditorPoll = 0;
         _nodeEditor ??= NodeEditorLink.TryCreate();
+        NodeEditorStatus ??= "waiting for editor";
         if (_nodeEditor?.Poll() is not { } tree) return;
         if (!_context.NoiseCalculator.TrySetNodeTree(tree))
         {
             Console.WriteLine("[NodeEditor] Ignored a node tree that did not decode.");
+            NodeEditorStatus = $"ignored invalid tree {DateTime.Now:HH:mm:ss}";
             return;
         }
         Console.WriteLine($"[NodeEditor] Applied node tree {tree}");
+        NodeEditorStatus = $"applied tree {DateTime.Now:HH:mm:ss}";
         _chunkRequestor.Reload();
+    }
+
+    /// <summary>Samples the density at the camera's block when it moves to another block or the tree changes.</summary>
+    private void SampleDensityHere()
+    {
+        var p = (DebugCamera ?? PlayerCamera).Position;
+        var block = ((int)MathF.Floor(p.X), (int)MathF.Floor(p.Y), (int)MathF.Floor(p.Z));
+        string tree = _context.NoiseCalculator.CurrentNodeTree;
+        if (_densityBlock == block && ReferenceEquals(_densityTree, tree)) return;
+        _densityBlock = block;
+        _densityTree = tree;
+        DensityHere = _context.NoiseCalculator.GetNoiseValues(block.Item1, block.Item2, block.Item3, 1, 1, 1)[0];
     }
 
     /// <summary>F6: adds the terrain's current tree to a running Node Editor's graph (only with the link enabled).</summary>
@@ -235,6 +256,7 @@ public class Game : IStates
         _nodeEditor ??= NodeEditorLink.TryCreate();
         bool sent = _nodeEditor?.SendImportRequest(_context.NoiseCalculator.CurrentNodeTree) == true;
         Console.WriteLine(sent ? "[NodeEditor] Sent the terrain tree to the editor." : "[NodeEditor] No running Node Editor to send the terrain tree to.");
+        NodeEditorStatus = sent ? $"sent tree {DateTime.Now:HH:mm:ss}" : "no editor to send to";
     }
 
     public void Update(double deltaTime)
@@ -254,6 +276,7 @@ public class Game : IStates
         }
         else _benchmark.Update(_playerMovement, PlayerCamera);
         if (_benchmark == null) PollNodeEditor(deltaTime);
+        if (_benchmark == null && UIManager.ShowDebugUi) SampleDensityHere();
         if (_context.Settings.DayNight) TimeOfDay = DayCycle.Advance(TimeOfDay, deltaTime, _context.Settings.DayLengthSeconds);
         _sinceAutosave += deltaTime;
         if (_context.Settings.AutosaveSeconds > 0 && _sinceAutosave >= _context.Settings.AutosaveSeconds)

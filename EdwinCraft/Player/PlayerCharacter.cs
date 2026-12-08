@@ -253,14 +253,30 @@ public class PlayerCharacter : IDisposable
             // Walking players cannot place a block inside themselves.
             if (Body?.Overlaps(placeX, placeY, placeZ) == true) return;
 
-            if (_world != null)
-            {
-                _world.SetBlock(placeX, placeY, placeZ, SelectedBlockId);
-            }
-            else
-            {
-                World.ModifyBlock(placeX, placeY, placeZ, SelectedBlockId);
-            }
+            SetBlock(placeX, placeY, placeZ, SelectedBlockId);
+            CoverGrass(placeX, placeY - 1, placeZ, SelectedBlockId);
         }
+    }
+
+    private ushort GetBlock(int x, int y, int z) =>
+        _world != null ? _world.GetBlockAt(x, y, z) : World.GetBlock(x, y, z);
+
+    private void SetBlock(int x, int y, int z, ushort id)
+    {
+        if (_world != null) _world.SetBlock(x, y, z, id);
+        else World.ModifyBlock(x, y, z, id);
+    }
+
+    /// <summary>
+    /// Grass under a newly placed block turns into dirt, unless the block lets light through
+    /// (water and leaves).
+    /// </summary>
+    private void CoverGrass(int x, int y, int z, ushort placed)
+    {
+        string? name = Registry.GetBlockName(placed);
+        if (name is "core:water" or "core:tree_leaves") return;
+        if (!Registry.TryGetBlockId("core:grass", out ushort grass) || grass == 0) return;
+        if (!Registry.TryGetBlockId("core:dirt", out ushort dirt) || dirt == 0) return;
+        if (GetBlock(x, y, z) == grass) SetBlock(x, y, z, dirt);
     }
 }

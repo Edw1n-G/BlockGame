@@ -67,7 +67,7 @@ Low Prio Todos:
 
 Future Todos:
 - ~~Placing Trees~~ (simple per-chunk trees) and ~~bushes~~ (leaf blocks on grass)
-- dynamic grass
+- dynamic grass (first step: grass under a placed block turns into dirt)
 - ui menu (start is done)
 - Main menü
 - funny character based on @xstinamendez

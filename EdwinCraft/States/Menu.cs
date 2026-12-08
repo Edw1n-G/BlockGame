@@ -144,6 +144,7 @@ public class Menu : IStates
                         frameUi.Label("F - Mouse Toggle");
                         frameUi.Label("F1 - Debug Camera");
                         frameUi.Label("G - Walk / Fly");
+                        frameUi.Label("1-9 / Wheel - Select Block");
                         frameUi.Label("F11 - Fullscreen");
                         frameUi.Label("F12 - Borderless Fullscreen");
                     });

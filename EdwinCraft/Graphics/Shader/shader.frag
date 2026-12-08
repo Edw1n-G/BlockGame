@@ -3,6 +3,7 @@
 in vec3 fragTexCoords;
 in float fragbrightness;
 in float fragHorizontalDistance;
+in vec3 fragWorld;
 
 uniform sampler2DArray uTexture;
 // Horizontal distance fog hides chunk streaming at the render distance edge. uFogEnd <= 0 disables it.
@@ -11,6 +12,9 @@ uniform float uFogStart;
 uniform float uFogEnd;
 // Day-night light multiplier (1 at day).
 uniform float uDaylight;
+// Texture layers of grass tops and leaves, tinted by region so large meadows and forests are not one flat green; -1 for none.
+uniform float uGrassLayer;
+uniform float uLeavesLayer;
 #ifdef FLUID_DITHER
 // Texture layer of the fluid (water) block. Fluid faces are drawn with a screen-door pattern
 // (every other pixel) so terrain below stays visible without sorting. A separate program because
@@ -20,6 +24,22 @@ uniform float uFluidLayer;
 
 out vec4 outColor;
 
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+
+float valueNoise(vec2 p)
+{
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+
+// Dry yellow-green to lush blue-green over a few hundred blocks, with smaller patches on top.
+vec3 foliageTint(vec2 xz)
+{
+    float n = valueNoise(xz / 160.0) * 0.7 + valueNoise(xz / 40.0) * 0.3;
+    return mix(vec3(1.10, 1.03, 0.75), vec3(0.80, 1.0, 0.90), smoothstep(0.2, 0.8, n));
+}
+
 void main()
 {
 #ifdef FLUID_DITHER
@@ -27,6 +47,8 @@ void main()
         discard;
 #endif
     vec4 texColor = texture(uTexture, fragTexCoords);
+    if (abs(fragTexCoords.z - uGrassLayer) < 0.5 || abs(fragTexCoords.z - uLeavesLayer) < 0.5)
+        texColor.rgb *= foliageTint(fragWorld.xz);
     vec3 color = texColor.rgb * fragbrightness * uDaylight;
     if (uFogEnd > 0.0)
         color = mix(color, uFogColor, smoothstep(uFogStart, uFogEnd, fragHorizontalDistance));

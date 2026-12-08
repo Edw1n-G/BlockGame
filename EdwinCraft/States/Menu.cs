@@ -23,6 +23,8 @@ public class Menu : IStates
     
     private bool _showSettings = false;
     private bool _confirmReset;
+    private string? _worldtypeText;
+    private string? _worldtypeMessage;
     
     public void Enter(GL gl, IInputContext inputContext,InputManager inputManager, StateManager manager)
     {
@@ -130,6 +132,35 @@ public class Menu : IStates
                         _confirmReset = false;
                     }
 
+                    // World graph: an encoded FastNoise2 node tree, e.g. copied with F8 or from the Node Editor.
+                    _worldtypeText ??= settings.Worldtype;
+                    ui.Label("Weltgraph (FastNoise2 Node Tree):");
+                    ui.TextEditSingleline(ref _worldtypeText);
+                    // Applied only on a click, so half-typed text never becomes the world graph.
+                    string? candidate = null;
+                    if (ui.Button("Übernehmen").Clicked) candidate = _worldtypeText.Trim();
+                    if (ui.Button("Aus Zwischenablage").Clicked) candidate = _inputManager.GetClipboardText()?.Trim();
+                    if (candidate != null)
+                    {
+                        if (EdwinCraft.Core.Terrain.Generation.Noise.NoiseCalculator.IsValidNodeTree(candidate))
+                        {
+                            settings.Worldtype = candidate;
+                            _worldtypeMessage = null;
+                            _confirmReset = false;
+                        }
+                        else _worldtypeMessage = "Ungültiger Node Tree, der vorherige gilt weiter";
+                        _worldtypeText = settings.Worldtype;
+                    }
+                    bool isDefault = settings.Worldtype == GameSettings.DefaultWorldtype;
+                    ui.Label(_worldtypeMessage ?? (isDefault ? "Standard-Weltgraph" : "Eigener Weltgraph"));
+                    if (!isDefault && ui.Button("Standard-Weltgraph").Clicked)
+                    {
+                        settings.Worldtype = GameSettings.DefaultWorldtype;
+                        _worldtypeText = settings.Worldtype;
+                        _worldtypeMessage = null;
+                        _confirmReset = false;
+                    }
+
                     // Edits are saved per seed and world graph; resetting deletes only this world's edits.
                     string root = settings.SaveDirectory ?? GameSettings.DefaultSaveDirectory;
                     if (EdwinCraft.Core.Terrain.Persistence.ChunkStore.HasSavedWorld(root, settings.Seed, settings.Worldtype))
@@ -142,6 +173,11 @@ public class Menu : IStates
                         }
                     }
                     else ui.Label("Keine gespeicherten Änderungen für diese Welt");
+
+                    // Development tool: the world follows the tree selected in a running FastNoise2 Node Editor.
+                    bool nodeEditor = settings.NodeEditorLink;
+                    if (ui.Checkbox(ref nodeEditor, "Node Editor Live-Link (Entwicklung)").Changed)
+                        settings.NodeEditorLink = nodeEditor;
 
                     if (ui.Button("Schließen").Clicked)
                     {
@@ -167,10 +203,20 @@ public class Menu : IStates
                         frameUi.Label("Esc - Pause Menu");
                         frameUi.Label("F - Mouse Toggle");
                         frameUi.Label("F1 - Debug Camera");
-                        frameUi.Label("G - Walk / Fly");
+                        frameUi.Label("G / Double Space - Walk / Fly");
+                        frameUi.Label("Shift (walking) - Sneak");
                         frameUi.Label("Left Ctrl - Sprint");
                         frameUi.Label("1-9 / Wheel - Select Block");
                         frameUi.Label("Middle Click - Pick Block");
+                        frameUi.Label("C (hold) - Zoom");
+                        frameUi.Label("F2 - Screenshot");
+                        frameUi.Label("F3 - Hide / Show Debug UI");
+                        frameUi.Label("F5 - Third Person");
+                        frameUi.Label("F6 - Terrain to Node Editor (Live-Link)");
+                        frameUi.Label("F7 - Start Node Editor (Live-Link)");
+                        frameUi.Label("F8 - Copy terrain tree (Live-Link)");
+                        frameUi.Label("F9 - Wireframe");
+                        frameUi.Label("F10 - Chunk border");
                         frameUi.Label("F11 - Fullscreen");
                         frameUi.Label("F12 - Borderless Fullscreen");
                     });

@@ -1,3 +1,5 @@
+using EdwinCraft.Core.Terrain.Generation.Noise;
+using EdwinCraft.Terrain.NodeEditor;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Engine;
 using EdwinCraft.Core.Terrain.Generation;
@@ -47,9 +49,21 @@ public class Game : IStates
 
     private static PlayerCharacter _player = null!;
     /// <summary>Current time of day (see <see cref="DayCycle"/>).</summary>
-    public static float TimeOfDay { get; private set; } = DayCycle.StartTime;
+    public static float TimeOfDay { get; internal set; } = DayCycle.StartTime;
     /// <summary>Selected placement block for the UI overlay.</summary>
     public static string SelectedBlockName => _player?.SelectedBlockName ?? "";
+    /// <summary>Last Node Editor link event for the debug UI; null while the link is off.</summary>
+    public static string? NodeEditorStatus { get; private set; }
+    /// <summary>Terrain density at the camera's block (negative = solid), for the debug UI.</summary>
+    public static float? DensityHere { get; private set; }
+    private static (int X, int Y, int Z)? _densityBlock;
+    /// <summary>Name and position of the block under the crosshair (debug overlay); null when nothing is aimed at.</summary>
+    public static string? AimedBlock { get; private set; }
+    /// <summary>Generator density at the block under the crosshair (debug overlay); null when nothing is aimed at.</summary>
+    public static float? DensityAimed { get; private set; }
+    private static (int X, int Y, int Z)? _aimBlock, _densityAimBlock, _describedAim;
+    private static ushort _describedAimId;
+    private static string? _densityTree;
     public static ushort SelectedBlockId => _player?.SelectedBlockId ?? 0;
     public static bool IsWalking => _player?.IsWalking == true;
     private static PlayerMovement _playerMovement = null!;
@@ -71,8 +85,16 @@ public class Game : IStates
         if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options == null)
         {
             _inputManager.SetActionBindings(Actions.ToggleDebugCamera, ToggleDebugCamera);
+            _inputManager.SetActionBindings(Actions.ToggleThirdPerson, ToggleThirdPerson);
+            _inputManager.SetActionBindings(Actions.ToggleWireframe, () => _playerRenderer.Wireframe = !_playerRenderer.Wireframe);
+            _inputManager.SetActionBindings(Actions.ToggleChunkBorders, () => _playerRenderer.ChunkBorders = !_playerRenderer.ChunkBorders);
             // Escape pauses instead of closing the window; TryExit restores the close binding.
             _inputManager.SetActionBindings(Actions.Close, TogglePause);
+            _inputManager.SetActionBindings(Actions.Screenshot, () => _screenshotRequested = true);
+            _inputManager.SetActionBindings(Actions.ToggleDebugUi, () => UIManager.ShowDebugUi = !UIManager.ShowDebugUi);
+            _inputManager.SetActionBindings(Actions.SendToNodeEditor, SendTreeToNodeEditor);
+            _inputManager.SetActionBindings(Actions.StartNodeEditor, StartNodeEditor);
+            _inputManager.SetActionBindings(Actions.CopyNodeTree, CopyNodeTree);
         }
 
         // Frame benchmarks must not read or write saved worlds.
@@ -103,7 +125,16 @@ public class Game : IStates
             _particles = new BlockParticles();
             var registry = _context.BlockRegistry;
             _player.BlockBroken += (position, id) => _particles.Spawn(position, registry.Get(id, EdwinCraft.Core.Blocks.BlockDefinitionLoader.Top));
+            _sound = EdwinCraft.Audio.SoundPlayer.TryCreate();
+            if (_sound is { } sound)
+            {
+                var settings = _context.Settings;
+                _player.BlockBroken += (position, id) => { if (settings.Sound) sound.PlayBreak(position, registry.GetBlockName(id)); };
+                _player.BlockPlaced += (position, _) => { if (settings.Sound) sound.PlayPlace(position); };
+            }
             _playerRenderer.Particles = _particles;
+            _rain = new Rain();
+            _playerRenderer.Rain = _rain;
         }
 
         if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options is { } options)
@@ -139,6 +170,7 @@ public class Game : IStates
         {
             Resume = TogglePause,
             ReturnToMenu = ReturnToMenu,
+            ShowWorldGraph = ShowWorldGraph,
             Quit = () => WindowSetup.Window.Close()
         };
 
@@ -168,15 +200,36 @@ public class Game : IStates
         try
         {
             _playerRenderer.TimeOfDay = _context.Settings.DayNight ? TimeOfDay : null;
+            _playerRenderer.Zoomed = _benchmark == null && !Paused && _inputManager.IsActionPressed(Actions.Zoom);
+            bool sprinting = _benchmark == null && !Paused && DebugCamera == null &&
+                _inputManager.IsActionPressed(Actions.Sprint) && _inputManager.IsActionPressed(Actions.Forward);
+            float frameSeconds = (float)System.Diagnostics.Stopwatch.GetElapsedTime(_lastFovFrame, renderStart).TotalSeconds;
+            _lastFovFrame = renderStart;
+            _playerRenderer.SprintFovBlend = Renderer.EaseSprintFov(_playerRenderer.SprintFovBlend, sprinting, frameSeconds);
             if (_benchmark == null)
             {
-                var eye = (DebugCamera ?? PlayerCamera).Position;
+                UpdateThirdPersonCamera();
+                _playerRenderer.PlayerFeet = DebugCamera != null || ThirdPersonCamera != null
+                    ? PlayerCamera.Position - new System.Numerics.Vector3(0, EdwinCraft.Core.PhysicsSystem.PlayerBody.EyeHeight, 0)
+                    : null;
+                _playerRenderer.PlayerLook = PlayerCamera.Front;
+                var viewer = DebugCamera ?? ThirdPersonCamera ?? PlayerCamera;
+                _sound?.SetListener(viewer.Position, viewer.Front, viewer.GlobalUp);
+                _sound?.SetVolume(_context.Settings.SoundVolume);
+                _sound?.SetCrickets(CricketLoudness(_context.Settings.DayNight ? DayCycle.Light(TimeOfDay) : 1f, RainIntensity,
+                    _context.Settings.Sound && !Paused, viewer.Position.Y < TerrainGenerator.SeaLevel));
+                _sound?.SetRain(RainLoudness(RainIntensity, eye: viewer.Position, _context.Settings.Sound && !Paused,
+                    _context.World.IsFluid((int)MathF.Floor(viewer.Position.X), (int)MathF.Floor(viewer.Position.Y), (int)MathF.Floor(viewer.Position.Z))));
+                PlayFootsteps();
+                var eye = viewer.Position;
                 _playerRenderer.CameraInWater = _context.World.IsFluid((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z));
             }
             _playerRenderer.Clear();
             if (_benchmark == null)
             {
                 var aim = _player.AimRay();
+                _aimBlock = aim.Hit ? (aim.HitPosition.X, aim.HitPosition.Y, aim.HitPosition.Z) : null;
+                UpdateAimedBlock();
                 _playerRenderer.HighlightedBlock = aim.Hit
                     ? new System.Numerics.Vector3(aim.HitPosition.X, aim.HitPosition.Y, aim.HitPosition.Z)
                     : null;
@@ -188,11 +241,221 @@ public class Game : IStates
         _gl.Disable(EnableCap.DepthTest);// Keep UI visible over the world; ShaderManager.Use restores depth testing next frame.
         
         if (_benchmark == null) _uiIntegration.Run(ctx => _uiManager.Draw(ctx));
+        if (_screenshotRequested)
+        {
+            _screenshotRequested = false;
+            TakeScreenshot();
+        }
         _benchmark?.EndFrame(deltaTime, System.Diagnostics.Stopwatch.GetElapsedTime(renderStart).TotalMilliseconds,
             _chunkProvider, _playerRenderer.Coverage?.Resident ?? 0, _playerRenderer.Coverage?.Drawn ?? 0, _chunkRequestor.LastUpdateFailure != null, !_chunkRequestor.IsUpdating);
         if (_benchmark?.Finished == true) WindowSetup.Window.Close();
     }
     
+    private NodeEditorLink? _nodeEditor;
+    private bool _nodeEditorOpened;
+    private bool _liveTreeApplied;
+    private System.Diagnostics.Stopwatch? _liveTreeReload;
+    private EdwinCraft.Audio.SoundPlayer? _sound;
+    private readonly EdwinCraft.Audio.Footsteps _footsteps = new();
+    private long _lastInWater = System.Diagnostics.Stopwatch.GetTimestamp(); // no splash when a world starts in the water
+    private long _lastFovFrame = System.Diagnostics.Stopwatch.GetTimestamp();
+
+    /// <summary>
+    /// After a live tree, reports how long the reload took until every queue (selection, generation,
+    /// meshing, upload) was empty: the editing latency for the loaded area.
+    /// </summary>
+    private void ReportLiveTreeReload()
+    {
+        if (_liveTreeReload is not { } timer) return;
+        var queues = _chunkProvider.JobScheduler!.QueueDepths;
+        if (_chunkRequestor.IsUpdating || queues.Generation > 0 || queues.Mesh > 0
+            || !_chunkProvider.PendingMeshRequests.IsEmpty || !_chunkProvider.UploadQueue.IsEmpty) return;
+        _liveTreeReload = null;
+        double seconds = timer.Elapsed.TotalSeconds;
+        Console.WriteLine($"[NodeEditor] Terrain regenerated in {seconds:0.00} s");
+        NodeEditorStatus = $"{(ShowingWorldGraph ? "world graph" : "applied tree")} {DateTime.Now:HH:mm:ss}, ready in {seconds:0.0} s (saving off)";
+    }
+    /// <summary>The last node tree applied from the Node Editor this session; null when none was applied.</summary>
+    public static string? LiveTree { get; internal set; }
+
+    /// <summary>
+    /// Makes the live tree the world graph for the next start (pause menu). The current session keeps
+    /// running unsaved; the next start opens the world of that graph, which is separate from the old one.
+    /// </summary>
+    public static bool KeepLiveTreeAsWorldGraph(GameSettings settings, string? settingsPath = null)
+    {
+        if (LiveTree is not { } tree || !NoiseCalculator.IsValidNodeTree(tree)) return false;
+        settings.Worldtype = tree;
+        // Written now as well as on exit, so a crash does not lose the kept tree.
+        UserSettings.From(settings).TrySave(settingsPath ?? UserSettings.DefaultPath);
+        Console.WriteLine("[NodeEditor] The live tree is now the world graph for the next start.");
+        return true;
+    }
+
+    private double _sinceNodeEditorPoll;
+    /// <summary>Seconds between checks of the FastNoise2 Node Editor's shared memory.</summary>
+    public const double NodeEditorPollSeconds = 0.5;
+
+    /// <summary>Applies a node tree selected in a running FastNoise2 Node Editor and regenerates the terrain.</summary>
+    private void PollNodeEditor(double deltaTime)
+    {
+        if (!_context.Settings.NodeEditorLink) return;
+        _sinceNodeEditorPoll += deltaTime;
+        if (_sinceNodeEditorPoll < NodeEditorPollSeconds) return;
+        _sinceNodeEditorPoll = 0;
+        if (OpenNodeEditorLink()?.Poll() is not { } tree) return;
+        if (!_context.NoiseCalculator.TrySetNodeTree(tree))
+        {
+            Console.WriteLine("[NodeEditor] Ignored a node tree that did not decode.");
+            NodeEditorStatus = $"ignored invalid tree {DateTime.Now:HH:mm:ss}";
+            return;
+        }
+        Console.WriteLine($"[NodeEditor] Applied node tree {tree}");
+        LiveTree = tree;
+        ShowingWorldGraph = false;
+        RegenerateForSwappedTree("applied tree");
+    }
+
+    /// <summary>True while the terrain shows the world graph again after live trees (pause menu).</summary>
+    public static bool ShowingWorldGraph { get; private set; }
+
+    /// <summary>
+    /// Switches the terrain back to the world graph after live editing, for comparison (pause menu).
+    /// The next tree from the editor replaces it again; saving stays off for the session.
+    /// </summary>
+    private void ShowWorldGraph()
+    {
+        if (LiveTree == null || ShowingWorldGraph || !_context.NoiseCalculator.TrySetNodeTree(_context.Settings.Worldtype)) return;
+        Console.WriteLine("[NodeEditor] Showing the world graph again.");
+        ShowingWorldGraph = true;
+        RegenerateForSwappedTree("world graph");
+    }
+
+    /// <summary>Regenerates the loaded area after the node tree changed; the first change detaches the save.</summary>
+    private void RegenerateForSwappedTree(string what)
+    {
+        if (!_liveTreeApplied)
+        {
+            // The world's save belongs to its own graph: from now on nothing is loaded from or written to it.
+            _liveTreeApplied = true;
+            _chunkProvider.DetachStore();
+            SavePlayer();
+            Console.WriteLine("[NodeEditor] Saving is off for this session so the live terrain does not mix into the saved world.");
+        }
+        NodeEditorStatus = $"{what} {DateTime.Now:HH:mm:ss} (saving off)";
+        _liveTreeReload = System.Diagnostics.Stopwatch.StartNew();
+        _chunkRequestor.Reload();
+    }
+
+    /// <summary>Describes the aimed block for the overlay; the text is rebuilt only when the block or its id changes.</summary>
+    private void UpdateAimedBlock()
+    {
+        ushort id = _aimBlock is { } a ? _context.World.GetBlockAt(a.X, a.Y, a.Z) : (ushort)0;
+        if (_aimBlock == _describedAim && id == _describedAimId) return;
+        _describedAim = _aimBlock; _describedAimId = id;
+        AimedBlock = _aimBlock is { } b ? $"{_context.BlockRegistry.GetBlockName(id) ?? "?"} at {b.X}, {b.Y}, {b.Z}" : null;
+    }
+
+    /// <summary>
+    /// How loud the rain loop plays: the rain intensity, much quieter for snow above the snow line, and
+    /// silent under water, while paused or with sounds off.
+    /// </summary>
+    internal static float RainLoudness(float intensity, System.Numerics.Vector3 eye, bool soundOn, bool underWater) =>
+        !soundOn || underWater ? 0 : eye.Y > Rain.SnowLine ? intensity * 0.25f : intensity;
+
+    /// <summary>
+    /// How loud the night crickets play: rising as the light fades below about half daylight, hushed by
+    /// rain, and silent below sea level (underground or under water), while paused or with sounds off.
+    /// </summary>
+    internal static float CricketLoudness(float daylight, float rainIntensity, bool soundOn, bool belowSeaLevel)
+    {
+        if (!soundOn || belowSeaLevel) return 0;
+        // DayCycle.Light runs from NightLight (0.25) at midnight to 1 at day.
+        float night = Math.Clamp((0.6f - daylight) / (0.6f - DayCycle.NightLight), 0f, 1f);
+        return night * (1 - rainIntensity);
+    }
+
+    /// <summary>Plays a step sound for the block under a walking player's feet every stride, and a splash on entering water.</summary>
+    private void PlayFootsteps()
+    {
+        if (_sound is not { } sound) return;
+        var body = _player.Body;
+        bool inWater = body?.InFluid == true;
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        // Entering the water splashes once. Bobbing at the surface while swimming leaves the water for a moment,
+        // so only a dip after at least half a second out of the water counts.
+        if (inWater && System.Diagnostics.Stopwatch.GetElapsedTime(_lastInWater, now).TotalSeconds > 0.5 && _context.Settings.Sound)
+            sound.PlaySplash(body!.Position);
+        if (inWater || body == null) _lastInWater = now;
+        bool walking = body is { OnGround: true, InFluid: false } && !Paused;
+        if (!_footsteps.Advance(body?.Position ?? default, walking) || !_context.Settings.Sound) return;
+        var feet = body!.Position;
+        ushort below = _context.World.GetBlockAt((int)MathF.Floor(feet.X), (int)MathF.Floor(feet.Y - 0.05f), (int)MathF.Floor(feet.Z));
+        sound.PlayStep(feet, _context.BlockRegistry.GetBlockName(below));
+    }
+
+    /// <summary>Samples the density at the camera's block and at the aimed block when either moves or the tree changes.</summary>
+    private void SampleDensityHere()
+    {
+        var p = (DebugCamera ?? PlayerCamera).Position;
+        var block = ((int)MathF.Floor(p.X), (int)MathF.Floor(p.Y), (int)MathF.Floor(p.Z));
+        string tree = _context.NoiseCalculator.CurrentNodeTree;
+        bool treeChanged = !ReferenceEquals(_densityTree, tree);
+        _densityTree = tree;
+        if (treeChanged || _densityBlock != block)
+        {
+            _densityBlock = block;
+            DensityHere = _context.NoiseCalculator.GetNoiseValues(block.Item1, block.Item2, block.Item3, 1, 1, 1)[0];
+        }
+        if (treeChanged || _densityAimBlock != _aimBlock)
+        {
+            _densityAimBlock = _aimBlock;
+            DensityAimed = _aimBlock is { } aim ? _context.NoiseCalculator.GetNoiseValues(aim.X, aim.Y, aim.Z, 1, 1, 1)[0] : null;
+        }
+    }
+
+    /// <summary>Sets up the shared memory once; null (and a status) when the native library is missing.</summary>
+    private NodeEditorLink? OpenNodeEditorLink()
+    {
+        if (_nodeEditorOpened) return _nodeEditor;
+        _nodeEditorOpened = true;
+        _nodeEditor = NodeEditorLink.TryCreate();
+        NodeEditorStatus = _nodeEditor == null ? "NodeEditorIpc library missing" : "listening";
+        if (_nodeEditor == null) Console.WriteLine("[NodeEditor] Could not load the NodeEditorIpc library; the live link is off.");
+        return _nodeEditor;
+    }
+
+    /// <summary>F6: adds the terrain's current tree to a running Node Editor's graph (only with the link enabled).</summary>
+    private void SendTreeToNodeEditor()
+    {
+        if (!_context.Settings.NodeEditorLink) return;
+        bool sent = OpenNodeEditorLink()?.SendImportRequest(_context.NoiseCalculator.CurrentNodeTree) == true;
+        Console.WriteLine(sent ? "[NodeEditor] Sent the terrain tree to the editor." : "[NodeEditor] Could not send the terrain tree.");
+        NodeEditorStatus = sent ? $"sent tree {DateTime.Now:HH:mm:ss}" : "could not send";
+    }
+
+    /// <summary>F8: copies the terrain's current encoded tree to the clipboard and the log, so a live-edited tree can be kept.</summary>
+    private void CopyNodeTree()
+    {
+        if (!_context.Settings.NodeEditorLink) return;
+        string tree = _context.NoiseCalculator.CurrentNodeTree;
+        bool copied = _inputManager.SetClipboardText(tree);
+        Console.WriteLine($"[NodeEditor] Current node tree{(copied ? " (copied to the clipboard)" : "")}: {tree}");
+        NodeEditorStatus = copied ? $"copied tree {DateTime.Now:HH:mm:ss}" : "tree written to the log";
+    }
+
+    /// <summary>F7: starts the FastNoise2 Node Editor with the terrain's current tree (only with the link enabled).</summary>
+    private void StartNodeEditor()
+    {
+        if (!_context.Settings.NodeEditorLink) return;
+        OpenNodeEditorLink();
+        bool started = NodeEditorLink.StartEditor(_context.NoiseCalculator.CurrentNodeTree);
+        Console.WriteLine(started
+            ? "[NodeEditor] Started the Node Editor."
+            : $"[NodeEditor] NodeEditor executable not found: put it next to the game or set {NodeEditorLink.EditorPathVariable}.");
+        NodeEditorStatus = started ? $"started editor {DateTime.Now:HH:mm:ss}" : "editor executable not found";
+    }
+
     public void Update(double deltaTime)
     {
         if (_benchmark?.MeasurementComplete == true) return;
@@ -202,8 +465,15 @@ public class Game : IStates
             _playerMovement.MovementUpdate(deltaTime);
             _player.UpdateHeldActions(deltaTime);
             _particles?.Update((float)deltaTime);
+            _weatherSeconds += deltaTime;
+            RainIntensity = _context.Settings.Weather ? Rain.Intensity(_weatherSeconds) : 0;
+            _playerRenderer.RainIntensity = RainIntensity;
+            if (RainIntensity == 0) _rain?.Clear();
+            else _rain?.Update((float)deltaTime, (DebugCamera ?? PlayerCamera).Position, RainIntensity, _context.World.IsSolidForMovement);
         }
         else _benchmark.Update(_playerMovement, PlayerCamera);
+        if (_benchmark == null) { PollNodeEditor(deltaTime); ReportLiveTreeReload(); }
+        if (_benchmark == null && UIManager.ShowDebugUi) SampleDensityHere();
         if (_context.Settings.DayNight) TimeOfDay = DayCycle.Advance(TimeOfDay, deltaTime, _context.Settings.DayLengthSeconds);
         _sinceAutosave += deltaTime;
         if (_context.Settings.AutosaveSeconds > 0 && _sinceAutosave >= _context.Settings.AutosaveSeconds)
@@ -221,6 +491,40 @@ public class Game : IStates
     }
 
     private double _sinceAutosave;
+    private bool _screenshotRequested;
+
+    /// <summary>Folder for F2 screenshots, next to the saves folder.</summary>
+    public static string ScreenshotDirectory =>
+        Path.Combine(Path.GetDirectoryName(GameSettings.DefaultSaveDirectory)!, "screenshots");
+
+    /// <summary>Reads the finished frame and writes it as a PNG on a background thread.</summary>
+    private unsafe void TakeScreenshot()
+    {
+        var size = WindowSetup.Window.FramebufferSize;
+        int width = size.X, height = size.Y;
+        if (width <= 0 || height <= 0) return;
+        byte[] pixels = new byte[width * height * 4];
+        _gl.PixelStore(PixelStoreParameter.PackAlignment, 1);
+        fixed (byte* data = pixels)
+            _gl.ReadPixels(0, 0, (uint)width, (uint)height, PixelFormat.Rgba, PixelType.UnsignedByte, data);
+        string path = Path.Combine(ScreenshotDirectory, $"{DateTime.Now:yyyy-MM-dd_HH-mm-ss-fff}.png");
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                // The back buffer may carry alpha below 1; screenshots are opaque.
+                for (int i = 3; i < pixels.Length; i += 4) pixels[i] = 255;
+                PngWriter.FlipRows(pixels, width, height);
+                Directory.CreateDirectory(ScreenshotDirectory);
+                File.WriteAllBytes(path, PngWriter.Encode(pixels, width, height));
+                Console.WriteLine($"[Screenshot] {path}");
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine($"[Screenshot] Could not save {path}: {e.Message}");
+            }
+        });
+    }
     private StateManager? _manager;
 
     /// <summary>Whether the pause menu is open: movement, block actions and time stop, the mouse is free.</summary>
@@ -244,10 +548,14 @@ public class Game : IStates
         _manager?.StateChange(new Menu());
     }
     private BlockParticles? _particles;
+    private Rain? _rain;
+    private double _weatherSeconds;
+    /// <summary>Current rain strength in [0, 1].</summary>
+    public static float RainIntensity { get; private set; }
 
     private void SavePlayer()
     {
-        if (_player != null && _context?.ChunkStore is { } store)
+        if (_player != null && !_liveTreeApplied && _context?.ChunkStore is { } store)
             (_player.CaptureSave() with { TimeOfDay = TimeOfDay }).TrySave(store.Directory);
     }
 
@@ -268,13 +576,72 @@ public class Game : IStates
             _playerMovement?.Dispose();
             SavePlayer();
             _player?.Dispose();
+            _nodeEditor?.Dispose();
+            _sound?.Dispose();
+            _sound = null;
+            NodeEditorStatus = null;
+            LiveTree = null;
+            ShowingWorldGraph = false;
+            ThirdPersonCamera = null;
+            // The next world may use another seed with the same tree: sample afresh.
+            _densityTree = null; _densityBlock = _aimBlock = _densityAimBlock = null;
+            DensityHere = DensityAimed = null;
+            AimedBlock = null; _describedAim = null; _describedAimId = 0;
         }
         _exited = _resources?.TryShutdown() ?? true;
         return _exited;
     }
     
+    /// <summary>Camera behind the player while third person (F5) is on; null in first person.</summary>
+    public static Camera? ThirdPersonCamera { get; private set; }
+    /// <summary>Distance of the third-person camera behind the eyes, shortened in front of terrain.</summary>
+    public const float ThirdPersonDistance = 4f;
+
+    /// <summary>How far behind the eyes the camera can go (up to <see cref="ThirdPersonDistance"/>) and stay 0.3 blocks clear of solid blocks.</summary>
+    internal static float ThirdPersonDistanceFor(System.Numerics.Vector3 eye, System.Numerics.Vector3 back, Func<int, int, int, bool> isSolid)
+    {
+        const float step = 0.1f, margin = 0.3f;
+        float distance = 0;
+        while (distance + step <= ThirdPersonDistance + 1e-4f)
+        {
+            var p = eye + back * (distance + step + margin);
+            if (isSolid((int)MathF.Floor(p.X), (int)MathF.Floor(p.Y), (int)MathF.Floor(p.Z))) break;
+            distance += step;
+        }
+        return distance;
+    }
+
+    private static void ToggleThirdPerson()
+    {
+        if (DebugCamera != null) return; // The debug camera already shows the player from outside.
+        if (ThirdPersonCamera == null)
+        {
+            ThirdPersonCamera = new Camera(PlayerCamera.Position) { AspectRatio = PlayerCamera.AspectRatio };
+            _playerRenderer.SetCamera(ThirdPersonCamera);
+        }
+        else
+        {
+            PlayerCamera.AspectRatio = ThirdPersonCamera.AspectRatio; // The window may have been resized meanwhile.
+            ThirdPersonCamera = null;
+            _playerRenderer.SetCamera(PlayerCamera);
+        }
+    }
+
+    /// <summary>Places the third-person camera behind the player's eyes, in front of any terrain in between.</summary>
+    private void UpdateThirdPersonCamera()
+    {
+        if (ThirdPersonCamera is not { } camera) return;
+        var eye = PlayerCamera.Position;
+        var back = -PlayerCamera.Front;
+        camera.Position = eye + back * ThirdPersonDistanceFor(eye, back, _context.World.IsSolidForMovement);
+        camera.Front = PlayerCamera.Front;
+        camera.Yaw = PlayerCamera.Yaw;
+        camera.Pitch = PlayerCamera.Pitch;
+    }
+
     private static void ToggleDebugCamera()
     {
+        if (ThirdPersonCamera != null) ToggleThirdPerson();
         if (DebugCamera == null)
         {
             DebugCamera = new Camera(PlayerCamera.Position)

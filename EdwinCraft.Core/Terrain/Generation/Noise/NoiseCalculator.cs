@@ -12,7 +12,9 @@ public class NoiseCalculator : IDisposable
     public static NoiseCalculator Instance =>
         EngineContext.Current?.NoiseCalculator ?? _fallbackInstance.Value;
     
-    private FastNoise? _Node;
+    private volatile FastNoise? _Node;
+    // Replaced nodes stay alive until disposal because worker threads may still be sampling them.
+    private readonly List<FastNoise> _retired = new();
     internal uint ActiveFeatureSet => _Node?.GetActiveFeatureSet()
         ?? throw new ObjectDisposedException(nameof(NoiseCalculator));
     private readonly GameSettings? _settings;
@@ -36,12 +38,49 @@ public class NoiseCalculator : IDisposable
     {
         _Node?.Dispose();
         _Node = null;
+        lock (_retired)
+        {
+            foreach (var node in _retired) node.Dispose();
+            _retired.Clear();
+        }
+    }
+
+    /// <summary>
+    /// Switches to another encoded node tree (for live editing). Returns false and keeps the current
+    /// tree when the string does not decode. Chunks generated before the switch keep the old terrain.
+    /// </summary>
+    public bool TrySetNodeTree(string encodedNodeTree)
+    {
+        if (string.IsNullOrWhiteSpace(encodedNodeTree)) return false;
+        var node = FastNoise.FromEncodedNodeTree(encodedNodeTree);
+        if (node == null) return false;
+        var old = _Node;
+        _Node = node;
+        CurrentNodeTree = encodedNodeTree;
+        if (old != null) lock (_retired) _retired.Add(old);
+        return true;
+    }
+
+    /// <summary>True when the string decodes to a FastNoise2 node tree.</summary>
+    public static bool IsValidNodeTree(string? encodedNodeTree)
+    {
+        if (string.IsNullOrWhiteSpace(encodedNodeTree)) return false;
+        using var node = FastNoise.FromEncodedNodeTree(encodedNodeTree);
+        return node != null;
+    }
+
+    private string? _currentNodeTree;
+
+    /// <summary>The encoded tree the terrain is generated from: the world type, or the last tree set live.</summary>
+    public string CurrentNodeTree
+    {
+        get => _currentNodeTree ?? _customWorldtype ?? _settings?.Worldtype ?? GameSettings.Current.Worldtype;
+        private set => _currentNodeTree = value;
     }
 
     private void SetNoiseParameters()
     {
-        string nodeTree = _customWorldtype ?? _settings?.Worldtype ?? GameSettings.Current.Worldtype;
-        _Node = FastNoise.FromEncodedNodeTree(nodeTree);
+        _Node = FastNoise.FromEncodedNodeTree(CurrentNodeTree);
     }
 
     /// <summary>Allocates a density grid in x-fastest order; step size is the world-space distance between samples.</summary>

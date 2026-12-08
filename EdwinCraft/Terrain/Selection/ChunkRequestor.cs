@@ -162,6 +162,15 @@ public class ChunkRequestor
         }
     }
 
+    /// <summary>Unloads everything and requests the area around the player again (e.g. after the terrain generator changed).</summary>
+    public void Reload()
+    {
+        UnloadAllChunks();
+        ChunkCoord center;
+        lock (_chunkLock) center = _lastPlayerChunk;
+        OnPlayerChunkChanged(center);
+    }
+
     /// <summary>Unloads the active selection and invalidates its committed region until a newer notification arrives.</summary>
     public void UnloadAllChunks()
     {

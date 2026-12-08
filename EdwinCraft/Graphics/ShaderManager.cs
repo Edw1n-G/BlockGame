@@ -25,8 +25,13 @@ public class ShaderManager : IDisposable
     public Vector3 FogColor { get; set; } = new(100f / 255f, 149f / 255f, 237f / 255f);
     /// <summary>Terrain light multiplier from the day cycle; 1 is full daylight.</summary>
     public float Daylight { get; set; } = 1;
+    /// <summary>Vertical field of view in degrees, used for both the player and debug cameras.</summary>
+    public float FieldOfView { get; set; } = 45f;
     /// <summary>Texture layer drawn see-through (water) by a program built with FLUID_DITHER; -1 for none.</summary>
     public float FluidLayer { get; set; } = -1;
+    /// <summary>Texture layers tinted by region (grass tops and leaves); -1 for none.</summary>
+    public float GrassLayer { get; set; } = -1;
+    public float LeavesLayer { get; set; } = -1;
     /// <summary>Fraction of <see cref="FogEnd"/> where fog begins.</summary>
     public const float FogStartFraction = 0.6f;
     
@@ -55,14 +60,14 @@ public class ShaderManager : IDisposable
         camera.AspectRatio = (float)size.X / size.Y; 
         
         var view = camera.GetViewMatrix();
-        var projection = Matrix4x4.CreatePerspectiveFieldOfView(MathHelper.DegreesToRadians(45.0f), camera.AspectRatio, camera.nearPlane, camera.farPlane);
+        var projection = Matrix4x4.CreatePerspectiveFieldOfView(MathHelper.DegreesToRadians(FieldOfView), camera.AspectRatio, camera.nearPlane, camera.farPlane);
         Frustum frustum = camera.CreateFrustum(view, projection);
         
         if (global::EdwinCraft.States.Game.DebugCamera != null)
         {
             global::EdwinCraft.States.Game.DebugCamera.AspectRatio = (float)size.X / size.Y;
             var debugView = global::EdwinCraft.States.Game.DebugCamera.GetViewMatrix();
-            var debugProjection = Matrix4x4.CreatePerspectiveFieldOfView(MathHelper.DegreesToRadians(45.0f), global::EdwinCraft.States.Game.DebugCamera.AspectRatio, global::EdwinCraft.States.Game.DebugCamera.nearPlane, global::EdwinCraft.States.Game.DebugCamera.farPlane);
+            var debugProjection = Matrix4x4.CreatePerspectiveFieldOfView(MathHelper.DegreesToRadians(FieldOfView), global::EdwinCraft.States.Game.DebugCamera.AspectRatio, global::EdwinCraft.States.Game.DebugCamera.nearPlane, global::EdwinCraft.States.Game.DebugCamera.farPlane);
             _shader.SetUniform("uView", debugView);
             _shader.SetUniform("uProjection", debugProjection);
             View = debugView; Projection = debugProjection;
@@ -83,6 +88,8 @@ public class ShaderManager : IDisposable
         _shader.SetUniform("uFogEnd", FogEnd);
         _shader.SetUniform("uDaylight", Daylight);
         if (FluidLayer >= 0) _shader.SetUniform("uFluidLayer", FluidLayer);
+        _shader.SetUniform("uGrassLayer", GrassLayer);
+        _shader.SetUniform("uLeavesLayer", LeavesLayer);
 
         return frustum;
     }

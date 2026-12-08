@@ -17,6 +17,8 @@ public class PlayerMovement : IDisposable
     public const float WalkSpeed = 5f;
     /// <summary>Walking speed while Sprint (left Ctrl) is held.</summary>
     public const float SprintWalkSpeed = 8f;
+    /// <summary>Walking speed while sneaking (Shift); sneaking also stops the player at edges.</summary>
+    public const float SneakWalkSpeed = 1.5f;
     /// <summary>Flight speed multiplier while Sprint is held.</summary>
     public const float SprintFlightMultiplier = 3f;
 
@@ -55,12 +57,14 @@ public class PlayerMovement : IDisposable
 
         if (_player.IsWalking && ReferenceEquals(_activeCamera, _player.Camera))
         {
-            // Walking ignores Down; Up jumps. Gravity runs even without input.
+            // Down (Shift) sneaks; Up jumps. Gravity runs even without input.
             Vector3 front = Vector3.Normalize(new Vector3(_activeCamera.Front.X, 0, _activeCamera.Front.Z));
             Vector3 wish = front * direction.Z + _activeCamera.Right * direction.X;
             wish.Y = 0;
-            if (wish != Vector3.Zero) wish = Vector3.Normalize(wish) * (sample.Sprint ? SprintWalkSpeed : WalkSpeed) * sample.MovementFraction;
-            _player.Walk((float)deltaTime, new Vector2(wish.X, wish.Z), direction.Y > 0);
+            bool sneak = direction.Y < 0;
+            float speed = sneak ? SneakWalkSpeed : sample.Sprint ? SprintWalkSpeed : WalkSpeed;
+            if (wish != Vector3.Zero) wish = Vector3.Normalize(wish) * speed * sample.MovementFraction;
+            _player.Walk((float)deltaTime, new Vector2(wish.X, wish.Z), direction.Y > 0, sneak);
             return;
         }
 

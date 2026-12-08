@@ -3,7 +3,7 @@ using Silk.NET.OpenGL;
 
 namespace EdwinCraft.Graphics;
 
-/// <summary>Draws a thin outline around the block the player is aiming at. Main thread only.</summary>
+/// <summary>Draws a thin box outline: the block the player is aiming at, or a chunk border. Main thread only.</summary>
 public sealed class BlockHighlight : IDisposable
 {
     private readonly GL _gl;
@@ -19,12 +19,19 @@ public sealed class BlockHighlight : IDisposable
         _vao = gl.GenVertexArray();
     }
 
-    public void Draw(Matrix4x4 view, Matrix4x4 projection, Vector3 block)
+    private static readonly Vector3 OutlineColor = new(0.05f);
+
+    public void Draw(Matrix4x4 view, Matrix4x4 projection, Vector3 block) => Draw(view, projection, block, 1f, OutlineColor);
+
+    /// <summary>Outlines the cube from <paramref name="corner"/> with edge length <paramref name="size"/>.</summary>
+    public void Draw(Matrix4x4 view, Matrix4x4 projection, Vector3 corner, float size, Vector3 color)
     {
         _shader.Use();
         _shader.SetUniform("uView", view);
         _shader.SetUniform("uProjection", projection);
-        _shader.SetUniform("uBlock", block);
+        _shader.SetUniform("uBlock", corner);
+        _shader.SetUniform("uSize", size);
+        _shader.SetUniform("uColor", color);
         _gl.BindVertexArray(_vao);
         _gl.DrawArrays(PrimitiveType.Lines, 0, 24);
     }

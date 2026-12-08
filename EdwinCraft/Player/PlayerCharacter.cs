@@ -109,6 +109,25 @@ public class PlayerCharacter : IDisposable
 
     private void OnScroll(float amount) { if (InteractionEnabled) CycleBlock(amount > 0 ? -1 : 1); }
 
+    /// <summary>Two Space presses within this many seconds switch between flying and walking.</summary>
+    public const double DoubleTapSeconds = 0.3;
+    /// <summary>Seconds clock for double-tap detection; tests replace it.</summary>
+    public Func<double> Clock { get; set; } = () => System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
+    private double? _lastJumpPress;
+
+    private void OnJumpPressed()
+    {
+        if (!InteractionEnabled) return;
+        double now = Clock();
+        if (_lastJumpPress is { } last && now - last <= DoubleTapSeconds)
+        {
+            ToggleWalkMode();
+            _lastJumpPress = null; // A third press starts a new double tap.
+            return;
+        }
+        _lastJumpPress = now;
+    }
+
     /// <summary>Switches between free flight and walking with gravity and collision.</summary>
     public void ToggleWalkMode()
     {
@@ -117,11 +136,24 @@ public class PlayerCharacter : IDisposable
         Body = new PlayerBody(Camera.Position - new Vector3(0, PlayerBody.EyeHeight, 0), world.IsSolidForMovement, world.IsFluid);
     }
 
+    /// <summary>A walking player whose feet fall below this height has left the world (for example
+    /// over a node tree with no ground) and is put back up, flying.</summary>
+    public const float VoidY = EdwinCraft.Core.Terrain.Generation.TerrainGenerator.SeaLevel - 256;
+    /// <summary>Height the player is put back to after falling into the void.</summary>
+    public const float RescueY = 100;
+
     /// <summary>Advances the walking body and moves the camera to its eyes.</summary>
-    public void Walk(float seconds, Vector2 horizontalVelocity, bool jump)
+    public void Walk(float seconds, Vector2 horizontalVelocity, bool jump, bool sneak = false)
     {
         if (Body is not { } body) return;
-        body.Step(seconds, horizontalVelocity, jump);
+        body.Step(seconds, horizontalVelocity, jump, sneak);
+        if (body.Position.Y < VoidY)
+        {
+            // Flying, so the player is not stuck falling again or inside terrain at the rescue height.
+            Body = null;
+            SetPosition(new Vector3(Camera.Position.X, RescueY, Camera.Position.Z));
+            return;
+        }
         SetPosition(body.EyePosition);
     }
 
@@ -152,6 +184,7 @@ public class PlayerCharacter : IDisposable
         inputManager.SetActionBindings(Actions.PlaceBlock, PlaceBlock);
         inputManager.SetActionBindings(Actions.PickBlock, () => PickBlock());
         inputManager.SetActionBindings(Actions.ToggleWalkMode, ToggleWalkMode);
+        inputManager.SetActionBindings(Actions.Up, OnJumpPressed);
         for (int slot = 0; slot < 9; slot++)
         {
             int captured = slot;
@@ -166,6 +199,8 @@ public class PlayerCharacter : IDisposable
 
     /// <summary>Raised with the block position and ID just before a block is broken.</summary>
     public event Action<Vector3, ushort>? BlockBroken;
+    /// <summary>Raised after a block was placed: its position and id.</summary>
+    public event Action<Vector3, ushort>? BlockPlaced;
 
     /// <summary>Seconds a break/place button must be held before it starts repeating.</summary>
     public const double RepeatDelay = 0.3;
@@ -253,14 +288,31 @@ public class PlayerCharacter : IDisposable
             // Walking players cannot place a block inside themselves.
             if (Body?.Overlaps(placeX, placeY, placeZ) == true) return;
 
-            if (_world != null)
-            {
-                _world.SetBlock(placeX, placeY, placeZ, SelectedBlockId);
-            }
-            else
-            {
-                World.ModifyBlock(placeX, placeY, placeZ, SelectedBlockId);
-            }
+            SetBlock(placeX, placeY, placeZ, SelectedBlockId);
+            CoverGrass(placeX, placeY - 1, placeZ, SelectedBlockId);
+            BlockPlaced?.Invoke(new Vector3(placeX, placeY, placeZ), SelectedBlockId);
         }
+    }
+
+    private ushort GetBlock(int x, int y, int z) =>
+        _world != null ? _world.GetBlockAt(x, y, z) : World.GetBlock(x, y, z);
+
+    private void SetBlock(int x, int y, int z, ushort id)
+    {
+        if (_world != null) _world.SetBlock(x, y, z, id);
+        else World.ModifyBlock(x, y, z, id);
+    }
+
+    /// <summary>
+    /// Grass under a newly placed block turns into dirt, unless the block lets light through
+    /// (water and leaves).
+    /// </summary>
+    private void CoverGrass(int x, int y, int z, ushort placed)
+    {
+        string? name = Registry.GetBlockName(placed);
+        if (name is "core:water" or "core:tree_leaves") return;
+        if (!Registry.TryGetBlockId("core:grass", out ushort grass) || grass == 0) return;
+        if (!Registry.TryGetBlockId("core:dirt", out ushort dirt) || dirt == 0) return;
+        if (GetBlock(x, y, z) == grass) SetBlock(x, y, z, dirt);
     }
 }

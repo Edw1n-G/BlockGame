@@ -7,6 +7,7 @@ using EdwinCraft.Core.Terrain.Meshing;
 using EdwinCraft.Core.Player;
 using EdwinCraft.Player;
 using EdwinCraft.Core.Terrain.Chunks;
+using EdwinCraft.Core.Terrain;
 using EdwinCraft.Textures;
 using System.Diagnostics;
 using Silk.NET.Maths;
@@ -24,6 +25,7 @@ public class Renderer : IDisposable
     private ShaderManager? _fluidShader;
     private ShaderManager _activeShader = null!;
     private Sky? _sky;
+    private readonly System.Diagnostics.Stopwatch _cloudClock = System.Diagnostics.Stopwatch.StartNew();
     private TextureArray _terrainTexture = null!;
     private Camera _camera = null!;
     private readonly ChunkDrawList _drawList = new();
@@ -34,7 +36,23 @@ public class Renderer : IDisposable
     private GlChunkMeshFactory? _pagedMeshes;
     private long _nextMemoryQuery;
     private BlockHighlight? _highlight;
+    private PlayerModel? _playerModel;
+    /// <summary>Debug view (F9): terrain is drawn as triangle edges, so face and chunk structure show.</summary>
+    public bool Wireframe { get; set; }
+    /// <summary>Debug view: outlines the chunk the camera is in.</summary>
+    public bool ChunkBorders { get; set; }
+    /// <summary>Feet position of the player model to draw (third-person or debug camera); null draws none.</summary>
+    public System.Numerics.Vector3? PlayerFeet { get; set; }
+    /// <summary>Look direction of the player model; only its horizontal part turns the figure.</summary>
+    public System.Numerics.Vector3 PlayerLook { get; set; } = -System.Numerics.Vector3.UnitZ;
     private ParticleRenderer? _particleRenderer;
+    private RainRenderer? _rainRenderer;
+    /// <summary>Rain drops to draw; null draws none.</summary>
+    public Rain? Rain { get; set; }
+    /// <summary>Rain strength in [0, 1]; darkens the sky and the terrain light.</summary>
+    public float RainIntensity { get; set; }
+    /// <summary>How much full rain darkens sky and light.</summary>
+    public const float RainDarkening = 0.35f;
     /// <summary>Block-break debris to draw after the terrain; null draws none.</summary>
     public BlockParticles? Particles { get; set; }
 
@@ -70,9 +88,15 @@ public class Renderer : IDisposable
             {
                 FluidLayer = registry.Get(registry.FluidId, BlockDefinitionLoader.Top)
             };
+        float grass = registry.TryGetBlockId("core:grass", out ushort grassId) && grassId != 0 ? registry.Get(grassId, BlockDefinitionLoader.Top) : -1;
+        float leaves = registry.TryGetBlockId("core:tree_leaves", out ushort leavesId) && leavesId != 0 ? registry.Get(leavesId, BlockDefinitionLoader.Top) : -1;
+        foreach (var shader in new[] { _terrainshader, _fluidShader })
+            if (shader != null) { shader.GrassLayer = grass; shader.LeavesLayer = leaves; }
         _highlight = new BlockHighlight(_gl);
+        _playerModel = new PlayerModel(_gl);
         _sky = new Sky(_gl);
         _particleRenderer = new ParticleRenderer(_gl);
+        _rainRenderer = new RainRenderer(_gl);
         _terrainTexture = terrainTexture;
         
         _gl.Enable(EnableCap.Multisample);
@@ -119,12 +143,16 @@ public class Renderer : IDisposable
         _activeShader.FogEnd = CameraInWater ? UnderwaterFogEnd
             : !settings.Fog ? 0
             : settings.Lod ? Math.Max(Lod1FogEndFor(settings.Lod1Distance), FogEndFor(settings.RenderDistance)) : FogEndFor(settings.RenderDistance);
+        _activeShader.FieldOfView = settings.FieldOfView * (Zoomed ? ZoomFactor : 1 + SprintFovBoost * SprintFovBlend);
         Frustum frustum = _activeShader.Use(_gl, _camera);
         if (settings.SkyGradient && _sky != null && !CameraInWater)
         {
             float time = TimeOfDay ?? 0.5f;
+            float cover = settings.Clouds ? Clouds.Cover(RainIntensity) : 0;
+            var cloudColor = System.Numerics.Vector3.Lerp(_activeShader.FogColor, System.Numerics.Vector3.One * _activeShader.Daylight, 0.7f);
             _sky.Draw(_activeShader.View, _activeShader.Projection, _activeShader.FogColor,
-                DayCycle.ZenithColor(time), DayCycle.SunDirection(time), DayCycle.Night(time));
+                DayCycle.ZenithColor(time) * (1 - RainDarkening * Math.Clamp(RainIntensity, 0, 1)), DayCycle.SunDirection(time), DayCycle.Night(time),
+                cover, Clouds.Offset(_cloudClock.Elapsed.TotalSeconds), cloudColor);
             _activeShader.Use(_gl, _camera);
         }
         _activeShader.BindTexture(_terrainTexture);
@@ -178,11 +206,25 @@ public class Renderer : IDisposable
             }
         }
         
+        if (Wireframe) _gl.PolygonMode(TriangleFace.FrontAndBack, PolygonMode.Line);
         _pagedMeshes?.Draw();
+        if (Wireframe) _gl.PolygonMode(TriangleFace.FrontAndBack, PolygonMode.Fill);
+
+        if (Rain is { Count: > 0 } rain && !CameraInWater)
+            _rainRenderer?.Draw(rain, _activeShader.View, _activeShader.Projection,
+                (_activeShader.FogColor * 0.5f + new System.Numerics.Vector3(0.4f)) * _activeShader.Daylight,
+                new System.Numerics.Vector3(0.95f) * _activeShader.Daylight);
 
         if (Particles is { Count: > 0 } particles)
             _particleRenderer?.Draw(particles, _activeShader.View, _activeShader.Projection, _terrainTexture,
                 EdwinCraft.Window.WindowSetup.Window.FramebufferSize.Y, _activeShader.Daylight);
+
+        if (PlayerFeet is { } feet)
+            _playerModel?.Draw(_activeShader.View, _activeShader.Projection, feet, PlayerLook, _activeShader.Daylight);
+
+        if (ChunkBorders)
+            _highlight?.Draw(_activeShader.View, _activeShader.Projection, ChunkCorner(_camera.Position),
+                ChunkData.ChunkSize, new System.Numerics.Vector3(1f, 0.85f, 0.1f));
 
         if (HighlightedBlock is { } block)
             _highlight?.Draw(_activeShader.View, _activeShader.Projection, block);
@@ -193,11 +235,36 @@ public class Renderer : IDisposable
         }
     }
     
+    /// <summary>World position of the lowest corner of the chunk that holds <paramref name="position"/>.</summary>
+    internal static System.Numerics.Vector3 ChunkCorner(System.Numerics.Vector3 position) =>
+        new System.Numerics.Vector3(
+            MathF.Floor(position.X / ChunkData.ChunkSize),
+            MathF.Floor(position.Y / ChunkData.ChunkSize),
+            MathF.Floor(position.Z / ChunkData.ChunkSize)) * ChunkData.ChunkSize;
+
     /// <summary>Time of day (see <see cref="DayCycle"/>); null keeps full daylight and the original sky.</summary>
     public float? TimeOfDay { get; set; }
 
     /// <summary>Whether the viewing camera is inside water: short blue fog, no sky.</summary>
     public bool CameraInWater { get; set; }
+    /// <summary>While true (zoom key held) the field of view shrinks by <see cref="ZoomFactor"/>.</summary>
+    public bool Zoomed { get; set; }
+    /// <summary>0 = normal field of view, 1 = fully widened for sprinting; eased by <see cref="EaseSprintFov"/>.</summary>
+    public float SprintFovBlend { get; set; }
+    /// <summary>Extra field of view at full sprint (0.12 = 12 % wider).</summary>
+    public const float SprintFovBoost = 0.12f;
+    /// <summary>How fast the sprint field of view follows the sprint key, per second.</summary>
+    public const float SprintFovRate = 8f;
+
+    /// <summary>Moves <paramref name="blend"/> toward 1 while sprinting forward and toward 0 otherwise, without overshooting.</summary>
+    public static float EaseSprintFov(float blend, bool sprinting, float deltaSeconds)
+    {
+        float target = sprinting ? 1 : 0;
+        return blend + (target - blend) * Math.Clamp(deltaSeconds * SprintFovRate, 0, 1);
+    }
+
+    /// <summary>Field of view and mouse-look multiplier while zoomed.</summary>
+    public const float ZoomFactor = 0.25f;
 
     /// <summary>Underwater fog color at full daylight.</summary>
     public static readonly System.Numerics.Vector3 UnderwaterColor = new(0.08f, 0.22f, 0.45f);
@@ -207,9 +274,12 @@ public class Renderer : IDisposable
     public void Clear()
     {
         var sky = TimeOfDay is { } time ? DayCycle.SkyColor(time) : DayCycle.DaySky;
-        if (CameraInWater) sky = UnderwaterColor * (TimeOfDay is { } tw ? DayCycle.Light(tw) : 1);
-        _gl.ClearColor(sky.X, sky.Y, sky.Z, 1f);
         float daylight = TimeOfDay is { } t ? DayCycle.Light(t) : 1;
+        if (CameraInWater) sky = UnderwaterColor * daylight;
+        float overcast = 1 - RainDarkening * Math.Clamp(RainIntensity, 0, 1);
+        sky *= overcast;
+        daylight *= overcast;
+        _gl.ClearColor(sky.X, sky.Y, sky.Z, 1f);
         foreach (var shader in new[] { _terrainshader, _fluidShader })
             if (shader != null) { shader.FogColor = sky; shader.Daylight = daylight; }
         _gl.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
@@ -223,7 +293,9 @@ public class Renderer : IDisposable
         _fluidShader?.Dispose();
         _sky?.Dispose();
         _highlight?.Dispose();
+        _playerModel?.Dispose();
         _particleRenderer?.Dispose();
+        _rainRenderer?.Dispose();
         _disposed = true;
     }
     

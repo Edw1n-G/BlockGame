@@ -23,7 +23,16 @@ public enum Actions
     HotbarSlot1, HotbarSlot2, HotbarSlot3, HotbarSlot4, HotbarSlot5,
     HotbarSlot6, HotbarSlot7, HotbarSlot8, HotbarSlot9,
     Sprint,
-    PickBlock
+    PickBlock,
+    Screenshot,
+    ToggleDebugUi,
+    Zoom,
+    SendToNodeEditor,
+    StartNodeEditor,
+    CopyNodeTree,
+    ToggleThirdPerson,
+    ToggleWireframe,
+    ToggleChunkBorders
 }
 
 /// <summary>Maps keyboard and mouse input to semantic actions and registered callbacks.</summary>
@@ -43,6 +52,17 @@ public class InputManager
         InitializeDevices(input.Keyboards.FirstOrDefault(), input.Mice.FirstOrDefault());
     }
     
+    /// <summary>The system clipboard's text; null without a keyboard.</summary>
+    public string? GetClipboardText() => _keyboard?.ClipboardText;
+
+    /// <summary>Puts text on the system clipboard; false without a keyboard.</summary>
+    public bool SetClipboardText(string text)
+    {
+        if (_keyboard == null) return false;
+        _keyboard.ClipboardText = text;
+        return true;
+    }
+
     /// <summary>Initializes devices directly so tests do not need a window input context.</summary>
     internal void InitializeDevices(IKeyboard? keyboard, IMouse? mouse)
     {
@@ -76,6 +96,14 @@ public class InputManager
         _keyBindings.Add(Actions.Close, Key.Escape);
         _keyBindings.Add(Actions.Fullscreen, Key.F11);
         _keyBindings.Add(Actions.Borderless, Key.F12);
+        _keyBindings.Add(Actions.Screenshot, Key.F2);
+        _keyBindings.Add(Actions.ToggleDebugUi, Key.F3);
+        _keyBindings.Add(Actions.SendToNodeEditor, Key.F6);
+        _keyBindings.Add(Actions.StartNodeEditor, Key.F7);
+        _keyBindings.Add(Actions.CopyNodeTree, Key.F8);
+        _keyBindings.Add(Actions.ToggleThirdPerson, Key.F5);
+        _keyBindings.Add(Actions.ToggleWireframe, Key.F9);
+        _keyBindings.Add(Actions.ToggleChunkBorders, Key.F10);
         _keyBindings.Add(Actions.ToggleDebugCamera, Key.F1);
         _keyBindings.Add(Actions.Up, Key.Space);
         _keyBindings.Add(Actions.Down, Key.ShiftLeft);
@@ -86,6 +114,7 @@ public class InputManager
         _keyBindings.Add(Actions.ToggleMouseLock, Key.F);
         _keyBindings.Add(Actions.ToggleWalkMode, Key.G);
         _keyBindings.Add(Actions.Sprint, Key.ControlLeft);
+        _keyBindings.Add(Actions.Zoom, Key.C);
         for (int slot = 0; slot < 9; slot++)
             _keyBindings.Add(Actions.HotbarSlot1 + slot, Key.Number1 + slot);
     }

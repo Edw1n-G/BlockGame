@@ -27,10 +27,19 @@ F12 Borderless
 WASD, Shift, Space Movement
 Esc Pause menu (resume, main menu, quit)
 F Cursor Toggle
-G Walk / Fly (Space jumps while walking)
-Left Ctrl Sprint (walk 8 blocks/s, fly 3x speed)
+G Walk / Fly, or double-tap Space (Space jumps, Shift sneaks and stops you at edges while walking)
+Left Ctrl Sprint (walk 8 blocks/s, fly 3x speed; the view widens a little while sprinting forward)
 1-9, Mouse Wheel Select Block
 Middle Click Pick the block under the crosshair
+C (hold) Zoom
+F2 Screenshot (saved next to the saves folder, in screenshots)
+F3 Hide / show the debug windows
+F5 Third-person view (camera behind the player, which is drawn as a simple figure)
+F6 Send the terrain's node tree to a running FastNoise2 Node Editor (only with "Node Editor Live-Link" ticked in the start menu)
+F7 Start the FastNoise2 Node Editor with the terrain's tree (same option; the NodeEditor executable must be next to the game or named by FASTNOISE_NODE_EDITOR)
+F8 Copy the terrain's current node tree to the clipboard and the console (same option), e.g. to keep a live-edited tree as GameSettings.Worldtype
+F9 Wireframe view of the terrain (debugging)
+F10 Outline the chunk the camera is in (debugging)
 
 
 High Prio Todos:
@@ -44,16 +53,16 @@ High Prio Todos:
 - general debugging tools (added debug cam and ui)
 - LODs (first step: a LOD1 far-terrain ring beyond the render distance; see Documentation.md)
   - LOD0 chunks but without the data
-- Player Object
+- Player Object (first step: third-person view on F5 with a simple box figure)
 - ~~Physics~~ (walking mode with gravity and collision, toggle with G)
 
 Low Prio Todos:
-- shading (AO done)
+- shading (AO and per-face direction shading done)
 - ~~Block breaking effects~~ (debris particles)
-- Sound and Music
+- Sound and Music (first step: synthesized block break, place, footstep, splash, rain and night cricket sounds, "Block Sounds" setting; see Documentation.md)
 - ~~water~~ (static sea level water with swimming)
 - Data driven terrain generation
-- Engine Integration with the FastNoise 2 node editor
+- Engine Integration with the FastNoise 2 node editor (with "Node Editor Live-Link" ticked in the start menu: the engine follows the tree selected in a running Node Editor, F6 sends the terrain's tree to the editor, F7 starts the editor, F8 copies the tree, and the pause menu can keep the live tree as the world graph; the world graph can be pasted in the start menu settings; see Documentation.md)
 - better terrain (using node based fastnoise2)
   - biomes
   - caves (simple noise tunnels; see Documentation.md)
@@ -63,9 +72,9 @@ Low Prio Todos:
 - Client->Server<-Client Structure
 
 Future Todos:
-- ~~Placing Trees~~ (simple per-chunk trees) and bushes
-- dynamic grass
+- ~~Placing Trees~~ (simple per-chunk trees) and ~~bushes~~ (leaf blocks on grass)
+- dynamic grass (first step: grass under a placed block turns into dirt)
 - ui menu (start is done)
 - Main menü
 - funny character based on @xstinamendez
-- weather
+- weather (rain showers; see Documentation.md)

@@ -1,0 +1,8 @@
+EdwinCraft plays sounds through OpenAL Soft (https://openal-soft.org), shipped unmodified as a
+separate shared library (libopenal.so / soft_oal.dll) by the NuGet package
+Silk.NET.OpenAL.Soft.Native 1.23.1.
+
+OpenAL Soft is licensed under the GNU Library General Public License, version 2 or later
+(LGPL-2.0-or-later): https://licenses.nuget.org/LGPL-2.0-or-later
+Its source code is available at https://github.com/kcat/openal-soft.
+Because the library is loaded dynamically, it can be replaced with another build of OpenAL Soft.

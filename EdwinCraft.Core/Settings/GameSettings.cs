@@ -25,10 +25,19 @@ public class GameSettings
     // Movement
     public float PlayerMoveSpeed { get; set; } = 10f;
     public float MouseSensitivity { get; set; } = 0.1f;
+    /// <summary>Moving the mouse up looks down.</summary>
+    public bool InvertMouseY { get; set; }
+    /// <summary>Vertical field of view in degrees.</summary>
+    public float FieldOfView { get; set; } = DefaultFieldOfView;
+    public const float DefaultFieldOfView = 45f;
+    public const float MinFieldOfView = 30f;
+    public const float MaxFieldOfView = 110f;
     
     // World generation
     public int Seed { get; set; } = 1;
-    public string Worldtype { get; set; } = "HAkM@BpkEJFgIECKabRDsb@BPwQKBhDsUTi+GI/C9T0UAhYCFwkNCQg@ADwQAQD4XoUPwt7FC4/BAOPwnW8BAocCS4AAQ@BklCQs@BlRBCPwvU9GGZmJsAgAg@ADgC@BCiQIzczMPgkJ@BPkIQH4XrPhjNzEw/DBIkCM3MzD4JCQ@ADBCCAE@BQzczMvhg@B/JAL/CwAL7FE4PgwLAACAPwQ=";
+    /// <summary>The built-in world graph (encoded FastNoise2 node tree).</summary>
+    public const string DefaultWorldtype = "HAkM@BpkEJFgIECKabRDsb@BPwQKBhDsUTi+GI/C9T0UAhYCFwkNCQg@ADwQAQD4XoUPwt7FC4/BAOPwnW8BAocCS4AAQ@BklCQs@BlRBCPwvU9GGZmJsAgAg@ADgC@BCiQIzczMPgkJ@BPkIQH4XrPhjNzEw/DBIkCM3MzD4JCQ@ADBCCAE@BQzczMvhg@B/JAL/CwAL7FE4PgwLAACAPwQ=";
+    public string Worldtype { get; set; } = DefaultWorldtype;
     public int MapSize { get; set; } = 100;
 
     /// <summary>Root folder for saved worlds; null disables saving (tests and benchmarks).</summary>
@@ -56,6 +65,20 @@ public class GameSettings
     public bool SeeThroughWater { get; set; } = true;
     /// <summary>Draw a sky gradient with a sun instead of a flat clear color.</summary>
     public bool SkyGradient { get; set; } = true;
+    /// <summary>Drifting clouds in the sky gradient (needs <see cref="SkyGradient"/>).</summary>
+    public bool Clouds { get; set; } = true;
+    /// <summary>Short sounds when blocks are broken or placed (silent when no audio device exists).</summary>
+    public bool Sound { get; set; } = true;
+    /// <summary>Overall sound volume, 0..1 (see <see cref="SetSoundVolume"/>).</summary>
+    public float SoundVolume { get; set; } = DefaultSoundVolume;
+    public const float DefaultSoundVolume = 0.8f;
+    /// <summary>
+    /// Follow node trees selected in a running FastNoise2 Node Editor (live terrain editing). A
+    /// development and debugging tool, so off by default; switched on in the start menu before a world starts.
+    /// </summary>
+    public bool NodeEditorLink { get; set; }
+    /// <summary>Rain showers on a fixed schedule (see Rain).</summary>
+    public bool Weather { get; set; } = true;
     /// <summary>Seconds between autosaves of edited chunks and the player; 0 saves only on exit.</summary>
     public float AutosaveSeconds { get; set; } = 30;
     /// <summary>Length of a full day-night cycle in seconds.</summary>
@@ -88,6 +111,8 @@ public class GameSettings
                 MaxChunkMeshesInRam = this.MaxChunkMeshesInRam,
                 PlayerMoveSpeed = this.PlayerMoveSpeed,
                 MouseSensitivity = this.MouseSensitivity,
+                InvertMouseY = this.InvertMouseY,
+                FieldOfView = this.FieldOfView,
                 Seed = this.Seed,
                 Worldtype = this.Worldtype,
                 MapSize = this.MapSize,
@@ -100,6 +125,11 @@ public class GameSettings
                 DayNight = this.DayNight,
                 SeeThroughWater = this.SeeThroughWater,
                 SkyGradient = this.SkyGradient,
+                Clouds = this.Clouds,
+                Sound = this.Sound,
+                SoundVolume = this.SoundVolume,
+                NodeEditorLink = this.NodeEditorLink,
+                Weather = this.Weather,
                 AutosaveSeconds = this.AutosaveSeconds,
                 DayLengthSeconds = this.DayLengthSeconds,
                 FrameRate = this.FrameRate,
@@ -154,6 +184,24 @@ public class GameSettings
         lock (_lock)
         {
             PlayerMoveSpeed = Math.Max(0.1f, speed);
+        }
+    }
+
+    public void SetSoundVolume(float volume)
+    {
+        if (!float.IsFinite(volume)) return;
+        lock (_lock)
+        {
+            SoundVolume = Math.Clamp(volume, 0f, 1f);
+        }
+    }
+
+    public void SetFieldOfView(float degrees)
+    {
+        if (!float.IsFinite(degrees)) return;
+        lock (_lock)
+        {
+            FieldOfView = Math.Clamp(degrees, MinFieldOfView, MaxFieldOfView);
         }
     }
 

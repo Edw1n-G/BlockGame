@@ -28,6 +28,55 @@ public class PlayerBodyTests
     }
 
     [Fact]
+    public void WalkingClimbsOneBlockLedgesButNotTwo()
+    {
+        var ledge = Enumerable.Range(-5, 11).SelectMany(z => Enumerable.Range(3, 10).Select(x => (x, 0, z))).ToArray();
+        var body = new PlayerBody(new Vector3(0.5f, 0, 0.5f), Floor(ledge));
+        Run(body, 0.2f);
+        Run(body, 2, new Vector2(4, 0));
+        Assert.True(body.Position.X > 5, $"Expected to walk onto the ledge, stopped at {body.Position.X}.");
+        Assert.Equal(1, body.Position.Y, 4);
+        Assert.True(body.OnGround);
+
+        // A ceiling right above the ledge leaves no headroom, so the step is refused.
+        var low = ledge.Concat(Enumerable.Range(-5, 11).SelectMany(z => Enumerable.Range(0, 13).Select(x => (x, 2, z)))).ToArray();
+        var blocked = new PlayerBody(new Vector3(0.5f, 0, 0.5f), Floor(low));
+        Run(blocked, 0.2f);
+        Run(blocked, 2, new Vector2(4, 0));
+        Assert.Equal(3 - PlayerBody.HalfWidth, blocked.Position.X, 3);
+    }
+
+    [Fact]
+    public void AirborneBodiesDoNotStepUp()
+    {
+        var ledge = Enumerable.Range(-5, 11).SelectMany(z => Enumerable.Range(3, 10).Select(x => (x, 3, z))).ToArray();
+        var body = new PlayerBody(new Vector3(0.5f, 3, 0.5f), Floor(ledge));
+        body.Step(Tick, new Vector2(240, 0), false);
+        Assert.False(body.OnGround);
+        Assert.True(body.Position.X <= 3 - PlayerBody.HalfWidth + 1e-3f);
+    }
+
+    [Fact]
+    public void SneakingStopsAtEdgesButWalkingFallsOff()
+    {
+        // A 3x3 platform at y 10 with nothing around it.
+        var platform = Enumerable.Range(0, 3).SelectMany(x => Enumerable.Range(0, 3).Select(z => (x, 9, z))).ToArray();
+        Func<int, int, int, bool> world = (x, y, z) => platform.Contains((x, y, z));
+        var sneaker = new PlayerBody(new Vector3(1.5f, 10, 1.5f), world);
+        Run(sneaker, 0.2f);
+        Assert.True(sneaker.OnGround);
+        for (float t = 0; t < 2; t += Tick) sneaker.Step(Tick, new Vector2(4, 1), false, sneak: true);
+        Assert.Equal(10, sneaker.Position.Y, 4);
+        Assert.True(sneaker.Position.X > 3, $"Expected to lean over the edge, at {sneaker.Position.X}.");
+        Assert.True(sneaker.Position.X < 3 + PlayerBody.HalfWidth);
+
+        var walker = new PlayerBody(new Vector3(1.5f, 10, 1.5f), world);
+        Run(walker, 0.2f);
+        Run(walker, 2, new Vector2(4, 0));
+        Assert.True(walker.Position.Y < 9);
+    }
+
+    [Fact]
     public void WallsStopHorizontalMovementButSlidingContinues()
     {
         var wall = Enumerable.Range(-5, 11).SelectMany(z => new[] { (3, 0, z), (3, 1, z) }).ToArray();

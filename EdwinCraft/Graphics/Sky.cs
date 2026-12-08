@@ -3,7 +3,7 @@ using Silk.NET.OpenGL;
 
 namespace EdwinCraft.Graphics;
 
-/// <summary>Draws a vertical sky gradient with a sun, a moon and stars behind the terrain. Main thread only.</summary>
+/// <summary>Draws a vertical sky gradient with a sun, a moon, stars and clouds behind the terrain. Main thread only.</summary>
 public sealed class Sky : IDisposable
 {
     private readonly GL _gl;
@@ -27,7 +27,8 @@ public sealed class Sky : IDisposable
     }
 
     /// <summary>Draws the sky without touching depth; call after clearing and before the terrain.</summary>
-    public void Draw(Matrix4x4 view, Matrix4x4 projection, Vector3 horizon, Vector3 zenith, Vector3 sunDirection, float night = 0)
+    public void Draw(Matrix4x4 view, Matrix4x4 projection, Vector3 horizon, Vector3 zenith, Vector3 sunDirection, float night = 0,
+        float cloudCover = 0, Vector2 cloudOffset = default, Vector3 cloudColor = default)
     {
         _gl.Disable(EnableCap.DepthTest);
         _gl.Disable(EnableCap.CullFace);
@@ -38,6 +39,9 @@ public sealed class Sky : IDisposable
         _shader.SetUniform("uZenith", zenith);
         _shader.SetUniform("uSunDirection", sunDirection);
         _shader.SetUniform("uNight", night);
+        _shader.SetUniform("uCloudCover", cloudCover);
+        _shader.SetUniform("uCloudOffset", cloudOffset);
+        _shader.SetUniform("uCloudColor", cloudColor);
         _gl.BindVertexArray(_vao);
         _gl.DrawArrays(PrimitiveType.Triangles, 0, 3);
         _gl.DepthMask(true);

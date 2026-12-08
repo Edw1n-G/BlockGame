@@ -10,10 +10,15 @@ namespace EdwinCraft.Graphics.UI
     /// <summary>Draws the gameplay overlay and settings using Egui.</summary>
     public class UIManager
     {
+        // 24:00 is the next day's 0:00; stopping short keeps the handle from jumping back to the start.
+        private const float MaxSliderHour = 23.99f;
+
         private ChunkRequestor _chunkRequestor;
         private readonly GameSettings _settings;
         private readonly System.Diagnostics.Stopwatch _throughputClock = System.Diagnostics.Stopwatch.StartNew();
         private EdwinCraft.Core.Diagnostics.PipelineCounts _previousCounts;
+        private (long Chunks, long Ticks) _previousCost;
+        private double? _lastGenerationMs;
         private double _lastThroughput;
         private string _throughputText = "Chunk throughput: collecting...";
         
@@ -23,9 +28,14 @@ namespace EdwinCraft.Graphics.UI
 
         private IReadOnlyList<(int Key, ushort BlockId, string Label)>? _hotbar;
 
+        /// <summary>Whether the debug overlays are drawn; the crosshair, hotbar and pause menu always are.</summary>
+        public static bool ShowDebugUi { get; set; } = true;
+
         /// <summary>Pause menu buttons.</summary>
         public Action? Resume { get; init; }
         public Action? ReturnToMenu { get; init; }
+        /// <summary>Switches the terrain back to the world graph after live Node Editor trees.</summary>
+        public Action? ShowWorldGraph { get; init; }
         public Action? Quit { get; init; }
 
         public UIManager(ChunkRequestor requestor, GameSettings? settings = null)
@@ -56,6 +66,18 @@ namespace EdwinCraft.Graphics.UI
                             if (menu.Button("Weiter").Clicked) Resume?.Invoke();
                             if (menu.Button("Zurück zum Hauptmenü").Clicked) ReturnToMenu?.Invoke();
                             if (menu.Button("Spiel beenden").Clicked) Quit?.Invoke();
+                            if (global::EdwinCraft.States.Game.LiveTree is { } liveTree)
+                            {
+                                menu.Separator();
+                                if (global::EdwinCraft.States.Game.ShowingWorldGraph)
+                                    menu.Label("Zeigt den Weltgraph (der nächste Baum aus dem Editor ersetzt ihn).");
+                                else if (liveTree != _settings.Worldtype && menu.Button("Weltgraph zum Vergleich zeigen").Clicked)
+                                    ShowWorldGraph?.Invoke();
+                                if (liveTree == _settings.Worldtype)
+                                    menu.Label("Live-Baum ist Weltgraph ab dem nächsten Start.");
+                                else if (menu.Button("Live-Baum als Weltgraph behalten").Clicked)
+                                    global::EdwinCraft.States.Game.KeepLiveTreeAsWorldGraph(_settings);
+                            }
                         }));
             }
 
@@ -78,6 +100,9 @@ namespace EdwinCraft.Graphics.UI
                         })));
             }
 
+            // F3 hides the debug overlays (throughput, settings windows, player information).
+            if (!ShowDebugUi) return;
+
             var provider = EngineContext.Current?.ChunkProvider;
             double now = _throughputClock.Elapsed.TotalSeconds;
             if (provider != null && now - _lastThroughput >= 1)
@@ -86,8 +111,12 @@ namespace EdwinCraft.Graphics.UI
                 var delta = counts - _previousCounts;
                 double seconds = now - _lastThroughput;
                 var queues = provider.JobScheduler!.QueueDepths;
-                _throughputText = $"Chunks/s  gen {delta.Generated / seconds:F0}  mesh {delta.Meshed / seconds:F0}  upload {delta.Uploaded / seconds:F0}\nQueues  gen {queues.Generation}  mesh {queues.Mesh + provider.PendingMeshRequests.Count}  upload {provider.UploadQueue.Count}";
-                _previousCounts = counts; _lastThroughput = now;
+                var cost = provider.Metrics.GenerationCost;
+                // Worker time per generated chunk: how expensive the current node tree is (shown while chunks generate).
+                if (global::EdwinCraft.Core.Diagnostics.ChunkPipelineMetrics.MillisecondsPerChunk(_previousCost, cost) is { } ms) _lastGenerationMs = ms;
+                _throughputText = $"Chunks/s  gen {delta.Generated / seconds:F0}  mesh {delta.Meshed / seconds:F0}  upload {delta.Uploaded / seconds:F0}\nQueues  gen {queues.Generation}  mesh {queues.Mesh + provider.PendingMeshRequests.Count}  upload {provider.UploadQueue.Count}" +
+                    (_lastGenerationMs is { } last ? $"\nGeneration  {last:F2} ms per chunk" : "");
+                _previousCounts = counts; _previousCost = cost; _lastThroughput = now;
             }
             new Egui.Containers.Area("ChunkThroughput")
                 .Anchor(Align2.LeftBottom, new EVec2(10, -10))
@@ -116,10 +145,26 @@ namespace EdwinCraft.Graphics.UI
                         if (ui.Checkbox(ref fog, "Distance Fog").Changed) _settings.Fog = fog;
                         bool dayNight = _settings.DayNight;
                         if (ui.Checkbox(ref dayNight, "Day/Night Cycle").Changed) _settings.DayNight = dayNight;
+                        if (dayNight)
+                        {
+                            // Jump to any hour, e.g. to check the night look; the cycle keeps running from there.
+                            float hours = global::EdwinCraft.States.Game.TimeOfDay * 24f;
+                            if (ui.Add(new Egui.Widgets.Slider<float>(ref hours, 0f, MaxSliderHour).Text("Time of Day (h)")).Changed)
+                                global::EdwinCraft.States.Game.TimeOfDay = Math.Clamp(hours, 0f, MaxSliderHour) / 24f;
+                        }
                         bool seeThrough = _settings.SeeThroughWater;
                         if (ui.Checkbox(ref seeThrough, "See-through Water").Changed) _settings.SeeThroughWater = seeThrough;
                         bool sky = _settings.SkyGradient;
                         if (ui.Checkbox(ref sky, "Sky Gradient").Changed) _settings.SkyGradient = sky;
+                        bool clouds = _settings.Clouds;
+                        if (ui.Checkbox(ref clouds, "Clouds").Changed) _settings.Clouds = clouds;
+                        bool sound = _settings.Sound;
+                        if (ui.Checkbox(ref sound, "Block Sounds").Changed) _settings.Sound = sound;
+                        float volume = _settings.SoundVolume * 100f;
+                        if (ui.Add(new Egui.Widgets.Slider<float>(ref volume, 0f, 100f).Text("Volume (%)")).Changed)
+                            _settings.SetSoundVolume(volume / 100f);
+                        bool weather = _settings.Weather;
+                        if (ui.Checkbox(ref weather, "Weather (Rain)").Changed) _settings.Weather = weather;
                         bool lod = _settings.Lod;
                         if (ui.Checkbox(ref lod, "Far Terrain (LOD)").Changed)
                         {
@@ -154,6 +199,15 @@ namespace EdwinCraft.Graphics.UI
                         {
                             _settings.SetMouseSensitivity(sensitivity);
                         }
+
+                        float fov = _settings.FieldOfView;
+                        if (ui.Add(new Egui.Widgets.Slider<float>(ref fov, GameSettings.MinFieldOfView, GameSettings.MaxFieldOfView).Text("Field of View")).Changed)
+                        {
+                            _settings.SetFieldOfView(fov);
+                        }
+
+                        bool invert = _settings.InvertMouseY;
+                        if (ui.Checkbox(ref invert, "Invert Mouse Y").Changed) _settings.InvertMouseY = invert;
                     });
             
             }
@@ -205,8 +259,34 @@ namespace EdwinCraft.Graphics.UI
                                 gridUi.Label(global::EdwinCraft.States.Game.SelectedBlockName);
                                 gridUi.EndRow();
 
+                                gridUi.Label("Density here:");
+                                gridUi.Label(global::EdwinCraft.States.Game.DensityHere is { } density
+                                    ? $"{density:0.000} ({(global::EdwinCraft.Core.Terrain.Generation.TerrainGenerator.IsSolid(density) ? "solid" : "air")})" : "-");
+                                gridUi.EndRow();
+
+                                gridUi.Label("Aimed block:");
+                                gridUi.Label(global::EdwinCraft.States.Game.AimedBlock ?? "-");
+                                gridUi.EndRow();
+
+                                gridUi.Label("Density at aim:");
+                                gridUi.Label(global::EdwinCraft.States.Game.DensityAimed is { } aimed
+                                    ? $"{aimed:0.000} ({(global::EdwinCraft.Core.Terrain.Generation.TerrainGenerator.IsSolid(aimed) ? "solid" : "air")})" : "-");
+                                gridUi.EndRow();
+
+                                if (_settings.NodeEditorLink)
+                                {
+                                    gridUi.Label("Node Editor:");
+                                    gridUi.Label(global::EdwinCraft.States.Game.NodeEditorStatus ?? "-");
+                                    gridUi.EndRow();
+                                }
+
                                 gridUi.Label("Time:");
                                 gridUi.Label(_settings.DayNight ? global::EdwinCraft.Core.Common.DayCycle.Clock(global::EdwinCraft.States.Game.TimeOfDay) : "off");
+                                gridUi.EndRow();
+
+                                gridUi.Label("Weather:");
+                                float rain = global::EdwinCraft.States.Game.RainIntensity;
+                                gridUi.Label(rain > 0 ? $"Rain {rain:P0}" : "Clear");
                                 gridUi.EndRow();
 
                                 gridUi.Label("Mode (G):");

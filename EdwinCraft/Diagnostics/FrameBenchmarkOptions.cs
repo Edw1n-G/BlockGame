@@ -72,8 +72,8 @@ public sealed record FrameBenchmarkOptions(int RenderDistance, double Duration, 
             Worldtype = World == "checkerboard" ? "Ag@BBABA==" : new GameSettings().Worldtype,
             MapSize = Math.Max(100, (int)Math.Ceiling(Duration * 32 / 16) + RenderDistance + 2),
             Seed = 1, VSync = false, FrameRate = FrameCapHz, Msaa = 2, PlayerMoveSpeed = 32,
-            // Fog, trees, water, the LOD ring, the day cycle and see-through water were added after the frame baseline; keep the measured scene identical.
-            Fog = false, Trees = false, Water = false, Lod = false, DayNight = false, SeeThroughWater = false
+            // Fog, trees, water, the LOD ring, the day cycle, see-through water and the sky gradient were added after the frame baseline; keep the measured scene identical.
+            Fog = false, Trees = false, Water = false, Lod = false, DayNight = false, SeeThroughWater = false, SkyGradient = false
         };
     }
 }

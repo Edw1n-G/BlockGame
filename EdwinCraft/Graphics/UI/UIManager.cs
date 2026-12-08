@@ -99,6 +99,8 @@ namespace EdwinCraft.Graphics.UI
                         if (ui.Checkbox(ref dayNight, "Day/Night Cycle").Changed) _settings.DayNight = dayNight;
                         bool seeThrough = _settings.SeeThroughWater;
                         if (ui.Checkbox(ref seeThrough, "See-through Water").Changed) _settings.SeeThroughWater = seeThrough;
+                        bool sky = _settings.SkyGradient;
+                        if (ui.Checkbox(ref sky, "Sky Gradient").Changed) _settings.SkyGradient = sky;
                         bool lod = _settings.Lod;
                         if (ui.Checkbox(ref lod, "Far Terrain (LOD)").Changed)
                         {

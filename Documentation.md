@@ -292,6 +292,7 @@ the old two-queue workload or infer FPS gains from these functional changes.
 
 - Distance fog: `shader.vert` passes the horizontal (XZ) distance from the viewing camera; `shader.frag` blends toward the sky color with `smoothstep(0.6 × end, end)`, where `end = (RenderDistance − 0.5) × 16` blocks (`Renderer.FogEndFor`). `GameSettings.Fog` (default on, Engine Settings checkbox) toggles it; `uFogEnd = 0` disables it. Frame benchmarks turn fog off to keep the measured shading identical to the baseline.
 - Day-night cycle: `DayCycle` maps a time of day in [0, 1) (0 midnight, 0.5 noon) to a terrain light multiplier (`uDaylight`, 0.25 at night to 1 at day) and a sky color, used for both the clear color and the fog, with a warm tint around sunrise and sunset. `Game.TimeOfDay` starts at 0.32 (about 07:40) and advances by `GameSettings.DayLengthSeconds` (default 600) per day while `GameSettings.DayNight` is on (default; Engine Settings checkbox). The time of day is saved in `player.json` on exit and restored with the player; a world without a save starts at 0.32. Frame benchmarks turn it off.
+- Sky: with `GameSettings.SkyGradient` (default on; Engine Settings checkbox) `Sky` draws one screen-covering triangle (`sky.vert/frag`) after clearing and before the terrain, without depth writes. The color goes from the fog color at the horizon to `DayCycle.ZenithColor` straight up, with a sun disk and glow along `DayCycle.SunDirection` (rises in +X, sets in -X). Below the horizon it stays at the fog color. Frame benchmarks turn it off.
 
 ### 5.2 Texture array
 

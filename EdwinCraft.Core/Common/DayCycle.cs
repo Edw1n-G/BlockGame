@@ -32,6 +32,19 @@ public static class DayCycle
         return Vector3.Lerp(sky, SunsetSky, glow);
     }
 
+    public static readonly Vector3 DayZenith = new(0.18f, 0.36f, 0.82f);
+    public static readonly Vector3 NightZenith = new(0.005f, 0.01f, 0.03f);
+
+    /// <summary>Sky color straight up; the horizon uses <see cref="SkyColor"/>.</summary>
+    public static Vector3 ZenithColor(float time) => Vector3.Lerp(NightZenith, DayZenith, Day(time));
+
+    /// <summary>Unit direction toward the sun: rises in +X, overhead at noon, sets in -X, tilted toward +Z.</summary>
+    public static Vector3 SunDirection(float time)
+    {
+        float angle = Wrap(time) * MathF.Tau;
+        return Vector3.Normalize(new Vector3(MathF.Sin(angle), -MathF.Cos(angle), 0.25f));
+    }
+
     /// <summary>Advances the time of day by <paramref name="seconds"/> for a day of <paramref name="dayLengthSeconds"/>.</summary>
     public static float Advance(float time, double seconds, float dayLengthSeconds) =>
         dayLengthSeconds <= 0 ? Wrap(time) : Wrap(time + (float)(seconds / dayLengthSeconds));

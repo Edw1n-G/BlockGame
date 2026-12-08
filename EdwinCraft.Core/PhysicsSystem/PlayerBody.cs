@@ -87,10 +87,37 @@ public sealed class PlayerBody
         OnGround = wantY < 0 && dy > wantY;
         if (dy != wantY) VerticalVelocity = 0;
         Offset(ref box, 1, dy);
-        float dx = MoveAxis(box, 0, horizontalVelocity.X * dt);
+        var start = box;
+        float wantX = horizontalVelocity.X * dt, wantZ = horizontalVelocity.Y * dt;
+        float dx = MoveAxis(box, 0, wantX);
         Offset(ref box, 0, dx);
-        float dz = MoveAxis(box, 2, horizontalVelocity.Y * dt);
+        float dz = MoveAxis(box, 2, wantZ);
+        if (OnGround && (dx != wantX || dz != wantZ) && TryStepUp(start, wantX, wantZ, out var stepped)
+            && MathF.Abs(stepped.X) + MathF.Abs(stepped.Z) > MathF.Abs(dx) + MathF.Abs(dz) + Epsilon)
+        {
+            Position += new Vector3(stepped.X, dy + stepped.Y, stepped.Z);
+            return;
+        }
         Position += new Vector3(dx, dy, dz);
+    }
+
+    /// <summary>Highest ledge, in blocks, that walking climbs without jumping.</summary>
+    public const float StepHeight = 1f;
+
+    // Repeats the horizontal move from StepHeight higher, then settles back down onto the ledge.
+    private bool TryStepUp(AABB box, float wantX, float wantZ, out Vector3 moved)
+    {
+        moved = default;
+        float rise = MoveAxis(box, 1, StepHeight);
+        if (rise < StepHeight) return false;
+        Offset(ref box, 1, rise);
+        float dx = MoveAxis(box, 0, wantX);
+        Offset(ref box, 0, dx);
+        float dz = MoveAxis(box, 2, wantZ);
+        Offset(ref box, 2, dz);
+        float fall = MoveAxis(box, 1, -rise);
+        moved = new Vector3(dx, rise + fall, dz);
+        return true;
     }
 
     // Returns the allowed displacement along one axis, stopping at the first solid cell entered.

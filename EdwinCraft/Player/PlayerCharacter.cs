@@ -173,9 +173,27 @@ public class PlayerCharacter : IDisposable
         SetPosition(position);
     }
 
-    /// <summary>Places the camera at a world position and raises chunk-change events when needed.</summary>
+    /// <summary>
+    /// Raised with the offset (a multiple of the world period along X and/or Z) when the player
+    /// crossed the border of a wrap-around world and was moved to the opposite side.
+    /// </summary>
+    public event Action<Vector3>? Wrapped;
+
+    /// <summary>
+    /// Places the camera at a world position and raises chunk-change events when needed. On a
+    /// wrap-around world the position is made canonical first: crossing the border moves the player
+    /// (and the walking body) to the same spot on the opposite side, which looks identical.
+    /// </summary>
     public void SetPosition(Vector3 position)
     {
+        Vector3 canonical = WorldWrap.Position(position);
+        if (canonical != position)
+        {
+            Vector3 offset = canonical - position;
+            if (Body is { } body) body.Position += offset;
+            position = canonical;
+            Wrapped?.Invoke(offset);
+        }
         Camera.Position = position;
         ChunkCoord newChunk = Camera.GetChunkCoord(Camera.Position);
         if (newChunk != _currentChunkCoord)

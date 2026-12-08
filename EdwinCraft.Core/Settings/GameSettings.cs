@@ -39,6 +39,11 @@ public class GameSettings
     public const string DefaultWorldtype = "HAkM@BpkEJFgIECKabRDsb@BPwQKBhDsUTi+GI/C9T0UAhYCFwkNCQg@ADwQAQD4XoUPwt7FC4/BAOPwnW8BAocCS4AAQ@BklCQs@BlRBCPwvU9GGZmJsAgAg@ADgC@BCiQIzczMPgkJ@BPkIQH4XrPhjNzEw/DBIkCM3MzD4JCQ@ADBCCAE@BQzczMvhg@B/JAL/CwAL7FE4PgwLAACAPwQ=";
     public string Worldtype { get; set; } = DefaultWorldtype;
     public int MapSize { get; set; } = 100;
+    /// <summary>
+    /// Planet world: X and Z wrap around at the map border, so walking straight ahead leads back to
+    /// the start (see <c>WorldWrap</c>). Off: the map ends at <see cref="MapSize"/> with empty space beyond.
+    /// </summary>
+    public bool WrapWorld { get; set; } = true;
 
     /// <summary>Root folder for saved worlds; null disables saving (tests and benchmarks).</summary>
     public string? SaveDirectory { get; set; }
@@ -116,6 +121,7 @@ public class GameSettings
                 Seed = this.Seed,
                 Worldtype = this.Worldtype,
                 MapSize = this.MapSize,
+                WrapWorld = this.WrapWorld,
                 SaveDirectory = this.SaveDirectory,
                 Trees = this.Trees,
                 Caves = this.Caves,

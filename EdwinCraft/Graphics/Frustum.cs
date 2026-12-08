@@ -19,12 +19,18 @@ public struct Frustum
     
     public Plane NearFace;
     
-    public readonly bool IsInFrustum(ChunkCoord chunk)
+    public readonly bool IsInFrustum(ChunkCoord chunk) => IsInFrustum(chunk, null);
+
+    /// <summary>
+    /// Tests a chunk at its copy nearest <paramref name="wrapReference"/> on a wrap-around world
+    /// (the copy the shader draws); null tests the canonical position.
+    /// </summary>
+    public readonly bool IsInFrustum(ChunkCoord chunk, Vector3? wrapReference)
     {
         int scale = 1 << chunk.LodLevel;
         int halfSize = 8 * scale;
         
-        Vector3 center = GetChunkCenter(chunk, halfSize);
+        Vector3 center = GetChunkCenter(chunk, halfSize, wrapReference);
         
         return IsOnOrForwardPlane(in NearFace, center, scale) &&
                IsOnOrForwardPlane(in LeftFace, center, scale) &&
@@ -34,10 +40,11 @@ public struct Frustum
                IsOnOrForwardPlane(in TopFace, center, scale);
     }
 
-    internal static Vector3 GetChunkCenter(ChunkCoord chunk, int halfSize)
+    internal static Vector3 GetChunkCenter(ChunkCoord chunk, int halfSize, Vector3? wrapReference = null)
     {
         int size = 2 * halfSize;
-        return new Vector3(halfSize + size * chunk.X, halfSize + size * chunk.Y, halfSize + size * chunk.Z);
+        var center = new Vector3(halfSize + size * chunk.X, halfSize + size * chunk.Y, halfSize + size * chunk.Z);
+        return wrapReference is { } reference ? WorldWrap.NearestImage(center, reference) : center;
     }
     
     /// <summary>Tests whether a box is on or in front of a plane using its projected half extents.</summary>

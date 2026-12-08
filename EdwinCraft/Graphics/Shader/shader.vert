@@ -6,6 +6,10 @@ layout(std430, binding = 1) readonly buffer ChunkBuffer { ChunkTransform chunks[
 uniform mat4 uView;
 uniform mat4 uProjection;
 uniform vec3 uCameraPosition;
+// Wrap-around world: period in blocks (0 = off) and the player position whose nearest copy of
+// each chunk is drawn. Chosen per chunk (by its center) so a chunk is never split between copies.
+uniform float uWrapPeriod;
+uniform vec2 uWrapCenter;
 out vec3 fragTexCoords;
 out float fragHorizontalDistance;
 out float fragbrightness;
@@ -41,6 +45,11 @@ void main()
     mat4 model = mat4(vec4(transform.w, 0, 0, 0), vec4(0, transform.w, 0, 0),
                       vec4(0, 0, transform.w, 0), vec4(transform.xyz, 1));
     vec4 world = model * vec4(position, 1.0);
+    if (uWrapPeriod > 0.0)
+    {
+        vec2 chunkCenter = transform.xz + 8.0 * transform.w;
+        world.xz -= uWrapPeriod * floor((chunkCenter - uWrapCenter) / uWrapPeriod + 0.5);
+    }
     gl_Position = uProjection * uView * world;
     fragWorld = world.xyz;
     fragHorizontalDistance = length(world.xz - uCameraPosition.xz);

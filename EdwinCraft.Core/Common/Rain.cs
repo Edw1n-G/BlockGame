@@ -79,4 +79,10 @@ public sealed class Rain
     }
 
     public void Clear() => Count = 0;
+
+    /// <summary>Moves every drop, e.g. when the player wrapped to the other side of the world.</summary>
+    public void Shift(Vector3 offset)
+    {
+        for (int i = 0; i < Count; i++) _drops[i] += offset;
+    }
 }

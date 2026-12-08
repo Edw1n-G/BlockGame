@@ -83,6 +83,9 @@ public class ShaderManager : IDisposable
         // Fog follows the viewing camera so the debug camera can inspect the streaming edge.
         var viewer = global::EdwinCraft.States.Game.DebugCamera ?? camera;
         _shader.SetUniform("uCameraPosition", viewer.Position);
+        // Wrap-around world: chunks are drawn at their copy nearest the player (see WorldWrap).
+        _shader.SetUniform("uWrapPeriod", (float)EdwinCraft.Core.Common.WorldWrap.PeriodBlocks);
+        _shader.SetUniform("uWrapCenter", new System.Numerics.Vector2(camera.Position.X, camera.Position.Z));
         _shader.SetUniform("uFogColor", FogColor);
         _shader.SetUniform("uFogStart", FogEnd * FogStartFraction);
         _shader.SetUniform("uFogEnd", FogEnd);

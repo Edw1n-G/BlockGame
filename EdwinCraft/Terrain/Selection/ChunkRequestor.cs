@@ -71,7 +71,8 @@ public class ChunkRequestor
                     if (_stopping) { _isUpdating = false; return; }
                     targetChunk = _lastPlayerChunk;
                     resetVersion = _resetVersion; updateVersion = _updateVersion;
-                    horizontal = _settings.RenderDistance; vertical = _settings.VerticalRenderDistance;
+                    // On a wrap-around world the selection never reaches around to its own other side.
+                    horizontal = WorldWrap.ClampRadius(_settings.RenderDistance, 0); vertical = _settings.VerticalRenderDistance;
                     previous = _selectedRegion;
                 }
                 bool Superseded() => _stopping || Volatile.Read(ref _updateVersion) != updateVersion || Volatile.Read(ref _resetVersion) != resetVersion;

@@ -14,7 +14,7 @@ This document describes the implementation and layout. [AGENTS.md](AGENTS.md) de
 | Noise | FastNoise2 1.1.1 (`903c1f2`), platform-native library through `FastNoise2.cs`; see §2 |
 | Images | StbImageSharp (textures) |
 | Chunk size | 16×16×16 blocks (`ChunkData.ChunkSize`) |
-| World bounds | X/Z limited by `GameSettings.MapSize` (in chunks, default 100); Y unbounded |
+| World bounds | X/Z: a wrap-around planet `2 × MapSize` chunks wide (`GameSettings.WrapWorld`, default on, see §10.1), or limited by `GameSettings.MapSize` (in chunks, default 100) when off; Y unbounded |
 | Chunk model | "Cubic chunks": chunks stack in Y as well as X/Z |
 | Platforms | Windows/Linux x64 native binaries; OpenGL 4.6 core is requested explicitly. DPI calls remain guarded by a Win32 handle check. |
 
@@ -401,6 +401,7 @@ Per-engine-instance settings (`Clone()` supports session copies; `GameSettings.C
 | `Seed` | 1 | passed to FastNoise |
 | `Worldtype` | encoded node tree | see 6.3 |
 | `MapSize` | 100 | chunks in ±X/±Z (min 10 via setter) |
+| `WrapWorld` | true | planet world: X/Z wrap at the border (start-menu checkbox "Planet (Welt umrunden)", saved in settings.json); off in frame benchmarks |
 | `Msaa` | 2 | window sample count, read at window creation |
 | `FrameRate` | 120 | window FPS cap; `SetFrameRate` fires `OnFpsChanged` |
 | `VSync` | true | `SetVSync` fires `OnVSyncChanged`; frame benchmarks override it |
@@ -411,8 +412,8 @@ Window defaults (`WindowSetup`): 800×600, title "EdwinCraft", 60 updates/s inde
 
 `TerrainGenerator.GenerateChunk(coord)`:
 
-1. If `|X|` or `|Z|` > `MapSize`, return an empty `ChunkData`.
-2. Rent a density buffer and fill a 16×17×16 grid with `NoiseCalculator.FillNoiseValues` (3D `GenUniformGrid3D`, step size `2^LOD`, seed from settings). The extra Y row detects the top surface. Layout is `x + y*16 + z*16*17`, unlike the chunk array's x-slowest order.
+1. Without wrapping, if `|X|` or `|Z|` > `MapSize`, return an empty `ChunkData`.
+2. Rent a density buffer and fill a 16×17×16 grid with `NoiseCalculator.FillNoiseValues` (through `FillDensity`, which blends at the wrap border, §10.1) (3D `GenUniformGrid3D`, step size `2^LOD`, seed from settings). The extra Y row detects the top surface. Layout is `x + y*16 + z*16*17`, unlike the chunk array's x-slowest order.
 3. Negative density is solid, matching the FastNoise2 node editor's terrain preview (`density >= 0` and NaN are air). The editor's "Bloxel" 3D preview (`tools/NodeEditor/MeshNoisePreview.cpp`) samples the tree at integer world positions through a `DomainScale` (default scale 1) and marks a voxel solid when `density <= isoSurface` (default 0), with Y up. The engine samples `GenUniformGrid3D` at integer block positions with step 1 at LOD0, so a tree looks the same in both at scale 1 and iso surface 0 (only an exact 0 differs). If the chunk's 16×16×16 cells contain no solid voxel, return an empty chunk without allocating block storage. Otherwise allocate `ushort[4096]` and assign solid cells: top solid block (air above) above world y 80 → `snow`; other top solid → `grass`; within 4 blocks of the surface → `dirt`; else `stone`. Surface distance is extrapolated from the vertical density gradient (`-density * stepSize <= 4 * (densityAbove - density)`), so the dirt depth does not depend on the node tree's value scale.
 4. Return the rented density buffer in `finally`.
 5. Water (`GameSettings.Water`, default on): air below `TerrainGenerator.SeaLevel` (world y 0) becomes `core:water`, and top solid blocks under water become dirt instead of grass. Chunks with no solid voxel still skip storage unless they reach below sea level. Water is static (no flow) and floods underground air below sea level too. The LOD0 mesher treats it as see-through: solid faces next to water are kept, water faces only border air, and water does not darken AO; chunks with no water in themselves or their six face neighbors use a `NoFluid` generic specialization with the original comparisons. With `GameSettings.SeeThroughWater` (default on; Engine Settings checkbox) the renderer uses a second terrain program built with `FLUID_DITHER`, which discards every other water pixel (screen-door transparency, no sorting needed); frame benchmarks use the original program. LOD1/LOD2 meshers still treat water as opaque. It is tagged `tag:fluid`: rays pass through it, and walking bodies treat it as open space; while the body's lower half is in fluid, Space swims up at 4 blocks/s and the body otherwise sinks at 2 blocks/s.
@@ -420,6 +421,18 @@ Window defaults (`WindowSetup`): 800×600, title "EdwinCraft", 60 updates/s inde
 6. Trees (LOD0 only, `GameSettings.Trees`, default on): a column in 2..13 × 2..13 gets a tree when `TreeHash(seed, worldX, worldZ) % 48 == 0` and its highest grass block leaves room below the chunk top for a 4–5 block `core:tree_log` trunk and a three-layer `core:tree_leaves` canopy (radius 2, 2, then a plus shape). Trees only fill air and never cross chunk borders, so generation stays per-chunk; columns near chunk edges and surfaces near a chunk's top get none. Bushes come with trees: a column in 1..14 × 1..14 whose `TreeHash` passes `IsBushColumn` (1 in 40, an independent part of the hash) gets one `core:tree_leaves` block on its highest grass, and half of them a second one beside it on solid ground. Benchmark workloads and frame benchmarks set `Trees = false`. `core:wood_planks` (32×32 generated texture, after `core:water` in name order so no existing ID moves) is a building block only; terrain never generates it.
 
 `FastNoise2.cs` is the stock FastNoise2 C# wrapper (metadata lookup, `Set`, `GenUniformGrid2D/3D/4D`, position arrays, single samples) loading `FastNoise` via platform-neutral `DllImport` (Windows resolves `FastNoise.dll`, Linux resolves `libFastNoise.so`). Node handles are freed in `Dispose`/finalizer.
+
+
+### 10.1 Wrap-around planet world
+
+With `GameSettings.WrapWorld` (default on) X and Z repeat every `WorldWrap.PeriodBlocks` blocks (`2 × MapSize` chunks, rounded up to a multiple of 8 chunks so LOD1/LOD2 grids tile it): flying or walking straight ahead leads back to the start. Y does not wrap. `Game.Enter` calls `WorldWrap.Configure(MapSize)` before any chunk of the world exists and `TryExit` disables it; frame benchmarks, tests and benchmark workloads run without wrapping unless they opt in.
+
+- **Canonical coordinates.** `ChunkCoord`'s constructor maps X/Z into [-half, half) of its LOD's period, so every copy of a chunk has one key. Neighbour lookups, meshing across the border, selections, edits, `ChunkStore` files and `player.json` therefore need no special cases. Code that walks through space (raycasts, collision, rain, the area around the player) may use unwrapped integer positions; `ChunkData.WorldToChunkCoord` reaches the canonical chunk and `WorldToLocal` stays valid because the period is a multiple of 16. The state is process-wide (a static) because `ChunkCoord` cannot see the engine context; tests that enable it use a non-parallel collection.
+- **Player.** `PlayerCharacter.SetPosition` makes X/Z canonical: crossing the border moves the player (and the walking body) by one period to the identical spot on the other side and raises `Wrapped`, which shifts particles and rain along. Chunks are not reloaded, since their keys do not change.
+- **Selection.** `ChunkSelectionRegion` and nearest-first sorting measure X/Z with `WorldWrap.ChunkDelta`, so stepping across the border is an ordinary one-chunk move. Render distance and the LOD1 ring are clamped (`WorldWrap.ClampRadius`) so a selection never reaches around to its own far side.
+- **Rendering.** Chunk transforms keep canonical origins. `shader.vert` draws each chunk at its copy nearest the player (`uWrapPeriod`, `uWrapCenter`; chosen per chunk center so a chunk is never split), and the renderer culls and sorts with the same rule (`WorldWrap.NearestImage`). The foliage tint in `shader.frag` uses a whole number of noise cells per period, so it has no seam either.
+- **Seamless terrain.** The node tree is not periodic, so `TerrainGenerator.FillDensity` blends the last `WorldWrap.BlendChunks` (16, at most a quarter of the world) chunks before the +X and +Z borders into the terrain that continues on the other side: `d = (1-w) f(x) + w f(x - period)` per column (four terms in the corner), with `w` a smoothstep from 0 at the band start to 1 at the border, where it equals `f(-half)` exactly. Band chunks cost two (corners four) noise fills; all other chunks are unchanged. `CaveCarver` blends its two fields the same way, and tree placement hashes canonical positions. The debug overlay samples density at canonical positions (raw graph values, without the blend).
+- Changing `MapSize` for an existing world changes the period, so saved edits beyond the new border are no longer reached.
 
 ## 11. Tests and benchmarks
 

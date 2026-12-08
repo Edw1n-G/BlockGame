@@ -125,6 +125,11 @@ public class Menu : IStates
                     }
                     
                     var settings = GameSettings.Current;
+                    // Planet: crossing the border leads to the opposite side; the terrain blends across it.
+                    bool wrap = settings.WrapWorld;
+                    if (ui.Checkbox(ref wrap, "Planet (Welt umrunden)").Changed)
+                        settings.WrapWorld = wrap;
+
                     int seed = settings.Seed;
                     if (ui.Add(new Egui.Widgets.Slider<int>(ref seed, 1, 1000).Text("Seed")).Changed)
                     {

@@ -1,3 +1,4 @@
+using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Engine;
 using EdwinCraft.Core.Terrain.Generation;
 using EdwinCraft.Graphics;
@@ -45,6 +46,8 @@ public class Game : IStates
     private static InputManager _inputManager = null!;
 
     private static PlayerCharacter _player = null!;
+    /// <summary>Current time of day (see <see cref="DayCycle"/>).</summary>
+    public static float TimeOfDay { get; private set; } = DayCycle.StartTime;
     /// <summary>Selected placement block for the UI overlay.</summary>
     public static string SelectedBlockName => _player?.SelectedBlockName ?? "";
     public static bool IsWalking => _player?.IsWalking == true;
@@ -140,6 +143,7 @@ public class Game : IStates
         _benchmark?.BeginGpuFrame();
         try
         {
+            _playerRenderer.TimeOfDay = _context.Settings.DayNight ? TimeOfDay : null;
             _playerRenderer.Clear();
             if (_benchmark == null)
             {
@@ -165,6 +169,7 @@ public class Game : IStates
         if (_benchmark?.MeasurementComplete == true) return;
         if (_benchmark == null) _playerMovement.MovementUpdate(deltaTime);
         else _benchmark.Update(_playerMovement, PlayerCamera);
+        if (_context.Settings.DayNight) TimeOfDay = DayCycle.Advance(TimeOfDay, deltaTime, _context.Settings.DayLengthSeconds);
         _chunkProvider.RequestMeshes();
     }
     

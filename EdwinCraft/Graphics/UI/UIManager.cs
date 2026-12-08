@@ -78,6 +78,8 @@ namespace EdwinCraft.Graphics.UI
                         }
                         bool fog = _settings.Fog;
                         if (ui.Checkbox(ref fog, "Distance Fog").Changed) _settings.Fog = fog;
+                        bool dayNight = _settings.DayNight;
+                        if (ui.Checkbox(ref dayNight, "Day/Night Cycle").Changed) _settings.DayNight = dayNight;
                         bool lod = _settings.Lod;
                         if (ui.Checkbox(ref lod, "Far Terrain (LOD)").Changed)
                         {
@@ -161,6 +163,10 @@ namespace EdwinCraft.Graphics.UI
 
                                 gridUi.Label("Block (1-9, wheel):");
                                 gridUi.Label(global::EdwinCraft.States.Game.SelectedBlockName);
+                                gridUi.EndRow();
+
+                                gridUi.Label("Time:");
+                                gridUi.Label(_settings.DayNight ? global::EdwinCraft.Core.Common.DayCycle.Clock(global::EdwinCraft.States.Game.TimeOfDay) : "off");
                                 gridUi.EndRow();
 
                                 gridUi.Label("Mode (G):");

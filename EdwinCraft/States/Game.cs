@@ -175,12 +175,27 @@ public class Game : IStates
         if (_benchmark == null) _playerMovement.MovementUpdate(deltaTime);
         else _benchmark.Update(_playerMovement, PlayerCamera);
         if (_context.Settings.DayNight) TimeOfDay = DayCycle.Advance(TimeOfDay, deltaTime, _context.Settings.DayLengthSeconds);
+        _sinceAutosave += deltaTime;
+        if (_context.Settings.AutosaveSeconds > 0 && _sinceAutosave >= _context.Settings.AutosaveSeconds)
+        {
+            _sinceAutosave = 0;
+            SavePlayer();
+            _chunkProvider.SaveEditedChunks();
+        }
         _chunkProvider.RequestMeshes();
     }
     
     public void FramebufferResize(Vector2D<int> newSize)
     {
         _playerRenderer.FramebufferResize(newSize);
+    }
+
+    private double _sinceAutosave;
+
+    private void SavePlayer()
+    {
+        if (_player != null && _context?.ChunkStore is { } store)
+            (_player.CaptureSave() with { TimeOfDay = TimeOfDay }).TrySave(store.Directory);
     }
 
     private bool _exited;
@@ -196,7 +211,7 @@ public class Game : IStates
             _benchmark?.DisposeGpuTimer();
             _uiIntegration?.Dispose();
             _playerMovement?.Dispose();
-            if (_player != null && _context?.ChunkStore is { } store) (_player.CaptureSave() with { TimeOfDay = TimeOfDay }).TrySave(store.Directory);
+            SavePlayer();
             _player?.Dispose();
         }
         _exited = _resources?.TryShutdown() ?? true;

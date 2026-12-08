@@ -119,7 +119,7 @@ public class Renderer : IDisposable
         {
             float time = TimeOfDay ?? 0.5f;
             _sky.Draw(_activeShader.View, _activeShader.Projection, _activeShader.FogColor,
-                DayCycle.ZenithColor(time), DayCycle.SunDirection(time));
+                DayCycle.ZenithColor(time), DayCycle.SunDirection(time), DayCycle.Night(time));
             _activeShader.Use(_gl, _camera);
         }
         _activeShader.BindTexture(_terrainTexture);

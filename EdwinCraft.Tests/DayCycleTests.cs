@@ -50,6 +50,8 @@ public class DayCycleTests
         Assert.Equal(1f, DayCycle.SunDirection(0.37f).Length(), 4);
         Assert.Equal(DayCycle.DayZenith, DayCycle.ZenithColor(0.5f));
         Assert.Equal(DayCycle.NightZenith, DayCycle.ZenithColor(0f));
+        Assert.Equal(1f, DayCycle.Night(0f), 4);
+        Assert.Equal(0f, DayCycle.Night(0.5f), 4);
     }
 
     [Fact]

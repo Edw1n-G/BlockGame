@@ -171,6 +171,7 @@ public class Game : IStates
             Resume = TogglePause,
             ReturnToMenu = ReturnToMenu,
             ShowWorldGraph = ShowWorldGraph,
+            Teleport = Teleport,
             Quit = () => WindowSetup.Window.Close()
         };
 
@@ -529,6 +530,15 @@ public class Game : IStates
 
     /// <summary>Whether the pause menu is open: movement, block actions and time stop, the mouse is free.</summary>
     public static bool Paused { get; private set; }
+
+    /// <summary>Teleports to typed coordinates and resumes; false (staying paused) when the text is not "x z" or "x y z".</summary>
+    private bool Teleport(string text)
+    {
+        if (!TeleportTarget.TryParse(text, _player.Camera.Position.Y, out var target)) return false;
+        _player.Teleport(target);
+        if (Paused) TogglePause();
+        return true;
+    }
 
     private void TogglePause()
     {

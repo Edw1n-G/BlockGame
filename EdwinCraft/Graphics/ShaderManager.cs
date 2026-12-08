@@ -29,6 +29,9 @@ public class ShaderManager : IDisposable
     public float FieldOfView { get; set; } = 45f;
     /// <summary>Texture layer drawn see-through (water) by a program built with FLUID_DITHER; -1 for none.</summary>
     public float FluidLayer { get; set; } = -1;
+    /// <summary>Texture layers tinted by region (grass tops and leaves); -1 for none.</summary>
+    public float GrassLayer { get; set; } = -1;
+    public float LeavesLayer { get; set; } = -1;
     /// <summary>Fraction of <see cref="FogEnd"/> where fog begins.</summary>
     public const float FogStartFraction = 0.6f;
     
@@ -85,6 +88,8 @@ public class ShaderManager : IDisposable
         _shader.SetUniform("uFogEnd", FogEnd);
         _shader.SetUniform("uDaylight", Daylight);
         if (FluidLayer >= 0) _shader.SetUniform("uFluidLayer", FluidLayer);
+        _shader.SetUniform("uGrassLayer", GrassLayer);
+        _shader.SetUniform("uLeavesLayer", LeavesLayer);
 
         return frustum;
     }

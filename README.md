@@ -25,6 +25,7 @@ F1 Debug Camera
 F11 Fullscreen
 F12 Borderless
 WASD, Shift, Space Movement
+Esc Pause menu (resume, main menu, quit)
 F Cursor Toggle
 G Walk / Fly (Space jumps while walking)
 Left Ctrl Sprint (walk 8 blocks/s, fly 3x speed)

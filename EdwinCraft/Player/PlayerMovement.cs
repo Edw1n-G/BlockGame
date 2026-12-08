@@ -38,6 +38,9 @@ public class PlayerMovement : IDisposable
         _input.ResetLook();
     }
 
+    /// <summary>Drops look input gathered while the mouse was free (e.g. while paused).</summary>
+    public void ResetLook() => _input.ResetLook();
+
     public void UsePlayerCamera()
     {
         _activeCamera = _player.Camera;

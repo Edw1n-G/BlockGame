@@ -127,6 +127,7 @@ public class Renderer : IDisposable
         _activeShader.FogEnd = CameraInWater ? UnderwaterFogEnd
             : !settings.Fog ? 0
             : settings.Lod ? Math.Max(Lod1FogEndFor(settings.Lod1Distance), FogEndFor(settings.RenderDistance)) : FogEndFor(settings.RenderDistance);
+        _activeShader.FieldOfView = settings.FieldOfView;
         Frustum frustum = _activeShader.Use(_gl, _camera);
         if (settings.SkyGradient && _sky != null && !CameraInWater)
         {

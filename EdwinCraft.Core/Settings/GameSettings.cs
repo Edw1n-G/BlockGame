@@ -25,6 +25,11 @@ public class GameSettings
     // Movement
     public float PlayerMoveSpeed { get; set; } = 10f;
     public float MouseSensitivity { get; set; } = 0.1f;
+    /// <summary>Vertical field of view in degrees.</summary>
+    public float FieldOfView { get; set; } = DefaultFieldOfView;
+    public const float DefaultFieldOfView = 45f;
+    public const float MinFieldOfView = 30f;
+    public const float MaxFieldOfView = 110f;
     
     // World generation
     public int Seed { get; set; } = 1;
@@ -90,6 +95,7 @@ public class GameSettings
                 MaxChunkMeshesInRam = this.MaxChunkMeshesInRam,
                 PlayerMoveSpeed = this.PlayerMoveSpeed,
                 MouseSensitivity = this.MouseSensitivity,
+                FieldOfView = this.FieldOfView,
                 Seed = this.Seed,
                 Worldtype = this.Worldtype,
                 MapSize = this.MapSize,
@@ -157,6 +163,15 @@ public class GameSettings
         lock (_lock)
         {
             PlayerMoveSpeed = Math.Max(0.1f, speed);
+        }
+    }
+
+    public void SetFieldOfView(float degrees)
+    {
+        if (!float.IsFinite(degrees)) return;
+        lock (_lock)
+        {
+            FieldOfView = Math.Clamp(degrees, MinFieldOfView, MaxFieldOfView);
         }
     }
 

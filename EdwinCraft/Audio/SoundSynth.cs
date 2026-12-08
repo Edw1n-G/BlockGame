@@ -30,6 +30,22 @@ public static class SoundSynth
         return samples;
     }
 
+    /// <summary>A soft, short scuff for a footstep, with the same brightness scale as <see cref="Break"/>.</summary>
+    public static short[] Step(float brightness, int seed)
+    {
+        const float seconds = 0.07f;
+        var samples = new short[(int)(SampleRate * seconds)];
+        var random = new Random(seed);
+        float alpha = Math.Clamp(0.05f + 0.4f * brightness, 0.01f, 1f), filtered = 0;
+        for (int i = 0; i < samples.Length; i++)
+        {
+            float t = (float)i / SampleRate;
+            filtered += alpha * ((float)random.NextDouble() * 2 - 1 - filtered);
+            samples[i] = ToPcm(filtered * MathF.Exp(-t * 60f) * Attack(t) * 1.4f);
+        }
+        return samples;
+    }
+
     /// <summary>A short low thump for a placed block.</summary>
     public static short[] Place(int seed)
     {

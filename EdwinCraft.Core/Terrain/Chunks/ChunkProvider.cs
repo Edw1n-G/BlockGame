@@ -73,6 +73,17 @@ public class ChunkProvider : IDisposable
         if (!_jobScheduler.Enqueue(job, JobPriority.Streaming)) CompleteChunkRequest(coord, generation.Value);
     }
 
+    /// <summary>Requests a chunk on the Background queue, for far terrain that must not delay nearby chunks.</summary>
+    public void RequestChunkInBackground(ChunkCoord coord)
+    {
+        if (_jobScheduler is null) return;
+        long? generation = BeginChunkRequest(coord);
+        if (generation is null) return;
+        Metrics.Requested();
+        var job = new ChunkLoadOrGenerateJob(coord, generation.Value);
+        if (!_jobScheduler.Enqueue(job, JobPriority.Background)) CompleteChunkRequest(coord, generation.Value);
+    }
+
     internal long? BeginChunkRequest(ChunkCoord coord) => _lifetime.Begin(coord, () => LoadedChunks.ContainsKey(coord));
     internal bool TryPublishChunkData(ChunkCoord coord, long generation, ChunkData data) => _lifetime.Publish(coord, generation, data);
     internal void CompleteChunkRequest(ChunkCoord coord, long generation) => _lifetime.Complete(coord, generation);

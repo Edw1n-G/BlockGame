@@ -39,7 +39,7 @@ High Prio Todos:
 - ~~Storing and loading chunks from disk space~~ (edited chunks are saved per world; see Documentation.md)
 - ~~breaking and placing blocks~~
 - general debugging tools (added debug cam and ui)
-- LODs (idk how to make good ones with cubic chunks)
+- LODs (first step: a LOD1 far-terrain ring beyond the render distance; see Documentation.md)
   - LOD0 chunks but without the data
 - Player Object
 - ~~Physics~~ (walking mode with gravity and collision, toggle with G)

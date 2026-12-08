@@ -92,6 +92,13 @@ public class Game : IStates
 
         _playerRenderer = new Renderer(_chunkProvider);
         _playerRenderer.Setup(PlayerCamera, _gl, _terrainTexture);
+        if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options == null)
+        {
+            _particles = new BlockParticles();
+            var registry = _context.BlockRegistry;
+            _player.BlockBroken += (position, id) => _particles.Spawn(position, registry.Get(id, EdwinCraft.Core.Blocks.BlockDefinitionLoader.Top));
+            _playerRenderer.Particles = _particles;
+        }
 
         if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options is { } options)
         {
@@ -177,6 +184,7 @@ public class Game : IStates
         {
             _playerMovement.MovementUpdate(deltaTime);
             _player.UpdateHeldActions(deltaTime);
+            _particles?.Update((float)deltaTime);
         }
         else _benchmark.Update(_playerMovement, PlayerCamera);
         if (_context.Settings.DayNight) TimeOfDay = DayCycle.Advance(TimeOfDay, deltaTime, _context.Settings.DayLengthSeconds);
@@ -196,6 +204,7 @@ public class Game : IStates
     }
 
     private double _sinceAutosave;
+    private BlockParticles? _particles;
 
     private void SavePlayer()
     {

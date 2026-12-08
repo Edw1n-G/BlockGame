@@ -87,6 +87,18 @@ public class PhysicsRaycastTests : EngineTestBase
     }
 
     [Fact]
+    public void Ray_StartingOnACellBoundary_MeasuresDistanceFromTheStart()
+    {
+        // From y = 10 exactly, the block at y = 5 (top face at 6) is 4 blocks away.
+        PlaceBlock(5, 5, 5, Stone);
+
+        Assert.True(Cast(V(5.5f, 10f, 5.5f), V(0, -1, 0), 4.01f).Hit);
+        Assert.False(Cast(V(5.5f, 10f, 5.5f), V(0, -1, 0), 3.99f).Hit);
+        Assert.True(Cast(V(10f, 5.5f, 5.5f), V(-1, 0, 0), 4.01f).Hit);
+        Assert.False(Cast(V(10f, 5.5f, 5.5f), V(-1, 0, 0), 3.99f).Hit);
+    }
+
+    [Fact]
     public void Ray_BeyondMaxDistance_Misses()
     {
         PlaceBlock(5, 5, 5, Stone);

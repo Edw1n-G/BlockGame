@@ -6,7 +6,6 @@ namespace EdwinCraft.Core.PhysicsSystem;
 /// <summary>Traverses voxel cells to find the first non-air block along a ray.</summary>
 public class Raycaster
 {
-    private const float Tolerance = 1e-5f;
     private readonly ChunkProvider _chunkProvider;
     // Rays pass through fluid so blocks under water can be edited. Zero disables the check.
     private readonly ushort _fluidId;
@@ -106,6 +105,8 @@ public class Raycaster
         if (step > 0)
             return (floorVal + 1.0f - startCoord) * tDelta;
 
-        return (Math.Abs(frac) < Tolerance ? 1.0f : frac) * tDelta;
+        // On a boundary moving in the negative direction the ray leaves the current cell at once
+        // (distance 0). Counting a full cell here made every hit one block farther than it is.
+        return frac * tDelta;
     }
 }

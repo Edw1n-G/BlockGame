@@ -19,6 +19,7 @@ public sealed unsafe class SoundPlayer : IDisposable
     private readonly Context* _context;
     private readonly uint[] _sources = new uint[SourceCount];
     private readonly Dictionary<float, uint[]> _breakBuffers = [];
+    private readonly Dictionary<float, uint[]> _stepBuffers = [];
     private readonly uint[] _placeBuffers = new uint[Variants];
     private readonly List<uint> _allBuffers = [];
     private readonly Random _random = new();
@@ -77,16 +78,23 @@ public sealed unsafe class SoundPlayer : IDisposable
         _al.SetListenerProperty(ListenerFloatArray.Orientation, orientation);
     }
 
-    public void PlayBreak(Vector3 blockCorner, string? blockName)
+    public void PlayBreak(Vector3 blockCorner, string? blockName) =>
+        Play(Buffers(_breakBuffers, SoundSynth.BrightnessFor(blockName), SoundSynth.Break), blockCorner + new Vector3(0.5f), 0.7f);
+
+    /// <summary>A footstep on <paramref name="blockName"/>, heard at the walker's feet.</summary>
+    public void PlayStep(Vector3 feet, string? blockName) =>
+        Play(Buffers(_stepBuffers, SoundSynth.BrightnessFor(blockName), SoundSynth.Step), feet, 0.35f);
+
+    /// <summary>One random variant of a sound, built and uploaded the first time a brightness is used.</summary>
+    private uint Buffers(Dictionary<float, uint[]> cache, float brightness, Func<float, int, short[]> build)
     {
-        float brightness = SoundSynth.BrightnessFor(blockName);
-        if (!_breakBuffers.TryGetValue(brightness, out var buffers))
+        if (!cache.TryGetValue(brightness, out var buffers))
         {
             buffers = new uint[Variants];
-            for (int i = 0; i < Variants; i++) buffers[i] = Upload(SoundSynth.Break(brightness, i));
-            _breakBuffers[brightness] = buffers;
+            for (int i = 0; i < Variants; i++) buffers[i] = Upload(build(brightness, i));
+            cache[brightness] = buffers;
         }
-        Play(buffers[_random.Next(Variants)], blockCorner + new Vector3(0.5f), 0.7f);
+        return buffers[_random.Next(Variants)];
     }
 
     public void PlayPlace(Vector3 blockCorner) =>

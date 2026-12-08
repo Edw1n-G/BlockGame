@@ -211,6 +211,7 @@ public class Game : IStates
                 _playerRenderer.PlayerLook = PlayerCamera.Front;
                 var viewer = DebugCamera ?? ThirdPersonCamera ?? PlayerCamera;
                 _sound?.SetListener(viewer.Position, viewer.Front, viewer.GlobalUp);
+                PlayFootsteps();
                 var eye = viewer.Position;
                 _playerRenderer.CameraInWater = _context.World.IsFluid((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z));
             }
@@ -245,6 +246,7 @@ public class Game : IStates
     private bool _liveTreeApplied;
     private System.Diagnostics.Stopwatch? _liveTreeReload;
     private EdwinCraft.Audio.SoundPlayer? _sound;
+    private readonly EdwinCraft.Audio.Footsteps _footsteps = new();
     private long _lastFovFrame = System.Diagnostics.Stopwatch.GetTimestamp();
 
     /// <summary>
@@ -292,6 +294,18 @@ public class Game : IStates
         NodeEditorStatus = $"applied tree {DateTime.Now:HH:mm:ss} (saving off)";
         _liveTreeReload = System.Diagnostics.Stopwatch.StartNew();
         _chunkRequestor.Reload();
+    }
+
+    /// <summary>Plays a step sound for the block under a walking player's feet every stride.</summary>
+    private void PlayFootsteps()
+    {
+        if (_sound is not { } sound) return;
+        var body = _player.Body;
+        bool walking = body is { OnGround: true, InFluid: false } && !Paused;
+        if (!_footsteps.Advance(body?.Position ?? default, walking) || !_context.Settings.Sound) return;
+        var feet = body!.Position;
+        ushort below = _context.World.GetBlockAt((int)MathF.Floor(feet.X), (int)MathF.Floor(feet.Y - 0.05f), (int)MathF.Floor(feet.Z));
+        sound.PlayStep(feet, _context.BlockRegistry.GetBlockName(below));
     }
 
     /// <summary>Samples the density at the camera's block and at the aimed block when either moves or the tree changes.</summary>

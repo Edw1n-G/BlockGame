@@ -1,0 +1,19 @@
+{
+  "name": "Tree Log",
+  "tags": [
+    "tag:block",
+    "tag:mineable_axe",
+    "tag:wood"
+  ],
+  "properties": {
+    "hardness": 2,
+    "isSolid": true,
+    "isTransparent": false,
+    "lightEmission": 0
+  },
+  "textures": {
+    "top": "core:tree_log_top",
+    "bottom": "core:tree_log_top",
+    "sides": "core:tree_log"
+  }
+}

@@ -55,7 +55,7 @@ Low Prio Todos:
 - Engine Integration with the FastNoise 2 node editor
 - better terrain (using node based fastnoise2)
   - biomes
-  - caves
+  - caves (simple noise tunnels; see Documentation.md)
 - looped world
 - skybox (sky gradient with a sun; see Documentation.md)
 - post processing

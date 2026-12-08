@@ -202,6 +202,17 @@ public class ChunkProvider : IDisposable
         return saved;
     }
 
+    /// <summary>
+    /// Saves pending edits, then stops loading and saving chunks for the rest of the session. Used when
+    /// the terrain no longer comes from the saved world's graph (live node editing), so edits of that
+    /// terrain never mix into the world's save folder.
+    /// </summary>
+    public void DetachStore()
+    {
+        SaveEditedChunks();
+        Store = null;
+    }
+
     public void Dispose()
     {
         _resources.Dispose();

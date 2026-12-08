@@ -127,6 +127,31 @@ public sealed class ChunkStoreTests : IDisposable
     }
 
     [Fact]
+    public void DetachStoreSavesPendingEditsAndThenWritesNothing()
+    {
+        using var store = new ChunkStore(_root, _registry);
+        var coord = new ChunkCoord(0, 0, 0, 0);
+        using (var provider = new ChunkProvider(NullChunkGpuMeshFactory.Instance) { Store = store })
+        {
+            provider.Chunkdata[coord] = new ChunkData(coord);
+            Assert.True(provider.ModifyBlock(1, 2, 3, Id("core:dirt")));
+            provider.DetachStore();
+            Assert.Null(provider.Store);
+
+            // Edits of the live terrain stay out of the saved world, also on unload and shutdown.
+            Assert.True(provider.ModifyBlock(1, 2, 3, Id("core:stone")));
+            Assert.Equal(0, provider.SaveEditedChunks());
+            provider.UnloadChunk(coord);
+            provider.Chunkdata[coord] = new ChunkData(coord);
+            Assert.True(provider.ModifyBlock(4, 4, 4, Id("core:stone")));
+        }
+        store.Flush();
+        var saved = store.TryLoad(coord)!;
+        Assert.Equal(Id("core:dirt"), saved.GetBlock(1, 2, 3));
+        Assert.NotEqual(Id("core:stone"), saved.GetBlock(4, 4, 4));
+    }
+
+    [Fact]
     public void AutosaveWritesOnlyChunksEditedSinceTheLastSave()
     {
         using var store = new ChunkStore(_root, _registry);

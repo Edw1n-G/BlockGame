@@ -50,6 +50,8 @@ public class GameSettings
     public bool Fog { get; set; } = true;
     /// <summary>Advance the time of day; when off, it stays at noon-like full daylight.</summary>
     public bool DayNight { get; set; } = true;
+    /// <summary>Seconds between autosaves of edited chunks and the player; 0 saves only on exit.</summary>
+    public float AutosaveSeconds { get; set; } = 30;
     /// <summary>Length of a full day-night cycle in seconds.</summary>
     public float DayLengthSeconds { get; set; } = 600;
     
@@ -89,6 +91,7 @@ public class GameSettings
                 Msaa = this.Msaa,
                 Fog = this.Fog,
                 DayNight = this.DayNight,
+                AutosaveSeconds = this.AutosaveSeconds,
                 DayLengthSeconds = this.DayLengthSeconds,
                 FrameRate = this.FrameRate,
                 UpdateRate = this.UpdateRate,

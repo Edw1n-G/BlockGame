@@ -38,6 +38,17 @@ public class ChunkData
     /// <summary>Whether blocks changed since generation or loading, so the chunk must be saved on unload.</summary>
     public bool HasEdits => Volatile.Read(ref _hasEdits);
     private bool _hasEdits;
+    private int _editVersion;
+    private int _savedVersion;
+
+    /// <summary>Whether edits happened since the last <see cref="MarkSaved"/> (or since loading).</summary>
+    public bool HasUnsavedEdits => Volatile.Read(ref _editVersion) != Volatile.Read(ref _savedVersion);
+
+    /// <summary>Edit counter to pass to <see cref="MarkSaved"/>; read it before taking the save snapshot.</summary>
+    public int EditVersion => Volatile.Read(ref _editVersion);
+
+    /// <summary>Records that the edits up to <paramref name="editVersion"/> are saved.</summary>
+    public void MarkSaved(int editVersion) => Volatile.Write(ref _savedVersion, editVersion);
 
     /// <summary>Takes ownership of the supplied array; the caller must not modify it afterwards.</summary>
     public ChunkData(ChunkCoord coord, ushort[] blocks)
@@ -82,6 +93,7 @@ public class ChunkData
             _blocksShared = false;
             IsDirty = true;
             Volatile.Write(ref _hasEdits, true);
+            Interlocked.Increment(ref _editVersion);
             InvalidateMesh();
         }
     }

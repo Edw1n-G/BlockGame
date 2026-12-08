@@ -22,7 +22,8 @@ public enum Actions
     ToggleWalkMode,
     HotbarSlot1, HotbarSlot2, HotbarSlot3, HotbarSlot4, HotbarSlot5,
     HotbarSlot6, HotbarSlot7, HotbarSlot8, HotbarSlot9,
-    Sprint
+    Sprint,
+    PickBlock
 }
 
 /// <summary>Maps keyboard and mouse input to semantic actions and registered callbacks.</summary>
@@ -107,6 +108,7 @@ public class InputManager
     {
         _mouseBindings.Add(Actions.DestroyBlock, MouseButton.Left);
         _mouseBindings.Add(Actions.PlaceBlock, MouseButton.Right);
+        _mouseBindings.Add(Actions.PickBlock, MouseButton.Middle);
     }
     // ==========================================================
     

@@ -65,5 +65,13 @@ public class BlockSelectionTests
         player.SelectSlot(snow - 1);
         input.OnMouseClick(mouse, MouseButton.Right, Vector2.Zero);
         Assert.Equal(snow, session.World.GetBlockAt(8, 0, 8));
+
+        // Middle click picks the aimed block (the snow just placed).
+        player.SelectSlot(0);
+        input.OnMouseClick(mouse, MouseButton.Middle, Vector2.Zero);
+        Assert.Equal(snow, player.SelectedBlockId);
+        player.Camera.Rotate(0, -178); // Look straight up at the sky.
+        Assert.False(player.PickBlock());
+        Assert.Equal(snow, player.SelectedBlockId);
     }
 }

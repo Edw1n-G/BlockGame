@@ -29,6 +29,7 @@ F Cursor Toggle
 G Walk / Fly (Space jumps while walking)
 Left Ctrl Sprint (walk 8 blocks/s, fly 3x speed)
 1-9, Mouse Wheel Select Block
+Middle Click Pick the block under the crosshair
 
 
 High Prio Todos:

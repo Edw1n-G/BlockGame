@@ -22,6 +22,7 @@ public class Menu : IStates
     private GameEguiIntegration? _uiIntegration;
     
     private bool _showSettings = false;
+    private bool _confirmReset;
     
     public void Enter(GL gl, IInputContext inputContext,InputManager inputManager, StateManager manager)
     {
@@ -121,9 +122,31 @@ public class Menu : IStates
                         GameSettings.Current.SetMapSize(size);
                     }
                     
+                    var settings = GameSettings.Current;
+                    int seed = settings.Seed;
+                    if (ui.Add(new Egui.Widgets.Slider<int>(ref seed, 1, 1000).Text("Seed")).Changed)
+                    {
+                        settings.Seed = seed;
+                        _confirmReset = false;
+                    }
+
+                    // Edits are saved per seed and world graph; resetting deletes only this world's edits.
+                    string root = settings.SaveDirectory ?? GameSettings.DefaultSaveDirectory;
+                    if (EdwinCraft.Core.Terrain.Persistence.ChunkStore.HasSavedWorld(root, settings.Seed, settings.Worldtype))
+                    {
+                        if (ui.Button(_confirmReset ? "Wirklich zurücksetzen? Änderungen gehen verloren" : "Welt zurücksetzen").Clicked)
+                        {
+                            if (_confirmReset)
+                                EdwinCraft.Core.Terrain.Persistence.ChunkStore.DeleteWorld(root, settings.Seed, settings.Worldtype);
+                            _confirmReset = !_confirmReset;
+                        }
+                    }
+                    else ui.Label("Keine gespeicherten Änderungen für diese Welt");
+
                     if (ui.Button("Schließen").Clicked)
                     {
                         _showSettings = false;
+                        _confirmReset = false;
                     }
                 });
         }

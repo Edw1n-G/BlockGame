@@ -78,6 +78,8 @@ public class Game : IStates
         
         _player = new PlayerCharacter(EdwinCraft.Diagnostics.FrameBenchmarkRun.Options != null ? EdwinCraft.Core.Player.ScriptedMovementInput.StartPosition : PlayerStartPosition, _inputManager, _context.World, _context.Physics);
         PlayerCamera = _player.Camera;
+        if (_context.ChunkStore is { } store && EdwinCraft.Core.Terrain.Persistence.PlayerSave.TryLoad(store.Directory) is { } saved)
+            _player.Restore(saved);
         if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options != null) PlayerCamera.Rotate(0, -EdwinCraft.Core.Player.ScriptedMovementInput.StartPitchDegrees);
 
         _playerRenderer = new Renderer(_chunkProvider);
@@ -184,6 +186,7 @@ public class Game : IStates
             _benchmark?.DisposeGpuTimer();
             _uiIntegration?.Dispose();
             _playerMovement?.Dispose();
+            if (_player != null && _context?.ChunkStore is { } store) _player.CaptureSave().TrySave(store.Directory);
             _player?.Dispose();
         }
         _exited = _resources?.TryShutdown() ?? true;

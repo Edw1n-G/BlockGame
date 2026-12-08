@@ -1,3 +1,4 @@
+using EdwinCraft.Core.Terrain.Persistence;
 using EdwinCraft.Core.Player;
 using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Common;
@@ -62,6 +63,25 @@ public class PlayerCharacter : IDisposable
     public void SelectSlot(int slot)
     {
         if (slot >= 0 && slot < Registry.BlockCount - 1) _selectedBlockId = (ushort)(slot + 1);
+    }
+
+    /// <summary>Selects a block by name; unknown names and air are ignored.</summary>
+    public void SelectBlock(string name)
+    {
+        if (Registry.TryGetBlockId(name, out ushort id) && id != 0) _selectedBlockId = id;
+    }
+
+    /// <summary>Captures position, view direction, mode and selected block for saving.</summary>
+    public PlayerSave CaptureSave() => new(Camera.Position.X, Camera.Position.Y, Camera.Position.Z,
+        Camera.Yaw, Camera.Pitch, IsWalking, SelectedBlockName);
+
+    /// <summary>Restores a saved state: position, view direction, walking mode and selected block.</summary>
+    public void Restore(PlayerSave save)
+    {
+        SetPosition(new Vector3(save.X, save.Y, save.Z));
+        Camera.Rotate(save.Yaw - Camera.Yaw, Camera.Pitch - save.Pitch);
+        if (save.Walking != IsWalking) ToggleWalkMode();
+        if (save.SelectedBlock != null) SelectBlock(save.SelectedBlock);
     }
 
     /// <summary>Cycles through placeable blocks, skipping air.</summary>

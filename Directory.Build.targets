@@ -1,6 +1,8 @@
 <Project>
   <PropertyGroup>
     <EdwinCraftNativeRid Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</EdwinCraftNativeRid>
+    <!-- Distro-built SDKs report RIDs such as ubuntu.24.04-x64; the portable Linux build fits them. -->
+    <EdwinCraftNativeRid Condition="'$(EdwinCraftNativeRid)' == '' And $([MSBuild]::IsOSPlatform('Linux')) And $(NETCoreSdkRuntimeIdentifier.EndsWith('-x64'))">linux-x64</EdwinCraftNativeRid>
     <EdwinCraftNativeRid Condition="'$(EdwinCraftNativeRid)' == ''">$(NETCoreSdkRuntimeIdentifier)</EdwinCraftNativeRid>
   </PropertyGroup>
   <!-- Declare assets in their owning project. SDK project-reference copy targets propagate

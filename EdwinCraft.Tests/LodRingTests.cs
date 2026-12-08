@@ -78,4 +78,52 @@ public class LodRingTests
         }
         finally { Assert.True(ring.Stop(TimeSpan.FromSeconds(5))); }
     }
+
+    [Fact]
+    public void Lod1ChunksTheLod0AreaMovesOverStayUntilTheirChildrenArriveOrThePlayerTurnsBack()
+    {
+        var settings = new GameSettings { RenderDistance = 8, VerticalRenderDistance = 8, Lod1Distance = 8, MapSize = 1000 };
+        using var session = new EngineSession(settings);
+        using var player = new PlayerCharacter(Vector3.Zero, new InputManager(), session.World, session.Physics);
+        var ring = new LodRingRequestor(player, session.ChunkProvider, settings);
+        try
+        {
+            player.ForceChunkUpdate();
+            ring.CurrentUpdate.Wait(TimeSpan.FromSeconds(10));
+            var before = LodRing.Calculate(new ChunkCoord(0, 0, 0, 0), 8, 8, 8, 4);
+
+            // Fast travel: four LOD0 chunks forward in one step.
+            player.SetPosition(new Vector3(64, 0, 0));
+            ring.CurrentUpdate.Wait(TimeSpan.FromSeconds(10));
+            var now = new ChunkCoord(4, 0, 0, 0);
+            var after = LodRing.Calculate(now, 8, 8, 8, 4);
+            int covered = before.Count(c => !after.Contains(c) && LodRing.CoveredByLod0(c, now, 8, 8));
+            Assert.True(covered > 0);
+            Assert.Equal(covered, ring.RetiringCount);
+
+            // No LOD0 meshes exist in this session, so nothing is released yet.
+            ring.ReleaseCovered();
+            Assert.Equal(covered, ring.RetiringCount);
+
+            // Far away, the LOD0 area no longer covers them: they go.
+            player.SetPosition(new Vector3(5000, 0, 0));
+            ring.CurrentUpdate.Wait(TimeSpan.FromSeconds(10));
+            ring.ReleaseCovered();
+            Assert.Equal(0, ring.RetiringCount);
+        }
+        finally { Assert.True(ring.Stop(TimeSpan.FromSeconds(5))); }
+    }
+
+    [Fact]
+    public void ChildrenResidentNeedsAllEightLod0Children()
+    {
+        var lod1 = new ChunkCoord(1, -1, 0, 1);
+        Span<ChunkCoord> children = stackalloc ChunkCoord[8];
+        LodRing.Children(lod1, children);
+        var loaded = new Dictionary<ChunkCoord, int>();
+        for (int i = 0; i < 7; i++) loaded[children[i]] = i;
+        Assert.False(LodRing.ChildrenResident(lod1, loaded));
+        loaded[children[7]] = 7;
+        Assert.True(LodRing.ChildrenResident(lod1, loaded));
+    }
 }

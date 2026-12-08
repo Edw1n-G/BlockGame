@@ -460,7 +460,7 @@ public class Game : IStates
     public void Update(double deltaTime)
     {
         if (_benchmark?.MeasurementComplete == true) return;
-        if (_benchmark == null && Paused) { _chunkProvider.RequestMeshes(); return; }
+        if (_benchmark == null && Paused) { _chunkProvider.RequestMeshes(); _lodRing.ReleaseCovered(); return; }
         if (_benchmark == null)
         {
             _playerMovement.MovementUpdate(deltaTime);
@@ -473,6 +473,7 @@ public class Game : IStates
             else _rain?.Update((float)deltaTime, (DebugCamera ?? PlayerCamera).Position, RainIntensity, _context.World.IsSolidForMovement);
         }
         else _benchmark.Update(_playerMovement, PlayerCamera);
+        _lodRing.ReleaseCovered();
         if (_benchmark == null) { PollNodeEditor(deltaTime); ReportLiveTreeReload(); }
         if (_benchmark == null && UIManager.ShowDebugUi) SampleDensityHere();
         if (_context.Settings.DayNight) TimeOfDay = DayCycle.Advance(TimeOfDay, deltaTime, _context.Settings.DayLengthSeconds);

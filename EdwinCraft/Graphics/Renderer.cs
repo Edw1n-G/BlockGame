@@ -106,15 +106,7 @@ public class Renderer : IDisposable
     internal static float Lod1FogEndFor(int lod1Chunks) => Math.Max(1, lod1Chunks - 0.5f) * 32;
 
     // LOD1 chunks give way once every LOD0 child has a published mesh (empty meshes count).
-    private bool ChildrenResident(ChunkCoord lod1)
-    {
-        Span<ChunkCoord> children = stackalloc ChunkCoord[8];
-        LodRing.Children(lod1, children);
-        var loaded = ChunkProvider.LoadedChunks;
-        foreach (var child in children)
-            if (!loaded.ContainsKey(child)) return false;
-        return true;
-    }
+    private bool ChildrenResident(ChunkCoord lod1) => LodRing.ChildrenResident(lod1, ChunkProvider.LoadedChunks);
 
     /// <summary>Opaque-fog distance in blocks for a horizontal render distance in chunks.</summary>
     internal static float FogEndFor(int renderDistanceChunks) => Math.Max(1, renderDistanceChunks - 0.5f) * 16;

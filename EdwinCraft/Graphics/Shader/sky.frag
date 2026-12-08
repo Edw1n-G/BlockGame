@@ -6,7 +6,38 @@ uniform vec3 uZenith;
 uniform vec3 uSunDirection;
 // 0 by day, 1 at night: fades in stars and the moon.
 uniform float uNight;
+// Share of the sky covered by clouds (0 = none), their drift offset and lit color.
+uniform float uCloudCover;
+uniform vec2 uCloudOffset;
+uniform vec3 uCloudColor;
 out vec4 outColor;
+
+float hash2(vec2 p)
+{
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+float valueNoise(vec2 p)
+{
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash2(i), hash2(i + vec2(1, 0)), u.x),
+               mix(hash2(i + vec2(0, 1)), hash2(i + vec2(1, 1)), u.x), u.y);
+}
+
+float fbm(vec2 p)
+{
+    float sum = 0.0;
+    float amplitude = 0.5;
+    for (int octave = 0; octave < 4; octave++)
+    {
+        sum += amplitude * valueNoise(p);
+        p *= 2.03;
+        amplitude *= 0.5;
+    }
+    return sum / 0.9375;
+}
 
 void main()
 {
@@ -25,5 +56,15 @@ void main()
     vec3 cell = floor(direction * 300.0);
     float h = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
     color += uNight * above * step(0.997, h) * vec3(0.9) * (0.5 + 0.5 * fract(h * 1000.0));
+    // Clouds: noise on a plane above the camera, faded out toward the horizon.
+    if (uCloudCover > 0.0 && direction.y > 0.01)
+    {
+        vec2 uv = direction.xz / direction.y * 0.6 + uCloudOffset;
+        float n = fbm(uv * 3.0);
+        float threshold = 1.0 - uCloudCover;
+        float density = smoothstep(threshold - 0.05, threshold + 0.2, n);
+        float fade = smoothstep(0.01, 0.25, direction.y);
+        color = mix(color, uCloudColor, density * fade * 0.9);
+    }
     outColor = vec4(min(color, vec3(1.0)), 1.0);
 }

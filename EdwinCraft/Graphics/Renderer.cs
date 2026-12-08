@@ -24,6 +24,7 @@ public class Renderer : IDisposable
     private ShaderManager? _fluidShader;
     private ShaderManager _activeShader = null!;
     private Sky? _sky;
+    private readonly System.Diagnostics.Stopwatch _cloudClock = System.Diagnostics.Stopwatch.StartNew();
     private TextureArray _terrainTexture = null!;
     private Camera _camera = null!;
     private readonly ChunkDrawList _drawList = new();
@@ -132,8 +133,11 @@ public class Renderer : IDisposable
         if (settings.SkyGradient && _sky != null && !CameraInWater)
         {
             float time = TimeOfDay ?? 0.5f;
+            float cover = settings.Clouds ? Clouds.Cover(RainIntensity) : 0;
+            var cloudColor = System.Numerics.Vector3.Lerp(_activeShader.FogColor, System.Numerics.Vector3.One * _activeShader.Daylight, 0.7f);
             _sky.Draw(_activeShader.View, _activeShader.Projection, _activeShader.FogColor,
-                DayCycle.ZenithColor(time) * (1 - RainDarkening * Math.Clamp(RainIntensity, 0, 1)), DayCycle.SunDirection(time), DayCycle.Night(time));
+                DayCycle.ZenithColor(time) * (1 - RainDarkening * Math.Clamp(RainIntensity, 0, 1)), DayCycle.SunDirection(time), DayCycle.Night(time),
+                cover, Clouds.Offset(_cloudClock.Elapsed.TotalSeconds), cloudColor);
             _activeShader.Use(_gl, _camera);
         }
         _activeShader.BindTexture(_terrainTexture);

@@ -21,6 +21,7 @@ public sealed record UserSettings
     public bool DayNight { get; init; }
     public bool SeeThroughWater { get; init; }
     public bool SkyGradient { get; init; }
+    public bool Clouds { get; init; }
     public bool Weather { get; init; }
     public int FrameRate { get; init; }
     public bool VSync { get; init; }
@@ -37,7 +38,7 @@ public sealed record UserSettings
         RenderDistance = s.RenderDistance, VerticalRenderDistance = s.VerticalRenderDistance,
         Lod = s.Lod, Lod1Distance = s.Lod1Distance, PlayerMoveSpeed = s.PlayerMoveSpeed,
         MouseSensitivity = s.MouseSensitivity, FieldOfView = s.FieldOfView, Seed = s.Seed, Fog = s.Fog, DayNight = s.DayNight,
-        SeeThroughWater = s.SeeThroughWater, SkyGradient = s.SkyGradient, Weather = s.Weather, FrameRate = s.FrameRate, VSync = s.VSync
+        SeeThroughWater = s.SeeThroughWater, SkyGradient = s.SkyGradient, Clouds = s.Clouds, Weather = s.Weather, FrameRate = s.FrameRate, VSync = s.VSync
     };
 
     public void ApplyTo(GameSettings s)
@@ -54,6 +55,7 @@ public sealed record UserSettings
         s.DayNight = DayNight;
         s.SeeThroughWater = SeeThroughWater;
         s.SkyGradient = SkyGradient;
+        s.Clouds = Clouds;
         s.Weather = Weather;
         if (FrameRate > 0) s.SetFrameRate(FrameRate);
         s.SetVSync(VSync);

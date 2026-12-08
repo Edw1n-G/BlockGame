@@ -61,6 +61,8 @@ public class GameSettings
     public bool SeeThroughWater { get; set; } = true;
     /// <summary>Draw a sky gradient with a sun instead of a flat clear color.</summary>
     public bool SkyGradient { get; set; } = true;
+    /// <summary>Drifting clouds in the sky gradient (needs <see cref="SkyGradient"/>).</summary>
+    public bool Clouds { get; set; } = true;
     /// <summary>Rain showers on a fixed schedule (see Rain).</summary>
     public bool Weather { get; set; } = true;
     /// <summary>Seconds between autosaves of edited chunks and the player; 0 saves only on exit.</summary>
@@ -108,6 +110,7 @@ public class GameSettings
                 DayNight = this.DayNight,
                 SeeThroughWater = this.SeeThroughWater,
                 SkyGradient = this.SkyGradient,
+                Clouds = this.Clouds,
                 Weather = this.Weather,
                 AutosaveSeconds = this.AutosaveSeconds,
                 DayLengthSeconds = this.DayLengthSeconds,

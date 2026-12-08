@@ -27,6 +27,13 @@ public class GameSettings
     public int Seed { get; set; } = 1;
     public string Worldtype { get; set; } = "HAkM@BpkEJFgIECKabRDsb@BPwQKBhDsUTi+GI/C9T0UAhYCFwkNCQg@ADwQAQD4XoUPwt7FC4/BAOPwnW8BAocCS4AAQ@BklCQs@BlRBCPwvU9GGZmJsAgAg@ADgC@BCiQIzczMPgkJ@BPkIQH4XrPhjNzEw/DBIkCM3MzD4JCQ@ADBCCAE@BQzczMvhg@B/JAL/CwAL7FE4PgwLAACAPwQ=";
     public int MapSize { get; set; } = 100;
+
+    /// <summary>Root folder for saved worlds; null disables saving (tests and benchmarks).</summary>
+    public string? SaveDirectory { get; set; }
+
+    /// <summary>Per-user default save root used by the game.</summary>
+    public static string DefaultSaveDirectory =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EdwinCraft", "saves");
     
     // Graphics
     public int Msaa { get; set; } = 2;
@@ -60,6 +67,7 @@ public class GameSettings
                 Seed = this.Seed,
                 Worldtype = this.Worldtype,
                 MapSize = this.MapSize,
+                SaveDirectory = this.SaveDirectory,
                 Msaa = this.Msaa,
                 FrameRate = this.FrameRate,
                 UpdateRate = this.UpdateRate,

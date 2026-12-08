@@ -35,6 +35,10 @@ public class ChunkData
     /// <summary>Whether block edits have not yet been reflected in the rendered mesh.</summary>
     public bool IsDirty { get; set; }
 
+    /// <summary>Whether blocks changed since generation or loading, so the chunk must be saved on unload.</summary>
+    public bool HasEdits => Volatile.Read(ref _hasEdits);
+    private bool _hasEdits;
+
     /// <summary>Takes ownership of the supplied array; the caller must not modify it afterwards.</summary>
     public ChunkData(ChunkCoord coord, ushort[] blocks)
     {
@@ -77,6 +81,7 @@ public class ChunkData
             Volatile.Write(ref _blocks, blocks);
             _blocksShared = false;
             IsDirty = true;
+            Volatile.Write(ref _hasEdits, true);
             InvalidateMesh();
         }
     }

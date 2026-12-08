@@ -142,6 +142,20 @@ public class BlockRegistry : IDisposable
         return id;
     }
 
+    /// <summary>Returns the namespaced block name, or null for an unknown ID.</summary>
+    public string? GetBlockName(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].Name : null;
+    }
+
+    /// <summary>Looks up a block ID without throwing for unknown names.</summary>
+    public bool TryGetBlockId(string blockName, out ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return _blockIdByName.TryGetValue(NormalizeId(blockName), out blockId);
+    }
+
     public bool HasTag(ushort blockId, string tag)
     {
         if (!_initialized)

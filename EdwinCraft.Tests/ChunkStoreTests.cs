@@ -1,0 +1,159 @@
+using EdwinCraft.Core.Blocks;
+using EdwinCraft.Core.Common;
+using EdwinCraft.Core.Engine;
+using EdwinCraft.Core.Jobs;
+using EdwinCraft.Core.Settings;
+using EdwinCraft.Core.Terrain;
+using EdwinCraft.Core.Terrain.Chunks;
+using EdwinCraft.Core.Terrain.Persistence;
+
+namespace EdwinCraft.Tests;
+
+public sealed class ChunkStoreTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "edwincraft-store-" + Guid.NewGuid().ToString("N"));
+    private readonly BlockRegistry _registry = new();
+
+    public ChunkStoreTests() => _registry.InitializeHeadless();
+
+    public void Dispose()
+    {
+        _registry.Dispose();
+        if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
+    }
+
+    private ushort Id(string name) => _registry.GetBlockId(name);
+
+    private ushort[] MixedBlocks()
+    {
+        var blocks = new ushort[ChunkData.BlockCount];
+        ushort stone = Id("core:stone"), dirt = Id("core:dirt"), grass = Id("core:grass");
+        for (int i = 0; i < blocks.Length; i++)
+            blocks[i] = i < 2000 ? stone : i % 7 == 0 ? dirt : i % 11 == 0 ? grass : (ushort)0;
+        return blocks;
+    }
+
+    [Fact]
+    public void FileRoundTripsMixedSolidAndAirChunks()
+    {
+        var solid = new ushort[ChunkData.BlockCount];
+        Array.Fill(solid, Id("core:stone"));
+        foreach (var blocks in new[] { MixedBlocks(), solid })
+        {
+            using var stream = new MemoryStream();
+            ChunkFile.Write(stream, blocks, _registry);
+            stream.Position = 0;
+            Assert.Equal(blocks, ChunkFile.Read(stream, _registry));
+        }
+        foreach (var air in new[] { null, new ushort[ChunkData.BlockCount] })
+        {
+            using var stream = new MemoryStream();
+            ChunkFile.Write(stream, air, _registry);
+            stream.Position = 0;
+            Assert.Null(ChunkFile.Read(stream, _registry));
+        }
+    }
+
+    [Fact]
+    public void UnknownBlockNamesLoadAsAirAndCorruptFilesRegenerate()
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true))
+        {
+            writer.Write(0x48434345u); writer.Write((ushort)1); writer.Write((ushort)2);
+            writer.Write("mod:removed"); writer.Write("core:stone");
+            writer.Write((ushort)0); writer.Write((ushort)9);
+            writer.Write((ushort)1); writer.Write((ushort)(4096 - 10 - 1));
+        }
+        stream.Position = 0;
+        var blocks = ChunkFile.Read(stream, _registry)!;
+        Assert.All(blocks.Take(10), b => Assert.Equal(0, b));
+        Assert.All(blocks.Skip(10), b => Assert.Equal(Id("core:stone"), b));
+
+        using var store = new ChunkStore(_root, _registry);
+        var coord = new ChunkCoord(1, 2, 3, 0);
+        File.WriteAllBytes(store.PathFor(coord), [1, 2, 3]);
+        Assert.Null(store.TryLoad(coord));
+    }
+
+    [Fact]
+    public void SavedChunksArePendingImmediatelyAndPersistAcrossStores()
+    {
+        var coord = new ChunkCoord(-3, 4, 5, 0);
+        var data = new ChunkData(coord, MixedBlocks());
+        using (var store = new ChunkStore(_root, _registry))
+        {
+            Assert.Null(store.TryLoad(coord));
+            store.Save(data);
+            Assert.Equal(MixedBlocks(), store.TryLoad(coord)!.Blocks);
+            // Later edits to the live chunk do not leak into the queued snapshot.
+            data.SetBlock(0, 0, 0, 0);
+            store.Flush();
+            Assert.True(File.Exists(store.PathFor(coord)));
+            Assert.Null(store.LastWriteError);
+        }
+        using (var reopened = new ChunkStore(_root, _registry))
+        {
+            var loaded = reopened.TryLoad(coord)!;
+            Assert.Equal(coord, loaded.Coord);
+            Assert.Equal(MixedBlocks(), loaded.Blocks);
+            Assert.False(loaded.HasEdits);
+            Assert.Null(reopened.TryLoad(new ChunkCoord(-3, 4, 5, 1)));
+            Assert.Null(reopened.TryLoad(new ChunkCoord(99, 4, 5, 0)));
+        }
+    }
+
+    [Fact]
+    public void ProviderSavesOnlyEditedChunksOnUnloadAndShutdown()
+    {
+        using var store = new ChunkStore(_root, _registry);
+        var edited = new ChunkCoord(0, 0, 0, 0);
+        var untouched = new ChunkCoord(1, 0, 0, 0);
+        var editedAtShutdown = new ChunkCoord(2, 0, 0, 0);
+        using (var provider = new ChunkProvider(NullChunkGpuMeshFactory.Instance) { Store = store })
+        {
+            foreach (var coord in new[] { edited, untouched, editedAtShutdown })
+                provider.Chunkdata[coord] = new ChunkData(coord);
+            Assert.True(provider.ModifyBlock(1, 2, 3, Id("core:dirt")));
+            Assert.True(provider.ModifyBlock(32, 0, 0, Id("core:stone")));
+            provider.UnloadChunk(edited);
+            provider.UnloadChunk(untouched);
+            Assert.Equal(Id("core:dirt"), store.TryLoad(edited)!.GetBlock(1, 2, 3));
+            Assert.Null(store.TryLoad(untouched));
+        }
+        store.Flush();
+        Assert.Equal(Id("core:stone"), store.TryLoad(editedAtShutdown)!.GetBlock(0, 0, 0));
+        Assert.False(File.Exists(store.PathFor(untouched)));
+    }
+
+    [Fact]
+    public void LoadJobPrefersStoredChunkOverGeneration()
+    {
+        var settings = new GameSettings { SaveDirectory = _root };
+        var coord = new ChunkCoord(0, 64, 0, 0); // Generated terrain is air this high up.
+        using (var context = new EngineContext(NullChunkGpuMeshFactory.Instance, settings: settings))
+        {
+            Assert.NotNull(context.ChunkStore);
+            Assert.StartsWith(_root, context.ChunkStore!.Directory);
+            var data = new ChunkData(coord);
+            data.SetBlock(4, 5, 6, context.BlockRegistry.GetBlockId("core:snow"));
+            context.ChunkStore.Save(data);
+        }
+        using (var context = new EngineContext(NullChunkGpuMeshFactory.Instance, settings: settings))
+        {
+            long generation = context.ChunkProvider.BeginChunkRequest(coord)!.Value;
+            new ChunkLoadOrGenerateJob(coord, generation).Execute(new JobContext(context.TerrainGenerator, context.ChunkProvider, context.BlockRegistry));
+            Assert.Equal(context.BlockRegistry.GetBlockId("core:snow"), context.ChunkProvider.GetChunkData(coord)!.GetBlock(4, 5, 6));
+        }
+        Assert.Null(new EngineContext(NullChunkGpuMeshFactory.Instance, settings: new GameSettings()).ChunkStore);
+    }
+
+    [Fact]
+    public void WorldsWithDifferentSeedsOrGraphsUseSeparateFolders()
+    {
+        string a = ChunkStore.WorldDirectory(_root, 1, "graph");
+        Assert.Equal(a, ChunkStore.WorldDirectory(_root, 1, "graph"));
+        Assert.NotEqual(a, ChunkStore.WorldDirectory(_root, 2, "graph"));
+        Assert.NotEqual(a, ChunkStore.WorldDirectory(_root, 1, "other"));
+    }
+}

@@ -7,6 +7,7 @@ using EdwinCraft.Core.PhysicsSystem;
 using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain;
 using EdwinCraft.Core.Terrain.Chunks;
+using EdwinCraft.Core.Terrain.Persistence;
 
 namespace EdwinCraft.Core.Engine;
 
@@ -66,6 +67,8 @@ public class EngineContext : IDisposable
     public Raycaster Raycaster { get; }
     public Physics Physics { get; }
     public World World { get; }
+    /// <summary>Disk store for edited chunks, present when <see cref="GameSettings.SaveDirectory"/> is set.</summary>
+    public ChunkStore? ChunkStore { get; }
 
     public EngineContext(
         IChunkGpuMeshFactory gpuMeshFactory,
@@ -99,6 +102,12 @@ public class EngineContext : IDisposable
         Physics = physics ?? new Physics(Raycaster);
         World = world ?? new World(ChunkProvider);
 
+        if (Settings.SaveDirectory is { } saveRoot)
+        {
+            ChunkStore = new ChunkStore(ChunkStore.WorldDirectory(saveRoot, Settings.Seed, Settings.Worldtype), BlockRegistry);
+            ChunkProvider.Store ??= ChunkStore;
+        }
+
         if (startJobScheduler)
         {
             var jobContext = new JobContext(TerrainGenerator, ChunkProvider, BlockRegistry);
@@ -110,7 +119,9 @@ public class EngineContext : IDisposable
     public bool Shutdown(TimeSpan? timeout = null)
     {
         if (!JobScheduler.Stop(timeout)) return false;
+        // Provider disposal queues saves for edited chunks; the store then finishes writing them.
         ChunkProvider.Dispose();
+        ChunkStore?.Dispose();
         NoiseCalculator.Dispose();
         BlockRegistry.Dispose();
 

@@ -59,6 +59,20 @@ public class PlayerCharacter : IDisposable
     /// <summary>Name of the block placed by the place action.</summary>
     public string SelectedBlockName => Registry.GetBlockName(SelectedBlockId) ?? "?";
 
+    /// <summary>Hotbar labels: key 1-9 and the short block name of each slot that has a placeable block.</summary>
+    public static IReadOnlyList<(int Key, ushort BlockId, string Label)> HotbarSlots(BlockRegistry registry)
+    {
+        var slots = new List<(int, ushort, string)>();
+        for (int slot = 0; slot < 9 && slot < registry.BlockCount - 1; slot++)
+        {
+            ushort id = (ushort)(slot + 1);
+            string name = registry.GetBlockName(id) ?? "?";
+            int colon = name.IndexOf(':');
+            slots.Add((slot + 1, id, (colon >= 0 ? name[(colon + 1)..] : name).Replace('_', ' ')));
+        }
+        return slots;
+    }
+
     /// <summary>Selects the n-th placeable block (0-based, IDs ascending); out-of-range slots are ignored.</summary>
     public void SelectSlot(int slot)
     {

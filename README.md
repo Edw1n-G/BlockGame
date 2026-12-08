@@ -56,7 +56,7 @@ Low Prio Todos:
 - Sound and Music
 - ~~water~~ (static sea level water with swimming)
 - Data driven terrain generation
-- Engine Integration with the FastNoise 2 node editor
+- Engine Integration with the FastNoise 2 node editor (first step: the engine follows the tree selected in a running Node Editor; see Documentation.md)
 - better terrain (using node based fastnoise2)
   - biomes
   - caves (simple noise tunnels; see Documentation.md)

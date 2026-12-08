@@ -1,3 +1,4 @@
+using EdwinCraft.Core.Terrain.Generation.Noise;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Engine;
 using EdwinCraft.Core.Terrain.Generation;
@@ -203,6 +204,29 @@ public class Game : IStates
         if (_benchmark?.Finished == true) WindowSetup.Window.Close();
     }
     
+    private NodeEditorLink? _nodeEditor;
+    private double _sinceNodeEditorPoll;
+    /// <summary>Seconds between checks of the FastNoise2 Node Editor's shared memory.</summary>
+    public const double NodeEditorPollSeconds = 0.5;
+
+    /// <summary>Applies a node tree selected in a running FastNoise2 Node Editor and regenerates the terrain.</summary>
+    private void PollNodeEditor(double deltaTime)
+    {
+        if (!_context.Settings.NodeEditorLink) return;
+        _sinceNodeEditorPoll += deltaTime;
+        if (_sinceNodeEditorPoll < NodeEditorPollSeconds) return;
+        _sinceNodeEditorPoll = 0;
+        _nodeEditor ??= NodeEditorLink.TryCreate();
+        if (_nodeEditor?.Poll() is not { } tree) return;
+        if (!_context.NoiseCalculator.TrySetNodeTree(tree))
+        {
+            Console.WriteLine("[NodeEditor] Ignored a node tree that did not decode.");
+            return;
+        }
+        Console.WriteLine($"[NodeEditor] Applied node tree {tree}");
+        _chunkRequestor.Reload();
+    }
+
     public void Update(double deltaTime)
     {
         if (_benchmark?.MeasurementComplete == true) return;
@@ -219,6 +243,7 @@ public class Game : IStates
             else _rain?.Update((float)deltaTime, (DebugCamera ?? PlayerCamera).Position, RainIntensity, _context.World.IsSolidForMovement);
         }
         else _benchmark.Update(_playerMovement, PlayerCamera);
+        if (_benchmark == null) PollNodeEditor(deltaTime);
         if (_context.Settings.DayNight) TimeOfDay = DayCycle.Advance(TimeOfDay, deltaTime, _context.Settings.DayLengthSeconds);
         _sinceAutosave += deltaTime;
         if (_context.Settings.AutosaveSeconds > 0 && _sinceAutosave >= _context.Settings.AutosaveSeconds)
@@ -321,6 +346,7 @@ public class Game : IStates
             _playerMovement?.Dispose();
             SavePlayer();
             _player?.Dispose();
+            _nodeEditor?.Dispose();
         }
         _exited = _resources?.TryShutdown() ?? true;
         return _exited;

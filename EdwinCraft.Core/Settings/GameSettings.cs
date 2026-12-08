@@ -65,6 +65,8 @@ public class GameSettings
     public bool SkyGradient { get; set; } = true;
     /// <summary>Drifting clouds in the sky gradient (needs <see cref="SkyGradient"/>).</summary>
     public bool Clouds { get; set; } = true;
+    /// <summary>Follow node trees selected in a running FastNoise2 Node Editor (live terrain editing).</summary>
+    public bool NodeEditorLink { get; set; } = true;
     /// <summary>Rain showers on a fixed schedule (see Rain).</summary>
     public bool Weather { get; set; } = true;
     /// <summary>Seconds between autosaves of edited chunks and the player; 0 saves only on exit.</summary>
@@ -114,6 +116,7 @@ public class GameSettings
                 SeeThroughWater = this.SeeThroughWater,
                 SkyGradient = this.SkyGradient,
                 Clouds = this.Clouds,
+                NodeEditorLink = this.NodeEditorLink,
                 Weather = this.Weather,
                 AutosaveSeconds = this.AutosaveSeconds,
                 DayLengthSeconds = this.DayLengthSeconds,

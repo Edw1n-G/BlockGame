@@ -21,6 +21,8 @@ namespace EdwinCraft.Graphics.UI
 
         public static void NotifyRenderDistanceChanged() => OnRenderDistanceChanged?.Invoke();
 
+        private IReadOnlyList<(int Key, ushort BlockId, string Label)>? _hotbar;
+
         public UIManager(ChunkRequestor requestor, GameSettings? settings = null)
         {
             _chunkRequestor = requestor;
@@ -42,6 +44,21 @@ namespace EdwinCraft.Graphics.UI
                 .Anchor(Align2.CenterCenter, new EVec2(0, 0))
                 .Show(ctx, ui => { ui.Label("+"); });
         
+            if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options == null)
+            {
+                var slots = _hotbar ??= global::EdwinCraft.Player.PlayerCharacter.HotbarSlots(global::EdwinCraft.Core.Blocks.BlockDefinitionLoader.Current);
+                ushort selected = global::EdwinCraft.States.Game.SelectedBlockId;
+                new Egui.Containers.Area("Hotbar")
+                    .Anchor(Align2.CenterBottom, new EVec2(0, -60))
+                    .Show(ctx, ui => new Egui.Containers.Frame { Fill = Color32.FromBlackAlpha(200), InnerMargin = Margin.Same(6) }
+                        .Show(ui, content => content.Horizontal(row =>
+                        {
+                            foreach (var (key, id, label) in slots)
+                                row.ColoredLabel(id == selected ? Color32.FromRgb(255, 220, 80) : Color32.FromGray(170),
+                                    id == selected ? $"[{key} {label}]" : $" {key} {label} ");
+                        })));
+            }
+
             var provider = EngineContext.Current?.ChunkProvider;
             double now = _throughputClock.Elapsed.TotalSeconds;
             if (provider != null && now - _lastThroughput >= 1)

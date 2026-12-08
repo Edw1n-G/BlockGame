@@ -50,6 +50,7 @@ public class Game : IStates
     public static float TimeOfDay { get; private set; } = DayCycle.StartTime;
     /// <summary>Selected placement block for the UI overlay.</summary>
     public static string SelectedBlockName => _player?.SelectedBlockName ?? "";
+    public static ushort SelectedBlockId => _player?.SelectedBlockId ?? 0;
     public static bool IsWalking => _player?.IsWalking == true;
     private static PlayerMovement _playerMovement = null!;
     public static Camera PlayerCamera = null!;

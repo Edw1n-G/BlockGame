@@ -13,6 +13,23 @@ namespace EdwinCraft.Tests;
 public class BlockSelectionTests
 {
     [Fact]
+    public void HotbarLabelsMatchTheNumberKeySlots()
+    {
+        using var session = new EngineSession(new GameSettings());
+        var registry = session.BlockRegistry;
+        var slots = PlayerCharacter.HotbarSlots(registry);
+        Assert.Equal(Math.Min(9, registry.BlockCount - 1), slots.Count);
+        for (int i = 0; i < slots.Count; i++)
+        {
+            Assert.Equal(i + 1, slots[i].Key);
+            Assert.Equal((ushort)(i + 1), slots[i].BlockId);
+            Assert.DoesNotContain(':', slots[i].Label);
+            Assert.DoesNotContain('_', slots[i].Label);
+        }
+        Assert.Contains(slots, s => s.Label == "stone" && registry.GetBlockName(s.BlockId) == "core:stone");
+    }
+
+    [Fact]
     public void NumberKeysAndWheelSelectThePlacedBlock()
     {
         using var session = new EngineSession(new GameSettings());

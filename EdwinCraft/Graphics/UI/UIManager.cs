@@ -32,6 +32,8 @@ namespace EdwinCraft.Graphics.UI
         /// <summary>Pause menu buttons.</summary>
         public Action? Resume { get; init; }
         public Action? ReturnToMenu { get; init; }
+        /// <summary>Switches the terrain back to the world graph after live Node Editor trees.</summary>
+        public Action? ShowWorldGraph { get; init; }
         public Action? Quit { get; init; }
 
         public UIManager(ChunkRequestor requestor, GameSettings? settings = null)
@@ -65,6 +67,10 @@ namespace EdwinCraft.Graphics.UI
                             if (global::EdwinCraft.States.Game.LiveTree is { } liveTree)
                             {
                                 menu.Separator();
+                                if (global::EdwinCraft.States.Game.ShowingWorldGraph)
+                                    menu.Label("Zeigt den Weltgraph (der nächste Baum aus dem Editor ersetzt ihn).");
+                                else if (liveTree != _settings.Worldtype && menu.Button("Weltgraph zum Vergleich zeigen").Clicked)
+                                    ShowWorldGraph?.Invoke();
                                 if (liveTree == _settings.Worldtype)
                                     menu.Label("Live-Baum ist Weltgraph ab dem nächsten Start.");
                                 else if (menu.Button("Live-Baum als Weltgraph behalten").Clicked)

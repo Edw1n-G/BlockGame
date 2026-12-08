@@ -48,6 +48,10 @@ public class GameSettings
     public int Msaa { get; set; } = 2;
     /// <summary>Horizontal distance fog at the render distance edge.</summary>
     public bool Fog { get; set; } = true;
+    /// <summary>Advance the time of day; when off, it stays at noon-like full daylight.</summary>
+    public bool DayNight { get; set; } = true;
+    /// <summary>Length of a full day-night cycle in seconds.</summary>
+    public float DayLengthSeconds { get; set; } = 600;
     
     // Frame scheduling
     public const int DefaultUpdateRate = 60;
@@ -84,6 +88,8 @@ public class GameSettings
                 Water = this.Water,
                 Msaa = this.Msaa,
                 Fog = this.Fog,
+                DayNight = this.DayNight,
+                DayLengthSeconds = this.DayLengthSeconds,
                 FrameRate = this.FrameRate,
                 UpdateRate = this.UpdateRate,
                 VSync = this.VSync

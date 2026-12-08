@@ -290,6 +290,7 @@ the old two-queue workload or infer FPS gains from these functional changes.
 - GL state in `ShaderManager.Use`: depth test on, back-face culling on, CCW front faces. Projection uses a fixed 45° FOV with `camera.nearPlane` (0.1) / `farPlane` (1500).
 
 - Distance fog: `shader.vert` passes the horizontal (XZ) distance from the viewing camera; `shader.frag` blends toward the sky color with `smoothstep(0.6 × end, end)`, where `end = (RenderDistance − 0.5) × 16` blocks (`Renderer.FogEndFor`). `GameSettings.Fog` (default on, Engine Settings checkbox) toggles it; `uFogEnd = 0` disables it. Frame benchmarks turn fog off to keep the measured shading identical to the baseline.
+- Day-night cycle: `DayCycle` maps a time of day in [0, 1) (0 midnight, 0.5 noon) to a terrain light multiplier (`uDaylight`, 0.25 at night to 1 at day) and a sky color, used for both the clear color and the fog, with a warm tint around sunrise and sunset. `Game.TimeOfDay` starts at 0.32 (about 07:40) and advances by `GameSettings.DayLengthSeconds` (default 600) per day while `GameSettings.DayNight` is on (default; Engine Settings checkbox). The time is not saved. Frame benchmarks turn it off.
 
 ### 5.2 Texture array
 

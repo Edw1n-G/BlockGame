@@ -224,6 +224,18 @@ namespace EdwinCraft.Graphics.UI
                                 gridUi.Label(global::EdwinCraft.States.Game.SelectedBlockName);
                                 gridUi.EndRow();
 
+                                gridUi.Label("Density here:");
+                                gridUi.Label(global::EdwinCraft.States.Game.DensityHere is { } density
+                                    ? $"{density:0.000} ({(global::EdwinCraft.Core.Terrain.Generation.TerrainGenerator.IsSolid(density) ? "solid" : "air")})" : "-");
+                                gridUi.EndRow();
+
+                                if (_settings.NodeEditorLink)
+                                {
+                                    gridUi.Label("Node Editor:");
+                                    gridUi.Label(global::EdwinCraft.States.Game.NodeEditorStatus ?? "-");
+                                    gridUi.EndRow();
+                                }
+
                                 gridUi.Label("Time:");
                                 gridUi.Label(_settings.DayNight ? global::EdwinCraft.Core.Common.DayCycle.Clock(global::EdwinCraft.States.Game.TimeOfDay) : "off");
                                 gridUi.EndRow();

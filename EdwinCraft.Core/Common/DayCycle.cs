@@ -35,6 +35,9 @@ public static class DayCycle
     public static readonly Vector3 DayZenith = new(0.18f, 0.36f, 0.82f);
     public static readonly Vector3 NightZenith = new(0.005f, 0.01f, 0.03f);
 
+    /// <summary>0 by day, 1 at night; fades in stars and the moon.</summary>
+    public static float Night(float time) => 1 - Day(time);
+
     /// <summary>Sky color straight up; the horizon uses <see cref="SkyColor"/>.</summary>
     public static Vector3 ZenithColor(float time) => Vector3.Lerp(NightZenith, DayZenith, Day(time));
 

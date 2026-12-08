@@ -16,10 +16,16 @@ public sealed class RealMovementInput : IMovementInput, IDisposable
         _input = input; _settings = settings;
         input.MouseMoved += LookUpdate;
     }
+    /// <summary>Mouse movement in pixels to look degrees: sensitivity, zoom and the invert-Y setting.</summary>
+    public static Vector2 LookDelta(Vector2 pixels, GameSettings settings, bool zoomed)
+    {
+        var delta = pixels * settings.MouseSensitivity * (zoomed ? EdwinCraft.Graphics.Renderer.ZoomFactor : 1);
+        if (settings.InvertMouseY) delta.Y = -delta.Y;
+        return delta;
+    }
     public void LookUpdate(Vector2 position)
     {
-        if (_last is { } last) _look += (position - last) * _settings.MouseSensitivity
-            * (_input.IsActionPressed(Actions.Zoom) ? EdwinCraft.Graphics.Renderer.ZoomFactor : 1);
+        if (_last is { } last) _look += LookDelta(position - last, _settings, _input.IsActionPressed(Actions.Zoom));
         _last = position;
     }
     public MovementSample Read(double deltaSeconds)

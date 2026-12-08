@@ -25,6 +25,8 @@ public class GameSettings
     // Movement
     public float PlayerMoveSpeed { get; set; } = 10f;
     public float MouseSensitivity { get; set; } = 0.1f;
+    /// <summary>Moving the mouse up looks down.</summary>
+    public bool InvertMouseY { get; set; }
     /// <summary>Vertical field of view in degrees.</summary>
     public float FieldOfView { get; set; } = DefaultFieldOfView;
     public const float DefaultFieldOfView = 45f;
@@ -97,6 +99,7 @@ public class GameSettings
                 MaxChunkMeshesInRam = this.MaxChunkMeshesInRam,
                 PlayerMoveSpeed = this.PlayerMoveSpeed,
                 MouseSensitivity = this.MouseSensitivity,
+                InvertMouseY = this.InvertMouseY,
                 FieldOfView = this.FieldOfView,
                 Seed = this.Seed,
                 Worldtype = this.Worldtype,

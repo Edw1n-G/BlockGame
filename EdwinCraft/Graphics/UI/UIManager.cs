@@ -170,6 +170,9 @@ namespace EdwinCraft.Graphics.UI
                         {
                             _settings.SetFieldOfView(fov);
                         }
+
+                        bool invert = _settings.InvertMouseY;
+                        if (ui.Checkbox(ref invert, "Invert Mouse Y").Changed) _settings.InvertMouseY = invert;
                     });
             
             }

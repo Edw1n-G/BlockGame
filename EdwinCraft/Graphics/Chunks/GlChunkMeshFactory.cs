@@ -25,9 +25,10 @@ internal sealed class GlChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
     private long _peakReserved, _peakPadding;
     private static double Now => (double)Stopwatch.GetTimestamp() / Stopwatch.Frequency;
 
-    // Two vec4s match std430 and leave space for future chunk metadata.
+    // Two 16-byte rows match std430 and leave space for future chunk metadata. The origin is in whole blocks so the
+    // shader can subtract the camera's block exactly (camera-relative rendering, see CameraOrigin).
     [StructLayout(LayoutKind.Sequential)]
-    internal struct ChunkTransform { public Vector4 OriginScale; public Vector4 Reserved; }
+    internal struct ChunkTransform { public int OriginX, OriginY, OriginZ; public float Scale; public Vector4 Reserved; }
 
     public GlChunkMeshFactory(GL gl, int slabBytes = MeshPageAllocator.SlabBytes, int pageFaces = MeshPageAllocator.PageFaces)
     {
@@ -57,6 +58,8 @@ internal sealed class GlChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
         if (model.M11 != model.M22 || model.M11 != model.M33 || model.M12 != 0 || model.M13 != 0 ||
             model.M21 != 0 || model.M23 != 0 || model.M31 != 0 || model.M32 != 0 || model.M14 != 0 || model.M24 != 0 || model.M34 != 0 || model.M44 != 1)
             throw new ArgumentException("Chunk transform must be uniform scale plus translation.", nameof(model));
+        if (!float.IsInteger(model.M41) || !float.IsInteger(model.M42) || !float.IsInteger(model.M43))
+            throw new ArgumentException("Chunk origin must be whole blocks.", nameof(model));
         if (!Allocator.TryAllocate(faces.Length / 2, out var allocation)) throw new MeshPageCapacityException();
         int slot = -1;
         try
@@ -69,7 +72,7 @@ internal sealed class GlChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
                 Array.Resize(ref _transforms, checked(_transforms.Length * 2));
                 ResizeTransforms();
             }
-            _transforms[slot] = new() { OriginScale = new(model.M41, model.M42, model.M43, model.M11) };
+            _transforms[slot] = new() { OriginX = (int)model.M41, OriginY = (int)model.M42, OriginZ = (int)model.M43, Scale = model.M11 };
             WriteTransform(slot);
             int offset = 0;
             foreach (var run in allocation!.Runs)

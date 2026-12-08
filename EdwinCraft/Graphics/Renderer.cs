@@ -211,23 +211,24 @@ public class Renderer : IDisposable
         if (Wireframe) _gl.PolygonMode(TriangleFace.FrontAndBack, PolygonMode.Fill);
 
         if (Rain is { Count: > 0 } rain && !CameraInWater)
-            _rainRenderer?.Draw(rain, _activeShader.View, _activeShader.Projection,
+            _rainRenderer?.Draw(rain, _activeShader.Origin, _activeShader.View, _activeShader.Projection,
                 (_activeShader.FogColor * 0.5f + new System.Numerics.Vector3(0.4f)) * _activeShader.Daylight,
                 new System.Numerics.Vector3(0.95f) * _activeShader.Daylight);
 
+        var origin = _activeShader.Origin;
         if (Particles is { Count: > 0 } particles)
-            _particleRenderer?.Draw(particles, _activeShader.View, _activeShader.Projection, _terrainTexture,
+            _particleRenderer?.Draw(particles, origin, _activeShader.View, _activeShader.Projection, _terrainTexture,
                 EdwinCraft.Window.WindowSetup.Window.FramebufferSize.Y, _activeShader.Daylight);
 
         if (PlayerFeet is { } feet)
-            _playerModel?.Draw(_activeShader.View, _activeShader.Projection, feet, PlayerLook, _activeShader.Daylight);
+            _playerModel?.Draw(_activeShader.View, _activeShader.Projection, origin.Relative(feet), PlayerLook, _activeShader.Daylight);
 
         if (ChunkBorders)
-            _highlight?.Draw(_activeShader.View, _activeShader.Projection, ChunkCorner(_camera.Position),
+            _highlight?.Draw(_activeShader.View, _activeShader.Projection, origin.Relative(ChunkCorner(_camera.Position)),
                 ChunkData.ChunkSize, new System.Numerics.Vector3(1f, 0.85f, 0.1f));
 
         if (HighlightedBlock is { } block)
-            _highlight?.Draw(_activeShader.View, _activeShader.Projection, block);
+            _highlight?.Draw(_activeShader.View, _activeShader.Projection, origin.Relative(block));
 
         while (ChunkProvider.UnloadQueue.TryDequeue(out BaseMesher? chunk))
         {

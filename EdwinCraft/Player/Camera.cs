@@ -39,6 +39,12 @@ public class Camera(Vector3 position)
     {
         return Matrix4x4.CreateLookAt(Position, Position + Front, GlobalUp);
     }
+
+    /// <summary>The view matrix with the camera at the origin, for camera-relative rendering (see <see cref="CameraOrigin"/>).</summary>
+    public Matrix4x4 GetRelativeViewMatrix()
+    {
+        return Matrix4x4.CreateLookAt(Vector3.Zero, Front, GlobalUp);
+    }
     
     /// <summary>Applies yaw/pitch deltas in degrees, clamping pitch to -89..89 to avoid flipping.</summary>
     public void Rotate(float deltayaw, float deltapitch)

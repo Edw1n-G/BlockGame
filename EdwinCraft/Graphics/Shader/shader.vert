@@ -1,11 +1,14 @@
 #version 460 core
 
 layout(std430, binding = 0) readonly buffer FaceBuffer { uint faceWords[]; };
-struct ChunkTransform { vec4 originScale; vec4 reserved; };
+// Whole-block origin (exact at any world coordinate) and LOD scale; must match GlChunkMeshFactory.ChunkTransform.
+struct ChunkTransform { ivec3 origin; float scale; vec4 reserved; };
 layout(std430, binding = 1) readonly buffer ChunkBuffer { ChunkTransform chunks[]; };
 uniform mat4 uView;
 uniform mat4 uProjection;
-uniform vec3 uCameraPosition;
+// Viewing camera split into whole blocks and a fraction in [0, 1); uView has no translation (see CameraOrigin).
+uniform ivec3 uCameraBlock;
+uniform vec3 uCameraFraction;
 out vec3 fragTexCoords;
 out float fragHorizontalDistance;
 out float fragbrightness;
@@ -37,13 +40,12 @@ void main()
     int face = int((faceData >> 12) & 7u);
     vec3 blockPosition = vec3(faceData & 15u, (faceData >> 4) & 15u, (faceData >> 8) & 15u);
     vec3 position = blockPosition + corners[face * 4 + corner];
-    vec4 transform = chunks[gl_BaseInstance].originScale;
-    mat4 model = mat4(vec4(transform.w, 0, 0, 0), vec4(0, transform.w, 0, 0),
-                      vec4(0, 0, transform.w, 0), vec4(transform.xyz, 1));
-    vec4 world = model * vec4(position, 1.0);
-    gl_Position = uProjection * uView * world;
-    fragWorld = world.xyz;
-    fragHorizontalDistance = length(world.xz - uCameraPosition.xz);
+    ChunkTransform chunk = chunks[gl_BaseInstance];
+    // Camera-relative: the integer subtraction is exact, so precision depends only on the distance to the camera.
+    vec3 relative = vec3(chunk.origin - uCameraBlock) - uCameraFraction + position * chunk.scale;
+    gl_Position = uProjection * uView * vec4(relative, 1.0);
+    fragWorld = vec3(chunk.origin) + position * chunk.scale;
+    fragHorizontalDistance = length(relative.xz);
     fragTexCoords = vec3(quadUVs[corner], float((faceData >> 15) & 65535u));
     fragbrightness = aoLookup[(ao >> (2 * corner)) & 3u] * faceShade[face];
 }

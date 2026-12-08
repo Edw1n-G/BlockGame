@@ -172,6 +172,7 @@ public class Game : IStates
         try
         {
             _playerRenderer.TimeOfDay = _context.Settings.DayNight ? TimeOfDay : null;
+            _playerRenderer.Zoomed = _benchmark == null && !Paused && _inputManager.IsActionPressed(Actions.Zoom);
             if (_benchmark == null)
             {
                 var eye = (DebugCamera ?? PlayerCamera).Position;

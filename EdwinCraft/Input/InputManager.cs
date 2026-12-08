@@ -25,7 +25,8 @@ public enum Actions
     Sprint,
     PickBlock,
     Screenshot,
-    ToggleDebugUi
+    ToggleDebugUi,
+    Zoom
 }
 
 /// <summary>Maps keyboard and mouse input to semantic actions and registered callbacks.</summary>
@@ -90,6 +91,7 @@ public class InputManager
         _keyBindings.Add(Actions.ToggleMouseLock, Key.F);
         _keyBindings.Add(Actions.ToggleWalkMode, Key.G);
         _keyBindings.Add(Actions.Sprint, Key.ControlLeft);
+        _keyBindings.Add(Actions.Zoom, Key.C);
         for (int slot = 0; slot < 9; slot++)
             _keyBindings.Add(Actions.HotbarSlot1 + slot, Key.Number1 + slot);
     }

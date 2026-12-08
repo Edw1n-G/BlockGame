@@ -18,7 +18,8 @@ public sealed class RealMovementInput : IMovementInput, IDisposable
     }
     public void LookUpdate(Vector2 position)
     {
-        if (_last is { } last) _look += (position - last) * _settings.MouseSensitivity;
+        if (_last is { } last) _look += (position - last) * _settings.MouseSensitivity
+            * (_input.IsActionPressed(Actions.Zoom) ? EdwinCraft.Graphics.Renderer.ZoomFactor : 1);
         _last = position;
     }
     public MovementSample Read(double deltaSeconds)

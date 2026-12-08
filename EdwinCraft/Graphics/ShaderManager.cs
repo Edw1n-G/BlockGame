@@ -14,6 +14,10 @@ public class ShaderManager : IDisposable
     
     private readonly Shader _shader;
     private GL _gl; 
+
+    /// <summary>View and projection used by the last <see cref="Use"/> call, for overlays drawn in the same frame.</summary>
+    public Matrix4x4 View { get; private set; }
+    public Matrix4x4 Projection { get; private set; }
     
     public ShaderManager(GL gl, string vertexShaderFile, string fragmentShaderFile)
     {
@@ -50,11 +54,13 @@ public class ShaderManager : IDisposable
             var debugProjection = Matrix4x4.CreatePerspectiveFieldOfView(MathHelper.DegreesToRadians(45.0f), global::EdwinCraft.States.Game.DebugCamera.AspectRatio, global::EdwinCraft.States.Game.DebugCamera.nearPlane, global::EdwinCraft.States.Game.DebugCamera.farPlane);
             _shader.SetUniform("uView", debugView);
             _shader.SetUniform("uProjection", debugProjection);
+            View = debugView; Projection = debugProjection;
         }
         else
         {
             _shader.SetUniform("uView", view);
             _shader.SetUniform("uProjection", projection);
+            View = view; Projection = projection;
         }
 
         _shader.SetUniform("uTexture", 0);

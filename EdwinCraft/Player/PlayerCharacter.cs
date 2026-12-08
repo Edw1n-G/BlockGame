@@ -126,11 +126,17 @@ public class PlayerCharacter : IDisposable
         inputManager.MouseScrolled += OnScroll;
     }
 
+    /// <summary>Reach of block interaction, in blocks.</summary>
+    public const float Reach = 5.0f;
+
+    /// <summary>Casts the interaction ray from the player camera.</summary>
+    public BlockResult AimRay() => _physics != null
+        ? _physics.CastRay(MathHelper.ToGeneric(Camera.Position), MathHelper.ToGeneric(Camera.Front), Reach)
+        : Physics.Raycast(MathHelper.ToGeneric(Camera.Position), MathHelper.ToGeneric(Camera.Front), Reach);
+
     private void DestroyBlock()
     {
-        BlockResult hit = _physics != null
-            ? _physics.CastRay(MathHelper.ToGeneric(Camera.Position), MathHelper.ToGeneric(Camera.Front), 5.0f)
-            : Physics.Raycast(MathHelper.ToGeneric(Camera.Position), MathHelper.ToGeneric(Camera.Front), 5.0f);
+        BlockResult hit = AimRay();
 
         if (hit.Hit)
         {
@@ -147,9 +153,7 @@ public class PlayerCharacter : IDisposable
 
     private void PlaceBlock()
     {
-        BlockResult hit = _physics != null
-            ? _physics.CastRay(MathHelper.ToGeneric(Camera.Position), MathHelper.ToGeneric(Camera.Front), 5.0f)
-            : Physics.Raycast(MathHelper.ToGeneric(Camera.Position), MathHelper.ToGeneric(Camera.Front), 5.0f);
+        BlockResult hit = AimRay();
 
         if (hit.Hit)
         {

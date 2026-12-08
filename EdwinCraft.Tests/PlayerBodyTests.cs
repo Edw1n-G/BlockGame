@@ -57,6 +57,26 @@ public class PlayerBodyTests
     }
 
     [Fact]
+    public void SneakingStopsAtEdgesButWalkingFallsOff()
+    {
+        // A 3x3 platform at y 10 with nothing around it.
+        var platform = Enumerable.Range(0, 3).SelectMany(x => Enumerable.Range(0, 3).Select(z => (x, 9, z))).ToArray();
+        Func<int, int, int, bool> world = (x, y, z) => platform.Contains((x, y, z));
+        var sneaker = new PlayerBody(new Vector3(1.5f, 10, 1.5f), world);
+        Run(sneaker, 0.2f);
+        Assert.True(sneaker.OnGround);
+        for (float t = 0; t < 2; t += Tick) sneaker.Step(Tick, new Vector2(4, 1), false, sneak: true);
+        Assert.Equal(10, sneaker.Position.Y, 4);
+        Assert.True(sneaker.Position.X > 3, $"Expected to lean over the edge, at {sneaker.Position.X}.");
+        Assert.True(sneaker.Position.X < 3 + PlayerBody.HalfWidth);
+
+        var walker = new PlayerBody(new Vector3(1.5f, 10, 1.5f), world);
+        Run(walker, 0.2f);
+        Run(walker, 2, new Vector2(4, 0));
+        Assert.True(walker.Position.Y < 9);
+    }
+
+    [Fact]
     public void WallsStopHorizontalMovementButSlidingContinues()
     {
         var wall = Enumerable.Range(-5, 11).SelectMany(z => new[] { (3, 0, z), (3, 1, z) }).ToArray();

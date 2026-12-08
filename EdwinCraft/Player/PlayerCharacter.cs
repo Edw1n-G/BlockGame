@@ -118,10 +118,10 @@ public class PlayerCharacter : IDisposable
     }
 
     /// <summary>Advances the walking body and moves the camera to its eyes.</summary>
-    public void Walk(float seconds, Vector2 horizontalVelocity, bool jump)
+    public void Walk(float seconds, Vector2 horizontalVelocity, bool jump, bool sneak = false)
     {
         if (Body is not { } body) return;
-        body.Step(seconds, horizontalVelocity, jump);
+        body.Step(seconds, horizontalVelocity, jump, sneak);
         SetPosition(body.EyePosition);
     }
 

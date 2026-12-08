@@ -66,7 +66,8 @@ public sealed class PlayerBody
     }
 
     /// <summary>Advances the body with a horizontal world-space velocity in blocks per second.</summary>
-    public void Step(float seconds, Vector2 horizontalVelocity, bool jump)
+    /// <param name="sneak">While sneaking on the ground, horizontal moves that would leave no block under the body are cancelled, so the body never walks off an edge.</param>
+    public void Step(float seconds, Vector2 horizontalVelocity, bool jump, bool sneak = false)
     {
         float dt = Math.Clamp(seconds, 0, MaxStepSeconds);
         if (dt == 0) return;
@@ -89,10 +90,13 @@ public sealed class PlayerBody
         Offset(ref box, 1, dy);
         var start = box;
         float wantX = horizontalVelocity.X * dt, wantZ = horizontalVelocity.Y * dt;
+        bool guard = sneak && OnGround && !InFluid;
         float dx = MoveAxis(box, 0, wantX);
+        if (guard && dx != 0 && !HasGroundBelow(Shifted(box, 0, dx))) dx = 0;
         Offset(ref box, 0, dx);
         float dz = MoveAxis(box, 2, wantZ);
-        if (OnGround && (dx != wantX || dz != wantZ) && TryStepUp(start, wantX, wantZ, out var stepped)
+        if (guard && dz != 0 && !HasGroundBelow(Shifted(box, 2, dz))) dz = 0;
+        if (!guard && OnGround && (dx != wantX || dz != wantZ) && TryStepUp(start, wantX, wantZ, out var stepped)
             && MathF.Abs(stepped.X) + MathF.Abs(stepped.Z) > MathF.Abs(dx) + MathF.Abs(dz) + Epsilon)
         {
             Position += new Vector3(stepped.X, dy + stepped.Y, stepped.Z);
@@ -118,6 +122,22 @@ public sealed class PlayerBody
         float fall = MoveAxis(box, 1, -rise);
         moved = new Vector3(dx, rise + fall, dz);
         return true;
+    }
+
+    private static AABB Shifted(AABB box, int axis, float d)
+    {
+        Offset(ref box, axis, d);
+        return box;
+    }
+
+    // Whether any solid cell lies directly under the box's footprint.
+    private bool HasGroundBelow(AABB box)
+    {
+        int y = Floor(box.MinY - Epsilon);
+        for (int x = Floor(box.MinX + Epsilon); x <= Floor(box.MaxX - Epsilon); x++)
+        for (int z = Floor(box.MinZ + Epsilon); z <= Floor(box.MaxZ - Epsilon); z++)
+            if (_isSolid(x, y, z)) return true;
+        return false;
     }
 
     // Returns the allowed displacement along one axis, stopping at the first solid cell entered.

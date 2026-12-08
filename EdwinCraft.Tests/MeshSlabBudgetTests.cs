@@ -17,7 +17,9 @@ public class MeshSlabBudgetTests
         int before = MeshSlabBudget.SlabLimit(free, 0, metadata, slab, pages);
         Assert.Equal(63, before);
         Assert.Equal(before, MeshSlabBudget.SlabLimit(free - reserved, reserved, metadata, slab, pages));
-        Assert.Equal(0, MeshSlabBudget.SlabLimit(0, 0, metadata, slab, pages));
+        // A zero or tiny report must still leave room for one slab so uploads can make progress.
+        Assert.Equal(1, MeshSlabBudget.SlabLimit(0, 0, metadata, slab, pages));
+        Assert.Equal(1, MeshSlabBudget.SlabLimit(32UL * 1024 * 1024, 0, metadata, slab, pages));
         Assert.Equal(3, MeshSlabBudget.SlabLimit(null, 0, metadata, slab, pages));
     }
 

@@ -52,10 +52,13 @@ public sealed class ChunkStore : IDisposable
         return true;
     }
 
-    /// <summary>Whether a world has saved edits.</summary>
-    public static bool HasSavedWorld(string root, int seed, string worldtype) =>
-        System.IO.Directory.Exists(WorldDirectory(root, seed, worldtype)) &&
-        System.IO.Directory.EnumerateFiles(WorldDirectory(root, seed, worldtype), "*.chunk").Any();
+    /// <summary>Whether a world has saved edits or a saved player state.</summary>
+    public static bool HasSavedWorld(string root, int seed, string worldtype)
+    {
+        string directory = WorldDirectory(root, seed, worldtype);
+        return System.IO.Directory.Exists(directory) &&
+            (System.IO.Directory.EnumerateFiles(directory, "*.chunk").Any() || File.Exists(Path.Combine(directory, PlayerSave.FileName)));
+    }
 
     /// <summary>Queues a copy-on-write snapshot of the chunk. Only LOD0 chunks are stored.</summary>
     public void Save(ChunkData chunk)

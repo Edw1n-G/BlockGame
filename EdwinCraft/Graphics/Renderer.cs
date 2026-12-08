@@ -1,3 +1,4 @@
+using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Terrain.Selection;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Engine;
@@ -19,6 +20,9 @@ public class Renderer : IDisposable
     private GL _gl = null!;
 
     private ShaderManager _terrainshader = null!;
+    // Same shaders built with FLUID_DITHER: water drawn see-through. Null when there is no fluid block.
+    private ShaderManager? _fluidShader;
+    private ShaderManager _activeShader = null!;
     private TextureArray _terrainTexture = null!;
     private Camera _camera = null!;
     private readonly ChunkDrawList _drawList = new();
@@ -55,6 +59,13 @@ public class Renderer : IDisposable
         
         _camera = camera;
         _terrainshader = new ShaderManager(_gl, "shader.vert", "shader.frag");
+        _activeShader = _terrainshader;
+        var registry = EngineContext.Current?.BlockRegistry ?? BlockDefinitionLoader.Current;
+        if (registry.FluidId != 0)
+            _fluidShader = new ShaderManager(_gl, "shader.vert", "shader.frag", ["FLUID_DITHER"])
+            {
+                FluidLayer = registry.Get(registry.FluidId, BlockDefinitionLoader.Top)
+            };
         _highlight = new BlockHighlight(_gl);
         _terrainTexture = terrainTexture;
         
@@ -98,10 +109,11 @@ public class Renderer : IDisposable
         
         var settings = ChunkProvider.Settings;
         // End fog half a chunk inside the selection so the outermost ring never pops in visibly.
-        _terrainshader.FogEnd = !settings.Fog ? 0
+        _activeShader = settings.SeeThroughWater && _fluidShader != null ? _fluidShader : _terrainshader;
+        _activeShader.FogEnd = !settings.Fog ? 0
             : settings.Lod ? Math.Max(Lod1FogEndFor(settings.Lod1Distance), FogEndFor(settings.RenderDistance)) : FogEndFor(settings.RenderDistance);
-        Frustum frustum = _terrainshader.Use(_gl, _camera);
-        _terrainshader.BindTexture(_terrainTexture);
+        Frustum frustum = _activeShader.Use(_gl, _camera);
+        _activeShader.BindTexture(_terrainTexture);
 
         while (ChunkProvider.UploadQueue.TryDequeue(out BaseMesher? chunk))
         {
@@ -155,7 +167,7 @@ public class Renderer : IDisposable
         _pagedMeshes?.Draw();
 
         if (HighlightedBlock is { } block)
-            _highlight?.Draw(_terrainshader.View, _terrainshader.Projection, block);
+            _highlight?.Draw(_activeShader.View, _activeShader.Projection, block);
 
         while (ChunkProvider.UnloadQueue.TryDequeue(out BaseMesher? chunk))
         {
@@ -170,8 +182,9 @@ public class Renderer : IDisposable
     {
         var sky = TimeOfDay is { } time ? DayCycle.SkyColor(time) : DayCycle.DaySky;
         _gl.ClearColor(sky.X, sky.Y, sky.Z, 1f);
-        _terrainshader.FogColor = sky;
-        _terrainshader.Daylight = TimeOfDay is { } t ? DayCycle.Light(t) : 1;
+        float daylight = TimeOfDay is { } t ? DayCycle.Light(t) : 1;
+        foreach (var shader in new[] { _terrainshader, _fluidShader })
+            if (shader != null) { shader.FogColor = sky; shader.Daylight = daylight; }
         _gl.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
     }
     
@@ -180,6 +193,7 @@ public class Renderer : IDisposable
         if (_disposed) return;
         // Game owns the texture, EngineContext owns chunks, and StateManager owns GL.
         _terrainshader.Dispose();
+        _fluidShader?.Dispose();
         _highlight?.Dispose();
         _disposed = true;
     }

@@ -25,17 +25,19 @@ public class ShaderManager : IDisposable
     public Vector3 FogColor { get; set; } = new(100f / 255f, 149f / 255f, 237f / 255f);
     /// <summary>Terrain light multiplier from the day cycle; 1 is full daylight.</summary>
     public float Daylight { get; set; } = 1;
+    /// <summary>Texture layer drawn see-through (water) by a program built with FLUID_DITHER; -1 for none.</summary>
+    public float FluidLayer { get; set; } = -1;
     /// <summary>Fraction of <see cref="FogEnd"/> where fog begins.</summary>
     public const float FogStartFraction = 0.6f;
     
-    public ShaderManager(GL gl, string vertexShaderFile, string fragmentShaderFile)
+    public ShaderManager(GL gl, string vertexShaderFile, string fragmentShaderFile, IReadOnlyList<string>? defines = null)
     {
         _gl = gl;
 
         string vertPath = Path.Combine(AppContext.BaseDirectory, "Graphics", "Shader", vertexShaderFile);
         string fragPath = Path.Combine(AppContext.BaseDirectory, "Graphics", "Shader", fragmentShaderFile);
         
-        _shader = new Shader(gl, vertPath, fragPath);
+        _shader = new Shader(gl, vertPath, fragPath, defines);
     }
     
     /// <summary>Applies rendering state and camera uniforms, returning the camera's culling frustum.</summary>
@@ -80,6 +82,7 @@ public class ShaderManager : IDisposable
         _shader.SetUniform("uFogStart", FogEnd * FogStartFraction);
         _shader.SetUniform("uFogEnd", FogEnd);
         _shader.SetUniform("uDaylight", Daylight);
+        if (FluidLayer >= 0) _shader.SetUniform("uFluidLayer", FluidLayer);
 
         return frustum;
     }

@@ -50,6 +50,8 @@ public class GameSettings
     public bool Fog { get; set; } = true;
     /// <summary>Advance the time of day; when off, it stays at noon-like full daylight.</summary>
     public bool DayNight { get; set; } = true;
+    /// <summary>Draw water see-through (screen-door pattern) so terrain under it stays visible.</summary>
+    public bool SeeThroughWater { get; set; } = true;
     /// <summary>Seconds between autosaves of edited chunks and the player; 0 saves only on exit.</summary>
     public float AutosaveSeconds { get; set; } = 30;
     /// <summary>Length of a full day-night cycle in seconds.</summary>
@@ -91,6 +93,7 @@ public class GameSettings
                 Msaa = this.Msaa,
                 Fog = this.Fog,
                 DayNight = this.DayNight,
+                SeeThroughWater = this.SeeThroughWater,
                 AutosaveSeconds = this.AutosaveSeconds,
                 DayLengthSeconds = this.DayLengthSeconds,
                 FrameRate = this.FrameRate,

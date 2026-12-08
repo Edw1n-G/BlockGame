@@ -51,16 +51,16 @@ High Prio Todos:
 - general debugging tools (added debug cam and ui)
 - LODs (first step: a LOD1 far-terrain ring beyond the render distance; see Documentation.md)
   - LOD0 chunks but without the data
-- Player Object
+- Player Object (first step: third-person view on F5 with a simple box figure)
 - ~~Physics~~ (walking mode with gravity and collision, toggle with G)
 
 Low Prio Todos:
-- shading (AO done)
+- shading (AO and per-face direction shading done)
 - ~~Block breaking effects~~ (debris particles)
 - Sound and Music
 - ~~water~~ (static sea level water with swimming)
 - Data driven terrain generation
-- Engine Integration with the FastNoise 2 node editor (first step: the engine follows the tree selected in a running Node Editor when "Node Editor Live-Link" is ticked in the start menu settings; see Documentation.md)
+- Engine Integration with the FastNoise 2 node editor (with "Node Editor Live-Link" ticked in the start menu: the engine follows the tree selected in a running Node Editor, F6 sends the terrain's tree to the editor, F7 starts the editor, F8 copies the tree; the world graph can be pasted in the start menu settings; see Documentation.md)
 - better terrain (using node based fastnoise2)
   - biomes
   - caves (simple noise tunnels; see Documentation.md)

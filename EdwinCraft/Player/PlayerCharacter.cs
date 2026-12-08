@@ -107,7 +107,7 @@ public class PlayerCharacter : IDisposable
         _selectedBlockId = (ushort)(index + 1);
     }
 
-    private void OnScroll(float amount) => CycleBlock(amount > 0 ? -1 : 1);
+    private void OnScroll(float amount) { if (InteractionEnabled) CycleBlock(amount > 0 ? -1 : 1); }
 
     /// <summary>Switches between free flight and walking with gravity and collision.</summary>
     public void ToggleWalkMode()
@@ -161,6 +161,9 @@ public class PlayerCharacter : IDisposable
         inputManager.MouseScrolled += OnScroll;
     }
 
+    /// <summary>When false (game paused), clicks neither break, place nor pick blocks.</summary>
+    public bool InteractionEnabled { get; set; } = true;
+
     /// <summary>Raised with the block position and ID just before a block is broken.</summary>
     public event Action<Vector3, ushort>? BlockBroken;
 
@@ -203,6 +206,7 @@ public class PlayerCharacter : IDisposable
     /// <summary>Selects the block under the crosshair for placing (middle click). Returns whether one was picked.</summary>
     public bool PickBlock()
     {
+        if (!InteractionEnabled) return false;
         BlockResult hit = AimRay();
         if (!hit.Hit) return false;
         ushort id = _world != null
@@ -215,6 +219,7 @@ public class PlayerCharacter : IDisposable
 
     private void DestroyBlock()
     {
+        if (!InteractionEnabled) return;
         BlockResult hit = AimRay();
 
         if (hit.Hit)
@@ -236,6 +241,7 @@ public class PlayerCharacter : IDisposable
 
     private void PlaceBlock()
     {
+        if (!InteractionEnabled) return;
         BlockResult hit = AimRay();
 
         if (hit.Hit)

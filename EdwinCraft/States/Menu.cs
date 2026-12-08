@@ -164,6 +164,7 @@ public class Menu : IStates
                     backgroundFrame.Show(ui, frameUi =>
                     {
                         frameUi.Label("WASD Shift Space - Movement");
+                        frameUi.Label("Esc - Pause Menu");
                         frameUi.Label("F - Mouse Toggle");
                         frameUi.Label("F1 - Debug Camera");
                         frameUi.Label("G - Walk / Fly");

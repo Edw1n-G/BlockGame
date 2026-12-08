@@ -66,8 +66,14 @@ public class Game : IStates
         _gl = gl;
         _inputManager = inputManager;
         _inputManager.LockMouse();
+        _manager = manager;
+        Paused = false;
         if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options == null)
+        {
             _inputManager.SetActionBindings(Actions.ToggleDebugCamera, ToggleDebugCamera);
+            // Escape pauses instead of closing the window; TryExit restores the close binding.
+            _inputManager.SetActionBindings(Actions.Close, TogglePause);
+        }
 
         // Frame benchmarks must not read or write saved worlds.
         if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options == null)
@@ -129,7 +135,12 @@ public class Game : IStates
         var jobContext = new JobContext(_terrainGenerator, _chunkProvider, _context.BlockRegistry);
         _context.JobScheduler.Start(_context.CoreAvailability.GetCores(), jobContext);
         
-        _uiManager = new UIManager(_chunkRequestor);
+        _uiManager = new UIManager(_chunkRequestor)
+        {
+            Resume = TogglePause,
+            ReturnToMenu = ReturnToMenu,
+            Quit = () => WindowSetup.Window.Close()
+        };
 
         // Request the initial chunk selection around the player.
         _player.ForceChunkUpdate();
@@ -180,6 +191,7 @@ public class Game : IStates
     public void Update(double deltaTime)
     {
         if (_benchmark?.MeasurementComplete == true) return;
+        if (_benchmark == null && Paused) { _chunkProvider.RequestMeshes(); return; }
         if (_benchmark == null)
         {
             _playerMovement.MovementUpdate(deltaTime);
@@ -204,6 +216,28 @@ public class Game : IStates
     }
 
     private double _sinceAutosave;
+    private StateManager? _manager;
+
+    /// <summary>Whether the pause menu is open: movement, block actions and time stop, the mouse is free.</summary>
+    public static bool Paused { get; private set; }
+
+    private void TogglePause()
+    {
+        Paused = !Paused;
+        _player.InteractionEnabled = !Paused;
+        if (Paused) _inputManager.UnlockMouse();
+        else
+        {
+            _inputManager.LockMouse();
+            _playerMovement.ResetLook();
+        }
+    }
+
+    private void ReturnToMenu()
+    {
+        SavePlayer();
+        _manager?.StateChange(new Menu());
+    }
     private BlockParticles? _particles;
 
     private void SavePlayer()
@@ -221,6 +255,8 @@ public class Game : IStates
         if (!_exitStarted)
         {
             _exitStarted = true;
+            Paused = false;
+            _inputManager?.SetActionBindings(Actions.Close, () => WindowSetup.Window.Close());
             _benchmark?.Abort(_chunkProvider);
             _benchmark?.DisposeGpuTimer();
             _uiIntegration?.Dispose();

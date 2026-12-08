@@ -23,6 +23,11 @@ namespace EdwinCraft.Graphics.UI
 
         private IReadOnlyList<(int Key, ushort BlockId, string Label)>? _hotbar;
 
+        /// <summary>Pause menu buttons.</summary>
+        public Action? Resume { get; init; }
+        public Action? ReturnToMenu { get; init; }
+        public Action? Quit { get; init; }
+
         public UIManager(ChunkRequestor requestor, GameSettings? settings = null)
         {
             _chunkRequestor = requestor;
@@ -40,6 +45,20 @@ namespace EdwinCraft.Graphics.UI
                 style.Visuals = visuals;
             });
             
+            if (global::EdwinCraft.States.Game.Paused)
+            {
+                new Egui.Containers.Area("PauseMenu")
+                    .Anchor(Align2.CenterCenter, new EVec2(0, 0))
+                    .Show(ctx, ui => new Egui.Containers.Frame { Fill = Color32.FromBlackAlpha(220), InnerMargin = Margin.Same(16) }
+                        .Show(ui, menu =>
+                        {
+                            menu.Heading("Pausiert");
+                            if (menu.Button("Weiter").Clicked) Resume?.Invoke();
+                            if (menu.Button("Zurück zum Hauptmenü").Clicked) ReturnToMenu?.Invoke();
+                            if (menu.Button("Spiel beenden").Clicked) Quit?.Invoke();
+                        }));
+            }
+
             new Egui.Containers.Area("crosshair")
                 .Anchor(Align2.CenterCenter, new EVec2(0, 0))
                 .Show(ctx, ui => { ui.Label("+"); });

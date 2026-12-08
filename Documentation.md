@@ -70,6 +70,7 @@ editing; copying it does not enable that feature. The old project-root DLLs were
 | Left / Right mouse | Destroy block / place block (reach 5 blocks) |
 | F | Toggle mouse lock (needed to use Egui windows in game) |
 | F1 | Toggle debug free camera |
+| Esc | In game: pause menu (Weiter, Zurück zum Hauptmenü, Spiel beenden); movement, block actions and the day cycle stop and the mouse is freed. In the main menu: quit. |
 | G | Toggle walking (gravity, collision, Space jumps) / flying |
 | Left Ctrl (hold) | Sprint: walking 8 instead of 5 blocks/s, flight 3× `PlayerMoveSpeed` |
 | 1–9 / mouse wheel | Select the block to place |

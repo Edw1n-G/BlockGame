@@ -79,8 +79,8 @@ public class PlayerCharacter : IDisposable
     public void ToggleWalkMode()
     {
         if (Body != null) { Body = null; return; }
-        Func<int, int, int, bool> isSolid = _world != null ? _world.IsSolidForMovement : World.Current.IsSolidForMovement;
-        Body = new PlayerBody(Camera.Position - new Vector3(0, PlayerBody.EyeHeight, 0), isSolid);
+        var world = _world ?? World.Current;
+        Body = new PlayerBody(Camera.Position - new Vector3(0, PlayerBody.EyeHeight, 0), world.IsSolidForMovement, world.IsFluid);
     }
 
     /// <summary>Advances the walking body and moves the camera to its eyes.</summary>

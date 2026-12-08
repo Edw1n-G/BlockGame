@@ -142,6 +142,18 @@ public class BlockRegistry : IDisposable
         return id;
     }
 
+    /// <summary>ID of the first block tagged <c>tag:fluid</c>, or 0 (air) when there is none.</summary>
+    public ushort FluidId
+    {
+        get
+        {
+            if (!_initialized) InitializeHeadless();
+            for (int i = 1; i < _definitions.Count; i++)
+                if (_definitions[i].Tags.Contains("tag:fluid")) return (ushort)i;
+            return 0;
+        }
+    }
+
     /// <summary>Number of registered blocks, including air at ID 0.</summary>
     public int BlockCount
     {

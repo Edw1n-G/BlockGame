@@ -71,10 +71,11 @@ editing; copying it does not enable that feature. The old project-root DLLs were
 | F | Toggle mouse lock (needed to use Egui windows in game) |
 | F1 | Toggle debug free camera |
 | G | Toggle walking (gravity, collision, Space jumps) / flying |
+| 1–9 / mouse wheel | Select the block to place |
 | F11 / F12 | Fullscreen / borderless fullscreen |
 | Esc | Close window |
 
-Placing always places `core:dirt`. There is no block selection or inventory.
+Right click places the selected block (default `core:dirt`). Keys 1–9 select the n-th registered block by ID (air excluded) and the mouse wheel cycles through all of them; the Player Information window shows the selection and the walk/fly mode. There is no inventory.
 
 ## 3. Repository layout
 

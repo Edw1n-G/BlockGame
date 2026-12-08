@@ -142,6 +142,16 @@ public class BlockRegistry : IDisposable
         return id;
     }
 
+    /// <summary>Number of registered blocks, including air at ID 0.</summary>
+    public int BlockCount
+    {
+        get
+        {
+            if (!_initialized) InitializeHeadless();
+            return _definitions.Count;
+        }
+    }
+
     /// <summary>Returns the namespaced block name, or null for an unknown ID.</summary>
     public string? GetBlockName(ushort blockId)
     {

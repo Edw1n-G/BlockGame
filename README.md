@@ -27,6 +27,7 @@ F12 Borderless
 WASD, Shift, Space Movement
 F Cursor Toggle
 G Walk / Fly (Space jumps while walking)
+1-9, Mouse Wheel Select Block
 
 
 High Prio Todos:

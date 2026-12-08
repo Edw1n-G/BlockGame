@@ -1,0 +1,52 @@
+using System.Numerics;
+using EdwinCraft.Core.Common;
+using EdwinCraft.Core.Engine;
+using EdwinCraft.Core.Settings;
+using EdwinCraft.Core.Terrain;
+using EdwinCraft.Input;
+using EdwinCraft.Player;
+using Silk.NET.Input;
+
+namespace EdwinCraft.Tests;
+
+[Collection("StaticFacades")]
+public class BlockSelectionTests
+{
+    [Fact]
+    public void NumberKeysAndWheelSelectThePlacedBlock()
+    {
+        using var session = new EngineSession(new GameSettings());
+        using var scope = session.Activate();
+        var registry = session.BlockRegistry;
+        var stone = new ushort[ChunkData.BlockCount];
+        Array.Fill(stone, registry.GetBlockId("core:stone"));
+        session.ChunkProvider.Chunkdata[new ChunkCoord(0, -1, 0, 0)] = new ChunkData(new ChunkCoord(0, -1, 0, 0), stone);
+        session.ChunkProvider.Chunkdata[new ChunkCoord(0, 0, 0, 0)] = new ChunkData(new ChunkCoord(0, 0, 0, 0));
+
+        var input = new InputManager();
+        var mouse = new FakeMouse();
+        input.InitializeDevices(new FakeKeyboard(), mouse);
+        using var player = new PlayerCharacter(new Vector3(8.5f, 2, 8.5f), input, session.World, session.Physics);
+        player.Camera.Rotate(0, 89); // Look straight down.
+
+        Assert.Equal(registry.GetBlockId("core:dirt"), player.SelectedBlockId);
+        Assert.Equal("core:dirt", player.SelectedBlockName);
+
+        int placeable = registry.BlockCount - 1;
+        input.KeyDown(null!, Key.Number1, 0);
+        Assert.Equal(1, player.SelectedBlockId);
+        player.CycleBlock(-1);
+        Assert.Equal(placeable, player.SelectedBlockId);
+        player.CycleBlock(1);
+        Assert.Equal(1, player.SelectedBlockId);
+        input.OnMouseWheel(mouse, new ScrollWheel(0, -1));
+        Assert.Equal(2, player.SelectedBlockId);
+        input.KeyDown(null!, Key.Number9, 0);
+        Assert.Equal(placeable >= 9 ? 9 : 2, player.SelectedBlockId);
+
+        ushort snow = registry.GetBlockId("core:snow");
+        player.SelectSlot(snow - 1);
+        input.OnMouseClick(mouse, MouseButton.Right, Vector2.Zero);
+        Assert.Equal(snow, session.World.GetBlockAt(8, 0, 8));
+    }
+}

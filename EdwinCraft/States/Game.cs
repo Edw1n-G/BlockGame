@@ -44,6 +44,9 @@ public class Game : IStates
     private static InputManager _inputManager = null!;
 
     private static PlayerCharacter _player = null!;
+    /// <summary>Selected placement block for the UI overlay.</summary>
+    public static string SelectedBlockName => _player?.SelectedBlockName ?? "";
+    public static bool IsWalking => _player?.IsWalking == true;
     private static PlayerMovement _playerMovement = null!;
     public static Camera PlayerCamera = null!;
     public static Camera? DebugCamera = null!;
@@ -88,6 +91,7 @@ public class Game : IStates
             _inputManager.SetActionBindings(Actions.DestroyBlock, () => { });
             _inputManager.SetActionBindings(Actions.PlaceBlock, () => { });
             _inputManager.SetActionBindings(Actions.ToggleWalkMode, () => { });
+            for (int slot = 0; slot < 9; slot++) _inputManager.SetActionBindings(Actions.HotbarSlot1 + slot, () => { });
             _inputManager.SetActionBindings(Actions.Fullscreen, () => { });
             _inputManager.SetActionBindings(Actions.Borderless, () => { });
         }

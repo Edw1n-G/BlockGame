@@ -27,7 +27,8 @@ public enum Actions
     Screenshot,
     ToggleDebugUi,
     Zoom,
-    SendToNodeEditor
+    SendToNodeEditor,
+    StartNodeEditor
 }
 
 /// <summary>Maps keyboard and mouse input to semantic actions and registered callbacks.</summary>
@@ -83,6 +84,7 @@ public class InputManager
         _keyBindings.Add(Actions.Screenshot, Key.F2);
         _keyBindings.Add(Actions.ToggleDebugUi, Key.F3);
         _keyBindings.Add(Actions.SendToNodeEditor, Key.F6);
+        _keyBindings.Add(Actions.StartNodeEditor, Key.F7);
         _keyBindings.Add(Actions.ToggleDebugCamera, Key.F1);
         _keyBindings.Add(Actions.Up, Key.Space);
         _keyBindings.Add(Actions.Down, Key.ShiftLeft);

@@ -26,7 +26,7 @@ public sealed class RealMovementInput : IMovementInput, IDisposable
         float Axis(Actions positive, Actions negative) =>
             (_input.IsActionPressed(positive) ? 1 : 0) - (_input.IsActionPressed(negative) ? 1 : 0);
         var result = new MovementSample(new Vector3(Axis(Actions.Right, Actions.Left),
-            Axis(Actions.Up, Actions.Down), Axis(Actions.Forward, Actions.Backward)), _look);
+            Axis(Actions.Up, Actions.Down), Axis(Actions.Forward, Actions.Backward)), _look, 1, _input.IsActionPressed(Actions.Sprint));
         _look = default;
         return result;
     }

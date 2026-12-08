@@ -139,7 +139,7 @@ public class Renderer : IDisposable
         _activeShader.FogEnd = CameraInWater ? UnderwaterFogEnd
             : !settings.Fog ? 0
             : settings.Lod ? Math.Max(Lod1FogEndFor(settings.Lod1Distance), FogEndFor(settings.RenderDistance)) : FogEndFor(settings.RenderDistance);
-        _activeShader.FieldOfView = settings.FieldOfView * (Zoomed ? ZoomFactor : 1);
+        _activeShader.FieldOfView = settings.FieldOfView * (Zoomed ? ZoomFactor : 1 + SprintFovBoost * SprintFovBlend);
         Frustum frustum = _activeShader.Use(_gl, _camera);
         if (settings.SkyGradient && _sky != null && !CameraInWater)
         {
@@ -245,6 +245,20 @@ public class Renderer : IDisposable
     public bool CameraInWater { get; set; }
     /// <summary>While true (zoom key held) the field of view shrinks by <see cref="ZoomFactor"/>.</summary>
     public bool Zoomed { get; set; }
+    /// <summary>0 = normal field of view, 1 = fully widened for sprinting; eased by <see cref="EaseSprintFov"/>.</summary>
+    public float SprintFovBlend { get; set; }
+    /// <summary>Extra field of view at full sprint (0.12 = 12 % wider).</summary>
+    public const float SprintFovBoost = 0.12f;
+    /// <summary>How fast the sprint field of view follows the sprint key, per second.</summary>
+    public const float SprintFovRate = 8f;
+
+    /// <summary>Moves <paramref name="blend"/> toward 1 while sprinting forward and toward 0 otherwise, without overshooting.</summary>
+    public static float EaseSprintFov(float blend, bool sprinting, float deltaSeconds)
+    {
+        float target = sprinting ? 1 : 0;
+        return blend + (target - blend) * Math.Clamp(deltaSeconds * SprintFovRate, 0, 1);
+    }
+
     /// <summary>Field of view and mouse-look multiplier while zoomed.</summary>
     public const float ZoomFactor = 0.25f;
 

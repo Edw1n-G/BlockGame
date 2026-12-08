@@ -115,7 +115,21 @@ internal sealed class ChunkSelectionPlan
         }
         Target = new(center,_shape!);
         if (previous is { } old && old.Center == center && old.Shape.Horizontal == horizontal && old.Shape.Vertical == vertical) return true;
-        return Target.AppendExcept(previous,Added,shouldStop) &&
-            (previous is null || previous.Value.AppendExcept(Target,Removed,shouldStop));
+        if (!Target.AppendExcept(previous,Added,shouldStop) ||
+            previous is not null && !previous.Value.AppendExcept(Target,Removed,shouldStop)) return false;
+        SortNearestFirst(Added,center);
+        return true;
+    }
+
+    /// <summary>Generation runs in request order, so the chunks around the player come first.</summary>
+    internal static void SortNearestFirst(List<ChunkCoord> coords, ChunkCoord center)
+    {
+        static long DistanceSquared(ChunkCoord c, ChunkCoord center)
+        {
+            // Coordinates wrap to short, like the selection shape.
+            long x = (short)(c.X-center.X), y = (short)(c.Y-center.Y), z = (short)(c.Z-center.Z);
+            return x*x + y*y + z*z;
+        }
+        coords.Sort((a,b) => DistanceSquared(a,center).CompareTo(DistanceSquared(b,center)));
     }
 }

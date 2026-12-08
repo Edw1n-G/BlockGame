@@ -92,4 +92,20 @@ public class IncrementalSelectionTests
         active.UnionWith(plan.Added); active.ExceptWith(plan.Removed);
         Assert.True(active.SetEquals(SelectionReference.Calculate(center,24,18)));
     }
+
+    [Fact]
+    public void AddedChunksAreRequestedNearestFirst()
+    {
+        var plan = new ChunkSelectionPlan();
+        var center = new ChunkCoord(32767,5,-3,0); // also across the short seam
+        Assert.True(plan.TryBuild(null,center,6,4));
+        static long Dist(ChunkCoord c, ChunkCoord o)
+        {
+            long x = (short)(c.X-o.X), y = (short)(c.Y-o.Y), z = (short)(c.Z-o.Z);
+            return x*x+y*y+z*z;
+        }
+        Assert.Equal(center, plan.Added[0]);
+        for (int i = 1; i < plan.Added.Count; i++)
+            Assert.True(Dist(plan.Added[i-1],center) <= Dist(plan.Added[i],center), $"index {i}");
+    }
 }

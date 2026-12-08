@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace EdwinCraft.Core.Player;
 
-public readonly record struct MovementSample(Vector3 Direction, Vector2 LookDegrees, float MovementFraction = 1);
+public readonly record struct MovementSample(Vector3 Direction, Vector2 LookDegrees, float MovementFraction = 1, bool Sprint = false);
 
 public interface IMovementInput
 {

@@ -71,6 +71,7 @@ editing; copying it does not enable that feature. The old project-root DLLs were
 | F | Toggle mouse lock (needed to use Egui windows in game) |
 | F1 | Toggle debug free camera |
 | G | Toggle walking (gravity, collision, Space jumps) / flying |
+| Left Ctrl (hold) | Sprint: walking 8 instead of 5 blocks/s, flight 3× `PlayerMoveSpeed` |
 | 1–9 / mouse wheel | Select the block to place |
 | F11 / F12 | Fullscreen / borderless fullscreen |
 | Esc | Close window |

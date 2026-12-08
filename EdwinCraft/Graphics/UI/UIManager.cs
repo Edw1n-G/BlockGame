@@ -162,6 +162,12 @@ namespace EdwinCraft.Graphics.UI
                         {
                             _settings.SetMouseSensitivity(sensitivity);
                         }
+
+                        float fov = _settings.FieldOfView;
+                        if (ui.Add(new Egui.Widgets.Slider<float>(ref fov, GameSettings.MinFieldOfView, GameSettings.MaxFieldOfView).Text("Field of View")).Changed)
+                        {
+                            _settings.SetFieldOfView(fov);
+                        }
                     });
             
             }

@@ -19,6 +19,7 @@ public class UserSettingsTests : IDisposable
         source.SetRenderDistance(12);
         source.SetSeed(77);
         source.SetMouseSensitivity(0.3f);
+        source.SetFieldOfView(70f);
         Assert.True(UserSettings.From(source).TrySave(_path));
 
         var target = new GameSettings();
@@ -26,6 +27,7 @@ public class UserSettingsTests : IDisposable
         Assert.Equal(12, target.RenderDistance);
         Assert.Equal(77, target.Seed);
         Assert.Equal(0.3f, target.MouseSensitivity);
+        Assert.Equal(70f, target.FieldOfView);
         Assert.False(target.Fog);
         Assert.False(target.DayNight);
         Assert.False(target.Lod);
@@ -51,5 +53,24 @@ public class UserSettingsTests : IDisposable
         Assert.Null(UserSettings.TryLoad(_path));
         File.Delete(_path);
         Assert.Null(UserSettings.TryLoad(_path));
+    }
+
+    [Fact]
+    public void FieldOfViewIsClampedAndDefaultsWhenMissing()
+    {
+        var settings = new GameSettings();
+        Assert.Equal(GameSettings.DefaultFieldOfView, settings.FieldOfView);
+        settings.SetFieldOfView(500f);
+        Assert.Equal(GameSettings.MaxFieldOfView, settings.FieldOfView);
+        settings.SetFieldOfView(1f);
+        Assert.Equal(GameSettings.MinFieldOfView, settings.FieldOfView);
+        settings.SetFieldOfView(float.NaN);
+        Assert.Equal(GameSettings.MinFieldOfView, settings.FieldOfView);
+
+        Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+        File.WriteAllText(_path, """{ "Seed": 5 }""");
+        var loaded = new GameSettings();
+        UserSettings.TryLoad(_path)!.ApplyTo(loaded);
+        Assert.Equal(GameSettings.DefaultFieldOfView, loaded.FieldOfView);
     }
 }

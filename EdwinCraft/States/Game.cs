@@ -174,6 +174,7 @@ public class Game : IStates
     {
         if (_benchmark?.MeasurementComplete == true) return;
         if (_benchmark == null) _playerMovement.MovementUpdate(deltaTime);
+        else _benchmark.Update(_playerMovement, PlayerCamera);
         if (_context.Settings.DayNight) TimeOfDay = DayCycle.Advance(TimeOfDay, deltaTime, _context.Settings.DayLengthSeconds);
         _sinceAutosave += deltaTime;
         if (_context.Settings.AutosaveSeconds > 0 && _sinceAutosave >= _context.Settings.AutosaveSeconds)
@@ -182,7 +183,6 @@ public class Game : IStates
             SavePlayer();
             _chunkProvider.SaveEditedChunks();
         }
-        else _benchmark.Update(_playerMovement, PlayerCamera);
         _chunkProvider.RequestMeshes();
     }
     

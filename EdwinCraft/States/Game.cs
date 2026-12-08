@@ -81,6 +81,7 @@ public class Game : IStates
             _inputManager.SetActionBindings(Actions.ToggleDebugCamera, ToggleDebugCamera);
             _inputManager.SetActionBindings(Actions.ToggleThirdPerson, ToggleThirdPerson);
             _inputManager.SetActionBindings(Actions.ToggleWireframe, () => _playerRenderer.Wireframe = !_playerRenderer.Wireframe);
+            _inputManager.SetActionBindings(Actions.ToggleChunkBorders, () => _playerRenderer.ChunkBorders = !_playerRenderer.ChunkBorders);
             // Escape pauses instead of closing the window; TryExit restores the close binding.
             _inputManager.SetActionBindings(Actions.Close, TogglePause);
             _inputManager.SetActionBindings(Actions.Screenshot, () => _screenshotRequested = true);

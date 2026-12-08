@@ -35,6 +35,9 @@ public class Renderer : IDisposable
     private GlChunkMeshFactory? _pagedMeshes;
     private long _nextMemoryQuery;
     private BlockHighlight? _highlight;
+    private PlayerModel? _playerModel;
+    /// <summary>Feet position of the player model to draw (third-person or debug camera); null draws none.</summary>
+    public System.Numerics.Vector3? PlayerFeet { get; set; }
     private ParticleRenderer? _particleRenderer;
     private RainRenderer? _rainRenderer;
     /// <summary>Rain drops to draw; null draws none.</summary>
@@ -79,6 +82,7 @@ public class Renderer : IDisposable
                 FluidLayer = registry.Get(registry.FluidId, BlockDefinitionLoader.Top)
             };
         _highlight = new BlockHighlight(_gl);
+        _playerModel = new PlayerModel(_gl);
         _sky = new Sky(_gl);
         _particleRenderer = new ParticleRenderer(_gl);
         _rainRenderer = new RainRenderer(_gl);
@@ -201,6 +205,9 @@ public class Renderer : IDisposable
             _particleRenderer?.Draw(particles, _activeShader.View, _activeShader.Projection, _terrainTexture,
                 EdwinCraft.Window.WindowSetup.Window.FramebufferSize.Y, _activeShader.Daylight);
 
+        if (PlayerFeet is { } feet)
+            _playerModel?.Draw(_activeShader.View, _activeShader.Projection, feet, _activeShader.Daylight);
+
         if (HighlightedBlock is { } block)
             _highlight?.Draw(_activeShader.View, _activeShader.Projection, block);
 
@@ -247,6 +254,7 @@ public class Renderer : IDisposable
         _fluidShader?.Dispose();
         _sky?.Dispose();
         _highlight?.Dispose();
+        _playerModel?.Dispose();
         _particleRenderer?.Dispose();
         _rainRenderer?.Dispose();
         _disposed = true;

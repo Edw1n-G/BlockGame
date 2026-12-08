@@ -89,4 +89,22 @@ public class UserSettingsTests : IDisposable
         var zoomed = EdwinCraft.Player.RealMovementInput.LookDelta(new System.Numerics.Vector2(10, 4), settings, zoomed: true);
         Assert.Equal(inverted * EdwinCraft.Graphics.Renderer.ZoomFactor, zoomed);
     }
+
+    [Fact]
+    public void ACustomWorldGraphIsSavedAndTheDefaultIsNot()
+    {
+        var custom = new GameSettings { Worldtype = "Ag@BBABA==" };
+        Assert.Equal("Ag@BBABA==", UserSettings.From(custom).Worldtype);
+        Assert.Null(UserSettings.From(new GameSettings()).Worldtype);
+
+        Assert.True(UserSettings.From(custom).TrySave(_path));
+        var loaded = new GameSettings();
+        UserSettings.TryLoad(_path)!.ApplyTo(loaded);
+        Assert.Equal("Ag@BBABA==", loaded.Worldtype);
+
+        File.WriteAllText(_path, """{ "Worldtype": "not a tree" }""");
+        var fallback = new GameSettings { Worldtype = "Ag@BBABA==" };
+        UserSettings.TryLoad(_path)!.ApplyTo(fallback);
+        Assert.Equal(GameSettings.DefaultWorldtype, fallback.Worldtype);
+    }
 }

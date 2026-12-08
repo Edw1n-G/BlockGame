@@ -35,7 +35,9 @@ public class GameSettings
     
     // World generation
     public int Seed { get; set; } = 1;
-    public string Worldtype { get; set; } = "HAkM@BpkEJFgIECKabRDsb@BPwQKBhDsUTi+GI/C9T0UAhYCFwkNCQg@ADwQAQD4XoUPwt7FC4/BAOPwnW8BAocCS4AAQ@BklCQs@BlRBCPwvU9GGZmJsAgAg@ADgC@BCiQIzczMPgkJ@BPkIQH4XrPhjNzEw/DBIkCM3MzD4JCQ@ADBCCAE@BQzczMvhg@B/JAL/CwAL7FE4PgwLAACAPwQ=";
+    /// <summary>The built-in world graph (encoded FastNoise2 node tree).</summary>
+    public const string DefaultWorldtype = "HAkM@BpkEJFgIECKabRDsb@BPwQKBhDsUTi+GI/C9T0UAhYCFwkNCQg@ADwQAQD4XoUPwt7FC4/BAOPwnW8BAocCS4AAQ@BklCQs@BlRBCPwvU9GGZmJsAgAg@ADgC@BCiQIzczMPgkJ@BPkIQH4XrPhjNzEw/DBIkCM3MzD4JCQ@ADBCCAE@BQzczMvhg@B/JAL/CwAL7FE4PgwLAACAPwQ=";
+    public string Worldtype { get; set; } = DefaultWorldtype;
     public int MapSize { get; set; } = 100;
 
     /// <summary>Root folder for saved worlds; null disables saving (tests and benchmarks).</summary>

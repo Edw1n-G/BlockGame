@@ -4,7 +4,8 @@ namespace EdwinCraft.Core.Settings;
 
 /// <summary>
 /// The user-facing settings that persist between runs (<c>settings.json</c> next to the saves
-/// folder). Engine internals and world-type data stay at their defaults. Unknown or missing
+/// folder). Engine internals stay at their defaults; the world graph is stored only when it is
+/// not the built-in one, so a changed default still reaches users who never picked another. Unknown or missing
 /// fields keep the defaults, and values go through the clamping setters.
 /// </summary>
 public sealed record UserSettings
@@ -26,6 +27,8 @@ public sealed record UserSettings
     public bool Weather { get; init; }
     public int FrameRate { get; init; }
     public bool VSync { get; init; }
+    /// <summary>A custom world graph (encoded node tree); null for <see cref="GameSettings.DefaultWorldtype"/>.</summary>
+    public string? Worldtype { get; init; }
 
     public const string FileName = "settings.json";
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
@@ -39,7 +42,8 @@ public sealed record UserSettings
         RenderDistance = s.RenderDistance, VerticalRenderDistance = s.VerticalRenderDistance,
         Lod = s.Lod, Lod1Distance = s.Lod1Distance, PlayerMoveSpeed = s.PlayerMoveSpeed,
         MouseSensitivity = s.MouseSensitivity, FieldOfView = s.FieldOfView, InvertMouseY = s.InvertMouseY, Seed = s.Seed, Fog = s.Fog, DayNight = s.DayNight,
-        SeeThroughWater = s.SeeThroughWater, SkyGradient = s.SkyGradient, Clouds = s.Clouds, Weather = s.Weather, FrameRate = s.FrameRate, VSync = s.VSync
+        SeeThroughWater = s.SeeThroughWater, SkyGradient = s.SkyGradient, Clouds = s.Clouds, Weather = s.Weather, FrameRate = s.FrameRate, VSync = s.VSync,
+        Worldtype = s.Worldtype == GameSettings.DefaultWorldtype ? null : s.Worldtype
     };
 
     public void ApplyTo(GameSettings s)
@@ -61,6 +65,8 @@ public sealed record UserSettings
         s.Weather = Weather;
         if (FrameRate > 0) s.SetFrameRate(FrameRate);
         s.SetVSync(VSync);
+        // A tree that no longer decodes (hand-edited file, other FastNoise2 version) keeps the default.
+        s.Worldtype = Terrain.Generation.Noise.NoiseCalculator.IsValidNodeTree(Worldtype) ? Worldtype! : GameSettings.DefaultWorldtype;
     }
 
     /// <summary>Loads settings over a copy of the defaults; returns null when the file is missing or unreadable.</summary>

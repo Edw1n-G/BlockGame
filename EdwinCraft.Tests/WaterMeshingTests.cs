@@ -30,6 +30,20 @@ public class WaterMeshingTests : EngineTestBase
     }
 
     [Fact]
+    public void SolidFacesTowardWaterInANeighborChunkAreKept()
+    {
+        var water = new ushort[ChunkData.BlockCount];
+        Array.Fill(water, Water);
+        AddChunk(new ChunkCoord(0, 1, 0, 0), water);
+        var floor = new ushort[ChunkData.BlockCount];
+        for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) floor[ChunkData.ToIndex(x, 15, z)] = Stone;
+        // Only the stone layer: 256 top faces under the water chunk, 256 bottom faces, 64 unloaded sides.
+        Assert.Equal(256u + 256 + 4 * 16, Faces(floor));
+        AddChunk(new ChunkCoord(0, 1, 0, 0), new ushort[ChunkData.BlockCount].Select(_ => Stone).ToArray());
+        Assert.Equal(256u + 4 * 16, Faces(floor));
+    }
+
+    [Fact]
     public void FacesBetweenWaterBlocksAreCulled()
     {
         var blocks = new ushort[ChunkData.BlockCount];

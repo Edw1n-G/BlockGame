@@ -14,6 +14,25 @@ public class Lod0Mesher : BaseMesher
     // Fluid (water) is see-through: solid faces next to it are kept, fluid faces only border air,
     // and fluid does not darken ambient occlusion. 0 when the registry has no fluid.
     private ushort _fluidId;
+
+    // Block arrays read through ChunkData.Blocks are never mutated afterwards (edits copy first),
+    // so whether one holds fluid can be cached per array.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ushort[], FluidScan> FluidScans = new();
+    private sealed record FluidScan(ushort FluidId, bool Contains);
+
+    private static bool ContainsFluid(ushort[]? blocks, ushort fluidId)
+    {
+        if (blocks == null || fluidId == 0) return false;
+        if (FluidScans.TryGetValue(blocks, out var scan) && scan.FluidId == fluidId) return scan.Contains;
+        bool contains = blocks.AsSpan().Contains(fluidId);
+        FluidScans.AddOrUpdate(blocks, new FluidScan(fluidId, contains));
+        return contains;
+    }
+
+    // Generic flags let the JIT compile a fluid-free mesher with the original comparisons.
+    private interface IFluidMode { static abstract bool Enabled { get; } }
+    private struct NoFluid : IFluidMode { public static bool Enabled => false; }
+    private struct WithFluid : IFluidMode { public static bool Enabled => true; }
     
     // The shader converts the packed AO level (0..3) to brightness.
     
@@ -33,7 +52,12 @@ public class Lod0Mesher : BaseMesher
         _fluidId = _blockRegistry.FluidId;
         CreateNeighborCache();
         snapshotsCaptured?.Invoke();
-        BuildMeshData();
+        // Fluid only changes faces toward face neighbors (and AO), so scan this chunk and those six.
+        bool fluid = ContainsFluid(_blockData, _fluidId);
+        for (int i = 0; !fluid && i < FaceNeighborSlots.Length; i++)
+            fluid = ContainsFluid(_neighborCache[FaceNeighborSlots[i]], _fluidId);
+        if (fluid) BuildMeshData<WithFluid>();
+        else BuildMeshData<NoFluid>();
     }
     
     private void CreateNeighborCache()
@@ -71,7 +95,10 @@ public class Lod0Mesher : BaseMesher
         }
     }
     
-    private void BuildMeshData()
+    // Neighbor cache slots (dx+1)*9 + (dy+1)*3 + (dz+1) of the six face neighbors.
+    private static readonly int[] FaceNeighborSlots = [4, 22, 10, 16, 12, 14];
+
+    private void BuildMeshData<TFluid>() where TFluid : struct, IFluidMode
     {
         Faces.Clear();
         _faceCount = 0;
@@ -89,23 +116,23 @@ public class Lod0Mesher : BaseMesher
             if (x > 0 && x < 15 && y > 0 && y < 15 && z > 0 && z < 15)
             {
                 ushort self = data[idx];
-                if (IsOpen(self, data[idx + 16]))  CreateCubeFace(x, y, z, BlockDefinitionLoader.Top);     // y+1
-                if (IsOpen(self, data[idx - 16]))  CreateCubeFace(x, y, z, BlockDefinitionLoader.Bottom);  // y-1
-                if (IsOpen(self, data[idx + 1]))   CreateCubeFace(x, y, z, BlockDefinitionLoader.Front);   // z+1
-                if (IsOpen(self, data[idx - 1]))   CreateCubeFace(x, y, z, BlockDefinitionLoader.Back);    // z-1
-                if (IsOpen(self, data[idx - 256])) CreateCubeFace(x, y, z, BlockDefinitionLoader.Left);    // x-1
-                if (IsOpen(self, data[idx + 256])) CreateCubeFace(x, y, z, BlockDefinitionLoader.Right);   // x+1
+                if (IsOpen<TFluid>(self, data[idx + 16]))  CreateCubeFace<TFluid>(x, y, z, BlockDefinitionLoader.Top);     // y+1
+                if (IsOpen<TFluid>(self, data[idx - 16]))  CreateCubeFace<TFluid>(x, y, z, BlockDefinitionLoader.Bottom);  // y-1
+                if (IsOpen<TFluid>(self, data[idx + 1]))   CreateCubeFace<TFluid>(x, y, z, BlockDefinitionLoader.Front);   // z+1
+                if (IsOpen<TFluid>(self, data[idx - 1]))   CreateCubeFace<TFluid>(x, y, z, BlockDefinitionLoader.Back);    // z-1
+                if (IsOpen<TFluid>(self, data[idx - 256])) CreateCubeFace<TFluid>(x, y, z, BlockDefinitionLoader.Left);    // x-1
+                if (IsOpen<TFluid>(self, data[idx + 256])) CreateCubeFace<TFluid>(x, y, z, BlockDefinitionLoader.Right);   // x+1
             }
             // Boundary blocks may need neighbor-chunk data.
             else
             {
                 ushort self = data[idx];
-                if (IsOpen(self, BlockAt(x, y + 1, z))) CreateCubeFace(x, y, z, BlockDefinitionLoader.Top);
-                if (IsOpen(self, BlockAt(x, y - 1, z))) CreateCubeFace(x, y, z, BlockDefinitionLoader.Bottom);
-                if (IsOpen(self, BlockAt(x, y, z + 1))) CreateCubeFace(x, y, z, BlockDefinitionLoader.Front);
-                if (IsOpen(self, BlockAt(x, y, z - 1))) CreateCubeFace(x, y, z, BlockDefinitionLoader.Back);
-                if (IsOpen(self, BlockAt(x - 1, y, z))) CreateCubeFace(x, y, z, BlockDefinitionLoader.Left);
-                if (IsOpen(self, BlockAt(x + 1, y, z))) CreateCubeFace(x, y, z, BlockDefinitionLoader.Right);
+                if (IsOpen<TFluid>(self, BlockAt(x, y + 1, z))) CreateCubeFace<TFluid>(x, y, z, BlockDefinitionLoader.Top);
+                if (IsOpen<TFluid>(self, BlockAt(x, y - 1, z))) CreateCubeFace<TFluid>(x, y, z, BlockDefinitionLoader.Bottom);
+                if (IsOpen<TFluid>(self, BlockAt(x, y, z + 1))) CreateCubeFace<TFluid>(x, y, z, BlockDefinitionLoader.Front);
+                if (IsOpen<TFluid>(self, BlockAt(x, y, z - 1))) CreateCubeFace<TFluid>(x, y, z, BlockDefinitionLoader.Back);
+                if (IsOpen<TFluid>(self, BlockAt(x - 1, y, z))) CreateCubeFace<TFluid>(x, y, z, BlockDefinitionLoader.Left);
+                if (IsOpen<TFluid>(self, BlockAt(x + 1, y, z))) CreateCubeFace<TFluid>(x, y, z, BlockDefinitionLoader.Right);
             }
         }
         
@@ -115,29 +142,29 @@ public class Lod0Mesher : BaseMesher
         _blockData = [];
     }
     
-    private void CreateCubeFace(int x, int y, int z, int face)
+    private void CreateCubeFace<TFluid>(int x, int y, int z, int face) where TFluid : struct, IFluidMode
     {
         int id = _blockData[x * 256 + y * 16 + z];
         ushort textureLayer = _blockRegistry.Get(id, face);
         
-        byte ao0 = CalcAoLevel(x, y, z, face, 0);
-        byte ao1 = CalcAoLevel(x, y, z, face, 1);
-        byte ao2 = CalcAoLevel(x, y, z, face, 2);
-        byte ao3 = CalcAoLevel(x, y, z, face, 3);
+        byte ao0 = CalcAoLevel<TFluid>(x, y, z, face, 0);
+        byte ao1 = CalcAoLevel<TFluid>(x, y, z, face, 1);
+        byte ao2 = CalcAoLevel<TFluid>(x, y, z, face, 2);
+        byte ao3 = CalcAoLevel<TFluid>(x, y, z, face, 3);
         
         AddFace(x, y, z, face, textureLayer, ao0, ao1, ao2, ao3);
     }
     /// <summary>Whether a face of <paramref name="self"/> toward <paramref name="neighbor"/> is visible.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private bool IsOpen(ushort self, ushort neighbor) =>
-        neighbor == 0 || (neighbor == _fluidId && self != _fluidId);
+    private bool IsOpen<TFluid>(ushort self, ushort neighbor) where TFluid : struct, IFluidMode =>
+        neighbor == 0 || (TFluid.Enabled && neighbor == _fluidId && self != _fluidId);
 
     /// <summary>Whether a block occludes light for ambient occlusion (any non-air, non-fluid block).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private bool IsBlock(int x, int y, int z)
+    private bool IsBlock<TFluid>(int x, int y, int z) where TFluid : struct, IFluidMode
     {
         ushort id = BlockAt(x, y, z);
-        return id != 0 && id != _fluidId;
+        return id != 0 && (!TFluid.Enabled || id != _fluidId);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -206,15 +233,15 @@ public class Lod0Mesher : BaseMesher
     };
     
     /// <summary>Computes a vertex's AO level in 0..3 from its two side samples and corner sample.</summary>
-    private byte CalcAoLevel(int x, int y, int z, int face, int vertex)
+    private byte CalcAoLevel<TFluid>(int x, int y, int z, int face, int vertex) where TFluid : struct, IFluidMode
     {
         int offsetIndex = (face * 4 + vertex) * 9;
-        bool side1 = IsBlock(x + AoOffsets[offsetIndex], y + AoOffsets[offsetIndex+1], z + AoOffsets[offsetIndex+2]);
-        bool side2 = IsBlock(x + AoOffsets[offsetIndex+3], y + AoOffsets[offsetIndex+4], z + AoOffsets[offsetIndex+5]);
+        bool side1 = IsBlock<TFluid>(x + AoOffsets[offsetIndex], y + AoOffsets[offsetIndex+1], z + AoOffsets[offsetIndex+2]);
+        bool side2 = IsBlock<TFluid>(x + AoOffsets[offsetIndex+3], y + AoOffsets[offsetIndex+4], z + AoOffsets[offsetIndex+5]);
         
         if (side1 && side2) return 3;
         
-        bool corner = IsBlock(x + AoOffsets[offsetIndex+6], y + AoOffsets[offsetIndex+7], z + AoOffsets[offsetIndex+8]);
+        bool corner = IsBlock<TFluid>(x + AoOffsets[offsetIndex+6], y + AoOffsets[offsetIndex+7], z + AoOffsets[offsetIndex+8]);
         
         return (byte)((side1 ? 1 : 0) + (side2 ? 1 : 0) + (corner ? 1 : 0));
     }

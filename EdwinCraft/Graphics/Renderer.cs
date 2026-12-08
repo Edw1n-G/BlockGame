@@ -128,7 +128,7 @@ public class Renderer : IDisposable
         _activeShader.FogEnd = CameraInWater ? UnderwaterFogEnd
             : !settings.Fog ? 0
             : settings.Lod ? Math.Max(Lod1FogEndFor(settings.Lod1Distance), FogEndFor(settings.RenderDistance)) : FogEndFor(settings.RenderDistance);
-        _activeShader.FieldOfView = settings.FieldOfView;
+        _activeShader.FieldOfView = settings.FieldOfView * (Zoomed ? ZoomFactor : 1);
         Frustum frustum = _activeShader.Use(_gl, _camera);
         if (settings.SkyGradient && _sky != null && !CameraInWater)
         {
@@ -215,6 +215,10 @@ public class Renderer : IDisposable
 
     /// <summary>Whether the viewing camera is inside water: short blue fog, no sky.</summary>
     public bool CameraInWater { get; set; }
+    /// <summary>While true (zoom key held) the field of view shrinks by <see cref="ZoomFactor"/>.</summary>
+    public bool Zoomed { get; set; }
+    /// <summary>Field of view and mouse-look multiplier while zoomed.</summary>
+    public const float ZoomFactor = 0.25f;
 
     /// <summary>Underwater fog color at full daylight.</summary>
     public static readonly System.Numerics.Vector3 UnderwaterColor = new(0.08f, 0.22f, 0.45f);

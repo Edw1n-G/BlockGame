@@ -25,8 +25,7 @@ public sealed unsafe class SoundPlayer : IDisposable
     private readonly List<uint> _allBuffers = [];
     private readonly Random _random = new();
     private int _nextSource;
-    private readonly uint _rainSource, _rainBuffer;
-    private bool _rainPlaying;
+    private readonly AmbientLoop _rain, _crickets;
 
     private SoundPlayer(ALContext alc, AL al, Device* device, Context* context)
     {
@@ -37,12 +36,8 @@ public sealed unsafe class SoundPlayer : IDisposable
             // Full volume within 4 blocks, then fading with distance.
             al.SetSourceProperty(_sources[i], SourceFloat.ReferenceDistance, 4f);
         }
-        // Rain is ambient: a looping source that moves with the listener.
-        _rainBuffer = Upload(SoundSynth.RainLoop(300));
-        _rainSource = al.GenSource();
-        al.SetSourceProperty(_rainSource, SourceBoolean.SourceRelative, true);
-        al.SetSourceProperty(_rainSource, SourceBoolean.Looping, true);
-        al.SetSourceProperty(_rainSource, SourceInteger.Buffer, (int)_rainBuffer);
+        _rain = new AmbientLoop(al, Upload(SoundSynth.RainLoop(300)), 0.5f);
+        _crickets = new AmbientLoop(al, Upload(SoundSynth.CricketLoop(400)), 0.25f);
         for (int i = 0; i < Variants; i++)
         {
             _placeBuffers[i] = Upload(SoundSynth.Place(100 + i));
@@ -84,17 +79,46 @@ public sealed unsafe class SoundPlayer : IDisposable
     }
 
     /// <summary>Rain loudness 0..1; 0 stops the rain loop.</summary>
-    public void SetRain(float loudness)
+    public void SetRain(float loudness) => _rain.SetLoudness(loudness);
+
+    /// <summary>Night cricket loudness 0..1; 0 stops the loop.</summary>
+    public void SetCrickets(float loudness) => _crickets.SetLoudness(loudness);
+
+    /// <summary>A looping sound that moves with the listener (ambience), started and stopped by its loudness.</summary>
+    private sealed class AmbientLoop
     {
-        if (loudness <= 0)
+        private readonly AL _al;
+        private readonly uint _source;
+        private readonly float _maxGain;
+        private bool _playing;
+
+        public AmbientLoop(AL al, uint buffer, float maxGain)
         {
-            if (_rainPlaying) _al.SourceStop(_rainSource);
-            _rainPlaying = false;
-            return;
+            _al = al; _maxGain = maxGain;
+            _source = al.GenSource();
+            al.SetSourceProperty(_source, SourceBoolean.SourceRelative, true);
+            al.SetSourceProperty(_source, SourceBoolean.Looping, true);
+            al.SetSourceProperty(_source, SourceInteger.Buffer, (int)buffer);
         }
-        _al.SetSourceProperty(_rainSource, SourceFloat.Gain, Math.Min(loudness, 1f) * 0.5f);
-        if (!_rainPlaying) _al.SourcePlay(_rainSource);
-        _rainPlaying = true;
+
+        public void SetLoudness(float loudness)
+        {
+            if (loudness <= 0)
+            {
+                if (_playing) _al.SourceStop(_source);
+                _playing = false;
+                return;
+            }
+            _al.SetSourceProperty(_source, SourceFloat.Gain, Math.Min(loudness, 1f) * _maxGain);
+            if (!_playing) _al.SourcePlay(_source);
+            _playing = true;
+        }
+
+        public void Dispose()
+        {
+            _al.SourceStop(_source);
+            _al.DeleteSource(_source);
+        }
     }
 
     /// <summary>Overall volume 0..1 (the listener gain scales every source).</summary>
@@ -163,8 +187,8 @@ public sealed unsafe class SoundPlayer : IDisposable
             _al.SourceStop(source);
             _al.DeleteSource(source);
         }
-        _al.SourceStop(_rainSource);
-        _al.DeleteSource(_rainSource);
+        _rain.Dispose();
+        _crickets.Dispose();
         foreach (uint buffer in _allBuffers) _al.DeleteBuffer(buffer);
         _alc.MakeContextCurrent(null);
         _alc.DestroyContext(_context);

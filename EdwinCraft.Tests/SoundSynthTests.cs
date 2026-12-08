@@ -58,4 +58,24 @@ public class SoundSynthTests
     [InlineData(0f, 50f, true, false, 0f)]      // dry weather
     public void RainLoudnessFollowsWeatherAndPlace(float intensity, float eyeY, bool soundOn, bool underWater, float expected) =>
         Assert.Equal(expected, EdwinCraft.States.Game.RainLoudness(intensity, new System.Numerics.Vector3(0, eyeY, 0), soundOn, underWater));
+
+    [Fact]
+    public void CricketLoopIsMostlyQuietWithChirps()
+    {
+        var crickets = SoundSynth.CricketLoop(1);
+        Assert.Equal(SoundSynth.SampleRate * 4, crickets.Length);
+        Assert.True(crickets.Max(s => Math.Abs((int)s)) > short.MaxValue / 8, "audible chirps");
+        Assert.True(crickets.Count(s => s == 0) > crickets.Length / 2, "silence between chirps");
+        Assert.Equal(0, crickets[0]);
+        Assert.Equal(0, crickets[^1]);
+    }
+
+    [Theory]
+    [InlineData(1f, 0f, true, false, 0f)]           // day
+    [InlineData(0.25f, 0f, true, false, 1f)]        // midnight
+    [InlineData(0.25f, 1f, true, false, 0f)]        // heavy rain
+    [InlineData(0.25f, 0f, false, false, 0f)]       // sounds off
+    [InlineData(0.25f, 0f, true, true, 0f)]         // below sea level
+    public void CricketsSingAtNightOutdoorsWhenDry(float daylight, float rain, bool soundOn, bool below, float expected) =>
+        Assert.Equal(expected, EdwinCraft.States.Game.CricketLoudness(daylight, rain, soundOn, below), 3);
 }

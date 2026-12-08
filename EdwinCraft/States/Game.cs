@@ -216,6 +216,8 @@ public class Game : IStates
                 var viewer = DebugCamera ?? ThirdPersonCamera ?? PlayerCamera;
                 _sound?.SetListener(viewer.Position, viewer.Front, viewer.GlobalUp);
                 _sound?.SetVolume(_context.Settings.SoundVolume);
+                _sound?.SetCrickets(CricketLoudness(_context.Settings.DayNight ? DayCycle.Light(TimeOfDay) : 1f, RainIntensity,
+                    _context.Settings.Sound && !Paused, viewer.Position.Y < TerrainGenerator.SeaLevel));
                 _sound?.SetRain(RainLoudness(RainIntensity, eye: viewer.Position, _context.Settings.Sound && !Paused,
                     _context.World.IsFluid((int)MathF.Floor(viewer.Position.X), (int)MathF.Floor(viewer.Position.Y), (int)MathF.Floor(viewer.Position.Z))));
                 PlayFootsteps();
@@ -360,6 +362,18 @@ public class Game : IStates
     /// </summary>
     internal static float RainLoudness(float intensity, System.Numerics.Vector3 eye, bool soundOn, bool underWater) =>
         !soundOn || underWater ? 0 : eye.Y > Rain.SnowLine ? intensity * 0.25f : intensity;
+
+    /// <summary>
+    /// How loud the night crickets play: rising as the light fades below about half daylight, hushed by
+    /// rain, and silent below sea level (underground or under water), while paused or with sounds off.
+    /// </summary>
+    internal static float CricketLoudness(float daylight, float rainIntensity, bool soundOn, bool belowSeaLevel)
+    {
+        if (!soundOn || belowSeaLevel) return 0;
+        // DayCycle.Light runs from NightLight (0.25) at midnight to 1 at day.
+        float night = Math.Clamp((0.6f - daylight) / (0.6f - DayCycle.NightLight), 0f, 1f);
+        return night * (1 - rainIntensity);
+    }
 
     /// <summary>Plays a step sound for the block under a walking player's feet every stride, and a splash on entering water.</summary>
     private void PlayFootsteps()

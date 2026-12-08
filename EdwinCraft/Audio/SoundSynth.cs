@@ -106,6 +106,35 @@ public static class SoundSynth
         return samples;
     }
 
+    /// <summary>
+    /// Four seconds of night crickets to loop: groups of three short 4.3 kHz pulses at random times,
+    /// two voices at slightly different pitches. Chirps never cross the loop seam.
+    /// </summary>
+    public static short[] CricketLoop(int seed)
+    {
+        const float seconds = 4f;
+        var buffer = new float[(int)(SampleRate * seconds)];
+        var random = new Random(seed);
+        const float pulse = 0.012f, gap = 0.022f;
+        for (int chirp = 0; chirp < 14; chirp++)
+        {
+            float start = 0.05f + (float)random.NextDouble() * (seconds - 0.2f);
+            float frequency = chirp % 2 == 0 ? 4300f : 3900f;
+            float amplitude = 0.25f + (float)random.NextDouble() * 0.25f;
+            for (int p = 0; p < 3; p++)
+            {
+                int first = (int)((start + p * gap) * SampleRate), count = (int)(pulse * SampleRate);
+                for (int k = 0; k < count && first + k < buffer.Length; k++)
+                {
+                    float t = (float)k / SampleRate;
+                    // Sine-shaped envelope per pulse, so pulses start and end at zero.
+                    buffer[first + k] += MathF.Sin(2 * MathF.PI * frequency * t) * MathF.Sin(MathF.PI * k / count) * amplitude;
+                }
+            }
+        }
+        return buffer.Select(ToPcm).ToArray();
+    }
+
     /// <summary>A short low thump for a placed block.</summary>
     public static short[] Place(int seed)
     {

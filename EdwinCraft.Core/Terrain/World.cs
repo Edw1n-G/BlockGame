@@ -14,10 +14,12 @@ public interface IWorld
 public class World : IWorld
 {
     private readonly ChunkProvider _chunkProvider;
+    private readonly ushort _fluidId;
 
-    public World(ChunkProvider provider)
+    public World(ChunkProvider provider, EdwinCraft.Core.Blocks.BlockRegistry? registry = null)
     {
         _chunkProvider = provider ?? throw new ArgumentNullException(nameof(provider));
+        _fluidId = registry?.FluidId ?? 0;
     }
 
     public ChunkProvider Provider => _chunkProvider;
@@ -38,8 +40,12 @@ public class World : IWorld
         var data = _chunkProvider.GetChunkData(ChunkData.WorldToChunkCoord(x, y, z));
         if (data is null) return true;
         var (lx, ly, lz) = ChunkData.WorldToLocal(x, y, z);
-        return data.GetBlock(lx, ly, lz) != 0;
+        ushort block = data.GetBlock(lx, ly, lz);
+        return block != 0 && block != _fluidId;
     }
+
+    /// <summary>Whether a loaded block cell holds fluid.</summary>
+    public bool IsFluid(int x, int y, int z) => _fluidId != 0 && GetBlockAt(x, y, z) == _fluidId;
 
     /// <inheritdoc/>
     bool IWorld.ModifyBlock(int x, int y, int z, ushort blockId)

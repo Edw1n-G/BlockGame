@@ -34,6 +34,9 @@ public class GameSettings
     /// <summary>Grow trees on grass during generation.</summary>
     public bool Trees { get; set; } = true;
 
+    /// <summary>Fill air below <c>TerrainGenerator.SeaLevel</c> with water.</summary>
+    public bool Water { get; set; } = true;
+
     /// <summary>Per-user default save root used by the game.</summary>
     public static string DefaultSaveDirectory =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EdwinCraft", "saves");
@@ -74,6 +77,7 @@ public class GameSettings
                 MapSize = this.MapSize,
                 SaveDirectory = this.SaveDirectory,
                 Trees = this.Trees,
+                Water = this.Water,
                 Msaa = this.Msaa,
                 Fog = this.Fog,
                 FrameRate = this.FrameRate,

@@ -46,6 +46,34 @@ public static class SoundSynth
         return samples;
     }
 
+    /// <summary>A splash for entering water: a soft noise wash with a few rising bubble chirps.</summary>
+    public static short[] Splash(int seed)
+    {
+        const float seconds = 0.45f;
+        var samples = new short[(int)(SampleRate * seconds)];
+        var random = new Random(seed);
+        // Bubbles: start time (s) and base frequency (Hz).
+        var bubbles = Enumerable.Range(0, 4)
+            .Select(_ => (Start: 0.03f + (float)random.NextDouble() * 0.25f, Frequency: 400f + (float)random.NextDouble() * 500f))
+            .ToArray();
+        float filtered = 0;
+        for (int i = 0; i < samples.Length; i++)
+        {
+            float t = (float)i / SampleRate;
+            filtered += 0.25f * ((float)random.NextDouble() * 2 - 1 - filtered);
+            float value = filtered * MathF.Exp(-t * 9f) * 1.5f;
+            foreach (var (start, frequency) in bubbles)
+            {
+                float b = t - start;
+                if (b < 0 || b > 0.06f) continue;
+                // A bubble's pitch rises as it shrinks.
+                value += MathF.Sin(2 * MathF.PI * frequency * (b + 4f * b * b)) * MathF.Exp(-b * 60f) * 0.35f;
+            }
+            samples[i] = ToPcm(value * Attack(t));
+        }
+        return samples;
+    }
+
     /// <summary>A short low thump for a placed block.</summary>
     public static short[] Place(int seed)
     {

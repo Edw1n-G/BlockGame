@@ -251,6 +251,7 @@ public class Game : IStates
     private System.Diagnostics.Stopwatch? _liveTreeReload;
     private EdwinCraft.Audio.SoundPlayer? _sound;
     private readonly EdwinCraft.Audio.Footsteps _footsteps = new();
+    private long _lastInWater = System.Diagnostics.Stopwatch.GetTimestamp(); // no splash when a world starts in the water
     private long _lastFovFrame = System.Diagnostics.Stopwatch.GetTimestamp();
 
     /// <summary>
@@ -309,11 +310,18 @@ public class Game : IStates
         AimedBlock = _aimBlock is { } b ? $"{_context.BlockRegistry.GetBlockName(id) ?? "?"} at {b.X}, {b.Y}, {b.Z}" : null;
     }
 
-    /// <summary>Plays a step sound for the block under a walking player's feet every stride.</summary>
+    /// <summary>Plays a step sound for the block under a walking player's feet every stride, and a splash on entering water.</summary>
     private void PlayFootsteps()
     {
         if (_sound is not { } sound) return;
         var body = _player.Body;
+        bool inWater = body?.InFluid == true;
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        // Entering the water splashes once. Bobbing at the surface while swimming leaves the water for a moment,
+        // so only a dip after at least half a second out of the water counts.
+        if (inWater && System.Diagnostics.Stopwatch.GetElapsedTime(_lastInWater, now).TotalSeconds > 0.5 && _context.Settings.Sound)
+            sound.PlaySplash(body!.Position);
+        if (inWater || body == null) _lastInWater = now;
         bool walking = body is { OnGround: true, InFluid: false } && !Paused;
         if (!_footsteps.Advance(body?.Position ?? default, walking) || !_context.Settings.Sound) return;
         var feet = body!.Position;

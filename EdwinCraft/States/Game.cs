@@ -215,6 +215,8 @@ public class Game : IStates
                 var viewer = DebugCamera ?? ThirdPersonCamera ?? PlayerCamera;
                 _sound?.SetListener(viewer.Position, viewer.Front, viewer.GlobalUp);
                 _sound?.SetVolume(_context.Settings.SoundVolume);
+                _sound?.SetRain(RainLoudness(RainIntensity, eye: viewer.Position, _context.Settings.Sound && !Paused,
+                    _context.World.IsFluid((int)MathF.Floor(viewer.Position.X), (int)MathF.Floor(viewer.Position.Y), (int)MathF.Floor(viewer.Position.Z))));
                 PlayFootsteps();
                 var eye = viewer.Position;
                 _playerRenderer.CameraInWater = _context.World.IsFluid((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z));
@@ -310,6 +312,13 @@ public class Game : IStates
         _describedAim = _aimBlock; _describedAimId = id;
         AimedBlock = _aimBlock is { } b ? $"{_context.BlockRegistry.GetBlockName(id) ?? "?"} at {b.X}, {b.Y}, {b.Z}" : null;
     }
+
+    /// <summary>
+    /// How loud the rain loop plays: the rain intensity, much quieter for snow above the snow line, and
+    /// silent under water, while paused or with sounds off.
+    /// </summary>
+    internal static float RainLoudness(float intensity, System.Numerics.Vector3 eye, bool soundOn, bool underWater) =>
+        !soundOn || underWater ? 0 : eye.Y > Rain.SnowLine ? intensity * 0.25f : intensity;
 
     /// <summary>Plays a step sound for the block under a walking player's feet every stride, and a splash on entering water.</summary>
     private void PlayFootsteps()

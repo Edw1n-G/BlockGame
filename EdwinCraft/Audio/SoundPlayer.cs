@@ -25,6 +25,8 @@ public sealed unsafe class SoundPlayer : IDisposable
     private readonly List<uint> _allBuffers = [];
     private readonly Random _random = new();
     private int _nextSource;
+    private readonly uint _rainSource, _rainBuffer;
+    private bool _rainPlaying;
 
     private SoundPlayer(ALContext alc, AL al, Device* device, Context* context)
     {
@@ -35,6 +37,12 @@ public sealed unsafe class SoundPlayer : IDisposable
             // Full volume within 4 blocks, then fading with distance.
             al.SetSourceProperty(_sources[i], SourceFloat.ReferenceDistance, 4f);
         }
+        // Rain is ambient: a looping source that moves with the listener.
+        _rainBuffer = Upload(SoundSynth.RainLoop(300));
+        _rainSource = al.GenSource();
+        al.SetSourceProperty(_rainSource, SourceBoolean.SourceRelative, true);
+        al.SetSourceProperty(_rainSource, SourceBoolean.Looping, true);
+        al.SetSourceProperty(_rainSource, SourceInteger.Buffer, (int)_rainBuffer);
         for (int i = 0; i < Variants; i++)
         {
             _placeBuffers[i] = Upload(SoundSynth.Place(100 + i));
@@ -73,6 +81,20 @@ public sealed unsafe class SoundPlayer : IDisposable
             alc?.Dispose();
             return null;
         }
+    }
+
+    /// <summary>Rain loudness 0..1; 0 stops the rain loop.</summary>
+    public void SetRain(float loudness)
+    {
+        if (loudness <= 0)
+        {
+            if (_rainPlaying) _al.SourceStop(_rainSource);
+            _rainPlaying = false;
+            return;
+        }
+        _al.SetSourceProperty(_rainSource, SourceFloat.Gain, Math.Min(loudness, 1f) * 0.5f);
+        if (!_rainPlaying) _al.SourcePlay(_rainSource);
+        _rainPlaying = true;
     }
 
     /// <summary>Overall volume 0..1 (the listener gain scales every source).</summary>
@@ -141,6 +163,8 @@ public sealed unsafe class SoundPlayer : IDisposable
             _al.SourceStop(source);
             _al.DeleteSource(source);
         }
+        _al.SourceStop(_rainSource);
+        _al.DeleteSource(_rainSource);
         foreach (uint buffer in _allBuffers) _al.DeleteBuffer(buffer);
         _alc.MakeContextCurrent(null);
         _alc.DestroyContext(_context);

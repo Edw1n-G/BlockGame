@@ -39,4 +39,23 @@ public class SoundSynthTests
         Assert.True(Math.Abs((int)splash[0]) < 2000, "no click at the start");
         Assert.True(splash[^50..].All(s => Math.Abs((int)s) < short.MaxValue / 20), "fades out");
     }
+
+    [Fact]
+    public void RainLoopsWithoutAJumpAtTheSeam()
+    {
+        var rain = SoundSynth.RainLoop(1);
+        Assert.Equal(SoundSynth.SampleRate * 2, rain.Length);
+        int typicalStep = (int)Enumerable.Range(1, rain.Length - 1).Average(i => Math.Abs(rain[i] - rain[i - 1]));
+        Assert.True(Math.Abs(rain[0] - rain[^1]) < typicalStep * 6, $"seam {rain[0] - rain[^1]}, typical step {typicalStep}");
+        Assert.True(rain.Max(s => Math.Abs((int)s)) > short.MaxValue / 20, "audible");
+    }
+
+    [Theory]
+    [InlineData(1f, 50f, true, false, 1f)]
+    [InlineData(1f, 120f, true, false, 0.25f)]  // snow is quiet
+    [InlineData(1f, 50f, false, false, 0f)]     // sounds off
+    [InlineData(1f, 50f, true, true, 0f)]       // under water
+    [InlineData(0f, 50f, true, false, 0f)]      // dry weather
+    public void RainLoudnessFollowsWeatherAndPlace(float intensity, float eyeY, bool soundOn, bool underWater, float expected) =>
+        Assert.Equal(expected, EdwinCraft.States.Game.RainLoudness(intensity, new System.Numerics.Vector3(0, eyeY, 0), soundOn, underWater));
 }

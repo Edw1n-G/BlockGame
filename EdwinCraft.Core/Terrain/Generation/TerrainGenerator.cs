@@ -212,6 +212,40 @@ public class TerrainGenerator
                 if (TryGrowTree(blocks, x, y + 1, z, trunk)) break;
             }
         }
+        PlaceBushes(blocks, chunkStartX, chunkStartZ);
+    }
+
+    // One column in BushChance gets a bush attempt (independent of the tree roll).
+    internal const int BushChance = 40;
+    internal static bool IsBushColumn(ulong hash) => (hash >> 40) % BushChance == 0;
+
+    /// <summary>
+    /// Bushes: one leaves block on the highest grass of a column, sometimes with a second one
+    /// next to it. They stay inside the chunk and only fill air, so trees keep their canopies.
+    /// </summary>
+    private void PlaceBushes(ushort[] blocks, int chunkStartX, int chunkStartZ)
+    {
+        for (int x = 1; x < 15; x++)
+        for (int z = 1; z < 15; z++)
+        {
+            ulong hash = TreeHash(_settings.Seed, chunkStartX + x, chunkStartZ + z);
+            if (!IsBushColumn(hash)) continue;
+            for (int y = 14; y >= 0; y--)
+            {
+                ushort ground = blocks[ChunkData.ToIndex(x, y, z)];
+                if (ground == 0) continue;
+                if (ground != _grassId) break;
+                int above = ChunkData.ToIndex(x, y + 1, z);
+                if (blocks[above] != 0) break;
+                blocks[above] = _leavesId;
+                if (((hash >> 20) & 1) == 0) break;
+                int nx = ((hash >> 21) & 1) == 0 ? x + 1 : x;
+                int nz = nx == x ? z + 1 : z;
+                int side = ChunkData.ToIndex(nx, y + 1, nz);
+                if (blocks[side] == 0 && blocks[ChunkData.ToIndex(nx, y, nz)] != 0) blocks[side] = _leavesId;
+                break;
+            }
+        }
     }
 
     private bool TryGrowTree(ushort[] blocks, int x, int baseY, int z, int trunk)

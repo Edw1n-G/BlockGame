@@ -69,4 +69,30 @@ public class TreeGenerationTests
         Assert.Equal(TerrainGenerator.TreeHash(1, 5, -7), TerrainGenerator.TreeHash(1, 5, -7));
         Assert.NotEqual(TerrainGenerator.TreeHash(1, 5, -7), TerrainGenerator.TreeHash(2, 5, -7));
     }
+
+    [Fact]
+    public void BushesGrowOnGrassInBushColumns()
+    {
+        int Count(bool trees)
+        {
+            using var session = new EngineSession(new GameSettings { Seed = 1, Trees = trees });
+            var registry = session.BlockRegistry;
+            ushort leaves = registry.GetBlockId("core:tree_leaves"), grass = registry.GetBlockId("core:grass");
+            int bushes = 0;
+            foreach (var coord in SurfaceCoords())
+            {
+                var chunk = session.TerrainGenerator.GenerateChunk(coord);
+                for (int x = 1; x < 15; x++) for (int z = 1; z < 15; z++)
+                {
+                    if (!TerrainGenerator.IsBushColumn(TerrainGenerator.TreeHash(1, coord.X * 16 + x, coord.Z * 16 + z))) continue;
+                    for (int y = 1; y < 16; y++)
+                        if (chunk.GetBlock(x, y, z) == leaves && chunk.GetBlock(x, y - 1, z) == grass) bushes++;
+                }
+            }
+            return bushes;
+        }
+        int withBushes = Count(true);
+        Assert.True(withBushes > 10, $"Expected bushes in the sample, found {withBushes}.");
+        Assert.Equal(0, Count(false));
+    }
 }

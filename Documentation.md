@@ -70,6 +70,7 @@ editing; copying it does not enable that feature. The old project-root DLLs were
 | Left / Right mouse | Destroy block / place block (reach 5 blocks) |
 | F | Toggle mouse lock (needed to use Egui windows in game) |
 | F1 | Toggle debug free camera |
+| G | Toggle walking (gravity, collision, Space jumps) / flying |
 | F11 / F12 | Fullscreen / borderless fullscreen |
 | Esc | Close window |
 
@@ -353,6 +354,10 @@ The vendored Silk integration files were removed after the package-backed build 
 - `Physics` wraps the raycaster (`CastRay`; static `Physics.Raycast` facade). `AABB` exists but is unused. There is no collision or gravity yet.
 - `PlayerCharacter` binds `DestroyBlock` (sets block 0) and `PlaceBlock` (places `core:dirt` at `HitPosition + HitNormal`) to the mouse actions. Both use a reach of 5.0.
 
+### Walking (`PlayerBody`)
+
+`G` toggles walking. `PlayerCharacter.Body` is a 0.6 × 1.8 × 0.6 box (eyes at 1.62) that `PlayerMovement` steps every update at 5 blocks/s with gravity 28 blocks/s², a jump speed of 8.4 blocks/s (just over one block) and a 55 blocks/s terminal speed. Collision resolves Y, then X, then Z against `World.IsSolidForMovement`, which treats unloaded chunks as solid so the player waits for terrain instead of falling through it. Cells the body already overlaps are ignored, so a player inside unloaded terrain can still move out. Frames longer than 0.1 s are clamped. Block placement into the walking body is refused. Flight and the debug camera are unchanged.
+
 ## 9. Configuration (`GameSettings`)
 
 Per-engine-instance settings (`Clone()` supports session copies; `GameSettings.Current` resolves via the active `EngineContext`). The `Set...` methods lock and apply their validation/events; direct property assignments bypass those methods.
@@ -416,7 +421,7 @@ above; the [benchmarking guide](docs/benchmarking.md) owns verification workflow
 - Saved chunks: only edits are stored; there is no world menu or way to reset a world from the game (delete its folder under the save directory).
 - LOD: LOD1/LOD2 meshers exist but the requestor only requests LOD 0; `Lod1Distance`/`Lod2Distance` are unused.
 - World type files are not wired into the generator; `world_def.json` is empty.
-- `AABB` is not yet integrated into gameplay. No gravity, collision, transparency, water, lighting beyond AO, sound, or trees.
+- Walking mode (`PlayerBody`) adds gravity and voxel collision; flying remains the default. No transparency, water, lighting beyond AO, sound, or trees.
 - Block `properties` (hardness, isSolid, isTransparent, lightEmission) are in the JSON but unused; `name` is ignored.
 - Block IDs depend on file-name sort order and differ between real and fallback (headless) registries.
 - `Game` keeps much of its state in statics, so run a single game instance per process (headless sessions are fine).

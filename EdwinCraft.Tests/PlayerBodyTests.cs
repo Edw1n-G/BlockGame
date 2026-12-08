@@ -1,0 +1,90 @@
+using System.Numerics;
+using EdwinCraft.Core.PhysicsSystem;
+
+namespace EdwinCraft.Tests;
+
+public class PlayerBodyTests
+{
+    private const float Tick = 1f / 60;
+
+    // Flat floor: every cell with y < 0 is solid, plus any extra cells.
+    private static Func<int, int, int, bool> Floor(params (int X, int Y, int Z)[] extra) =>
+        (x, y, z) => y < 0 || extra.Contains((x, y, z));
+
+    private static void Run(PlayerBody body, float seconds, Vector2 velocity = default, bool jump = false)
+    {
+        for (float t = 0; t < seconds; t += Tick) body.Step(Tick, velocity, jump);
+    }
+
+    [Fact]
+    public void FallsAndLandsExactlyOnTheFloor()
+    {
+        var body = new PlayerBody(new Vector3(0.5f, 10, 0.5f), Floor());
+        Run(body, 3);
+        Assert.True(body.OnGround);
+        Assert.Equal(0, body.Position.Y, 4);
+        Assert.Equal(0, body.VerticalVelocity);
+        Assert.Equal(PlayerBody.EyeHeight, body.EyePosition.Y, 4);
+    }
+
+    [Fact]
+    public void WallsStopHorizontalMovementButSlidingContinues()
+    {
+        var wall = Enumerable.Range(-5, 11).SelectMany(z => new[] { (3, 0, z), (3, 1, z) }).ToArray();
+        var body = new PlayerBody(new Vector3(0.5f, 0, 0.5f), Floor(wall));
+        Run(body, 2, new Vector2(4, 1));
+        Assert.Equal(3 - PlayerBody.HalfWidth, body.Position.X, 3);
+        Assert.True(body.Position.Z > 2.4f);
+    }
+
+    [Fact]
+    public void JumpingClimbsOneBlockButNotTwo()
+    {
+        var step = new PlayerBody(new Vector3(0.5f, 0, 0.5f), Floor((2, 0, 0)));
+        Run(step, 1.5f, new Vector2(3, 0), jump: true);
+        Assert.True(step.Position.X > 2, $"x={step.Position.X}");
+
+        var wall = new PlayerBody(new Vector3(0.5f, 0, 0.5f), Floor((2, 0, 0), (2, 1, 0)));
+        Run(wall, 1.5f, new Vector2(3, 0), jump: true);
+        Assert.Equal(2 - PlayerBody.HalfWidth, wall.Position.X, 3);
+    }
+
+    [Fact]
+    public void CeilingStopsTheJump()
+    {
+        var body = new PlayerBody(new Vector3(0.5f, 0, 0.5f), Floor((0, 2, 0)));
+        Run(body, Tick * 2);
+        body.Step(Tick, default, jump: true);
+        Run(body, 0.3f);
+        Assert.True(body.Position.Y + PlayerBody.Height <= 2.0001f);
+    }
+
+    [Fact]
+    public void BodyInsideSolidCellsCanMoveOut()
+    {
+        // Spawned inside an unloaded (solid) region except for open air to the east.
+        var body = new PlayerBody(new Vector3(0.5f, 0.5f, 0.5f), (x, y, z) => x <= 0);
+        Run(body, 0.5f, new Vector2(4, 0));
+        Assert.True(body.Position.X > 1.5f);
+    }
+
+    [Fact]
+    public void LongFramesAndTerminalSpeedDoNotTunnel()
+    {
+        var body = new PlayerBody(new Vector3(0.5f, 500, 0.5f), Floor());
+        for (int i = 0; i < 200; i++) body.Step(1f, default, false);
+        Assert.Equal(0, body.Position.Y, 4);
+        Assert.True(body.OnGround);
+    }
+
+    [Fact]
+    public void OverlapsReportsCellsInsideTheBody()
+    {
+        var body = new PlayerBody(new Vector3(0.5f, 0, 0.5f), Floor());
+        Assert.True(body.Overlaps(0, 0, 0));
+        Assert.True(body.Overlaps(0, 1, 0));
+        Assert.False(body.Overlaps(0, 2, 0));
+        Assert.False(body.Overlaps(1, 0, 0));
+        Assert.False(body.Overlaps(0, -1, 0));
+    }
+}

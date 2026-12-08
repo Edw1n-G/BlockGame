@@ -13,6 +13,8 @@ public class PlayerMovement : IDisposable
     private readonly IMovementInput _input;
     private readonly GameSettings _settings;
     private Camera _activeCamera;
+    /// <summary>Walking speed in blocks per second; flight keeps using PlayerMoveSpeed.</summary>
+    public const float WalkSpeed = 5f;
 
     public PlayerMovement(PlayerCharacter player, InputManager inputManager, GameSettings? settings = null)
         : this(player, new RealMovementInput(inputManager, settings ?? GameSettings.Current), settings) { }
@@ -43,6 +45,17 @@ public class PlayerMovement : IDisposable
         var sample = _input.Read(deltaTime);
         _activeCamera.Rotate(sample.LookDegrees.X, sample.LookDegrees.Y);
         Vector3 direction = sample.Direction;
+
+        if (_player.IsWalking && ReferenceEquals(_activeCamera, _player.Camera))
+        {
+            // Walking ignores Down; Up jumps. Gravity runs even without input.
+            Vector3 front = Vector3.Normalize(new Vector3(_activeCamera.Front.X, 0, _activeCamera.Front.Z));
+            Vector3 wish = front * direction.Z + _activeCamera.Right * direction.X;
+            wish.Y = 0;
+            if (wish != Vector3.Zero) wish = Vector3.Normalize(wish) * WalkSpeed * sample.MovementFraction;
+            _player.Walk((float)deltaTime, new Vector2(wish.X, wish.Z), direction.Y > 0);
+            return;
+        }
 
         if (direction == Vector3.Zero)
             return;

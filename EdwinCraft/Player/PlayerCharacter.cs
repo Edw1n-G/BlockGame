@@ -19,6 +19,10 @@ public class PlayerCharacter : IDisposable
 
     public Camera Camera { get; }
 
+    /// <summary>Present while walking; null while flying.</summary>
+    public PlayerBody? Body { get; private set; }
+    public bool IsWalking => Body != null;
+
     public event Action<ChunkCoord>? OnChunkChanged;
     private ChunkCoord _currentChunkCoord;
 
@@ -41,16 +45,35 @@ public class PlayerCharacter : IDisposable
 
     public void Dispose() => UIManager.OnRenderDistanceChanged -= ForceChunkUpdate;
 
+    /// <summary>Switches between free flight and walking with gravity and collision.</summary>
+    public void ToggleWalkMode()
+    {
+        if (Body != null) { Body = null; return; }
+        Func<int, int, int, bool> isSolid = _world != null ? _world.IsSolidForMovement : World.Current.IsSolidForMovement;
+        Body = new PlayerBody(Camera.Position - new Vector3(0, PlayerBody.EyeHeight, 0), isSolid);
+    }
+
+    /// <summary>Advances the walking body and moves the camera to its eyes.</summary>
+    public void Walk(float seconds, Vector2 horizontalVelocity, bool jump)
+    {
+        if (Body is not { } body) return;
+        body.Step(seconds, horizontalVelocity, jump);
+        SetPosition(body.EyePosition);
+    }
+
     /// <summary>Moves relative to the horizontal look direction and raises chunk-change events when needed.</summary>
     public void Move(Vector3 direction)
     {
         // Horizontal movement follows yaw without inheriting camera pitch.
         Vector3 groundedFront = Vector3.Normalize(new Vector3(Camera.Front.X, 0, Camera.Front.Z));
 
-        Camera.Position += groundedFront * direction.Z;
-        Camera.Position += Camera.Right * direction.X;
-        Camera.Position += Camera.GlobalUp * direction.Y;
+        SetPosition(Camera.Position + groundedFront * direction.Z + Camera.Right * direction.X + Camera.GlobalUp * direction.Y);
+    }
 
+    /// <summary>Places the camera at a world position and raises chunk-change events when needed.</summary>
+    public void SetPosition(Vector3 position)
+    {
+        Camera.Position = position;
         ChunkCoord newChunk = Camera.GetChunkCoord(Camera.Position);
         if (newChunk != _currentChunkCoord)
         {
@@ -63,6 +86,7 @@ public class PlayerCharacter : IDisposable
     {
         inputManager.SetActionBindings(Actions.DestroyBlock, DestroyBlock);
         inputManager.SetActionBindings(Actions.PlaceBlock, PlaceBlock);
+        inputManager.SetActionBindings(Actions.ToggleWalkMode, ToggleWalkMode);
     }
 
     private void DestroyBlock()
@@ -96,6 +120,8 @@ public class PlayerCharacter : IDisposable
             int placeX = hit.HitPosition.X + hit.HitNormal.X;
             int placeY = hit.HitPosition.Y + hit.HitNormal.Y;
             int placeZ = hit.HitPosition.Z + hit.HitNormal.Z;
+            // Walking players cannot place a block inside themselves.
+            if (Body?.Overlaps(placeX, placeY, placeZ) == true) return;
 
             if (_world != null)
             {

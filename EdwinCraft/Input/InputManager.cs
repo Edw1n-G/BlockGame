@@ -18,7 +18,8 @@ public enum Actions
     Backward,
     ToggleMouseLock,
     DestroyBlock,
-    PlaceBlock
+    PlaceBlock,
+    ToggleWalkMode
 }
 
 /// <summary>Maps keyboard and mouse input to semantic actions and registered callbacks.</summary>
@@ -79,6 +80,7 @@ public class InputManager
         _keyBindings.Add(Actions.Forward, Key.W);
         _keyBindings.Add(Actions.Backward, Key.S);
         _keyBindings.Add(Actions.ToggleMouseLock, Key.F);
+        _keyBindings.Add(Actions.ToggleWalkMode, Key.G);
     }
     
     public void SetkeyBindings(Actions action, Key key)

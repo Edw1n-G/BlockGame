@@ -33,6 +33,9 @@ public class ChunkRequestor
     private int _updateVersion;
     public Exception? LastUpdateFailure { get; private set; }
 
+    /// <summary>Raised after <see cref="UnloadAllChunks"/> cleared the provider.</summary>
+    public event Action? AllChunksUnloaded;
+
     public ChunkRequestor(PlayerCharacter player, ChunkProvider chunkProvider, GameSettings? settings = null)
     {
         _player = player;
@@ -178,5 +181,6 @@ public class ChunkRequestor
             }
             _activeChunks.Clear();
         }
+        AllChunksUnloaded?.Invoke();
     }
 }

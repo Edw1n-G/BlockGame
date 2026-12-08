@@ -78,6 +78,18 @@ namespace EdwinCraft.Graphics.UI
                         }
                         bool fog = _settings.Fog;
                         if (ui.Checkbox(ref fog, "Distance Fog").Changed) _settings.Fog = fog;
+                        bool lod = _settings.Lod;
+                        if (ui.Checkbox(ref lod, "Far Terrain (LOD)").Changed)
+                        {
+                            _settings.Lod = lod;
+                            NotifyRenderDistanceChanged();
+                        }
+                        int lodDist = _settings.Lod1Distance;
+                        if (ui.Add(new Egui.Widgets.Slider<int>(ref lodDist, 4, 40).Text("Far Terrain Distance")).Changed)
+                        {
+                            _settings.SetLod1Distance(lodDist);
+                            NotifyRenderDistanceChanged();
+                        }
                         if (ui.Button("Unload All Chunks").Clicked)
                         {
                             _chunkRequestor.UnloadAllChunks();

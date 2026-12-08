@@ -12,7 +12,10 @@ public class GameSettings
 
     // Render distances
     public int RenderDistance { get; set; } = 20;
-    public int Lod1Distance { get; set; } = 15;
+    /// <summary>Horizontal radius of the LOD1 far-terrain ring, in LOD1 chunks (32 blocks).</summary>
+    public int Lod1Distance { get; set; } = 20;
+    /// <summary>Load a ring of LOD1 chunks beyond the LOD0 render distance.</summary>
+    public bool Lod { get; set; } = true;
     public int Lod2Distance { get; set; } = 20;
     public int VerticalRenderDistance { get; set; } = 15;
     
@@ -67,6 +70,7 @@ public class GameSettings
             {
                 RenderDistance = this.RenderDistance,
                 Lod1Distance = this.Lod1Distance,
+                Lod = this.Lod,
                 Lod2Distance = this.Lod2Distance,
                 VerticalRenderDistance = this.VerticalRenderDistance,
                 MaxChunkMeshesInRam = this.MaxChunkMeshesInRam,

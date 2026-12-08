@@ -1,3 +1,5 @@
+using EdwinCraft.Core.Terrain.Selection;
+using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Engine;
 using EdwinCraft.Graphics.Chunks;
 using EdwinCraft.Core.Terrain.Meshing;
@@ -59,6 +61,20 @@ public class Renderer : IDisposable
         _gl.Enable(EnableCap.Multisample);
     }
 
+    /// <summary>Opaque-fog distance in blocks for a LOD1 ring radius in LOD1 chunks.</summary>
+    internal static float Lod1FogEndFor(int lod1Chunks) => Math.Max(1, lod1Chunks - 0.5f) * 32;
+
+    // LOD1 chunks give way once every LOD0 child has a published mesh (empty meshes count).
+    private bool ChildrenResident(ChunkCoord lod1)
+    {
+        Span<ChunkCoord> children = stackalloc ChunkCoord[8];
+        LodRing.Children(lod1, children);
+        var loaded = ChunkProvider.LoadedChunks;
+        foreach (var child in children)
+            if (!loaded.ContainsKey(child)) return false;
+        return true;
+    }
+
     /// <summary>Opaque-fog distance in blocks for a horizontal render distance in chunks.</summary>
     internal static float FogEndFor(int renderDistanceChunks) => Math.Max(1, renderDistanceChunks - 0.5f) * 16;
 
@@ -82,7 +98,8 @@ public class Renderer : IDisposable
         
         var settings = ChunkProvider.Settings;
         // End fog half a chunk inside the selection so the outermost ring never pops in visibly.
-        _terrainshader.FogEnd = settings.Fog ? FogEndFor(settings.RenderDistance) : 0;
+        _terrainshader.FogEnd = !settings.Fog ? 0
+            : settings.Lod ? Math.Max(Lod1FogEndFor(settings.Lod1Distance), FogEndFor(settings.RenderDistance)) : FogEndFor(settings.RenderDistance);
         Frustum frustum = _terrainshader.Use(_gl, _camera);
         _terrainshader.BindTexture(_terrainTexture);
 
@@ -120,6 +137,7 @@ public class Renderer : IDisposable
             bool inTarget = coverage?.Visit(chunk.ChunkPosition) == true;
             if (chunk.IsEmpty) continue;
             if (!frustum.IsInFrustum(chunk.ChunkPosition)) continue;
+            if (chunk.ChunkPosition.LodLevel == 1 && ChildrenResident(chunk.ChunkPosition)) continue;
             _drawList.Add(chunk, inTarget);
         }
 

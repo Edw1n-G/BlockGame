@@ -76,6 +76,8 @@ namespace EdwinCraft.Graphics.UI
                             _settings.SetVerticalRenderDistance(vdist);
                             NotifyRenderDistanceChanged();
                         }
+                        bool fog = _settings.Fog;
+                        if (ui.Checkbox(ref fog, "Distance Fog").Changed) _settings.Fog = fog;
                         if (ui.Button("Unload All Chunks").Clicked)
                         {
                             _chunkRequestor.UnloadAllChunks();

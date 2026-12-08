@@ -289,6 +289,8 @@ the old two-queue workload or infer FPS gains from these functional changes.
 - Uniforms: `uView`, `uProjection`, `uTexture`. `Shader.SetUniform(int)` throws if a uniform is missing; the matrix/vector/bool overloads silently skip missing uniforms.
 - GL state in `ShaderManager.Use`: depth test on, back-face culling on, CCW front faces. Projection uses a fixed 45° FOV with `camera.nearPlane` (0.1) / `farPlane` (1500).
 
+- Distance fog: `shader.vert` passes the horizontal (XZ) distance from the viewing camera; `shader.frag` blends toward the sky color with `smoothstep(0.6 × end, end)`, where `end = (RenderDistance − 0.5) × 16` blocks (`Renderer.FogEndFor`). `GameSettings.Fog` (default on, Engine Settings checkbox) toggles it; `uFogEnd = 0` disables it. Frame benchmarks turn fog off to keep the measured shading identical to the baseline.
+
 ### 5.2 Texture array
 
 `BlockDefinitionLoader.Load`, used by `BlockRegistry.InitializeHeadless`, discovers `Content/<namespace>/Textures/**/*.png`; IDs are `<namespace>:<filename-without-ext>` (lowercase), sorted ordinally. The registry retains paths and layer indices. `BlockTextureLoader.Load` passes those paths to `TextureArray` for GPU upload. All PNGs must have identical dimensions or loading throws. Rows are flipped on upload. Sampler: clamp-to-edge, nearest mag, nearest-mipmap-nearest min, 16× anisotropy, mipmaps generated. An atlas constructor (`TextureArray(gl, atlasPath, tileSize)`) also exists but is not used by `BlockTextureLoader`.

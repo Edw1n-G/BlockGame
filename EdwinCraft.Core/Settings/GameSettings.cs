@@ -37,6 +37,8 @@ public class GameSettings
     
     // Graphics
     public int Msaa { get; set; } = 2;
+    /// <summary>Horizontal distance fog at the render distance edge.</summary>
+    public bool Fog { get; set; } = true;
     
     // Frame scheduling
     public const int DefaultUpdateRate = 60;
@@ -69,6 +71,7 @@ public class GameSettings
                 MapSize = this.MapSize,
                 SaveDirectory = this.SaveDirectory,
                 Msaa = this.Msaa,
+                Fog = this.Fog,
                 FrameRate = this.FrameRate,
                 UpdateRate = this.UpdateRate,
                 VSync = this.VSync

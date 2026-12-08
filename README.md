@@ -65,7 +65,7 @@ Low Prio Todos:
 - Client->Server<-Client Structure
 
 Future Todos:
-- ~~Placing Trees~~ (simple per-chunk trees) and bushes
+- ~~Placing Trees~~ (simple per-chunk trees) and ~~bushes~~ (leaf blocks on grass)
 - dynamic grass
 - ui menu (start is done)
 - Main menü

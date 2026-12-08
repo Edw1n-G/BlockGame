@@ -76,7 +76,7 @@ editing; copying it does not enable that feature. The old project-root DLLs were
 | F11 / F12 | Fullscreen / borderless fullscreen |
 | Esc | Close window |
 
-The block within reach (5 blocks) under the crosshair is outlined each frame (`BlockHighlight`, generated line vertices, `highlight.vert/frag`; skipped in frame benchmarks). Right click places the selected block (default `core:dirt`). Keys 1–9 select the n-th registered block by ID (air excluded) and the mouse wheel cycles through all of them; the Player Information window shows the selection and the walk/fly mode. There is no inventory.
+The block within reach (5 blocks) under the crosshair is outlined each frame (`BlockHighlight`, generated line vertices, `highlight.vert/frag`; skipped in frame benchmarks). Right click places the selected block (default `core:dirt`). Keys 1–9 select the n-th registered block by ID (air excluded) and the mouse wheel cycles through all of them; middle click picks the block under the crosshair (`PlayerCharacter.PickBlock`); the Player Information window shows the selection and the walk/fly mode. There is no inventory.
 
 ## 3. Repository layout
 

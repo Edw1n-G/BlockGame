@@ -150,6 +150,7 @@ public class PlayerCharacter : IDisposable
     {
         inputManager.SetActionBindings(Actions.DestroyBlock, DestroyBlock);
         inputManager.SetActionBindings(Actions.PlaceBlock, PlaceBlock);
+        inputManager.SetActionBindings(Actions.PickBlock, () => PickBlock());
         inputManager.SetActionBindings(Actions.ToggleWalkMode, ToggleWalkMode);
         for (int slot = 0; slot < 9; slot++)
         {
@@ -167,6 +168,19 @@ public class PlayerCharacter : IDisposable
     public BlockResult AimRay() => _physics != null
         ? _physics.CastRay(MathHelper.ToGeneric(Camera.Position), MathHelper.ToGeneric(Camera.Front), Reach)
         : Physics.Raycast(MathHelper.ToGeneric(Camera.Position), MathHelper.ToGeneric(Camera.Front), Reach);
+
+    /// <summary>Selects the block under the crosshair for placing (middle click). Returns whether one was picked.</summary>
+    public bool PickBlock()
+    {
+        BlockResult hit = AimRay();
+        if (!hit.Hit) return false;
+        ushort id = _world != null
+            ? _world.GetBlockAt(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z)
+            : World.GetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z);
+        if (id == 0) return false;
+        _selectedBlockId = id;
+        return true;
+    }
 
     private void DestroyBlock()
     {

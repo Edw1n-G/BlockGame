@@ -53,6 +53,8 @@ Clean the build when replacing native libraries to avoid stale output copies.
 `NodeEditorIpc` is called by `EdwinCraft/Terrain/NodeEditor/NodeEditorLink.cs` for the
 optional live link to the FastNoise2 Node Editor (start menu setting, off by default). The old project-root DLLs were removed.
 
+Sound uses OpenAL Soft from the NuGet package `Silk.NET.OpenAL.Soft.Native` (LGPL-2.0-or-later, loaded dynamically; see [licenses/OpenAL-Soft-NOTICE.txt](licenses/OpenAL-Soft-NOTICE.txt)), so it is not part of this table.
+
 | Native file | SHA-256 |
 |---|---|
 | Core `native/win-x64/FastNoise.dll` | `B41124E53B4211326DAA425A9AFE3DD3A9252FAFEA8E32E8A196CB651A8FFAD9` |
@@ -373,6 +375,10 @@ The vendored Silk integration files were removed after the package-backed build 
 - `Raycaster.CastBlockRay` is an Amanatides–Woo DDA voxel traversal. It returns a `BlockResult { Hit, HitPosition, HitNormal }` for the first non-air block (any ID ≠ 0; unloaded chunks read as air).
 - `Physics` wraps the raycaster (`CastRay`; static `Physics.Raycast` facade). `AABB` exists but is unused. There is no collision or gravity yet.
 - `PlayerCharacter` binds `DestroyBlock` (sets block 0) and `PlaceBlock` (places `core:dirt` at `HitPosition + HitNormal`) to the mouse actions. Both use a reach of 5.0.
+
+### Block sounds (`EdwinCraft/Audio`)
+
+Breaking and placing a block plays a short positional sound (`GameSettings.Sound`, "Block Sounds" in the engine settings, saved; off in frame benchmarks). `SoundSynth` builds the sounds at start from filtered noise and a falling sine, so there are no audio files: a break is a crunchy noise burst whose brightness depends on the block (stone sharp, leaves and snow dull, wood in between), a place is a low knock. Three variants each plus ±10 % random pitch keep repeats from sounding identical. `SoundPlayer` plays them through OpenAL Soft with 8 reused sources at the block's centre, and the listener follows the viewing camera. Without the library or an audio device the game logs `[Sound] ... sounds are off` and stays silent. To check sounds without a sound card, run with `ALSOFT_CONF` pointing to a file containing `[general]` `drivers=wave` and `[wave]` `file=/tmp/out.wav`.
 
 ### Walking (`PlayerBody`)
 

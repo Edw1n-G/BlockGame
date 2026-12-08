@@ -211,6 +211,7 @@ public class Menu : IStates
                         frameUi.Label("C (hold) - Zoom");
                         frameUi.Label("F2 - Screenshot");
                         frameUi.Label("F3 - Hide / Show Debug UI");
+                        frameUi.Label("F5 - Third Person");
                         frameUi.Label("F6 - Terrain to Node Editor (Live-Link)");
                         frameUi.Label("F7 - Start Node Editor (Live-Link)");
                         frameUi.Label("F8 - Copy terrain tree (Live-Link)");

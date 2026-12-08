@@ -79,6 +79,7 @@ public class Game : IStates
         if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options == null)
         {
             _inputManager.SetActionBindings(Actions.ToggleDebugCamera, ToggleDebugCamera);
+            _inputManager.SetActionBindings(Actions.ToggleThirdPerson, ToggleThirdPerson);
             // Escape pauses instead of closing the window; TryExit restores the close binding.
             _inputManager.SetActionBindings(Actions.Close, TogglePause);
             _inputManager.SetActionBindings(Actions.Screenshot, () => _screenshotRequested = true);
@@ -186,7 +187,11 @@ public class Game : IStates
             _playerRenderer.Zoomed = _benchmark == null && !Paused && _inputManager.IsActionPressed(Actions.Zoom);
             if (_benchmark == null)
             {
-                var eye = (DebugCamera ?? PlayerCamera).Position;
+                UpdateThirdPersonCamera();
+                _playerRenderer.PlayerFeet = DebugCamera != null || ThirdPersonCamera != null
+                    ? PlayerCamera.Position - new System.Numerics.Vector3(0, EdwinCraft.Core.PhysicsSystem.PlayerBody.EyeHeight, 0)
+                    : null;
+                var eye = (DebugCamera ?? ThirdPersonCamera ?? PlayerCamera).Position;
                 _playerRenderer.CameraInWater = _context.World.IsFluid((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z));
             }
             _playerRenderer.Clear();
@@ -424,13 +429,62 @@ public class Game : IStates
             _player?.Dispose();
             _nodeEditor?.Dispose();
             NodeEditorStatus = null;
+            ThirdPersonCamera = null;
         }
         _exited = _resources?.TryShutdown() ?? true;
         return _exited;
     }
     
+    /// <summary>Camera behind the player while third person (F5) is on; null in first person.</summary>
+    public static Camera? ThirdPersonCamera { get; private set; }
+    /// <summary>Distance of the third-person camera behind the eyes, shortened in front of terrain.</summary>
+    public const float ThirdPersonDistance = 4f;
+
+    /// <summary>How far behind the eyes the camera can go (up to <see cref="ThirdPersonDistance"/>) and stay 0.3 blocks clear of solid blocks.</summary>
+    internal static float ThirdPersonDistanceFor(System.Numerics.Vector3 eye, System.Numerics.Vector3 back, Func<int, int, int, bool> isSolid)
+    {
+        const float step = 0.1f, margin = 0.3f;
+        float distance = 0;
+        while (distance + step <= ThirdPersonDistance + 1e-4f)
+        {
+            var p = eye + back * (distance + step + margin);
+            if (isSolid((int)MathF.Floor(p.X), (int)MathF.Floor(p.Y), (int)MathF.Floor(p.Z))) break;
+            distance += step;
+        }
+        return distance;
+    }
+
+    private static void ToggleThirdPerson()
+    {
+        if (DebugCamera != null) return; // The debug camera already shows the player from outside.
+        if (ThirdPersonCamera == null)
+        {
+            ThirdPersonCamera = new Camera(PlayerCamera.Position) { AspectRatio = PlayerCamera.AspectRatio };
+            _playerRenderer.SetCamera(ThirdPersonCamera);
+        }
+        else
+        {
+            PlayerCamera.AspectRatio = ThirdPersonCamera.AspectRatio; // The window may have been resized meanwhile.
+            ThirdPersonCamera = null;
+            _playerRenderer.SetCamera(PlayerCamera);
+        }
+    }
+
+    /// <summary>Places the third-person camera behind the player's eyes, in front of any terrain in between.</summary>
+    private void UpdateThirdPersonCamera()
+    {
+        if (ThirdPersonCamera is not { } camera) return;
+        var eye = PlayerCamera.Position;
+        var back = -PlayerCamera.Front;
+        camera.Position = eye + back * ThirdPersonDistanceFor(eye, back, _context.World.IsSolidForMovement);
+        camera.Front = PlayerCamera.Front;
+        camera.Yaw = PlayerCamera.Yaw;
+        camera.Pitch = PlayerCamera.Pitch;
+    }
+
     private static void ToggleDebugCamera()
     {
+        if (ThirdPersonCamera != null) ToggleThirdPerson();
         if (DebugCamera == null)
         {
             DebugCamera = new Camera(PlayerCamera.Position)

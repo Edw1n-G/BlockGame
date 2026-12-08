@@ -29,7 +29,8 @@ public enum Actions
     Zoom,
     SendToNodeEditor,
     StartNodeEditor,
-    CopyNodeTree
+    CopyNodeTree,
+    ToggleThirdPerson
 }
 
 /// <summary>Maps keyboard and mouse input to semantic actions and registered callbacks.</summary>
@@ -98,6 +99,7 @@ public class InputManager
         _keyBindings.Add(Actions.SendToNodeEditor, Key.F6);
         _keyBindings.Add(Actions.StartNodeEditor, Key.F7);
         _keyBindings.Add(Actions.CopyNodeTree, Key.F8);
+        _keyBindings.Add(Actions.ToggleThirdPerson, Key.F5);
         _keyBindings.Add(Actions.ToggleDebugCamera, Key.F1);
         _keyBindings.Add(Actions.Up, Key.Space);
         _keyBindings.Add(Actions.Down, Key.ShiftLeft);

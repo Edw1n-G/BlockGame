@@ -36,6 +36,7 @@ public class Game : IStates
     private GameResources? _resources;
     
     private static Renderer _playerRenderer = null!;
+    private RetroPostProcess? _retro; // Created on first use of the PS1 look.
     private static TerrainGenerator _terrainGenerator = null!;
     private static ChunkProvider _chunkProvider = null!;
     private static ChunkRequestor _chunkRequestor = null!;
@@ -225,6 +226,10 @@ public class Game : IStates
                 var eye = viewer.Position;
                 _playerRenderer.CameraInWater = _context.World.IsFluid((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z));
             }
+            var window = WindowSetup.Window.FramebufferSize;
+            bool retro = _context.Settings.RetroLook && _benchmark == null;
+            if (retro) (_retro ??= new RetroPostProcess(_gl)).Begin(window.X, window.Y);
+            _playerRenderer.ViewportHeight = retro ? RetroPostProcess.SceneSize(window.X, window.Y).Height : window.Y;
             _playerRenderer.Clear();
             if (_benchmark == null)
             {
@@ -236,6 +241,7 @@ public class Game : IStates
                     : null;
             }
             _playerRenderer.Render();
+            if (retro) _retro!.End(window.X, window.Y);
         }
         finally { _benchmark?.EndGpuFrame(); }
         
@@ -589,6 +595,8 @@ public class Game : IStates
             _nodeEditor?.Dispose();
             _sound?.Dispose();
             _sound = null;
+            _retro?.Dispose();
+            _retro = null;
             NodeEditorStatus = null;
             LiveTree = null;
             ShowingWorldGraph = false;

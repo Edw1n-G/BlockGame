@@ -67,6 +67,8 @@ public class GameSettings
     public bool SkyGradient { get; set; } = true;
     /// <summary>Drifting clouds in the sky gradient (needs <see cref="SkyGradient"/>).</summary>
     public bool Clouds { get; set; } = true;
+    /// <summary>PS1-style look: the world is drawn at 240 lines and shown with 15-bit color and ordered dithering.</summary>
+    public bool RetroLook { get; set; }
     /// <summary>Short sounds when blocks are broken or placed (silent when no audio device exists).</summary>
     public bool Sound { get; set; } = true;
     /// <summary>Overall sound volume, 0..1 (see <see cref="SetSoundVolume"/>).</summary>
@@ -126,6 +128,7 @@ public class GameSettings
                 SeeThroughWater = this.SeeThroughWater,
                 SkyGradient = this.SkyGradient,
                 Clouds = this.Clouds,
+                RetroLook = this.RetroLook,
                 Sound = this.Sound,
                 SoundVolume = this.SoundVolume,
                 NodeEditorLink = this.NodeEditorLink,

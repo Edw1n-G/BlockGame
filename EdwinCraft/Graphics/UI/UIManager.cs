@@ -197,6 +197,8 @@ namespace EdwinCraft.Graphics.UI
                         if (ui.Checkbox(ref sky, "Sky Gradient").Changed) _settings.SkyGradient = sky;
                         bool clouds = _settings.Clouds;
                         if (ui.Checkbox(ref clouds, "Clouds").Changed) _settings.Clouds = clouds;
+                        bool retro = _settings.RetroLook;
+                        if (ui.Checkbox(ref retro, "Retro Look (PS1)").Changed) _settings.RetroLook = retro;
                         bool sound = _settings.Sound;
                         if (ui.Checkbox(ref sound, "Block Sounds").Changed) _settings.Sound = sound;
                         float volume = _settings.SoundVolume * 100f;

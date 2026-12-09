@@ -28,10 +28,20 @@ public class PlayerCharacter : IDisposable
     public event Action<ChunkCoord>? OnChunkChanged;
     private ChunkCoord _currentChunkCoord;
 
+    /// <summary>Health, air and fall damage; only walking players take damage.</summary>
+    public PlayerHealth Health { get; } = new();
+
+    /// <summary>Where the player comes back after dying (the world's start position).</summary>
+    public Vector3 SpawnPoint { get; }
+
+    /// <summary>Raised after the player died and was put back at <see cref="SpawnPoint"/>.</summary>
+    public event Action? Respawned;
+
     public PlayerCharacter(Vector3 spawnPosition,InputManager inputManager, World? world = null, Physics? physics = null)
     {
         _world = world;
         _physics = physics;
+        SpawnPoint = spawnPosition;
         Camera = new Camera(spawnPosition);
         _currentChunkCoord = Camera.GetChunkCoord(Camera.Position);
         UIManager.OnRenderDistanceChanged += ForceChunkUpdate;
@@ -87,7 +97,7 @@ public class PlayerCharacter : IDisposable
 
     /// <summary>Captures position, view direction, mode and selected block for saving.</summary>
     public PlayerSave CaptureSave() => new(Camera.Position.X, Camera.Position.Y, Camera.Position.Z,
-        Camera.Yaw, Camera.Pitch, IsWalking, SelectedBlockName);
+        Camera.Yaw, Camera.Pitch, IsWalking, SelectedBlockName, Health: Health.Health);
 
     /// <summary>Restores a saved state: position, view direction, walking mode and selected block.</summary>
     public void Restore(PlayerSave save)
@@ -96,6 +106,7 @@ public class PlayerCharacter : IDisposable
         Camera.Rotate(save.Yaw - Camera.Yaw, Camera.Pitch - save.Pitch);
         if (save.Walking != IsWalking) ToggleWalkMode();
         if (save.SelectedBlock != null) SelectBlock(save.SelectedBlock);
+        Health.Restore(save.Health);
     }
 
     /// <summary>Cycles through placeable blocks, skipping air.</summary>
@@ -132,6 +143,7 @@ public class PlayerCharacter : IDisposable
     public void ToggleWalkMode()
     {
         if (Body != null) { Body = null; return; }
+        Health.ResetFall();
         var world = _world ?? World.Current;
         Body = new PlayerBody(Camera.Position - new Vector3(0, PlayerBody.EyeHeight, 0), world.IsSolidForMovement, world.IsFluid);
     }
@@ -155,6 +167,20 @@ public class PlayerCharacter : IDisposable
             return;
         }
         SetPosition(body.EyePosition);
+        var world = _world ?? World.Current;
+        var eye = body.EyePosition;
+        Health.Update(seconds, body.Position.Y, body.OnGround, body.InFluid,
+            world.IsFluid((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z)));
+        if (Health.IsDead) Respawn();
+    }
+
+    /// <summary>Puts a dead player back at the spawn point with full health, flying like after a teleport:
+    /// the spawn point may be high in the air, inside a mountain or in chunks that are not loaded yet.</summary>
+    public void Respawn()
+    {
+        Teleport(SpawnPoint);
+        Health.Reset();
+        Respawned?.Invoke();
     }
 
     /// <summary>Moves relative to the horizontal look direction and raises chunk-change events when needed.</summary>
@@ -170,6 +196,7 @@ public class PlayerCharacter : IDisposable
     public void Teleport(Vector3 position)
     {
         Body = null;
+        Health.ResetFall();
         SetPosition(position);
     }
 

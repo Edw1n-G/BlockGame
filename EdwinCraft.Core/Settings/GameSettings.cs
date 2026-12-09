@@ -48,6 +48,9 @@ public class GameSettings
     /// <summary>Carve spaghetti caves below y 48 (see CaveCarver).</summary>
     public bool Caves { get; set; } = true;
 
+    /// <summary>Surface biomes (meadow, forest, plains, desert, snowy): top blocks and tree density per region (<c>Biomes</c>).</summary>
+    public bool Biomes { get; set; } = true;
+
     /// <summary>Fill air below <c>TerrainGenerator.SeaLevel</c> with water.</summary>
     public bool Water { get; set; } = true;
 
@@ -121,6 +124,7 @@ public class GameSettings
                 SaveDirectory = this.SaveDirectory,
                 Trees = this.Trees,
                 Caves = this.Caves,
+                Biomes = this.Biomes,
                 Water = this.Water,
                 Msaa = this.Msaa,
                 Fog = this.Fog,

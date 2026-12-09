@@ -107,6 +107,7 @@ public class TerrainGenerator
             {
                 for (byte z = 0; z < 16; z++)
                 {
+                    Biome biome = _settings.Biomes ? Biomes.At(_settings.Seed, chunkStartX + x * stepSize, chunkStartZ + z * stepSize) : Biome.Meadow;
                     for (byte y = 0; y < 16; y++)
                     {
                         int globalY = chunkStartY + y * stepSize;
@@ -124,7 +125,11 @@ public class TerrainGenerator
                             bool isTopSolidBlock = !IsSolid(densityAbove);
                             bool isNearSurface = isTopSolidBlock || IsNearSurface(density, densityAbove, stepSize);
 
-                            if (isTopSolidBlock && _sandId != 0 && _waterId != 0 && IsBeach(globalY))
+                            if (isTopSolidBlock && biome == Biome.Snowy && globalY >= SeaLevel)
+                            {
+                                chunkBlocks[blockIndex] = _snowId;
+                            }
+                            else if (isTopSolidBlock && _sandId != 0 && _waterId != 0 && IsBeach(globalY))
                             {
                                 chunkBlocks[blockIndex] = _sandId;
                             }
@@ -139,11 +144,11 @@ public class TerrainGenerator
                             }
                             else if (isTopSolidBlock)
                             {
-                                chunkBlocks[blockIndex] = _grassId;
+                                chunkBlocks[blockIndex] = biome == Biome.Desert && _sandId != 0 ? _sandId : _grassId;
                             }
                             else if (isNearSurface)
                             {
-                                chunkBlocks[blockIndex] = _dirtId;
+                                chunkBlocks[blockIndex] = biome == Biome.Desert && _sandId != 0 ? _sandId : _dirtId;
                             }
                             else
                             {
@@ -218,13 +223,17 @@ public class TerrainGenerator
         for (int z = TreeMargin; z < 16 - TreeMargin; z++)
         {
             ulong hash = TreeHash(_settings.Seed, chunkStartX + x, chunkStartZ + z);
-            if (hash % TreeChance != 0) continue;
-            int trunk = 4 + (int)((hash >> 32) & 1);
-            // Highest grass block whose tree fits below the chunk top.
+            Biome biome = _settings.Biomes ? Biomes.At(_settings.Seed, chunkStartX + x, chunkStartZ + z) : Biome.Meadow;
+            int chance = Biomes.TreeChance(biome);
+            if (chance == 0 || hash % (ulong)chance != 0) continue;
+            bool pine = biome == Biome.Snowy;
+            int trunk = pine ? 6 + (int)((hash >> 32) & 1) : 4 + (int)((hash >> 32) & 1);
+            // Highest grass (or, in snowy biomes, snow) block whose tree fits below the chunk top.
+            ushort ground = biome == Biome.Snowy ? _snowId : _grassId;
             for (int y = 15 - trunk - 1; y >= 0; y--)
             {
-                if (blocks[ChunkData.ToIndex(x, y, z)] != _grassId) continue;
-                if (TryGrowTree(blocks, x, y + 1, z, trunk)) break;
+                if (blocks[ChunkData.ToIndex(x, y, z)] != ground) continue;
+                if (pine ? TryGrowPine(blocks, x, y + 1, z, trunk) : TryGrowTree(blocks, x, y + 1, z, trunk)) break;
             }
         }
         PlaceBushes(blocks, chunkStartX, chunkStartZ);
@@ -244,7 +253,8 @@ public class TerrainGenerator
         for (int z = 1; z < 15; z++)
         {
             ulong hash = TreeHash(_settings.Seed, chunkStartX + x, chunkStartZ + z);
-            if (!IsBushColumn(hash)) continue;
+            int chance = _settings.Biomes ? Biomes.BushChance(Biomes.At(_settings.Seed, chunkStartX + x, chunkStartZ + z)) : BushChance;
+            if (chance == 0 || (hash >> 40) % (ulong)chance != 0) continue;
             for (int y = 14; y >= 0; y--)
             {
                 ushort ground = blocks[ChunkData.ToIndex(x, y, z)];
@@ -276,6 +286,32 @@ public class TerrainGenerator
             {
                 // Round the canopy: no corners on wide layers, a plus shape on the top layer.
                 if (Math.Abs(dx) == radius && Math.Abs(dz) == radius) continue;
+                int index = ChunkData.ToIndex(x + dx, y, z + dz);
+                if (blocks[index] == 0) blocks[index] = _leavesId;
+            }
+        }
+        for (int y = baseY; y < top; y++) blocks[ChunkData.ToIndex(x, y, z)] = _logId;
+        return true;
+    }
+
+    /// <summary>A narrow pine for snowy biomes: a tall trunk with alternating wide and narrow leaf rings up to a single
+    /// leaf on top, all within the tree margin of the chunk.</summary>
+    private bool TryGrowPine(ushort[] blocks, int x, int baseY, int z, int trunk)
+    {
+        int top = baseY + trunk;
+        if (top > 15) return false;
+        for (int y = baseY; y <= top; y++)
+            if (blocks[ChunkData.ToIndex(x, y, z)] != 0) return false;
+        for (int y = baseY + 2; y <= top; y++)
+        {
+            int fromTop = top - y;
+            int radius = fromTop == 0 ? 0 : fromTop <= 2 ? 1 : fromTop % 2 == 1 ? 2 : 1;
+            for (int dx = -radius; dx <= radius; dx++)
+            for (int dz = -radius; dz <= radius; dz++)
+            {
+                // Round the wide rings, and make the ring just below the tip a plus.
+                if (radius == 2 && Math.Abs(dx) == 2 && Math.Abs(dz) == 2) continue;
+                if (fromTop == 1 && dx != 0 && dz != 0) continue;
                 int index = ChunkData.ToIndex(x + dx, y, z + dz);
                 if (blocks[index] == 0) blocks[index] = _leavesId;
             }

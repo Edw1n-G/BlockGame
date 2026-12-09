@@ -27,15 +27,12 @@ public static class SoundLibrary
     private const string ResourcePrefix = "Core.Sounds.";
     private static readonly Assembly Assembly = typeof(SoundLibrary).Assembly;
 
-    /// <summary>The material of a block by its registry name; anything unknown sounds like dirt.</summary>
-    public static SoundMaterial MaterialFor(string? blockName) => blockName switch
-    {
-        "core:stone" => SoundMaterial.Stone,
-        "core:wood_planks" or "core:tree_log" => SoundMaterial.Wood,
-        "core:tree_leaves" => SoundMaterial.Leaves,
-        "core:snow" => SoundMaterial.Snow,
-        _ => SoundMaterial.Dirt // dirt, grass and anything new
-    };
+    /// <summary>
+    /// The sound material a block file names in <c>properties.sound</c> ("stone", "wood", "leaves", "snow", "dirt");
+    /// a block without one, or with an unknown one, sounds like dirt.
+    /// </summary>
+    public static SoundMaterial MaterialFor(string? material) =>
+        Enum.TryParse(material, ignoreCase: true, out SoundMaterial parsed) && Enum.IsDefined(parsed) ? parsed : SoundMaterial.Dirt;
 
     /// <summary>The break sound's name for a material.</summary>
     public static string BreakSound(SoundMaterial material) => material switch

@@ -7,7 +7,7 @@
   "properties": {
     "hardness": 0,
     "isSolid": false,
-    "isTransparent": false,
+    "isTransparent": true,
     "lightEmission": 0
   },
   "textures": {

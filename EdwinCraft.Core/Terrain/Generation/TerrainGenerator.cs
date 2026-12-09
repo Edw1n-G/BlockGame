@@ -42,15 +42,16 @@ public class TerrainGenerator
         _settings = settings ?? EngineContext.Current?.Settings ?? GameSettings.Current;
 
         BlockRegistry registry = blockRegistry ?? EngineContext.Current?.BlockRegistry ?? BlockDefinitionLoader.Current;
-        _dirtId = registry.GetBlockId("core:dirt");
-        _grassId = registry.GetBlockId("core:grass");
-        _stoneId = registry.GetBlockId("core:stone");
-        _snowId = registry.GetBlockId("core:snow");
-        registry.TryGetBlockId("core:sand", out _sandId);
-        registry.TryGetBlockId("core:tree_log", out _logId);
-        registry.TryGetBlockId("core:tree_leaves", out _leavesId);
-        registry.TryGetBlockId("core:thorny_cactus", out _cactusId);
-        if (_settings.Water) registry.TryGetBlockId("core:water", out _waterId);
+        // Blocks come from roles.json (BlockRoles); optional roles that are missing switch their feature off.
+        _dirtId = registry.RequireRoleBlock(BlockRoles.Dirt);
+        _grassId = registry.RequireRoleBlock(BlockRoles.Grass);
+        _stoneId = registry.RequireRoleBlock(BlockRoles.Stone);
+        _snowId = registry.RequireRoleBlock(BlockRoles.Snow);
+        _sandId = registry.GetRoleBlock(BlockRoles.Sand);
+        _logId = registry.GetRoleBlock(BlockRoles.Log);
+        _leavesId = registry.GetRoleBlock(BlockRoles.Leaves);
+        _cactusId = registry.GetRoleBlock(BlockRoles.Cactus);
+        if (_settings.Water) _waterId = registry.GetRoleBlock(BlockRoles.Water);
     }
     
     /// <summary>Whether a top block at this height is beach sand rather than grass or sea-floor dirt.</summary>

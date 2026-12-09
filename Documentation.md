@@ -109,12 +109,14 @@ EdwinCraft/                         main project (Exe)
 ├─ Textures/                       BlockTextureLoader, TextureArray
 └─ Content/
    └─ Core/                        namespace "core"
+      ├─ Blocks/*.json             one file per block, plus roles.json (which block does which engine job)
+      ├─ Recipes/*.json            crafting recipes
       ├─ Textures/*.png            one PNG per texture (all must share one size)
       ├─ WorldTypes/               1.txt (encoded noise tree), overworld/world_def.json (empty)
       └─ images/me.png             menu portrait (embedded resource)
 EdwinCraft.Core/                    graphics-free library
 ├─ Engine/                         EngineContext, EngineSession
-├─ Blocks/                         BlockRegistry, BlockDefinitionLoader
+├─ Blocks/                         BlockRegistry, BlockDefinitionLoader, BlockRoles
 ├─ Common/                         ChunkCoord, CoreAvailability, MathHelper
 ├─ Diagnostics/                   FrameMetrics, ChunkPipelineMetrics, FrameBenchmarkSummary, BenchmarkEvidence
 ├─ Player/                        IMovementInput, MovementSample, ScriptedMovementInput
@@ -126,7 +128,6 @@ EdwinCraft.Core/                    graphics-free library
 │  ├─ Selection/                   ChunkSelection, ChunkSelectionPlan
 │  ├─ Generation/                  TerrainGenerator, Noise/
 │  └─ Meshing/                     BaseMesher, Lod0Mesher, Lod1Mesher, Lod2Mesher, ChunkVertexFormat
-├─ Content/Core/Blocks/stupid/     dirt, grass, snow, stone JSON
 └─ native/{win-x64,linux-x64}/      FastNoise2 native builds
 EdwinCraft.Tests/                   xUnit v3 / Microsoft.Testing.Platform executable
 EdwinCraft.Benchmarks/              BenchmarkDotNet executable (Release, Windows/Linux x64)
@@ -141,7 +142,7 @@ Namespaces follow their folder paths under each project's root: `EdwinCraft`, `E
 
 Core contains CPU engine logic and GPU interfaces, with no OpenGL, windowing, input-device or image-library dependencies. The app implements `IChunkGpuMesh` and `IChunkGpuMeshFactory` in `Graphics/Chunks/` (`GlChunkMesh`, `GlChunkMeshFactory`); `ChunkVertexLayout` configures GL attributes there. Core owns the packed layout constants in `ChunkVertexFormat`. Headless `EngineSession`s supply `NullChunkGpuMeshFactory`.
 
-Source content is split between `EdwinCraft.Core/Content/` (block JSONs) and `EdwinCraft/Content/` (textures, world-type placeholders and menu image). Project copy rules combine the block JSONs and textures under the executable's `Content/`; Core does not load image data.
+All content lives in `EdwinCraft/Content/` (blocks, roles, recipes, textures, sounds, music, characters, world-type placeholders and menu image) and is copied under the executable's `Content/`; Core reads the JSON from there but does not load image data.
 
 ## 4. Runtime architecture
 
@@ -335,24 +336,28 @@ the old two-queue workload or infer FPS gains from these functional changes.
 
 ### 6.1 Blocks
 
-Block definitions live at `Content/<Namespace>/Blocks/**/*.json` (nesting allowed; currently `Blocks/stupid/`). The block name is `<namespace>:<filename>` (lowercase), e.g. `core:grass`. The registry parses:
+Block definitions live at `EdwinCraft/Content/<Namespace>/Blocks/**/*.json` (nesting allowed), next to their textures in `Content/<Namespace>/Textures`. The block name is `<namespace>:<filename>` (lowercase), e.g. `core:grass`. Files may contain `//` comments and trailing commas. The registry parses:
 
 ```json
 {
-  "name": "Grass",
-  "tags": ["tag:block", "tag:mineable_shovel", "tag:dirt", "tag:grass"],
-  "properties": { "hardness": 0.5, "isSolid": true, "isTransparent": false, "lightEmission": 0 },
-  "textures": { "top": "core:grass", "bottom": "core:dirt", "sides": "core:dirt-grass" }
+  "name": "Tree Leaves",
+  "tags": ["tag:block", "tag:leaves"],
+  "properties": { "hardness": 0.2, "isSolid": true, "isTransparent": true, "lightEmission": 0, "sound": "leaves", "tint": "leaves" },
+  "textures": { "top": "core:tree_leaves", "sides": "core:tree_leaves" }
 }
 ```
 
-- `textures` is required. Each of `top, bottom, front, back, left, right` falls back to `sides` if absent. A missing/blank face texture raises `InvalidDataException`; an unknown texture ID currently resolves to layer 0.
-- `tags` are normalized (trim + lowercase) and indexed for `HasTag` / `GetByTag`.
-- `lightEmission` (0-15) makes a block a light source (`core:lantern` is 14). LOD0 meshing floods block light from every emitter in the chunk's 3×3×3 neighbourhood (`BlockLight`, one level lost per block, stopped by solid blocks) and stores each face's level in bits 8-11 of the face's second word; the shader adds it as warm light on top of daylight. Placing or removing an emitter remeshes all 26 neighbour chunks.
-- `name` and `properties` are not used by the engine at the moment (`properties` is ignored by the deserializer).
-- IDs are assigned by ordinal sort of `namespace:name`, starting at 1 (0 = `core:air`). With the current content: `dirt=1, grass=2, snow=3, stone=4`. IDs are not stable when blocks are added or renamed, which matters once saving to disk exists.
-- Headless mode (`InitializeHeadless`) discovers texture layers without GL (unknown textures resolve to layer 0). If there is no Content folder it uses hard-coded fallback blocks (dirt=1, grass=2, stone=3, snow=4; a different order than the real registry).
-- `BlockDefinitionLoader` is the static facade over the current `BlockRegistry`; the `TerrainGenerator` resolves `core:dirt/grass/stone/snow` by name at construction.
+- `name`: the name players see (hotbar labels, `BlockRegistry.GetDisplayName`); without it the short registry name is used ("tree log").
+- `textures` is required. Each of `top, bottom, front, back, left, right` falls back to `sides` if absent. A missing face texture or a texture name with no matching PNG raises `InvalidDataException` naming the block, face and file.
+- `properties`: `hardness` (mining time while walking, default 1), `lightEmission` (0-15, block light), `isSolid` (bodies collide, default true; blocks tagged `tag:fluid` are never solid), `isTransparent` (light passes through, so grass under it stays grass; meshing still treats it as opaque), `falls` (drops while there is air under it, like sand), `sound` (`stone`, `wood`, `leaves`, `snow`, otherwise dirt) and `tint` (`grass` or `leaves`: the shader's foliage tint on the top texture).
+- `tags` are normalized (trim + lowercase) and indexed for `HasTag` / `GetByTag`. `tag:fluid` marks the water block.
+- **Roles.** `Content/<Namespace>/Blocks/roles.json` is not a block: it says which block does each engine job (`BlockRoles`: `dirt`, `grass`, `stone`, `snow`, `sand`, `log`, `leaves`, `cactus`, `water`, `starting_block`). The terrain generator, grass regrowth and grass cover, fireflies, NPC spawning and the player's first block read their blocks from it, so no engine code names a block. `core` is read first, then other namespaces by name, so a mod's roles file can reassign a role. A missing role or an unknown block turns that feature off; the generator needs dirt, grass, stone and snow.
+- **Recipes** are `Content/<Namespace>/Recipes/*.json` lists of `{ "output", "count", "inputs": { "<block>": n } }` (`Crafting.Load`); a recipe naming a missing block is left out.
+- IDs are assigned by ordinal sort of `namespace:name`, starting at 1 (0 = `core:air`). Saves store block names, so IDs may change when blocks are added. Texture layers follow the texture file names the same way; the mesh golden test maps stone's layer back to the recorded one, so new textures don't break it.
+- Without a Content folder `InitializeHeadless` falls back to hard-coded dirt=1, grass=2, stone=3, snow=4 with matching roles.
+- `BlockDefinitionLoader` is the static facade over the current `BlockRegistry`.
+
+How to add a block: put `<name>.json` in `Content/Core/Blocks/` and its PNGs in `Content/Core/Textures/`. Set `properties` for its behaviour and sound. Name it in `roles.json` only if it should take over an engine job, and add a recipe in `Recipes/` if it should be craftable.
 
 ### 6.2 Textures
 
@@ -391,7 +396,7 @@ The vendored Silk integration files were removed after the package-backed build 
 
 Breaking and placing a block plays a short positional sound, and walking on the ground plays a step every 2 blocks (`Footsteps`; not in water, in the air or while paused) that matches the block under the feet, while it rains a looping rain ambience plays around the listener (an 8 s loop on a source-relative looping source; volume follows the rain intensity, a quarter for snow above the snow line, silent under water and while paused), at night crickets chirp (an 8 s loop; `Game.CricketLoudness` rises as the light drops below about half daylight, is hushed by rain and silent below sea level), by day birds sing (`birds_loop`, a 10.5 s ElevenLabs take made loopable with a 1.5 s crossfade; `Game.BirdLoudness` is full above 90 % daylight, fades out by 60 %, is hushed by rain and silent below sea level and above the snow line), and falling or wading into water splashes once (only after half a second out of the water, so bobbing at the surface stays quiet), (`GameSettings.Sound`, "Block Sounds" in the engine settings, with a "Volume (%)" slider (`GameSettings.SoundVolume`, default 80 %, applied as the OpenAL listener gain); both saved; off in frame benchmarks).
 
-The sounds are WAV files (mono, 16-bit, 22.05 kHz) in `EdwinCraft/Content/Core/Sounds`, embedded into the assembly and read by `SoundLibrary`. They were generated with ElevenLabs Sound Effects v3 (one take per sound), then trimmed at their onsets, faded, peak-normalized and, for footsteps, cut into separate steps. `SoundLibrary.MaterialFor` maps a block to a material (stone, wood, leaves, snow, else dirt/grass) that picks `break_<material>.wav` and `step_<material>_<n>.wav` (leaves share the grass steps). A sound with variants is stored as `name_0.wav`, `name_1.wav`, ...; one variant is picked at random and played with ±10 % random pitch, so repeats do not sound identical. `SoundPlayer` uploads each sound on first use and plays it through OpenAL Soft with 8 reused sources at the block's centre, and the listener follows the viewing camera. Without the library or an audio device the game logs `[Sound] ... sounds are off` and stays silent. To check sounds without a sound card, run with `ALSOFT_CONF` pointing to a file containing `[general]` `drivers=wave` and `[wave]` `file=/tmp/out.wav`.
+The sounds are WAV files (mono, 16-bit, 22.05 kHz) in `EdwinCraft/Content/Core/Sounds`, embedded into the assembly and read by `SoundLibrary`. They were generated with ElevenLabs Sound Effects v3 (one take per sound), then trimmed at their onsets, faded, peak-normalized and, for footsteps, cut into separate steps. `SoundLibrary.MaterialFor` turns a block's `properties.sound` into a material (stone, wood, leaves, snow, else dirt/grass) that picks `break_<material>.wav` and `step_<material>_<n>.wav` (leaves share the grass steps). A sound with variants is stored as `name_0.wav`, `name_1.wav`, ...; one variant is picked at random and played with ±10 % random pitch, so repeats do not sound identical. `SoundPlayer` uploads each sound on first use and plays it through OpenAL Soft with 8 reused sources at the block's centre, and the listener follows the viewing camera. Without the library or an audio device the game logs `[Sound] ... sounds are off` and stays silent. To check sounds without a sound card, run with `ALSOFT_CONF` pointing to a file containing `[general]` `drivers=wave` and `[wave]` `file=/tmp/out.wav`.
 
 Background music (`GameSettings.Music`, "Music" checkbox in the engine settings, default on, saved; needs Block Sounds; off in frame benchmarks): one calm 2.5-minute instrumental track, `Content/Core/Music/ambient_1.ogg` (ElevenLabs Music v2.5, re-encoded to Ogg Vorbis 32 kHz stereo, ~1.7 MB, decoded once at start with NVorbis, MIT, see `licenses/NVorbis-LICENSE.txt`). `MusicSchedule` plays it now and then like ambient game soundtracks: the first time 20–60 s after entering a world, then again 3–7 minutes after it ends; paused time does not count. It plays non-positionally at `SoundPlayer.MusicGain` (0.45) under the overall volume; unticking Music stops it at once.
 
@@ -487,10 +492,7 @@ above; the [benchmarking guide](docs/benchmarking.md) owns verification workflow
 - LOD: `LodRingRequestor` loads a ring of LOD1 chunks (32 blocks per side, generated at half resolution) beyond the LOD0 selection when `GameSettings.Lod` is on (default; Engine Settings "Far Terrain (LOD)"). `LodRing.Calculate` uses an ellipsoid of `Lod1Distance` LOD1 chunks horizontally (default 20, i.e. 640 blocks) and `(VerticalRenderDistance + 1) / 2` vertically. It keeps every LOD1 chunk unless all eight LOD0 children lie inside the LOD0 ellipsoid shrunk by `InnerMargin` (2) chunks, then grows that set by one chunk so every kept chunk has its 26 meshing neighbors. The ring therefore overlaps the LOD0 edge; the renderer skips a LOD1 chunk once all eight children are resident. LOD1 chunks are generated only (no saved edits, no trees) at background priority. With LOD on, fog ends at the LOD1 edge. Frame benchmarks turn LOD off. LOD2 (`Lod2Distance`) is unused.
 - World type files are not wired into the generator; `world_def.json` is empty.
 - Walking mode (`PlayerBody`) adds gravity and voxel collision, and steps up one-block ledges without jumping while on the ground, and holding Shift sneaks (1.5 blocks/s; horizontal moves that would leave no block under the body are cancelled, so you cannot walk off an edge) (`StepHeight`, needs full body headroom above the ledge); flying remains the default. G or two Space presses within 0.3 s (`PlayerCharacter.DoubleTapSeconds`) switch modes. No flowing water or lighting beyond AO and the day-night light; sounds are block, step, splash, rain and night cricket effects only (no music).
-- Block `properties` (hardness, isSolid, isTransparent, lightEmission) are in the JSON but unused; `name` is ignored.
 - Walking mode (`PlayerBody`) adds gravity and voxel collision, and steps up one-block ledges without jumping while on the ground, and holding Shift sneaks (1.5 blocks/s; horizontal moves that would leave no block under the body are cancelled, so you cannot walk off an edge) (`StepHeight`, needs full body headroom above the ledge); flying remains the default. G or two Space presses within 0.3 s (`PlayerCharacter.DoubleTapSeconds`) switch modes. No flowing water or lighting beyond AO and the day-night light; sounds are synthesized block, step, splash, rain and night cricket effects only (no music).
-- Block `properties` hardness, isSolid and isTransparent are in the JSON but unused (lightEmission is used); `name` is ignored.
-- Block IDs depend on file-name sort order and differ between real and fallback (headless) registries.
 - `Game` keeps much of its state in statics, so run a single game instance per process (headless sessions are fine).
 
 - Debug camera (F1): checked in a headless run on 2026-12-08 (it renders from its own position, moves with WASD and mouse while the player stays put, and F1 returns to the player view). Culling and chunk streaming still follow the player camera, so terrain outside the player's view is not drawn.

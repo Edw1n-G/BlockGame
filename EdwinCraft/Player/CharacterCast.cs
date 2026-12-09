@@ -33,7 +33,8 @@ public sealed class CharacterCast
         if (models.TryGetValue(PlayerModelName, out var playerModel)) _player = new CharacterAnimator(playerModel);
         var kinds = models.Where(m => m.Key != PlayerModelName).OrderBy(m => m.Key, StringComparer.Ordinal).Select(m => m.Value).ToList();
         if (kinds.Count == 0) return;
-        ushort leaves = registry.TryGetBlockId("core:tree_leaves", out ushort l) ? l : (ushort)0;
+        // NPCs do not spawn on tree crowns.
+        ushort leaves = registry.GetRoleBlock(BlockRoles.Leaves);
         Npcs = new NpcPopulation(kinds, world.IsSolidForMovement, world.IsFluid,
             (x, y, z) => world.Provider.GetChunkData(EdwinCraft.Core.Terrain.ChunkData.WorldToChunkCoord(x, y, z)) != null
                 && world.IsSolidForMovement(x, y, z) && (leaves == 0 || world.GetBlockAt(x, y, z) != leaves));

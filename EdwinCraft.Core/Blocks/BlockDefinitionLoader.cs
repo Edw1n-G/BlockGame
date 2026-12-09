@@ -18,6 +18,16 @@ public static class BlockDefinitionLoader
     {
         public float Hardness { get; set; } = 1;
         public float LightEmission { get; set; }
+        /// <summary>Whether bodies collide with the block; fluids are never solid.</summary>
+        public bool? IsSolid { get; set; }
+        /// <summary>Whether light passes through (grass under it stays grass). Meshing still treats the block as opaque.</summary>
+        public bool? IsTransparent { get; set; }
+        /// <summary>Whether the block drops down while there is air under it (sand).</summary>
+        public bool Falls { get; set; }
+        /// <summary>Sound material for steps and breaking: stone, wood, leaves, snow or dirt (the default).</summary>
+        public string? Sound { get; set; }
+        /// <summary>Colour tint the terrain shader gives the top texture: "grass" or "leaves"; none when absent.</summary>
+        public string? Tint { get; set; }
     }
 
     internal sealed class BlockTextureFaces
@@ -31,14 +41,31 @@ public static class BlockDefinitionLoader
         public string? Sides { get; set; }
     }
 
-    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true
+    };
+
+    /// <summary>
+    /// File in a namespace's Blocks folder that names the block for each engine role (see <see cref="BlockRoles"/>)
+    /// instead of defining a block.
+    /// </summary>
+    public const string RolesFileName = "roles.json";
 
     internal static (List<(string BlockId, string FullPath, BlockFile Data)> Blocks,
-        List<(string TextureId, string FullPath)> Textures) Load(string root)
+        List<(string TextureId, string FullPath)> Textures,
+        Dictionary<string, string> Roles) Load(string root)
     {
         var blockFiles = new List<(string Id, string FullPath)>();
         var textures = new List<(string TextureId, string FullPath)>();
-        foreach (string namespaceDir in Directory.EnumerateDirectories(root))
+        var roles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        // "core" first, then the other namespaces by name, so a later namespace's roles.json can reassign a role.
+        var namespaceDirs = Directory.EnumerateDirectories(root)
+            .OrderBy(dir => Path.GetFileName(dir).Equals("core", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+            .ThenBy(dir => Path.GetFileName(dir).ToLowerInvariant(), StringComparer.Ordinal);
+        foreach (string namespaceDir in namespaceDirs)
         {
             string namespaceName = Path.GetFileName(namespaceDir).ToLowerInvariant();
             string blocksDir = Path.Combine(namespaceDir, "Blocks");
@@ -46,6 +73,13 @@ public static class BlockDefinitionLoader
             {
                 foreach (string file in Directory.EnumerateFiles(blocksDir, "*.json", SearchOption.AllDirectories))
                 {
+                    if (Path.GetFileName(file).Equals(RolesFileName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        var entries = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(file), JsonOptions)
+                            ?? throw new InvalidDataException($"Roles file without entries: {file}");
+                        foreach (var (role, block) in entries) roles[role.Trim()] = block.Trim().ToLowerInvariant();
+                        continue;
+                    }
                     string name = Path.GetFileNameWithoutExtension(file).ToLowerInvariant();
                     blockFiles.Add(($"{namespaceName}:{name}", file));
                 }
@@ -70,10 +104,10 @@ public static class BlockDefinitionLoader
         {
             var data = JsonSerializer.Deserialize<BlockFile>(File.ReadAllText(fullPath), JsonOptions);
             if (data?.Textures is null)
-                throw new InvalidDataException($"Blockdatei ohne gültige 'textures': {fullPath}");
+                throw new InvalidDataException($"Block file without valid 'textures': {fullPath}");
             blocks.Add((blockId, fullPath, data));
         }
-        return (blocks, textures);
+        return (blocks, textures, roles);
     }
 
     private static BlockRegistry? _defaultRegistry;

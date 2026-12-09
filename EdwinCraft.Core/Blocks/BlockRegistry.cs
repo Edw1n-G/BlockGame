@@ -11,11 +11,18 @@ public class BlockRegistry : IDisposable
         public required HashSet<string> Tags { get; init; }
         public float Hardness { get; init; }
         public byte LightEmission { get; init; }
+        public string DisplayName { get; init; } = "";
+        public bool IsSolid { get; init; } = true;
+        public bool IsTransparent { get; init; }
+        public bool Falls { get; init; }
+        public string? Sound { get; init; }
+        public string? Tint { get; init; }
     }
 
     private readonly Dictionary<string, ushort> _blockIdByName = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, HashSet<ushort>> _blockIdsByTag = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, ushort> _textureLayersByName = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ushort> _roles = new(StringComparer.OrdinalIgnoreCase);
     private List<BlockDefinition> _definitions = new();
 
     internal IReadOnlyList<string> TexturePaths { get; private set; } = [];
@@ -66,11 +73,13 @@ public class BlockRegistry : IDisposable
 
         if (Directory.Exists(root))
         {
-            var (blocks, textures) = BlockDefinitionLoader.Load(root);
+            var (blocks, textures, roles) = BlockDefinitionLoader.Load(root);
             TexturePaths = textures.Select(texture => texture.FullPath).ToArray();
             for (ushort i = 0; i < textures.Count; i++)
                 _textureLayersByName[textures[i].TextureId] = i;
             RegisterBlocks(blocks);
+            foreach (var (role, blockName) in roles)
+                if (_blockIdByName.TryGetValue(blockName, out ushort roleBlock)) _roles[role] = roleBlock;
         }
         else
         {
@@ -95,6 +104,11 @@ public class BlockRegistry : IDisposable
         _blockIdByName["core:grass"] = 2;
         _blockIdByName["core:stone"] = 3;
         _blockIdByName["core:snow"] = 4;
+        _roles[BlockRoles.Dirt] = 1;
+        _roles[BlockRoles.Grass] = 2;
+        _roles[BlockRoles.Stone] = 3;
+        _roles[BlockRoles.Snow] = 4;
+        _roles[BlockRoles.StartingBlock] = 1;
     }
 
     public void Reset()
@@ -102,6 +116,7 @@ public class BlockRegistry : IDisposable
         _blockIdByName.Clear();
         _blockIdsByTag.Clear();
         _textureLayersByName.Clear();
+        _roles.Clear();
         _definitions.Clear();
         TexturePaths = [];
         _initialized = false;
@@ -123,7 +138,7 @@ public class BlockRegistry : IDisposable
 
         if ((uint)faceIndex >= 6)
         {
-            throw new ArgumentOutOfRangeException(nameof(faceIndex), "Face index muss zwischen 0 und 5 liegen.");
+            throw new ArgumentOutOfRangeException(nameof(faceIndex), "Face index must be between 0 and 5.");
         }
 
         return _definitions[blockId].Layers[faceIndex];
@@ -168,7 +183,7 @@ public class BlockRegistry : IDisposable
         string normalized = NormalizeId(blockName);
         if (!_blockIdByName.TryGetValue(normalized, out ushort id))
         {
-            throw new KeyNotFoundException($"Unbekannter Block '{blockName}'.");
+            throw new KeyNotFoundException($"Unknown block '{blockName}'.");
         }
 
         return id;
@@ -280,7 +295,14 @@ public class BlockRegistry : IDisposable
                 Layers = layers,
                 Tags = tags,
                 Hardness = block.Properties?.Hardness ?? 1,
-                LightEmission = (byte)Math.Clamp(block.Properties?.LightEmission ?? 0, 0, MaxLight)
+                LightEmission = (byte)Math.Clamp(block.Properties?.LightEmission ?? 0, 0, MaxLight),
+                DisplayName = string.IsNullOrWhiteSpace(block.Name) ? DefaultDisplayName(blockId) : block.Name.Trim(),
+                // Fluids never stop bodies, whatever the file says.
+                IsSolid = (block.Properties?.IsSolid ?? true) && !tags.Contains("tag:fluid"),
+                IsTransparent = block.Properties?.IsTransparent ?? false,
+                Falls = block.Properties?.Falls ?? false,
+                Sound = NormalizeOptional(block.Properties?.Sound),
+                Tint = NormalizeOptional(block.Properties?.Tint)
             });
 
             _blockIdByName[blockId] = id;
@@ -304,11 +326,90 @@ public class BlockRegistry : IDisposable
     {
         if (string.IsNullOrWhiteSpace(textureName))
         {
-            throw new InvalidDataException($"Textur fehlt für {blockId}:{faceName} in {sourcePath}");
+            throw new InvalidDataException($"Missing texture for {blockId} face {faceName} in {sourcePath}");
         }
 
         string normalized = NormalizeId(textureName);
-        return _textureLayersByName.GetValueOrDefault(normalized);
+        if (!_textureLayersByName.TryGetValue(normalized, out ushort layer))
+            throw new InvalidDataException(
+                $"Unknown texture '{textureName}' for {blockId} face {faceName} in {sourcePath}: expected a PNG named like it in a Textures folder.");
+        return layer;
+    }
+
+    private static string? NormalizeOptional(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim().ToLowerInvariant();
+
+    /// <summary>"core:tree_log" becomes "tree log" when a block file has no "name".</summary>
+    private static string DefaultDisplayName(string blockId) => blockId[(blockId.IndexOf(':') + 1)..].Replace('_', ' ');
+
+    /// <summary>The block that does an engine job (see <see cref="BlockRoles"/>), from roles.json; 0 (air) when no block does it.</summary>
+    public ushort GetRoleBlock(string role)
+    {
+        if (!_initialized) InitializeHeadless();
+        return _roles.GetValueOrDefault(role);
+    }
+
+    /// <summary>Like <see cref="GetRoleBlock"/>, but a missing role is an error, for jobs the engine cannot do without.</summary>
+    public ushort RequireRoleBlock(string role)
+    {
+        ushort id = GetRoleBlock(role);
+        if (id == 0)
+            throw new InvalidDataException(
+                $"No block has the role '{role}': name one in Content/<Namespace>/Blocks/{BlockDefinitionLoader.RolesFileName}.");
+        return id;
+    }
+
+    /// <summary>Whether bodies collide with the block (block JSON <c>properties.isSolid</c>, default true); false for air, fluids and unknown IDs.</summary>
+    public bool IsSolid(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId != 0 && blockId < _definitions.Count && _definitions[blockId].IsSolid;
+    }
+
+    /// <summary>Whether light passes through the block (<c>properties.isTransparent</c>), so grass under it stays grass; true for air.</summary>
+    public bool IsTransparent(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId == 0 || (blockId < _definitions.Count && _definitions[blockId].IsTransparent);
+    }
+
+    /// <summary>Whether the block drops while there is air under it (<c>properties.falls</c>).</summary>
+    public bool Falls(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count && _definitions[blockId].Falls;
+    }
+
+    /// <summary>The block's sound material (<c>properties.sound</c>, lowercase), or null when the file names none.</summary>
+    public string? GetSoundMaterial(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].Sound : null;
+    }
+
+    /// <summary>The colour tint the shader gives the block's top texture (<c>properties.tint</c>: "grass" or "leaves"), or null.</summary>
+    public string? GetTint(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].Tint : null;
+    }
+
+    /// <summary>The first block with this tint, or 0 when none has it.</summary>
+    public ushort FirstWithTint(string tint)
+    {
+        if (!_initialized) InitializeHeadless();
+        for (int i = 1; i < _definitions.Count; i++)
+            if (string.Equals(_definitions[i].Tint, tint, StringComparison.OrdinalIgnoreCase)) return (ushort)i;
+        return 0;
+    }
+
+    /// <summary>The name players see (block JSON <c>"name"</c>), or the short registry name when the file has none.</summary>
+    public string GetDisplayName(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        if (blockId >= _definitions.Count) return "?";
+        string name = _definitions[blockId].DisplayName;
+        return name.Length > 0 ? name : DefaultDisplayName(_definitions[blockId].Name);
     }
 
     private static string NormalizeId(string value)

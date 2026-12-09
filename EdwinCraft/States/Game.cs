@@ -151,7 +151,7 @@ public class Game : IStates
             if (_sound is { } sound)
             {
                 var settings = _context.Settings;
-                _player.BlockBroken += (position, id) => { if (settings.Sound) sound.PlayBreak(position, registry.GetBlockName(id)); };
+                _player.BlockBroken += (position, id) => { if (settings.Sound) sound.PlayBreak(position, registry.GetSoundMaterial(id)); };
                 _player.BlockPlaced += (position, _) => { if (settings.Sound) sound.PlayPlace(position); };
             }
             _playerRenderer.Particles = _particles;
@@ -441,7 +441,7 @@ public class Game : IStates
         if (!_footsteps.Advance(body?.Position ?? default, walking) || !_context.Settings.Sound) return;
         var feet = body!.Position;
         ushort below = _context.World.GetBlockAt((int)MathF.Floor(feet.X), (int)MathF.Floor(feet.Y - 0.05f), (int)MathF.Floor(feet.Z));
-        sound.PlayStep(feet, _context.BlockRegistry.GetBlockName(below));
+        sound.PlayStep(feet, _context.BlockRegistry.GetSoundMaterial(below));
     }
 
     /// <summary>Samples the density at the camera's block and at the aimed block when either moves or the tree changes.</summary>
@@ -645,7 +645,7 @@ public class Game : IStates
     {
         if (_fireflies == null) return;
         var world = _context.World;
-        if (_grassId == 0) _grassId = global::EdwinCraft.Core.Blocks.BlockDefinitionLoader.Current.GetBlockId("core:grass");
+        if (_grassId == 0) _grassId = _context.BlockRegistry.GetRoleBlock(global::EdwinCraft.Core.Blocks.BlockRoles.Grass);
         float daylight = _context.Settings.DayNight ? DayCycle.Light(TimeOfDay) : 1f;
         float night = Math.Clamp((0.6f - daylight) / (0.6f - DayCycle.NightLight), 0f, 1f);
         ushort grass = _grassId;
@@ -660,11 +660,11 @@ public class Game : IStates
     private void GrowGrass(float seconds)
     {
         if (_liveTreeApplied) return;
-        var registry = global::EdwinCraft.Core.Blocks.BlockDefinitionLoader.Current;
+        var registry = _context.BlockRegistry;
         if (_spreadGrassId == 0)
         {
-            registry.TryGetBlockId("core:dirt", out _spreadDirtId);
-            registry.TryGetBlockId("core:grass", out _spreadGrassId);
+            _spreadDirtId = registry.GetRoleBlock(global::EdwinCraft.Core.Blocks.BlockRoles.Dirt);
+            _spreadGrassId = registry.GetRoleBlock(global::EdwinCraft.Core.Blocks.BlockRoles.Grass);
         }
         var world = _context.World;
         _grassSpread.Update(seconds, PlayerCamera.Position, world.GetBlockAt, (x, y, z, id) => world.SetBlock(x, y, z, id), _spreadDirtId, _spreadGrassId);

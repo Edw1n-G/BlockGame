@@ -7,8 +7,10 @@
   "properties": {
     "hardness": 0.2,
     "isSolid": true,
-    "isTransparent": false,
-    "lightEmission": 0
+    "isTransparent": true,
+    "lightEmission": 0,
+    "sound": "leaves",
+    "tint": "leaves"
   },
   "textures": {
     "top": "core:tree_leaves",

@@ -40,6 +40,7 @@ F7 Start the FastNoise2 Node Editor with the terrain's tree (same option; the No
 F8 Copy the terrain's current node tree to the clipboard and the console (same option), e.g. to keep a live-edited tree as GameSettings.Worldtype
 F9 Wireframe view of the terrain (debugging)
 F10 Outline the chunk the camera is in (debugging)
+M Minimap on / off
 
 
 High Prio Todos:

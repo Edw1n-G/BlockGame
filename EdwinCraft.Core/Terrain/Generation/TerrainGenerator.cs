@@ -16,6 +16,7 @@ public class TerrainGenerator
     private readonly ushort _grassId;
     private readonly ushort _stoneId;
     private readonly ushort _snowId;
+    private readonly ushort _sandId;
     // Zero when the registry has no tree blocks (headless fallback registry).
     private readonly ushort _logId;
     private readonly ushort _leavesId;
@@ -25,6 +26,10 @@ public class TerrainGenerator
     public const int SeaLevel = 0;
     /// <summary>Top blocks above this world height are snow, and precipitation above it falls as snow.</summary>
     public const int SnowLine = 80;
+    /// <summary>Top blocks from this many blocks below sea level up to <see cref="BeachHeight"/> above it are sand
+    /// (beaches and shallow sea floors); deeper sea floors stay dirt.</summary>
+    public const int BeachDepth = 6;
+    public const int BeachHeight = 1;
     
     public TerrainGenerator(
         NoiseCalculator? noiseCalculator = null,
@@ -39,11 +44,15 @@ public class TerrainGenerator
         _grassId = registry.GetBlockId("core:grass");
         _stoneId = registry.GetBlockId("core:stone");
         _snowId = registry.GetBlockId("core:snow");
+        registry.TryGetBlockId("core:sand", out _sandId);
         registry.TryGetBlockId("core:tree_log", out _logId);
         registry.TryGetBlockId("core:tree_leaves", out _leavesId);
         if (_settings.Water) registry.TryGetBlockId("core:water", out _waterId);
     }
     
+    /// <summary>Whether a top block at this height is beach sand rather than grass or sea-floor dirt.</summary>
+    public static bool IsBeach(int globalY) => globalY >= SeaLevel - BeachDepth && globalY <= SeaLevel + BeachHeight;
+
     /// <summary>Generates blocks for a chunk, returning air outside the configured map bounds.</summary>
     public ChunkData GenerateChunk(ChunkCoord coord)
     {
@@ -115,7 +124,11 @@ public class TerrainGenerator
                             bool isTopSolidBlock = !IsSolid(densityAbove);
                             bool isNearSurface = isTopSolidBlock || IsNearSurface(density, densityAbove, stepSize);
 
-                            if (isTopSolidBlock && belowSea && globalY < SeaLevel - 1)
+                            if (isTopSolidBlock && _sandId != 0 && _waterId != 0 && IsBeach(globalY))
+                            {
+                                chunkBlocks[blockIndex] = _sandId;
+                            }
+                            else if (isTopSolidBlock && belowSea && globalY < SeaLevel - 1)
                             {
                                 // Sea and lake floors are dirt rather than grass.
                                 chunkBlocks[blockIndex] = _dirtId;

@@ -231,6 +231,9 @@ public class Renderer : IDisposable
             _characterRenderer?.Draw(Characters, (EdwinCraft.States.Game.DebugCamera ?? _camera).Position, _activeShader.View, _activeShader.Projection,
                 _activeShader.Daylight, _activeShader.FogColor, _activeShader.FogEnd * ShaderManager.FogStartFraction, _activeShader.FogEnd);
 
+        if (EdwinCraft.States.Game.DebugCamera is { } debugCamera)
+            DrawPlayerFrustum(debugCamera);
+
         if (ChunkBorders)
             _highlight?.Draw(_activeShader.View, _activeShader.Projection, origin.Relative(ChunkCorner(_camera.Position)),
                 ChunkData.ChunkSize, new System.Numerics.Vector3(1f, 0.85f, 0.1f));
@@ -247,6 +250,24 @@ public class Renderer : IDisposable
         }
     }
     
+    /// <summary>Color of the player's view frustum seen from the debug camera.</summary>
+    private static readonly System.Numerics.Vector3 FrustumColor = new(1f, 0.25f, 0.9f);
+
+    /// <summary>
+    /// Outlines the culling frustum of <see cref="_camera"/> (the player's view) as seen from the debug camera. The
+    /// far plane is drawn where the terrain ends (the fog distance), since nothing is loaded beyond it.
+    /// </summary>
+    private void DrawPlayerFrustum(Camera viewer)
+    {
+        float far = _activeShader.FogEnd > 0 ? Math.Min(_activeShader.FogEnd, _camera.farPlane) : _camera.farPlane;
+        var corners = FrustumOutline.Corners(_camera.Front, _camera.Up, _camera.Right, _activeShader.FieldOfView,
+            _camera.AspectRatio, _camera.nearPlane, far);
+        // Relative to the viewing camera: both positions are nearby, so the difference keeps float precision.
+        var eye = _camera.Position - viewer.Position;
+        for (int i = 0; i < corners.Length; i++) corners[i] += eye;
+        _highlight?.DrawFrustum(_activeShader.View, _activeShader.Projection, corners, FrustumColor);
+    }
+
     /// <summary>World position of the lowest corner of the chunk that holds <paramref name="position"/>.</summary>
     internal static System.Numerics.Vector3 ChunkCorner(System.Numerics.Vector3 position) =>
         new System.Numerics.Vector3(

@@ -16,8 +16,21 @@ internal sealed class ChunkBlockAccess(ConcurrentDictionary<ChunkCoord, ChunkDat
         if (!_chunks.TryGetValue(chunkCoord, out ChunkData? chunkData))
             return false;
 
+        ushort oldBlockId = chunkData.GetBlock(localX, localY, localZ);
         chunkData.SetBlock(localX, localY, localZ, newBlockId);
         _remesh(chunkCoord);
+
+        // Lantern light reaches into every neighbouring chunk, so adding or removing one remeshes all 26.
+        var registry = Blocks.BlockDefinitionLoader.Current;
+        if (registry.GetLightEmission(oldBlockId) > 0 || registry.GetLightEmission(newBlockId) > 0)
+        {
+            for (int dx = -1; dx <= 1; dx++)
+            for (int dy = -1; dy <= 1; dy++)
+            for (int dz = -1; dz <= 1; dz++)
+                if (dx != 0 || dy != 0 || dz != 0)
+                    _remesh(new ChunkCoord(chunkCoord.X + dx, chunkCoord.Y + dy, chunkCoord.Z + dz, chunkCoord.LodLevel));
+            return true;
+        }
 
         if (localX == 0)  _remesh(new ChunkCoord(chunkCoord.X - 1, chunkCoord.Y, chunkCoord.Z, chunkCoord.LodLevel));
         if (localX == 15) _remesh(new ChunkCoord(chunkCoord.X + 1, chunkCoord.Y, chunkCoord.Z, chunkCoord.LodLevel));

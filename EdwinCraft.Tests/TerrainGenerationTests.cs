@@ -82,6 +82,8 @@ public class TerrainGenerationTests
             registry.GetBlockId("core:grass"),
             registry.GetBlockId("core:stone"),
             registry.GetBlockId("core:snow"),
+            registry.GetBlockId("core:sand"),
+            registry.GetBlockId("core:thorny_cactus"),
             registry.GetBlockId("core:tree_log"),
             registry.GetBlockId("core:tree_leaves"),
             registry.GetBlockId("core:water"),

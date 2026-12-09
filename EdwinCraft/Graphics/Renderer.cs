@@ -217,7 +217,7 @@ public class Renderer : IDisposable
 
         if (Particles is { Count: > 0 } particles)
             _particleRenderer?.Draw(particles, _activeShader.View, _activeShader.Projection, _terrainTexture,
-                EdwinCraft.Window.WindowSetup.Window.FramebufferSize.Y, _activeShader.Daylight);
+                ViewportHeight, _activeShader.Daylight);
 
         if (PlayerFeet is { } feet)
             _playerModel?.Draw(_activeShader.View, _activeShader.Projection, feet, PlayerLook, _activeShader.Daylight);
@@ -241,6 +241,9 @@ public class Renderer : IDisposable
             MathF.Floor(position.X / ChunkData.ChunkSize),
             MathF.Floor(position.Y / ChunkData.ChunkSize),
             MathF.Floor(position.Z / ChunkData.ChunkSize)) * ChunkData.ChunkSize;
+
+    /// <summary>Height in pixels of the target being drawn (the window, or the PS1-look scene); sizes particles.</summary>
+    public int ViewportHeight { get; set; } = 720;
 
     /// <summary>Time of day (see <see cref="DayCycle"/>); null keeps full daylight and the original sky.</summary>
     public float? TimeOfDay { get; set; }

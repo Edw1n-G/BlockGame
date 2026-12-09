@@ -24,6 +24,7 @@ public sealed record UserSettings
     public bool SeeThroughWater { get; init; }
     public bool SkyGradient { get; init; }
     public bool Clouds { get; init; }
+    public bool RetroLook { get; init; }
     public bool Sound { get; init; }
     public float SoundVolume { get; init; }
     public bool Weather { get; init; }
@@ -44,7 +45,7 @@ public sealed record UserSettings
         RenderDistance = s.RenderDistance, VerticalRenderDistance = s.VerticalRenderDistance,
         Lod = s.Lod, Lod1Distance = s.Lod1Distance, PlayerMoveSpeed = s.PlayerMoveSpeed,
         MouseSensitivity = s.MouseSensitivity, FieldOfView = s.FieldOfView, InvertMouseY = s.InvertMouseY, Seed = s.Seed, Fog = s.Fog, DayNight = s.DayNight,
-        SeeThroughWater = s.SeeThroughWater, SkyGradient = s.SkyGradient, Clouds = s.Clouds, Sound = s.Sound, SoundVolume = s.SoundVolume, Weather = s.Weather, FrameRate = s.FrameRate, VSync = s.VSync,
+        SeeThroughWater = s.SeeThroughWater, SkyGradient = s.SkyGradient, Clouds = s.Clouds, RetroLook = s.RetroLook, Sound = s.Sound, SoundVolume = s.SoundVolume, Weather = s.Weather, FrameRate = s.FrameRate, VSync = s.VSync,
         Worldtype = s.Worldtype == GameSettings.DefaultWorldtype ? null : s.Worldtype
     };
 
@@ -64,6 +65,7 @@ public sealed record UserSettings
         s.SeeThroughWater = SeeThroughWater;
         s.SkyGradient = SkyGradient;
         s.Clouds = Clouds;
+        s.RetroLook = RetroLook;
         s.Sound = Sound;
         s.SetSoundVolume(SoundVolume);
         s.Weather = Weather;

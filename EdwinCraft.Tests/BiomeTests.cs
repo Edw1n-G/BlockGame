@@ -81,3 +81,33 @@ public class BiomeGenerationTests
         Assert.Equal(0, grassTops);
     }
 }
+
+public class PineTests
+{
+    [Fact]
+    public void SnowyBiomesGrowTallTreesOnSnow()
+    {
+        using var session = new EdwinCraft.Core.Engine.EngineSession(new EdwinCraft.Core.Settings.GameSettings { Seed = 1 });
+        var registry = session.BlockRegistry;
+        ushort log = registry.GetBlockId("core:tree_log"), snow = registry.GetBlockId("core:snow");
+        int pines = 0;
+        for (int cx = -40; cx <= 40 && pines < 3; cx++)
+        for (int cz = -40; cz <= 40 && pines < 3; cz++)
+        {
+            if (Biomes.At(1, cx * 16 + 8, cz * 16 + 8) != Biome.Snowy) continue;
+            for (int cy = 0; cy <= 3; cy++)
+            {
+                var chunk = session.TerrainGenerator.GenerateChunk(new EdwinCraft.Core.Common.ChunkCoord(cx, cy, cz, 0));
+                for (int x = 2; x < 14; x++) for (int z = 2; z < 14; z++) for (int y = 1; y < 10; y++)
+                {
+                    if (chunk.GetBlock(x, y, z) != log || chunk.GetBlock(x, y - 1, z) != snow) continue;
+                    int height = 0;
+                    while (y + height < 16 && chunk.GetBlock(x, y + height, z) == log) height++;
+                    Assert.InRange(height, 6, 7);
+                    pines++;
+                }
+            }
+        }
+        Assert.True(pines >= 3, $"Expected pines on snow, found {pines}.");
+    }
+}

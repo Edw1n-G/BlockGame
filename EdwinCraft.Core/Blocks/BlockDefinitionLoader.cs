@@ -11,6 +11,12 @@ public static class BlockDefinitionLoader
         public string? Name { get; set; }
         public List<string>? Tags { get; set; }
         public BlockTextureFaces? Textures { get; set; }
+        public BlockProperties? Properties { get; set; }
+    }
+
+    internal sealed class BlockProperties
+    {
+        public float Hardness { get; set; } = 1;
     }
 
     internal sealed class BlockTextureFaces

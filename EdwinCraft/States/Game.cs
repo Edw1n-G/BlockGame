@@ -234,6 +234,7 @@ public class Game : IStates
                 _playerRenderer.HighlightedBlock = aim.Hit
                     ? new System.Numerics.Vector3(aim.HitPosition.X, aim.HitPosition.Y, aim.HitPosition.Z)
                     : null;
+                _playerRenderer.MiningProgress = _player.Mining.Target == _aimBlock ? _player.Mining.Progress : 0;
             }
             _playerRenderer.Render();
         }

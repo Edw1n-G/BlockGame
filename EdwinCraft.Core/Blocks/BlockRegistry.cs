@@ -9,6 +9,7 @@ public class BlockRegistry : IDisposable
         public required string Name { get; init; }
         public required ushort[] Layers { get; init; }
         public required HashSet<string> Tags { get; init; }
+        public float Hardness { get; init; }
     }
 
     private readonly Dictionary<string, ushort> _blockIdByName = new(StringComparer.OrdinalIgnoreCase);
@@ -124,6 +125,13 @@ public class BlockRegistry : IDisposable
         }
 
         return _definitions[blockId].Layers[faceIndex];
+    }
+
+    /// <summary>The block's "hardness" property (how long it takes to break); 0 for air and unknown IDs, 1 when a block file has none.</summary>
+    public float GetHardness(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].Hardness : 0;
     }
 
     public ushort GetBlockId(string blockName)
@@ -246,7 +254,8 @@ public class BlockRegistry : IDisposable
             {
                 Name = blockId,
                 Layers = layers,
-                Tags = tags
+                Tags = tags,
+                Hardness = block.Properties?.Hardness ?? 1
             });
 
             _blockIdByName[blockId] = id;

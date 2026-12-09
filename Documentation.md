@@ -525,7 +525,7 @@ Short recipes for the three most common additions. Keep them up to date when the
 
 ### Add a game feature
 
-1. Put the logic in its own class: Core when it changes the world or must run the same on a server (it gets `World`, `BlockRegistry`, `GameSettings` through its constructor), the app when it is only sound, visuals or UI.
+1. Put the logic in its own class: Core when it changes the world or must run the same on a server (a block rule goes into `BlockRules` in `EdwinCraft.Core/Rules`: `Break`, `Place`, and `Tick` for changes the world makes by itself) (it gets `World`, `BlockRegistry`, `GameSettings` through its constructor), the app when it is only sound, visuals or UI.
 2. A setting goes into `GameSettings` (default), `GameSettings.Clone`, `UserSettings` (`From` and `ApplyTo`) if it should be saved, and a checkbox in the engine settings. Switch it off in frame benchmarks.
 3. Make the app part an `IGameSystem` in `EdwinCraft/Systems` (`Update` per frame for camera, input and visuals; `Tick` on the fixed simulation tick for world simulation; `BeforeRender`, `Save`, `Exit`; all optional). Bind its keys in its constructor and add one line to `Game.CreateSystems`. Something the UI shows goes into `HudState` (filled in `Game.UpdateHud`); something the UI does is an action on `UIManager`. The UI and renderer never read `Game`. Systems are not created in frame benchmarks. `Game` keeps only the world, player, streaming, renderer and UI.
 4. Drawing: a renderer class with its own shader under `Graphics/Shader`, a `<None Update>` copy rule in `EdwinCraft.csproj`, and a property on `Renderer` that `Renderer.Render` draws.

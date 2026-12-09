@@ -17,7 +17,7 @@ These are the coding constraints for EdwinCraft. See [Documentation.md](Document
 
 - **Strict Threading Model**:
   - `TerrainGenerator` and CPU-side meshing (`Lod0Mesher`) run on `JobScheduler` worker threads. `ChunkRequestor` also uses a background task.
-  - **IMPORTANT:** ALL OpenGL/GPU interactions (`UploadToGpu`, `gl.DrawElements`, etc.) MUST run on the main thread. Meshes are queued to `UploadQueue` and uploaded by `Renderer.Render()` with a roughly 5 ms frame budget.
+  - **IMPORTANT:** ALL OpenGL/GPU interactions (`UploadToGpu`, `gl.DrawElements`, etc.) MUST run on the main thread. Meshes are queued to `UploadQueue` and uploaded by `Renderer.Render()` with a 2 ms per-frame budget (`Renderer.UploadBudgetMilliseconds`).
 - **Job priorities**: Use explicit `JobPriority.NextFrame`, `Interactive`, `Streaming`, or `Background`; see [Documentation.md](Documentation.md#four-cpu-job-queues). NextFrame is for short CPU work, not a deadline guarantee or GPU access. Mesh jobs use Interactive and generation uses Streaming. Keep the mesh reservation limit independent of priority and retain all-queue shutdown/fairness tests.
 - **Coordinate Systems**: The game strictly separates World Coordinates (`x, y, z`) and Chunk Grid Coordinates (`ChunkCoord`). A single chunk is 16x16x16 blocks. Use `ChunkData` helper methods (`WorldToChunkCoord`, `WorldToLocal`) to convert safely.
 - **GC Pressure Mitigation**: We avoid allocations during meshing. Use `ChunkProvider.FaceListPool` instead of instantiating new lists for packed face arrays. GPU storage uses `MeshPageAllocator` and shared SSBO slabs; do not reintroduce per-chunk GL buffers or the removed `VramPool`.

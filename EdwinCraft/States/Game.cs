@@ -471,6 +471,7 @@ public class Game : IStates
             _playerRenderer.RainIntensity = RainIntensity;
             if (RainIntensity == 0) _rain?.Clear();
             else _rain?.Update((float)deltaTime, (DebugCamera ?? PlayerCamera).Position, RainIntensity, _context.World.IsSolidForMovement);
+            GrowGrass((float)deltaTime);
         }
         else _benchmark.Update(_playerMovement, PlayerCamera);
         if (_benchmark == null) { PollNodeEditor(deltaTime); ReportLiveTreeReload(); }
@@ -559,6 +560,22 @@ public class Game : IStates
     }
     private BlockParticles? _particles;
     private Rain? _rain;
+    private readonly GrassSpread _grassSpread = new();
+    private ushort _spreadDirtId, _spreadGrassId;
+
+    /// <summary>Grass grows back over bare dirt near the player (see <see cref="GrassSpread"/>); not while a live tree is shown.</summary>
+    private void GrowGrass(float seconds)
+    {
+        if (_liveTreeApplied) return;
+        var registry = global::EdwinCraft.Core.Blocks.BlockDefinitionLoader.Current;
+        if (_spreadGrassId == 0)
+        {
+            registry.TryGetBlockId("core:dirt", out _spreadDirtId);
+            registry.TryGetBlockId("core:grass", out _spreadGrassId);
+        }
+        var world = _context.World;
+        _grassSpread.Update(seconds, PlayerCamera.Position, world.GetBlockAt, (x, y, z, id) => world.SetBlock(x, y, z, id), _spreadDirtId, _spreadGrassId);
+    }
     private double _weatherSeconds;
     /// <summary>Current rain strength in [0, 1].</summary>
     public static float RainIntensity { get; private set; }

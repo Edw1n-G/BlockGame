@@ -135,6 +135,8 @@ public class Game : IStates
             _playerRenderer.Particles = _particles;
             _rain = new Rain();
             _playerRenderer.Rain = _rain;
+            _fireflies = new Fireflies();
+            _playerRenderer.Fireflies = _fireflies;
         }
 
         if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options is { } options)
@@ -471,6 +473,7 @@ public class Game : IStates
             _playerRenderer.RainIntensity = RainIntensity;
             if (RainIntensity == 0) _rain?.Clear();
             else _rain?.Update((float)deltaTime, (DebugCamera ?? PlayerCamera).Position, RainIntensity, _context.World.IsSolidForMovement);
+            UpdateFireflies((float)deltaTime);
         }
         else _benchmark.Update(_playerMovement, PlayerCamera);
         if (_benchmark == null) { PollNodeEditor(deltaTime); ReportLiveTreeReload(); }
@@ -559,6 +562,21 @@ public class Game : IStates
     }
     private BlockParticles? _particles;
     private Rain? _rain;
+    private Fireflies? _fireflies;
+    private ushort _grassId;
+
+    /// <summary>Fireflies come out with the same night curve as the crickets (no day-night cycle means day).</summary>
+    private void UpdateFireflies(float seconds)
+    {
+        if (_fireflies == null) return;
+        var world = _context.World;
+        if (_grassId == 0) _grassId = global::EdwinCraft.Core.Blocks.BlockDefinitionLoader.Current.GetBlockId("core:grass");
+        float daylight = _context.Settings.DayNight ? DayCycle.Light(TimeOfDay) : 1f;
+        float night = Math.Clamp((0.6f - daylight) / (0.6f - DayCycle.NightLight), 0f, 1f);
+        ushort grass = _grassId;
+        _fireflies.Update(seconds, (DebugCamera ?? PlayerCamera).Position, night, RainIntensity,
+            (x, y, z) => world.GetBlockAt(x, y, z) == grass, (x, y, z) => world.GetBlockAt(x, y, z) == 0);
+    }
     private double _weatherSeconds;
     /// <summary>Current rain strength in [0, 1].</summary>
     public static float RainIntensity { get; private set; }

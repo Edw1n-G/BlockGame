@@ -74,6 +74,8 @@ public class GameSettings
     public bool RetroLook { get; set; }
     /// <summary>Short sounds when blocks are broken or placed (silent when no audio device exists).</summary>
     public bool Sound { get; set; } = true;
+    /// <summary>Calm background music now and then (needs <see cref="Sound"/>).</summary>
+    public bool Music { get; set; } = true;
     /// <summary>Overall sound volume, 0..1 (see <see cref="SetSoundVolume"/>).</summary>
     public float SoundVolume { get; set; } = DefaultSoundVolume;
     public const float DefaultSoundVolume = 0.8f;
@@ -134,6 +136,7 @@ public class GameSettings
                 Clouds = this.Clouds,
                 RetroLook = this.RetroLook,
                 Sound = this.Sound,
+                Music = this.Music,
                 SoundVolume = this.SoundVolume,
                 NodeEditorLink = this.NodeEditorLink,
                 Weather = this.Weather,

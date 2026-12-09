@@ -12,6 +12,7 @@
     </PropertyGroup>
 
     <ItemGroup>
+      <PackageReference Include="NVorbis" Version="0.10.5" />
       <ProjectReference Include="../EdwinCraft.Core/EdwinCraft.Core.csproj" />
       <InternalsVisibleTo Include="EdwinCraft.Tests" />
       <InternalsVisibleTo Include="EdwinCraft.Benchmarks" />

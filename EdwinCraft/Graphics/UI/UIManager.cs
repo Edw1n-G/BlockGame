@@ -278,6 +278,8 @@ namespace EdwinCraft.Graphics.UI
                         if (ui.Checkbox(ref retro, "Retro Look (PS1)").Changed) _settings.RetroLook = retro;
                         bool sound = _settings.Sound;
                         if (ui.Checkbox(ref sound, "Block Sounds").Changed) _settings.Sound = sound;
+                        bool music = _settings.Music;
+                        if (ui.Checkbox(ref music, "Music").Changed) _settings.Music = music;
                         float volume = _settings.SoundVolume * 100f;
                         if (ui.Add(new Egui.Widgets.Slider<float>(ref volume, 0f, 100f).Text("Volume (%)")).Changed)
                             _settings.SetSoundVolume(volume / 100f);

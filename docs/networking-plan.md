@@ -80,8 +80,8 @@ All paths below are relative to the repository root.
 | `EdwinCraft/Player/RealMovementInput.cs` | Continue action-based input sampling; accumulate look/input correctly across fixed ticks. Do not serialize Silk input objects. |
 | `EdwinCraft.Core/Player/IMovementInput.cs` | Preserve scripted benchmark semantics; adapt samples into the new command model without changing the existing benchmark path silently. |
 | `EdwinCraft/States/Game.cs` | Accept session options and delegate gameplay to `IGameSession`. Convert gameplay-resource statics to instance ownership as their callers are migrated. |
-| `EdwinCraft/Graphics/UI/UIManager.cs` | Receive camera/session/metrics explicitly rather than reading `Game.PlayerCamera`, `Game.Fps`, etc. |
-| `EdwinCraft/Graphics/ShaderManager.cs` | Receive active/debug camera information explicitly rather than reading `Game.DebugCamera`. |
+| `EdwinCraft/Graphics/UI/UIManager.cs` | Done: reads `HudState`, which `Game` fills each frame, and calls back through actions. A client can fill it from session state. |
+| `EdwinCraft/Graphics/ShaderManager.cs` | Done: `Use(gl, camera, viewCamera)`; the debug camera is `Renderer.ViewCamera`, set by `CameraRig`. |
 
 The initial extraction preserves existing movement behavior, including diagonal normalization, pitch clamping, chunk-change notifications and debug-camera independence. Fixed-tick network scheduling follows in step 3. If benchmark movement semantics change, version the affected workload and collect matching baselines as required by benchmarking.md.
 

@@ -144,6 +144,8 @@ public class ChunkProvider : IDisposable
 
             if (_resources.Resident.Publish(mesh) is { } oldMesh)
                 UnloadQueue.Enqueue(oldMesh);
+            long edited = current.TakeEditStamp();
+            if (edited != 0) Metrics.EditShown(System.Diagnostics.Stopwatch.GetTimestamp() - edited);
             return true;
         }
     }

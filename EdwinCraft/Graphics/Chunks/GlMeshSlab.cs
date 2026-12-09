@@ -19,6 +19,8 @@ internal sealed class GlMeshSlab : IDisposable
         if (error != GLEnum.NoError) { Dispose(); throw new InvalidOperationException($"Slab allocation failed: {error}"); }
     }
 
+    internal uint FaceBuffer => _faces;
+
     internal unsafe void Upload(int byteOffset, ReadOnlySpan<uint> words)
     {
         _gl.BindBuffer(BufferTargetARB.ShaderStorageBuffer, _faces);

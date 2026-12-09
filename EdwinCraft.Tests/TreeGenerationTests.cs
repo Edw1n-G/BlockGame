@@ -19,9 +19,9 @@ public class TreeGenerationTests
     [Fact]
     public void TreesGrowOnGrassInsideTheirChunkAndAreDeterministic()
     {
-        using var a = new EngineSession(new GameSettings { Seed = 1 });
-        using var b = new EngineSession(new GameSettings { Seed = 1 });
-        using var bare = new EngineSession(new GameSettings { Seed = 1, Trees = false });
+        using var a = new EngineSession(new GameSettings { Seed = 1, Biomes = false });
+        using var b = new EngineSession(new GameSettings { Seed = 1, Biomes = false });
+        using var bare = new EngineSession(new GameSettings { Seed = 1, Trees = false, Biomes = false });
         var registry = a.BlockRegistry;
         ushort log = registry.GetBlockId("core:tree_log"), leaves = registry.GetBlockId("core:tree_leaves");
         ushort grass = registry.GetBlockId("core:grass");
@@ -59,7 +59,7 @@ public class TreeGenerationTests
     [Fact]
     public void LodChunksAndDisabledTreesHaveNoTreeBlocks()
     {
-        using var session = new EngineSession(new GameSettings { Seed = 1 });
+        using var session = new EngineSession(new GameSettings { Seed = 1, Biomes = false });
         ushort log = session.BlockRegistry.GetBlockId("core:tree_log");
         for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++)
         {
@@ -75,7 +75,7 @@ public class TreeGenerationTests
     {
         int Count(bool trees)
         {
-            using var session = new EngineSession(new GameSettings { Seed = 1, Trees = trees });
+            using var session = new EngineSession(new GameSettings { Seed = 1, Trees = trees, Biomes = false });
             var registry = session.BlockRegistry;
             ushort leaves = registry.GetBlockId("core:tree_leaves"), grass = registry.GetBlockId("core:grass");
             int bushes = 0;

@@ -1,0 +1,19 @@
+{
+  "name": "Sand",
+  "tags": [
+    "tag:block",
+    "tag:mineable_shovel",
+    "tag:sand"
+  ],
+  "properties": {
+    "hardness": 0.5,
+    "isSolid": true,
+    "isTransparent": false,
+    "lightEmission": 0
+  },
+  "textures": {
+    "top": "core:yellow_sand",
+    "bottom": "core:yellow_sand",
+    "sides": "core:yellow_sand"
+  }
+}

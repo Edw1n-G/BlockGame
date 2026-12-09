@@ -27,6 +27,7 @@ F12 Borderless
 WASD, Shift, Space Movement
 Esc Pause menu (resume, main menu, quit)
 F Cursor Toggle
+E Crafting menu while walking (e.g. 1 tree log → 4 wood planks)
 G Walk / Fly, or double-tap Space (Space jumps, Shift sneaks and stops you at edges while walking)
 Left Ctrl Sprint (walk 8 blocks/s, fly 3x speed; the view widens a little while sprinting forward)
 1-9, Mouse Wheel Select Block
@@ -40,6 +41,7 @@ F7 Start the FastNoise2 Node Editor with the terrain's tree (same option; the No
 F8 Copy the terrain's current node tree to the clipboard and the console (same option), e.g. to keep a live-edited tree as GameSettings.Worldtype
 F9 Wireframe view of the terrain (debugging)
 F10 Outline the chunk the camera is in (debugging)
+M Minimap on / off
 
 
 High Prio Todos:
@@ -59,7 +61,7 @@ High Prio Todos:
 Low Prio Todos:
 - shading (AO and per-face direction shading done)
 - ~~Block breaking effects~~ (debris particles)
-- Sound and Music (first step: synthesized block break, place, footstep, splash, rain and night cricket sounds, "Block Sounds" setting; see Documentation.md)
+- Sound and Music (first step: block break, place, footstep, splash, rain and night cricket sounds generated with ElevenLabs, "Block Sounds" setting; see Documentation.md)
 - ~~water~~ (static sea level water with swimming)
 - Data driven terrain generation
 - Engine Integration with the FastNoise 2 node editor (with "Node Editor Live-Link" ticked in the start menu: the engine follows the tree selected in a running Node Editor, F6 sends the terrain's tree to the editor, F7 starts the editor, F8 copies the tree, and the pause menu can keep the live tree as the world graph; the world graph can be pasted in the start menu settings; see Documentation.md)

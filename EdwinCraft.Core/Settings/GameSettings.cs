@@ -48,6 +48,9 @@ public class GameSettings
     /// <summary>Carve spaghetti caves below y 48 (see CaveCarver).</summary>
     public bool Caves { get; set; } = true;
 
+    /// <summary>Surface biomes (meadow, forest, plains, desert, snowy): top blocks and tree density per region (<c>Biomes</c>).</summary>
+    public bool Biomes { get; set; } = true;
+
     /// <summary>Fill air below <c>TerrainGenerator.SeaLevel</c> with water.</summary>
     public bool Water { get; set; } = true;
 
@@ -67,8 +70,12 @@ public class GameSettings
     public bool SkyGradient { get; set; } = true;
     /// <summary>Drifting clouds in the sky gradient (needs <see cref="SkyGradient"/>).</summary>
     public bool Clouds { get; set; } = true;
+    /// <summary>PS1-style look: the world is drawn at 240 lines and shown with 15-bit color and ordered dithering.</summary>
+    public bool RetroLook { get; set; }
     /// <summary>Short sounds when blocks are broken or placed (silent when no audio device exists).</summary>
     public bool Sound { get; set; } = true;
+    /// <summary>Calm background music now and then (needs <see cref="Sound"/>).</summary>
+    public bool Music { get; set; } = true;
     /// <summary>Overall sound volume, 0..1 (see <see cref="SetSoundVolume"/>).</summary>
     public float SoundVolume { get; set; } = DefaultSoundVolume;
     public const float DefaultSoundVolume = 0.8f;
@@ -119,6 +126,7 @@ public class GameSettings
                 SaveDirectory = this.SaveDirectory,
                 Trees = this.Trees,
                 Caves = this.Caves,
+                Biomes = this.Biomes,
                 Water = this.Water,
                 Msaa = this.Msaa,
                 Fog = this.Fog,
@@ -126,7 +134,9 @@ public class GameSettings
                 SeeThroughWater = this.SeeThroughWater,
                 SkyGradient = this.SkyGradient,
                 Clouds = this.Clouds,
+                RetroLook = this.RetroLook,
                 Sound = this.Sound,
+                Music = this.Music,
                 SoundVolume = this.SoundVolume,
                 NodeEditorLink = this.NodeEditorLink,
                 Weather = this.Weather,

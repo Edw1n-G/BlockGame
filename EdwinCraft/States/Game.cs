@@ -65,6 +65,9 @@ public class Game : IStates
     private static ushort _describedAimId;
     private static string? _densityTree;
     public static ushort SelectedBlockId => _player?.SelectedBlockId ?? 0;
+    /// <summary>The player's hotbar slots (key, block, label); empty outside a world.</summary>
+    public static IReadOnlyList<(int Key, ushort BlockId, string Label)> HotbarLabels =>
+        _player?.HotbarLabels ?? (IReadOnlyList<(int, ushort, string)>)[];
     public static bool IsWalking => _player?.IsWalking == true;
     private static PlayerMovement _playerMovement = null!;
     public static Camera PlayerCamera = null!;

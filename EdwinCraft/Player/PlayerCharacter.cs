@@ -59,13 +59,24 @@ public class PlayerCharacter : IDisposable
     /// <summary>Name of the block placed by the place action.</summary>
     public string SelectedBlockName => Registry.GetBlockName(SelectedBlockId) ?? "?";
 
-    /// <summary>Hotbar labels: key 1-9 and the short block name of each slot that has a placeable block.</summary>
-    public static IReadOnlyList<(int Key, ushort BlockId, string Label)> HotbarSlots(BlockRegistry registry)
+    /// <summary>The nine number-key slots; a block chosen with the wheel or middle click goes into the selected slot.</summary>
+    public Hotbar Hotbar => _hotbar ??= new Hotbar(Registry.BlockCount - 1);
+    private Hotbar? _hotbar;
+
+    /// <summary>Hotbar labels of the default bar (the first nine blocks by ID): key 1-9 and the short block name.</summary>
+    public static IReadOnlyList<(int Key, ushort BlockId, string Label)> HotbarSlots(BlockRegistry registry) =>
+        Labels(new Hotbar(registry.BlockCount - 1), registry);
+
+    /// <summary>This player's hotbar labels: key 1-9 and the short block name of each filled slot.</summary>
+    public IReadOnlyList<(int Key, ushort BlockId, string Label)> HotbarLabels => Labels(Hotbar, Registry);
+
+    private static IReadOnlyList<(int Key, ushort BlockId, string Label)> Labels(Hotbar hotbar, BlockRegistry registry)
     {
         var slots = new List<(int, ushort, string)>();
-        for (int slot = 0; slot < 9 && slot < registry.BlockCount - 1; slot++)
+        for (int slot = 0; slot < Hotbar.SlotCount; slot++)
         {
-            ushort id = (ushort)(slot + 1);
+            ushort id = hotbar.Slots[slot];
+            if (id == 0) continue;
             string name = registry.GetBlockName(id) ?? "?";
             int colon = name.IndexOf(':');
             slots.Add((slot + 1, id, (colon >= 0 ? name[(colon + 1)..] : name).Replace('_', ' ')));
@@ -73,21 +84,27 @@ public class PlayerCharacter : IDisposable
         return slots;
     }
 
-    /// <summary>Selects the n-th placeable block (0-based, IDs ascending); out-of-range slots are ignored.</summary>
+    /// <summary>Selects the block in hotbar slot n (0-based); empty or out-of-range slots are ignored.</summary>
     public void SelectSlot(int slot)
     {
-        if (slot >= 0 && slot < Registry.BlockCount - 1) _selectedBlockId = (ushort)(slot + 1);
+        if (Hotbar.SelectSlot(slot) is { } id) _selectedBlockId = id;
+    }
+
+    private void Choose(ushort id)
+    {
+        _selectedBlockId = id;
+        Hotbar.Choose(id);
     }
 
     /// <summary>Selects a block by name; unknown names and air are ignored.</summary>
     public void SelectBlock(string name)
     {
-        if (Registry.TryGetBlockId(name, out ushort id) && id != 0) _selectedBlockId = id;
+        if (Registry.TryGetBlockId(name, out ushort id) && id != 0) Choose(id);
     }
 
     /// <summary>Captures position, view direction, mode and selected block for saving.</summary>
     public PlayerSave CaptureSave() => new(Camera.Position.X, Camera.Position.Y, Camera.Position.Z,
-        Camera.Yaw, Camera.Pitch, IsWalking, SelectedBlockName);
+        Camera.Yaw, Camera.Pitch, IsWalking, SelectedBlockName, Hotbar: Hotbar.ToNames(Registry.GetBlockName));
 
     /// <summary>Restores a saved state: position, view direction, walking mode and selected block.</summary>
     public void Restore(PlayerSave save)
@@ -95,6 +112,7 @@ public class PlayerCharacter : IDisposable
         SetPosition(new Vector3(save.X, save.Y, save.Z));
         Camera.Rotate(save.Yaw - Camera.Yaw, Camera.Pitch - save.Pitch);
         if (save.Walking != IsWalking) ToggleWalkMode();
+        Hotbar.LoadNames(save.Hotbar, name => Registry.TryGetBlockId(name, out ushort id) ? id : null);
         if (save.SelectedBlock != null) SelectBlock(save.SelectedBlock);
     }
 
@@ -104,7 +122,7 @@ public class PlayerCharacter : IDisposable
         int placeable = Registry.BlockCount - 1;
         if (placeable <= 0) return;
         int index = ((SelectedBlockId - 1 + steps) % placeable + placeable) % placeable;
-        _selectedBlockId = (ushort)(index + 1);
+        Choose((ushort)(index + 1));
     }
 
     private void OnScroll(float amount) { if (InteractionEnabled) CycleBlock(amount > 0 ? -1 : 1); }
@@ -255,7 +273,7 @@ public class PlayerCharacter : IDisposable
             ? _world.GetBlockAt(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z)
             : World.GetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z);
         if (id == 0) return false;
-        _selectedBlockId = id;
+        Choose(id);
         return true;
     }
 

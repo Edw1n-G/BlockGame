@@ -142,6 +142,7 @@ namespace EdwinCraft.Graphics.UI
                     new Stroke(0, Color32.Transparent), StrokeKind.Inside);
             }
         }
+        private readonly Minimap _minimap = new();
 
         /// <summary>Draws the overlay inside the integration's active Egui frame.</summary>
         public void Draw(Context ctx)
@@ -212,6 +213,8 @@ namespace EdwinCraft.Graphics.UI
 
             if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options == null)
                 DrawSurvival(ctx);
+            if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options == null && EngineContext.Current is { } engine && global::EdwinCraft.States.Game.PlayerCamera is { } eyeCamera)
+                _minimap.Draw(ctx, engine.World, engine.BlockRegistry, eyeCamera.Position, eyeCamera.Front);
 
             // F3 hides the debug overlays (throughput, settings windows, player information).
             if (!ShowDebugUi) return;

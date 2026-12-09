@@ -6,6 +6,7 @@ using EdwinCraft.Core.Terrain.Selection;
 using EdwinCraft.Terrain.Selection;
 using Egui;
 
+using static EdwinCraft.Core.Content.UiText;
 namespace EdwinCraft.Graphics.UI
 {
     /// <summary>Draws the gameplay overlay and settings using Egui.</summary>
@@ -121,8 +122,8 @@ namespace EdwinCraft.Graphics.UI
             if (_hud.SecondsSinceDeath is { } sinceDeath && sinceDeath < DeathMessageSeconds)
             {
                 var center = new EPos2((screen.Min.X + screen.Max.X) / 2, (screen.Min.Y + screen.Max.Y) / 2 - 60);
-                painter.Text(center + new EVec2(2, 2), Align2.CenterCenter, "Du bist gestorben", new FontId(32, new FontFamily.Proportional()), Color32.FromBlackAlpha(200));
-                painter.Text(center, Align2.CenterCenter, "Du bist gestorben", new FontId(32, new FontFamily.Proportional()), Color32.FromRgb(230, 60, 50));
+                painter.Text(center + new EVec2(2, 2), Align2.CenterCenter, T("hud.died"), new FontId(32, new FontFamily.Proportional()), Color32.FromBlackAlpha(200));
+                painter.Text(center, Align2.CenterCenter, T("hud.died"), new FontId(32, new FontFamily.Proportional()), Color32.FromRgb(230, 60, 50));
             }
 
             if (!_hud.IsWalking) return;
@@ -178,8 +179,8 @@ namespace EdwinCraft.Graphics.UI
                 .Show(ctx, ui => new Egui.Containers.Frame { Fill = Color32.FromBlackAlpha(220), InnerMargin = Margin.Same(14) }
                     .Show(ui, menu =>
                     {
-                        menu.Heading("Herstellen");
-                        menu.Label("E oder Esc schließt das Menü.");
+                        menu.Heading(T("crafting.title"));
+                        menu.Label(T("crafting.hint"));
                         menu.Separator();
                         foreach (var recipe in _hud.Recipes)
                         {
@@ -189,7 +190,7 @@ namespace EdwinCraft.Graphics.UI
                                 // The button comes first so all buttons line up; greyed out when something is missing.
                                 row.AddEnabledUi(can, button =>
                                 {
-                                    if (button.Button("Herstellen").Clicked) global::EdwinCraft.Core.Player.Crafting.TryCraft(inventory!, recipe);
+                                    if (button.Button(T("crafting.title")).Clicked) global::EdwinCraft.Core.Player.Crafting.TryCraft(inventory!, recipe);
                                 });
                                 var (rect, _) = row.AllocateExactSize(new EVec2(HotbarIcons.Size, HotbarIcons.Size), Sense.Hover);
                                 if (_hotbarIcons.Get(ctx, registry, recipe.Output) is { } icon)
@@ -200,7 +201,7 @@ namespace EdwinCraft.Graphics.UI
                                     text.ColoredLabel(can ? Color32.White : Color32.FromGray(150), $"{recipe.Count}× {BlockLabel(registry, recipe.Output)}");
                                     var parts = recipe.Inputs.Select(input =>
                                         $"{input.Count}× {BlockLabel(registry, input.Block)} ({inventory?.Count(input.Block) ?? 0})");
-                                    text.ColoredLabel(Color32.FromGray(170), "aus " + string.Join(" + ", parts));
+                                    text.ColoredLabel(Color32.FromGray(170), T("crafting.ingredients", string.Join(" + ", parts)));
                                 });
                             });
                         }
@@ -230,12 +231,12 @@ namespace EdwinCraft.Graphics.UI
                     .Show(ctx, ui => new Egui.Containers.Frame { Fill = Color32.FromBlackAlpha(220), InnerMargin = Margin.Same(16) }
                         .Show(ui, menu =>
                         {
-                            menu.Heading("Pausiert");
-                            if (menu.Button("Weiter").Clicked) Resume?.Invoke();
-                            if (menu.Button("Zurück zum Hauptmenü").Clicked) ReturnToMenu?.Invoke();
-                            if (menu.Button("Spiel beenden").Clicked) Quit?.Invoke();
+                            menu.Heading(T("pause.title"));
+                            if (menu.Button(T("pause.resume")).Clicked) Resume?.Invoke();
+                            if (menu.Button(T("pause.main_menu")).Clicked) ReturnToMenu?.Invoke();
+                            if (menu.Button(T("pause.quit")).Clicked) Quit?.Invoke();
                             menu.Separator();
-                            menu.Collapsing("Steuerung", help =>
+                            menu.Collapsing(T("pause.controls"), help =>
                                 new Egui.Grid("controls_grid").Striped(true).Show(help, grid =>
                                 {
                                     foreach (var (key, action) in Controls)
@@ -248,24 +249,24 @@ namespace EdwinCraft.Graphics.UI
                             if (Teleport != null)
                             {
                                 menu.Separator();
-                                menu.Label("Teleport (x z oder x y z):");
+                                menu.Label(T("pause.teleport"));
                                 menu.Horizontal(row =>
                                 {
                                     if (row.TextEditSingleline(ref _teleportText).Changed) _teleportFailed = false;
-                                    if (row.Button("Los").Clicked) _teleportFailed = !Teleport(_teleportText);
+                                    if (row.Button(T("pause.teleport.go")).Clicked) _teleportFailed = !Teleport(_teleportText);
                                 });
-                                if (_teleportFailed) menu.ColoredLabel(Color32.FromRgb(255, 120, 120), "Koordinaten nicht lesbar");
+                                if (_teleportFailed) menu.ColoredLabel(Color32.FromRgb(255, 120, 120), T("pause.teleport.invalid"));
                             }
                             if (_hud.LiveTree is { } liveTree)
                             {
                                 menu.Separator();
                                 if (_hud.ShowingWorldGraph)
-                                    menu.Label("Zeigt den Weltgraph (der nächste Baum aus dem Editor ersetzt ihn).");
-                                else if (liveTree != _settings.Worldtype && menu.Button("Weltgraph zum Vergleich zeigen").Clicked)
+                                    menu.Label(T("pause.live.showing_world_graph"));
+                                else if (liveTree != _settings.Worldtype && menu.Button(T("pause.live.show_world_graph")).Clicked)
                                     ShowWorldGraph?.Invoke();
                                 if (liveTree == _settings.Worldtype)
-                                    menu.Label("Live-Baum ist Weltgraph ab dem nächsten Start.");
-                                else if (menu.Button("Live-Baum als Weltgraph behalten").Clicked)
+                                    menu.Label(T("pause.live.kept"));
+                                else if (menu.Button(T("pause.live.keep")).Clicked)
                                     KeepLiveTreeAsWorldGraph?.Invoke();
                             }
                         }));
@@ -325,65 +326,65 @@ namespace EdwinCraft.Graphics.UI
 
             if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options == null)
             {
-                new Egui.Containers.Window("Engine Settings")
+                new Egui.Containers.Window(T("settings.engine"))
                     .Resizable((false, false))
                     .Show(ctx, ui =>
                     {
                         int hdist = _settings.RenderDistance;
                         int vdist = _settings.VerticalRenderDistance;
-                        if (ui.Add(new Egui.Widgets.Slider<int>(ref hdist, GameSettings.MinimumRenderDistance, 60).Text("Horizontal Render Distance")).Changed)
+                        if (ui.Add(new Egui.Widgets.Slider<int>(ref hdist, GameSettings.MinimumRenderDistance, 60).Text(T("settings.render_distance.horizontal"))).Changed)
                         {
                             _settings.SetRenderDistance(hdist);
                             NotifyRenderDistanceChanged();
                         }
-                        if (ui.Add(new Egui.Widgets.Slider<int>(ref vdist, GameSettings.MinimumRenderDistance, 30).Text("Vertical Render Distance")).Changed)
+                        if (ui.Add(new Egui.Widgets.Slider<int>(ref vdist, GameSettings.MinimumRenderDistance, 30).Text(T("settings.render_distance.vertical"))).Changed)
                         {
                             _settings.SetVerticalRenderDistance(vdist);
                             NotifyRenderDistanceChanged();
                         }
                         bool fog = _settings.Fog;
-                        if (ui.Checkbox(ref fog, "Distance Fog").Changed) _settings.Fog = fog;
+                        if (ui.Checkbox(ref fog, T("settings.fog")).Changed) _settings.Fog = fog;
                         bool dayNight = _settings.DayNight;
-                        if (ui.Checkbox(ref dayNight, "Day/Night Cycle").Changed) _settings.DayNight = dayNight;
+                        if (ui.Checkbox(ref dayNight, T("settings.day_night")).Changed) _settings.DayNight = dayNight;
                         if (dayNight)
                         {
                             // Jump to any hour, e.g. to check the night look; the cycle keeps running from there.
                             float hours = _hud.TimeOfDay * 24f;
-                            if (ui.Add(new Egui.Widgets.Slider<float>(ref hours, 0f, MaxSliderHour).Text("Time of Day (h)")).Changed)
+                            if (ui.Add(new Egui.Widgets.Slider<float>(ref hours, 0f, MaxSliderHour).Text(T("settings.time_of_day"))).Changed)
                                 SetTimeOfDay?.Invoke(Math.Clamp(hours, 0f, MaxSliderHour) / 24f);
                         }
                         bool seeThrough = _settings.SeeThroughWater;
-                        if (ui.Checkbox(ref seeThrough, "See-through Water").Changed) _settings.SeeThroughWater = seeThrough;
+                        if (ui.Checkbox(ref seeThrough, T("settings.see_through_water")).Changed) _settings.SeeThroughWater = seeThrough;
                         bool sky = _settings.SkyGradient;
-                        if (ui.Checkbox(ref sky, "Sky Gradient").Changed) _settings.SkyGradient = sky;
+                        if (ui.Checkbox(ref sky, T("settings.sky_gradient")).Changed) _settings.SkyGradient = sky;
                         bool clouds = _settings.Clouds;
-                        if (ui.Checkbox(ref clouds, "Clouds").Changed) _settings.Clouds = clouds;
+                        if (ui.Checkbox(ref clouds, T("settings.clouds")).Changed) _settings.Clouds = clouds;
                         bool retro = _settings.RetroLook;
-                        if (ui.Checkbox(ref retro, "Retro Look (PS1)").Changed) _settings.RetroLook = retro;
+                        if (ui.Checkbox(ref retro, T("settings.retro_look")).Changed) _settings.RetroLook = retro;
                         bool sound = _settings.Sound;
-                        if (ui.Checkbox(ref sound, "Block Sounds").Changed) _settings.Sound = sound;
+                        if (ui.Checkbox(ref sound, T("settings.sound")).Changed) _settings.Sound = sound;
                         bool music = _settings.Music;
-                        if (ui.Checkbox(ref music, "Music").Changed) _settings.Music = music;
+                        if (ui.Checkbox(ref music, T("settings.music")).Changed) _settings.Music = music;
                         float volume = _settings.SoundVolume * 100f;
-                        if (ui.Add(new Egui.Widgets.Slider<float>(ref volume, 0f, 100f).Text("Volume (%)")).Changed)
+                        if (ui.Add(new Egui.Widgets.Slider<float>(ref volume, 0f, 100f).Text(T("settings.volume"))).Changed)
                             _settings.SetSoundVolume(volume / 100f);
                         bool weather = _settings.Weather;
-                        if (ui.Checkbox(ref weather, "Weather (Rain)").Changed) _settings.Weather = weather;
+                        if (ui.Checkbox(ref weather, T("settings.weather")).Changed) _settings.Weather = weather;
                         bool npcs = _settings.Npcs;
-                        if (ui.Checkbox(ref npcs, "NPCs").Changed) _settings.Npcs = npcs;
+                        if (ui.Checkbox(ref npcs, T("settings.npcs")).Changed) _settings.Npcs = npcs;
                         bool lod = _settings.Lod;
-                        if (ui.Checkbox(ref lod, "Far Terrain (LOD)").Changed)
+                        if (ui.Checkbox(ref lod, T("settings.lod")).Changed)
                         {
                             _settings.Lod = lod;
                             NotifyRenderDistanceChanged();
                         }
                         int lodDist = _settings.Lod1Distance;
-                        if (ui.Add(new Egui.Widgets.Slider<int>(ref lodDist, 4, 40).Text("Far Terrain Distance")).Changed)
+                        if (ui.Add(new Egui.Widgets.Slider<int>(ref lodDist, 4, 40).Text(T("settings.lod_distance"))).Changed)
                         {
                             _settings.SetLod1Distance(lodDist);
                             NotifyRenderDistanceChanged();
                         }
-                        if (ui.Button("Unload All Chunks").Clicked)
+                        if (ui.Button(T("settings.unload_chunks")).Clicked)
                         {
                             _chunkRequestor.UnloadAllChunks();
                         }
@@ -393,27 +394,27 @@ namespace EdwinCraft.Graphics.UI
                     .Resizable((false, false))
                     .Show(ctx, ui =>
                     {
-                        ui.Heading("Player Settings");
+                        ui.Heading(T("settings.player"));
                         float speed = _settings.PlayerMoveSpeed;
-                        if (ui.Add(new Egui.Widgets.Slider<float>(ref speed, 1f, 100f).Text("Player Speed")).Changed)
+                        if (ui.Add(new Egui.Widgets.Slider<float>(ref speed, 1f, 100f).Text(T("settings.player_speed"))).Changed)
                         {
                             _settings.SetPlayerMoveSpeed(speed);
                         }
                     
                         float sensitivity = _settings.MouseSensitivity;
-                        if (ui.Add(new Egui.Widgets.Slider<float>(ref sensitivity, 0.01f, 1f).Text("Mouse Sensitivity")).Changed)
+                        if (ui.Add(new Egui.Widgets.Slider<float>(ref sensitivity, 0.01f, 1f).Text(T("settings.mouse_sensitivity"))).Changed)
                         {
                             _settings.SetMouseSensitivity(sensitivity);
                         }
 
                         float fov = _settings.FieldOfView;
-                        if (ui.Add(new Egui.Widgets.Slider<float>(ref fov, GameSettings.MinFieldOfView, GameSettings.MaxFieldOfView).Text("Field of View")).Changed)
+                        if (ui.Add(new Egui.Widgets.Slider<float>(ref fov, GameSettings.MinFieldOfView, GameSettings.MaxFieldOfView).Text(T("settings.fov"))).Changed)
                         {
                             _settings.SetFieldOfView(fov);
                         }
 
                         bool invert = _settings.InvertMouseY;
-                        if (ui.Checkbox(ref invert, "Invert Mouse Y").Changed) _settings.InvertMouseY = invert;
+                        if (ui.Checkbox(ref invert, T("settings.invert_mouse_y")).Changed) _settings.InvertMouseY = invert;
                     });
             
             }
@@ -430,7 +431,7 @@ namespace EdwinCraft.Graphics.UI
 
                     backgroundFrame.Show(ui, frameUi =>
                     {
-                        frameUi.Heading("Player Information");
+                        frameUi.Heading(T("info.title"));
 
                         new Egui.Grid("player_info_grid")
                             .Striped(true)
@@ -448,57 +449,57 @@ namespace EdwinCraft.Graphics.UI
                                 gridUi.Label(_hud.PlayerPosition.Z.ToString("0.00"));
                                 gridUi.EndRow();
 
-                                gridUi.Label("Chunk:");
+                                gridUi.Label(T("info.chunk"));
                                 ChunkCoord currentChunk = _hud.PlayerChunk;
                                 gridUi.Label(currentChunk.ToString());
                                 gridUi.EndRow();
 
-                                gridUi.Label("FPS (1s):");
+                                gridUi.Label(T("info.fps"));
                                 gridUi.Label(_hud.Fps.ToString("0.00"));
                                 gridUi.EndRow();
-                                gridUi.Label("Frame ms (1s):");
+                                gridUi.Label(T("info.frame_ms"));
                                 gridUi.Label(_hud.FrameMilliseconds.ToString("0.00"));
                                 gridUi.EndRow();
-                                gridUi.Label("Worst frame ms (1s):");
+                                gridUi.Label(T("info.worst_frame_ms"));
                                 gridUi.Label(_hud.WorstFrameMilliseconds.ToString("0.00"));
                                 gridUi.EndRow();
 
-                                gridUi.Label("Block (1-9, wheel):");
+                                gridUi.Label(T("info.block"));
                                 gridUi.Label(_hud.SelectedBlockName);
                                 gridUi.EndRow();
 
-                                gridUi.Label("Density here:");
+                                gridUi.Label(T("info.density_here"));
                                 gridUi.Label(_hud.DensityHere is { } density
                                     ? $"{density:0.000} ({(global::EdwinCraft.Core.Terrain.Generation.TerrainGenerator.IsSolid(density) ? "solid" : "air")})" : "-");
                                 gridUi.EndRow();
 
-                                gridUi.Label("Aimed block:");
+                                gridUi.Label(T("info.aimed_block"));
                                 gridUi.Label(_hud.AimedBlock ?? "-");
                                 gridUi.EndRow();
 
-                                gridUi.Label("Density at aim:");
+                                gridUi.Label(T("info.density_aim"));
                                 gridUi.Label(_hud.DensityAimed is { } aimed
                                     ? $"{aimed:0.000} ({(global::EdwinCraft.Core.Terrain.Generation.TerrainGenerator.IsSolid(aimed) ? "solid" : "air")})" : "-");
                                 gridUi.EndRow();
 
                                 if (_settings.NodeEditorLink)
                                 {
-                                    gridUi.Label("Node Editor:");
+                                    gridUi.Label(T("info.node_editor"));
                                     gridUi.Label(_hud.NodeEditorStatus ?? "-");
                                     gridUi.EndRow();
                                 }
 
-                                gridUi.Label("Time:");
-                                gridUi.Label(_settings.DayNight ? global::EdwinCraft.Core.Common.DayCycle.Clock(_hud.TimeOfDay) : "off");
+                                gridUi.Label(T("info.time"));
+                                gridUi.Label(_settings.DayNight ? global::EdwinCraft.Core.Common.DayCycle.Clock(_hud.TimeOfDay) : T("info.off"));
                                 gridUi.EndRow();
 
-                                gridUi.Label("Weather:");
+                                gridUi.Label(T("info.weather"));
                                 float rain = _hud.RainIntensity;
-                                gridUi.Label(rain > 0 ? $"Rain {rain:P0}" : "Clear");
+                                gridUi.Label(rain > 0 ? T("info.rain", rain) : T("info.clear"));
                                 gridUi.EndRow();
 
-                                gridUi.Label("Mode (G):");
-                                gridUi.Label(_hud.IsWalking ? "Walking" : "Flying");
+                                gridUi.Label(T("info.mode"));
+                                gridUi.Label(_hud.IsWalking ? T("info.walking") : T("info.flying"));
                                 gridUi.EndRow();
                             });
                     });

@@ -4,14 +4,14 @@ namespace EdwinCraft.Core.Content;
 
 /// <summary>
 /// The one content tree: <c>Content/&lt;namespace&gt;/&lt;kind&gt;/</c> with the kinds Blocks, Textures, Sounds, Music,
-/// Characters and Recipes. Namespaces are read "core" first, then the others by name, so a mod is a folder with a new
+/// Characters, Recipes and Text. Namespaces are read "core" first, then the others by name, so a mod is a folder with a new
 /// namespace: it adds files, and a file with the same name as an earlier one replaces it. Everything is loose files
 /// on disk (nothing embedded), so the headless server reads the same content as the game.
 /// </summary>
 public static class ContentFolders
 {
     public const string CoreNamespace = "core";
-    public static readonly string[] Kinds = ["Blocks", "Textures", "Sounds", "Music", "Characters", "Recipes"];
+    public static readonly string[] Kinds = ["Blocks", "Textures", "Sounds", "Music", "Characters", "Recipes", "Text"];
 
     /// <summary>The content root found next to the game (see <see cref="BlockRegistry.ResolveContentRoot"/>).</summary>
     public static string Root => BlockRegistry.ResolveContentRoot();

@@ -112,6 +112,7 @@ EdwinCraft/                         main project (Exe)
    └─ Core/                        namespace "core"
       ├─ Blocks/*.json             one file per block, plus roles.json (which block does which engine job)
       ├─ Recipes/*.json            crafting recipes
+      ├─ Text/<language>.json      UI texts (key to text), de is the default
       ├─ Textures/*.png            one PNG per texture (all must share one size)
       ├─ Sounds/*.wav, Music/*.ogg sound effects and music (loose files)
       ├─ Characters/*.json, *.glb  player and NPC models
@@ -365,6 +366,7 @@ Block definitions live at `EdwinCraft/Content/<Namespace>/Blocks/**/*.json` (nes
 - `tags` are normalized (trim + lowercase) and indexed for `HasTag` / `GetByTag`. `tag:fluid` marks the water block.
 - **Roles.** `Content/<Namespace>/Blocks/roles.json` is not a block: it says which block does each engine job (`BlockRoles`: `dirt`, `grass`, `stone`, `snow`, `sand`, `log`, `leaves`, `cactus`, `water`, `starting_block`). The terrain generator, grass regrowth and grass cover, fireflies, NPC spawning and the player's first block read their blocks from it, so no engine code names a block. `core` is read first, then other namespaces by name, so a mod's roles file can reassign a role. A missing role or an unknown block turns that feature off; the generator needs dirt, grass, stone and snow.
 - **Recipes** are `Content/<Namespace>/Recipes/*.json` lists of `{ "output", "count", "inputs": { "<block>": n } }` (`Crafting.Load`); a recipe naming a missing block is left out.
+- **UI text** is `Content/<Namespace>/Text/<language>.json`, a flat object of key to text (`"pause.resume": "Weiter"`), read by `UiText`. Code shows text with `T("key")` (or `T("key", args)` for `{0}` placeholders); `GameSettings.Language` (settings.json `"Language"`) picks the file, and keys missing there fall back to `de.json`, then to the key itself. A mod adds a language or replaces single texts with its own file. `UiTextTests` fails when the code uses a key `de.json` lacks. Log lines and exception messages stay in English in the code.
 - IDs are assigned by ordinal sort of `namespace:name`, starting at 1 (0 = `core:air`). Saves store block names, so IDs may change when blocks are added. Texture layers follow the texture file names the same way; the mesh golden test maps stone's layer back to the recorded one, so new textures don't break it.
 - Without a Content folder `InitializeHeadless` falls back to hard-coded dirt=1, grass=2, stone=3, snow=4 with matching roles.
 - `BlockDefinitionLoader` is the static facade over the current `BlockRegistry`.

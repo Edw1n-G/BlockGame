@@ -34,7 +34,7 @@ public class ActionCatalogTests
         Assert.Contains(("1–9, Mausrad", "Block wählen"), rows);
         Assert.Contains(("C (halten)", "Zoom"), rows);
         Assert.Contains(("Linke Maustaste", "Block abbauen"), rows);
-        Assert.Contains(("Leertaste", ActionCatalog.For(Actions.Up).Label), rows);
+        Assert.Contains(("Leertaste", EdwinCraft.Core.Content.UiText.T(ActionCatalog.For(Actions.Up).Label)), rows);
     }
 
     [Fact]

@@ -33,6 +33,7 @@ These are the coding constraints for EdwinCraft. See [Documentation.md](Document
 ## Input & UI Patterns
 
 - **Action-Based Input**: Do not map raw Silk.NET inputs manually. Bind C# Actions to keys in `InputManager` (e.g., `inputManager.SetActionBindings(Actions.ToggleDebugCamera, callback)`).
+- **UI text**: Never write player-facing text as a literal. Add a key to `Content/Core/Text/de.json` and show it with `UiText.T("key")`. Logs and exception messages are English literals.
 - **GUI**: We use Egui.NET via `GameEguiIntegration` and the package Silk integration. Draw UI in `_uiIntegration.Run(ctx => Draw(ctx))` during the active state's Render pass.
 
 ## Verification and performance work

@@ -91,6 +91,8 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     public bool NodeEditorLink { get; set; }
     /// <summary>The player's own key bindings: action name to key or mouse button name; empty uses the defaults.</summary>
     public IReadOnlyDictionary<string, string> KeyBindings { get; set; } = new Dictionary<string, string>();
+    /// <summary>UI language: the name of a file in Content/&lt;namespace&gt;/Text (see <see cref="Content.UiText"/>).</summary>
+    public string Language { get; set; } = Content.UiText.DefaultLanguage;
     /// <summary>Rain showers on a fixed schedule (see Rain).</summary>
     public bool Weather { get; set; } = true;
     /// <summary>Wandering low-poly NPCs around the player.</summary>
@@ -150,6 +152,7 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
                 SoundVolume = this.SoundVolume,
                 NodeEditorLink = this.NodeEditorLink,
                 KeyBindings = new Dictionary<string, string>(this.KeyBindings),
+                Language = this.Language,
                 Weather = this.Weather,
                 Npcs = this.Npcs,
                 AutosaveSeconds = this.AutosaveSeconds,

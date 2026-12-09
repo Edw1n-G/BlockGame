@@ -1,3 +1,4 @@
+using EdwinCraft.Core.Content;
 using System.Reflection;
 
 namespace EdwinCraft.Audio;
@@ -24,8 +25,9 @@ public sealed record MusicClip(short[] Samples, int Channels, int SampleRate)
 /// </summary>
 public static class SoundLibrary
 {
-    private const string ResourcePrefix = "Core.Sounds.";
-    private static readonly Assembly Assembly = typeof(SoundLibrary).Assembly;
+    /// <summary>Content folder of the sounds (<c>Content/&lt;namespace&gt;/Sounds</c>, see <see cref="ContentFolders"/>).</summary>
+    public const string Folder = "Sounds";
+    public const string MusicFolder = "Music";
 
     /// <summary>
     /// The sound material a block file names in <c>properties.sound</c> ("stone", "wood", "leaves", "snow", "dirt");
@@ -65,7 +67,7 @@ public static class SoundLibrary
         for (int i = 0; TryLoad($"{name}_{i}", out var clip); i++) clips.Add(clip);
         if (clips.Count == 0)
         {
-            if (!TryLoad(name, out var single)) throw new FileNotFoundException($"Sound '{name}' is not embedded.");
+            if (!TryLoad(name, out var single)) throw new FileNotFoundException($"Sound '{name}' is not in any Content/<namespace>/{Folder} folder.");
             clips.Add(single);
         }
         return clips;
@@ -74,11 +76,12 @@ public static class SoundLibrary
     /// <summary>The background music track (ElevenLabs Music, Ogg Vorbis in <c>Content/Core/Music</c>).</summary>
     public const string AmbientMusic = "ambient_1";
 
-    /// <summary>Decodes an embedded Ogg Vorbis track from <c>Content/Core/Music</c>; null when it is missing.</summary>
+    /// <summary>Decodes an Ogg Vorbis track from a <c>Content/&lt;namespace&gt;/Music</c> folder; null when it is missing.</summary>
     public static MusicClip? LoadMusic(string name)
     {
-        using var stream = Assembly.GetManifestResourceStream($"Core.Music.{name}.ogg");
-        return stream == null ? null : ReadOgg(stream);
+        if (ContentFolders.Find(MusicFolder, name + ".ogg") is not { } path) return null;
+        using var stream = File.OpenRead(path);
+        return ReadOgg(stream);
     }
 
     /// <summary>Decodes a whole Ogg Vorbis stream to 16-bit PCM.</summary>
@@ -95,9 +98,11 @@ public static class SoundLibrary
 
     private static bool TryLoad(string fileName, out SoundClip clip)
     {
-        using var stream = Assembly.GetManifestResourceStream($"{ResourcePrefix}{fileName}.wav");
-        clip = stream == null ? null! : ReadWav(stream);
-        return stream != null;
+        clip = null!;
+        if (ContentFolders.Find(Folder, fileName + ".wav") is not { } path) return false;
+        using var stream = File.OpenRead(path);
+        clip = ReadWav(stream);
+        return true;
     }
 
     /// <summary>Reads a RIFF WAV file holding mono 16-bit PCM.</summary>

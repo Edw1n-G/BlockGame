@@ -45,16 +45,25 @@ public sealed class CharacterCast
             entities: Entities);
     }
 
-    /// <summary>Loads the character folder under the content root; logs and returns an empty set when a file is broken.</summary>
+    /// <summary>
+    /// Loads every character from the Characters folders of all content namespaces (a later namespace's file replaces
+    /// one with the same name); logs and skips a namespace whose files are broken.
+    /// </summary>
     public static IReadOnlyDictionary<string, CharacterModel> LoadModels()
     {
-        string directory = Path.Combine(BlockRegistry.ResolveContentRoot(), "Core", Folder);
-        try { return CharacterModel.LoadDirectory(directory); }
-        catch (Exception e) when (e is FormatException or IOException)
+        var models = new Dictionary<string, CharacterModel>();
+        foreach (string directory in EdwinCraft.Core.Content.ContentFolders.Folders(Folder))
         {
-            Console.Error.WriteLine($"[Characters] {e.Message}");
-            return new Dictionary<string, CharacterModel>();
+            try
+            {
+                foreach (var (name, model) in CharacterModel.LoadDirectory(directory)) models[name] = model;
+            }
+            catch (Exception e) when (e is FormatException or IOException)
+            {
+                Console.Error.WriteLine($"[Characters] {e.Message}");
+            }
         }
+        return models;
     }
 
     /// <summary>

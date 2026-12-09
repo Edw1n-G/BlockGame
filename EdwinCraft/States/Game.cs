@@ -115,6 +115,7 @@ public class Game : IStates
         // Frame benchmarks keep the bounded map so their evidence stays comparable.
         if (GameSettings.Current.WrapWorld && !benchmark) WorldWrap.Configure(GameSettings.Current.MapSize);
         else WorldWrap.Disable();
+        Console.WriteLine($"[Content] {EdwinCraft.Core.Content.ContentFolders.Describe()}");
         _context = new EngineContext(new GlChunkMeshFactory(gl), settings: GameSettings.Current);
         EngineContext.SetGlobal(_context);
         var settings = _context.Settings;

@@ -33,7 +33,7 @@ public sealed class RainRenderer : IDisposable
     }
 
     /// <summary>Draws rain streaks in <paramref name="color"/> and snowflakes (above the snow line) in <paramref name="snowColor"/>.</summary>
-    public unsafe void Draw(Rain rain, Matrix4x4 view, Matrix4x4 projection, Vector3 color, Vector3 snowColor)
+    public unsafe void Draw(Rain rain, CameraOrigin origin, Matrix4x4 view, Matrix4x4 projection, Vector3 color, Vector3 snowColor)
     {
         var drops = rain.Drops;
         if (drops.IsEmpty) return;
@@ -41,8 +41,8 @@ public sealed class RainRenderer : IDisposable
         int rainCount = 0, snowCount = 0;
         for (int i = 0; i < drops.Length; i++)
         {
-            var d = drops[i];
-            bool snow = Rain.IsSnow(d);
+            bool snow = Rain.IsSnow(drops[i]);
+            var d = origin.Relative(drops[i]);
             int o = snow ? (drops.Length - 1 - snowCount++) * 6 : rainCount++ * 6;
             _data[o] = d.X; _data[o + 1] = d.Y; _data[o + 2] = d.Z;
             _data[o + 3] = d.X; _data[o + 4] = d.Y + (snow ? FlakeLength : StreakLength); _data[o + 5] = d.Z;

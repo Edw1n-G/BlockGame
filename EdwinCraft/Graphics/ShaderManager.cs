@@ -15,8 +15,13 @@ public class ShaderManager : IDisposable
     private readonly Shader _shader;
     private GL _gl; 
 
-    /// <summary>View and projection used by the last <see cref="Use"/> call, for overlays drawn in the same frame.</summary>
+    /// <summary>
+    /// Camera-relative view (camera at the origin) and projection used by the last <see cref="Use"/> call, for overlays
+    /// drawn in the same frame. Overlays pass positions through <see cref="Origin"/>.<see cref="CameraOrigin.Relative(Vector3)"/>.
+    /// </summary>
     public Matrix4x4 View { get; private set; }
+    /// <summary>The viewing camera's position from the last <see cref="Use"/> call.</summary>
+    public CameraOrigin Origin { get; private set; }
     public Matrix4x4 Projection { get; private set; }
 
     /// <summary>Horizontal distance in blocks where fog is opaque; 0 disables fog.</summary>
@@ -61,14 +66,15 @@ public class ShaderManager : IDisposable
         var size = WindowSetup.Window.FramebufferSize;
         camera.AspectRatio = (float)size.X / size.Y; 
         
-        var view = camera.GetViewMatrix();
+        // The frustum culls absolute chunk coordinates, so it keeps the absolute view; drawing uses the relative one.
         var projection = Matrix4x4.CreatePerspectiveFieldOfView(MathHelper.DegreesToRadians(FieldOfView), camera.AspectRatio, camera.nearPlane, camera.farPlane);
-        Frustum frustum = camera.CreateFrustum(view, projection);
+        Frustum frustum = camera.CreateFrustum(camera.GetViewMatrix(), projection);
+        var view = camera.GetRelativeViewMatrix();
         
         if (global::EdwinCraft.States.Game.DebugCamera != null)
         {
             global::EdwinCraft.States.Game.DebugCamera.AspectRatio = (float)size.X / size.Y;
-            var debugView = global::EdwinCraft.States.Game.DebugCamera.GetViewMatrix();
+            var debugView = global::EdwinCraft.States.Game.DebugCamera.GetRelativeViewMatrix();
             var debugProjection = Matrix4x4.CreatePerspectiveFieldOfView(MathHelper.DegreesToRadians(FieldOfView), global::EdwinCraft.States.Game.DebugCamera.AspectRatio, global::EdwinCraft.States.Game.DebugCamera.nearPlane, global::EdwinCraft.States.Game.DebugCamera.farPlane);
             _shader.SetUniform("uView", debugView);
             _shader.SetUniform("uProjection", debugProjection);
@@ -84,7 +90,9 @@ public class ShaderManager : IDisposable
         _shader.SetUniform("uTexture", 0);
         // Fog follows the viewing camera so the debug camera can inspect the streaming edge.
         var viewer = global::EdwinCraft.States.Game.DebugCamera ?? camera;
-        _shader.SetUniform("uCameraPosition", viewer.Position);
+        Origin = CameraOrigin.From(viewer.Position);
+        _shader.SetUniform("uCameraBlock", Origin.X, Origin.Y, Origin.Z);
+        _shader.SetUniform("uCameraFraction", Origin.Fraction);
         _shader.SetUniform("uFogColor", FogColor);
         _shader.SetUniform("uFogStart", FogEnd * FogStartFraction);
         _shader.SetUniform("uFogEnd", FogEnd);

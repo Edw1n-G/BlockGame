@@ -30,14 +30,15 @@ public sealed class FireflyRenderer : IDisposable
         gl.BindVertexArray(0);
     }
 
-    public unsafe void Draw(Fireflies fireflies, Matrix4x4 view, Matrix4x4 projection, float framebufferHeight)
+    public unsafe void Draw(Fireflies fireflies, CameraOrigin origin, Matrix4x4 view, Matrix4x4 projection, float framebufferHeight)
     {
         var flies = fireflies.Flies;
         if (flies.IsEmpty) return;
         for (int i = 0; i < flies.Length; i++)
         {
-            _data[i * 4] = flies[i].Position.X; _data[i * 4 + 1] = flies[i].Position.Y;
-            _data[i * 4 + 2] = flies[i].Position.Z; _data[i * 4 + 3] = flies[i].Glow;
+            var position = origin.Relative(flies[i].Position);
+            _data[i * 4] = position.X; _data[i * 4 + 1] = position.Y;
+            _data[i * 4 + 2] = position.Z; _data[i * 4 + 3] = flies[i].Glow;
         }
         _gl.Enable(EnableCap.ProgramPointSize);
         _gl.Enable(EnableCap.Blend);

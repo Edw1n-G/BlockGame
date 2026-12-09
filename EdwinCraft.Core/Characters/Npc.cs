@@ -1,4 +1,5 @@
 using System.Numerics;
+using EdwinCraft.Core.Entities;
 using EdwinCraft.Core.PhysicsSystem;
 
 namespace EdwinCraft.Core.Characters;
@@ -8,7 +9,7 @@ namespace EdwinCraft.Core.Characters;
 /// hop over what blocks the way, turn back at water and stay near home. Physics is the player's
 /// <see cref="PlayerBody"/>, so NPCs climb one-block ledges, fall and swim like the player.
 /// </summary>
-public sealed class Npc
+public sealed class Npc : Entity
 {
     /// <summary>How far an NPC strolls from where it appeared before it heads back.</summary>
     public const float HomeRadius = 10f;
@@ -27,34 +28,16 @@ public sealed class Npc
     private float _blockedSeconds;
     private float _voiceLeft;
 
-    public PlayerBody Body { get; }
-    /// <summary>Feet position before the last <see cref="Update"/>, for drawing between two simulation ticks.</summary>
-    public Vector3 PreviousPosition { get; private set; }
-
-    /// <summary>Where to draw the feet <paramref name="alpha"/> (0..1) of the way from the last tick to the next.</summary>
-    public Vector3 DrawPosition(float alpha)
-    {
-        var current = Body.Position;
-        // A jump of several blocks (a wrap across the world seam) is drawn where the NPC is now.
-        if (Vector3.DistanceSquared(PreviousPosition, current) > 4) return current;
-        return Vector3.Lerp(PreviousPosition, current, Math.Clamp(alpha, 0, 1));
-    }
-    public CharacterAnimator Animator { get; }
     public Vector3 Home { get; }
-    /// <summary>Facing in radians; 0 faces +Z.</summary>
-    public float Yaw { get; private set; }
     public bool Walking { get; private set; }
     /// <summary>Horizontal speed reached in the last update, in blocks per second.</summary>
     public float Speed { get; private set; }
 
     public Npc(CharacterModel model, Vector3 feet, Func<int, int, int, bool> isSolid, Func<int, int, int, bool> isFluid, Random random)
+        : base(model, feet, isSolid, isFluid)
     {
         _random = random;
         _isFluid = isFluid;
-        Body = new PlayerBody(feet, isSolid, isFluid);
-        PreviousPosition = feet;
-        Animator = new CharacterAnimator(model);
-        Animator.Play("idle");
         Home = feet;
         Yaw = _heading = (float)(random.NextDouble() * MathF.Tau);
         _stateLeft = Between(MinIdleSeconds, MaxIdleSeconds);
@@ -73,9 +56,11 @@ public sealed class Npc
         return Vector3.Distance(listener, Body.Position) < VoiceDistance;
     }
 
-    public void Update(float seconds)
+    /// <summary>Advances the NPC by one step (same as <see cref="Entity.Tick"/>).</summary>
+    public void Update(float seconds) => Tick(seconds);
+
+    protected override void Simulate(float seconds)
     {
-        PreviousPosition = Body.Position;
         _stateLeft -= seconds;
         if (_stateLeft <= 0)
         {

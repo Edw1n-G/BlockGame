@@ -1,6 +1,7 @@
 using System.Numerics;
 using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Characters;
+using EdwinCraft.Core.Entities;
 using EdwinCraft.Core.PhysicsSystem;
 using EdwinCraft.Core.Terrain;
 using EdwinCraft.Graphics;
@@ -25,6 +26,9 @@ public sealed class CharacterCast
     private float _airSeconds;
 
     public NpcPopulation? Npcs { get; }
+    /// <summary>Every moving character but the local player (NPCs now, remote players later).</summary>
+    public EntityWorld Entities { get; } = new();
+    private readonly List<EntitySnapshot> _snapshots = [];
     public IReadOnlyDictionary<string, CharacterModel> Models { get; }
 
     public CharacterCast(IReadOnlyDictionary<string, CharacterModel> models, World world, BlockRegistry registry)
@@ -37,7 +41,8 @@ public sealed class CharacterCast
         ushort leaves = registry.GetRoleBlock(BlockRoles.Leaves);
         Npcs = new NpcPopulation(kinds, world.IsSolidForMovement, world.IsFluid,
             (x, y, z) => world.Provider.GetChunkData(EdwinCraft.Core.Terrain.ChunkData.WorldToChunkCoord(x, y, z)) != null
-                && world.IsSolidForMovement(x, y, z) && (leaves == 0 || world.GetBlockAt(x, y, z) != leaves));
+                && world.IsSolidForMovement(x, y, z) && (leaves == 0 || world.GetBlockAt(x, y, z) != leaves),
+            entities: Entities);
     }
 
     /// <summary>Loads the character folder under the content root; logs and returns an empty set when a file is broken.</summary>
@@ -58,9 +63,13 @@ public sealed class CharacterCast
     /// </summary>
     public void Tick(float seconds, Vector3 playerFeet, bool npcsEnabled, Action<Npc>? onVoice = null)
     {
-        if (Npcs == null) return;
-        if (!npcsEnabled) { Npcs.Clear(); return; }
-        Npcs.Update(seconds, playerFeet);
+        if (Npcs != null)
+        {
+            if (npcsEnabled) Npcs.Update(seconds, playerFeet);
+            else Npcs.Clear();
+        }
+        Entities.Tick(seconds);
+        if (Npcs == null || !npcsEnabled) return;
         foreach (var npc in Npcs.Npcs)
             if (npc.TakeVoiceCue(seconds, playerFeet)) onVoice?.Invoke(npc);
     }
@@ -100,8 +109,8 @@ public sealed class CharacterCast
         draws.Clear();
         if (showPlayer && _player != null)
             draws.Add(new CharacterDraw(_player.Model, playerFeet, CharacterAnimator.YawOf(look.X, look.Z), _player.Pose));
-        if (Npcs == null) return;
-        foreach (var npc in Npcs.Npcs)
-            draws.Add(new CharacterDraw(npc.Animator.Model, npc.DrawPosition(tickAlpha), npc.Yaw, npc.Animator.Pose));
+        Entities.Snapshot(_snapshots, tickAlpha);
+        foreach (var entity in _snapshots)
+            draws.Add(new CharacterDraw(entity.Model, entity.Feet, entity.Yaw, entity.Pose));
     }
 }

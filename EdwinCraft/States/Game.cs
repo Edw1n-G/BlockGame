@@ -67,6 +67,10 @@ public class Game : IStates
     private static string? _densityTree;
     public static ushort SelectedBlockId => _player?.SelectedBlockId ?? 0;
     public static bool IsWalking => _player?.IsWalking == true;
+    /// <summary>The player's health and air (drawn above the hotbar while walking).</summary>
+    public static EdwinCraft.Core.Player.PlayerHealth? Health => _player?.Health;
+    /// <summary>Measures how long ago the player last died, for the "you died" message; null before the first death.</summary>
+    public static System.Diagnostics.Stopwatch? SinceDeath { get; private set; }
     private static PlayerMovement _playerMovement = null!;
     public static Camera PlayerCamera = null!;
     public static Camera? DebugCamera = null!;
@@ -119,6 +123,8 @@ public class Game : IStates
         else TimeOfDay = DayCycle.StartTime;
         if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options != null) PlayerCamera.Rotate(0, -EdwinCraft.Core.Player.ScriptedMovementInput.StartPitchDegrees);
 
+        SinceDeath = null;
+        _player.Respawned += () => SinceDeath = System.Diagnostics.Stopwatch.StartNew();
         _playerRenderer = new Renderer(_chunkProvider);
         _playerRenderer.Setup(PlayerCamera, _gl, _terrainTexture);
         if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options == null)

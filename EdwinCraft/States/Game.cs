@@ -66,6 +66,7 @@ public class Game : IStates
     private Screenshots? _screenshots;
     private BlockParticles? _particles;
     private CharacterCast? _characters;
+    private EdwinCraft.Graphics.Passes.CharacterPass? _characterPass;
 
     // The frame-rate independent simulation tick (GameSettings.UpdateRate, 60 Hz). Camera, input and visuals
     // run every frame in Update; world simulation runs here, and so will syncing player movement with a server.
@@ -206,7 +207,9 @@ public class Game : IStates
 
         _particles = new BlockParticles();
         _player.BlockBroken += (position, id) => _particles.Spawn(position, registry.Get(id, BlockDefinitionLoader.Top));
-        _playerRenderer.Particles = _particles;
+        _playerRenderer.AddPass(new EdwinCraft.Graphics.Passes.ParticlePass(_gl, _particles));
+        _characterPass = new EdwinCraft.Graphics.Passes.CharacterPass(_gl);
+        _playerRenderer.AddPass(_characterPass);
         _player.Wrapped += offset => _particles.Shift(offset);
         _characters = new CharacterCast(CharacterCast.LoadModels(), world, registry,
             settings.Biomes ? (x, z) => EdwinCraft.Core.Terrain.Generation.Biomes.At(settings.Seed, x, z) : null,
@@ -267,7 +270,7 @@ public class Game : IStates
             {
                 var viewer = cameras.Viewer;
                 foreach (var system in _systems) system.BeforeRender(viewer, _paused);
-                _characters?.FillDraws(_playerRenderer.Characters, cameras.Debug != null || cameras.ThirdPerson != null, PlayerFeet, _playerCamera.Front, (float)_tick.Alpha);
+                if (_characterPass != null) _characters?.FillDraws(_characterPass.Draws, cameras.Debug != null || cameras.ThirdPerson != null, PlayerFeet, _playerCamera.Front, (float)_tick.Alpha);
                 var eye = viewer.Position;
                 _playerRenderer.CameraInWater = _context.World.IsFluid((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z));
             }
@@ -474,6 +477,7 @@ public class Game : IStates
             SavePlayer();
             _player?.Dispose();
             _characters = null;
+            _characterPass = null;
             for (int i = _systems.Count - 1; i >= 0; i--) _systems[i].Exit();
             _systems.Clear();
             _cameras = null;

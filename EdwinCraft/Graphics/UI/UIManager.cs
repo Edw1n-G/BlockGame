@@ -48,6 +48,30 @@ namespace EdwinCraft.Graphics.UI
             _settings = settings ?? EngineContext.Current?.Settings ?? GameSettings.Current;
         }
 
+        private readonly HotbarIcons _hotbarIcons = new();
+
+        /// <summary>One hotbar slot: a dark square with the block's isometric icon, its key in the corner and a yellow frame when selected.</summary>
+        private void DrawHotbarSlot(Context ctx, Ui row, global::EdwinCraft.Core.Blocks.BlockRegistry registry, int key, ushort blockId, string label, bool isSelected)
+        {
+            const float slot = HotbarIcons.Size + 8;
+            var (rect, _) = row.AllocateExactSize(new EVec2(slot, slot), Sense.Hover);
+            var painter = row.Painter;
+            painter.Rect(rect, CornerRadius.Same(2), Color32.FromBlackAlpha((byte)(isSelected ? 120 : 60)),
+                new Stroke(isSelected ? 2 : 1, isSelected ? Color32.FromRgb(255, 220, 80) : Color32.FromGray(90)), StrokeKind.Inside);
+            if (_hotbarIcons.Get(ctx, registry, blockId) is { } icon)
+            {
+                var min = new EPos2(MathF.Round(rect.Min.X + 4), MathF.Round(rect.Min.Y + 4));
+                painter.Image(icon, Rect.FromMinSize(min, new EVec2(HotbarIcons.Size, HotbarIcons.Size)),
+                    Rect.FromTwoPos(new EPos2(0, 0), new EPos2(1, 1)), Color32.White);
+            }
+            painter.Text(new EPos2(rect.Min.X + 4, rect.Min.Y + 2), Align2.LeftTop, key.ToString(),
+                new FontId(11, new FontFamily.Proportional()), isSelected ? Color32.FromRgb(255, 220, 80) : Color32.FromGray(200));
+            // The selected block's name floats above its slot (painted, so it never wraps or resizes the bar).
+            if (isSelected)
+                painter.Text(new EPos2((rect.Min.X + rect.Max.X) / 2, rect.Min.Y - 10), Align2.CenterBottom, label,
+                    new FontId(14, new FontFamily.Proportional()), Color32.FromRgb(255, 220, 80));
+        }
+
         /// <summary>Draws the overlay inside the integration's active Egui frame.</summary>
         public void Draw(Context ctx)
         {
@@ -104,14 +128,14 @@ namespace EdwinCraft.Graphics.UI
             {
                 var slots = _hotbar ??= global::EdwinCraft.Player.PlayerCharacter.HotbarSlots(global::EdwinCraft.Core.Blocks.BlockDefinitionLoader.Current);
                 ushort selected = global::EdwinCraft.States.Game.SelectedBlockId;
+                var registry = global::EdwinCraft.Core.Blocks.BlockDefinitionLoader.Current;
                 new Egui.Containers.Area("Hotbar")
                     .Anchor(Align2.CenterBottom, new EVec2(0, -60))
-                    .Show(ctx, ui => new Egui.Containers.Frame { Fill = Color32.FromBlackAlpha(200), InnerMargin = Margin.Same(6) }
+                    .Show(ctx, ui => new Egui.Containers.Frame { Fill = Color32.FromBlackAlpha(170), InnerMargin = Margin.Same(4) }
                         .Show(ui, content => content.Horizontal(row =>
                         {
                             foreach (var (key, id, label) in slots)
-                                row.ColoredLabel(id == selected ? Color32.FromRgb(255, 220, 80) : Color32.FromGray(170),
-                                    id == selected ? $"[{key} {label}]" : $" {key} {label} ");
+                                DrawHotbarSlot(ctx, row, registry, key, id, label, id == selected);
                         })));
             }
 

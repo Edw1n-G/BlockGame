@@ -75,7 +75,7 @@ Sound uses OpenAL Soft from the NuGet package `Silk.NET.OpenAL.Soft.Native` (LGP
 | Esc | In game: pause menu (Weiter, Zurück zum Hauptmenü, Spiel beenden); movement, block actions and the day cycle stop and the mouse is freed. In the main menu: quit. |
 | G | Toggle walking (gravity, collision, Space jumps) / flying |
 | Left Ctrl (hold) | Sprint: walking 8 instead of 5 blocks/s, flight 3× `PlayerMoveSpeed`; while also moving forward the field of view eases to 12 % wider (`Renderer.SprintFovBlend`, rate 8/s) |
-| 1–9 / mouse wheel | Select the block to place |
+| 1–9 / mouse wheel | Select the block to place; the hotbar shows each block as a small isometric cube drawn from its top, front and right textures (`BlockIcon.Render`, cached as Egui textures by `HotbarIcons`), with the selected block's name above it |
 | F2 | Screenshot: the finished frame (with UI) is written as a PNG (`PngWriter`) to `screenshots` next to the `saves` folder |
 | F3 | Hide / show the debug overlays (throughput, Engine and Player Settings, Player Information); the crosshair, hotbar and pause menu stay (`UIManager.ShowDebugUi`, not saved) |
 | F5 | Third person: `Game.ThirdPersonCamera` follows the player's look from up to 4 blocks behind the eyes (shortened in front of terrain by stepping back in 0.1-block steps against `World.IsSolidForMovement`). The player is drawn as boxes (`PlayerModel`, `player.vert/frag`: body and head in the walking body's size, plus two eyes) turned to the horizontal look direction, also while the debug camera is on. Aiming, breaking and placing still use the eyes. Off when F1 is pressed |

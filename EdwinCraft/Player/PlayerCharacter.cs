@@ -278,6 +278,7 @@ public class PlayerCharacter : IDisposable
             {
                 World.ModifyBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z, 0);
             }
+            SettleFalling(hit.HitPosition.X, hit.HitPosition.Y + 1, hit.HitPosition.Z);
         }
     }
 
@@ -298,6 +299,7 @@ public class PlayerCharacter : IDisposable
             SetBlock(placeX, placeY, placeZ, SelectedBlockId);
             CoverGrass(placeX, placeY - 1, placeZ, SelectedBlockId);
             BlockPlaced?.Invoke(new Vector3(placeX, placeY, placeZ), SelectedBlockId);
+            SettleFalling(placeX, placeY, placeZ);
         }
     }
 
@@ -308,6 +310,16 @@ public class PlayerCharacter : IDisposable
     {
         if (_world != null) _world.SetBlock(x, y, z, id);
         else World.ModifyBlock(x, y, z, id);
+    }
+
+    private ushort _sandId;
+
+    /// <summary>Sand with air under it drops down (see <see cref="FallingBlocks"/>).</summary>
+    private void SettleFalling(int x, int y, int z)
+    {
+        if (_sandId == 0 && (!Registry.TryGetBlockId("core:sand", out _sandId) || _sandId == 0)) return;
+        ushort sand = _sandId;
+        FallingBlocks.Settle(x, y, z, GetBlock, SetBlock, id => id == sand);
     }
 
     /// <summary>

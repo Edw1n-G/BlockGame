@@ -72,5 +72,11 @@ public sealed class BlockParticles
 
     public void Clear() => Count = 0;
 
+    /// <summary>Moves every piece, e.g. when the player wrapped to the other side of the world.</summary>
+    public void Shift(Vector3 offset)
+    {
+        for (int i = 0; i < Count; i++) _particles[i].Position += offset;
+    }
+
     private float Next(float min, float max) => min + (float)_random.NextDouble() * (max - min);
 }

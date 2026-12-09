@@ -60,7 +60,8 @@ public sealed class CharacterRenderer : IDisposable
             _gl.ActiveTexture(TextureUnit.Texture0);
             _gl.BindTexture(TextureTarget.Texture2D, texture);
             _shader.SetUniform("uParts[0]", _parts.AsSpan(0, n));
-            _shader.SetUniform("uModel", CharacterAnimator.ModelMatrix(c.Model, c.Feet - cameraPosition, c.Yaw));
+            _shader.SetUniform("uModel", CharacterAnimator.ModelMatrix(c.Model,
+                EdwinCraft.Core.Common.WorldWrap.NearestImage(c.Feet, cameraPosition) - cameraPosition, c.Yaw));
             _gl.BindVertexArray(vao);
             _gl.DrawArrays(PrimitiveType.Triangles, 0, count);
         }

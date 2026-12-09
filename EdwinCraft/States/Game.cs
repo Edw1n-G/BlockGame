@@ -115,6 +115,11 @@ public class Game : IStates
         // Frame benchmarks must not read or write saved worlds.
         if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options == null)
             GameSettings.Current.SaveDirectory ??= GameSettings.DefaultSaveDirectory;
+        // Wrap-around ("planet") world: configured before any chunk coordinate of this world exists.
+        // Frame benchmarks keep the bounded map so their evidence stays comparable.
+        if (GameSettings.Current.WrapWorld && EdwinCraft.Diagnostics.FrameBenchmarkRun.Options == null)
+            WorldWrap.Configure(GameSettings.Current.MapSize);
+        else WorldWrap.Disable();
         _context = new EngineContext(new GlChunkMeshFactory(gl), settings: GameSettings.Current);
         EngineContext.SetGlobal(_context);
         
@@ -155,6 +160,12 @@ public class Game : IStates
             _playerRenderer.Rain = _rain;
             _fireflies = new Fireflies();
             _playerRenderer.Fireflies = _fireflies;
+            // Effects near the player move along when it wraps to the other side of the world.
+            _player.Wrapped += offset =>
+            {
+                _particles.Shift(offset);
+                if (DebugCamera == null) { _rain.Shift(offset); _fireflies.Shift(offset); }
+            };
         }
 
         if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options is { } options)
@@ -381,7 +392,7 @@ public class Game : IStates
         ushort id = _aimBlock is { } a ? _context.World.GetBlockAt(a.X, a.Y, a.Z) : (ushort)0;
         if (_aimBlock == _describedAim && id == _describedAimId) return;
         _describedAim = _aimBlock; _describedAimId = id;
-        AimedBlock = _aimBlock is { } b ? $"{_context.BlockRegistry.GetBlockName(id) ?? "?"} at {b.X}, {b.Y}, {b.Z}" : null;
+        AimedBlock = _aimBlock is { } b ? $"{_context.BlockRegistry.GetBlockName(id) ?? "?"} at {WorldWrap.Block(b.X)}, {b.Y}, {WorldWrap.Block(b.Z)}" : null;
     }
 
     /// <summary>
@@ -444,12 +455,13 @@ public class Game : IStates
         if (treeChanged || _densityBlock != block)
         {
             _densityBlock = block;
-            DensityHere = _context.NoiseCalculator.GetNoiseValues(block.Item1, block.Item2, block.Item3, 1, 1, 1)[0];
+            DensityHere = _context.NoiseCalculator.GetNoiseValues(WorldWrap.Block(block.Item1), block.Item2, WorldWrap.Block(block.Item3), 1, 1, 1)[0];
         }
         if (treeChanged || _densityAimBlock != _aimBlock)
         {
             _densityAimBlock = _aimBlock;
-            DensityAimed = _aimBlock is { } aim ? _context.NoiseCalculator.GetNoiseValues(aim.X, aim.Y, aim.Z, 1, 1, 1)[0] : null;
+            // Canonical position: an aimed block across the border is sampled where its terrain comes from.
+            DensityAimed = _aimBlock is { } aim ? _context.NoiseCalculator.GetNoiseValues(WorldWrap.Block(aim.X), aim.Y, WorldWrap.Block(aim.Z), 1, 1, 1)[0] : null;
         }
     }
 
@@ -700,6 +712,8 @@ public class Game : IStates
             AimedBlock = null; _describedAim = null; _describedAimId = 0;
         }
         _exited = _resources?.TryShutdown() ?? true;
+        // Chunk jobs have stopped: the menu and the next world start without wrapping.
+        if (_exited) WorldWrap.Disable();
         return _exited;
     }
     

@@ -185,13 +185,15 @@ public class Renderer : IDisposable
         var coverage = Coverage;
         coverage?.Reset();
         _drawList.Begin(_camera.Front);
+        // Wrap-around world: each chunk is culled, sorted and drawn at its copy nearest the player.
+        System.Numerics.Vector3? wrapReference = WorldWrap.Enabled ? _camera.Position : null;
         foreach (var chunk in ChunkProvider.GetRenderSnapshot())
         {
             bool inTarget = coverage?.Visit(chunk.ChunkPosition) == true;
             if (chunk.IsEmpty) continue;
-            if (!frustum.IsInFrustum(chunk.ChunkPosition)) continue;
+            if (!frustum.IsInFrustum(chunk.ChunkPosition, wrapReference)) continue;
             if (chunk.ChunkPosition.LodLevel == 1 && ChildrenResident(chunk.ChunkPosition)) continue;
-            _drawList.Add(chunk, inTarget);
+            _drawList.Add(chunk, inTarget, wrapReference);
         }
 
         _pagedMeshes?.BeginDraw();

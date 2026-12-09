@@ -1,3 +1,5 @@
+using EdwinCraft.Core.Common;
+
 namespace EdwinCraft.Core.Terrain.Generation;
 
 /// <summary>
@@ -30,12 +32,12 @@ public static class CaveCarver
         for (int gy = 0; gy < GridPoints; gy++)
         for (int gz = 0; gz < GridPoints; gz++)
         {
-            float wx = (chunkStartX + gx * Grid * stepSize) / Scale;
+            int px = chunkStartX + gx * Grid * stepSize;
             float wy = (chunkStartY + gy * Grid * stepSize) / Scale;
-            float wz = (chunkStartZ + gz * Grid * stepSize) / Scale;
+            int pz = chunkStartZ + gz * Grid * stepSize;
             int i = (gx * GridPoints + gy) * GridPoints + gz;
-            a[i] = ValueNoise(seed, wx, wy * 1.6f, wz);
-            b[i] = ValueNoise(seed ^ 0x5bd1e995, wx + 17.3f, wy * 1.6f, wz - 9.1f);
+            a[i] = Blended(seed, px, wy, pz, false);
+            b[i] = Blended(seed, px, wy, pz, true);
         }
 
         for (int x = 0; x < 16; x++)
@@ -51,6 +53,28 @@ public static class CaveCarver
             }
         }
         return true;
+    }
+
+    // On a wrap-around world the fields blend into the other side before the +X/+Z border,
+    // like the terrain density (see TerrainGenerator.FillDensity), so tunnels cross the border.
+    private static float Blended(int seed, int x, float wy, int z, bool second)
+    {
+        float wx = WorldWrap.BlendWeight(x), wz = WorldWrap.BlendWeight(z);
+        if (wx == 0 && wz == 0) return Field(seed, x, wy, z, second);
+        int period = WorldWrap.PeriodBlocks;
+        float value = (1 - wx) * (1 - wz) * Field(seed, x, wy, z, second);
+        if (wx != 0) value += wx * (1 - wz) * Field(seed, x - period, wy, z, second);
+        if (wz != 0) value += (1 - wx) * wz * Field(seed, x, wy, z - period, second);
+        if (wx != 0 && wz != 0) value += wx * wz * Field(seed, x - period, wy, z - period, second);
+        return value;
+    }
+
+    private static float Field(int seed, int x, float wy, int z, bool second)
+    {
+        float wx = x / Scale, wz = z / Scale;
+        return second
+            ? ValueNoise(seed ^ 0x5bd1e995, wx + 17.3f, wy * 1.6f, wz - 9.1f)
+            : ValueNoise(seed, wx, wy * 1.6f, wz);
     }
 
     private static float Interpolate(ReadOnlySpan<float> grid, int x, int y, int z)

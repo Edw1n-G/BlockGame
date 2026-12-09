@@ -9,6 +9,10 @@ uniform mat4 uProjection;
 // Viewing camera split into whole blocks and a fraction in [0, 1); uView has no translation (see CameraOrigin).
 uniform ivec3 uCameraBlock;
 uniform vec3 uCameraFraction;
+// Wrap-around world: period in blocks (0 = off) and the player position whose nearest copy of
+// each chunk is drawn. Chosen per chunk (by its center) so a chunk is never split between copies.
+uniform float uWrapPeriod;
+uniform vec2 uWrapCenter;
 uniform vec2 uSnapGrid; // PS1 look: cells per half screen; zero = no snapping
 out vec3 fragTexCoords;
 out float fragHorizontalDistance;
@@ -44,13 +48,20 @@ void main()
     vec3 blockPosition = vec3(faceData & 15u, (faceData >> 4) & 15u, (faceData >> 8) & 15u);
     vec3 position = blockPosition + corners[face * 4 + corner];
     ChunkTransform chunk = chunks[gl_BaseInstance];
+    ivec3 origin = chunk.origin;
+    if (uWrapPeriod > 0.0)
+    {
+        // Whole periods only, so the camera-relative subtraction below stays exact.
+        vec2 chunkCenter = vec2(origin.xz) + 8.0 * chunk.scale;
+        origin.xz -= ivec2(floor((chunkCenter - uWrapCenter) / uWrapPeriod + 0.5)) * int(uWrapPeriod);
+    }
     // Camera-relative: the integer subtraction is exact, so precision depends only on the distance to the camera.
-    vec3 relative = vec3(chunk.origin - uCameraBlock) - uCameraFraction + position * chunk.scale;
+    vec3 relative = vec3(origin - uCameraBlock) - uCameraFraction + position * chunk.scale;
     gl_Position = uProjection * uView * vec4(relative, 1.0);
     // PS1-style wobble: snap vertices to a coarse screen grid (only in front of the camera).
     if (uSnapGrid.x > 0.0 && gl_Position.w > 0.0)
         gl_Position.xy = round(gl_Position.xy / gl_Position.w * uSnapGrid) / uSnapGrid * gl_Position.w;
-    fragWorld = vec3(chunk.origin) + position * chunk.scale;
+    fragWorld = vec3(origin) + position * chunk.scale;
     fragHorizontalDistance = length(relative.xz);
     fragTexCoords = vec3(quadUVs[corner], float((faceData >> 15) & 65535u));
     fragbrightness = aoLookup[(ao >> (2 * corner)) & 3u] * faceShade[face];

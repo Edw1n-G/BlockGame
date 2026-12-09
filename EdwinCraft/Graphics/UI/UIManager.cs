@@ -26,7 +26,6 @@ namespace EdwinCraft.Graphics.UI
 
         public static void NotifyRenderDistanceChanged() => OnRenderDistanceChanged?.Invoke();
 
-        private IReadOnlyList<(int Key, ushort BlockId, string Label)>? _hotbar;
 
         /// <summary>Whether the debug overlays are drawn; the crosshair, hotbar and pause menu always are.</summary>
         public static bool ShowDebugUi { get; set; } = true;
@@ -48,6 +47,147 @@ namespace EdwinCraft.Graphics.UI
             _settings = settings ?? EngineContext.Current?.Settings ?? GameSettings.Current;
         }
 
+        private readonly HotbarIcons _hotbarIcons = new();
+
+        /// <summary>One hotbar slot: a dark square with the block's isometric icon, its key in the corner and a yellow frame when selected.</summary>
+        private void DrawHotbarSlot(Context ctx, Ui row, global::EdwinCraft.Core.Blocks.BlockRegistry registry, int key, ushort blockId, string label, bool isSelected)
+        {
+            const float slot = HotbarIcons.Size + 8;
+            var (rect, _) = row.AllocateExactSize(new EVec2(slot, slot), Sense.Hover);
+            var painter = row.Painter;
+            int? carried = global::EdwinCraft.States.Game.CarriedCount(blockId);
+            painter.Rect(rect, CornerRadius.Same(2), Color32.FromBlackAlpha((byte)(isSelected ? 120 : 60)),
+                new Stroke(isSelected ? 2 : 1, isSelected ? Color32.FromRgb(255, 220, 80) : Color32.FromGray(90)), StrokeKind.Inside);
+            if (_hotbarIcons.Get(ctx, registry, blockId) is { } icon)
+            {
+                var min = new EPos2(MathF.Round(rect.Min.X + 4), MathF.Round(rect.Min.Y + 4));
+                painter.Image(icon, Rect.FromMinSize(min, new EVec2(HotbarIcons.Size, HotbarIcons.Size)),
+                    Rect.FromTwoPos(new EPos2(0, 0), new EPos2(1, 1)), carried == 0 ? Color32.FromRgbaUnmultiplied(255, 255, 255, 70) : Color32.White);
+            }
+            // While walking, each slot shows how many of the block the player carries (flying is unlimited).
+            if (carried is { } count)
+            {
+                var corner = new EPos2(rect.Max.X - 3, rect.Max.Y - 1);
+                var font = new FontId(13, new FontFamily.Proportional());
+                painter.Text(corner + new EVec2(1, 1), Align2.RightBottom, count.ToString(), font, Color32.FromBlackAlpha(220));
+                painter.Text(corner, Align2.RightBottom, count.ToString(), font, count == 0 ? Color32.FromGray(120) : Color32.White);
+            }
+            painter.Text(new EPos2(rect.Min.X + 4, rect.Min.Y + 2), Align2.LeftTop, key.ToString(),
+                new FontId(11, new FontFamily.Proportional()), isSelected ? Color32.FromRgb(255, 220, 80) : Color32.FromGray(200));
+            // The selected block's name floats above its slot (painted, so it never wraps or resizes the bar).
+            if (isSelected)
+                painter.Text(new EPos2((rect.Min.X + rect.Max.X) / 2, rect.Min.Y - 10), Align2.CenterBottom, label,
+                    new FontId(14, new FontFamily.Proportional()), Color32.FromRgb(255, 220, 80));
+        }
+
+        // 7x6 pixel heart; '#' is filled. Drawn as small squares so it matches the blocky look at any UI scale.
+        private static readonly string[] HeartPixels = [".##.##.", "#######", "#######", ".#####.", "..###..", "...#..."];
+        private static readonly string[] BubblePixels = [".###.", "#..##", "#...#", "#...#", ".###."];
+        private const float IconPixel = 2.5f;
+
+        /// <summary>Hearts and air bubbles above the hotbar while walking, a red flash after damage, and a message after dying.</summary>
+        private static void DrawSurvival(Context ctx)
+        {
+            var health = global::EdwinCraft.States.Game.Health;
+            if (health == null) return;
+            var screen = ctx.ContentRect;
+            var painter = ctx.LayerPainter(new LayerId(Order.Background, new Id("survival")));
+
+            if (health.SinceDamage < DamageFlashSeconds)
+            {
+                byte alpha = (byte)(90 * (1 - health.SinceDamage / DamageFlashSeconds));
+                painter.Rect(screen, CornerRadius.Same(0), Color32.FromRgbaUnmultiplied(200, 0, 0, alpha), new Stroke(0, Color32.Transparent), StrokeKind.Inside);
+            }
+
+            if (global::EdwinCraft.States.Game.SinceDeath is { } sinceDeath && sinceDeath.Elapsed.TotalSeconds < DeathMessageSeconds)
+            {
+                var center = new EPos2((screen.Min.X + screen.Max.X) / 2, (screen.Min.Y + screen.Max.Y) / 2 - 60);
+                painter.Text(center + new EVec2(2, 2), Align2.CenterCenter, "Du bist gestorben", new FontId(32, new FontFamily.Proportional()), Color32.FromBlackAlpha(200));
+                painter.Text(center, Align2.CenterCenter, "Du bist gestorben", new FontId(32, new FontFamily.Proportional()), Color32.FromRgb(230, 60, 50));
+            }
+
+            if (!global::EdwinCraft.States.Game.IsWalking) return;
+            // Centered just above the hotbar.
+            float heartWidth = 8 * IconPixel;
+            var origin = new EPos2((screen.Min.X + screen.Max.X) / 2 - 5 * heartWidth, screen.Max.Y - 60 - 70);
+            int halfHearts = (int)MathF.Ceiling(health.Health);
+            for (int i = 0; i < 10; i++)
+            {
+                var at = origin + new EVec2(i * heartWidth, 0);
+                DrawPixels(painter, at, HeartPixels, Color32.FromBlackAlpha(160), outline: true);
+                int fill = Math.Clamp(halfHearts - i * 2, 0, 2);
+                if (fill > 0) DrawPixels(painter, at, HeartPixels, Color32.FromRgb(220, 30, 40), maxColumn: fill == 2 ? 7 : 4);
+            }
+            if (health.Air < global::EdwinCraft.Core.Player.PlayerHealth.MaxAir)
+            {
+                int bubbles = (int)MathF.Ceiling(health.Air / global::EdwinCraft.Core.Player.PlayerHealth.MaxAir * 10);
+                for (int i = 0; i < bubbles; i++)
+                    DrawPixels(painter, origin + new EVec2(i * heartWidth + IconPixel, -7 * IconPixel), BubblePixels, Color32.FromRgb(150, 200, 255));
+            }
+        }
+
+        private const float DamageFlashSeconds = 0.4f;
+        private const double DeathMessageSeconds = 3;
+
+        private static void DrawPixels(Painter painter, EPos2 at, string[] pattern, Color32 color, int maxColumn = int.MaxValue, bool outline = false)
+        {
+            float grow = outline ? IconPixel * 0.5f : 0;
+            for (int y = 0; y < pattern.Length; y++)
+            for (int x = 0; x < pattern[y].Length && x < maxColumn; x++)
+            {
+                if (pattern[y][x] != '#') continue;
+                var min = at + new EVec2(x * IconPixel - grow, y * IconPixel - grow);
+                painter.Rect(Rect.FromMinSize(min, new EVec2(IconPixel + 2 * grow, IconPixel + 2 * grow)), CornerRadius.Same(0), color,
+                    new Stroke(0, Color32.Transparent), StrokeKind.Inside);
+            }
+        }
+        private readonly Minimap _minimap = new();
+        private static string BlockLabel(global::EdwinCraft.Core.Blocks.BlockRegistry registry, ushort id)
+        {
+            string name = registry.GetBlockName(id) ?? "?";
+            int colon = name.IndexOf(':');
+            return (colon >= 0 ? name[(colon + 1)..] : name).Replace('_', ' ');
+        }
+
+        /// <summary>Crafting menu (E while walking): one row per recipe with its result, what it uses and a craft button.</summary>
+        private void DrawCrafting(Context ctx)
+        {
+            var registry = global::EdwinCraft.Core.Blocks.BlockDefinitionLoader.Current;
+            var inventory = global::EdwinCraft.States.Game.SurvivalInventory;
+            new Egui.Containers.Area("Crafting")
+                .Anchor(Align2.CenterCenter, new EVec2(0, -40))
+                .Show(ctx, ui => new Egui.Containers.Frame { Fill = Color32.FromBlackAlpha(220), InnerMargin = Margin.Same(14) }
+                    .Show(ui, menu =>
+                    {
+                        menu.Heading("Herstellen");
+                        menu.Label("E oder Esc schließt das Menü.");
+                        menu.Separator();
+                        foreach (var recipe in global::EdwinCraft.States.Game.Recipes)
+                        {
+                            bool can = inventory != null && global::EdwinCraft.Core.Player.Crafting.CanCraft(inventory, recipe);
+                            menu.Horizontal(row =>
+                            {
+                                // The button comes first so all buttons line up; greyed out when something is missing.
+                                row.AddEnabledUi(can, button =>
+                                {
+                                    if (button.Button("Herstellen").Clicked) global::EdwinCraft.Core.Player.Crafting.TryCraft(inventory!, recipe);
+                                });
+                                var (rect, _) = row.AllocateExactSize(new EVec2(HotbarIcons.Size, HotbarIcons.Size), Sense.Hover);
+                                if (_hotbarIcons.Get(ctx, registry, recipe.Output) is { } icon)
+                                    row.Painter.Image(icon, rect, Rect.FromTwoPos(new EPos2(0, 0), new EPos2(1, 1)),
+                                        can ? Color32.White : Color32.FromRgbaUnmultiplied(255, 255, 255, 90));
+                                row.Vertical(text =>
+                                {
+                                    text.ColoredLabel(can ? Color32.White : Color32.FromGray(150), $"{recipe.Count}× {BlockLabel(registry, recipe.Output)}");
+                                    var parts = recipe.Inputs.Select(input =>
+                                        $"{input.Count}× {BlockLabel(registry, input.Block)} ({inventory?.Count(input.Block) ?? 0})");
+                                    text.ColoredLabel(Color32.FromGray(170), "aus " + string.Join(" + ", parts));
+                                });
+                            });
+                        }
+                    }));
+        }
+
         /// <summary>Draws the overlay inside the integration's active Egui frame.</summary>
         public void Draw(Context ctx)
         {
@@ -59,7 +199,9 @@ namespace EdwinCraft.Graphics.UI
                 style.Visuals = visuals;
             });
             
-            if (global::EdwinCraft.States.Game.Paused)
+            if (global::EdwinCraft.States.Game.CraftingOpen)
+                DrawCrafting(ctx);
+            else if (global::EdwinCraft.States.Game.Paused)
             {
                 new Egui.Containers.Area("PauseMenu")
                     .Anchor(Align2.CenterCenter, new EVec2(0, 0))
@@ -102,18 +244,23 @@ namespace EdwinCraft.Graphics.UI
         
             if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options == null)
             {
-                var slots = _hotbar ??= global::EdwinCraft.Player.PlayerCharacter.HotbarSlots(global::EdwinCraft.Core.Blocks.BlockDefinitionLoader.Current);
+                var slots = global::EdwinCraft.States.Game.HotbarLabels;
                 ushort selected = global::EdwinCraft.States.Game.SelectedBlockId;
+                var registry = global::EdwinCraft.Core.Blocks.BlockDefinitionLoader.Current;
                 new Egui.Containers.Area("Hotbar")
                     .Anchor(Align2.CenterBottom, new EVec2(0, -60))
-                    .Show(ctx, ui => new Egui.Containers.Frame { Fill = Color32.FromBlackAlpha(200), InnerMargin = Margin.Same(6) }
+                    .Show(ctx, ui => new Egui.Containers.Frame { Fill = Color32.FromBlackAlpha(170), InnerMargin = Margin.Same(4) }
                         .Show(ui, content => content.Horizontal(row =>
                         {
                             foreach (var (key, id, label) in slots)
-                                row.ColoredLabel(id == selected ? Color32.FromRgb(255, 220, 80) : Color32.FromGray(170),
-                                    id == selected ? $"[{key} {label}]" : $" {key} {label} ");
+                                DrawHotbarSlot(ctx, row, registry, key, id, label, id == selected);
                         })));
             }
+
+            if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options == null)
+                DrawSurvival(ctx);
+            if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options == null && EngineContext.Current is { } engine && global::EdwinCraft.States.Game.PlayerCamera is { } eyeCamera)
+                _minimap.Draw(ctx, engine.World, engine.BlockRegistry, eyeCamera.Position, eyeCamera.Front);
 
             // F3 hides the debug overlays (throughput, settings windows, player information).
             if (!ShowDebugUi) return;
@@ -173,8 +320,12 @@ namespace EdwinCraft.Graphics.UI
                         if (ui.Checkbox(ref sky, "Sky Gradient").Changed) _settings.SkyGradient = sky;
                         bool clouds = _settings.Clouds;
                         if (ui.Checkbox(ref clouds, "Clouds").Changed) _settings.Clouds = clouds;
+                        bool retro = _settings.RetroLook;
+                        if (ui.Checkbox(ref retro, "Retro Look (PS1)").Changed) _settings.RetroLook = retro;
                         bool sound = _settings.Sound;
                         if (ui.Checkbox(ref sound, "Block Sounds").Changed) _settings.Sound = sound;
+                        bool music = _settings.Music;
+                        if (ui.Checkbox(ref music, "Music").Changed) _settings.Music = music;
                         float volume = _settings.SoundVolume * 100f;
                         if (ui.Add(new Egui.Widgets.Slider<float>(ref volume, 0f, 100f).Text("Volume (%)")).Changed)
                             _settings.SetSoundVolume(volume / 100f);

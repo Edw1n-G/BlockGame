@@ -27,6 +27,7 @@ F12 Borderless
 WASD, Shift, Space Movement
 Esc Pause menu (resume, main menu, quit)
 F Cursor Toggle
+E Crafting menu while walking (e.g. 1 tree log → 4 wood planks)
 G Walk / Fly, or double-tap Space (Space jumps, Shift sneaks and stops you at edges while walking)
 Left Ctrl Sprint (walk 8 blocks/s, fly 3x speed; the view widens a little while sprinting forward)
 1-9, Mouse Wheel Select Block

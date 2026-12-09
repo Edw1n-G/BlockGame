@@ -89,6 +89,9 @@ public class Game : IStates
         _inputManager.LockMouse();
         _manager = manager;
         Paused = false;
+        CraftingOpen = false;
+        var blocks = global::EdwinCraft.Core.Blocks.BlockDefinitionLoader.Current;
+        Recipes = global::EdwinCraft.Core.Player.Crafting.Resolve(name => blocks.TryGetBlockId(name, out ushort id) ? id : null);
         if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options == null)
         {
             _inputManager.SetActionBindings(Actions.ToggleDebugCamera, ToggleDebugCamera);
@@ -96,6 +99,7 @@ public class Game : IStates
             _inputManager.SetActionBindings(Actions.ToggleWireframe, () => _playerRenderer.Wireframe = !_playerRenderer.Wireframe);
             _inputManager.SetActionBindings(Actions.ToggleChunkBorders, () => _playerRenderer.ChunkBorders = !_playerRenderer.ChunkBorders);
             _inputManager.SetActionBindings(Actions.ToggleMinimap, () => Minimap.Visible = !Minimap.Visible);
+            _inputManager.SetActionBindings(Actions.ToggleCrafting, ToggleCrafting);
             // Escape pauses instead of closing the window; TryExit restores the close binding.
             _inputManager.SetActionBindings(Actions.Close, TogglePause);
             _inputManager.SetActionBindings(Actions.Screenshot, () => _screenshotRequested = true);
@@ -557,9 +561,28 @@ public class Game : IStates
         return true;
     }
 
+    /// <summary>Whether the open pause screen is the crafting menu (E) instead of the pause menu.</summary>
+    public static bool CraftingOpen { get; private set; }
+
+    /// <summary>Recipes available with the current content (resolved when the world starts).</summary>
+    public static IReadOnlyList<global::EdwinCraft.Core.Player.Recipe> Recipes { get; private set; } = [];
+
+    /// <summary>The walking player's inventory; null while flying or outside a world.</summary>
+    public static global::EdwinCraft.Core.Player.Inventory? SurvivalInventory => _player is { IsWalking: true } player ? player.Inventory : null;
+
+    /// <summary>E opens the crafting menu while walking (flying has every block) and closes it again.</summary>
+    private void ToggleCrafting()
+    {
+        if (Paused) { if (CraftingOpen) TogglePause(); return; }
+        if (_benchmark != null || !_player.IsWalking) return;
+        CraftingOpen = true;
+        TogglePause();
+    }
+
     private void TogglePause()
     {
         Paused = !Paused;
+        if (!Paused) CraftingOpen = false;
         _player.InteractionEnabled = !Paused;
         if (Paused) _inputManager.UnlockMouse();
         else
@@ -596,6 +619,7 @@ public class Game : IStates
         {
             _exitStarted = true;
             Paused = false;
+            CraftingOpen = false;
             _inputManager?.SetActionBindings(Actions.Close, () => WindowSetup.Window.Close());
             _benchmark?.Abort(_chunkProvider);
             _benchmark?.DisposeGpuTimer();

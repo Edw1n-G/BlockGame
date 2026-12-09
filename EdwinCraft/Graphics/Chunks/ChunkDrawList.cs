@@ -20,11 +20,11 @@ internal sealed class ChunkDrawList
         _extentAlongView = absolute.X + absolute.Y + absolute.Z;
     }
 
-    internal void Add(BaseMesher chunk, bool inTarget)
+    internal void Add(BaseMesher chunk, bool inTarget, Vector3? wrapReference = null)
     {
         var coord = chunk.ChunkPosition;
         int halfSize = (ChunkData.ChunkSize / 2) << coord.LodLevel;
-        Vector3 center = Frustum.GetChunkCenter(coord, halfSize);
+        Vector3 center = Frustum.GetChunkCenter(coord, halfSize, wrapReference);
         // The camera position contributes the same offset to every projected near bound.
         float depth = Vector3.Dot(center, _forward) - halfSize * _extentAlongView;
         _entries.Add(new(chunk, inTarget, depth, _entries.Count));

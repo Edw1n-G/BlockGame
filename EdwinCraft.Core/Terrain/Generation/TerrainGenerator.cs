@@ -60,7 +60,8 @@ public class TerrainGenerator
     public ChunkData GenerateChunk(ChunkCoord coord)
     {
         int mapSize = _settings.MapSize;
-        if (Math.Abs(coord.X) > mapSize || Math.Abs(coord.Z) > mapSize)
+        // A wrap-around world has no outside: coordinates are canonical and the map repeats.
+        if (!WorldWrap.Enabled && (Math.Abs(coord.X) > mapSize || Math.Abs(coord.Z) > mapSize))
         {
             return new ChunkData(coord); // Air chunks outside the map keep border neighbors available for meshing.
         }
@@ -81,15 +82,7 @@ public class TerrainGenerator
         float[] densityField = ArrayPool<float>.Shared.Rent(densityCount);
         try
         {
-            _noiseCalculator.FillNoiseValues(
-                densityField.AsSpan(0, densityCount),
-                chunkStartX,
-                chunkStartY,
-                chunkStartZ,
-                noiseSizeX,
-                noiseSizeY,
-                noiseSizeZ,
-                stepSize);
+            FillDensity(densityField.AsSpan(0, densityCount), chunkStartX, chunkStartY, chunkStartZ, stepSize);
 
             // Ignore the extra Y plane: it is sampled only for surface detection.
             // Exit as soon as a solid voxel is found, keeping the usual nonempty
@@ -179,6 +172,58 @@ public class TerrainGenerator
             PlaceTrees(chunkBlocks, chunkStartX, chunkStartY, chunkStartZ);
 
         return new ChunkData(coord, chunkBlocks);
+    }
+
+    /// <summary>
+    /// Samples the density grid (16 x 17 x 16, x fastest) of a chunk. On a wrap-around world, chunks in
+    /// the band before the +X/+Z border blend towards the terrain that continues on the other side
+    /// (<see cref="WorldWrap.BlendWeight"/>): the generator is sampled again one period back and
+    /// mixed per column, so the terrain meets the -border side without a seam. Chunks outside the
+    /// band cost nothing extra; band chunks cost two (corners four) noise fills.
+    /// </summary>
+    internal void FillDensity(Span<float> field, int startX, int startY, int startZ, int stepSize)
+    {
+        const int sizeX = 16, sizeY = 17, sizeZ = 16, count = sizeX * sizeY * sizeZ;
+        _noiseCalculator.FillNoiseValues(field, startX, startY, startZ, sizeX, sizeY, sizeZ, stepSize);
+        if (!WorldWrap.Enabled) return;
+        int last = 15 * stepSize;
+        bool blendX = WorldWrap.InBlendBand(startX, startX + last);
+        bool blendZ = WorldWrap.InBlendBand(startZ, startZ + last);
+        if (!blendX && !blendZ) return;
+
+        int period = WorldWrap.PeriodBlocks;
+        float[] other = ArrayPool<float>.Shared.Rent(count * 3);
+        try
+        {
+            Span<float> shiftedX = other.AsSpan(0, count), shiftedZ = other.AsSpan(count, count), shiftedXz = other.AsSpan(2 * count, count);
+            if (blendX) _noiseCalculator.FillNoiseValues(shiftedX, startX - period, startY, startZ, sizeX, sizeY, sizeZ, stepSize);
+            if (blendZ) _noiseCalculator.FillNoiseValues(shiftedZ, startX, startY, startZ - period, sizeX, sizeY, sizeZ, stepSize);
+            if (blendX && blendZ) _noiseCalculator.FillNoiseValues(shiftedXz, startX - period, startY, startZ - period, sizeX, sizeY, sizeZ, stepSize);
+
+            for (int x = 0; x < sizeX; x++)
+            {
+                float wx = blendX ? WorldWrap.BlendWeight(startX + x * stepSize) : 0;
+                for (int z = 0; z < sizeZ; z++)
+                {
+                    float wz = blendZ ? WorldWrap.BlendWeight(startZ + z * stepSize) : 0;
+                    if (wx == 0 && wz == 0) continue;
+                    float w00 = (1 - wx) * (1 - wz), w10 = wx * (1 - wz), w01 = (1 - wx) * wz, w11 = wx * wz;
+                    for (int y = 0; y < sizeY; y++)
+                    {
+                        int i = x + y * sizeX + z * sizeX * sizeY;
+                        float d = w00 * field[i];
+                        if (w10 != 0) d += w10 * shiftedX[i];
+                        if (w01 != 0) d += w01 * shiftedZ[i];
+                        if (w11 != 0) d += w11 * shiftedXz[i];
+                        field[i] = d;
+                    }
+                }
+            }
+        }
+        finally
+        {
+            ArrayPool<float>.Shared.Return(other);
+        }
     }
 
     /// <summary>

@@ -93,6 +93,9 @@ public class ShaderManager : IDisposable
         Origin = CameraOrigin.From(viewer.Position);
         _shader.SetUniform("uCameraBlock", Origin.X, Origin.Y, Origin.Z);
         _shader.SetUniform("uCameraFraction", Origin.Fraction);
+        // Wrap-around world: chunks are drawn at their copy nearest the player (see WorldWrap).
+        _shader.SetUniform("uWrapPeriod", (float)EdwinCraft.Core.Common.WorldWrap.PeriodBlocks);
+        _shader.SetUniform("uWrapCenter", new System.Numerics.Vector2(camera.Position.X, camera.Position.Z));
         _shader.SetUniform("uFogColor", FogColor);
         _shader.SetUniform("uFogStart", FogEnd * FogStartFraction);
         _shader.SetUniform("uFogEnd", FogEnd);

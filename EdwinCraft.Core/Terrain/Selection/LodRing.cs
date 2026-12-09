@@ -72,9 +72,12 @@ public static class LodRing
     private static bool AllChildrenInside(int cx, int cy, int cz, ChunkCoord player, int h, int v)
     {
         for (int dx = 0; dx < 2; dx++) for (int dy = 0; dy < 2; dy++) for (int dz = 0; dz < 2; dz++)
-            if (!InEllipsoid(cx * 2 + dx - player.X, cy * 2 + dy - player.Y, cz * 2 + dz - player.Z, h, v)) return false;
+            // X/Z distances go the short way around a wrap-around world (canonical LOD1 vs player chunk).
+            if (!InEllipsoid(Delta(cx * 2 + dx - player.X), cy * 2 + dy - player.Y, Delta(cz * 2 + dz - player.Z), h, v)) return false;
         return true;
     }
+
+    private static int Delta(int difference) => WorldWrap.Enabled ? WorldWrap.ChunkDelta(difference, 0) : difference;
 
     // Same predicate as the LOD0 selection: (x² + z²)/h² + y²/v² <= 1, with zero radii collapsing an axis.
     private static bool InEllipsoid(int x, int y, int z, int h, int v)

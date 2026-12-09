@@ -42,6 +42,12 @@ public sealed class Fireflies
 
     public void Clear() => Count = 0;
 
+    /// <summary>Moves every fly, e.g. when the player wrapped to the other side of the world.</summary>
+    public void Shift(Vector3 offset)
+    {
+        for (int i = 0; i < Count; i++) { _flies[i].Anchor += offset; _flies[i].Position += offset; }
+    }
+
     /// <summary>
     /// Ages and moves the flies, removes old or far ones and spawns new ones above grass
     /// (<paramref name="isGrass"/>) with air above (<paramref name="isAir"/>) until <see cref="Target"/> is reached.

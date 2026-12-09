@@ -66,8 +66,9 @@ public sealed class LodRingRequestor
             {
                 if (_stopping) { _running = false; return; }
                 player = _target;
-                key = (LodRing.ParentOf(player), _settings.RenderDistance, _settings.VerticalRenderDistance,
-                    _settings.Lod1Distance, (_settings.VerticalRenderDistance + 1) / 2, _settings.Lod);
+                // Wrap-around worlds: the ring (grown by one chunk for meshing) never reaches its own other side.
+                key = (LodRing.ParentOf(player), WorldWrap.ClampRadius(_settings.RenderDistance, 0), _settings.VerticalRenderDistance,
+                    WorldWrap.ClampRadius(_settings.Lod1Distance, 1, margin: 1), (_settings.VerticalRenderDistance + 1) / 2, _settings.Lod);
                 if (_applied == key) { _running = false; return; }
             }
 

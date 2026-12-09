@@ -58,7 +58,7 @@ internal readonly record struct ChunkSelectionRegion(ChunkCoord Center, ChunkSel
     public bool Contains(ChunkCoord coord)
     {
         if (coord.LodLevel != 0) return false;
-        int height = Shape.HeightAt((short)(coord.X-Center.X),(short)(coord.Z-Center.Z));
+        int height = Shape.HeightAt(WorldWrap.ChunkDelta(coord.X-Center.X,0),WorldWrap.ChunkDelta(coord.Z-Center.Z,0));
         return height >= 0 && Math.Abs((int)(short)(coord.Y-Center.Y)) <= height;
     }
 
@@ -70,7 +70,7 @@ internal readonly record struct ChunkSelectionRegion(ChunkCoord Center, ChunkSel
             if (shouldStop?.Invoke() == true) return false;
             int x = Center.X+column.X, z = Center.Z+column.Z;
             int lower = -Math.Min(column.Height,32768), upper = Math.Min(column.Height,32767);
-            int otherHeight = other is { } region ? region.Shape.HeightAt((short)(x-region.Center.X),(short)(z-region.Center.Z)) : -1;
+            int otherHeight = other is { } region ? region.Shape.HeightAt(WorldWrap.ChunkDelta(x-region.Center.X,0),WorldWrap.ChunkDelta(z-region.Center.Z,0)) : -1;
             if (otherHeight < 0) { Emit(lower,upper); continue; }
             int deltaY = (short)(other!.Value.Center.Y-Center.Y);
             int otherLower = deltaY-Math.Min(otherHeight,32768), otherUpper = deltaY+Math.Min(otherHeight,32767);
@@ -126,8 +126,8 @@ internal sealed class ChunkSelectionPlan
     {
         static long DistanceSquared(ChunkCoord c, ChunkCoord center)
         {
-            // Coordinates wrap to short, like the selection shape.
-            long x = (short)(c.X-center.X), y = (short)(c.Y-center.Y), z = (short)(c.Z-center.Z);
+            // Coordinates wrap to short (or the world's wrap period), like the selection shape.
+            long x = WorldWrap.ChunkDelta(c.X-center.X,0), y = (short)(c.Y-center.Y), z = WorldWrap.ChunkDelta(c.Z-center.Z,0);
             return x*x + y*y + z*z;
         }
         coords.Sort((a,b) => DistanceSquared(a,center).CompareTo(DistanceSquared(b,center)));

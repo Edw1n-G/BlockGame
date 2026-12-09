@@ -12,9 +12,10 @@ public struct ChunkCoord : IEquatable<ChunkCoord>
 
     public ChunkCoord(int x, int y, int z, byte Lod)
     {
-        X = (short)x;
+        // Canonical on wrap-around worlds, so every copy of a chunk shares one key (see WorldWrap).
+        X = (short)WorldWrap.Chunk(x, Lod);
         Y = (short)y;
-        Z = (short)z;
+        Z = (short)WorldWrap.Chunk(z, Lod);
         LodLevel = Lod;
     }
 

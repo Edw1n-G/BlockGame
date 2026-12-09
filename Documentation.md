@@ -172,7 +172,11 @@ In normal play the window loop runs exactly one `Update` and one `Render` per dr
 every frame. Silk's 60 Hz update fired on the first frame after each period, which at 100-240 fps
 moved the camera only every 2nd to 5th frame (unevenly at 120 fps) and read as stutter. With VSync
 on the buffer swap paces the loop; with VSync off `FramePacer` waits for the `FrameRate` cap with
-evenly spaced deadlines. Everything in `Update` scales by its delta time. Frame benchmarks keep
+evenly spaced deadlines. Camera, input, physics of the local player and visuals (particles, rain,
+NPC animation) scale by the frame's delta time. World simulation that must not depend on the frame rate
+(grass regrowth, Node Editor polling, autosave) runs in `Game.FixedUpdate` at the fixed tick
+(`FixedTick`, `GameSettings.UpdateRate` = 60 Hz, at most 5 catch-up steps per frame); a future server
+sync of player movement belongs there too, sending the per-frame state at the tick rate. Frame benchmarks keep
 Silk's fixed `GameSettings.UpdateRate` (60 Hz) and frame cap so their evidence stays comparable.
 The debug overlay shows the worst frame of the last second next to the average. Benchmark coverage bookkeeping
 lives in `Diagnostics/FrameCoverage`; the settings/debug overlay is hidden.

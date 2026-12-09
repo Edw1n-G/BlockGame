@@ -534,21 +534,44 @@ public class Game : IStates
             if (RainIntensity == 0) _rain?.Clear();
             else _rain?.Update((float)deltaTime, (DebugCamera ?? PlayerCamera).Position, RainIntensity, _context.World.IsSolidForMovement);
             UpdateFireflies((float)deltaTime);
-            GrowGrass((float)deltaTime);
+            for (int steps = _tick.Advance(deltaTime); steps > 0; steps--) FixedUpdate(_tick.StepSeconds);
         }
-        else _benchmark.Update(_playerMovement, PlayerCamera);
+        else
+        {
+            _benchmark.Update(_playerMovement, PlayerCamera);
+            // Frame benchmarks already update at a fixed 60 Hz.
+            Autosave(deltaTime);
+        }
         _lodRing.ReleaseCovered();
-        if (_benchmark == null) { PollNodeEditor(deltaTime); ReportLiveTreeReload(); }
-        if (_benchmark == null && UIManager.ShowDebugUi) SampleDensityHere();
+        if (_benchmark == null) ReportLiveTreeReload();
         if (_context.Settings.DayNight) TimeOfDay = DayCycle.Advance(TimeOfDay, deltaTime, _context.Settings.DayLengthSeconds);
-        _sinceAutosave += deltaTime;
+        _chunkProvider.RequestMeshes();
+    }
+
+    // The frame-rate independent simulation tick (GameSettings.UpdateRate, 60 Hz). Camera, input and visuals
+    // run every frame in Update; world simulation runs here, and so will syncing player movement with a server.
+    private readonly FixedTick _tick = new(GameSettings.Current.UpdateRate > 0 ? GameSettings.Current.UpdateRate : GameSettings.DefaultUpdateRate);
+
+    /// <summary>Simulation tick rate in ticks per second.</summary>
+    public double TickRate => 1 / _tick.StepSeconds;
+
+    private void FixedUpdate(double seconds)
+    {
+        GrowGrass((float)seconds);
+        PollNodeEditor(seconds);
+        if (UIManager.ShowDebugUi) SampleDensityHere();
+        Autosave(seconds);
+    }
+
+    private void Autosave(double seconds)
+    {
+        _sinceAutosave += seconds;
         if (_context.Settings.AutosaveSeconds > 0 && _sinceAutosave >= _context.Settings.AutosaveSeconds)
         {
             _sinceAutosave = 0;
             SavePlayer();
             _chunkProvider.SaveEditedChunks();
         }
-        _chunkProvider.RequestMeshes();
     }
     
     public void FramebufferResize(Vector2D<int> newSize)

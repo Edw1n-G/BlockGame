@@ -8,11 +8,9 @@ These are the coding constraints for EdwinCraft. See [Documentation.md](Document
 - **Core boundary**: Engine logic belongs in `EdwinCraft.Core`, which must not use OpenGL, windowing, input-device or image libraries. The app supplies `GlChunkMeshFactory`; headless sessions use `NullChunkGpuMeshFactory` through `IChunkGpuMeshFactory`.
 - **Namespaces**: Match folders beneath each project's root namespace: `EdwinCraft`, `EdwinCraft.Core`, `EdwinCraft.Tests`, or `EdwinCraft.Benchmarks`.
 - **Comments**: Write source comments and XML documentation in English. Explain constraints and rationale; omit comments that only repeat the code.
-- **Global Static Façades**: Most subsystem interactions should use the centralized static APIs configured in `Game.Enter()`:
-  - `World.ModifyBlock()` / `World.GetBlock()` for terrain changes.
-  - `Physics.Raycast()` for DDA voxel raycasting.
-  - `InputManager` for event bindings and state polling.
-  - `GameSettings` for global configuration values.
+- **Engine access**: Prefer the instances on `EngineContext` (`World`, `BlockRegistry`, `Physics`, `Settings`) passed in through constructors. The static façades (`World.ModifyBlock()`, `BlockDefinitionLoader.Current`, `GameSettings.Current`, `Physics.Raycast()`) still exist for older app code, but new code and anything a future server would run must not depend on them (see docs/networking-plan.md).
+- **No block names in code**: Never write `"core:..."` in engine or app code. A job the engine gives a block goes through `BlockRoles` and `Content/<Namespace>/Blocks/roles.json`; per-block behaviour (solid, transparent, falls, sound, tint, light, hardness) is a property in the block's JSON. Recipes are JSON in `Content/<Namespace>/Recipes`.
+- **Features stay out of `Game`**: Put a new feature in its own class (Core when it is simulation, app when it is presentation) and keep `Game` to wiring it up. See "How to extend" in Documentation.md.
 - **Requestor consistency**: Keep the committed selection region consistent with its active set. Canceled/failed plans roll back additions; explicit unload invalidates the region. Retain movement/reset/resize/failure/wraparound tests.
 
 ## Terrain Generation & Threading

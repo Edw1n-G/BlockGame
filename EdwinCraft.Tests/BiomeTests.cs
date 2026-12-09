@@ -111,3 +111,45 @@ public class PineTests
         Assert.True(pines >= 3, $"Expected pines on snow, found {pines}.");
     }
 }
+
+public class CactusTests
+{
+    [Fact]
+    public void DesertsGrowShortCactiOnSandAndNowhereElse()
+    {
+        using var session = new EdwinCraft.Core.Engine.EngineSession(new EdwinCraft.Core.Settings.GameSettings { Seed = 1 });
+        var registry = session.BlockRegistry;
+        ushort cactus = registry.GetBlockId("core:thorny_cactus"), sand = registry.GetBlockId("core:sand");
+        int desertCacti = 0;
+        for (int cx = -20; cx <= 20; cx += 2)
+        for (int cz = -20; cz <= 20; cz += 2)
+        for (int cy = 0; cy <= 3; cy++)
+        {
+            var chunk = session.TerrainGenerator.GenerateChunk(new EdwinCraft.Core.Common.ChunkCoord(cx, cy, cz, 0));
+            for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) for (int y = 1; y < 16; y++)
+            {
+                if (chunk.GetBlock(x, y, z) != cactus || chunk.GetBlock(x, y - 1, z) == cactus) continue;
+                Assert.Equal(sand, chunk.GetBlock(x, y - 1, z));
+                Assert.Equal(Biome.Desert, Biomes.At(1, cx * 16 + x, cz * 16 + z));
+                int height = 0;
+                while (y + height < 16 && chunk.GetBlock(x, y + height, z) == cactus) height++;
+                Assert.InRange(height, 2, 4);
+                desertCacti++;
+            }
+        }
+        Assert.True(desertCacti >= 3, $"Expected cacti in the desert around the origin, found {desertCacti}.");
+    }
+
+    [Fact]
+    public void NoCactiWithoutBiomes()
+    {
+        using var session = new EdwinCraft.Core.Engine.EngineSession(new EdwinCraft.Core.Settings.GameSettings { Seed = 1, Biomes = false });
+        ushort cactus = session.BlockRegistry.GetBlockId("core:thorny_cactus");
+        for (int cx = -4; cx <= 4; cx++)
+        for (int cz = -4; cz <= 4; cz++)
+        {
+            var chunk = session.TerrainGenerator.GenerateChunk(new EdwinCraft.Core.Common.ChunkCoord(cx, 0, cz, 0));
+            Assert.DoesNotContain(cactus, chunk.Blocks ?? []);
+        }
+    }
+}

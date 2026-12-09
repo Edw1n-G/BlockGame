@@ -21,6 +21,8 @@ public class TerrainGenerator
     private readonly ushort _logId;
     private readonly ushort _leavesId;
     private readonly ushort _waterId;
+    // Zero when the content has no cactus block.
+    private readonly ushort _cactusId;
 
     /// <summary>Air below this world Y fills with water (seas, lakes and flooded caves).</summary>
     public const int SeaLevel = 0;
@@ -47,6 +49,7 @@ public class TerrainGenerator
         registry.TryGetBlockId("core:sand", out _sandId);
         registry.TryGetBlockId("core:tree_log", out _logId);
         registry.TryGetBlockId("core:tree_leaves", out _leavesId);
+        registry.TryGetBlockId("core:thorny_cactus", out _cactusId);
         if (_settings.Water) registry.TryGetBlockId("core:water", out _waterId);
     }
     
@@ -173,7 +176,7 @@ public class TerrainGenerator
             CarveCaves(chunkBlocks, chunkStartX, chunkStartY, chunkStartZ, stepSize);
 
         if (coord.LodLevel == 0 && _settings.Trees && _logId != 0 && _leavesId != 0)
-            PlaceTrees(chunkBlocks, chunkStartX, chunkStartZ);
+            PlaceTrees(chunkBlocks, chunkStartX, chunkStartY, chunkStartZ);
 
         return new ChunkData(coord, chunkBlocks);
     }
@@ -217,7 +220,7 @@ public class TerrainGenerator
     /// radius 2), so generation stays independent per chunk; columns near chunk edges and
     /// surfaces near the chunk top get no trees. Placement is a pure function of seed and position.
     /// </summary>
-    private void PlaceTrees(ushort[] blocks, int chunkStartX, int chunkStartZ)
+    private void PlaceTrees(ushort[] blocks, int chunkStartX, int chunkStartY, int chunkStartZ)
     {
         for (int x = TreeMargin; x < 16 - TreeMargin; x++)
         for (int z = TreeMargin; z < 16 - TreeMargin; z++)
@@ -237,6 +240,43 @@ public class TerrainGenerator
             }
         }
         PlaceBushes(blocks, chunkStartX, chunkStartZ);
+        PlaceCacti(blocks, chunkStartX, chunkStartY, chunkStartZ);
+    }
+
+    // One desert column in CactusChance gets a cactus attempt.
+    internal const int CactusChance = 60;
+
+    /// <summary>
+    /// Cacti in deserts: a column of 2-4 cactus blocks on the highest sand of a column, with air above the sand
+    /// at or above sea level (so none under water, even in a world without water). They stay inside the chunk and never touch another cactus sideways.
+    /// </summary>
+    private void PlaceCacti(ushort[] blocks, int chunkStartX, int chunkStartY, int chunkStartZ)
+    {
+        if (_cactusId == 0 || _sandId == 0 || !_settings.Biomes) return;
+        for (int x = 1; x < 15; x++)
+        for (int z = 1; z < 15; z++)
+        {
+            ulong hash = TreeHash(_settings.Seed, chunkStartX + x, chunkStartZ + z);
+            if ((hash >> 48) % CactusChance != 0) continue;
+            if (Biomes.At(_settings.Seed, chunkStartX + x, chunkStartZ + z) != Biome.Desert) continue;
+            int height = 2 + (int)((hash >> 16) % 3);
+            for (int y = 14; y >= 0; y--)
+            {
+                ushort ground = blocks[ChunkData.ToIndex(x, y, z)];
+                if (ground == 0) continue;
+                if (ground != _sandId || y + height > 15 || chunkStartY + y < SeaLevel) break;
+                bool clear = true;
+                for (int h = 1; h <= height && clear; h++)
+                {
+                    clear = blocks[ChunkData.ToIndex(x, y + h, z)] == 0
+                        && blocks[ChunkData.ToIndex(x + 1, y + h, z)] != _cactusId && blocks[ChunkData.ToIndex(x - 1, y + h, z)] != _cactusId
+                        && blocks[ChunkData.ToIndex(x, y + h, z + 1)] != _cactusId && blocks[ChunkData.ToIndex(x, y + h, z - 1)] != _cactusId;
+                }
+                if (clear)
+                    for (int h = 1; h <= height; h++) blocks[ChunkData.ToIndex(x, y + h, z)] = _cactusId;
+                break;
+            }
+        }
     }
 
     // One column in BushChance gets a bush attempt (independent of the tree roll).

@@ -244,7 +244,9 @@ public class Game : IStates
             var window = WindowSetup.Window.FramebufferSize;
             bool retro = _context.Settings.RetroLook && _benchmark == null;
             if (retro) (_retro ??= new RetroPostProcess(_gl)).Begin(window.X, window.Y);
-            _playerRenderer.ViewportHeight = retro ? RetroPostProcess.SceneSize(window.X, window.Y).Height : window.Y;
+            var scene = RetroPostProcess.SceneSize(window.X, window.Y);
+            _playerRenderer.ViewportHeight = retro ? scene.Height : window.Y;
+            _playerRenderer.VertexSnapGrid = retro ? RetroPostProcess.SnapGrid(scene) : System.Numerics.Vector2.Zero;
             _playerRenderer.Clear();
             if (_benchmark == null)
             {

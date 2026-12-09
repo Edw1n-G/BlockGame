@@ -86,7 +86,8 @@ public sealed class CharacterModel
                 if (parent < 0) throw new FormatException($"part '{p.Name}': parent '{p.Parent}' must be listed before it");
             }
             var defaultColor = p.Color != null ? ParseColor(p.Color) : new Vector3(0.8f);
-            var shapes = (p.Shapes ?? []).Select((s, n) => BuildShape(s, defaultColor, $"part '{p.Name}' shape {n}")).ToList();
+            bool smooth = file.Smooth ?? true;
+            var shapes = (p.Shapes ?? []).Select((s, n) => BuildShape(s, defaultColor, smooth, $"part '{p.Name}' shape {n}")).ToList();
             parts.Add(new CharacterPart(p.Name, parent, Vec(p.Pivot, Vector3.Zero, $"part '{p.Name}' pivot"), shapes));
         }
 
@@ -117,23 +118,34 @@ public sealed class CharacterModel
         return new CharacterModel(file.Name ?? name, scale, walk, parts, clips, look);
     }
 
-    private static CharacterShape BuildShape(ShapeFile s, Vector3 defaultColor, string where)
+    private static CharacterShape BuildShape(ShapeFile s, Vector3 defaultColor, bool smoothModel, string where)
     {
         var color = s.Color != null ? ParseColor(s.Color) : defaultColor;
+        var look = new ShapeLook(color, s.ColorTo != null ? ParseColor(s.ColorTo) : color, s.Smooth ?? smoothModel, s.DoubleSided);
+        float arc = s.Arc ?? 360;
+        if (!(arc > 0 && arc <= 360)) throw new FormatException($"{where}: arc must be in (0, 360]");
         switch (s.Type?.ToLowerInvariant())
         {
             case "prism":
             case "cone":
             {
-                var from = Vec(s.From, null, where + " from");
-                var to = Vec(s.To, null, where + " to");
-                var r = s.Radius ?? throw new FormatException($"{where}: prism needs a radius");
-                float r0 = r.Length >= 1 ? r[0] : 0, r1 = r.Length >= 2 ? r[1] : r0;
-                if (s.Type!.Equals("cone", StringComparison.OrdinalIgnoreCase)) r1 = 0;
+                var radii = s.Radius ?? throw new FormatException($"{where}: {s.Type} needs a radius");
+                if (radii.Length == 0 || radii.Any(r => r < 0 || !float.IsFinite(r))) throw new FormatException($"{where}: radius values must be >= 0");
+                if (s.Type!.Equals("cone", StringComparison.OrdinalIgnoreCase)) radii = [.. radii, 0];
+                else if (radii.Length == 1) radii = [radii[0], radii[0]];
+                Vector3[]? centers = null;
+                if (s.Centers != null)
+                {
+                    // A bent lathe: one centre per ring instead of even spacing from "from" to "to".
+                    centers = s.Centers.Select(c => Vec(c, null, where + " centers")).ToArray();
+                    if (centers.Length != radii.Length) throw new FormatException($"{where}: needs as many centers as radius values ({radii.Length})");
+                }
+                var from = centers?[0] ?? Vec(s.From, null, where + " from");
+                var to = centers?[^1] ?? Vec(s.To, null, where + " to");
                 int sides = s.Sides is { } n ? n : 6;
-                if (sides is < 3 or > 16) throw new FormatException($"{where}: sides must be 3..16");
+                if (sides is < 3 or > 24) throw new FormatException($"{where}: sides must be 3..24");
                 if (Vector3.DistanceSquared(from, to) < 1e-8f) throw new FormatException($"{where}: from and to are the same point");
-                return new PrismShape(color, from, to, r0, r1, sides, s.Squash is > 0 ? s.Squash.Value : 1, s.Twist);
+                return new PrismShape(look, from, to, radii, sides, s.Squash is > 0 ? s.Squash.Value : 1, s.Twist, arc, centers);
             }
             case "ball":
             {
@@ -146,11 +158,13 @@ public sealed class CharacterModel
                     _ => throw new FormatException($"{where}: ball radius is one number or [x, y, z]")
                 };
                 int segments = s.Sides is { } n ? n : 6, rings = s.Rings is { } m ? m : 3;
-                if (segments is < 3 or > 16 || rings is < 2 or > 12) throw new FormatException($"{where}: ball needs sides 3..16 and rings 2..12");
-                return new BallShape(color, center, radius, segments, rings);
+                if (segments is < 3 or > 24 || rings is < 1 or > 16) throw new FormatException($"{where}: ball needs sides 3..24 and rings 1..16");
+                float cut = s.Cut ?? 180;
+                if (!(cut > 0 && cut <= 180)) throw new FormatException($"{where}: cut must be in (0, 180]");
+                return new BallShape(look, center, radius, segments, rings, arc, cut, s.Twist);
             }
             case "box":
-                return new BoxShape(color, Vec(s.From, null, where + " from"), Vec(s.To, null, where + " to"));
+                return new BoxShape(look with { Smooth = false }, Vec(s.From, null, where + " from"), Vec(s.To, null, where + " to"));
             case "mesh":
             {
                 if (s.Vertices is not { Count: >= 3 } || s.Triangles is not { Count: >= 1 })
@@ -163,7 +177,7 @@ public sealed class CharacterModel
                         throw new FormatException($"{where}: each triangle is three vertex indices");
                     triangles.AddRange(t);
                 }
-                return new MeshShape(color, vertices, triangles.ToArray());
+                return new MeshShape(look, vertices, triangles.ToArray());
             }
             default:
                 throw new FormatException($"{where}: unknown type '{s.Type}' (prism, cone, ball, box or mesh)");
@@ -194,6 +208,7 @@ public sealed class CharacterModel
         public float? Scale { get; set; }
         public float? WalkSpeed { get; set; }
         public string? LookPart { get; set; }
+        public bool? Smooth { get; set; }
         public List<PartFile>? Parts { get; set; }
         public Dictionary<string, ClipFile>? Clips { get; set; }
     }
@@ -220,6 +235,12 @@ public sealed class CharacterModel
         public int? Rings { get; set; }
         public float? Squash { get; set; }
         public float Twist { get; set; }
+        public float? Arc { get; set; }
+        public float? Cut { get; set; }
+        public bool? Smooth { get; set; }
+        public bool DoubleSided { get; set; }
+        public string? ColorTo { get; set; }
+        public List<float[]>? Centers { get; set; }
         public List<float[]>? Vertices { get; set; }
         public List<int[]>? Triangles { get; set; }
     }
@@ -255,15 +276,23 @@ public sealed class CharacterModel
 /// the part turns around its pivot and its shapes are given relative to it.</summary>
 public sealed record CharacterPart(string Name, int Parent, Vector3 Pivot, IReadOnlyList<CharacterShape> Shapes);
 
-public abstract record CharacterShape(Vector3 Color);
-/// <summary>A tapered prism from <see cref="From"/> to <see cref="To"/>; radius 0 at one end makes a cone.
-/// <see cref="Squash"/> scales the cross-section's second axis (flat torsos), <see cref="Twist"/> turns it in degrees.</summary>
-public sealed record PrismShape(Vector3 Color, Vector3 From, Vector3 To, float RadiusFrom, float RadiusTo, int Sides, float Squash, float Twist) : CharacterShape(Color);
-/// <summary>A faceted ellipsoid with <see cref="Segments"/> around and <see cref="Rings"/> from top to bottom.</summary>
-public sealed record BallShape(Vector3 Color, Vector3 Center, Vector3 Radius, int Segments, int Rings) : CharacterShape(Color);
-public sealed record BoxShape(Vector3 Color, Vector3 From, Vector3 To) : CharacterShape(Color);
+/// <summary>Surface settings shared by all shapes. <see cref="ColorTo"/> is the color at a prism's far end (or a ball's bottom):
+/// a vertex-color gradient. Smooth shapes share normals across edges flatter than <see cref="CharacterMesh.CreaseDegrees"/>.</summary>
+public readonly record struct ShapeLook(Vector3 Color, Vector3 ColorTo, bool Smooth, bool DoubleSided);
+
+public abstract record CharacterShape(ShapeLook Look);
+/// <summary>A lathe from <see cref="From"/> to <see cref="To"/>: rings evenly spaced along the axis with the given radii
+/// (two radii make a tapered prism, a final 0 a cone, more shape calves, torsos and necks). <see cref="Squash"/> scales the
+/// cross-section front to back, <see cref="Twist"/> turns it, <see cref="Arc"/> below 360 leaves it open (hair, collars).
+/// <see cref="Centers"/>, when set, places each ring (faces, ponytails, bent limbs); the cross-section stays square to From-To.</summary>
+public sealed record PrismShape(ShapeLook Look, Vector3 From, Vector3 To, float[] Radii, int Sides, float Squash, float Twist, float Arc,
+    Vector3[]? Centers = null) : CharacterShape(Look);
+/// <summary>A faceted ellipsoid with <see cref="Segments"/> around and <see cref="Rings"/> from the top down to
+/// <see cref="Cut"/> degrees (180 = whole ball; less leaves the bottom open, e.g. a hair cap). <see cref="Arc"/> limits it around.</summary>
+public sealed record BallShape(ShapeLook Look, Vector3 Center, Vector3 Radius, int Segments, int Rings, float Arc, float Cut, float Twist) : CharacterShape(Look);
+public sealed record BoxShape(ShapeLook Look, Vector3 From, Vector3 To) : CharacterShape(Look);
 /// <summary>Hand-made triangles, counter-clockwise seen from outside.</summary>
-public sealed record MeshShape(Vector3 Color, Vector3[] Vertices, int[] Triangles) : CharacterShape(Color);
+public sealed record MeshShape(ShapeLook Look, Vector3[] Vertices, int[] Triangles) : CharacterShape(Look);
 
 /// <summary>A keyframe: rotation in degrees (x = pitch, y = yaw, z = roll) and an offset from the pivot.</summary>
 public readonly record struct CharacterKey(float Time, Vector3 Rotate, Vector3 Move);

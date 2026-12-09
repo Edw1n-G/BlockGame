@@ -9,6 +9,7 @@ public class Program
         try
         {
             if (EdwinCraft.Diagnostics.FrameBenchmarkCommand.Handle(args)) return;
+            CharacterPreview.Handle(args);
             // Benchmarks must not read or write the user's settings.
             bool persist = EdwinCraft.Diagnostics.FrameBenchmarkRun.Options == null;
             if (persist) EdwinCraft.Core.Settings.UserSettings.TryLoad(EdwinCraft.Core.Settings.UserSettings.DefaultPath)?.ApplyTo(EdwinCraft.Core.Settings.GameSettings.Current);

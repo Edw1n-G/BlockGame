@@ -130,8 +130,90 @@ public sealed class CharacterTests
             var winding = Vector3.Cross(b - a, c - a);
             var stored = new Vector3(data[t * CharacterMesh.Stride + 3], data[t * CharacterMesh.Stride + 4], data[t * CharacterMesh.Stride + 5]);
             Assert.True(Vector3.Dot(winding, (a + b + c) / 3 - center) > 0, $"triangle {t / 3} faces inwards");
-            Assert.True(Vector3.Dot(Vector3.Normalize(winding), stored) > 0.99f);
+            Assert.True(Vector3.Dot(Vector3.Normalize(winding), stored) > 0.3f, "smoothed normal leans away from the face");
         }
+    }
+
+    [Fact]
+    public void ShippedCharactersStayWithinAPlayStationStyleTriangleBudget()
+    {
+        foreach (var (name, model) in CharacterModel.LoadDirectory(CharacterFolder))
+            Assert.True(CharacterMesh.TriangleCount(model) <= 3000, $"{name} has {CharacterMesh.TriangleCount(model)} triangles");
+    }
+
+    [Fact]
+    public void SmoothBallsGetRadialNormalsAndFlatOnesKeepFaceNormals()
+    {
+        foreach (bool smooth in new[] { true, false })
+        {
+            var model = CharacterModel.Parse($$"""{ "smooth": {{(smooth ? "true" : "false")}}, "parts": [ { "name": "p", "shapes": [ { "type": "ball", "radius": 1, "sides": 12, "rings": 8 } ] } ] }""", "b");
+            float[] data = CharacterMesh.Build(model);
+            float worst = 1;
+            for (int v = 0; v < data.Length / CharacterMesh.Stride; v++)
+            {
+                var n = new Vector3(data[v * CharacterMesh.Stride + 3], data[v * CharacterMesh.Stride + 4], data[v * CharacterMesh.Stride + 5]);
+                worst = Math.Min(worst, Vector3.Dot(n, Vector3.Normalize(Position(data, v))));
+            }
+            if (smooth) Assert.True(worst > 0.97f, $"smooth normals deviate: {worst}");
+            else Assert.True(worst < 0.97f, "flat shading keeps the facets");
+        }
+    }
+
+    [Fact]
+    public void OpenShellsLeaveTheFrontOpenAndDoubleSidedOnesHaveAnInside()
+    {
+        var single = CharacterModel.Parse("""{ "parts": [ { "name": "p", "shapes": [ { "type": "prism", "from": [0, 0, 0], "to": [0, 1, 0], "radius": 1, "sides": 8, "arc": 180 } ] } ] }""", "s");
+        var both = CharacterModel.Parse("""{ "parts": [ { "name": "p", "shapes": [ { "type": "prism", "from": [0, 0, 0], "to": [0, 1, 0], "radius": 1, "sides": 8, "arc": 180, "doubleSided": true } ] } ] }""", "d");
+        float[] data = CharacterMesh.Build(single);
+        Assert.Equal(16, data.Length / CharacterMesh.Stride / 3); // 8 quads, no caps.
+        for (int v = 0; v < data.Length / CharacterMesh.Stride; v++)
+            Assert.True(Position(data, v).Z <= 1e-4f, "a 180 degree arc wraps the back only");
+        Assert.Equal(2 * data.Length, CharacterMesh.Build(both).Length);
+    }
+
+    [Fact]
+    public void CentersBendALatheAndColorToShadesAlongIt()
+    {
+        var model = CharacterModel.Parse("""
+            { "parts": [ { "name": "p", "shapes": [ { "type": "prism", "radius": [0.1, 0.1, 0.1], "color": "#000000", "colorTo": "#ffffff",
+              "centers": [[0, 0, 0], [0, 1, 0.5], [0, 2, 0]] } ] } ] }
+            """, "c");
+        float[] data = CharacterMesh.Build(model);
+        bool bent = false;
+        for (int v = 0; v < data.Length / CharacterMesh.Stride; v++)
+        {
+            var p = Position(data, v);
+            float gray = data[v * CharacterMesh.Stride + 6];
+            Assert.Equal(p.Y / 2, gray, 2);
+            if (MathF.Abs(p.Y - 1) < 1e-3f) bent |= p.Z > 0.35f;
+        }
+        Assert.True(bent, "the middle ring sits on its own centre");
+        Assert.Contains("centers", Assert.Throws<FormatException>(() => CharacterModel.Parse(
+            """{ "parts": [ { "name": "p", "shapes": [ { "type": "prism", "radius": [0.1, 0.1], "centers": [[0, 0, 0], [0, 1, 0], [0, 2, 0]] } ] } ] }""", "x")).Message);
+    }
+
+    [Fact]
+    public void BallCutKeepsTheTopOnly()
+    {
+        var model = CharacterModel.Parse("""{ "parts": [ { "name": "p", "shapes": [ { "type": "ball", "radius": 1, "cut": 90, "sides": 8, "rings": 4 } ] } ] }""", "cap");
+        float[] data = CharacterMesh.Build(model);
+        for (int v = 0; v < data.Length / CharacterMesh.Stride; v++)
+            Assert.True(Position(data, v).Y >= -1e-4f);
+    }
+
+    [Fact]
+    public void PreviewCommandLineIsRecognised()
+    {
+        try
+        {
+            Assert.False(EdwinCraft.States.CharacterPreview.Handle(["--benchmark"]));
+            Assert.True(EdwinCraft.States.CharacterPreview.Handle(["--character-shot", "out.png", "--clip", "walk", "--time", "0.5", "--only", "player"]));
+            var o = EdwinCraft.States.CharacterPreview.Options!;
+            Assert.EndsWith("out.png", o.ShotPath);
+            Assert.Equal(("walk", 0.5f, "player"), (o.Clip, o.Time, o.Only));
+            Assert.True(Directory.Exists(EdwinCraft.States.CharacterPreview.FindCharacterFolder()));
+        }
+        finally { EdwinCraft.States.CharacterPreview.Options = null; }
     }
 
     [Theory]

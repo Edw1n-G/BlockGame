@@ -82,7 +82,8 @@ public sealed class CharacterRenderer : IDisposable
         return mesh;
     }
 
-    public void Dispose()
+    /// <summary>Frees every uploaded model mesh (after models were reloaded).</summary>
+    public void ClearMeshes()
     {
         foreach (var (vao, vbo, _) in _meshes.Values)
         {
@@ -90,6 +91,11 @@ public sealed class CharacterRenderer : IDisposable
             _gl.DeleteVertexArray(vao);
         }
         _meshes.Clear();
+    }
+
+    public void Dispose()
+    {
+        ClearMeshes();
         _shader.Dispose();
     }
 }

@@ -63,6 +63,14 @@ public sealed class CharacterAnimator
         ComputePose();
     }
 
+    /// <summary>Jumps to <paramref name="time"/> in the current clip without cross-fading, and recomputes <see cref="Pose"/>.</summary>
+    public void Seek(float time)
+    {
+        _fade = 1;
+        if (Clip is { } clip) Time = clip.Loop ? time % clip.Length : Math.Clamp(time, 0, clip.Length);
+        ComputePose();
+    }
+
     private void ComputePose()
     {
         var clip = Clip;

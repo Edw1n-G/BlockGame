@@ -26,7 +26,6 @@ namespace EdwinCraft.Graphics.UI
 
         public static void NotifyRenderDistanceChanged() => OnRenderDistanceChanged?.Invoke();
 
-        private IReadOnlyList<(int Key, ushort BlockId, string Label)>? _hotbar;
 
         /// <summary>Whether the debug overlays are drawn; the crosshair, hotbar and pause menu always are.</summary>
         public static bool ShowDebugUi { get; set; } = true;
@@ -245,7 +244,7 @@ namespace EdwinCraft.Graphics.UI
         
             if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options == null)
             {
-                var slots = _hotbar ??= global::EdwinCraft.Player.PlayerCharacter.HotbarSlots(global::EdwinCraft.Core.Blocks.BlockDefinitionLoader.Current);
+                var slots = global::EdwinCraft.States.Game.HotbarLabels;
                 ushort selected = global::EdwinCraft.States.Game.SelectedBlockId;
                 var registry = global::EdwinCraft.Core.Blocks.BlockDefinitionLoader.Current;
                 new Egui.Containers.Area("Hotbar")

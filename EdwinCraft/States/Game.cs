@@ -66,6 +66,9 @@ public class Game : IStates
     private static ushort _describedAimId;
     private static string? _densityTree;
     public static ushort SelectedBlockId => _player?.SelectedBlockId ?? 0;
+    /// <summary>The player's hotbar slots (key, block, label); empty outside a world.</summary>
+    public static IReadOnlyList<(int Key, ushort BlockId, string Label)> HotbarLabels =>
+        _player?.HotbarLabels ?? (IReadOnlyList<(int, ushort, string)>)[];
     public static bool IsWalking => _player?.IsWalking == true;
     /// <summary>The player's health and air (drawn above the hotbar while walking).</summary>
     public static EdwinCraft.Core.Player.PlayerHealth? Health => _player?.Health;

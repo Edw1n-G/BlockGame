@@ -7,7 +7,7 @@ namespace EdwinCraft.Core.Terrain.Persistence;
 /// Resetting the world deletes it together with the chunks.
 /// </summary>
 public sealed record PlayerSave(float X, float Y, float Z, float Yaw, float Pitch, bool Walking, string? SelectedBlock, float? TimeOfDay = null, float? Health = null,
-    Dictionary<string, int>? Inventory = null)
+    Dictionary<string, int>? Inventory = null, string?[]? Hotbar = null)
 {
     public const string FileName = "player.json";
 

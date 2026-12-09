@@ -71,6 +71,8 @@ public class Game : IStates
     public static EdwinCraft.Core.Player.PlayerHealth? Health => _player?.Health;
     /// <summary>Measures how long ago the player last died, for the "you died" message; null before the first death.</summary>
     public static System.Diagnostics.Stopwatch? SinceDeath { get; private set; }
+    /// <summary>How many of a block the walking player carries; null while flying (unlimited).</summary>
+    public static int? CarriedCount(ushort blockId) => _player is { IsWalking: true } player ? player.Inventory.Count(blockId) : null;
     private static PlayerMovement _playerMovement = null!;
     public static Camera PlayerCamera = null!;
     public static Camera? DebugCamera = null!;

@@ -15,6 +15,14 @@ public class RetroLookTests
         => Assert.Equal((expectedWidth, expectedHeight), RetroPostProcess.SceneSize(width, height));
 
     [Fact]
+    public void VerticesSnapToWholeScenePixels()
+    {
+        // One grid cell per scene pixel: NDC spans 2 units over the scene width, so half the size per unit.
+        Assert.Equal(new System.Numerics.Vector2(160, 120), RetroPostProcess.SnapGrid((320, 240)));
+        Assert.Equal(new System.Numerics.Vector2(213.5f, 120), RetroPostProcess.SnapGrid((427, 240)));
+    }
+
+    [Fact]
     public void RetroLookIsOffByDefaultAndPersists()
     {
         Assert.False(new GameSettings().RetroLook);

@@ -28,6 +28,13 @@ public sealed class RetroPostProcess : IDisposable
     }
 
     /// <summary>Low-resolution scene size for a window: <see cref="SceneHeight"/> lines (never more than the window), same aspect.</summary>
+    /// <summary>Terrain vertices snap to whole pixels of the low-resolution scene, like the PS1 without sub-pixel precision.</summary>
+    public const float SnapPixels = 1f;
+
+    /// <summary>The vertex snap grid (cells per half screen) for a scene size.</summary>
+    public static System.Numerics.Vector2 SnapGrid((int Width, int Height) scene) =>
+        new System.Numerics.Vector2(scene.Width, scene.Height) * 0.5f / SnapPixels;
+
     public static (int Width, int Height) SceneSize(int windowWidth, int windowHeight)
     {
         if (windowWidth <= 0 || windowHeight <= 0) return (1, 1);

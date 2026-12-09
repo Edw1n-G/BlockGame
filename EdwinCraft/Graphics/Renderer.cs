@@ -143,6 +143,7 @@ public class Renderer : IDisposable
         _activeShader.FogEnd = CameraInWater ? UnderwaterFogEnd
             : !settings.Fog ? 0
             : settings.Lod ? Math.Max(Lod1FogEndFor(settings.Lod1Distance), FogEndFor(settings.RenderDistance)) : FogEndFor(settings.RenderDistance);
+        _activeShader.SnapGrid = VertexSnapGrid;
         _activeShader.FieldOfView = settings.FieldOfView * (Zoomed ? ZoomFactor : 1 + SprintFovBoost * SprintFovBlend);
         Frustum frustum = _activeShader.Use(_gl, _camera);
         if (settings.SkyGradient && _sky != null && !CameraInWater)
@@ -241,6 +242,9 @@ public class Renderer : IDisposable
             MathF.Floor(position.X / ChunkData.ChunkSize),
             MathF.Floor(position.Y / ChunkData.ChunkSize),
             MathF.Floor(position.Z / ChunkData.ChunkSize)) * ChunkData.ChunkSize;
+
+    /// <summary>Terrain vertex snapping grid for the PS1 look (cells per half screen); zero is off.</summary>
+    public System.Numerics.Vector2 VertexSnapGrid { get; set; }
 
     /// <summary>Height in pixels of the target being drawn (the window, or the PS1-look scene); sizes particles.</summary>
     public int ViewportHeight { get; set; } = 720;

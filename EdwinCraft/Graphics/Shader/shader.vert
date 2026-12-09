@@ -6,6 +6,7 @@ layout(std430, binding = 1) readonly buffer ChunkBuffer { ChunkTransform chunks[
 uniform mat4 uView;
 uniform mat4 uProjection;
 uniform vec3 uCameraPosition;
+uniform vec2 uSnapGrid; // PS1 look: cells per half screen; zero = no snapping
 out vec3 fragTexCoords;
 out float fragHorizontalDistance;
 out float fragbrightness;
@@ -42,6 +43,9 @@ void main()
                       vec4(0, 0, transform.w, 0), vec4(transform.xyz, 1));
     vec4 world = model * vec4(position, 1.0);
     gl_Position = uProjection * uView * world;
+    // PS1-style wobble: snap vertices to a coarse screen grid (only in front of the camera).
+    if (uSnapGrid.x > 0.0 && gl_Position.w > 0.0)
+        gl_Position.xy = round(gl_Position.xy / gl_Position.w * uSnapGrid) / uSnapGrid * gl_Position.w;
     fragWorld = world.xyz;
     fragHorizontalDistance = length(world.xz - uCameraPosition.xz);
     fragTexCoords = vec3(quadUVs[corner], float((faceData >> 15) & 65535u));

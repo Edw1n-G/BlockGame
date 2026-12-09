@@ -180,6 +180,8 @@ namespace EdwinCraft.Graphics.UI
                             _settings.SetSoundVolume(volume / 100f);
                         bool weather = _settings.Weather;
                         if (ui.Checkbox(ref weather, "Weather (Rain)").Changed) _settings.Weather = weather;
+                        bool npcs = _settings.Npcs;
+                        if (ui.Checkbox(ref npcs, "NPCs").Changed) _settings.Npcs = npcs;
                         bool lod = _settings.Lod;
                         if (ui.Checkbox(ref lod, "Far Terrain (LOD)").Changed)
                         {

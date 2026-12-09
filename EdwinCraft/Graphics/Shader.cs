@@ -75,6 +75,19 @@ namespace EdwinCraft.Graphics
             _gl.UniformMatrix4(location, 1, false, (float*) &value);
         }
         
+        /// <summary>Sets a mat4 array uniform from its first element; ignored when the shader has no such uniform.</summary>
+        public unsafe void SetUniform(string name, ReadOnlySpan<Matrix4x4> values)
+        {
+            int location = GetUniformLocation(name);
+            if (location == -1 || values.IsEmpty)
+            {
+                return;
+            }
+
+            fixed (Matrix4x4* data = values)
+                _gl.UniformMatrix4(location, (uint)values.Length, false, (float*)data);
+        }
+
         public unsafe void SetUniform(string name, Vector3 value)
         {
             int location = GetUniformLocation(name);

@@ -78,7 +78,7 @@ Sound uses OpenAL Soft from the NuGet package `Silk.NET.OpenAL.Soft.Native` (LGP
 | 1–9 / mouse wheel | Select the block to place |
 | F2 | Screenshot: the finished frame (with UI) is written as a PNG (`PngWriter`) to `screenshots` next to the `saves` folder |
 | F3 | Hide / show the debug overlays (throughput, Engine and Player Settings, Player Information); the crosshair, hotbar and pause menu stay (`UIManager.ShowDebugUi`, not saved) |
-| F5 | Third person: `Game.ThirdPersonCamera` follows the player's look from up to 4 blocks behind the eyes (shortened in front of terrain by stepping back in 0.1-block steps against `World.IsSolidForMovement`). The player is drawn as boxes (`PlayerModel`, `player.vert/frag`: body and head in the walking body's size, plus two eyes) turned to the horizontal look direction, also while the debug camera is on. Aiming, breaking and placing still use the eyes. Off when F1 is pressed |
+| F5 | Third person: `Game.ThirdPersonCamera` follows the player's look from up to 4 blocks behind the eyes (shortened in front of terrain by stepping back in 0.1-block steps against `World.IsSolidForMovement`). The player is drawn as the low-poly `player` character (see 6.5) turned to the horizontal look direction, with its head following the look pitch, also while the debug camera is on. Aiming, breaking and placing still use the eyes. Off when F1 is pressed |
 | F6 | With the Node Editor live link enabled: send `NoiseCalculator.CurrentNodeTree` to a running FastNoise2 Node Editor as an import request (`NodeEditorLink.SendImportRequest`), which adds the tree to its node graph |
 | F7 | With the Node Editor live link enabled: start the FastNoise2 Node Editor with the current tree (`fnEditorIpcStartNodeEditor`, `--import-ent`). The executable is `FASTNOISE_NODE_EDITOR` if set, else `NodeEditor` next to the game or in `../bin`; logs when it is not found |
 | F8 | With the Node Editor live link enabled: copy `NoiseCalculator.CurrentNodeTree` to the clipboard (`IKeyboard.ClipboardText`) and write it to the console, so a live-edited tree can be kept, for example as `GameSettings.Worldtype` |
@@ -362,6 +362,10 @@ Block definitions live at `Content/<Namespace>/Blocks/**/*.json` (nesting allowe
 ### 6.4 Embedded resources
 
 `Content/**` is embedded with a logical name that strips the `Content\` prefix and replaces path separators with dots, e.g. `Content/Core/images/me.png` → `Core.images.me.png` (used by `EguiHelpers.IncludeImageResource` in the menu).
+
+### 6.5 Characters
+
+Low-poly characters (player figure and NPCs) are JSON files in `Content/Core/Characters/`; the format is described in [docs/characters.md](docs/characters.md). `player.json` is the player's figure; every other file is an NPC kind. `CharacterModel` (Core) parses and checks a file, `CharacterMesh` turns its shapes into flat-shaded triangles, `CharacterAnimator` plays keyframe clips with a short cross-fade, `Npc` and `NpcPopulation` give NPCs simple wander/idle behaviour on a `PlayerBody` and keep up to six around the player (`GameSettings.Npcs`, "NPCs" checkbox, off in frame benchmarks; nothing is saved). `CharacterCast` (app) wires this into `Game`, and `CharacterRenderer` (`character.vert/frag`) draws each model with one draw call, camera-relative, with the terrain's fog and daylight.
 
 ## 7. UI and input
 

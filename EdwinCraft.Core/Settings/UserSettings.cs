@@ -27,6 +27,8 @@ public sealed record UserSettings
     public bool Sound { get; init; }
     public float SoundVolume { get; init; }
     public bool Weather { get; init; }
+    /// <summary>Null in files written before NPCs existed; those keep the default (on).</summary>
+    public bool? Npcs { get; init; }
     public int FrameRate { get; init; }
     public bool VSync { get; init; }
     /// <summary>A custom world graph (encoded node tree); null for <see cref="GameSettings.DefaultWorldtype"/>.</summary>
@@ -44,7 +46,7 @@ public sealed record UserSettings
         RenderDistance = s.RenderDistance, VerticalRenderDistance = s.VerticalRenderDistance,
         Lod = s.Lod, Lod1Distance = s.Lod1Distance, PlayerMoveSpeed = s.PlayerMoveSpeed,
         MouseSensitivity = s.MouseSensitivity, FieldOfView = s.FieldOfView, InvertMouseY = s.InvertMouseY, Seed = s.Seed, Fog = s.Fog, DayNight = s.DayNight,
-        SeeThroughWater = s.SeeThroughWater, SkyGradient = s.SkyGradient, Clouds = s.Clouds, Sound = s.Sound, SoundVolume = s.SoundVolume, Weather = s.Weather, FrameRate = s.FrameRate, VSync = s.VSync,
+        SeeThroughWater = s.SeeThroughWater, SkyGradient = s.SkyGradient, Clouds = s.Clouds, Sound = s.Sound, SoundVolume = s.SoundVolume, Weather = s.Weather, Npcs = s.Npcs, FrameRate = s.FrameRate, VSync = s.VSync,
         Worldtype = s.Worldtype == GameSettings.DefaultWorldtype ? null : s.Worldtype
     };
 
@@ -67,6 +69,7 @@ public sealed record UserSettings
         s.Sound = Sound;
         s.SetSoundVolume(SoundVolume);
         s.Weather = Weather;
+        s.Npcs = Npcs ?? true;
         if (FrameRate > 0) s.SetFrameRate(FrameRate);
         s.SetVSync(VSync);
         // A tree that no longer decodes (hand-edited file, other FastNoise2 version) keeps the default.

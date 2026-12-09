@@ -1,0 +1,279 @@
+using System.Numerics;
+using EdwinCraft.Core.Characters;
+using EdwinCraft.Core.PhysicsSystem;
+using EdwinCraft.Core.Settings;
+using EdwinCraft.Player;
+
+namespace EdwinCraft.Tests;
+
+public sealed class CharacterTests
+{
+    private static string CharacterFolder => Path.Combine(AppContext.BaseDirectory, "Content", "Core", "Characters");
+
+    private const string TwoParts = """
+        {
+          // comments and trailing commas are fine in hand-written files
+          "parts": [
+            { "name": "body", "pivot": [0, 1, 0], "shapes": [ { "type": "box", "from": [-0.2, 0, -0.2], "to": [0.2, 0.5, 0.2] } ] },
+            { "name": "arm", "parent": "body", "pivot": [0.3, 0.4, 0], "color": "#f00",
+              "shapes": [ { "type": "prism", "from": [0, 0, 0], "to": [0, -0.4, 0], "radius": 0.05, "sides": 4 } ] },
+          ],
+          "clips": {
+            "idle": { "length": 1, "keys": { "arm": [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 0.5, "rotate": [90, 0, 0] } ] } },
+            "wave": { "length": 1, "fps": 4, "loop": false, "keys": { "arm": [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 1, "rotate": [0, 0, 100] } ] } },
+          },
+        }
+        """;
+
+    [Fact]
+    public void ShippedCharactersLoadAndThePlayerHasEveryMovementClip()
+    {
+        var models = CharacterModel.LoadDirectory(CharacterFolder);
+        Assert.Contains("player", models.Keys);
+        Assert.True(models.Count >= 2, "at least one NPC kind besides the player");
+        foreach (string clip in new[] { "idle", "walk", "run", "fall", "swim", "fly" })
+            Assert.Contains(clip, models["player"].Clips.Keys);
+        foreach (var model in models.Values)
+        {
+            Assert.Contains("idle", model.Clips.Keys);
+            Assert.Contains("walk", model.Clips.Keys);
+            Assert.NotEmpty(CharacterMesh.Build(model));
+        }
+    }
+
+    [Fact]
+    public void ShippedCharactersStandOnTheirFeetAndFitThePlayerBody()
+    {
+        foreach (var (name, model) in CharacterModel.LoadDirectory(CharacterFolder))
+        {
+            var animator = new CharacterAnimator(model);
+            var (min, max) = Bounds(model, animator.Pose);
+            Assert.InRange(min.Y, -0.03f, 0.03f); // Feet on the ground at rest.
+            Assert.InRange(max.Y, 0.5f, PlayerBody.Height + 0.15f);
+            Assert.True(max.X - min.X < 1.2f, $"{name} is too wide");
+        }
+    }
+
+    [Fact]
+    public void PartsFollowTheirParentsPivotAndRotation()
+    {
+        var model = CharacterModel.Parse(TwoParts, "test");
+        var animator = new CharacterAnimator(model);
+        Assert.True(animator.Play("idle"));
+        Assert.Equal(new Vector3(0.3f, 1.4f, 0), Vector3.Transform(Vector3.Zero, animator.Pose[1]));
+        animator.Update(0.5f);
+        // Pitched 90 degrees, a limb hanging down now points backwards (-Z).
+        var hand = Vector3.Transform(new Vector3(0, -0.4f, 0), animator.Pose[1]);
+        AssertNear(new Vector3(0.3f, 1.4f, -0.4f), hand);
+    }
+
+    [Fact]
+    public void SwitchingClipsBlendsFromTheLastPose()
+    {
+        var model = CharacterModel.Parse(TwoParts, "test");
+        var animator = new CharacterAnimator(model);
+        animator.Play("idle");
+        animator.Update(0.5f);
+        var before = animator.Pose[1];
+        animator.Play("wave");
+        animator.Update(0);
+        AssertNear(Vector3.Transform(new Vector3(0, -0.4f, 0), before), Vector3.Transform(new Vector3(0, -0.4f, 0), animator.Pose[1]));
+        animator.Update(CharacterAnimator.FadeSeconds);
+        Assert.NotEqual(before, animator.Pose[1]);
+    }
+
+    [Fact]
+    public void FpsSnapsTimeAndNonLoopingClipsHoldTheLastKey()
+    {
+        var model = CharacterModel.Parse(TwoParts, "test");
+        var animator = new CharacterAnimator(model);
+        animator.Play("wave");
+        animator.Update(0.3f);
+        var a = animator.Pose[1];
+        animator.Update(0.1f); // 0.4 s: still the 0.25 s pose at 4 fps.
+        Assert.Equal(a, animator.Pose[1]);
+        animator.Update(5f);
+        Assert.Equal(1f, animator.Time);
+        var hand = Vector3.Transform(new Vector3(0, -0.4f, 0), animator.Pose[1]);
+        Assert.True(hand.X > 0.3f + 0.35f, "rolled 100 degrees outwards");
+    }
+
+    [Fact]
+    public void LoopingTracksWrapFromTheLastKeyToTheFirst()
+    {
+        var track = new CharacterTrack([new(0.2f, new Vector3(10, 0, 0), Vector3.Zero), new(0.6f, new Vector3(30, 0, 0), Vector3.Zero)]);
+        Assert.Equal(20, track.Sample(0.4f, 1, loop: true).Rotate.X, 3);
+        // From 0.6 (30) back to 0.2 + 1.0 (10), halfway at 0.9; time 0 lies two thirds along.
+        Assert.Equal(20, track.Sample(0.9f, 1, loop: true).Rotate.X, 3);
+        Assert.Equal(30 - 20 * 2 / 3f, track.Sample(0f, 1, loop: true).Rotate.X, 3);
+        Assert.Equal(10, track.Sample(0f, 1, loop: false).Rotate.X, 3);
+        Assert.Equal(30, track.Sample(0.9f, 1, loop: false).Rotate.X, 3);
+    }
+
+    [Theory]
+    [InlineData("""{ "type": "prism", "from": [0, 0, 0], "to": [0.2, 1, 0.1], "radius": [0.3, 0.1], "sides": 5, "squash": 0.6, "twist": 20 }""")]
+    [InlineData("""{ "type": "cone", "from": [0, 0, 0], "to": [0, 0, 1], "radius": 0.3, "sides": 3 }""")]
+    [InlineData("""{ "type": "ball", "center": [0, 0, 0], "radius": [0.3, 0.5, 0.2], "sides": 7, "rings": 4 }""")]
+    [InlineData("""{ "type": "box", "from": [0.3, 0, -0.2], "to": [-0.1, 0.4, 0.5] }""")]
+    public void ShapeTrianglesFaceOutwardsForBackFaceCulling(string shape)
+    {
+        var model = CharacterModel.Parse($$"""{ "parts": [ { "name": "p", "shapes": [ {{shape}} ] } ] }""", "shape");
+        float[] data = CharacterMesh.Build(model);
+        Assert.Equal(0, data.Length % (CharacterMesh.Stride * 3));
+        var center = Vector3.Zero;
+        int vertices = data.Length / CharacterMesh.Stride;
+        for (int v = 0; v < vertices; v++) center += Position(data, v);
+        center /= vertices;
+        for (int t = 0; t < vertices; t += 3)
+        {
+            Vector3 a = Position(data, t), b = Position(data, t + 1), c = Position(data, t + 2);
+            var winding = Vector3.Cross(b - a, c - a);
+            var stored = new Vector3(data[t * CharacterMesh.Stride + 3], data[t * CharacterMesh.Stride + 4], data[t * CharacterMesh.Stride + 5]);
+            Assert.True(Vector3.Dot(winding, (a + b + c) / 3 - center) > 0, $"triangle {t / 3} faces inwards");
+            Assert.True(Vector3.Dot(Vector3.Normalize(winding), stored) > 0.99f);
+        }
+    }
+
+    [Theory]
+    [InlineData("""{ "parts": [] }""", "at least one part")]
+    [InlineData("""{ "parts": [ { "name": "a", "parent": "b" }, { "name": "b" } ] }""", "must be listed before")]
+    [InlineData("""{ "parts": [ { "name": "a", "color": "blue" } ] }""", "#rrggbb")]
+    [InlineData("""{ "parts": [ { "name": "a", "shapes": [ { "type": "star" } ] } ] }""", "unknown type")]
+    [InlineData("""{ "parts": [ { "name": "a" } ], "clips": { "idle": { "length": 1, "keys": { "b": [ { "time": 0 } ] } } } }""", "unknown part 'b'")]
+    [InlineData("""{ "parts": [ { "name": "a" } ], "clips": { "idle": { "keys": {} } } }""", "length > 0")]
+    [InlineData("""{ "parts": [ { "name": "a", "pivot": [1, 2] } ] }""", "three numbers")]
+    [InlineData("""{ "parts": [ """, "Character 'bad'")]
+    public void MistakesInAFileAreReportedByName(string json, string message)
+    {
+        var e = Assert.Throws<FormatException>(() => CharacterModel.Parse(json, "bad"));
+        Assert.Contains("bad", e.Message);
+        Assert.Contains(message, e.Message);
+    }
+
+    [Fact]
+    public void NpcsWanderOnFlatGroundStayNearHomeAndOutOfWater()
+    {
+        var model = CharacterModel.LoadDirectory(CharacterFolder)["villager"];
+        // Ground at y < 0; a lake covers x > 6.
+        bool Solid(int x, int y, int z) => y < 0 && x <= 6;
+        bool Water(int x, int y, int z) => x > 6 && y < 0;
+        var npc = new Npc(model, new Vector3(0.5f, 0, 0.5f), Solid, Water, new Random(3));
+        float farthest = 0;
+        bool walked = false;
+        for (int i = 0; i < 60 * 120; i++)
+        {
+            npc.Update(1 / 60f);
+            walked |= npc.Speed > 0.5f;
+            farthest = Math.Max(farthest, new Vector2(npc.Body.Position.X, npc.Body.Position.Z).Length());
+            Assert.True(npc.Body.Position.X < 6.9f, $"walked into the lake at {npc.Body.Position}");
+        }
+        Assert.True(walked);
+        Assert.InRange(farthest, 1f, Npc.HomeRadius + 6);
+        Assert.InRange(npc.Body.Position.Y, -0.01f, 0.01f);
+    }
+
+    [Fact]
+    public void NpcsHopOverOneBlockWallsAndTurnAtHighOnes()
+    {
+        var model = CharacterModel.LoadDirectory(CharacterFolder)["villager"];
+        bool Solid(int x, int y, int z) => y < 0 || (Math.Abs(x) == 8 || Math.Abs(z) == 8) && y < 4;
+        var npc = new Npc(model, new Vector3(0.5f, 0, 0.5f), Solid, (_, _, _) => false, new Random(5));
+        for (int i = 0; i < 60 * 60; i++)
+        {
+            npc.Update(1 / 60f);
+            Assert.InRange(npc.Body.Position.X, -7.8f, 7.8f);
+            Assert.InRange(npc.Body.Position.Z, -7.8f, 7.8f);
+        }
+    }
+
+    [Theory]
+    [InlineData(-1.5f, 2.0f, 3.5f - 2 * MathF.PI)]
+    [InlineData(3.0f, -3.0f, -6.0f + 2 * MathF.PI)]
+    [InlineData(-1.5f, 1.5f, 3.0f)]
+    [InlineData(0.5f, 0.25f, -0.25f)]
+    public void AngleDifferenceTakesTheShortWay(float from, float to, float expected) =>
+        Assert.Equal(expected, Npc.AngleDifference(from, to), 4);
+
+    [Fact]
+    public void PopulationSpawnsOnDryGroundAndRemovesFarNpcs()
+    {
+        var models = CharacterModel.LoadDirectory(CharacterFolder);
+        var kinds = models.Where(m => m.Key != "player").Select(m => m.Value).ToList();
+        bool Ground(int x, int y, int z) => y < 10;
+        var population = new NpcPopulation(kinds, Ground, (_, _, _) => false, Ground, new Random(1)) { MaxCount = 3 };
+        var player = new Vector3(0, 10, 0);
+        for (int i = 0; i < 10 * 20; i++) population.Update(0.05f, player);
+        Assert.Equal(3, population.Npcs.Count);
+        foreach (var npc in population.Npcs)
+        {
+            Assert.Equal(10, npc.Body.Position.Y, 2);
+            float d = new Vector2(npc.Body.Position.X, npc.Body.Position.Z).Length();
+            Assert.InRange(d, NpcPopulation.MinSpawnDistance - 4, NpcPopulation.MaxSpawnDistance + 6);
+        }
+        population.Update(0.05f, new Vector3(500, 10, 0));
+        Assert.All(population.Npcs, npc => Assert.True(npc.Body.Position.X > 400, "old NPCs near the origin were removed"));
+    }
+
+    [Fact]
+    public void NoSpawnOnWaterOrWhereTerrainIsMissing()
+    {
+        var kinds = new[] { CharacterModel.Parse(TwoParts, "t") };
+        var flooded = new NpcPopulation(kinds, (_, y, _) => y < 0, (_, y, _) => y is >= 0 and < 3, (_, y, _) => y < 0, new Random(2));
+        var unloaded = new NpcPopulation(kinds, (_, _, _) => true, (_, _, _) => false, (_, _, _) => false, new Random(2));
+        for (int i = 0; i < 20; i++)
+        {
+            Assert.Null(flooded.FindSpawn(Vector3.Zero));
+            Assert.Null(unloaded.FindSpawn(Vector3.Zero));
+        }
+    }
+
+    [Fact]
+    public void PlayerFigurePicksAClipFromItsMovement()
+    {
+        bool Floor(int x, int y, int z) => y < 0;
+        var standing = new PlayerBody(Vector3.Zero, Floor);
+        standing.Step(0.05f, Vector2.Zero, false);
+        Assert.Equal("idle", CharacterCast.PlayerClips(standing, 0, 0)[0]);
+        Assert.Equal("walk", CharacterCast.PlayerClips(standing, 4.5f, 0)[0]);
+        Assert.Equal("run", CharacterCast.PlayerClips(standing, 8f, 0)[0]);
+        Assert.Equal("fall", CharacterCast.PlayerClips(standing, 0, 0.5f)[0]);
+        Assert.Equal("fly", CharacterCast.PlayerClips(null, 3, 0)[0]);
+        var swimming = new PlayerBody(Vector3.Zero, Floor, (_, _, _) => true);
+        Assert.Equal("swim", CharacterCast.PlayerClips(swimming, 0, 0)[0]);
+    }
+
+    [Fact]
+    public void NpcsAreOnByDefaultPersistedAndOffForFrameBenchmarks()
+    {
+        Assert.True(new GameSettings().Npcs);
+        Assert.False(new GameSettings { Npcs = false }.Clone().Npcs);
+        var target = new GameSettings();
+        UserSettings.From(new GameSettings { Npcs = false }).ApplyTo(target);
+        Assert.False(target.Npcs);
+        var old = new UserSettings { RenderDistance = 8, VerticalRenderDistance = 4, Lod1Distance = 8, FieldOfView = 70 };
+        var fresh = new GameSettings { Npcs = false };
+        old.ApplyTo(fresh);
+        Assert.True(fresh.Npcs); // Files from before NPCs keep them on.
+        Assert.False(EdwinCraft.Diagnostics.FrameBenchmarkOptions.Parse(["--benchmark", "--render-distance", "12"]).Settings().Npcs);
+    }
+
+    private static Vector3 Position(float[] data, int vertex) =>
+        new(data[vertex * CharacterMesh.Stride], data[vertex * CharacterMesh.Stride + 1], data[vertex * CharacterMesh.Stride + 2]);
+
+    private static (Vector3 Min, Vector3 Max) Bounds(CharacterModel model, Matrix4x4[] pose)
+    {
+        float[] data = CharacterMesh.Build(model);
+        var min = new Vector3(float.MaxValue);
+        var max = new Vector3(float.MinValue);
+        for (int v = 0; v < data.Length / CharacterMesh.Stride; v++)
+        {
+            var p = Vector3.Transform(Position(data, v), pose[(int)data[v * CharacterMesh.Stride + 9]]) * model.Scale;
+            min = Vector3.Min(min, p);
+            max = Vector3.Max(max, p);
+        }
+        return (min, max);
+    }
+
+    private static void AssertNear(Vector3 expected, Vector3 actual) =>
+        Assert.True(Vector3.Distance(expected, actual) < 1e-3f, $"expected {expected}, got {actual}");
+}

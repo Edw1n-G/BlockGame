@@ -1,0 +1,98 @@
+using System.Numerics;
+using EdwinCraft.Core.Blocks;
+using EdwinCraft.Core.Characters;
+using EdwinCraft.Core.PhysicsSystem;
+using EdwinCraft.Core.Terrain;
+using EdwinCraft.Graphics;
+
+namespace EdwinCraft.Player;
+
+/// <summary>
+/// The characters in a running world: the player's figure (seen in third person and from the debug camera) and
+/// the wandering NPCs. Loads every model in Content/Core/Characters; "player.json" is the player, the rest are NPC kinds.
+/// </summary>
+public sealed class CharacterCast
+{
+    public const string Folder = "Characters";
+    public const string PlayerModelName = "player";
+    /// <summary>Horizontal speed (blocks/s) above which the player figure runs instead of walking.</summary>
+    public const float RunSpeed = 6.5f;
+    /// <summary>Most the head follows the look pitch, in radians.</summary>
+    public const float MaxLookPitch = 0.7f;
+
+    private readonly CharacterAnimator? _player;
+    private Vector3? _lastPlayerFeet;
+    private float _airSeconds;
+
+    public NpcPopulation? Npcs { get; }
+    public IReadOnlyDictionary<string, CharacterModel> Models { get; }
+
+    public CharacterCast(IReadOnlyDictionary<string, CharacterModel> models, World world, BlockRegistry registry)
+    {
+        Models = models;
+        if (models.TryGetValue(PlayerModelName, out var playerModel)) _player = new CharacterAnimator(playerModel);
+        var kinds = models.Where(m => m.Key != PlayerModelName).OrderBy(m => m.Key, StringComparer.Ordinal).Select(m => m.Value).ToList();
+        if (kinds.Count == 0) return;
+        ushort leaves = registry.TryGetBlockId("core:tree_leaves", out ushort l) ? l : (ushort)0;
+        Npcs = new NpcPopulation(kinds, world.IsSolidForMovement, world.IsFluid,
+            (x, y, z) => world.Provider.GetChunkData(EdwinCraft.Core.Terrain.ChunkData.WorldToChunkCoord(x, y, z)) != null
+                && world.IsSolidForMovement(x, y, z) && (leaves == 0 || world.GetBlockAt(x, y, z) != leaves));
+    }
+
+    /// <summary>Loads the character folder under the content root; logs and returns an empty set when a file is broken.</summary>
+    public static IReadOnlyDictionary<string, CharacterModel> LoadModels()
+    {
+        string directory = Path.Combine(BlockRegistry.ResolveContentRoot(), "Core", Folder);
+        try { return CharacterModel.LoadDirectory(directory); }
+        catch (Exception e) when (e is FormatException or IOException)
+        {
+            Console.Error.WriteLine($"[Characters] {e.Message}");
+            return new Dictionary<string, CharacterModel>();
+        }
+    }
+
+    /// <summary>Advances NPCs and the player figure's animation.</summary>
+    public void Update(float seconds, Vector3 playerFeet, Vector3 look, PlayerBody? body, bool npcsEnabled)
+    {
+        if (Npcs != null)
+        {
+            if (npcsEnabled) Npcs.Update(seconds, playerFeet);
+            else Npcs.Clear();
+        }
+        if (_player == null) return;
+        float speed = 0;
+        if (_lastPlayerFeet is { } last && seconds > 0)
+        {
+            var moved = playerFeet - last;
+            speed = new Vector2(moved.X, moved.Z).Length() / seconds;
+            if (speed > 50) speed = 0; // Teleports and respawns are not running.
+        }
+        _lastPlayerFeet = playerFeet;
+        _airSeconds = body is { OnGround: false, InFluid: false } ? _airSeconds + seconds : 0;
+        _player.Play(PlayerClips(body, speed, _airSeconds));
+        _player.LookPitch = Math.Clamp(MathF.Asin(Math.Clamp(-look.Y, -1, 1)), -MaxLookPitch, MaxLookPitch);
+        _player.Update(seconds, speed);
+    }
+
+    /// <summary>Clips to try for the player figure, best first: fly (no body), swim, fall, run, walk, idle.</summary>
+    internal static string[] PlayerClips(PlayerBody? body, float speed, float airSeconds)
+    {
+        if (body == null) return ["fly", "idle"];
+        if (body.InFluid) return ["swim", "walk", "idle"];
+        if (airSeconds > 0.15f) return ["fall", "jump", "idle"];
+        if (speed > RunSpeed) return ["run", "walk", "idle"];
+        if (speed > 0.3f) return ["walk", "idle"];
+        return ["idle"];
+    }
+
+    /// <summary>Replaces <paramref name="draws"/> with this frame's characters.</summary>
+    public void FillDraws(List<CharacterDraw> draws, bool showPlayer, Vector3 playerFeet, Vector3 look)
+    {
+        draws.Clear();
+        if (showPlayer && _player != null)
+            draws.Add(new CharacterDraw(_player.Model, playerFeet, CharacterAnimator.YawOf(look.X, look.Z), _player.Pose));
+        if (Npcs == null) return;
+        foreach (var npc in Npcs.Npcs)
+            draws.Add(new CharacterDraw(npc.Animator.Model, npc.Body.Position, npc.Yaw, npc.Animator.Pose));
+    }
+}

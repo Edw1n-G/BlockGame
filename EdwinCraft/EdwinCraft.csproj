@@ -38,7 +38,7 @@
       <None Update="Graphics\Shader\rain.*">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </None>
-      <None Update="Graphics\Shader\player.*">
+      <None Update="Graphics\Shader\character.*">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </None>
       <None Update="Graphics\Shader\sky.*">

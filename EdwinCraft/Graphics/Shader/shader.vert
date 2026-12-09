@@ -9,10 +9,13 @@ uniform mat4 uProjection;
 // Viewing camera split into whole blocks and a fraction in [0, 1); uView has no translation (see CameraOrigin).
 uniform ivec3 uCameraBlock;
 uniform vec3 uCameraFraction;
+uniform vec2 uSnapGrid; // PS1 look: cells per half screen; zero = no snapping
 out vec3 fragTexCoords;
 out float fragHorizontalDistance;
 out float fragbrightness;
 out vec3 fragWorld;
+// Lantern light in front of the face, 0..1 (bits 8-11 of the second face word).
+out float fragBlockLight;
 
 const float aoLookup[4] = float[4](1.0, 0.8, 0.6, 0.4);
 // Fixed light per face direction (top, bottom, +Z, -Z, -X, +X) so block edges stay readable.
@@ -44,8 +47,12 @@ void main()
     // Camera-relative: the integer subtraction is exact, so precision depends only on the distance to the camera.
     vec3 relative = vec3(chunk.origin - uCameraBlock) - uCameraFraction + position * chunk.scale;
     gl_Position = uProjection * uView * vec4(relative, 1.0);
+    // PS1-style wobble: snap vertices to a coarse screen grid (only in front of the camera).
+    if (uSnapGrid.x > 0.0 && gl_Position.w > 0.0)
+        gl_Position.xy = round(gl_Position.xy / gl_Position.w * uSnapGrid) / uSnapGrid * gl_Position.w;
     fragWorld = vec3(chunk.origin) + position * chunk.scale;
     fragHorizontalDistance = length(relative.xz);
     fragTexCoords = vec3(quadUVs[corner], float((faceData >> 15) & 65535u));
     fragbrightness = aoLookup[(ao >> (2 * corner)) & 3u] * faceShade[face];
+    fragBlockLight = float((ao >> 8) & 15u) / 15.0;
 }

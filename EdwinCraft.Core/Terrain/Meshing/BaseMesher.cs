@@ -60,11 +60,12 @@ public class BaseMesher : IDisposable
 
     /// <summary>Packs local block coordinates, face, full texture layer and four AO levels into two words.</summary>
     protected void AddFace(int x, int y, int z, int face, ushort layer,
-        byte ao0 = 0, byte ao1 = 0, byte ao2 = 0, byte ao3 = 0)
+        byte ao0 = 0, byte ao1 = 0, byte ao2 = 0, byte ao3 = 0, byte light = 0)
     {
-        // Word 0: xyz (12 bits), face (3), layer (16). Word 1: four 2-bit AO levels.
+        // Word 0: xyz (12 bits), face (3), layer (16). Word 1: four 2-bit AO levels, then the 4-bit block light
+        // in front of the face (zero without lanterns, so ordinary terrain keeps the original layout).
         Faces.Add((uint)x | ((uint)y << 4) | ((uint)z << 8) | ((uint)face << 12) | ((uint)layer << 15));
-        Faces.Add((uint)ao0 | ((uint)ao1 << 2) | ((uint)ao2 << 4) | ((uint)ao3 << 6));
+        Faces.Add((uint)ao0 | ((uint)ao1 << 2) | ((uint)ao2 << 4) | ((uint)ao3 << 6) | ((uint)(light & 15) << 8));
         _faceCount++;
     }
 

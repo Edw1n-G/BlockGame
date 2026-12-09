@@ -9,6 +9,8 @@ public class BlockRegistry : IDisposable
         public required string Name { get; init; }
         public required ushort[] Layers { get; init; }
         public required HashSet<string> Tags { get; init; }
+        public float Hardness { get; init; }
+        public byte LightEmission { get; init; }
     }
 
     private readonly Dictionary<string, ushort> _blockIdByName = new(StringComparer.OrdinalIgnoreCase);
@@ -103,6 +105,7 @@ public class BlockRegistry : IDisposable
         _definitions.Clear();
         TexturePaths = [];
         _initialized = false;
+        _lightEmitters = null;
     }
 
     /// <summary>Returns the texture layer for a block face; face indices must be in 0..5.</summary>
@@ -124,6 +127,35 @@ public class BlockRegistry : IDisposable
         }
 
         return _definitions[blockId].Layers[faceIndex];
+    }
+
+    /// <summary>The block's "hardness" property (how long it takes to break); 0 for air and unknown IDs, 1 when a block file has none.</summary>
+    public float GetHardness(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].Hardness : 0;
+    }
+
+    /// <summary>Highest block light level (4 bits in the packed face).</summary>
+    public const int MaxLight = 15;
+
+    /// <summary>Light a block gives off, 0..<see cref="MaxLight"/> (block JSON <c>properties.lightEmission</c>).</summary>
+    public byte GetLightEmission(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].LightEmission : (byte)0;
+    }
+
+    private ushort[]? _lightEmitters;
+    /// <summary>IDs of all blocks that give off light (usually very few, so span searches stay vectorized).</summary>
+    public ReadOnlySpan<ushort> LightEmitters
+    {
+        get
+        {
+            if (!_initialized) InitializeHeadless();
+            return _lightEmitters ??= Enumerable.Range(0, _definitions.Count)
+                .Where(id => _definitions[id].LightEmission > 0).Select(id => (ushort)id).ToArray();
+        }
     }
 
     public ushort GetBlockId(string blockName)
@@ -246,7 +278,9 @@ public class BlockRegistry : IDisposable
             {
                 Name = blockId,
                 Layers = layers,
-                Tags = tags
+                Tags = tags,
+                Hardness = block.Properties?.Hardness ?? 1,
+                LightEmission = (byte)Math.Clamp(block.Properties?.LightEmission ?? 0, 0, MaxLight)
             });
 
             _blockIdByName[blockId] = id;

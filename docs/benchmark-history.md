@@ -451,3 +451,16 @@ for the workloads is unchanged.
 layers unchanged). Benchmark and frame-benchmark settings set `Water = false`, so
 workload terrain is unchanged; content hashes in workload identities change again.
 Raycasters built without a registry (the raycast benchmark) keep the old solid test.
+
+## Mesh uploads through a persistent staging ring (2026-12-08)
+
+Uploads now copy into a persistently mapped ring and move data into the slabs with
+`glCopyBufferSubData` instead of `glBufferSubData` straight into slabs that in-flight
+draws read. The target is driver synchronization on real GPUs, which the cloud
+container cannot measure: it only has Mesa llvmpipe (software GL, where both paths are
+CPU memory copies). Frame-benchmark Smoke runs there (render distance 16, 10 s, one
+repeat, graphics-thread time inside `UploadToGpu`) showed no regression: terrain world
+about 5.0 µs per chunk with the ring vs 4.8 µs with `EDWINCRAFT_MESH_UPLOAD=subdata`
+(about 25k uploads each), checkerboard world 87 µs vs 122 µs (8192 large meshes, slab
+creation included). These are Smoke numbers, not a performance claim; compare both
+modes on the reference GPU with the "Upload µs per chunk" overlay line.

@@ -47,6 +47,9 @@ public class Renderer : IDisposable
     public System.Numerics.Vector3 PlayerLook { get; set; } = -System.Numerics.Vector3.UnitZ;
     private ParticleRenderer? _particleRenderer;
     private RainRenderer? _rainRenderer;
+    private FireflyRenderer? _fireflyRenderer;
+    /// <summary>Fireflies to draw; null draws none.</summary>
+    public Fireflies? Fireflies { get; set; }
     /// <summary>Rain drops to draw; null draws none.</summary>
     public Rain? Rain { get; set; }
     /// <summary>Rain strength in [0, 1]; darkens the sky and the terrain light.</summary>
@@ -97,6 +100,7 @@ public class Renderer : IDisposable
         _sky = new Sky(_gl);
         _particleRenderer = new ParticleRenderer(_gl);
         _rainRenderer = new RainRenderer(_gl);
+        _fireflyRenderer = new FireflyRenderer(_gl);
         _terrainTexture = terrainTexture;
         
         _gl.Enable(EnableCap.Multisample);
@@ -106,15 +110,7 @@ public class Renderer : IDisposable
     internal static float Lod1FogEndFor(int lod1Chunks) => Math.Max(1, lod1Chunks - 0.5f) * 32;
 
     // LOD1 chunks give way once every LOD0 child has a published mesh (empty meshes count).
-    private bool ChildrenResident(ChunkCoord lod1)
-    {
-        Span<ChunkCoord> children = stackalloc ChunkCoord[8];
-        LodRing.Children(lod1, children);
-        var loaded = ChunkProvider.LoadedChunks;
-        foreach (var child in children)
-            if (!loaded.ContainsKey(child)) return false;
-        return true;
-    }
+    private bool ChildrenResident(ChunkCoord lod1) => LodRing.ChildrenResident(lod1, ChunkProvider.LoadedChunks);
 
     /// <summary>Opaque-fog distance in blocks for a horizontal render distance in chunks.</summary>
     internal static float FogEndFor(int renderDistanceChunks) => Math.Max(1, renderDistanceChunks - 0.5f) * 16;
@@ -143,6 +139,7 @@ public class Renderer : IDisposable
         _activeShader.FogEnd = CameraInWater ? UnderwaterFogEnd
             : !settings.Fog ? 0
             : settings.Lod ? Math.Max(Lod1FogEndFor(settings.Lod1Distance), FogEndFor(settings.RenderDistance)) : FogEndFor(settings.RenderDistance);
+        _activeShader.SnapGrid = VertexSnapGrid;
         _activeShader.FieldOfView = settings.FieldOfView * (Zoomed ? ZoomFactor : 1 + SprintFovBoost * SprintFovBlend);
         Frustum frustum = _activeShader.Use(_gl, _camera);
         if (settings.SkyGradient && _sky != null && !CameraInWater)
@@ -157,6 +154,7 @@ public class Renderer : IDisposable
         }
         _activeShader.BindTexture(_terrainTexture);
 
+        _pagedMeshes?.BeginUploads();
         while (ChunkProvider.UploadQueue.TryDequeue(out BaseMesher? chunk))
         {
             if (!ChunkProvider.IsUploadCurrent(chunk))
@@ -165,15 +163,16 @@ public class Renderer : IDisposable
                 continue;
             }
             
-            if (_pagedMeshes != null && !_pagedMeshes.Allocator.CanAllocate(checked((int)chunk.FaceCount)))
+            if (_pagedMeshes != null && !_pagedMeshes.CanUpload(checked((int)chunk.FaceCount)))
             {
-                // Keep CPU ownership and the previous resident mesh; retry after retirement or budget recovery.
+                // Keep CPU ownership and the previous resident mesh; retry after retirement, budget recovery
+                // or once the GPU has consumed earlier staged copies.
                 ChunkProvider.UploadQueue.Enqueue(chunk);
-                _pagedMeshes.UploadDeferrals++;
                 break;
             }
+            long uploadStart = Stopwatch.GetTimestamp();
             chunk.UploadToGpu();
-            ChunkProvider.Metrics.Uploaded();
+            ChunkProvider.Metrics.Uploaded(Stopwatch.GetTimestamp() - uploadStart);
 
             ChunkProvider.AcceptUpload(chunk);
             
@@ -182,6 +181,8 @@ public class Renderer : IDisposable
                 break;
             }
         }
+
+        _pagedMeshes?.EndUploads();
 
         var coverage = Coverage;
         coverage?.Reset();
@@ -218,7 +219,11 @@ public class Renderer : IDisposable
         var origin = _activeShader.Origin;
         if (Particles is { Count: > 0 } particles)
             _particleRenderer?.Draw(particles, origin, _activeShader.View, _activeShader.Projection, _terrainTexture,
-                EdwinCraft.Window.WindowSetup.Window.FramebufferSize.Y, _activeShader.Daylight);
+                ViewportHeight, _activeShader.Daylight);
+
+        if (Fireflies is { Count: > 0 } fireflies && !CameraInWater)
+            _fireflyRenderer?.Draw(fireflies, origin, _activeShader.View, _activeShader.Projection,
+                EdwinCraft.Window.WindowSetup.Window.FramebufferSize.Y);
 
         if (PlayerFeet is { } feet)
             _playerModel?.Draw(_activeShader.View, _activeShader.Projection, origin.Relative(feet), PlayerLook, _activeShader.Daylight);
@@ -228,7 +233,10 @@ public class Renderer : IDisposable
                 ChunkData.ChunkSize, new System.Numerics.Vector3(1f, 0.85f, 0.1f));
 
         if (HighlightedBlock is { } block)
+        {
+            if (MiningProgress > 0) _highlight?.DrawCracks(_activeShader.View, _activeShader.Projection, origin.Relative(block), MiningProgress);
             _highlight?.Draw(_activeShader.View, _activeShader.Projection, origin.Relative(block));
+        }
 
         while (ChunkProvider.UnloadQueue.TryDequeue(out BaseMesher? chunk))
         {
@@ -242,6 +250,14 @@ public class Renderer : IDisposable
             MathF.Floor(position.X / ChunkData.ChunkSize),
             MathF.Floor(position.Y / ChunkData.ChunkSize),
             MathF.Floor(position.Z / ChunkData.ChunkSize)) * ChunkData.ChunkSize;
+
+    /// <summary>Terrain vertex snapping grid for the PS1 look (cells per half screen); zero is off.</summary>
+    public System.Numerics.Vector2 VertexSnapGrid { get; set; }
+
+    /// <summary>Height in pixels of the target being drawn (the window, or the PS1-look scene); sizes particles.</summary>
+    public int ViewportHeight { get; set; } = 720;
+    /// <summary>How far the highlighted block has been mined (0..1); cracks are drawn on it while above 0.</summary>
+    public float MiningProgress { get; set; }
 
     /// <summary>Time of day (see <see cref="DayCycle"/>); null keeps full daylight and the original sky.</summary>
     public float? TimeOfDay { get; set; }
@@ -297,6 +313,7 @@ public class Renderer : IDisposable
         _playerModel?.Dispose();
         _particleRenderer?.Dispose();
         _rainRenderer?.Dispose();
+        _fireflyRenderer?.Dispose();
         _disposed = true;
     }
     

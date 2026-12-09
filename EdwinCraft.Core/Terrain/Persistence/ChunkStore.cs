@@ -52,6 +52,42 @@ public sealed class ChunkStore : IDisposable
         return true;
     }
 
+    /// <summary>A saved world of one world graph: its seed and when it was last saved.</summary>
+    public readonly record struct SavedWorld(int Seed, DateTime LastSavedUtc);
+
+    /// <summary>
+    /// Saved worlds (with edits or a player state) of <paramref name="worldtype"/> below <paramref name="root"/>,
+    /// most recently saved first. Worlds of other world graphs are left out, since their graph can't be recovered from the folder name.
+    /// </summary>
+    public static IReadOnlyList<SavedWorld> ListWorlds(string root, string worldtype)
+    {
+        var worlds = new List<SavedWorld>();
+        if (!System.IO.Directory.Exists(root)) return worlds;
+        string suffix = "-" + Path.GetFileName(WorldDirectory(root, 0, worldtype))["world-0-".Length..];
+        foreach (string directory in System.IO.Directory.EnumerateDirectories(root, "world-*"))
+        {
+            string name = Path.GetFileName(directory);
+            if (!name.EndsWith(suffix, StringComparison.Ordinal)) continue;
+            if (!int.TryParse(name.AsSpan("world-".Length, name.Length - "world-".Length - suffix.Length), out int seed)) continue;
+            if (!HasSavedWorld(root, seed, worldtype)) continue;
+            var newest = System.IO.Directory.EnumerateFiles(directory).Select(File.GetLastWriteTimeUtc).DefaultIfEmpty().Max();
+            worlds.Add(new SavedWorld(seed, newest));
+        }
+        worlds.Sort((a, b) => b.LastSavedUtc.CompareTo(a.LastSavedUtc));
+        return worlds;
+    }
+
+    /// <summary>The smallest seed in [1, <paramref name="maxSeed"/>] without a saved world, starting the search at <paramref name="start"/>; null when all are taken.</summary>
+    public static int? FreeSeed(string root, string worldtype, int start, int maxSeed)
+    {
+        for (int i = 0; i < maxSeed; i++)
+        {
+            int seed = (start - 1 + i) % maxSeed + 1;
+            if (!HasSavedWorld(root, seed, worldtype)) return seed;
+        }
+        return null;
+    }
+
     /// <summary>Whether a world has saved edits or a saved player state.</summary>
     public static bool HasSavedWorld(string root, int seed, string worldtype)
     {

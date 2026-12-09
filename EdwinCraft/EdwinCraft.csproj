@@ -41,6 +41,9 @@
       <None Update="Graphics\Shader\player.*">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </None>
+      <None Update="Graphics\Shader\crack.*">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </None>
       <None Update="Graphics\Shader\sky.*">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </None>

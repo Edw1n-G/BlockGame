@@ -260,7 +260,13 @@ public class PlayerCharacter : IDisposable
     public void UpdateHeldActions(double seconds)
     {
         if (_input == null) return;
-        _heldDestroy.Update(_input.IsActionPressed(Actions.DestroyBlock), seconds, DestroyBlock);
+        bool destroyHeld = _input.IsActionPressed(Actions.DestroyBlock);
+        if (IsWalking) UpdateMining(seconds, destroyHeld);
+        else
+        {
+            Mining.Cancel();
+            _heldDestroy.Update(destroyHeld, seconds, DestroyBlock);
+        }
         _heldPlace.Update(_input.IsActionPressed(Actions.PlaceBlock), seconds, PlaceBlock);
     }
 
@@ -286,11 +292,29 @@ public class PlayerCharacter : IDisposable
         return true;
     }
 
+    /// <summary>Breaking takes time while walking (by block hardness); flying breaks instantly.</summary>
+    public BlockMining Mining { get; } = new();
+
+    /// <summary>Mines the aimed block while the break button is held; breaks it when the progress is full.</summary>
+    public void UpdateMining(double seconds, bool held)
+    {
+        if (!InteractionEnabled) { Mining.Cancel(); return; }
+        BlockResult hit = held ? AimRay() : default;
+        (int, int, int)? target = hit.Hit ? (hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z) : null;
+        float hardness = hit.Hit ? Registry.GetHardness(GetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z)) : 0;
+        if (Mining.Update((float)seconds, target, hardness, held)) BreakBlock(hit);
+    }
+
     private void DestroyBlock()
     {
         if (!InteractionEnabled) return;
-        BlockResult hit = AimRay();
+        // Walking players mine over time (UpdateMining); the click itself only starts it.
+        if (IsWalking) return;
+        BreakBlock(AimRay());
+    }
 
+    private void BreakBlock(BlockResult hit)
+    {
         if (hit.Hit)
         {
             ushort broken = _world != null

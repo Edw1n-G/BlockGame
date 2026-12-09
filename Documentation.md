@@ -69,7 +69,7 @@ Sound uses OpenAL Soft from the NuGet package `Silk.NET.OpenAL.Soft.Native` (LGP
 | W / A / S / D | Move (horizontal, relative to look direction) |
 | Space / Left Shift | Up / Down |
 | Mouse | Look (mouse is locked/raw when the game starts) |
-| Left / Right mouse | Destroy block / place block (reach 5 blocks) |
+| Left / Right mouse | Destroy block / place block (reach 5 blocks). While walking, breaking takes time: hold the button on the block for `hardness × 0.75` s (block JSON `properties.hardness`: stone and wood 1.5 s, dirt 0.75 s, grass and snow 0.38 s, leaves 0.15 s, at least 0.1 s; `BlockMining`) while cracks spread over it (`crack.vert/frag`, drawn by `BlockHighlight.DrawCracks`); looking away or letting go starts over. Flying breaks instantly. |
 | F | Toggle mouse lock (needed to use Egui windows in game) |
 | F1 | Toggle debug free camera |
 | Esc | In game: pause menu (Weiter, Zurück zum Hauptmenü, Spiel beenden); movement, block actions and the day cycle stop and the mouse is freed. In the main menu: quit. |

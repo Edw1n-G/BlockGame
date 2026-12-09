@@ -227,7 +227,10 @@ public class Renderer : IDisposable
                 ChunkData.ChunkSize, new System.Numerics.Vector3(1f, 0.85f, 0.1f));
 
         if (HighlightedBlock is { } block)
+        {
+            if (MiningProgress > 0) _highlight?.DrawCracks(_activeShader.View, _activeShader.Projection, block, MiningProgress);
             _highlight?.Draw(_activeShader.View, _activeShader.Projection, block);
+        }
 
         while (ChunkProvider.UnloadQueue.TryDequeue(out BaseMesher? chunk))
         {
@@ -244,6 +247,8 @@ public class Renderer : IDisposable
 
     /// <summary>Height in pixels of the target being drawn (the window, or the PS1-look scene); sizes particles.</summary>
     public int ViewportHeight { get; set; } = 720;
+    /// <summary>How far the highlighted block has been mined (0..1); cracks are drawn on it while above 0.</summary>
+    public float MiningProgress { get; set; }
 
     /// <summary>Time of day (see <see cref="DayCycle"/>); null keeps full daylight and the original sky.</summary>
     public float? TimeOfDay { get; set; }

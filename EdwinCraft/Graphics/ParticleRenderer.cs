@@ -34,7 +34,8 @@ public sealed class ParticleRenderer : IDisposable
         gl.BindVertexArray(0);
     }
 
-    public unsafe void Draw(BlockParticles particles, Matrix4x4 view, Matrix4x4 projection, TextureArray texture,
+    /// <summary>Draws the particles relative to <paramref name="origin"/>; <paramref name="view"/> is camera-relative.</summary>
+    public unsafe void Draw(BlockParticles particles, CameraOrigin origin, Matrix4x4 view, Matrix4x4 projection, TextureArray texture,
         float framebufferHeight, float daylight)
     {
         var active = particles.Active;
@@ -43,7 +44,8 @@ public sealed class ParticleRenderer : IDisposable
         {
             ref readonly var p = ref active[i];
             int o = i * FloatsPerParticle;
-            _data[o] = p.Position.X; _data[o + 1] = p.Position.Y; _data[o + 2] = p.Position.Z;
+            var position = origin.Relative(p.Position);
+            _data[o] = position.X; _data[o + 1] = position.Y; _data[o + 2] = position.Z;
             _data[o + 3] = p.TextureOffset.X; _data[o + 4] = p.TextureOffset.Y; _data[o + 5] = p.Layer;
         }
         _gl.Enable(EnableCap.ProgramPointSize);

@@ -1,11 +1,14 @@
 #version 460 core
 
 layout(std430, binding = 0) readonly buffer FaceBuffer { uint faceWords[]; };
-struct ChunkTransform { vec4 originScale; vec4 reserved; };
+// Whole-block origin (exact at any world coordinate) and LOD scale; must match GlChunkMeshFactory.ChunkTransform.
+struct ChunkTransform { ivec3 origin; float scale; vec4 reserved; };
 layout(std430, binding = 1) readonly buffer ChunkBuffer { ChunkTransform chunks[]; };
 uniform mat4 uView;
 uniform mat4 uProjection;
-uniform vec3 uCameraPosition;
+// Viewing camera split into whole blocks and a fraction in [0, 1); uView has no translation (see CameraOrigin).
+uniform ivec3 uCameraBlock;
+uniform vec3 uCameraFraction;
 // Wrap-around world: period in blocks (0 = off) and the player position whose nearest copy of
 // each chunk is drawn. Chosen per chunk (by its center) so a chunk is never split between copies.
 uniform float uWrapPeriod;
@@ -44,21 +47,22 @@ void main()
     int face = int((faceData >> 12) & 7u);
     vec3 blockPosition = vec3(faceData & 15u, (faceData >> 4) & 15u, (faceData >> 8) & 15u);
     vec3 position = blockPosition + corners[face * 4 + corner];
-    vec4 transform = chunks[gl_BaseInstance].originScale;
-    mat4 model = mat4(vec4(transform.w, 0, 0, 0), vec4(0, transform.w, 0, 0),
-                      vec4(0, 0, transform.w, 0), vec4(transform.xyz, 1));
-    vec4 world = model * vec4(position, 1.0);
+    ChunkTransform chunk = chunks[gl_BaseInstance];
+    ivec3 origin = chunk.origin;
     if (uWrapPeriod > 0.0)
     {
-        vec2 chunkCenter = transform.xz + 8.0 * transform.w;
-        world.xz -= uWrapPeriod * floor((chunkCenter - uWrapCenter) / uWrapPeriod + 0.5);
+        // Whole periods only, so the camera-relative subtraction below stays exact.
+        vec2 chunkCenter = vec2(origin.xz) + 8.0 * chunk.scale;
+        origin.xz -= ivec2(floor((chunkCenter - uWrapCenter) / uWrapPeriod + 0.5)) * int(uWrapPeriod);
     }
-    gl_Position = uProjection * uView * world;
+    // Camera-relative: the integer subtraction is exact, so precision depends only on the distance to the camera.
+    vec3 relative = vec3(origin - uCameraBlock) - uCameraFraction + position * chunk.scale;
+    gl_Position = uProjection * uView * vec4(relative, 1.0);
     // PS1-style wobble: snap vertices to a coarse screen grid (only in front of the camera).
     if (uSnapGrid.x > 0.0 && gl_Position.w > 0.0)
         gl_Position.xy = round(gl_Position.xy / gl_Position.w * uSnapGrid) / uSnapGrid * gl_Position.w;
-    fragWorld = world.xyz;
-    fragHorizontalDistance = length(world.xz - uCameraPosition.xz);
+    fragWorld = vec3(origin) + position * chunk.scale;
+    fragHorizontalDistance = length(relative.xz);
     fragTexCoords = vec3(quadUVs[corner], float((faceData >> 15) & 65535u));
     fragbrightness = aoLookup[(ao >> (2 * corner)) & 3u] * faceShade[face];
     fragBlockLight = float((ao >> 8) & 15u) / 15.0;

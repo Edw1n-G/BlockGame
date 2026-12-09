@@ -85,6 +85,16 @@ namespace EdwinCraft.Graphics
             _gl.Uniform3(location, value.X, value.Y, value.Z);
         }
 
+        public void SetUniform(string name, int x, int y, int z)
+        {
+            int location = GetUniformLocation(name);
+            if (location == -1)
+            {
+                return;
+            }
+            _gl.Uniform3(location, x, y, z);
+        }
+
         public void SetUniform(string name, Vector2 value)
         {
             int location = GetUniformLocation(name);

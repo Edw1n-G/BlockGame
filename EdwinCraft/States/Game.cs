@@ -12,6 +12,7 @@ using EdwinCraft.Core.Player;
 using EdwinCraft.Player;
 using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain.Chunks;
+using EdwinCraft.Core.Terrain.Persistence;
 using EdwinCraft.Core.Terrain.Selection;
 using EdwinCraft.Terrain.Selection;
 using EdwinCraft.Textures;
@@ -115,6 +116,12 @@ public class Game : IStates
         // Frame benchmarks must not read or write saved worlds.
         if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options == null)
             GameSettings.Current.SaveDirectory ??= GameSettings.DefaultSaveDirectory;
+        // A saved world reopens with the map size, wrap-around and generation toggles it was created with (world.json).
+        WorldManifest? savedWorld = GameSettings.Current.SaveDirectory is { } saveRoot
+            ? WorldManifest.TryLoad(ChunkStore.WorldDirectory(saveRoot, GameSettings.Current.Seed, GameSettings.Current.Worldtype))
+            : null;
+        savedWorld?.ApplyTo(GameSettings.Current);
+        _world = savedWorld ?? WorldManifest.From(GameSettings.Current);
         // Wrap-around ("planet") world: configured before any chunk coordinate of this world exists.
         // Frame benchmarks keep the bounded map so their evidence stays comparable.
         if (GameSettings.Current.WrapWorld && EdwinCraft.Diagnostics.FrameBenchmarkRun.Options == null)
@@ -133,9 +140,11 @@ public class Game : IStates
         if (_context.ChunkStore is { } store && EdwinCraft.Core.Terrain.Persistence.PlayerSave.TryLoad(store.Directory) is { } saved)
         {
             _player.Restore(saved);
-            TimeOfDay = saved.TimeOfDay ?? DayCycle.StartTime;
+            // Worlds saved before world.json kept the time in player.json.
+            TimeOfDay = savedWorld?.TimeOfDay ?? saved.TimeOfDay ?? DayCycle.StartTime;
         }
-        else TimeOfDay = DayCycle.StartTime;
+        else TimeOfDay = savedWorld?.TimeOfDay ?? DayCycle.StartTime;
+        _weatherSeconds = savedWorld?.WeatherSeconds ?? 0;
         if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options != null) PlayerCamera.Rotate(0, -EdwinCraft.Core.Player.ScriptedMovementInput.StartPitchDegrees);
 
         SinceDeath = null;
@@ -673,10 +682,15 @@ public class Game : IStates
     /// <summary>Current rain strength in [0, 1].</summary>
     public static float RainIntensity { get; private set; }
 
+    /// <summary>The world being played, as world.json describes it (captured when the world starts).</summary>
+    private WorldManifest _world = new();
+
+    /// <summary>Saves the player (player.json) and the world's description and clock (world.json).</summary>
     private void SavePlayer()
     {
-        if (_player != null && !_liveTreeApplied && _context?.ChunkStore is { } store)
-            (_player.CaptureSave() with { TimeOfDay = TimeOfDay }).TrySave(store.Directory);
+        if (_player == null || _liveTreeApplied || _context?.ChunkStore is not { } store) return;
+        _player.CaptureSave().TrySave(store.Directory);
+        (_world with { TimeOfDay = TimeOfDay, WeatherSeconds = _weatherSeconds }).TrySave(store.Directory);
     }
 
     private bool _exited;

@@ -1,0 +1,105 @@
+using System.Text.Json;
+using EdwinCraft.Core.Settings;
+
+namespace EdwinCraft.Core.Terrain.Persistence;
+
+/// <summary>
+/// <c>world.json</c> in a world's save folder: everything that shapes the world's terrain and its shared state, so a
+/// world always reopens the way it was created, whatever the start menu shows now. The folder name (seed plus a hash
+/// of the graph) only finds the world; this file describes it. Worlds saved before the file existed get one, from the
+/// settings of the session that opens them, on their next save.
+/// </summary>
+public sealed record WorldManifest
+{
+    public const string FileName = "world.json";
+    /// <summary>Format version; raise it when a field changes meaning.</summary>
+    public const int CurrentVersion = 1;
+
+    public int Version { get; init; } = CurrentVersion;
+    public int Seed { get; init; }
+    /// <summary>The full encoded FastNoise2 node tree (the folder name only holds its hash).</summary>
+    public string Worldtype { get; init; } = "";
+    public int MapSize { get; init; }
+    /// <summary>Planet world: crossing the border leads to the opposite side.</summary>
+    public bool WrapWorld { get; init; }
+    public bool Trees { get; init; }
+    public bool Caves { get; init; }
+    public bool Biomes { get; init; }
+    public bool Water { get; init; }
+    /// <summary>World time of day (see DayCycle), shared by everyone in the world.</summary>
+    public float? TimeOfDay { get; init; }
+    /// <summary>Seconds on the weather clock, so rain continues where it stopped.</summary>
+    public double? WeatherSeconds { get; init; }
+    public DateTime CreatedUtc { get; init; }
+
+    /// <summary>Describes the world a session with these settings generates.</summary>
+    public static WorldManifest From(GameSettings settings, float? timeOfDay = null, double? weatherSeconds = null, DateTime? createdUtc = null) => new()
+    {
+        Seed = settings.Seed,
+        Worldtype = settings.Worldtype,
+        MapSize = settings.MapSize,
+        WrapWorld = settings.WrapWorld,
+        Trees = settings.Trees,
+        Caves = settings.Caves,
+        Biomes = settings.Biomes,
+        Water = settings.Water,
+        TimeOfDay = timeOfDay,
+        WeatherSeconds = weatherSeconds,
+        CreatedUtc = createdUtc ?? DateTime.UtcNow
+    };
+
+    /// <summary>
+    /// Makes <paramref name="settings"/> generate this world again: map size, wrap-around and the generation toggles.
+    /// Seed and graph already match, since they pick the folder.
+    /// </summary>
+    public void ApplyTo(GameSettings settings)
+    {
+        if (MapSize > 0) settings.SetMapSize(MapSize);
+        settings.WrapWorld = WrapWorld;
+        settings.Trees = Trees;
+        settings.Caves = Caves;
+        settings.Biomes = Biomes;
+        settings.Water = Water;
+    }
+
+    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
+
+    /// <summary>Loads the manifest, or null when it is missing, unreadable or from a newer format.</summary>
+    public static WorldManifest? TryLoad(string worldDirectory)
+    {
+        try
+        {
+            string path = Path.Combine(worldDirectory, FileName);
+            if (!File.Exists(path)) return null;
+            var manifest = JsonSerializer.Deserialize<WorldManifest>(File.ReadAllText(path), Options);
+            if (manifest == null || manifest.Version > CurrentVersion) return null;
+            return manifest with
+            {
+                TimeOfDay = manifest.TimeOfDay is { } t && float.IsFinite(t) ? t - MathF.Floor(t) : null,
+                WeatherSeconds = manifest.WeatherSeconds is { } w && double.IsFinite(w) && w >= 0 ? w : null
+            };
+        }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Writes the manifest atomically (temporary file, then move). Returns false on I/O failure.</summary>
+    public bool TrySave(string worldDirectory)
+    {
+        try
+        {
+            Directory.CreateDirectory(worldDirectory);
+            string path = Path.Combine(worldDirectory, FileName);
+            string temp = path + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(this, Options));
+            File.Move(temp, path, overwrite: true);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+}

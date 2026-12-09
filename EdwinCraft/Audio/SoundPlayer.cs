@@ -21,7 +21,7 @@ public sealed unsafe class SoundPlayer : IDisposable
     private readonly List<uint> _allBuffers = [];
     private readonly Random _random = new();
     private int _nextSource;
-    private readonly AmbientLoop _rain, _crickets;
+    private readonly AmbientLoop _rain, _crickets, _birds;
     // Background music: one source-relative (non-positional) track, started by the schedule.
     private readonly uint _musicSource, _musicBuffer;
     private readonly float _musicSeconds;
@@ -40,6 +40,7 @@ public sealed unsafe class SoundPlayer : IDisposable
         }
         _rain = new AmbientLoop(al, Buffers(SoundLibrary.RainLoop)[0], 0.8f);
         _crickets = new AmbientLoop(al, Buffers(SoundLibrary.CricketLoop)[0], 0.25f);
+        _birds = new AmbientLoop(al, Buffers(SoundLibrary.BirdLoop)[0], 0.3f);
         if (SoundLibrary.LoadMusic(SoundLibrary.AmbientMusic) is { Channels: 1 or 2 } music)
         {
             _musicBuffer = al.GenBuffer();
@@ -105,6 +106,9 @@ public sealed unsafe class SoundPlayer : IDisposable
 
     /// <summary>Night cricket loudness 0..1; 0 stops the loop.</summary>
     public void SetCrickets(float loudness) => _crickets.SetLoudness(loudness);
+
+    /// <summary>Daytime birdsong loudness 0..1; 0 stops the loop.</summary>
+    public void SetBirds(float loudness) => _birds.SetLoudness(loudness);
 
     /// <summary>A looping sound that moves with the listener (ambience), started and stopped by its loudness.</summary>
     private sealed class AmbientLoop
@@ -219,6 +223,7 @@ public sealed unsafe class SoundPlayer : IDisposable
             _al.DeleteSource(_musicSource);
             _al.DeleteBuffer(_musicBuffer);
         }
+        _birds.Dispose();
         foreach (uint buffer in _allBuffers) _al.DeleteBuffer(buffer);
         _alc.MakeContextCurrent(null);
         _alc.DestroyContext(_context);

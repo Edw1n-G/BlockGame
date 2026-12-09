@@ -188,6 +188,31 @@ namespace EdwinCraft.Graphics.UI
                     }));
         }
 
+        /// <summary>Key list shown under "Steuerung" in the pause menu; keep it in step with the bindings in InputManager.</summary>
+        private static readonly (string Key, string Action)[] Controls =
+        [
+            ("W A S D", "Bewegen"),
+            ("Leertaste", "Springen / hoch (2× schnell: Fliegen an/aus)"),
+            ("Shift", "Schleichen / runter"),
+            ("Strg", "Sprinten"),
+            ("G", "Laufen oder Fliegen"),
+            ("Linke Maustaste", "Block abbauen"),
+            ("Rechte Maustaste", "Block setzen"),
+            ("Mittlere Maustaste", "Block aufnehmen"),
+            ("1–9, Mausrad", "Block wählen"),
+            ("E", "Herstellen (beim Laufen)"),
+            ("M", "Karte"),
+            ("C (halten)", "Zoom"),
+            ("F", "Maus freigeben"),
+            ("F1", "Debug-Kamera"),
+            ("F2", "Screenshot"),
+            ("F3", "Infos ein/aus"),
+            ("F5", "Dritte Person"),
+            ("F9 / F10", "Drahtgitter / Chunk-Grenzen"),
+            ("F11", "Vollbild"),
+            ("Esc", "Pause"),
+        ];
+
         /// <summary>Draws the overlay inside the integration's active Egui frame.</summary>
         public void Draw(Context ctx)
         {
@@ -212,6 +237,17 @@ namespace EdwinCraft.Graphics.UI
                             if (menu.Button("Weiter").Clicked) Resume?.Invoke();
                             if (menu.Button("Zurück zum Hauptmenü").Clicked) ReturnToMenu?.Invoke();
                             if (menu.Button("Spiel beenden").Clicked) Quit?.Invoke();
+                            menu.Separator();
+                            menu.Collapsing("Steuerung", help =>
+                                new Egui.Grid("controls_grid").Striped(true).Show(help, grid =>
+                                {
+                                    foreach (var (key, action) in Controls)
+                                    {
+                                        grid.Label(key);
+                                        grid.Label(action);
+                                        grid.EndRow();
+                                    }
+                                }));
                             if (Teleport != null)
                             {
                                 menu.Separator();

@@ -162,6 +162,7 @@ public class Renderer : IDisposable
         }
         _activeShader.BindTexture(_terrainTexture);
 
+        _pagedMeshes?.BeginUploads();
         while (ChunkProvider.UploadQueue.TryDequeue(out BaseMesher? chunk))
         {
             if (!ChunkProvider.IsUploadCurrent(chunk))
@@ -170,15 +171,16 @@ public class Renderer : IDisposable
                 continue;
             }
             
-            if (_pagedMeshes != null && !_pagedMeshes.Allocator.CanAllocate(checked((int)chunk.FaceCount)))
+            if (_pagedMeshes != null && !_pagedMeshes.CanUpload(checked((int)chunk.FaceCount)))
             {
-                // Keep CPU ownership and the previous resident mesh; retry after retirement or budget recovery.
+                // Keep CPU ownership and the previous resident mesh; retry after retirement, budget recovery
+                // or once the GPU has consumed earlier staged copies.
                 ChunkProvider.UploadQueue.Enqueue(chunk);
-                _pagedMeshes.UploadDeferrals++;
                 break;
             }
+            long uploadStart = Stopwatch.GetTimestamp();
             chunk.UploadToGpu();
-            ChunkProvider.Metrics.Uploaded();
+            ChunkProvider.Metrics.Uploaded(Stopwatch.GetTimestamp() - uploadStart);
 
             ChunkProvider.AcceptUpload(chunk);
             
@@ -187,6 +189,8 @@ public class Renderer : IDisposable
                 break;
             }
         }
+
+        _pagedMeshes?.EndUploads();
 
         var coverage = Coverage;
         coverage?.Reset();

@@ -28,10 +28,20 @@ public class PlayerCharacter : IDisposable
     public event Action<ChunkCoord>? OnChunkChanged;
     private ChunkCoord _currentChunkCoord;
 
+    /// <summary>Health, air and fall damage; only walking players take damage.</summary>
+    public PlayerHealth Health { get; } = new();
+
+    /// <summary>Where the player comes back after dying (the world's start position).</summary>
+    public Vector3 SpawnPoint { get; }
+
+    /// <summary>Raised after the player died and was put back at <see cref="SpawnPoint"/>.</summary>
+    public event Action? Respawned;
+
     public PlayerCharacter(Vector3 spawnPosition,InputManager inputManager, World? world = null, Physics? physics = null)
     {
         _world = world;
         _physics = physics;
+        SpawnPoint = spawnPosition;
         Camera = new Camera(spawnPosition);
         _currentChunkCoord = Camera.GetChunkCoord(Camera.Position);
         UIManager.OnRenderDistanceChanged += ForceChunkUpdate;
@@ -53,19 +63,33 @@ public class PlayerCharacter : IDisposable
 
     private static BlockRegistry Registry => BlockDefinitionLoader.Current;
 
+    /// <summary>Blocks collected by breaking while walking; placing while walking uses them up.</summary>
+    public Inventory Inventory { get; } = new();
+
     /// <summary>Block placed by the place action. Defaults to dirt.</summary>
     public ushort SelectedBlockId => _selectedBlockId ??= Registry.GetBlockId("core:dirt");
 
     /// <summary>Name of the block placed by the place action.</summary>
     public string SelectedBlockName => Registry.GetBlockName(SelectedBlockId) ?? "?";
 
-    /// <summary>Hotbar labels: key 1-9 and the short block name of each slot that has a placeable block.</summary>
-    public static IReadOnlyList<(int Key, ushort BlockId, string Label)> HotbarSlots(BlockRegistry registry)
+    /// <summary>The nine number-key slots; a block chosen with the wheel or middle click goes into the selected slot.</summary>
+    public Hotbar Hotbar => _hotbar ??= new Hotbar(Registry.BlockCount - 1);
+    private Hotbar? _hotbar;
+
+    /// <summary>Hotbar labels of the default bar (the first nine blocks by ID): key 1-9 and the short block name.</summary>
+    public static IReadOnlyList<(int Key, ushort BlockId, string Label)> HotbarSlots(BlockRegistry registry) =>
+        Labels(new Hotbar(registry.BlockCount - 1), registry);
+
+    /// <summary>This player's hotbar labels: key 1-9 and the short block name of each filled slot.</summary>
+    public IReadOnlyList<(int Key, ushort BlockId, string Label)> HotbarLabels => Labels(Hotbar, Registry);
+
+    private static IReadOnlyList<(int Key, ushort BlockId, string Label)> Labels(Hotbar hotbar, BlockRegistry registry)
     {
         var slots = new List<(int, ushort, string)>();
-        for (int slot = 0; slot < 9 && slot < registry.BlockCount - 1; slot++)
+        for (int slot = 0; slot < Hotbar.SlotCount; slot++)
         {
-            ushort id = (ushort)(slot + 1);
+            ushort id = hotbar.Slots[slot];
+            if (id == 0) continue;
             string name = registry.GetBlockName(id) ?? "?";
             int colon = name.IndexOf(':');
             slots.Add((slot + 1, id, (colon >= 0 ? name[(colon + 1)..] : name).Replace('_', ' ')));
@@ -73,21 +97,28 @@ public class PlayerCharacter : IDisposable
         return slots;
     }
 
-    /// <summary>Selects the n-th placeable block (0-based, IDs ascending); out-of-range slots are ignored.</summary>
+    /// <summary>Selects the block in hotbar slot n (0-based); empty or out-of-range slots are ignored.</summary>
     public void SelectSlot(int slot)
     {
-        if (slot >= 0 && slot < Registry.BlockCount - 1) _selectedBlockId = (ushort)(slot + 1);
+        if (Hotbar.SelectSlot(slot) is { } id) _selectedBlockId = id;
+    }
+
+    private void Choose(ushort id)
+    {
+        _selectedBlockId = id;
+        Hotbar.Choose(id);
     }
 
     /// <summary>Selects a block by name; unknown names and air are ignored.</summary>
     public void SelectBlock(string name)
     {
-        if (Registry.TryGetBlockId(name, out ushort id) && id != 0) _selectedBlockId = id;
+        if (Registry.TryGetBlockId(name, out ushort id) && id != 0) Choose(id);
     }
 
     /// <summary>Captures position, view direction, mode and selected block for saving.</summary>
     public PlayerSave CaptureSave() => new(Camera.Position.X, Camera.Position.Y, Camera.Position.Z,
-        Camera.Yaw, Camera.Pitch, IsWalking, SelectedBlockName);
+        Camera.Yaw, Camera.Pitch, IsWalking, SelectedBlockName, Health: Health.Health,
+        Inventory: Inventory.ToNames(Registry.GetBlockName), Hotbar: Hotbar.ToNames(Registry.GetBlockName));
 
     /// <summary>Restores a saved state: position, view direction, walking mode and selected block.</summary>
     public void Restore(PlayerSave save)
@@ -95,7 +126,10 @@ public class PlayerCharacter : IDisposable
         SetPosition(new Vector3(save.X, save.Y, save.Z));
         Camera.Rotate(save.Yaw - Camera.Yaw, Camera.Pitch - save.Pitch);
         if (save.Walking != IsWalking) ToggleWalkMode();
+        Hotbar.LoadNames(save.Hotbar, name => Registry.TryGetBlockId(name, out ushort id) ? id : null);
         if (save.SelectedBlock != null) SelectBlock(save.SelectedBlock);
+        Health.Restore(save.Health);
+        Inventory.LoadNames(save.Inventory, name => Registry.TryGetBlockId(name, out ushort id) ? id : null);
     }
 
     /// <summary>Cycles through placeable blocks, skipping air.</summary>
@@ -104,7 +138,7 @@ public class PlayerCharacter : IDisposable
         int placeable = Registry.BlockCount - 1;
         if (placeable <= 0) return;
         int index = ((SelectedBlockId - 1 + steps) % placeable + placeable) % placeable;
-        _selectedBlockId = (ushort)(index + 1);
+        Choose((ushort)(index + 1));
     }
 
     private void OnScroll(float amount) { if (InteractionEnabled) CycleBlock(amount > 0 ? -1 : 1); }
@@ -132,6 +166,7 @@ public class PlayerCharacter : IDisposable
     public void ToggleWalkMode()
     {
         if (Body != null) { Body = null; return; }
+        Health.ResetFall();
         var world = _world ?? World.Current;
         Body = new PlayerBody(Camera.Position - new Vector3(0, PlayerBody.EyeHeight, 0), world.IsSolidForMovement, world.IsFluid);
     }
@@ -155,6 +190,20 @@ public class PlayerCharacter : IDisposable
             return;
         }
         SetPosition(body.EyePosition);
+        var world = _world ?? World.Current;
+        var eye = body.EyePosition;
+        Health.Update(seconds, body.Position.Y, body.OnGround, body.InFluid,
+            world.IsFluid((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z)));
+        if (Health.IsDead) Respawn();
+    }
+
+    /// <summary>Puts a dead player back at the spawn point with full health, flying like after a teleport:
+    /// the spawn point may be high in the air, inside a mountain or in chunks that are not loaded yet.</summary>
+    public void Respawn()
+    {
+        Teleport(SpawnPoint);
+        Health.Reset();
+        Respawned?.Invoke();
     }
 
     /// <summary>Moves relative to the horizontal look direction and raises chunk-change events when needed.</summary>
@@ -170,6 +219,7 @@ public class PlayerCharacter : IDisposable
     public void Teleport(Vector3 position)
     {
         Body = null;
+        Health.ResetFall();
         SetPosition(position);
     }
 
@@ -251,7 +301,13 @@ public class PlayerCharacter : IDisposable
     public void UpdateHeldActions(double seconds)
     {
         if (_input == null) return;
-        _heldDestroy.Update(_input.IsActionPressed(Actions.DestroyBlock), seconds, DestroyBlock);
+        bool destroyHeld = _input.IsActionPressed(Actions.DestroyBlock);
+        if (IsWalking) UpdateMining(seconds, destroyHeld);
+        else
+        {
+            Mining.Cancel();
+            _heldDestroy.Update(destroyHeld, seconds, DestroyBlock);
+        }
         _heldPlace.Update(_input.IsActionPressed(Actions.PlaceBlock), seconds, PlaceBlock);
     }
 
@@ -273,21 +329,40 @@ public class PlayerCharacter : IDisposable
             ? _world.GetBlockAt(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z)
             : World.GetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z);
         if (id == 0) return false;
-        _selectedBlockId = id;
+        Choose(id);
         return true;
+    }
+
+    /// <summary>Breaking takes time while walking (by block hardness); flying breaks instantly.</summary>
+    public BlockMining Mining { get; } = new();
+
+    /// <summary>Mines the aimed block while the break button is held; breaks it when the progress is full.</summary>
+    public void UpdateMining(double seconds, bool held)
+    {
+        if (!InteractionEnabled) { Mining.Cancel(); return; }
+        BlockResult hit = held ? AimRay() : default;
+        (int, int, int)? target = hit.Hit ? (hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z) : null;
+        float hardness = hit.Hit ? Registry.GetHardness(GetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z)) : 0;
+        if (Mining.Update((float)seconds, target, hardness, held)) BreakBlock(hit);
     }
 
     private void DestroyBlock()
     {
         if (!InteractionEnabled) return;
-        BlockResult hit = AimRay();
+        // Walking players mine over time (UpdateMining); the click itself only starts it.
+        if (IsWalking) return;
+        BreakBlock(AimRay());
+    }
 
+    private void BreakBlock(BlockResult hit)
+    {
         if (hit.Hit)
         {
             ushort broken = _world != null
                 ? _world.GetBlockAt(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z)
                 : World.GetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z);
             BlockBroken?.Invoke(new Vector3(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z), broken);
+            if (IsWalking && broken != Registry.FluidId) Inventory.Add(broken);
             if (_world != null)
             {
                 _world.SetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z, 0);
@@ -296,6 +371,7 @@ public class PlayerCharacter : IDisposable
             {
                 World.ModifyBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z, 0);
             }
+            SettleFalling(hit.HitPosition.X, hit.HitPosition.Y + 1, hit.HitPosition.Z);
         }
     }
 
@@ -312,10 +388,13 @@ public class PlayerCharacter : IDisposable
             int placeZ = hit.HitPosition.Z + hit.HitNormal.Z;
             // Walking players cannot place a block inside themselves.
             if (Body?.Overlaps(placeX, placeY, placeZ) == true) return;
+            // Walking players build from what they collected; flying is unlimited.
+            if (IsWalking && !Inventory.TryTake(SelectedBlockId)) return;
 
             SetBlock(placeX, placeY, placeZ, SelectedBlockId);
             CoverGrass(placeX, placeY - 1, placeZ, SelectedBlockId);
             BlockPlaced?.Invoke(new Vector3(placeX, placeY, placeZ), SelectedBlockId);
+            SettleFalling(placeX, placeY, placeZ);
         }
     }
 
@@ -326,6 +405,16 @@ public class PlayerCharacter : IDisposable
     {
         if (_world != null) _world.SetBlock(x, y, z, id);
         else World.ModifyBlock(x, y, z, id);
+    }
+
+    private ushort _sandId;
+
+    /// <summary>Sand with air under it drops down (see <see cref="FallingBlocks"/>).</summary>
+    private void SettleFalling(int x, int y, int z)
+    {
+        if (_sandId == 0 && (!Registry.TryGetBlockId("core:sand", out _sandId) || _sandId == 0)) return;
+        ushort sand = _sandId;
+        FallingBlocks.Settle(x, y, z, GetBlock, SetBlock, id => id == sand);
     }
 
     /// <summary>

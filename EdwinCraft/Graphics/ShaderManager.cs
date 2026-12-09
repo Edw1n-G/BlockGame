@@ -32,6 +32,8 @@ public class ShaderManager : IDisposable
     /// <summary>Texture layers tinted by region (grass tops and leaves); -1 for none.</summary>
     public float GrassLayer { get; set; } = -1;
     public float LeavesLayer { get; set; } = -1;
+    /// <summary>PS1-style vertex snapping: vertices snap to a grid of this many cells per half screen (x, y); zero turns it off.</summary>
+    public Vector2 SnapGrid { get; set; }
     /// <summary>Fraction of <see cref="FogEnd"/> where fog begins.</summary>
     public const float FogStartFraction = 0.6f;
     
@@ -93,6 +95,7 @@ public class ShaderManager : IDisposable
         if (FluidLayer >= 0) _shader.SetUniform("uFluidLayer", FluidLayer);
         _shader.SetUniform("uGrassLayer", GrassLayer);
         _shader.SetUniform("uLeavesLayer", LeavesLayer);
+        _shader.SetUniform("uSnapGrid", SnapGrid);
 
         return frustum;
     }

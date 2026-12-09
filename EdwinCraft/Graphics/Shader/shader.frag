@@ -4,6 +4,7 @@ in vec3 fragTexCoords;
 in float fragbrightness;
 in float fragHorizontalDistance;
 in vec3 fragWorld;
+in float fragBlockLight;
 
 uniform sampler2DArray uTexture;
 // Horizontal distance fog hides chunk streaming at the render distance edge. uFogEnd <= 0 disables it.
@@ -64,7 +65,9 @@ void main()
     vec4 texColor = texture(uTexture, fragTexCoords);
     if (abs(fragTexCoords.z - uGrassLayer) < 0.5 || abs(fragTexCoords.z - uLeavesLayer) < 0.5)
         texColor.rgb *= foliageTint(fragWorld.xz);
-    vec3 color = texColor.rgb * fragbrightness * uDaylight;
+    // Lanterns light their surroundings with a warm colour; whichever is brighter, daylight or lantern light, wins.
+    vec3 light = max(vec3(uDaylight), fragBlockLight * fragBlockLight * vec3(1.0, 0.82, 0.55) * 1.1);
+    vec3 color = texColor.rgb * fragbrightness * light;
     if (uFogEnd > 0.0)
         color = mix(color, uFogColor, smoothstep(uFogStart, uFogEnd, fragHorizontalDistance));
     outColor = vec4(color, texColor.a);

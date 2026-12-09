@@ -4,28 +4,30 @@ using Silk.NET.OpenAL;
 namespace EdwinCraft.Audio;
 
 /// <summary>
-/// Plays the block sounds through OpenAL Soft as positional mono sources. Main thread only.
+/// Plays the sound effects (<see cref="SoundLibrary"/>) through OpenAL Soft as positional mono sources. Main thread only.
 /// <see cref="TryCreate"/> returns null when the library or an audio device is missing, so the game
 /// stays silent instead of failing.
 /// </summary>
 public sealed unsafe class SoundPlayer : IDisposable
 {
     private const int SourceCount = 8;
-    private const int Variants = 3;
 
     private readonly ALContext _alc;
     private readonly AL _al;
     private readonly Device* _device;
     private readonly Context* _context;
     private readonly uint[] _sources = new uint[SourceCount];
-    private readonly Dictionary<float, uint[]> _breakBuffers = [];
-    private readonly Dictionary<float, uint[]> _stepBuffers = [];
-    private readonly uint[] _placeBuffers = new uint[Variants];
-    private readonly uint[] _splashBuffers = new uint[Variants];
+    private readonly Dictionary<string, uint[]> _buffers = [];
     private readonly List<uint> _allBuffers = [];
     private readonly Random _random = new();
     private int _nextSource;
-    private readonly AmbientLoop _rain, _crickets;
+    private readonly AmbientLoop _rain, _crickets, _birds;
+    // Background music: one source-relative (non-positional) track, started by the schedule.
+    private readonly uint _musicSource, _musicBuffer;
+    private readonly float _musicSeconds;
+    private readonly MusicSchedule _music = new();
+    /// <summary>Music sits under the effects; the overall volume still scales it.</summary>
+    public const float MusicGain = 0.45f;
 
     private SoundPlayer(ALContext alc, AL al, Device* device, Context* context)
     {
@@ -36,13 +38,34 @@ public sealed unsafe class SoundPlayer : IDisposable
             // Full volume within 4 blocks, then fading with distance.
             al.SetSourceProperty(_sources[i], SourceFloat.ReferenceDistance, 4f);
         }
-        _rain = new AmbientLoop(al, Upload(SoundSynth.RainLoop(300)), 0.5f);
-        _crickets = new AmbientLoop(al, Upload(SoundSynth.CricketLoop(400)), 0.25f);
-        for (int i = 0; i < Variants; i++)
+        _rain = new AmbientLoop(al, Buffers(SoundLibrary.RainLoop)[0], 0.8f);
+        _crickets = new AmbientLoop(al, Buffers(SoundLibrary.CricketLoop)[0], 0.25f);
+        _birds = new AmbientLoop(al, Buffers(SoundLibrary.BirdLoop)[0], 0.3f);
+        if (SoundLibrary.LoadMusic(SoundLibrary.AmbientMusic) is { Channels: 1 or 2 } music)
         {
-            _placeBuffers[i] = Upload(SoundSynth.Place(100 + i));
-            _splashBuffers[i] = Upload(SoundSynth.Splash(200 + i));
+            _musicBuffer = al.GenBuffer();
+            fixed (short* data = music.Samples)
+                al.BufferData(_musicBuffer, music.Channels == 2 ? BufferFormat.Stereo16 : BufferFormat.Mono16, data,
+                    music.Samples.Length * sizeof(short), music.SampleRate);
+            _musicSeconds = music.Seconds;
+            _musicSource = al.GenSource();
+            al.SetSourceProperty(_musicSource, SourceBoolean.SourceRelative, true);
+            al.SetSourceProperty(_musicSource, SourceInteger.Buffer, (int)_musicBuffer);
+            al.SetSourceProperty(_musicSource, SourceFloat.Gain, MusicGain);
         }
+    }
+
+    /// <summary>Advances the music schedule by play time; turning music off stops a playing track at once.</summary>
+    public void UpdateMusic(float seconds, bool enabled)
+    {
+        if (_musicBuffer == 0) return;
+        if (!enabled)
+        {
+            if (_music.Playing) _al.SourceStop(_musicSource);
+            _music.Stop();
+            return;
+        }
+        if (_music.Update(seconds, _musicSeconds)) _al.SourcePlay(_musicSource);
     }
 
     public static SoundPlayer? TryCreate()
@@ -83,6 +106,9 @@ public sealed unsafe class SoundPlayer : IDisposable
 
     /// <summary>Night cricket loudness 0..1; 0 stops the loop.</summary>
     public void SetCrickets(float loudness) => _crickets.SetLoudness(loudness);
+
+    /// <summary>Daytime birdsong loudness 0..1; 0 stops the loop.</summary>
+    public void SetBirds(float loudness) => _birds.SetLoudness(loudness);
 
     /// <summary>A looping sound that moves with the listener (ambience), started and stopped by its loudness.</summary>
     private sealed class AmbientLoop
@@ -133,30 +159,32 @@ public sealed unsafe class SoundPlayer : IDisposable
     }
 
     public void PlayBreak(Vector3 blockCorner, string? blockName) =>
-        Play(Buffers(_breakBuffers, SoundSynth.BrightnessFor(blockName), SoundSynth.Break), blockCorner + new Vector3(0.5f), 0.7f);
+        Play(AnyVariant(SoundLibrary.BreakSound(SoundLibrary.MaterialFor(blockName))), blockCorner + new Vector3(0.5f), 0.7f);
 
     /// <summary>A footstep on <paramref name="blockName"/>, heard at the walker's feet.</summary>
     public void PlayStep(Vector3 feet, string? blockName) =>
-        Play(Buffers(_stepBuffers, SoundSynth.BrightnessFor(blockName), SoundSynth.Step), feet, 0.35f);
-
-    /// <summary>One random variant of a sound, built and uploaded the first time a brightness is used.</summary>
-    private uint Buffers(Dictionary<float, uint[]> cache, float brightness, Func<float, int, short[]> build)
-    {
-        if (!cache.TryGetValue(brightness, out var buffers))
-        {
-            buffers = new uint[Variants];
-            for (int i = 0; i < Variants; i++) buffers[i] = Upload(build(brightness, i));
-            cache[brightness] = buffers;
-        }
-        return buffers[_random.Next(Variants)];
-    }
+        Play(AnyVariant(SoundLibrary.StepSound(SoundLibrary.MaterialFor(blockName))), feet, 0.35f);
 
     /// <summary>A splash where the player entered the water.</summary>
     public void PlaySplash(Vector3 position) =>
-        Play(_splashBuffers[_random.Next(Variants)], position, 0.6f);
+        Play(AnyVariant(SoundLibrary.Splash), position, 0.6f);
 
     public void PlayPlace(Vector3 blockCorner) =>
-        Play(_placeBuffers[_random.Next(Variants)], blockCorner + new Vector3(0.5f), 0.8f);
+        Play(AnyVariant(SoundLibrary.Place), blockCorner + new Vector3(0.5f), 0.8f);
+
+    private uint AnyVariant(string sound)
+    {
+        var buffers = Buffers(sound);
+        return buffers[_random.Next(buffers.Length)];
+    }
+
+    /// <summary>All variants of a sound, loaded and uploaded the first time it is played.</summary>
+    private uint[] Buffers(string sound)
+    {
+        if (!_buffers.TryGetValue(sound, out var buffers))
+            _buffers[sound] = buffers = SoundLibrary.Load(sound).Select(Upload).ToArray();
+        return buffers;
+    }
 
     private void Play(uint buffer, Vector3 position, float gain)
     {
@@ -171,11 +199,11 @@ public sealed unsafe class SoundPlayer : IDisposable
         _al.SourcePlay(source);
     }
 
-    private uint Upload(short[] samples)
+    private uint Upload(SoundClip clip)
     {
         uint buffer = _al.GenBuffer();
-        fixed (short* data = samples)
-            _al.BufferData(buffer, BufferFormat.Mono16, data, samples.Length * sizeof(short), SoundSynth.SampleRate);
+        fixed (short* data = clip.Samples)
+            _al.BufferData(buffer, BufferFormat.Mono16, data, clip.Samples.Length * sizeof(short), clip.SampleRate);
         _allBuffers.Add(buffer);
         return buffer;
     }
@@ -189,6 +217,13 @@ public sealed unsafe class SoundPlayer : IDisposable
         }
         _rain.Dispose();
         _crickets.Dispose();
+        if (_musicBuffer != 0)
+        {
+            _al.SourceStop(_musicSource);
+            _al.DeleteSource(_musicSource);
+            _al.DeleteBuffer(_musicBuffer);
+        }
+        _birds.Dispose();
         foreach (uint buffer in _allBuffers) _al.DeleteBuffer(buffer);
         _alc.MakeContextCurrent(null);
         _alc.DestroyContext(_context);

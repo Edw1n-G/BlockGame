@@ -25,6 +25,13 @@ public class Menu : IStates
     private bool _confirmReset;
     private string? _worldtypeText;
     private string? _worldtypeMessage;
+
+    // Saved worlds of the current world graph, rescanned every 2 s (the folder scan touches every world directory).
+    private IReadOnlyList<EdwinCraft.Core.Terrain.Persistence.ChunkStore.SavedWorld> _worlds = [];
+    private DateTime _worldsScanned = DateTime.MinValue;
+    private string? _worldsWorldtype;
+    /// <summary>How many saved worlds the menu lists.</summary>
+    private const int ListedWorlds = 6;
     
     public void Enter(GL gl, IInputContext inputContext,InputManager inputManager, StateManager manager)
     {
@@ -70,6 +77,57 @@ public class Menu : IStates
         return true;
     }
 
+    /// <summary>Left panel: start a new world on an unused seed, or continue one of the saved worlds.</summary>
+    private void DrawWorlds(Context ctx)
+    {
+        var settings = GameSettings.Current;
+        string root = settings.SaveDirectory ?? GameSettings.DefaultSaveDirectory;
+        if (DateTime.UtcNow - _worldsScanned > TimeSpan.FromSeconds(2) || _worldsWorldtype != settings.Worldtype)
+        {
+            try { _worlds = EdwinCraft.Core.Terrain.Persistence.ChunkStore.ListWorlds(root, settings.Worldtype); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _worlds = []; }
+            _worldsScanned = DateTime.UtcNow;
+            _worldsWorldtype = settings.Worldtype;
+        }
+
+        new Area("WorldsArea")
+            .Anchor(Align2.LeftCenter, new EVec2(30, 0))
+            .Show(ctx, ui => new Frame
+                {
+                    Fill = Color32.FromBlackAlpha(170), InnerMargin = Margin.Same(12),
+                    CornerRadius = new CornerRadius { Nw = 8, Ne = 8, Sw = 8, Se = 8 }
+                }
+                .Show(ui, panel =>
+                {
+                    panel.Heading("Welten");
+                    panel.Label($"Gewählt: Seed {settings.Seed}");
+                    if (panel.Button("Neue Welt").Clicked &&
+                        EdwinCraft.Core.Terrain.Persistence.ChunkStore.FreeSeed(root, settings.Worldtype, Random.Shared.Next(1, 1001), 1000) is { } fresh)
+                    {
+                        settings.Seed = fresh;
+                        _confirmReset = false;
+                        _manager.StateChange(new Game());
+                        return;
+                    }
+                    panel.Separator();
+                    if (_worlds.Count == 0) panel.Label("Noch keine gespeicherten Welten");
+                    foreach (var world in _worlds.Take(ListedWorlds))
+                    {
+                        panel.Horizontal(row =>
+                        {
+                            if (row.Button("Spielen").Clicked)
+                            {
+                                settings.Seed = world.Seed;
+                                _confirmReset = false;
+                                _manager.StateChange(new Game());
+                            }
+                            row.Label($"Seed {world.Seed}  ·  {world.LastSavedUtc.ToLocalTime():dd.MM. HH:mm}");
+                        });
+                    }
+                    if (_worlds.Count > ListedWorlds) panel.Label($"… und {_worlds.Count - ListedWorlds} weitere (Seed in den Einstellungen wählen)");
+                }));
+    }
+
     public void Draw(Context ctx)
     {
         new Area("MainMenuArea")
@@ -106,6 +164,8 @@ public class Menu : IStates
                 });
             });
         
+        DrawWorlds(ctx);
+
         if (_showSettings)
         {
             new Egui.Containers.Window("Menü Einstellungen")

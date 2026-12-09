@@ -10,7 +10,10 @@ namespace EdwinCraft.Terrain.Selection;
 /// Keeps the LOD1 far-terrain ring loaded around the player. Independent of
 /// <see cref="ChunkRequestor"/>: it recomputes the whole ring only when the player's LOD1
 /// chunk or the distances change, requests missing chunks on the Background queue and
-/// unloads chunks that left the ring.
+/// unloads chunks that left the ring. A chunk that left the ring because the LOD0 area moved over
+/// it stays loaded (and drawn, see the renderer) until all eight LOD0 children have published
+/// meshes, so fast travel does not open holes between the two levels; <see cref="ReleaseCovered"/>
+/// drops it once they have.
 /// </summary>
 public sealed class LodRingRequestor
 {
@@ -19,6 +22,8 @@ public sealed class LodRingRequestor
     private readonly GameSettings _settings;
     private readonly object _gate = new();
     private HashSet<ChunkCoord> _active = new();
+    // LOD1 chunks outside the ring that wait for their LOD0 children, with the time they left it.
+    private readonly Dictionary<ChunkCoord, long> _retiring = new();
     private ChunkCoord _target;
     private (ChunkCoord Center, int H0, int V0, int H1, int V1, bool On)? _applied;
     private bool _running, _stopping;
@@ -34,6 +39,10 @@ public sealed class LodRingRequestor
 
     internal Task CurrentUpdate { get { lock (_gate) return _task ?? Task.CompletedTask; } }
     internal int ActiveCount { get { lock (_gate) return _active.Count; } }
+    internal int RetiringCount { get { lock (_gate) return _retiring.Count; } }
+
+    /// <summary>A retiring chunk is unloaded after this long even if its children never arrive (GPU budget, stalls).</summary>
+    internal static TimeSpan RetireTimeout { get; set; } = TimeSpan.FromSeconds(20);
 
     private void OnPlayerChunkChanged(ChunkCoord chunk)
     {
@@ -76,10 +85,47 @@ public sealed class LodRingRequestor
             lock (_gate)
             {
                 if (_stopping) { _running = false; return; }
+                long now = Environment.TickCount64;
                 foreach (var coord in _active)
-                    if (!target.Contains(coord)) _provider.UnloadChunk(coord);
+                {
+                    if (target.Contains(coord)) continue;
+                    // Inner edge: LOD0 takes over, so keep drawing this chunk until it has.
+                    if (key.Item6 && LodRing.CoveredByLod0(coord, player, key.Item2, key.Item3))
+                        _retiring.TryAdd(coord, now);
+                    else _provider.UnloadChunk(coord);
+                }
+                foreach (var coord in target) _retiring.Remove(coord);
                 _active = target;
                 _applied = key;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Unloads retiring LOD1 chunks whose LOD0 children are all resident, that the LOD0 area no longer
+    /// covers (the player turned back), or that waited longer than <see cref="RetireTimeout"/>.
+    /// Call once per frame; cheap when nothing is retiring.
+    /// </summary>
+    public void ReleaseCovered()
+    {
+        lock (_gate)
+        {
+            if (_retiring.Count == 0 || _stopping) return;
+            var loaded = _provider.LoadedChunks;
+            long now = Environment.TickCount64, timeout = (long)RetireTimeout.TotalMilliseconds;
+            int h0 = _settings.RenderDistance, v0 = _settings.VerticalRenderDistance;
+            List<ChunkCoord>? done = null;
+            foreach (var (coord, since) in _retiring)
+            {
+                if (LodRing.ChildrenResident(coord, loaded) || now - since >= timeout ||
+                    !_settings.Lod || !LodRing.CoveredByLod0(coord, _target, h0, v0))
+                    (done ??= new()).Add(coord);
+            }
+            if (done is null) return;
+            foreach (var coord in done)
+            {
+                _retiring.Remove(coord);
+                _provider.UnloadChunk(coord);
             }
         }
     }
@@ -87,7 +133,7 @@ public sealed class LodRingRequestor
     /// <summary>Forgets the applied ring so the next notification requests it again (after a bulk unload).</summary>
     public void Invalidate()
     {
-        lock (_gate) { _applied = null; _active.Clear(); }
+        lock (_gate) { _applied = null; _active.Clear(); _retiring.Clear(); }
     }
 
     /// <summary>Stops reacting to movement and waits for the current update.</summary>

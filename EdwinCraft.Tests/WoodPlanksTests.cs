@@ -18,5 +18,5 @@ public class WoodPlanksTests
     }
 
     private static string PlayerCharacterLabel(EdwinCraft.Core.Blocks.BlockRegistry registry, ushort id) =>
-        EdwinCraft.Player.PlayerCharacter.HotbarSlots(registry).First(s => s.BlockId == id).Label;
+        registry.GetBlockName(id)!["core:".Length..].Replace('_', ' ');
 }

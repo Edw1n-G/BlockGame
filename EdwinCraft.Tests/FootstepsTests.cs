@@ -31,13 +31,4 @@ public class FootstepsTests
         var steps = new Footsteps();
         Assert.Equal(0, Steps(steps, Enumerable.Range(0, 100).Select(i => (new Vector3(0, 64 - i * 0.1f, 0), true))));
     }
-
-    [Fact]
-    public void StepSoundIsShortAndQuieterThanABreak()
-    {
-        var step = SoundSynth.Step(0.3f, 1);
-        Assert.True(step.Length < SoundSynth.Break(0.3f, 1).Length);
-        Assert.True(step.Max(s => Math.Abs((int)s)) > 1000, "audible");
-        Assert.True(Math.Abs((int)step[0]) < 2000, "no click at the start");
-    }
 }

@@ -51,12 +51,33 @@ public static class LodRing
             children[i++] = new ChunkCoord(lod1.X * 2 + dx, lod1.Y * 2 + dy, lod1.Z * 2 + dz, 0);
     }
 
+    /// <summary>
+    /// True when the LOD0 selection will replace this LOD1 chunk: all eight children lie inside the
+    /// LOD0 ellipsoid shrunk by <see cref="InnerMargin"/>, where LOD0 chunks have every neighbor and can mesh.
+    /// </summary>
+    public static bool CoveredByLod0(ChunkCoord lod1, ChunkCoord playerChunk, int lod0Horizontal, int lod0Vertical) =>
+        AllChildrenInside(lod1.X, lod1.Y, lod1.Z, playerChunk,
+            Math.Max(0, lod0Horizontal - InnerMargin), Math.Max(0, lod0Vertical - InnerMargin));
+
+    /// <summary>True when every LOD0 child of a LOD1 chunk has a published mesh (empty meshes count).</summary>
+    public static bool ChildrenResident<T>(ChunkCoord lod1, IReadOnlyDictionary<ChunkCoord, T> loaded)
+    {
+        Span<ChunkCoord> children = stackalloc ChunkCoord[8];
+        Children(lod1, children);
+        foreach (var child in children)
+            if (!loaded.ContainsKey(child)) return false;
+        return true;
+    }
+
     private static bool AllChildrenInside(int cx, int cy, int cz, ChunkCoord player, int h, int v)
     {
         for (int dx = 0; dx < 2; dx++) for (int dy = 0; dy < 2; dy++) for (int dz = 0; dz < 2; dz++)
-            if (!InEllipsoid(cx * 2 + dx - player.X, cy * 2 + dy - player.Y, cz * 2 + dz - player.Z, h, v)) return false;
+            // X/Z distances go the short way around a wrap-around world (canonical LOD1 vs player chunk).
+            if (!InEllipsoid(Delta(cx * 2 + dx - player.X), cy * 2 + dy - player.Y, Delta(cz * 2 + dz - player.Z), h, v)) return false;
         return true;
     }
+
+    private static int Delta(int difference) => WorldWrap.Enabled ? WorldWrap.ChunkDelta(difference, 0) : difference;
 
     // Same predicate as the LOD0 selection: (x² + z²)/h² + y²/v² <= 1, with zero radii collapsing an axis.
     private static bool InEllipsoid(int x, int y, int z, int h, int v)

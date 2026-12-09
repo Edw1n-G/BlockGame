@@ -36,6 +36,7 @@ public class Game : IStates
     private GameResources? _resources;
     
     private static Renderer _playerRenderer = null!;
+    private RetroPostProcess? _retro; // Created on first use of the PS1 look.
     private static TerrainGenerator _terrainGenerator = null!;
     private static ChunkProvider _chunkProvider = null!;
     private static ChunkRequestor _chunkRequestor = null!;
@@ -65,7 +66,16 @@ public class Game : IStates
     private static ushort _describedAimId;
     private static string? _densityTree;
     public static ushort SelectedBlockId => _player?.SelectedBlockId ?? 0;
+    /// <summary>The player's hotbar slots (key, block, label); empty outside a world.</summary>
+    public static IReadOnlyList<(int Key, ushort BlockId, string Label)> HotbarLabels =>
+        _player?.HotbarLabels ?? (IReadOnlyList<(int, ushort, string)>)[];
     public static bool IsWalking => _player?.IsWalking == true;
+    /// <summary>The player's health and air (drawn above the hotbar while walking).</summary>
+    public static EdwinCraft.Core.Player.PlayerHealth? Health => _player?.Health;
+    /// <summary>Measures how long ago the player last died, for the "you died" message; null before the first death.</summary>
+    public static System.Diagnostics.Stopwatch? SinceDeath { get; private set; }
+    /// <summary>How many of a block the walking player carries; null while flying (unlimited).</summary>
+    public static int? CarriedCount(ushort blockId) => _player is { IsWalking: true } player ? player.Inventory.Count(blockId) : null;
     private static PlayerMovement _playerMovement = null!;
     public static Camera PlayerCamera = null!;
     public static Camera? DebugCamera = null!;
@@ -82,12 +92,17 @@ public class Game : IStates
         _inputManager.LockMouse();
         _manager = manager;
         Paused = false;
+        CraftingOpen = false;
+        var blocks = global::EdwinCraft.Core.Blocks.BlockDefinitionLoader.Current;
+        Recipes = global::EdwinCraft.Core.Player.Crafting.Resolve(name => blocks.TryGetBlockId(name, out ushort id) ? id : null);
         if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options == null)
         {
             _inputManager.SetActionBindings(Actions.ToggleDebugCamera, ToggleDebugCamera);
             _inputManager.SetActionBindings(Actions.ToggleThirdPerson, ToggleThirdPerson);
             _inputManager.SetActionBindings(Actions.ToggleWireframe, () => _playerRenderer.Wireframe = !_playerRenderer.Wireframe);
             _inputManager.SetActionBindings(Actions.ToggleChunkBorders, () => _playerRenderer.ChunkBorders = !_playerRenderer.ChunkBorders);
+            _inputManager.SetActionBindings(Actions.ToggleMinimap, () => Minimap.Visible = !Minimap.Visible);
+            _inputManager.SetActionBindings(Actions.ToggleCrafting, ToggleCrafting);
             // Escape pauses instead of closing the window; TryExit restores the close binding.
             _inputManager.SetActionBindings(Actions.Close, TogglePause);
             _inputManager.SetActionBindings(Actions.Screenshot, () => _screenshotRequested = true);
@@ -123,6 +138,8 @@ public class Game : IStates
         else TimeOfDay = DayCycle.StartTime;
         if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options != null) PlayerCamera.Rotate(0, -EdwinCraft.Core.Player.ScriptedMovementInput.StartPitchDegrees);
 
+        SinceDeath = null;
+        _player.Respawned += () => SinceDeath = System.Diagnostics.Stopwatch.StartNew();
         _playerRenderer = new Renderer(_chunkProvider);
         _playerRenderer.Setup(PlayerCamera, _gl, _terrainTexture);
         if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options == null)
@@ -140,11 +157,13 @@ public class Game : IStates
             _playerRenderer.Particles = _particles;
             _rain = new Rain();
             _playerRenderer.Rain = _rain;
+            _fireflies = new Fireflies();
+            _playerRenderer.Fireflies = _fireflies;
             // Effects near the player move along when it wraps to the other side of the world.
             _player.Wrapped += offset =>
             {
                 _particles.Shift(offset);
-                if (DebugCamera == null) _rain.Shift(offset);
+                if (DebugCamera == null) { _rain.Shift(offset); _fireflies.Shift(offset); }
             };
         }
 
@@ -230,12 +249,20 @@ public class Game : IStates
                 _sound?.SetVolume(_context.Settings.SoundVolume);
                 _sound?.SetCrickets(CricketLoudness(_context.Settings.DayNight ? DayCycle.Light(TimeOfDay) : 1f, RainIntensity,
                     _context.Settings.Sound && !Paused, viewer.Position.Y < TerrainGenerator.SeaLevel));
+                _sound?.SetBirds(BirdLoudness(_context.Settings.DayNight ? DayCycle.Light(TimeOfDay) : 1f, RainIntensity,
+                    _context.Settings.Sound && !Paused, viewer.Position.Y < TerrainGenerator.SeaLevel || viewer.Position.Y > Rain.SnowLine));
                 _sound?.SetRain(RainLoudness(RainIntensity, eye: viewer.Position, _context.Settings.Sound && !Paused,
                     _context.World.IsFluid((int)MathF.Floor(viewer.Position.X), (int)MathF.Floor(viewer.Position.Y), (int)MathF.Floor(viewer.Position.Z))));
                 PlayFootsteps();
                 var eye = viewer.Position;
                 _playerRenderer.CameraInWater = _context.World.IsFluid((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z));
             }
+            var window = WindowSetup.Window.FramebufferSize;
+            bool retro = _context.Settings.RetroLook && _benchmark == null;
+            if (retro) (_retro ??= new RetroPostProcess(_gl)).Begin(window.X, window.Y);
+            var scene = RetroPostProcess.SceneSize(window.X, window.Y);
+            _playerRenderer.ViewportHeight = retro ? scene.Height : window.Y;
+            _playerRenderer.VertexSnapGrid = retro ? RetroPostProcess.SnapGrid(scene) : System.Numerics.Vector2.Zero;
             _playerRenderer.Clear();
             if (_benchmark == null)
             {
@@ -245,8 +272,10 @@ public class Game : IStates
                 _playerRenderer.HighlightedBlock = aim.Hit
                     ? new System.Numerics.Vector3(aim.HitPosition.X, aim.HitPosition.Y, aim.HitPosition.Z)
                     : null;
+                _playerRenderer.MiningProgress = _player.Mining.Target == _aimBlock ? _player.Mining.Progress : 0;
             }
             _playerRenderer.Render();
+            if (retro) _retro!.End(window.X, window.Y);
         }
         finally { _benchmark?.EndGpuFrame(); }
         
@@ -387,6 +416,17 @@ public class Game : IStates
         return night * (1 - rainIntensity);
     }
 
+    /// <summary>
+    /// How loud the daytime birds sing: the mirror of the crickets, full in daylight and fading out below about
+    /// three quarters of it, hushed by rain, silent below sea level and up in the snow.
+    /// </summary>
+    internal static float BirdLoudness(float daylight, float rainIntensity, bool soundOn, bool outOfReach)
+    {
+        if (!soundOn || outOfReach) return 0;
+        float day = Math.Clamp((daylight - 0.6f) / (0.9f - 0.6f), 0f, 1f);
+        return day * (1 - Math.Clamp(rainIntensity, 0f, 1f));
+    }
+
     /// <summary>Plays a step sound for the block under a walking player's feet every stride, and a splash on entering water.</summary>
     private void PlayFootsteps()
     {
@@ -472,19 +512,23 @@ public class Game : IStates
     public void Update(double deltaTime)
     {
         if (_benchmark?.MeasurementComplete == true) return;
-        if (_benchmark == null && Paused) { _chunkProvider.RequestMeshes(); return; }
+        if (_benchmark == null && Paused) { _chunkProvider.RequestMeshes(); _lodRing.ReleaseCovered(); return; }
         if (_benchmark == null)
         {
             _playerMovement.MovementUpdate(deltaTime);
             _player.UpdateHeldActions(deltaTime);
             _particles?.Update((float)deltaTime);
+            _sound?.UpdateMusic((float)deltaTime, _context.Settings.Music && _context.Settings.Sound);
             _weatherSeconds += deltaTime;
             RainIntensity = _context.Settings.Weather ? Rain.Intensity(_weatherSeconds) : 0;
             _playerRenderer.RainIntensity = RainIntensity;
             if (RainIntensity == 0) _rain?.Clear();
             else _rain?.Update((float)deltaTime, (DebugCamera ?? PlayerCamera).Position, RainIntensity, _context.World.IsSolidForMovement);
+            UpdateFireflies((float)deltaTime);
+            GrowGrass((float)deltaTime);
         }
         else _benchmark.Update(_playerMovement, PlayerCamera);
+        _lodRing.ReleaseCovered();
         if (_benchmark == null) { PollNodeEditor(deltaTime); ReportLiveTreeReload(); }
         if (_benchmark == null && UIManager.ShowDebugUi) SampleDensityHere();
         if (_context.Settings.DayNight) TimeOfDay = DayCycle.Advance(TimeOfDay, deltaTime, _context.Settings.DayLengthSeconds);
@@ -552,9 +596,28 @@ public class Game : IStates
         return true;
     }
 
+    /// <summary>Whether the open pause screen is the crafting menu (E) instead of the pause menu.</summary>
+    public static bool CraftingOpen { get; private set; }
+
+    /// <summary>Recipes available with the current content (resolved when the world starts).</summary>
+    public static IReadOnlyList<global::EdwinCraft.Core.Player.Recipe> Recipes { get; private set; } = [];
+
+    /// <summary>The walking player's inventory; null while flying or outside a world.</summary>
+    public static global::EdwinCraft.Core.Player.Inventory? SurvivalInventory => _player is { IsWalking: true } player ? player.Inventory : null;
+
+    /// <summary>E opens the crafting menu while walking (flying has every block) and closes it again.</summary>
+    private void ToggleCrafting()
+    {
+        if (Paused) { if (CraftingOpen) TogglePause(); return; }
+        if (_benchmark != null || !_player.IsWalking) return;
+        CraftingOpen = true;
+        TogglePause();
+    }
+
     private void TogglePause()
     {
         Paused = !Paused;
+        if (!Paused) CraftingOpen = false;
         _player.InteractionEnabled = !Paused;
         if (Paused) _inputManager.UnlockMouse();
         else
@@ -571,6 +634,38 @@ public class Game : IStates
     }
     private BlockParticles? _particles;
     private Rain? _rain;
+    private Fireflies? _fireflies;
+    private ushort _grassId;
+
+    /// <summary>Fireflies come out with the same night curve as the crickets (no day-night cycle means day).</summary>
+    private void UpdateFireflies(float seconds)
+    {
+        if (_fireflies == null) return;
+        var world = _context.World;
+        if (_grassId == 0) _grassId = global::EdwinCraft.Core.Blocks.BlockDefinitionLoader.Current.GetBlockId("core:grass");
+        float daylight = _context.Settings.DayNight ? DayCycle.Light(TimeOfDay) : 1f;
+        float night = Math.Clamp((0.6f - daylight) / (0.6f - DayCycle.NightLight), 0f, 1f);
+        ushort grass = _grassId;
+        _fireflies.Update(seconds, (DebugCamera ?? PlayerCamera).Position, night, RainIntensity,
+            (x, y, z) => world.GetBlockAt(x, y, z) == grass, (x, y, z) => world.GetBlockAt(x, y, z) == 0);
+    }
+
+    private readonly GrassSpread _grassSpread = new();
+    private ushort _spreadDirtId, _spreadGrassId;
+
+    /// <summary>Grass grows back over bare dirt near the player (see <see cref="GrassSpread"/>); not while a live tree is shown.</summary>
+    private void GrowGrass(float seconds)
+    {
+        if (_liveTreeApplied) return;
+        var registry = global::EdwinCraft.Core.Blocks.BlockDefinitionLoader.Current;
+        if (_spreadGrassId == 0)
+        {
+            registry.TryGetBlockId("core:dirt", out _spreadDirtId);
+            registry.TryGetBlockId("core:grass", out _spreadGrassId);
+        }
+        var world = _context.World;
+        _grassSpread.Update(seconds, PlayerCamera.Position, world.GetBlockAt, (x, y, z, id) => world.SetBlock(x, y, z, id), _spreadDirtId, _spreadGrassId);
+    }
     private double _weatherSeconds;
     /// <summary>Current rain strength in [0, 1].</summary>
     public static float RainIntensity { get; private set; }
@@ -591,6 +686,7 @@ public class Game : IStates
         {
             _exitStarted = true;
             Paused = false;
+            CraftingOpen = false;
             _inputManager?.SetActionBindings(Actions.Close, () => WindowSetup.Window.Close());
             _benchmark?.Abort(_chunkProvider);
             _benchmark?.DisposeGpuTimer();
@@ -601,6 +697,8 @@ public class Game : IStates
             _nodeEditor?.Dispose();
             _sound?.Dispose();
             _sound = null;
+            _retro?.Dispose();
+            _retro = null;
             NodeEditorStatus = null;
             LiveTree = null;
             ShowingWorldGraph = false;

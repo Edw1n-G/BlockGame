@@ -173,6 +173,13 @@ public sealed class WorldWrapTests : IDisposable
     }
 
     [Fact]
+    public void Lod1AcrossTheBorder_IsCoveredByLod0AroundThePlayer()
+    {
+        // Player in the last chunk before +X; LOD1 chunk -10 covers LOD0 chunks -20 and -19 just beyond.
+        Assert.True(LodRing.CoveredByLod0(new ChunkCoord(-10, 0, 0, 1), new ChunkCoord(19, 0, 0, 0), 8, 6));
+    }
+
+    [Fact]
     public void BlendWeight_RisesToOneAtTheBorder()
     {
         Assert.Equal(0, WorldWrap.BlendWeight(0));

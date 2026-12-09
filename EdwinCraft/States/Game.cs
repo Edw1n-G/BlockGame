@@ -175,6 +175,7 @@ public class Game : IStates
 
         _uiManager = new UIManager(_chunkRequestor, _hud)
         {
+            Controls = _inputManager.ControlRows(a => !ActionCatalog.IsNodeEditorAction(a.Action) || _context.Settings.NodeEditorLink),
             KeepLiveTreeAsWorldGraph = () => NodeEditorSession.KeepLiveTreeAsWorldGraph(_context.Settings),
             SetTimeOfDay = time => _clock.TimeOfDay = time,
             Resume = TogglePause,

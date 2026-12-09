@@ -1,4 +1,5 @@
 using EdwinCraft.Core.Common;
+using EdwinCraft.Input;
 using EdwinCraft.Core.Engine;
 using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain.Selection;
@@ -206,30 +207,8 @@ namespace EdwinCraft.Graphics.UI
                     }));
         }
 
-        /// <summary>Key list shown under "Steuerung" in the pause menu; keep it in step with the bindings in InputManager.</summary>
-        private static readonly (string Key, string Action)[] Controls =
-        [
-            ("W A S D", "Bewegen"),
-            ("Leertaste", "Springen / hoch (2× schnell: Fliegen an/aus)"),
-            ("Shift", "Schleichen / runter"),
-            ("Strg", "Sprinten"),
-            ("G", "Laufen oder Fliegen"),
-            ("Linke Maustaste", "Block abbauen"),
-            ("Rechte Maustaste", "Block setzen"),
-            ("Mittlere Maustaste", "Block aufnehmen"),
-            ("1–9, Mausrad", "Block wählen"),
-            ("E", "Herstellen (beim Laufen)"),
-            ("M", "Karte"),
-            ("C (halten)", "Zoom"),
-            ("F", "Maus freigeben"),
-            ("F1", "Debug-Kamera"),
-            ("F2", "Screenshot"),
-            ("F3", "Infos ein/aus"),
-            ("F5", "Dritte Person"),
-            ("F9 / F10", "Drahtgitter / Chunk-Grenzen"),
-            ("F11", "Vollbild"),
-            ("Esc", "Pause"),
-        ];
+        /// <summary>Key list shown under "Steuerung" in the pause menu, generated from the current bindings (see <see cref="ActionCatalog"/>).</summary>
+        public IReadOnlyList<(string Keys, string Label)> Controls { get; init; } = [];
 
         /// <summary>Draws the overlay inside the integration's active Egui frame.</summary>
         public void Draw(Context ctx)

@@ -76,7 +76,7 @@ All paths below are relative to the repository root.
 | Existing file | Change |
 |---|---|
 | `EdwinCraft/Player/PlayerCharacter.cs` | Keep camera and chunk-change notifications. Build action requests instead of calling `World.SetBlock` directly. Update the camera from session player state. |
-| `EdwinCraft/Player/PlayerMovement.cs` | Read input and submit commands. Remove duplicated player simulation after Core parity is proven. Retain a separate local debug-camera movement path. |
+| `EdwinCraft/Player/PlayerMovement.cs` | Started: builds a `PlayerCommand` (Core) each frame and applies `PlayerMotion` (Core, pure: walk velocity and flight offset from axes, yaw, sprint, sneak); the debug camera uses the same flight rule. Still to do: submit commands to a session instead of moving the player directly. Remove duplicated player simulation after Core parity is proven. Retain a separate local debug-camera movement path. |
 | `EdwinCraft/Player/RealMovementInput.cs` | Continue action-based input sampling; accumulate look/input correctly across fixed ticks. Do not serialize Silk input objects. |
 | `EdwinCraft.Core/Player/IMovementInput.cs` | Preserve scripted benchmark semantics; adapt samples into the new command model without changing the existing benchmark path silently. |
 | `EdwinCraft/States/Game.cs` | Accept session options and delegate gameplay to `IGameSession`. Convert gameplay-resource statics to instance ownership as their callers are migrated. |

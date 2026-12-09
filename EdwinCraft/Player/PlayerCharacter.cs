@@ -215,13 +215,8 @@ public class PlayerCharacter : IDisposable
     }
 
     /// <summary>Moves relative to the horizontal look direction and raises chunk-change events when needed.</summary>
-    public void Move(Vector3 direction)
-    {
-        // Horizontal movement follows yaw without inheriting camera pitch.
-        Vector3 groundedFront = Vector3.Normalize(new Vector3(Camera.Front.X, 0, Camera.Front.Z));
-
-        SetPosition(Camera.Position + groundedFront * direction.Z + Camera.Right * direction.X + Camera.GlobalUp * direction.Y);
-    }
+    /// <summary>Moves the flying player by a world-space offset (see <see cref="PlayerMotion.FlightOffset"/>).</summary>
+    public void Move(Vector3 offset) => SetPosition(Camera.Position + offset);
 
     /// <summary>Jumps to a position, flying, so the player does not fall through chunks that are not loaded yet.</summary>
     public void Teleport(Vector3 position)

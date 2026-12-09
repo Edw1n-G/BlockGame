@@ -67,6 +67,7 @@ namespace EdwinCraft.States
             _currentState = new Menu();
             _currentState.Enter(_gl, _inputContext, _inputManager, this);
             if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options != null) StateChange(new Game());
+            else if (CharacterPreview.Options != null) StateChange(new CharacterPreview());
         }
 
         internal void onRender(double delta)

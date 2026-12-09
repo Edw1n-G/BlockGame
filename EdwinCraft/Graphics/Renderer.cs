@@ -36,15 +36,13 @@ public class Renderer : IDisposable
     private GlChunkMeshFactory? _pagedMeshes;
     private long _nextMemoryQuery;
     private BlockHighlight? _highlight;
-    private PlayerModel? _playerModel;
+    private CharacterRenderer? _characterRenderer;
     /// <summary>Debug view (F9): terrain is drawn as triangle edges, so face and chunk structure show.</summary>
     public bool Wireframe { get; set; }
     /// <summary>Debug view: outlines the chunk the camera is in.</summary>
     public bool ChunkBorders { get; set; }
-    /// <summary>Feet position of the player model to draw (third-person or debug camera); null draws none.</summary>
-    public System.Numerics.Vector3? PlayerFeet { get; set; }
-    /// <summary>Look direction of the player model; only its horizontal part turns the figure.</summary>
-    public System.Numerics.Vector3 PlayerLook { get; set; } = -System.Numerics.Vector3.UnitZ;
+    /// <summary>Low-poly characters (player figure, NPCs) to draw after the terrain.</summary>
+    public List<CharacterDraw> Characters { get; } = [];
     private ParticleRenderer? _particleRenderer;
     private RainRenderer? _rainRenderer;
     private FireflyRenderer? _fireflyRenderer;
@@ -96,7 +94,7 @@ public class Renderer : IDisposable
         foreach (var shader in new[] { _terrainshader, _fluidShader })
             if (shader != null) { shader.GrassLayer = grass; shader.LeavesLayer = leaves; }
         _highlight = new BlockHighlight(_gl);
-        _playerModel = new PlayerModel(_gl);
+        _characterRenderer = new CharacterRenderer(_gl);
         _sky = new Sky(_gl);
         _particleRenderer = new ParticleRenderer(_gl);
         _rainRenderer = new RainRenderer(_gl);
@@ -227,8 +225,9 @@ public class Renderer : IDisposable
             _fireflyRenderer?.Draw(fireflies, origin, _activeShader.View, _activeShader.Projection,
                 EdwinCraft.Window.WindowSetup.Window.FramebufferSize.Y);
 
-        if (PlayerFeet is { } feet)
-            _playerModel?.Draw(_activeShader.View, _activeShader.Projection, origin.Relative(feet), PlayerLook, _activeShader.Daylight);
+        if (Characters.Count > 0)
+            _characterRenderer?.Draw(Characters, (EdwinCraft.States.Game.DebugCamera ?? _camera).Position, _activeShader.View, _activeShader.Projection,
+                _activeShader.Daylight, _activeShader.FogColor, _activeShader.FogEnd * ShaderManager.FogStartFraction, _activeShader.FogEnd);
 
         if (ChunkBorders)
             _highlight?.Draw(_activeShader.View, _activeShader.Projection, origin.Relative(ChunkCorner(_camera.Position)),
@@ -312,7 +311,7 @@ public class Renderer : IDisposable
         _fluidShader?.Dispose();
         _sky?.Dispose();
         _highlight?.Dispose();
-        _playerModel?.Dispose();
+        _characterRenderer?.Dispose();
         _particleRenderer?.Dispose();
         _rainRenderer?.Dispose();
         _fireflyRenderer?.Dispose();

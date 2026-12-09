@@ -155,6 +155,7 @@ public class Game : IStates
                 _player.BlockPlaced += (position, _) => { if (settings.Sound) sound.PlayPlace(position); };
             }
             _playerRenderer.Particles = _particles;
+            _characters = new CharacterCast(CharacterCast.LoadModels(), _context.World, _context.BlockRegistry);
             _rain = new Rain();
             _playerRenderer.Rain = _rain;
             _fireflies = new Fireflies();
@@ -240,10 +241,7 @@ public class Game : IStates
             if (_benchmark == null)
             {
                 UpdateThirdPersonCamera();
-                _playerRenderer.PlayerFeet = DebugCamera != null || ThirdPersonCamera != null
-                    ? PlayerCamera.Position - new System.Numerics.Vector3(0, EdwinCraft.Core.PhysicsSystem.PlayerBody.EyeHeight, 0)
-                    : null;
-                _playerRenderer.PlayerLook = PlayerCamera.Front;
+                _characters?.FillDraws(_playerRenderer.Characters, DebugCamera != null || ThirdPersonCamera != null, PlayerFeet, PlayerCamera.Front);
                 var viewer = DebugCamera ?? ThirdPersonCamera ?? PlayerCamera;
                 _sound?.SetListener(viewer.Position, viewer.Front, viewer.GlobalUp);
                 _sound?.SetVolume(_context.Settings.SoundVolume);
@@ -519,6 +517,7 @@ public class Game : IStates
             _player.UpdateHeldActions(deltaTime);
             _particles?.Update((float)deltaTime);
             _sound?.UpdateMusic((float)deltaTime, _context.Settings.Music && _context.Settings.Sound);
+            _characters?.Update((float)deltaTime, PlayerFeet, PlayerCamera.Front, _player.Body, _context.Settings.Npcs);
             _weatherSeconds += deltaTime;
             RainIntensity = _context.Settings.Weather ? Rain.Intensity(_weatherSeconds) : 0;
             _playerRenderer.RainIntensity = RainIntensity;
@@ -633,6 +632,9 @@ public class Game : IStates
         _manager?.StateChange(new Menu());
     }
     private BlockParticles? _particles;
+    private CharacterCast? _characters;
+    /// <summary>Feet of the player figure: below the eyes even while flying, where there is no body.</summary>
+    private static Vector3 PlayerFeet => PlayerCamera.Position - new Vector3(0, EdwinCraft.Core.PhysicsSystem.PlayerBody.EyeHeight, 0);
     private Rain? _rain;
     private Fireflies? _fireflies;
     private ushort _grassId;
@@ -694,6 +696,7 @@ public class Game : IStates
             _playerMovement?.Dispose();
             SavePlayer();
             _player?.Dispose();
+            _characters = null;
             _nodeEditor?.Dispose();
             _sound?.Dispose();
             _sound = null;

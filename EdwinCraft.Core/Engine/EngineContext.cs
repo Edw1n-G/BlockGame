@@ -100,6 +100,7 @@ public class EngineContext : IDisposable
         TerrainGenerator = terrainGenerator ?? new TerrainGenerator(NoiseCalculator, Settings, BlockRegistry);
         JobScheduler = jobScheduler ?? new JobScheduler();
         ChunkProvider = chunkProvider ?? new ChunkProvider(gpuMeshFactory, JobScheduler, Settings);
+        ChunkProvider.BlockRegistry ??= BlockRegistry;
         Raycaster = raycaster ?? new Raycaster(ChunkProvider, BlockRegistry);
         Physics = physics ?? new Physics(Raycaster);
         World = world ?? new World(ChunkProvider, BlockRegistry);

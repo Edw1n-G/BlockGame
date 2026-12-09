@@ -12,7 +12,7 @@ public class Lod1Mesher : BaseMesher
     private ushort[] _blockData = [];
     private ushort[]?[] _neighborCache = new ushort[27][];
     
-    public Lod1Mesher(ChunkCoord position, ChunkData chunkData, ChunkProvider? provider = null, BlockRegistry? blockRegistry = null)
+    public Lod1Mesher(ChunkCoord position, ChunkData chunkData, ChunkProvider provider, BlockRegistry blockRegistry)
         : this(position, chunkData, provider, blockRegistry, null) { }
 
     internal Lod1Mesher(ChunkCoord position, ChunkData chunkData, ChunkProvider? provider,

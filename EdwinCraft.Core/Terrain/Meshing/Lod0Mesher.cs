@@ -38,7 +38,7 @@ public class Lod0Mesher : BaseMesher
     
     // The shader converts the packed AO level (0..3) to brightness.
     
-    public Lod0Mesher(ChunkCoord position, ChunkData chunkData, ChunkProvider? provider = null, BlockRegistry? blockRegistry = null)
+    public Lod0Mesher(ChunkCoord position, ChunkData chunkData, ChunkProvider provider, BlockRegistry blockRegistry)
         : this(position, chunkData, provider, blockRegistry, null) { }
 
     internal Lod0Mesher(ChunkCoord position, ChunkData chunkData, ChunkProvider? provider,

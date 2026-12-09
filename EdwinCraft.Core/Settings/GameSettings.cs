@@ -3,7 +3,7 @@ using EdwinCraft.Core.Engine;
 namespace EdwinCraft.Core.Settings;
 
 /// <summary>Stores settings for one engine instance; the static facade resolves the active context.</summary>
-public class GameSettings
+public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
 {
     private readonly Lock _lock = new();
 

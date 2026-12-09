@@ -21,7 +21,7 @@ public sealed unsafe class SoundPlayer : IDisposable
     private readonly List<uint> _allBuffers = [];
     private readonly Random _random = new();
     private int _nextSource;
-    private readonly AmbientLoop _rain, _crickets;
+    private readonly AmbientLoop _rain, _crickets, _birds;
 
     private SoundPlayer(ALContext alc, AL al, Device* device, Context* context)
     {
@@ -34,6 +34,7 @@ public sealed unsafe class SoundPlayer : IDisposable
         }
         _rain = new AmbientLoop(al, Buffers(SoundLibrary.RainLoop)[0], 0.8f);
         _crickets = new AmbientLoop(al, Buffers(SoundLibrary.CricketLoop)[0], 0.25f);
+        _birds = new AmbientLoop(al, Buffers(SoundLibrary.BirdLoop)[0], 0.3f);
     }
 
     public static SoundPlayer? TryCreate()
@@ -74,6 +75,9 @@ public sealed unsafe class SoundPlayer : IDisposable
 
     /// <summary>Night cricket loudness 0..1; 0 stops the loop.</summary>
     public void SetCrickets(float loudness) => _crickets.SetLoudness(loudness);
+
+    /// <summary>Daytime birdsong loudness 0..1; 0 stops the loop.</summary>
+    public void SetBirds(float loudness) => _birds.SetLoudness(loudness);
 
     /// <summary>A looping sound that moves with the listener (ambience), started and stopped by its loudness.</summary>
     private sealed class AmbientLoop
@@ -182,6 +186,7 @@ public sealed unsafe class SoundPlayer : IDisposable
         }
         _rain.Dispose();
         _crickets.Dispose();
+        _birds.Dispose();
         foreach (uint buffer in _allBuffers) _al.DeleteBuffer(buffer);
         _alc.MakeContextCurrent(null);
         _alc.DestroyContext(_context);

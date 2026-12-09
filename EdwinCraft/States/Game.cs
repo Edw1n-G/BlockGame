@@ -219,6 +219,8 @@ public class Game : IStates
                 _sound?.SetVolume(_context.Settings.SoundVolume);
                 _sound?.SetCrickets(CricketLoudness(_context.Settings.DayNight ? DayCycle.Light(TimeOfDay) : 1f, RainIntensity,
                     _context.Settings.Sound && !Paused, viewer.Position.Y < TerrainGenerator.SeaLevel));
+                _sound?.SetBirds(BirdLoudness(_context.Settings.DayNight ? DayCycle.Light(TimeOfDay) : 1f, RainIntensity,
+                    _context.Settings.Sound && !Paused, viewer.Position.Y < TerrainGenerator.SeaLevel || viewer.Position.Y > Rain.SnowLine));
                 _sound?.SetRain(RainLoudness(RainIntensity, eye: viewer.Position, _context.Settings.Sound && !Paused,
                     _context.World.IsFluid((int)MathF.Floor(viewer.Position.X), (int)MathF.Floor(viewer.Position.Y), (int)MathF.Floor(viewer.Position.Z))));
                 PlayFootsteps();
@@ -374,6 +376,17 @@ public class Game : IStates
         // DayCycle.Light runs from NightLight (0.25) at midnight to 1 at day.
         float night = Math.Clamp((0.6f - daylight) / (0.6f - DayCycle.NightLight), 0f, 1f);
         return night * (1 - rainIntensity);
+    }
+
+    /// <summary>
+    /// How loud the daytime birds sing: the mirror of the crickets, full in daylight and fading out below about
+    /// three quarters of it, hushed by rain, silent below sea level and up in the snow.
+    /// </summary>
+    internal static float BirdLoudness(float daylight, float rainIntensity, bool soundOn, bool outOfReach)
+    {
+        if (!soundOn || outOfReach) return 0;
+        float day = Math.Clamp((daylight - 0.6f) / (0.9f - 0.6f), 0f, 1f);
+        return day * (1 - Math.Clamp(rainIntensity, 0f, 1f));
     }
 
     /// <summary>Plays a step sound for the block under a walking player's feet every stride, and a splash on entering water.</summary>

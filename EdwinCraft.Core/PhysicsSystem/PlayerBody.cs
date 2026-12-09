@@ -44,6 +44,22 @@ public sealed class PlayerBody
 
     public Vector3 EyePosition => Position + new Vector3(0, EyeHeight, 0);
 
+    /// <summary>
+    /// How far the view still trails below the feet after a step up, in blocks. Physics moves
+    /// the body onto a ledge in one tick; the camera catches up over a short time instead of
+    /// snapping. Purely visual: collision, saving and any future networking use
+    /// <see cref="Position"/>.
+    /// </summary>
+    public float StepLag { get; private set; }
+
+    /// <summary>Eye position for the camera: <see cref="EyePosition"/> lowered by <see cref="StepLag"/>.</summary>
+    public Vector3 SmoothedEyePosition => EyePosition - new Vector3(0, StepLag, 0);
+
+    /// <summary>Share of the remaining step lag closed per second (exponential ease-out).</summary>
+    public const float StepLagRate = 14f;
+    /// <summary>Slowest catch-up, in blocks per second, so the ease ends instead of creeping.</summary>
+    public const float StepLagMinSpeed = 1.5f;
+
     public AABB Bounds => BoundsAt(Position);
 
     public static AABB BoundsAt(Vector3 feet) => new()
@@ -62,6 +78,7 @@ public sealed class PlayerBody
     public void Stop()
     {
         VerticalVelocity = 0;
+        StepLag = 0;
         OnGround = false;
     }
 
@@ -71,6 +88,7 @@ public sealed class PlayerBody
     {
         float dt = Math.Clamp(seconds, 0, MaxStepSeconds);
         if (dt == 0) return;
+        if (StepLag > 0) StepLag = Math.Max(0, StepLag - Math.Max(StepLag * StepLagRate, StepLagMinSpeed) * dt);
         if (InFluid)
         {
             // Holding jump swims up (and out onto a shore); otherwise sink slowly.
@@ -100,9 +118,12 @@ public sealed class PlayerBody
             && MathF.Abs(stepped.X) + MathF.Abs(stepped.Z) > MathF.Abs(dx) + MathF.Abs(dz) + Epsilon)
         {
             Position += new Vector3(stepped.X, dy + stepped.Y, stepped.Z);
+            StepLag = Math.Min(StepLag + Math.Max(0, stepped.Y), StepHeight);
             return;
         }
         Position += new Vector3(dx, dy, dz);
+        // Falling or jumping closes the gap too, so the view never sinks below where it was.
+        if (StepLag > 0 && dy != 0) StepLag = Math.Max(0, StepLag - MathF.Abs(dy));
     }
 
     /// <summary>Highest ledge, in blocks, that walking climbs without jumping.</summary>

@@ -47,6 +47,9 @@ public class Renderer : IDisposable
     public System.Numerics.Vector3 PlayerLook { get; set; } = -System.Numerics.Vector3.UnitZ;
     private ParticleRenderer? _particleRenderer;
     private RainRenderer? _rainRenderer;
+    private FireflyRenderer? _fireflyRenderer;
+    /// <summary>Fireflies to draw; null draws none.</summary>
+    public Fireflies? Fireflies { get; set; }
     /// <summary>Rain drops to draw; null draws none.</summary>
     public Rain? Rain { get; set; }
     /// <summary>Rain strength in [0, 1]; darkens the sky and the terrain light.</summary>
@@ -97,6 +100,7 @@ public class Renderer : IDisposable
         _sky = new Sky(_gl);
         _particleRenderer = new ParticleRenderer(_gl);
         _rainRenderer = new RainRenderer(_gl);
+        _fireflyRenderer = new FireflyRenderer(_gl);
         _terrainTexture = terrainTexture;
         
         _gl.Enable(EnableCap.Multisample);
@@ -219,6 +223,10 @@ public class Renderer : IDisposable
             _particleRenderer?.Draw(particles, _activeShader.View, _activeShader.Projection, _terrainTexture,
                 ViewportHeight, _activeShader.Daylight);
 
+        if (Fireflies is { Count: > 0 } fireflies && !CameraInWater)
+            _fireflyRenderer?.Draw(fireflies, _activeShader.View, _activeShader.Projection,
+                EdwinCraft.Window.WindowSetup.Window.FramebufferSize.Y);
+
         if (PlayerFeet is { } feet)
             _playerModel?.Draw(_activeShader.View, _activeShader.Projection, feet, PlayerLook, _activeShader.Daylight);
 
@@ -304,6 +312,7 @@ public class Renderer : IDisposable
         _playerModel?.Dispose();
         _particleRenderer?.Dispose();
         _rainRenderer?.Dispose();
+        _fireflyRenderer?.Dispose();
         _disposed = true;
     }
     

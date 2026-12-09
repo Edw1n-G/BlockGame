@@ -1,0 +1,31 @@
+// An old swamp witch: hunched over her walking staff, long white hair, ragged robe. She shuffles with a
+// crooked limp, 10 poses per second. Mesh: witch.glb from tools/characters/build_characters.py.
+{
+  "walkSpeed": 0.9,
+  "mesh": "witch.glb",
+  "clips": {
+    "idle": { "length": 4, "fps": 10, "keys": {
+      "torso":    [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 2, "rotate": [4, 0, 0] } ],
+      "head":     [ { "time": 0, "rotate": [0, -25, 0] }, { "time": 1.2, "rotate": [0, -25, 0] }, { "time": 1.6, "rotate": [-8, 20, 6] },
+                    { "time": 3.2, "rotate": [-8, 20, 6] } ],
+      "hair":     [ { "time": 0, "rotate": [0, 0, 2] }, { "time": 2, "rotate": [3, 0, -2] } ],
+      "forearmL": [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 2.6, "rotate": [0, 0, 0] }, { "time": 2.8, "rotate": [-25, 0, 10] },
+                    { "time": 3.0, "rotate": [-10, 0, 0] }, { "time": 3.2, "rotate": [-25, 0, 10] }, { "time": 3.6, "rotate": [0, 0, 0] } ]
+    } },
+    "walk": { "length": 1.4, "fps": 10, "speed": 0.9, "keys": {
+      "hips":  [ { "time": 0, "move": [0, 0, 0], "rotate": [0, 0, 5] }, { "time": 0.35, "move": [0, -0.015, 0], "rotate": [0, 0, 3] },
+                 { "time": 0.7, "move": [0, 0.01, 0], "rotate": [0, 0, -2] }, { "time": 1.05, "move": [0, -0.06, 0], "rotate": [0, 0, 7] } ],
+      "torso": [ { "time": 0, "rotate": [4, 6, -3] }, { "time": 0.7, "rotate": [8, -4, 2] }, { "time": 1.05, "rotate": [12, 0, -6] } ],
+      "head":  [ { "time": 0, "rotate": [-4, 0, 4] }, { "time": 0.7, "rotate": [2, 0, -2] }, { "time": 1.05, "rotate": [6, 0, 8] } ],
+      "hair":  [ { "time": 0, "rotate": [-3, 0, -3] }, { "time": 0.7, "rotate": [5, 0, 3] } ],
+      "legL":  [ { "time": 0, "rotate": [-18, 0, 0] }, { "time": 0.7, "rotate": [14, 0, 0] } ],
+      "legR":  [ { "time": 0, "rotate": [6, 0, 0] }, { "time": 0.7, "rotate": [-6, 0, 4] }, { "time": 1.05, "rotate": [0, 0, 6] } ],
+      "armR":  [ { "time": 0, "rotate": [-14, 0, 0] }, { "time": 0.7, "rotate": [8, 0, 0] } ],
+      "armL":  [ { "time": 0, "rotate": [8, 0, 4] }, { "time": 0.7, "rotate": [-6, 0, 2] } ]
+    } },
+    "fall": { "length": 0.4, "fps": 10, "keys": {
+      "armL": [ { "time": 0, "rotate": [-20, 0, 50] }, { "time": 0.2, "rotate": [-20, 0, 65] } ],
+      "head": [ { "time": 0, "rotate": [-20, 0, 0] } ]
+    } }
+  }
+}

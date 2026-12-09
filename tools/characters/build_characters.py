@@ -655,6 +655,563 @@ def critter_spec():
 
 
 # ---------------------------------------------------------------------------------------------
+# More NPCs: swamp witch, jester, vampire, town official (original designs on common archetypes)
+# ---------------------------------------------------------------------------------------------
+
+def body_graph(spine, neck, head, arms, legs=None, robe=None, pelvis=None):
+    """A humanoid joint graph from explicit node lists.
+
+    spine/neck/head/robe: [(pos, r)] chains (robe hangs from the pelvis down to the ground and
+    replaces the legs); arms: [(attach index in spine, [(pos, r)...])]; legs: [(pos, r)] for the
+    left leg, mirrored for the right. Returns (graph, {name: node index}).
+    """
+    g = Graph()
+    p = g.node(pelvis[0], pelvis[1])
+    first_spine = len(g.nodes)
+    top = g.chain(p, spine)
+    neck_top = g.chain(top, neck)
+    head_first = len(g.nodes)
+    g.chain(neck_top, head)
+    for attach, arm in arms:
+        g.chain(first_spine + attach, arm)
+    if legs:
+        for side in (1, -1):
+            g.chain(p, [((side * x, y, z), r) for (x, y, z), r in legs])
+    if robe:
+        g.chain(p, robe)
+    return g, {"pelvis": p, "head": head_first, "spine": first_spine}
+
+
+def mirrored_arm(nodes):
+    return [((-x, y, z), r) for (x, y, z), r in nodes]
+
+
+def near_segment(p, a, b, r):
+    return dist_segment(p, Vector(a), Vector(b)) < r
+
+
+def witch_spec():
+    # Hunched over: the spine curves forward, the head hangs in front of the chest.
+    spine = [((0, 0.97, 0.01), 0.15), ((0, 1.09, 0.04), 0.15), ((0, 1.19, 0.09), 0.145),
+             ((0, 1.27, 0.15), 0.12)]
+    neck = [((0, 1.31, 0.2), 0.052), ((0, 1.35, 0.24), 0.056)]
+    head = [((0, 1.385, 0.285), 0.07), ((0, 1.44, 0.3), 0.098), ((0, 1.5, 0.3), 0.104),
+            ((0, 1.56, 0.29), 0.088), ((0, 1.6, 0.28), 0.045)]
+    robe = [((0, 0.7, 0.0), 0.19), ((0, 0.45, -0.01), 0.23), ((0, 0.2, -0.01), 0.26),
+            ((0, 0.05, 0.0), 0.27), ((0, 0.0, 0.0), 0.2)]
+    # Left arm hangs bony and bent; the right hand grips a walking staff in front of her.
+    armL, elbowL, tipL = a_pose_arm((0.17, 1.2, 0.12), 14, 35, 0.22, 0.21, 0.1,
+                                    (0.05, 0.044, 0.036, 0.032, 0.025, 0.033, 0.02))
+    armR, elbowR, tipR = a_pose_arm((0.17, 1.2, 0.12), 10, 70, 0.22, 0.2, 0.08,
+                                    (0.05, 0.044, 0.036, 0.032, 0.025, 0.034, 0.024))
+    armR = mirrored_arm(armR)
+    elbowR, tipR = mirror(elbowR), mirror(tipR)
+    hand = Vector(armR[5][0])
+    g, at = body_graph(spine, neck, head,
+                       [(2, [((0.1, 1.24, 0.09), 0.08)] + armL), (2, [((-0.1, 1.24, 0.09), 0.08)] + armR)],
+                       robe=robe, pelvis=((0, 0.85, 0), 0.16))
+    grip = min(range(len(g.nodes)), key=lambda i: (g.nodes[i][0] - hand).length)  # right mid-hand node
+    staff_x, staff_z = hand.x - 0.01, hand.z + 0.01
+    staff_top = hand.y + 0.42
+    g.chain(grip, [((staff_x, hand.y + 0.12, staff_z), 0.022), ((staff_x, hand.y + 0.3, staff_z), 0.022),
+                   ((staff_x, staff_top - 0.04, staff_z), 0.034), ((staff_x, staff_top, staff_z), 0.05),
+                   ((staff_x, staff_top + 0.05, staff_z), 0.03)])
+    g.chain(grip, [((staff_x, hand.y - 0.15, staff_z), 0.024), ((staff_x, 0.45, staff_z), 0.024),
+                   ((staff_x, 0.03, staff_z), 0.02), ((staff_x, 0.0, staff_z), 0.012)])
+    # Long white hair falls over her back.
+    g.chain(at["head"] + 3, [((0, 1.5, 0.2), 0.1), ((0, 1.4, 0.13), 0.09), ((0, 1.26, -0.06), 0.07),
+                             ((0, 1.1, -0.12), 0.05), ((0, 0.98, -0.14), 0.022)])
+
+    bones = [
+        ("hips", None, (0, 0.85, 0), (0, 0.7, 0)),
+        ("torso", "hips", (0, 0.95, 0.01), (0, 1.3, 0.18)),
+        ("head", "torso", (0, 1.33, 0.22), (0, 1.6, 0.29)),
+        ("hair", "head", (0, 1.5, 0.2), (0, 1.0, -0.13)),
+        ("armL", "torso", (0.17, 1.2, 0.12), elbowL),
+        ("forearmL", "armL", elbowL, tipL),
+        ("armR", "torso", (-0.17, 1.2, 0.12), elbowR),
+        ("forearmR", "armR", elbowR, tipR),
+        ("legL", "hips", (0.09, 0.8, 0), (0.09, 0.05, 0.02)),
+        ("legR", "hips", (-0.09, 0.8, 0), (-0.09, 0.05, 0.02)),
+    ]
+
+    def deform(p):
+        if 0.7 < p.y < 1.3 and abs(p.x) < 0.16:
+            p.z = 0.08 * (p.y - 0.85) + (p.z - 0.08 * (p.y - 0.85)) * 0.85
+        if p.y < 0.0:
+            p.y = 0.0
+        return p
+
+    skin, skinDark = hexc("#b9b79c"), hexc("#7f7d62")
+    hair, hairDark = hexc("#dcd9cf"), hexc("#8f8c84")
+    robe_c, robeDark = hexc("#2d2b30"), hexc("#151418")
+    wood, woodDark = hexc("#4b3522"), hexc("#2a1c12")
+    bone_c = hexc("#e2dcc6")
+    hc = Vector((0, 1.5, 0.3))
+
+    def is_staff(p):
+        return math.hypot(p.x - staff_x, p.z - staff_z) < 0.06 and (p.y > hand.y + 0.06 or p.y < hand.y - 0.07)
+
+    def region(t):
+        p, b = t.p, t.bone
+        if b == "forearmR" and is_staff(p):
+            return "skull" if p.y > staff_top - 0.07 else "staff"
+        if b == "hair":
+            return "hair"
+        if b == "head":
+            l = p - hc
+            if l.y > 0.05 or l.z < -0.02 or (abs(l.x) > 0.07 and l.y > -0.07):
+                return "hair"
+            return "skin"
+        if b in ("forearmL", "forearmR"):
+            tip = Vector(tipL if b == "forearmL" else tipR)
+            return "skin" if (p - tip).length < 0.16 else "robe"
+        return "robe"
+
+    def paint(t):
+        p, n = t.p, t.n
+        r = region(t)
+        if r == "staff":
+            col = wood * (0.8 + 0.35 * noise(Vector((p.x * 40, p.y * 4, p.z * 40)), 2))
+            if (p.y * 13) % 1.0 < 0.06:
+                col = woodDark  # knots and twine
+            return col * grain(t, 0.05)
+        if r == "skull":
+            col = bone_c
+            l = Vector((p.x - staff_x, p.y - staff_top, p.z - staff_z))
+            if l.z > 0.01 and ellipse(abs(l.x) - 0.018, l.y - 0.005, 0.013, 0.014) < 1:
+                col = hexc("#1b1612")  # eye sockets
+            if l.z > 0.01 and abs(l.x) < 0.02 and -0.04 < l.y < -0.03 and (l.x * 300) % 2 < 1:
+                col = hexc("#3a3128")  # teeth
+            return col * grain(t, 0.06)
+        if r == "hair":
+            ang = math.atan2(p.x, p.z - 0.2)
+            v = 0.72 + 0.4 * noise(Vector((ang * 12, p.y * 4, 0)), 1.2)
+            return mix(hairDark, hair, v - 0.3) * grain(t, 0.05)
+        if r == "skin":
+            col = mix(skin, skinDark, abs(n.x) * 0.3)
+            if t.bone == "head":
+                col = witch_face(p - hc, col)
+            elif ((p.x + p.z) * 150) % 1.0 < 0.15:
+                col = mix(col, skinDark, 0.6)  # bony knuckles
+            return col * grain(t, 0.03)
+        # robe: rags with vertical tears and a frayed hem
+        ang = math.atan2(p.x, p.z)
+        streak = noise(Vector((ang * 9, p.y * 2, 0)), 1.5)
+        col = mix(robeDark, robe_c, 0.3 + 0.9 * streak)
+        if p.y < 0.12 and ((ang * 14) % 1.0 < 0.35):
+            col = robeDark * 0.7  # frayed hem
+        if t.bone == "torso" and abs(p.y - 0.95) < 0.025:
+            col = hexc("#4a3b2a")  # rope belt
+        return col * grain(t, 0.06)
+
+    def witch_face(l, col):
+        x, y, ax = l.x, l.y, abs(l.x)
+        # wrinkles across the forehead and cheeks
+        if ax < 0.06 and 0.02 < y < 0.05 and ((y / 0.011) % 1.0 < 0.25):
+            col = mix(col, skinDark, 0.5)
+        # dark hollow sockets with pale staring eyes
+        dx, dy = ax - 0.036, y + 0.005
+        if ellipse(dx, dy, 0.024, 0.02) < 1:
+            col = hexc("#2b2924")
+            if ellipse(dx, dy, 0.012, 0.009) < 1:
+                col = hexc("#e9e6d4")
+                if ellipse(dx, dy, 0.004, 0.005) < 1:
+                    col = hexc("#3c4a2a")
+        # long crooked nose drawn as a shadow and a lit ridge
+        if abs(x - 0.004 + y * 0.1) < 0.006 and -0.06 < y < -0.005:
+            col = mix(col, skinDark, 0.7)
+        if abs(x - 0.012) < 0.004 and -0.06 < y < -0.01:
+            col = mix(col, hexc("#d6d3b7"), 0.6)
+        # gaping mouth
+        if ellipse(x, y + 0.085, 0.02, 0.009) < 1:
+            col = hexc("#2a1815")
+        if ellipse(x, y + 0.085, 0.024, 0.013) < 1 and col != hexc("#2a1815"):
+            col = mix(col, skinDark, 0.6)
+        # warts
+        if ellipse(x + 0.045, y + 0.05, 0.005, 0.005) < 1:
+            col = hexc("#6f6b4a")
+        return col
+
+    return dict(name="witch", graph=g, bones=bones, deform=deform, paint=paint, region=region,
+                skinRegions={"skin", "hair"}, target=1300, headScale=1.7,
+                sphereBones={"head"}, bigBones={"head"}, uprightBones={"hips"})
+
+
+def jester_spec():
+    spine = [((0, 1.05, 0), 0.095), ((0, 1.16, 0), 0.09), ((0, 1.27, 0.005), 0.108),
+             ((0, 1.37, 0), 0.115), ((0, 1.44, 0), 0.095)]
+    neck = [((0, 1.5, 0.005), 0.04), ((0, 1.56, 0.01), 0.042)]
+    head = [((0, 1.6, 0.03), 0.058), ((0, 1.65, 0.015), 0.085), ((0, 1.72, 0.0), 0.09),
+            ((0, 1.78, -0.01), 0.075), ((0, 1.81, -0.012), 0.04)]
+    arm, elbow, tip = a_pose_arm((0.17, 1.42, 0), 18, 15, 0.27, 0.27, 0.15,
+                                 (0.045, 0.04, 0.034, 0.03, 0.024, 0.034, 0.016))
+    legs = [((0.075, 0.93, 0), 0.068), ((0.078, 0.72, 0), 0.056), ((0.08, 0.5, 0.005), 0.042),
+            ((0.08, 0.34, -0.01), 0.046), ((0.08, 0.2, -0.005), 0.034), ((0.08, 0.07, 0), 0.032),
+            ((0.08, 0.035, 0.03), 0.036), ((0.08, 0.03, 0.12), 0.026), ((0.08, 0.06, 0.2), 0.014)]
+    g, at = body_graph(spine, neck, head,
+                       [(4, [((0.1, 1.45, 0), 0.06)] + arm), (4, [((-0.1, 1.45, 0), 0.06)] + mirrored_arm(arm))],
+                       legs=legs, pelvis=((0, 0.97, 0), 0.105))
+    # A three-pointed cap: the points curl out and down and end in bells (painted gold).
+    crown = at["head"] + 3
+    for d in ((1, 0), (-1, 0), (0, -1)):
+        sx, sz = d
+        g.chain(crown, [((sx * 0.07, 1.84, sz * 0.07), 0.045), ((sx * 0.15, 1.88, sz * 0.15), 0.028),
+                        ((sx * 0.21, 1.84, sz * 0.21), 0.018), ((sx * 0.235, 1.79, sz * 0.235), 0.026)])
+    bones = [
+        ("hips", None, (0, 0.98, 0), (0, 0.88, 0)),
+        ("torso", "hips", (0, 1.07, 0), (0, 1.5, 0)),
+        ("head", "torso", (0, 1.53, 0), (0, 1.82, 0)),
+        ("armL", "torso", (0.17, 1.42, 0), elbow),
+        ("forearmL", "armL", elbow, tip),
+        ("armR", "torso", (-0.17, 1.42, 0), mirror(elbow)),
+        ("forearmR", "armR", mirror(elbow), mirror(tip)),
+        ("thighL", "hips", (0.075, 0.93, 0), (0.08, 0.5, 0)),
+        ("shinL", "thighL", (0.08, 0.5, 0), (0.08, 0.05, 0.1)),
+        ("thighR", "hips", (-0.075, 0.93, 0), (-0.08, 0.5, 0)),
+        ("shinR", "thighR", (-0.08, 0.5, 0), (-0.08, 0.05, 0.1)),
+    ]
+
+    def deform(p):
+        p = slope_shoulders(p, 1.5)
+        if 0.9 < p.y < 1.48 and abs(p.x) < 0.13:
+            p.z *= 0.8
+        if p.y < 0.0:
+            p.y = 0.0
+        return p
+
+    red, redDark = hexc("#c4352b"), hexc("#7d1b16")
+    crimson = hexc("#8e2235")
+    skin, skinDark = hexc("#e2b78f"), hexc("#b9876a")
+    glove = hexc("#c9a56a")
+    gold = hexc("#e0b84a")
+    ruff = hexc("#ebe6d8")
+    hc = Vector((0, 1.7, 0.0))
+
+    def region(t):
+        p, b = t.p, t.bone
+        if b == "head":
+            l = p - hc
+            if p.y > 1.8 or math.hypot(p.x, p.z) > 0.13:
+                return "bell" if math.hypot(p.x, p.z) > 0.21 and p.y < 1.83 else "cap"
+            if l.y > 0.04 or l.z < -0.01 or abs(l.x) > 0.075:
+                return "cap"
+            return "skin"
+        if b == "torso" and 1.47 < p.y < 1.56:
+            return "ruff"
+        if b in ("forearmL", "forearmR"):
+            t_ = Vector(tip if b == "forearmL" else mirror(tip))
+            return "glove" if (p - t_).length < 0.2 else "suit"
+        return "suit"
+
+    def paint(t):
+        p, n = t.p, t.n
+        r = region(t)
+        left = p.x >= 0
+        if r == "bell":
+            return gold * (0.8 + 0.4 * max(0.0, n.y)) * grain(t, 0.04)
+        if r == "cap":
+            ang = math.atan2(p.x, p.z)
+            col = red if (ang > 0) != (ang > 2.4 or ang < -2.4) else crimson  # two-tone panels
+            if p.y < 1.75 and abs(p.y - 1.745) < 0.012:
+                col = gold  # brim band
+            return col * (0.9 + 0.15 * noise(p, 40)) * grain(t, 0.05)
+        if r == "ruff":
+            ang = math.atan2(p.x, p.z)
+            pleat = (ang / (2 * math.pi) * 24) % 1.0
+            col = ruff * (0.75 + 0.35 * pleat)
+            if p.y < 1.48:
+                col = col * 0.7
+            return col * grain(t, 0.04)
+        if r == "skin":
+            l = p - hc
+            col = mix(skin, skinDark, abs(n.x) * 0.3)
+            return jester_face(l, col) * grain(t, 0.03)
+        if r == "glove":
+            col = glove
+            if ((p.x + p.z) * 140) % 1.0 < 0.15:
+                col = mix(col, hexc("#8c6a3a"), 0.5)
+            return col * grain(t, 0.04)
+        # tight suit: one side red, the other crimson; folds at joints; a gold diamond on the chest
+        col = red if left else crimson
+        if t.bone in ("thighL", "thighR", "shinL", "shinR"):
+            col = crimson if left else red
+        if t.bone in ("shinL", "shinR") and p.y < 0.09:
+            col = gold if p.y > 0.075 else col * 0.85  # pointed shoes with a gold trim
+        if t.bone == "torso" and p.z > 0 and ellipse(abs(p.x) * 1.0, p.y - 1.28, 0.045, 0.07) < 1 \
+                and abs(p.x) + abs(p.y - 1.28) * 0.65 < 0.045:
+            col = gold
+        for joint_y in (1.15, 0.5):
+            if abs(p.y - joint_y) < 0.05 and t.bone not in ("torso", "hips"):
+                col = mix(col, redDark, 0.35 * max(0.0, math.sin((p.y - joint_y) / 0.05 * math.pi * 2)))
+        return col * (0.9 + 0.12 * noise(p, 30)) * grain(t, 0.04)
+
+    def jester_face(l, col):
+        x, y, ax = l.x, l.y, abs(l.x)
+        if ellipse(ax - 0.05, y + 0.045, 0.016, 0.009) < 1:
+            col = mix(col, hexc("#e0786a"), 0.55)  # rosy cheeks
+        dx, dy = ax - 0.034, y + 0.002
+        if ellipse(dx, dy, 0.016, 0.009) < 1:  # sly, half-closed almond eyes
+            col = hexc("#f1ece0")
+            if ellipse(dx + 0.002, dy - 0.002, 0.007, 0.007) < 1:
+                col = hexc("#3b2a1a")
+        if -0.016 < dx < 0.018 and 0.006 < dy < 0.012:
+            col = hexc("#3b2416")  # heavy lids
+        if 0.015 < ax < 0.06 and abs(y - 0.032 - (ax - 0.015) * 0.5) < 0.0035:
+            col = hexc("#5a3a24")  # brows arched high
+        if abs(x) < 0.004 and -0.04 < y < -0.008:
+            col = mix(col, skinDark, 0.6)  # long thin nose
+        if ax < 0.026 and abs(y + 0.07 - ax * ax * 30 + 0.003) < 0.003:
+            col = hexc("#9a3a34")  # wide smirk
+        return col
+
+    return dict(name="jester", graph=g, bones=bones, deform=deform, paint=paint, region=region,
+                skinRegions={"skin"}, target=1400, headScale=1.7,
+                sphereBones={"head"}, bigBones={"head"}, uprightBones={"hips", "torso"})
+
+
+def vampire_spec():
+    spine = [((0, 1.08, 0), 0.105), ((0, 1.2, 0), 0.105), ((0, 1.32, 0.01), 0.118),
+             ((0, 1.42, 0.02), 0.122), ((0, 1.5, 0.03), 0.1)]
+    neck = [((0, 1.56, 0.05), 0.042), ((0, 1.61, 0.065), 0.044)]
+    # A tall bald dome of a head.
+    head = [((0, 1.65, 0.085), 0.058), ((0, 1.7, 0.07), 0.08), ((0, 1.77, 0.055), 0.088),
+            ((0, 1.84, 0.045), 0.082), ((0, 1.89, 0.04), 0.06), ((0, 1.92, 0.038), 0.03)]
+    arm, elbow, tip = a_pose_arm((0.16, 1.47, 0.03), 8, 10, 0.27, 0.27, 0.2,
+                                 (0.05, 0.045, 0.038, 0.034, 0.026, 0.03, 0.012))
+    robe = [((0, 0.75, 0.0), 0.15), ((0, 0.45, 0.0), 0.17), ((0, 0.15, 0.0), 0.185),
+            ((0, 0.04, 0.0), 0.185), ((0, 0.0, 0.0), 0.13)]
+    g, at = body_graph(spine, neck, head,
+                       [(4, [((0.1, 1.5, 0.03), 0.066)] + arm), (4, [((-0.1, 1.5, 0.03), 0.066)] + mirrored_arm(arm))],
+                       robe=robe, pelvis=((0, 0.97, 0), 0.115))
+    # Small pointed ears.
+    for s in (1, -1):
+        g.chain(at["head"] + 2, [((s * 0.085, 1.78, 0.05), 0.022), ((s * 0.118, 1.81, 0.025), 0.01)])
+    bones = [
+        ("hips", None, (0, 0.97, 0), (0, 0.8, 0)),
+        ("torso", "hips", (0, 1.08, 0), (0, 1.55, 0.04)),
+        ("head", "torso", (0, 1.6, 0.06), (0, 1.92, 0.04)),
+        ("armL", "torso", (0.16, 1.47, 0.03), elbow),
+        ("forearmL", "armL", elbow, tip),
+        ("armR", "torso", (-0.16, 1.47, 0.03), mirror(elbow)),
+        ("forearmR", "armR", mirror(elbow), mirror(tip)),
+        ("legL", "hips", (0.08, 0.92, 0), (0.08, 0.05, 0.02)),
+        ("legR", "hips", (-0.08, 0.92, 0), (-0.08, 0.05, 0.02)),
+    ]
+
+    def deform(p):
+        p = slope_shoulders(p, 1.54)
+        if 0.85 < p.y < 1.53 and abs(p.x) < 0.13:
+            p.z = 0.03 + (p.z - 0.03) * 0.72
+        if p.y < 0.0:
+            p.y = 0.0
+        return p
+
+    coat, coatDark = hexc("#22212a"), hexc("#0f0e14")
+    skin, skinDark = hexc("#dcdbd0"), hexc("#9a9a8f")
+    hc = Vector((0, 1.78, 0.055))
+
+    def region(t):
+        p, b = t.p, t.bone
+        if b == "head" and p.y > 1.6:
+            return "skin"
+        if b in ("forearmL", "forearmR"):
+            t_ = Vector(tip if b == "forearmL" else mirror(tip))
+            return "skin" if (p - t_).length < 0.24 else "coat"
+        return "coat"
+
+    def paint(t):
+        p, n = t.p, t.n
+        r = region(t)
+        if r == "skin":
+            col = mix(skin, skinDark, abs(n.x) * 0.45)
+            if t.bone == "head":
+                if t.n.y > 0.5:
+                    col = mix(col, hexc("#f2f1ea"), 0.4)  # shine on the bald dome
+                if p.z - hc.z > 0.02:
+                    col = vampire_face(p - hc, col)
+            else:
+                d = (p - Vector(tip if t.bone == "forearmL" else mirror(tip))).length
+                if d < 0.02:
+                    col = hexc("#3d3a33")  # dark claw nails
+                elif d < 0.14 and ((p.x + p.z) * 120) % 1.0 < 0.2:
+                    col = mix(col, skinDark, 0.7)  # long finger gaps
+            return col * grain(t, 0.03)
+        # long greatcoat: two rows of buttons, high collar, vertical folds
+        col = coat * (0.85 + 0.3 * noise(Vector((math.atan2(p.x, p.z) * 6, p.y * 1.5, 0)), 1.5))
+        if t.bone in ("torso", "hips") and p.z > 0.04:
+            if 0.75 < p.y < 1.45 and abs(abs(p.x) - 0.03) < 0.008 and ((p.y * 16) % 1.0 < 0.35):
+                col = hexc("#77767a")
+            if abs(p.x) < 0.004:
+                col = coatDark
+        if 1.47 < p.y < 1.56 and t.bone == "torso":
+            col = coatDark * 1.4  # raised collar
+        if p.y < 0.06:
+            col = coatDark
+        return col * grain(t, 0.05)
+
+    def vampire_face(l, col):
+        x, y, ax = l.x, l.y, abs(l.x)
+        dx, dy = ax - 0.033, y + 0.0
+        if ellipse(dx, dy, 0.024, 0.022) < 1:
+            col = mix(col, hexc("#4b4a52"), 0.75)  # sunken rings
+        if ellipse(dx, dy, 0.013, 0.013) < 1:
+            col = hexc("#f3f1e6")  # round staring eyes
+            if ellipse(dx, dy, 0.005, 0.005) < 1:
+                col = hexc("#111010")
+        if 0.012 < ax < 0.06 and abs(y - 0.03 + (ax - 0.012) * 0.35) < 0.0045:
+            col = hexc("#1b1a1d")  # heavy dark brows
+        if abs(x) < 0.006 and -0.05 < y < -0.01:
+            col = mix(col, skinDark, 0.55)  # hooked nose shadow
+        if ax < 0.018 and abs(y + 0.075) < 0.003:
+            col = hexc("#3a2f30")  # thin mouth
+        if ax < 0.01 and -0.085 < y < -0.072 and ax > 0.002:
+            col = hexc("#f6f4ea")  # two pointed front teeth
+        return col
+
+    return dict(name="vampire", graph=g, bones=bones, deform=deform, paint=paint, region=region,
+                skinRegions={"skin"}, target=1300, headScale=1.7,
+                sphereBones={"head"}, bigBones={"head"}, uprightBones={"hips", "torso"})
+
+
+def official_spec():
+    arm, elbow, tip = a_pose_arm((0.2, 1.37, 0), 15, 15, 0.24, 0.235, 0.12,
+                                 (0.058, 0.052, 0.046, 0.042, 0.033, 0.04, 0.026))
+    h = {
+        "pelvis": 0.9, "pelvisR": 0.15,
+        "spine": [((0, 1.0, 0.005), 0.152), ((0, 1.1, 0.012), 0.158), ((0, 1.21, 0.005), 0.15),
+                  ((0, 1.32, 0), 0.145), ((0, 1.41, 0), 0.115)],
+        "chestIndex": 4,
+        "neck": [((0, 1.47, 0.005), 0.056), ((0, 1.51, 0.012), 0.058)],
+        "head": [((0, 1.56, 0.03), 0.09), ((0, 1.62, 0.018), 0.115), ((0, 1.69, 0.008), 0.118),
+                 ((0, 1.76, 0.0), 0.1), ((0, 1.8, -0.004), 0.05)],
+        "arm": [((0.1, 1.43, -0.005), 0.068), ((0.17, 1.39, 0), 0.064)] + arm,
+        "leg": [((0.1, 0.84, 0), 0.088), ((0.098, 0.68, 0), 0.075), ((0.097, 0.47, 0.005), 0.058),
+                ((0.097, 0.31, -0.008), 0.056), ((0.097, 0.16, 0), 0.047), ((0.097, 0.07, 0), 0.045),
+                ((0.097, 0.04, 0.04), 0.047), ((0.097, 0.035, 0.12), 0.036)],
+    }
+    g = humanoid(h)
+    bones = [
+        ("hips", None, (0, 0.92, 0), (0, 0.8, 0)),
+        ("torso", "hips", (0, 1.02, 0), (0, 1.45, 0)),
+        ("head", "torso", (0, 1.49, 0.01), (0, 1.8, 0.0)),
+        ("armL", "torso", (0.2, 1.37, 0), elbow),
+        ("forearmL", "armL", elbow, tip),
+        ("armR", "torso", (-0.2, 1.37, 0), mirror(elbow)),
+        ("forearmR", "armR", mirror(elbow), mirror(tip)),
+        ("legL", "hips", (0.1, 0.86, 0), (0.097, 0.05, 0.06)),
+        ("legR", "hips", (-0.1, 0.86, 0), (-0.097, 0.05, 0.06)),
+    ]
+
+    def deform(p):
+        p = slope_shoulders(p, 1.46)
+        if 0.82 < p.y < 1.44 and abs(p.x) < 0.17:
+            p.z *= 0.8
+            if 0.95 < p.y < 1.22 and p.z > 0:  # paunch
+                p.z += 0.035 * math.sin((p.y - 0.95) / 0.27 * math.pi) * max(0.0, 1 - abs(p.x) / 0.13)
+        if p.y < 0.0:
+            p.y = 0.0
+        return p
+
+    suit, suitDark = hexc("#2a3247"), hexc("#151a28")
+    shirt, tie = hexc("#eceae4"), hexc("#9b2a2a")
+    skin, skinDark = hexc("#e3b597"), hexc("#bd8a70")
+    hair = hexc("#7a6f63")
+    shoe = hexc("#151515")
+    hc = Vector((0, 1.66, 0.012))
+
+    def region(t):
+        p, b = t.p, t.bone
+        if b == "head" and p.y > 1.5:
+            l = p - hc
+            if l.y < 0.06 and (l.z < -0.03 or (abs(l.x) > 0.095 and l.y > -0.03)) and l.y > -0.06:
+                return "hair"
+            return "skin"
+        if b in ("forearmL", "forearmR"):
+            t_ = Vector(tip if b == "forearmL" else mirror(tip))
+            return "skin" if (p - t_).length < 0.13 else "suit"
+        if b in ("legL", "legR") and p.y < 0.1:
+            return "shoe"
+        if b == "torso" and p.z > 0.02:
+            opening = max(0.0, (p.y - 1.13) * 0.35)
+            if abs(p.x) < opening:
+                return "shirt"
+        if b in ("torso", "head") and 1.43 < p.y < 1.5:
+            return "shirt"
+        if b in ("torso", "head") and p.y >= 1.5:
+            return "skin"
+        return "suit"
+
+    def paint(t):
+        p, n = t.p, t.n
+        r = region(t)
+        if r == "hair":
+            v = 0.75 + 0.35 * noise(Vector((math.atan2(p.x, p.z) * 14, p.y * 50, 0)), 1)
+            return hair * v * grain(t, 0.05)
+        if r == "skin":
+            col = mix(skin, skinDark, abs(n.x) * 0.35)
+            if t.bone == "head":
+                l = p - hc
+                if l.y > 0.05:
+                    col = mix(col, hexc("#f1cdb2"), 0.4 * max(0.0, t.n.y))  # bald crown shine
+                if l.z > 0.02:
+                    col = official_face(l, col)
+            return col * grain(t, 0.03)
+        if r == "shirt":
+            col = shirt
+            if abs(p.x) < 0.02 and p.z > 0 and 1.1 < p.y < 1.44:
+                w = 0.012 + (1.42 - p.y) * 0.03
+                if abs(p.x) < w:
+                    col = tie * (0.85 + 0.2 * (((p.y + p.x) * 60) % 1.0 < 0.5))  # striped tie
+            return col * grain(t, 0.03)
+        if r == "shoe":
+            col = shoe * (1.0 + 0.6 * max(0.0, n.y))
+            return col * grain(t, 0.04)
+        col = suit * (0.9 + 0.15 * noise(p, 40))
+        if t.bone == "torso" and p.z > 0:
+            opening = max(0.0, (p.y - 1.13) * 0.35)
+            if opening < abs(p.x) < opening + 0.02:
+                col = suitDark  # lapels
+            if abs(p.x) < 0.006 and p.y < 1.13 and ((p.y * 12) % 1.0 < 0.3):
+                col = hexc("#8a8778")  # buttons
+        if t.bone in ("legL", "legR") and abs(p.x - math.copysign(0.097, p.x)) < 0.004 and p.z > 0:
+            col = col * 0.8  # trouser crease
+        if 0.86 < p.y < 0.9 and t.bone in ("hips", "torso"):
+            col = hexc("#111111")  # belt
+        return col * grain(t, 0.04)
+
+    def official_face(l, col):
+        x, y, ax = l.x, l.y, abs(l.x)
+        # round glasses with thin dark frames
+        dx, dy = ax - 0.04, y + 0.0
+        ring = ellipse(dx, dy, 0.024, 0.02)
+        if 0.72 < ring < 1.0 or (ax < 0.017 and abs(y - 0.004) < 0.003):
+            col = hexc("#2a2624")
+        elif ring < 0.72:
+            col = mix(col, hexc("#cfe0e8"), 0.25)
+            if ellipse(dx, dy, 0.01, 0.006) < 1:
+                col = hexc("#f2eee6")
+                if ellipse(dx, dy, 0.0045, 0.0055) < 1:
+                    col = hexc("#3a4a5c")
+        if 0.018 < ax < 0.062 and abs(y - 0.03) < 0.004:
+            col = hexc("#6b6157")  # straight brows
+        if ellipse(x, y + 0.035, 0.013, 0.014) < 1:
+            col = mix(col, hexc("#d49c80"), 0.55)  # round nose
+        if ax < 0.04 and -0.068 < y < -0.054 - ax * 0.1:
+            col = mix(hexc("#8d8274"), hexc("#5c544c"), noise(Vector((x * 300, y * 300, 0)), 1))  # mustache
+        if ax < 0.02 and abs(y + 0.078) < 0.0028:
+            col = hexc("#8a4c44")
+        if ax < 0.06 and abs(y + 0.105) < 0.006:
+            col = mix(col, skinDark, 0.5)  # double chin
+        return col
+
+    return dict(name="official", graph=g, bones=bones, deform=deform, paint=paint, region=region,
+                skinRegions={"skin", "hair"}, target=1250, headScale=1.7,
+                sphereBones={"head"}, bigBones={"head"}, uprightBones={"hips", "torso"})
+
+
+
+# ---------------------------------------------------------------------------------------------
 # Building
 # ---------------------------------------------------------------------------------------------
 
@@ -1013,7 +1570,8 @@ def build(spec):
     print(f"  wrote {glb}")
 
 
-SPECS = {"player": player_spec, "villager": villager_spec, "critter": critter_spec}
+SPECS = {"player": player_spec, "villager": villager_spec, "critter": critter_spec, "witch": witch_spec,
+         "jester": jester_spec, "vampire": vampire_spec, "official": official_spec}
 
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []

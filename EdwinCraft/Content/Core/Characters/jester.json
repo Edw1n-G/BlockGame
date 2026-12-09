@@ -1,0 +1,53 @@
+// A lanky court jester in a two-tone suit and a belled cap. He never just walks: he prances with high knees and
+// both hands up, and dances on the spot when idle. Mesh: jester.glb from tools/characters/build_characters.py.
+{
+  "walkSpeed": 2.2,
+  "mesh": "jester.glb",
+  "clips": {
+    "idle": { "length": 1.6, "fps": 12, "keys": {
+      "hips":     [ { "time": 0, "move": [0, -0.06, 0], "rotate": [0, 10, 8] }, { "time": 0.4, "move": [0, -0.11, 0], "rotate": [0, 14, 12] },
+                    { "time": 0.8, "move": [0, -0.05, 0], "rotate": [0, 6, 6] }, { "time": 1.2, "move": [0, -0.11, 0], "rotate": [0, 14, 12] } ],
+      "torso":    [ { "time": 0, "rotate": [-6, -8, -14] }, { "time": 0.4, "rotate": [-10, -10, -20] }, { "time": 0.8, "rotate": [-4, -4, -10] },
+                    { "time": 1.2, "rotate": [-10, -10, -20] } ],
+      "head":     [ { "time": 0, "rotate": [0, 10, 14] }, { "time": 0.8, "rotate": [4, 18, 22] } ],
+      "thighL":   [ { "time": 0, "rotate": [-55, 0, 25] }, { "time": 0.4, "rotate": [-65, 0, 30] }, { "time": 0.8, "rotate": [-50, 0, 22] },
+                    { "time": 1.2, "rotate": [-65, 0, 30] } ],
+      "shinL":    [ { "time": 0, "rotate": [15, 0, 0] }, { "time": 0.4, "rotate": [5, 0, 0] } ],
+      "thighR":   [ { "time": 0, "rotate": [25, 0, -12] }, { "time": 0.4, "rotate": [32, 0, -14] } ],
+      "shinR":    [ { "time": 0, "rotate": [55, 0, 0] }, { "time": 0.4, "rotate": [75, 0, 0] } ],
+      "armL":     [ { "time": 0, "rotate": [-10, 0, 100] }, { "time": 0.4, "rotate": [0, 0, 112] }, { "time": 0.8, "rotate": [-15, 0, 95] },
+                    { "time": 1.2, "rotate": [0, 0, 112] } ],
+      "forearmL": [ { "time": 0, "rotate": [0, 0, 95] }, { "time": 0.4, "rotate": [10, 0, 80] } ],
+      "armR":     [ { "time": 0, "rotate": [-10, 0, -100] }, { "time": 0.4, "rotate": [0, 0, -112] }, { "time": 0.8, "rotate": [-15, 0, -95] },
+                    { "time": 1.2, "rotate": [0, 0, -112] } ],
+      "forearmR": [ { "time": 0, "rotate": [0, 0, -95] }, { "time": 0.4, "rotate": [10, 0, -80] } ]
+    } },
+    "walk": { "length": 0.8, "fps": 12, "speed": 2.2, "keys": {
+      "hips":     [ { "time": 0, "move": [0, 0.0, 0], "rotate": [0, 12, 8] }, { "time": 0.2, "move": [0, 0.14, 0], "rotate": [0, 0, 0] },
+                    { "time": 0.4, "move": [0, 0.0, 0], "rotate": [0, -12, -8] }, { "time": 0.6, "move": [0, 0.14, 0], "rotate": [0, 0, 0] } ],
+      "torso":    [ { "time": 0, "rotate": [-8, -8, -12] }, { "time": 0.2, "rotate": [-14, 0, 0] }, { "time": 0.4, "rotate": [-8, 8, 12] },
+                    { "time": 0.6, "rotate": [-14, 0, 0] } ],
+      "head":     [ { "time": 0, "rotate": [0, 0, 15] }, { "time": 0.4, "rotate": [0, 0, -15] } ],
+      "thighL":   [ { "time": 0, "rotate": [-80, 0, 15] }, { "time": 0.2, "rotate": [-40, 0, 10] }, { "time": 0.4, "rotate": [30, 0, 0] },
+                    { "time": 0.6, "rotate": [-20, 0, 5] } ],
+      "shinL":    [ { "time": 0, "rotate": [90, 0, 0] }, { "time": 0.2, "rotate": [20, 0, 0] }, { "time": 0.4, "rotate": [10, 0, 0] },
+                    { "time": 0.6, "rotate": [60, 0, 0] } ],
+      "thighR":   [ { "time": 0, "rotate": [30, 0, 0] }, { "time": 0.2, "rotate": [-20, 0, -5] }, { "time": 0.4, "rotate": [-80, 0, -15] },
+                    { "time": 0.6, "rotate": [-40, 0, -10] } ],
+      "shinR":    [ { "time": 0, "rotate": [10, 0, 0] }, { "time": 0.2, "rotate": [60, 0, 0] }, { "time": 0.4, "rotate": [90, 0, 0] },
+                    { "time": 0.6, "rotate": [20, 0, 0] } ],
+      "armL":     [ { "time": 0, "rotate": [-20, 0, 105] }, { "time": 0.4, "rotate": [15, 0, 95] } ],
+      "forearmL": [ { "time": 0, "rotate": [0, 0, 90] }, { "time": 0.2, "rotate": [0, 0, 70] }, { "time": 0.4, "rotate": [0, 0, 90] },
+                    { "time": 0.6, "rotate": [0, 0, 70] } ],
+      "armR":     [ { "time": 0, "rotate": [15, 0, -95] }, { "time": 0.4, "rotate": [-20, 0, -105] } ],
+      "forearmR": [ { "time": 0, "rotate": [0, 0, -70] }, { "time": 0.2, "rotate": [0, 0, -90] }, { "time": 0.4, "rotate": [0, 0, -70] },
+                    { "time": 0.6, "rotate": [0, 0, -90] } ]
+    } },
+    "fall": { "length": 0.4, "fps": 12, "keys": {
+      "armL":   [ { "time": 0, "rotate": [0, 0, 150] }, { "time": 0.2, "rotate": [0, 0, 165] } ],
+      "armR":   [ { "time": 0, "rotate": [0, 0, -150] }, { "time": 0.2, "rotate": [0, 0, -165] } ],
+      "thighL": [ { "time": 0, "rotate": [-60, 0, 20] } ],
+      "shinL":  [ { "time": 0, "rotate": [70, 0, 0] } ]
+    } }
+  }
+}

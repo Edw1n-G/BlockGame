@@ -16,6 +16,8 @@ public sealed class Npc
     public const float TurnRate = 5f;
     public const float MinIdleSeconds = 1.5f, MaxIdleSeconds = 5f;
     public const float MinWalkSeconds = 1.5f, MaxWalkSeconds = 4.5f;
+    /// <summary>Gap between an NPC's calls (cackle, giggle, ...) and how close the player must be to hear one.</summary>
+    public const float MinVoiceSeconds = 8f, MaxVoiceSeconds = 25f, VoiceDistance = 20f;
 
     private readonly Random _random;
     private readonly Func<int, int, int, bool> _isFluid;
@@ -23,6 +25,7 @@ public sealed class Npc
     private float _heading;
     private float _airSeconds;
     private float _blockedSeconds;
+    private float _voiceLeft;
 
     public PlayerBody Body { get; }
     public CharacterAnimator Animator { get; }
@@ -43,6 +46,19 @@ public sealed class Npc
         Home = feet;
         Yaw = _heading = (float)(random.NextDouble() * MathF.Tau);
         _stateLeft = Between(MinIdleSeconds, MaxIdleSeconds);
+        _voiceLeft = Between(2f, MaxVoiceSeconds);
+    }
+
+    /// <summary>
+    /// True about every <see cref="MinVoiceSeconds"/> to <see cref="MaxVoiceSeconds"/> seconds while
+    /// <paramref name="listener"/> is within <see cref="VoiceDistance"/>; the caller then plays the NPC's sound.
+    /// </summary>
+    public bool TakeVoiceCue(float seconds, Vector3 listener)
+    {
+        _voiceLeft -= seconds;
+        if (_voiceLeft > 0) return false;
+        _voiceLeft = Between(MinVoiceSeconds, MaxVoiceSeconds);
+        return Vector3.Distance(listener, Body.Position) < VoiceDistance;
     }
 
     public void Update(float seconds)

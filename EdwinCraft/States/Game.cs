@@ -517,7 +517,8 @@ public class Game : IStates
             _player.UpdateHeldActions(deltaTime);
             _particles?.Update((float)deltaTime);
             _sound?.UpdateMusic((float)deltaTime, _context.Settings.Music && _context.Settings.Sound);
-            _characters?.Update((float)deltaTime, PlayerFeet, PlayerCamera.Front, _player.Body, _context.Settings.Npcs);
+            _characters?.Update((float)deltaTime, PlayerFeet, PlayerCamera.Front, _player.Body, _context.Settings.Npcs,
+                npc => { if (_context.Settings.Sound) _sound?.PlayVoice(npc.Body.Position + new System.Numerics.Vector3(0, 1.5f, 0), npc.Animator.Model.Name); });
             _weatherSeconds += deltaTime;
             RainIntensity = _context.Settings.Weather ? Rain.Intensity(_weatherSeconds) : 0;
             _playerRenderer.RainIntensity = RainIntensity;

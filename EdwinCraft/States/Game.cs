@@ -30,6 +30,10 @@ public class Game : IStates
     private long _fpsStart = System.Diagnostics.Stopwatch.GetTimestamp();
     private int _fpsFrames;
     public static double FrameMilliseconds;
+    /// <summary>Longest gap between two frames in the last second (debug overlay): shows hitches that the average hides.</summary>
+    public static double WorstFrameMilliseconds;
+    private double _worstFrameSoFar;
+    private long _lastFrameStart;
     private EdwinCraft.Diagnostics.FrameBenchmarkRun? _benchmark;
     private EngineContext _context = null!;
     private TextureArray? _terrainTexture;
@@ -221,11 +225,16 @@ public class Game : IStates
         long renderStart = System.Diagnostics.Stopwatch.GetTimestamp();
         if (_benchmark != null) _playerRenderer.Coverage!.Region = _benchmark.Region(PlayerCamera);
         _fpsFrames++;
+        if (_lastFrameStart != 0)
+            _worstFrameSoFar = Math.Max(_worstFrameSoFar, System.Diagnostics.Stopwatch.GetElapsedTime(_lastFrameStart, renderStart).TotalMilliseconds);
+        _lastFrameStart = renderStart;
         double fpsSeconds = System.Diagnostics.Stopwatch.GetElapsedTime(_fpsStart).TotalSeconds;
         if (fpsSeconds >= 1)
         {
             Fps = (float)(_fpsFrames / fpsSeconds);
             FrameMilliseconds = fpsSeconds * 1000 / _fpsFrames;
+            WorstFrameMilliseconds = _worstFrameSoFar;
+            _worstFrameSoFar = 0;
             _fpsFrames = 0; _fpsStart = renderStart;
         }
         _benchmark?.BeginGpuFrame();

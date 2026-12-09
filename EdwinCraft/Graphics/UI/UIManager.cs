@@ -464,6 +464,9 @@ namespace EdwinCraft.Graphics.UI
                                 gridUi.Label("Frame ms (1s):");
                                 gridUi.Label(global::EdwinCraft.States.Game.FrameMilliseconds.ToString("0.00"));
                                 gridUi.EndRow();
+                                gridUi.Label("Worst frame ms (1s):");
+                                gridUi.Label(global::EdwinCraft.States.Game.WorstFrameMilliseconds.ToString("0.00"));
+                                gridUi.EndRow();
 
                                 gridUi.Label("Block (1-9, wheel):");
                                 gridUi.Label(global::EdwinCraft.States.Game.SelectedBlockName);

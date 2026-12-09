@@ -109,8 +109,8 @@ public class Renderer : IDisposable
     /// <summary>Opaque-fog distance in blocks for a LOD1 ring radius in LOD1 chunks.</summary>
     internal static float Lod1FogEndFor(int lod1Chunks) => Math.Max(1, lod1Chunks - 0.5f) * 32;
 
-    // LOD1 chunks give way once every LOD0 child has a published mesh (empty meshes count).
-    private bool ChildrenResident(ChunkCoord lod1) => LodRing.ChildrenResident(lod1, ChunkProvider.LoadedChunks);
+    // LOD1 chunks give way octant by octant: each LOD0 child with a published mesh (empty meshes count) hides its octant.
+    private byte ResidentChildren(ChunkCoord lod1) => LodRing.ResidentChildMask(lod1, ChunkProvider.LoadedChunks);
 
     /// <summary>Opaque-fog distance in blocks for a horizontal render distance in chunks.</summary>
     internal static float FogEndFor(int renderDistanceChunks) => Math.Max(1, renderDistanceChunks - 0.5f) * 16;
@@ -194,7 +194,12 @@ public class Renderer : IDisposable
             bool inTarget = coverage?.Visit(chunk.ChunkPosition) == true;
             if (chunk.IsEmpty) continue;
             if (!frustum.IsInFrustum(chunk.ChunkPosition, wrapReference)) continue;
-            if (chunk.ChunkPosition.LodLevel == 1 && ChildrenResident(chunk.ChunkPosition)) continue;
+            if (chunk.ChunkPosition.LodLevel == 1)
+            {
+                byte hidden = ResidentChildren(chunk.ChunkPosition);
+                if (hidden == 0xFF) continue;
+                if (chunk.GpuMesh is GlChunkMesh lod1Mesh) _pagedMeshes?.SetHiddenOctants(lod1Mesh, hidden);
+            }
             _drawList.Add(chunk, inTarget, wrapReference);
         }
 

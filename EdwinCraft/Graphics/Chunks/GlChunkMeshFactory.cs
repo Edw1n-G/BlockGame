@@ -29,8 +29,13 @@ internal sealed class GlChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
 
     // Two 16-byte rows match std430 and leave space for future chunk metadata. The origin is in whole blocks so the
     // shader can subtract the camera's block exactly (camera-relative rendering, see CameraOrigin).
+    // HiddenOctants: bit i hides the faces in octant i (LodRing.Children order), where a LOD0 child already draws.
     [StructLayout(LayoutKind.Sequential)]
-    internal struct ChunkTransform { public int OriginX, OriginY, OriginZ; public float Scale; public Vector4 Reserved; }
+    internal struct ChunkTransform
+    {
+        public int OriginX, OriginY, OriginZ; public float Scale;
+        public uint HiddenOctants, Reserved0, Reserved1, Reserved2;
+    }
 
     public GlChunkMeshFactory(GL gl, int slabBytes = MeshPageAllocator.SlabBytes, int pageFaces = MeshPageAllocator.PageFaces)
     {
@@ -149,6 +154,18 @@ internal sealed class GlChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
         _gl.BindBuffer(BufferTargetARB.ShaderStorageBuffer, _chunkBuffer);
         fixed (ChunkTransform* data = &_transforms[slot])
             _gl.BufferSubData(BufferTargetARB.ShaderStorageBuffer, slot * 32, 32, data);
+    }
+
+    /// <summary>
+    /// Hides the faces of a LOD1 mesh in the octants whose LOD0 child already draws, so both levels never cover the
+    /// same space (z-fighting). Writes the chunk metadata only when the mask changed.
+    /// </summary>
+    internal void SetHiddenOctants(GlChunkMesh mesh, byte mask)
+    {
+        ObjectDisposedException.ThrowIf(mesh.Disposed, mesh);
+        if (_transforms[mesh.Slot].HiddenOctants == mask) return;
+        _transforms[mesh.Slot].HiddenOctants = mask;
+        WriteTransform(mesh.Slot);
     }
 
     internal void Release(GlChunkMesh mesh)

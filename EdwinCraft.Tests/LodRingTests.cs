@@ -126,4 +126,20 @@ public class LodRingTests
         loaded[children[7]] = 7;
         Assert.True(LodRing.ChildrenResident(lod1, loaded));
     }
+
+    [Fact]
+    public void ResidentChildMaskSetsOneBitPerPublishedChildInOctantOrder()
+    {
+        var lod1 = new ChunkCoord(1, -1, 0, 1);
+        var loaded = new Dictionary<ChunkCoord, int>();
+        Assert.Equal(0, LodRing.ResidentChildMask(lod1, loaded));
+        // Octant bit = dx * 4 + dy * 2 + dz, the same order shader.vert derives from a face's block position.
+        loaded[new ChunkCoord(3, -2, 0, 0)] = 0; // dx 1, dy 0, dz 0
+        loaded[new ChunkCoord(2, -1, 1, 0)] = 0; // dx 0, dy 1, dz 1
+        Assert.Equal((1 << 4) | (1 << 3), LodRing.ResidentChildMask(lod1, loaded));
+        Span<ChunkCoord> children = stackalloc ChunkCoord[8];
+        LodRing.Children(lod1, children);
+        foreach (var child in children) loaded[child] = 0;
+        Assert.Equal(0xFF, LodRing.ResidentChildMask(lod1, loaded));
+    }
 }

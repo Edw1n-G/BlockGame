@@ -466,6 +466,7 @@ public class Game : IStates
             _playerMovement.MovementUpdate(deltaTime);
             _player.UpdateHeldActions(deltaTime);
             _particles?.Update((float)deltaTime);
+            _sound?.UpdateMusic((float)deltaTime, _context.Settings.Music && _context.Settings.Sound);
             _weatherSeconds += deltaTime;
             RainIntensity = _context.Settings.Weather ? Rain.Intensity(_weatherSeconds) : 0;
             _playerRenderer.RainIntensity = RainIntensity;

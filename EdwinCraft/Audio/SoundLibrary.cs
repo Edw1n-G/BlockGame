@@ -11,6 +11,12 @@ public sealed record SoundClip(short[] Samples, int SampleRate)
     public float Seconds => (float)Samples.Length / SampleRate;
 }
 
+/// <summary>Interleaved 16-bit PCM music (mono or stereo).</summary>
+public sealed record MusicClip(short[] Samples, int Channels, int SampleRate)
+{
+    public float Seconds => (float)Samples.Length / Channels / SampleRate;
+}
+
 /// <summary>
 /// Loads the game's sound effects, which are embedded WAV files in <c>Content/Core/Sounds</c>
 /// (generated with ElevenLabs Sound Effects, cut and normalized to mono 16-bit 22.05 kHz).
@@ -63,6 +69,28 @@ public static class SoundLibrary
             clips.Add(single);
         }
         return clips;
+    }
+
+    /// <summary>The background music track (ElevenLabs Music, Ogg Vorbis in <c>Content/Core/Music</c>).</summary>
+    public const string AmbientMusic = "ambient_1";
+
+    /// <summary>Decodes an embedded Ogg Vorbis track from <c>Content/Core/Music</c>; null when it is missing.</summary>
+    public static MusicClip? LoadMusic(string name)
+    {
+        using var stream = Assembly.GetManifestResourceStream($"Core.Music.{name}.ogg");
+        return stream == null ? null : ReadOgg(stream);
+    }
+
+    /// <summary>Decodes a whole Ogg Vorbis stream to 16-bit PCM.</summary>
+    public static MusicClip ReadOgg(Stream stream)
+    {
+        using var vorbis = new NVorbis.VorbisReader(stream, closeOnDispose: false);
+        var samples = new List<short>((int)Math.Min(vorbis.TotalSamples * vorbis.Channels, int.MaxValue / 2));
+        var buffer = new float[vorbis.SampleRate * vorbis.Channels];
+        int read;
+        while ((read = vorbis.ReadSamples(buffer, 0, buffer.Length)) > 0)
+            for (int i = 0; i < read; i++) samples.Add((short)Math.Clamp(buffer[i] * 32767f, -32768f, 32767f));
+        return new MusicClip(samples.ToArray(), vorbis.Channels, vorbis.SampleRate);
     }
 
     private static bool TryLoad(string fileName, out SoundClip clip)

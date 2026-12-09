@@ -22,6 +22,12 @@ public sealed unsafe class SoundPlayer : IDisposable
     private readonly Random _random = new();
     private int _nextSource;
     private readonly AmbientLoop _rain, _crickets;
+    // Background music: one source-relative (non-positional) track, started by the schedule.
+    private readonly uint _musicSource, _musicBuffer;
+    private readonly float _musicSeconds;
+    private readonly MusicSchedule _music = new();
+    /// <summary>Music sits under the effects; the overall volume still scales it.</summary>
+    public const float MusicGain = 0.45f;
 
     private SoundPlayer(ALContext alc, AL al, Device* device, Context* context)
     {
@@ -34,6 +40,31 @@ public sealed unsafe class SoundPlayer : IDisposable
         }
         _rain = new AmbientLoop(al, Buffers(SoundLibrary.RainLoop)[0], 0.8f);
         _crickets = new AmbientLoop(al, Buffers(SoundLibrary.CricketLoop)[0], 0.25f);
+        if (SoundLibrary.LoadMusic(SoundLibrary.AmbientMusic) is { Channels: 1 or 2 } music)
+        {
+            _musicBuffer = al.GenBuffer();
+            fixed (short* data = music.Samples)
+                al.BufferData(_musicBuffer, music.Channels == 2 ? BufferFormat.Stereo16 : BufferFormat.Mono16, data,
+                    music.Samples.Length * sizeof(short), music.SampleRate);
+            _musicSeconds = music.Seconds;
+            _musicSource = al.GenSource();
+            al.SetSourceProperty(_musicSource, SourceBoolean.SourceRelative, true);
+            al.SetSourceProperty(_musicSource, SourceInteger.Buffer, (int)_musicBuffer);
+            al.SetSourceProperty(_musicSource, SourceFloat.Gain, MusicGain);
+        }
+    }
+
+    /// <summary>Advances the music schedule by play time; turning music off stops a playing track at once.</summary>
+    public void UpdateMusic(float seconds, bool enabled)
+    {
+        if (_musicBuffer == 0) return;
+        if (!enabled)
+        {
+            if (_music.Playing) _al.SourceStop(_musicSource);
+            _music.Stop();
+            return;
+        }
+        if (_music.Update(seconds, _musicSeconds)) _al.SourcePlay(_musicSource);
     }
 
     public static SoundPlayer? TryCreate()
@@ -182,6 +213,12 @@ public sealed unsafe class SoundPlayer : IDisposable
         }
         _rain.Dispose();
         _crickets.Dispose();
+        if (_musicBuffer != 0)
+        {
+            _al.SourceStop(_musicSource);
+            _al.DeleteSource(_musicSource);
+            _al.DeleteBuffer(_musicBuffer);
+        }
         foreach (uint buffer in _allBuffers) _al.DeleteBuffer(buffer);
         _alc.MakeContextCurrent(null);
         _alc.DestroyContext(_context);

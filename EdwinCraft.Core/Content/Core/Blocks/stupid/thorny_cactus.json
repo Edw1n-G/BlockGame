@@ -1,0 +1,18 @@
+{
+  "name": "Thorny Cactus",
+  "tags": [
+    "tag:block",
+    "tag:plant"
+  ],
+  "properties": {
+    "hardness": 0.4,
+    "isSolid": true,
+    "isTransparent": false,
+    "lightEmission": 0
+  },
+  "textures": {
+    "top": "core:thorny_cactus_top",
+    "bottom": "core:thorny_cactus_top",
+    "sides": "core:thorny_cactus_side"
+  }
+}

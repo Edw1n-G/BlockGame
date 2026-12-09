@@ -56,13 +56,22 @@ namespace EdwinCraft.Graphics.UI
             const float slot = HotbarIcons.Size + 8;
             var (rect, _) = row.AllocateExactSize(new EVec2(slot, slot), Sense.Hover);
             var painter = row.Painter;
+            int? carried = global::EdwinCraft.States.Game.CarriedCount(blockId);
             painter.Rect(rect, CornerRadius.Same(2), Color32.FromBlackAlpha((byte)(isSelected ? 120 : 60)),
                 new Stroke(isSelected ? 2 : 1, isSelected ? Color32.FromRgb(255, 220, 80) : Color32.FromGray(90)), StrokeKind.Inside);
             if (_hotbarIcons.Get(ctx, registry, blockId) is { } icon)
             {
                 var min = new EPos2(MathF.Round(rect.Min.X + 4), MathF.Round(rect.Min.Y + 4));
                 painter.Image(icon, Rect.FromMinSize(min, new EVec2(HotbarIcons.Size, HotbarIcons.Size)),
-                    Rect.FromTwoPos(new EPos2(0, 0), new EPos2(1, 1)), Color32.White);
+                    Rect.FromTwoPos(new EPos2(0, 0), new EPos2(1, 1)), carried == 0 ? Color32.FromRgbaUnmultiplied(255, 255, 255, 70) : Color32.White);
+            }
+            // While walking, each slot shows how many of the block the player carries (flying is unlimited).
+            if (carried is { } count)
+            {
+                var corner = new EPos2(rect.Max.X - 3, rect.Max.Y - 1);
+                var font = new FontId(13, new FontFamily.Proportional());
+                painter.Text(corner + new EVec2(1, 1), Align2.RightBottom, count.ToString(), font, Color32.FromBlackAlpha(220));
+                painter.Text(corner, Align2.RightBottom, count.ToString(), font, count == 0 ? Color32.FromGray(120) : Color32.White);
             }
             painter.Text(new EPos2(rect.Min.X + 4, rect.Min.Y + 2), Align2.LeftTop, key.ToString(),
                 new FontId(11, new FontFamily.Proportional()), isSelected ? Color32.FromRgb(255, 220, 80) : Color32.FromGray(200));

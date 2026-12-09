@@ -53,6 +53,9 @@ public class PlayerCharacter : IDisposable
 
     private static BlockRegistry Registry => BlockDefinitionLoader.Current;
 
+    /// <summary>Blocks collected by breaking while walking; placing while walking uses them up.</summary>
+    public Inventory Inventory { get; } = new();
+
     /// <summary>Block placed by the place action. Defaults to dirt.</summary>
     public ushort SelectedBlockId => _selectedBlockId ??= Registry.GetBlockId("core:dirt");
 
@@ -87,7 +90,8 @@ public class PlayerCharacter : IDisposable
 
     /// <summary>Captures position, view direction, mode and selected block for saving.</summary>
     public PlayerSave CaptureSave() => new(Camera.Position.X, Camera.Position.Y, Camera.Position.Z,
-        Camera.Yaw, Camera.Pitch, IsWalking, SelectedBlockName);
+        Camera.Yaw, Camera.Pitch, IsWalking, SelectedBlockName,
+        Inventory: Inventory.ToNames(Registry.GetBlockName));
 
     /// <summary>Restores a saved state: position, view direction, walking mode and selected block.</summary>
     public void Restore(PlayerSave save)
@@ -96,6 +100,7 @@ public class PlayerCharacter : IDisposable
         Camera.Rotate(save.Yaw - Camera.Yaw, Camera.Pitch - save.Pitch);
         if (save.Walking != IsWalking) ToggleWalkMode();
         if (save.SelectedBlock != null) SelectBlock(save.SelectedBlock);
+        Inventory.LoadNames(save.Inventory, name => Registry.TryGetBlockId(name, out ushort id) ? id : null);
     }
 
     /// <summary>Cycles through placeable blocks, skipping air.</summary>
@@ -270,6 +275,7 @@ public class PlayerCharacter : IDisposable
                 ? _world.GetBlockAt(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z)
                 : World.GetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z);
             BlockBroken?.Invoke(new Vector3(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z), broken);
+            if (IsWalking && broken != Registry.FluidId) Inventory.Add(broken);
             if (_world != null)
             {
                 _world.SetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z, 0);
@@ -294,6 +300,8 @@ public class PlayerCharacter : IDisposable
             int placeZ = hit.HitPosition.Z + hit.HitNormal.Z;
             // Walking players cannot place a block inside themselves.
             if (Body?.Overlaps(placeX, placeY, placeZ) == true) return;
+            // Walking players build from what they collected; flying is unlimited.
+            if (IsWalking && !Inventory.TryTake(SelectedBlockId)) return;
 
             SetBlock(placeX, placeY, placeZ, SelectedBlockId);
             CoverGrass(placeX, placeY - 1, placeZ, SelectedBlockId);

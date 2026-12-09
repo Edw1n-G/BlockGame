@@ -66,6 +66,8 @@ public class Game : IStates
     private static string? _densityTree;
     public static ushort SelectedBlockId => _player?.SelectedBlockId ?? 0;
     public static bool IsWalking => _player?.IsWalking == true;
+    /// <summary>How many of a block the walking player carries; null while flying (unlimited).</summary>
+    public static int? CarriedCount(ushort blockId) => _player is { IsWalking: true } player ? player.Inventory.Count(blockId) : null;
     private static PlayerMovement _playerMovement = null!;
     public static Camera PlayerCamera = null!;
     public static Camera? DebugCamera = null!;

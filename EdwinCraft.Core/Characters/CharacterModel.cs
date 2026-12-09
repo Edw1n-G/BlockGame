@@ -20,6 +20,8 @@ public sealed class CharacterModel
     public float Scale { get; }
     /// <summary>Walking speed in blocks per second for NPCs using this model.</summary>
     public float WalkSpeed { get; }
+    /// <summary>Spawning and behaviour when used as an NPC (the file's "npc" block).</summary>
+    public NpcTraits Npc { get; private init; } = NpcTraits.Default;
     /// <summary>Parts in file order; a parent always comes before its children.</summary>
     public IReadOnlyList<CharacterPart> Parts { get; }
     public IReadOnlyDictionary<string, CharacterClip> Clips { get; }
@@ -140,7 +142,23 @@ public sealed class CharacterModel
         if (file.LookPart != null && look < 0) throw new FormatException($"lookPart '{file.LookPart}' is not a part");
         float scale = file.Scale is > 0 ? file.Scale.Value : 1;
         float walk = file.WalkSpeed is > 0 ? file.WalkSpeed.Value : 1.5f;
-        return new CharacterModel(file.Name ?? name, scale, walk, parts, clips, look, skin);
+        return new CharacterModel(file.Name ?? name, scale, walk, parts, clips, look, skin) { Npc = Traits(file.Npc) };
+    }
+
+    private static NpcTraits Traits(NpcFile? npc)
+    {
+        if (npc == null) return NpcTraits.Default;
+        if (npc.Weight is <= 0) throw new FormatException("npc weight must be above 0");
+        if (npc.HomeRadius is <= 0) throw new FormatException("npc homeRadius must be above 0");
+        var biomes = (npc.Biomes ?? []).Select(b => Enum.TryParse<Terrain.Generation.Biome>(b, ignoreCase: true, out var biome)
+            ? biome : throw new FormatException($"unknown npc biome '{b}' (one of {string.Join(", ", Enum.GetNames<Terrain.Generation.Biome>())})")).ToArray();
+        var time = npc.Time == null ? NpcTime.Any : Enum.TryParse<NpcTime>(npc.Time, ignoreCase: true, out var t)
+            ? t : throw new FormatException($"npc time must be any, day or night, not '{npc.Time}'");
+        return new NpcTraits
+        {
+            Weight = npc.Weight ?? 1, Biomes = biomes, Time = time,
+            HomeRadius = npc.HomeRadius ?? NpcTraits.Default.HomeRadius, Voice = npc.Voice,
+        };
     }
 
     private static float[] ToArray(Vector3 v) => [v.X, v.Y, v.Z];
@@ -239,6 +257,16 @@ public sealed class CharacterModel
         public bool? Smooth { get; set; }
         public List<PartFile>? Parts { get; set; }
         public Dictionary<string, ClipFile>? Clips { get; set; }
+        public NpcFile? Npc { get; set; }
+    }
+
+    private sealed class NpcFile
+    {
+        public float? Weight { get; set; }
+        public List<string>? Biomes { get; set; }
+        public string? Time { get; set; }
+        public float? HomeRadius { get; set; }
+        public string? Voice { get; set; }
     }
 
     private sealed class PartFile

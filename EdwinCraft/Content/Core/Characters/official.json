@@ -1,6 +1,8 @@
 // A balding town official in a navy suit and glasses (a generic archetype with an original face). Walks briskly
 // and checks his wristwatch while idle. Mesh: official.glb from tools/characters/build_characters.py.
 {
+  // Spawning (see docs/characters.md): chance among the kinds that fit, biomes, day/night, stroll distance.
+  "npc": { "weight": 1, "biomes": ["plains", "meadow"], "time": "day", "homeRadius": 6 },
   "walkSpeed": 1.8,
   "mesh": "official.glb",
   "clips": {

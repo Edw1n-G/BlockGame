@@ -208,7 +208,9 @@ public class Game : IStates
         _player.BlockBroken += (position, id) => _particles.Spawn(position, registry.Get(id, BlockDefinitionLoader.Top));
         _playerRenderer.Particles = _particles;
         _player.Wrapped += offset => _particles.Shift(offset);
-        _characters = new CharacterCast(CharacterCast.LoadModels(), world, registry);
+        _characters = new CharacterCast(CharacterCast.LoadModels(), world, registry,
+            settings.Biomes ? (x, z) => EdwinCraft.Core.Terrain.Generation.Biomes.At(settings.Seed, x, z) : null,
+            () => DayCycle.Nightness(_clock.Daylight) > 0.5f);
 
         _cameras = new CameraRig(_playerCamera, _playerRenderer, _playerMovement, world, _inputManager);
         _systems.Add(_cameras);

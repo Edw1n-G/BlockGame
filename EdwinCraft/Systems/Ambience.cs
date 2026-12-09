@@ -41,7 +41,8 @@ public sealed class Ambience : IGameSystem
     /// <summary>An NPC calls out (see <see cref="Npc.TakeVoiceCue"/>).</summary>
     public void PlayVoice(Npc npc)
     {
-        if (_settings.Sound) _sound.PlayVoice(npc.Body.Position + new Vector3(0, 1.5f, 0), npc.Animator.Model.Name);
+        if (_settings.Sound) _sound.PlayVoice(npc.Body.Position + new Vector3(0, 1.5f, 0),
+            npc.Animator.Model.Npc.Voice ?? SoundLibrary.Voice(npc.Animator.Model.Name));
     }
 
     public void Update(float seconds) => _sound.UpdateMusic(seconds, _settings.Music && _settings.Sound);

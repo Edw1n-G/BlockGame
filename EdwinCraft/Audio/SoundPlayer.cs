@@ -176,9 +176,9 @@ public sealed unsafe class SoundPlayer : IDisposable
     /// An NPC's voice (<c>npc_&lt;kind&gt;.wav</c> or its variants, ElevenLabs sound effects), heard at its head.
     /// Kinds without a voice stay silent.
     /// </summary>
-    public void PlayVoice(Vector3 position, string kind)
+    /// <summary>Plays a random variant of an NPC's call (<paramref name="sound"/>, e.g. "npc_witch"); silent when it has none.</summary>
+    public void PlayVoice(Vector3 position, string sound)
     {
-        string sound = SoundLibrary.Voice(kind);
         if (!_buffers.TryGetValue(sound, out var buffers))
         {
             try { buffers = SoundLibrary.Load(sound).Select(Upload).ToArray(); }

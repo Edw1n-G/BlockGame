@@ -519,7 +519,7 @@ Short recipes for the three most common additions. Keep them up to date when the
 ### Add a character or NPC
 
 1. Add a `<name>_spec()` to `tools/characters/build_characters.py` (copy the closest existing one) and build the mesh: `blender -b --python tools/characters/build_characters.py -- <name>`. Follow the PSX rules in docs/characters.md (one welded mesh of 800 to 1,500 triangles, one 256x256 atlas).
-2. Write `EdwinCraft/Content/Core/Characters/<name>.json` with `"mesh": "<name>.glb"` and its clips (`idle`, `walk`, optionally `fall`, `run`, `swim`, `fly`), keyed by bone name.
+2. Write `EdwinCraft/Content/Core/Characters/<name>.json` with `"mesh": "<name>.glb"` and its clips (`idle`, `walk`, optionally `fall`, `run`, `swim`, `fly`), keyed by bone name, and an `"npc"` block saying where and when it spawns (weight, biomes, day or night, stroll radius, voice; see docs/characters.md).
 3. Optional voice: `EdwinCraft/Content/Core/Sounds/npc_<name>_0.wav`.
 4. Check it with `EdwinCraft --characters` (hot reload) or `--character-shot out.png --only <name>`. Every file except `player.json` becomes an NPC kind.
 

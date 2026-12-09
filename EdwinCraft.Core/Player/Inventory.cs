@@ -31,6 +31,17 @@ public sealed class Inventory
         return true;
     }
 
+    /// <summary>Uses up <paramref name="amount"/> blocks at once; false (and nothing changes) when fewer are left.</summary>
+    public bool TryTake(ushort blockId, int amount)
+    {
+        if (amount <= 0) return true;
+        int count = Count(blockId);
+        if (count < amount) return false;
+        if (count == amount) _counts.Remove(blockId);
+        else _counts[blockId] = count - amount;
+        return true;
+    }
+
     public void Clear() => _counts.Clear();
 
     /// <summary>Counts by block name for saving; names survive block ID changes between versions.</summary>

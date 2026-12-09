@@ -81,6 +81,52 @@ namespace EdwinCraft.Graphics.UI
                     new FontId(14, new FontFamily.Proportional()), Color32.FromRgb(255, 220, 80));
         }
 
+        private static string BlockLabel(global::EdwinCraft.Core.Blocks.BlockRegistry registry, ushort id)
+        {
+            string name = registry.GetBlockName(id) ?? "?";
+            int colon = name.IndexOf(':');
+            return (colon >= 0 ? name[(colon + 1)..] : name).Replace('_', ' ');
+        }
+
+        /// <summary>Crafting menu (E while walking): one row per recipe with its result, what it uses and a craft button.</summary>
+        private void DrawCrafting(Context ctx)
+        {
+            var registry = global::EdwinCraft.Core.Blocks.BlockDefinitionLoader.Current;
+            var inventory = global::EdwinCraft.States.Game.SurvivalInventory;
+            new Egui.Containers.Area("Crafting")
+                .Anchor(Align2.CenterCenter, new EVec2(0, -40))
+                .Show(ctx, ui => new Egui.Containers.Frame { Fill = Color32.FromBlackAlpha(220), InnerMargin = Margin.Same(14) }
+                    .Show(ui, menu =>
+                    {
+                        menu.Heading("Herstellen");
+                        menu.Label("E oder Esc schließt das Menü.");
+                        menu.Separator();
+                        foreach (var recipe in global::EdwinCraft.States.Game.Recipes)
+                        {
+                            bool can = inventory != null && global::EdwinCraft.Core.Player.Crafting.CanCraft(inventory, recipe);
+                            menu.Horizontal(row =>
+                            {
+                                // The button comes first so all buttons line up; greyed out when something is missing.
+                                row.AddEnabledUi(can, button =>
+                                {
+                                    if (button.Button("Herstellen").Clicked) global::EdwinCraft.Core.Player.Crafting.TryCraft(inventory!, recipe);
+                                });
+                                var (rect, _) = row.AllocateExactSize(new EVec2(HotbarIcons.Size, HotbarIcons.Size), Sense.Hover);
+                                if (_hotbarIcons.Get(ctx, registry, recipe.Output) is { } icon)
+                                    row.Painter.Image(icon, rect, Rect.FromTwoPos(new EPos2(0, 0), new EPos2(1, 1)),
+                                        can ? Color32.White : Color32.FromRgbaUnmultiplied(255, 255, 255, 90));
+                                row.Vertical(text =>
+                                {
+                                    text.ColoredLabel(can ? Color32.White : Color32.FromGray(150), $"{recipe.Count}× {BlockLabel(registry, recipe.Output)}");
+                                    var parts = recipe.Inputs.Select(input =>
+                                        $"{input.Count}× {BlockLabel(registry, input.Block)} ({inventory?.Count(input.Block) ?? 0})");
+                                    text.ColoredLabel(Color32.FromGray(170), "aus " + string.Join(" + ", parts));
+                                });
+                            });
+                        }
+                    }));
+        }
+
         /// <summary>Draws the overlay inside the integration's active Egui frame.</summary>
         public void Draw(Context ctx)
         {
@@ -92,7 +138,9 @@ namespace EdwinCraft.Graphics.UI
                 style.Visuals = visuals;
             });
             
-            if (global::EdwinCraft.States.Game.Paused)
+            if (global::EdwinCraft.States.Game.CraftingOpen)
+                DrawCrafting(ctx);
+            else if (global::EdwinCraft.States.Game.Paused)
             {
                 new Egui.Containers.Area("PauseMenu")
                     .Anchor(Align2.CenterCenter, new EVec2(0, 0))

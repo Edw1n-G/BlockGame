@@ -108,6 +108,31 @@ public class Renderer : IDisposable
     internal static float Lod1FogEndFor(int lod1Chunks) => Math.Max(1, lod1Chunks - 0.5f) * 32;
 
     // LOD1 chunks give way once every LOD0 child has a published mesh (empty meshes count).
+
+    /// <summary>Uploads every queued mesh without a time budget; false when the GPU page budget is full.</summary>
+    private bool UploadAll(System.Collections.Concurrent.ConcurrentQueue<BaseMesher> queue)
+    {
+        int count = queue.Count;
+        for (int i = 0; i < count && queue.TryDequeue(out BaseMesher? chunk); i++)
+        {
+            if (!ChunkProvider.IsUploadCurrent(chunk))
+            {
+                chunk.Dispose();
+                continue;
+            }
+            if (_pagedMeshes != null && !_pagedMeshes.CanUpload(checked((int)chunk.FaceCount)))
+            {
+                queue.Enqueue(chunk);
+                return false;
+            }
+            long uploadStart = Stopwatch.GetTimestamp();
+            chunk.UploadToGpu();
+            ChunkProvider.Metrics.Uploaded(Stopwatch.GetTimestamp() - uploadStart);
+            ChunkProvider.AcceptUpload(chunk);
+        }
+        return true;
+    }
+
     private bool ChildrenResident(ChunkCoord lod1) => LodRing.ChildrenResident(lod1, ChunkProvider.LoadedChunks);
 
     /// <summary>Opaque-fog distance in blocks for a horizontal render distance in chunks.</summary>
@@ -153,7 +178,10 @@ public class Renderer : IDisposable
         _activeShader.BindTexture(_terrainTexture);
 
         _pagedMeshes?.BeginUploads();
-        while (ChunkProvider.UploadQueue.TryDequeue(out BaseMesher? chunk))
+        // Edited chunks first and all of them, so a broken or placed block shows the frame its mesh is ready
+        // and an edit on a chunk border updates both chunks together.
+        bool uploadsBlocked = !UploadAll(ChunkProvider.UrgentUploadQueue);
+        while (!uploadsBlocked && ChunkProvider.UploadQueue.TryDequeue(out BaseMesher? chunk))
         {
             if (!ChunkProvider.IsUploadCurrent(chunk))
             {

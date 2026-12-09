@@ -22,13 +22,13 @@ namespace EdwinCraft.Graphics.UI
         private (long Chunks, long Ticks) _previousUploadCost;
         private double? _lastUploadMs;
 
-    /// <summary>Block edit until the remeshed chunks are on screen: latest and session average and worst.</summary>
-    private static string EditLatencyText((long Chunks, long Ticks, long LastTicks, long MaxTicks) edits)
-    {
-        if (edits.Chunks == 0) return "";
-        double toMs = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
-        return $"\nEdit to visible  {edits.LastTicks * toMs:F0} ms  (avg {edits.Ticks * toMs / edits.Chunks:F0}, max {edits.MaxTicks * toMs:F0})";
-    }
+        /// <summary>Block edit until the remeshed chunks are on screen: latest and session average and worst.</summary>
+        private static string EditLatencyText((long Chunks, long Ticks, long LastTicks, long MaxTicks) edits)
+        {
+            if (edits.Chunks == 0) return "";
+            double toMs = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            return $"\nEdit to visible  {edits.LastTicks * toMs:F0} ms  (avg {edits.Ticks * toMs / edits.Chunks:F0}, max {edits.MaxTicks * toMs:F0})";
+        }
         private double _lastThroughput;
         private string _throughputText = "Chunk throughput: collecting...";
         

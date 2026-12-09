@@ -188,8 +188,10 @@ public class SchedulerMeshingTests
         Assert.True(provider.QueuedForMeshing.ContainsKey(Origin));
         session.JobScheduler.Start(1, context);
         provider.RequestMeshes();
-        Assert.True(await TestHelpers.WaitUntil(() => provider.UploadQueue.Count == 1 && provider.MeshJobsInFlight == 0));
-        Assert.True(provider.UploadQueue.TryDequeue(out var replacement));
+        // The edit's remesh is urgent: it was dispatched by the edit itself and lands in the urgent upload queue.
+        Assert.True(await TestHelpers.WaitUntil(() => provider.UrgentUploadQueue.Count == 1 && provider.MeshJobsInFlight == 0));
+        Assert.Empty(provider.UploadQueue);
+        Assert.True(provider.UrgentUploadQueue.TryDequeue(out var replacement));
         Assert.Equal(remove, replacement!.IsEmpty);
         replacement.UploadToGpu();
         Assert.True(provider.AcceptUpload(replacement));

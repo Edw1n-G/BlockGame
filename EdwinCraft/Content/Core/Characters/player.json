@@ -11,10 +11,10 @@
       "ponytail": [ { "time": 0, "rotate": [2, 0, 2] }, { "time": 1.2, "rotate": [4, 0, -2] } ],
       "torso": [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 1.2, "rotate": [-2, 0, 0] } ],
       "head":  [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 1.2, "rotate": [2, 6, 0] } ],
-      "armL":  [ { "time": 0, "rotate": [0, 0, 6] }, { "time": 1.2, "rotate": [0, 0, 9] } ],
-      "armR":  [ { "time": 0, "rotate": [0, 0, -6] }, { "time": 1.2, "rotate": [0, 0, -9] } ],
-      "forearmL": [ { "time": 0, "rotate": [-8, 0, 0] } ],
-      "forearmR": [ { "time": 0, "rotate": [-8, 0, 0] } ]
+      "armL":  [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 1.2, "rotate": [0, 0, 3] } ],
+      "armR":  [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 1.2, "rotate": [0, 0, -3] } ],
+      "forearmL": [ { "time": 0, "rotate": [0, 0, 0] } ],
+      "forearmR": [ { "time": 0, "rotate": [0, 0, 0] } ]
     } },
     "walk": { "length": 0.8, "speed": 5, "keys": {
       "ponytail": [ { "time": 0, "rotate": [8, 0, 6] }, { "time": 0.2, "rotate": [14, 0, 0] }, { "time": 0.4, "rotate": [8, 0, -6] }, { "time": 0.6, "rotate": [14, 0, 0] } ],
@@ -24,10 +24,10 @@
       "shinL":  [ { "time": 0, "rotate": [4, 0, 0] }, { "time": 0.4, "rotate": [10, 0, 0] }, { "time": 0.6, "rotate": [45, 0, 0] } ],
       "thighR": [ { "time": 0, "rotate": [28, 0, 0] }, { "time": 0.4, "rotate": [-28, 0, 0] } ],
       "shinR":  [ { "time": 0, "rotate": [10, 0, 0] }, { "time": 0.2, "rotate": [45, 0, 0] }, { "time": 0.4, "rotate": [4, 0, 0] } ],
-      "armL":   [ { "time": 0, "rotate": [25, 0, 5] }, { "time": 0.4, "rotate": [-25, 0, 5] } ],
-      "armR":   [ { "time": 0, "rotate": [-25, 0, -5] }, { "time": 0.4, "rotate": [25, 0, -5] } ],
-      "forearmL": [ { "time": 0, "rotate": [-10, 0, 0] }, { "time": 0.4, "rotate": [-35, 0, 0] } ],
-      "forearmR": [ { "time": 0, "rotate": [-35, 0, 0] }, { "time": 0.4, "rotate": [-10, 0, 0] } ]
+      "armL":   [ { "time": 0, "rotate": [25, 0, 0] }, { "time": 0.4, "rotate": [-25, 0, 0] } ],
+      "armR":   [ { "time": 0, "rotate": [-25, 0, 0] }, { "time": 0.4, "rotate": [25, 0, 0] } ],
+      "forearmL": [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 0.4, "rotate": [-20, 0, 0] } ],
+      "forearmR": [ { "time": 0, "rotate": [-20, 0, 0] }, { "time": 0.4, "rotate": [0, 0, 0] } ]
     } },
     "run": { "length": 0.5, "speed": 8, "keys": {
       "ponytail": [ { "time": 0, "rotate": [35, 0, 10] }, { "time": 0.125, "rotate": [45, 0, 0] }, { "time": 0.25, "rotate": [35, 0, -10] }, { "time": 0.375, "rotate": [45, 0, 0] } ],
@@ -38,15 +38,15 @@
       "shinL":  [ { "time": 0, "rotate": [15, 0, 0] }, { "time": 0.25, "rotate": [20, 0, 0] }, { "time": 0.375, "rotate": [85, 0, 0] } ],
       "thighR": [ { "time": 0, "rotate": [40, 0, 0] }, { "time": 0.25, "rotate": [-45, 0, 0] } ],
       "shinR":  [ { "time": 0, "rotate": [20, 0, 0] }, { "time": 0.125, "rotate": [85, 0, 0] }, { "time": 0.25, "rotate": [15, 0, 0] } ],
-      "armL":   [ { "time": 0, "rotate": [45, 0, 8] }, { "time": 0.25, "rotate": [-50, 0, 8] } ],
-      "armR":   [ { "time": 0, "rotate": [-50, 0, -8] }, { "time": 0.25, "rotate": [45, 0, -8] } ],
-      "forearmL": [ { "time": 0, "rotate": [-80, 0, 0] } ],
-      "forearmR": [ { "time": 0, "rotate": [-80, 0, 0] } ]
+      "armL":   [ { "time": 0, "rotate": [45, 0, 0] }, { "time": 0.25, "rotate": [-50, 0, 0] } ],
+      "armR":   [ { "time": 0, "rotate": [-50, 0, 0] }, { "time": 0.25, "rotate": [45, 0, 0] } ],
+      "forearmL": [ { "time": 0, "rotate": [-65, 0, 0] } ],
+      "forearmR": [ { "time": 0, "rotate": [-65, 0, 0] } ]
     } },
     "fall": { "length": 0.6, "keys": {
       "ponytail": [ { "time": 0, "rotate": [60, 0, 0] }, { "time": 0.3, "rotate": [75, 0, 5] } ],
-      "armL":   [ { "time": 0, "rotate": [0, 0, 60] }, { "time": 0.3, "rotate": [0, 0, 70] } ],
-      "armR":   [ { "time": 0, "rotate": [0, 0, -60] }, { "time": 0.3, "rotate": [0, 0, -70] } ],
+      "armL":   [ { "time": 0, "rotate": [0, 0, 45] }, { "time": 0.3, "rotate": [0, 0, 55] } ],
+      "armR":   [ { "time": 0, "rotate": [0, 0, -45] }, { "time": 0.3, "rotate": [0, 0, -55] } ],
       "forearmL": [ { "time": 0, "rotate": [0, 0, 20] } ],
       "forearmR": [ { "time": 0, "rotate": [0, 0, -20] } ],
       "thighL": [ { "time": 0, "rotate": [-20, 0, 0] } ],
@@ -58,16 +58,16 @@
       "ponytail": [ { "time": 0, "rotate": [70, 0, 8] }, { "time": 0.6, "rotate": [75, 0, -8] } ],
       "torso":  [ { "time": 0, "rotate": [20, 0, 0] } ],
       "head":   [ { "time": 0, "rotate": [-25, 0, 0] } ],
-      "armL":   [ { "time": 0, "rotate": [-150, 0, 20] }, { "time": 0.6, "rotate": [-40, 0, 70] } ],
-      "armR":   [ { "time": 0, "rotate": [-150, 0, -20] }, { "time": 0.6, "rotate": [-40, 0, -70] } ],
+      "armL":   [ { "time": 0, "rotate": [-150, 0, 5] }, { "time": 0.6, "rotate": [-40, 0, 55] } ],
+      "armR":   [ { "time": 0, "rotate": [-150, 0, -5] }, { "time": 0.6, "rotate": [-40, 0, -55] } ],
       "thighL": [ { "time": 0, "rotate": [20, 0, 0] }, { "time": 0.3, "rotate": [-10, 0, 0] }, { "time": 0.6, "rotate": [20, 0, 0] }, { "time": 0.9, "rotate": [-10, 0, 0] } ],
       "thighR": [ { "time": 0, "rotate": [-10, 0, 0] }, { "time": 0.3, "rotate": [20, 0, 0] }, { "time": 0.6, "rotate": [-10, 0, 0] }, { "time": 0.9, "rotate": [20, 0, 0] } ]
     } },
     "fly": { "length": 2, "keys": {
       "ponytail": [ { "time": 0, "rotate": [50, 0, 6] }, { "time": 1, "rotate": [58, 0, -6] } ],
       "torso":  [ { "time": 0, "rotate": [10, 0, 0] } ],
-      "armL":   [ { "time": 0, "rotate": [10, 0, 70] }, { "time": 1, "rotate": [10, 0, 78] } ],
-      "armR":   [ { "time": 0, "rotate": [10, 0, -70] }, { "time": 1, "rotate": [10, 0, -78] } ],
+      "armL":   [ { "time": 0, "rotate": [10, 0, 55] }, { "time": 1, "rotate": [10, 0, 62] } ],
+      "armR":   [ { "time": 0, "rotate": [10, 0, -55] }, { "time": 1, "rotate": [10, 0, -62] } ],
       "thighL": [ { "time": 0, "rotate": [12, 0, 3] }, { "time": 1, "rotate": [16, 0, 3] } ],
       "thighR": [ { "time": 0, "rotate": [16, 0, -3] }, { "time": 1, "rotate": [12, 0, -3] } ],
       "shinL":  [ { "time": 0, "rotate": [25, 0, 0] } ],

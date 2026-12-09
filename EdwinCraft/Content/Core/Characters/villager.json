@@ -7,8 +7,8 @@
     "idle": { "length": 3, "fps": 12, "keys": {
       "torso": [ { "time": 0, "rotate": [3, 0, 0] }, { "time": 1.5, "rotate": [5, 0, 0] } ],
       "head":  [ { "time": 0, "rotate": [0, -25, 0] }, { "time": 0.8, "rotate": [0, -25, 0] }, { "time": 1.2, "rotate": [5, 20, 0] }, { "time": 2.4, "rotate": [5, 20, 0] } ],
-      "armL":  [ { "time": 0, "rotate": [-20, 0, -12] } ],
-      "armR":  [ { "time": 0, "rotate": [-20, 0, 12] } ]
+      "armL":  [ { "time": 0, "rotate": [-20, 0, -14] } ],
+      "armR":  [ { "time": 0, "rotate": [-20, 0, 14] } ]
     } },
     "walk": { "length": 1, "fps": 12, "speed": 1.6, "keys": {
       "hips":  [ { "time": 0, "move": [0, 0, 0], "rotate": [0, 0, 4] }, { "time": 0.25, "move": [0, 0.03, 0], "rotate": [0, 0, 0] },
@@ -17,12 +17,12 @@
       "head":  [ { "time": 0, "rotate": [-4, 0, 3] }, { "time": 0.5, "rotate": [-4, 0, -3] } ],
       "legL":  [ { "time": 0, "rotate": [-25, 0, 0] }, { "time": 0.5, "rotate": [25, 0, 0] } ],
       "legR":  [ { "time": 0, "rotate": [25, 0, 0] }, { "time": 0.5, "rotate": [-25, 0, 0] } ],
-      "armL":  [ { "time": 0, "rotate": [20, 0, 6] }, { "time": 0.5, "rotate": [-20, 0, 6] } ],
-      "armR":  [ { "time": 0, "rotate": [-20, 0, -6] }, { "time": 0.5, "rotate": [20, 0, -6] } ]
+      "armL":  [ { "time": 0, "rotate": [20, 0, 0] }, { "time": 0.5, "rotate": [-20, 0, 0] } ],
+      "armR":  [ { "time": 0, "rotate": [-20, 0, 0] }, { "time": 0.5, "rotate": [20, 0, 0] } ]
     } },
     "fall": { "length": 0.4, "fps": 12, "keys": {
-      "armL": [ { "time": 0, "rotate": [-30, 0, 70] }, { "time": 0.2, "rotate": [-30, 0, 85] } ],
-      "armR": [ { "time": 0, "rotate": [-30, 0, -70] }, { "time": 0.2, "rotate": [-30, 0, -85] } ],
+      "armL": [ { "time": 0, "rotate": [-30, 0, 55] }, { "time": 0.2, "rotate": [-30, 0, 70] } ],
+      "armR": [ { "time": 0, "rotate": [-30, 0, -55] }, { "time": 0.2, "rotate": [-30, 0, -70] } ],
       "head": [ { "time": 0, "rotate": [-20, 0, 0] } ]
     } }
   }

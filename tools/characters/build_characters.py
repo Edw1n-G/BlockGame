@@ -124,6 +124,28 @@ class Graph:
         return last
 
 
+def a_pose_arm(shoulder, abduct, bend, upper, fore, hand, radii):
+    """A relaxed A-pose arm for the left side (+X).
+
+    The upper arm hangs `abduct` degrees out from the body, the forearm bends `bend` degrees
+    forward at the elbow. Returns (nodes, elbow, tip), nodes as (position, radius) pairs for the
+    shoulder, mid upper arm, elbow, mid forearm, wrist, mid hand and finger tips.
+    """
+    a, b = math.radians(abduct), math.radians(bend)
+    s = Vector(shoulder)
+    d1 = Vector((math.sin(a), -math.cos(a), 0))
+    d2 = Vector((math.sin(a) * math.cos(b), -math.cos(a) * math.cos(b), math.sin(b)))
+    elbow = s + d1 * upper
+    wrist = elbow + d2 * fore
+    tip = wrist + d2 * hand
+    points = [s, s + d1 * upper * 0.45, elbow, elbow + d2 * fore * 0.5, wrist, wrist + d2 * hand * 0.5, tip]
+    return [(tuple(p), r) for p, r in zip(points, radii)], tuple(elbow), tuple(tip)
+
+
+def mirror(p):
+    return (-p[0], p[1], p[2])
+
+
 def humanoid(h):
     """Joint graph for a humanoid. h holds the proportions."""
     g = Graph()
@@ -144,19 +166,34 @@ def humanoid(h):
 # Characters
 # ---------------------------------------------------------------------------------------------
 
+ARM_P = a_pose_arm((0.195, 1.375, 0), 17, 15, 0.235, 0.235, 0.12,
+                   (0.054, 0.048, 0.041, 0.037, 0.03, 0.037, 0.024))
+ARM_V = a_pose_arm((0.195, 1.35, 0), 15, 15, 0.245, 0.235, 0.12,
+                   (0.058, 0.052, 0.046, 0.042, 0.033, 0.038, 0.025))
+
+
+def slope_shoulders(p, top):
+    """Shaves the square shoulder corner into a sloping trapezius line (no coat-hanger shoulders)."""
+    ax = abs(p.x)
+    if 0.05 < ax < 0.26 and 1.25 < p.y < top + 0.04:
+        line = top - 0.42 * (ax - 0.05)
+        if p.y > line:
+            p.y = line + (p.y - line) * 0.3
+    return p
+
+
 def player_spec():
     h = {
-        "pelvis": 0.93, "pelvisR": 0.125,
-        "spine": [((0, 1.02, 0), 0.115), ((0, 1.12, 0), 0.108), ((0, 1.23, 0.005), 0.122),
-                  ((0, 1.33, 0.0), 0.13), ((0, 1.41, 0), 0.11)],
+        "pelvis": 0.93, "pelvisR": 0.142,
+        "spine": [((0, 1.02, 0), 0.128), ((0, 1.12, 0), 0.118), ((0, 1.23, 0.005), 0.137),
+                  ((0, 1.33, 0.0), 0.146), ((0, 1.41, 0), 0.118)],
         "chestIndex": 4,
         "neck": [((0, 1.46, 0), 0.05), ((0, 1.5, 0.006), 0.052)],
         "head": [((0, 1.55, 0.028), 0.084), ((0, 1.6, 0.014), 0.12), ((0, 1.67, 0.0), 0.127),
                  ((0, 1.74, -0.01), 0.11), ((0, 1.79, -0.014), 0.05)],
-        "arm": [((0.14, 1.415, 0), 0.06), ((0.21, 1.4, 0), 0.054), ((0.215, 1.29, 0), 0.047),
-                ((0.215, 1.18, 0), 0.04), ((0.215, 1.07, 0.005), 0.039), ((0.215, 0.96, 0.01), 0.031),
-                ((0.215, 0.9, 0.015), 0.038), ((0.215, 0.84, 0.018), 0.026)],
-        "leg": [((0.095, 0.86, 0), 0.085), ((0.095, 0.7, 0), 0.074), ((0.095, 0.48, 0.005), 0.054),
+        # sloping trapezius from the neck to the shoulder, then a relaxed A-pose arm
+        "arm": [((0.1, 1.43, -0.005), 0.064), ((0.165, 1.395, 0), 0.06)] + ARM_P[0],
+        "leg": [((0.1, 0.86, 0), 0.09), ((0.097, 0.7, 0), 0.076), ((0.095, 0.48, 0.005), 0.054),
                 ((0.095, 0.34, -0.012), 0.06), ((0.095, 0.2, -0.005), 0.046), ((0.095, 0.08, 0), 0.044),
                 ((0.095, 0.04, 0.035), 0.046), ((0.095, 0.035, 0.11), 0.036)],
         "ponytail": [((0, 1.73, -0.12), 0.05), ((0, 1.67, -0.175), 0.052), ((0, 1.56, -0.195), 0.042),
@@ -172,10 +209,10 @@ def player_spec():
         ("torso", "hips", (0, 1.05, 0), (0, 1.48, 0)),
         ("head", "torso", (0, 1.49, 0), (0, 1.8, 0)),
         ("ponytail", "head", (0, 1.71, -0.14), (0, 1.39, -0.175)),
-        ("armL", "torso", (0.21, 1.4, 0), (0.215, 1.18, 0)),
-        ("forearmL", "armL", (0.215, 1.18, 0), (0.215, 0.85, 0.018)),
-        ("armR", "torso", (-0.21, 1.4, 0), (-0.215, 1.18, 0)),
-        ("forearmR", "armR", (-0.215, 1.18, 0), (-0.215, 0.85, 0.018)),
+        ("armL", "torso", (0.195, 1.375, 0), ARM_P[1]),
+        ("forearmL", "armL", ARM_P[1], ARM_P[2]),
+        ("armR", "torso", (-0.195, 1.375, 0), mirror(ARM_P[1])),
+        ("forearmR", "armR", mirror(ARM_P[1]), mirror(ARM_P[2])),
         ("thighL", "hips", (0.095, 0.9, 0), (0.095, 0.48, 0)),
         ("shinL", "thighL", (0.095, 0.48, 0), (0.095, 0.05, 0.06)),
         ("thighR", "hips", (-0.095, 0.9, 0), (-0.095, 0.48, 0)),
@@ -183,7 +220,8 @@ def player_spec():
     ]
 
     def deform(p):
-        # Torso and hips are wider than deep; the head is a little narrower than deep.
+        p = slope_shoulders(p, 1.47)
+        # Torso and hips are wider than deep.
         if 0.85 < p.y < 1.48 and abs(p.x) < 0.15:
             p.z *= 0.78
             if 1.2 < p.y < 1.38 and p.z > 0:  # chest
@@ -210,7 +248,7 @@ def player_spec():
                 return "hair"
             return "skin"
         if b in ("forearmL", "forearmR"):
-            return "sleeve" if p.y > 1.07 else "skin"
+            return "sleeve" if p.y > 1.0 else "skin"
         if b in ("armL", "armR"):
             return "sleeve"
         if b in ("shinL", "shinR"):
@@ -293,18 +331,18 @@ def player_spec():
             col = mix(col, skinDark, side * 0.35)
             if t.bone in ("head",) and p.z > 0.03 and p.y > 1.54:
                 col = face(p, col)
-            if t.bone in ("forearmL", "forearmR") and p.y < 0.93:  # knuckles and finger lines
-                if (p.z * 160) % 1.0 < 0.18 and p.y < 0.88:
+            if t.bone in ("forearmL", "forearmR") and p.y < 0.9:  # knuckles and finger lines
+                if (p.z * 160) % 1.0 < 0.18 and p.y < 0.86:
                     col = mix(col, skinDark, 0.5)
             return col * grain(t, 0.02)
         if r == "sleeve" or r == "jacket":
             col = jacket
             if r == "sleeve":
                 # two bunched folds inside the elbow, shifted a little by noise
-                f = (p.y - 1.18 + 0.01 * noise(p, 30)) / 0.05
+                f = (p.y - 1.16 + 0.01 * noise(p, 30)) / 0.05
                 if abs(f) < 1 and n.z > -0.3:
                     col = mix(col, jacketDark, 0.4 * max(0.0, math.sin(f * math.pi * 2)))
-                if 1.07 < p.y < 1.105:  # cuff
+                if 1.0 < p.y < 1.035:  # cuff
                     col = mix(jacket, hexc("#d9d4c2"), 0.85)
             else:
                 # lapels and a seam line
@@ -361,17 +399,15 @@ def player_spec():
 
 def villager_spec():
     h = {
-        "pelvis": 0.88, "pelvisR": 0.13,
-        "spine": [((0, 0.98, 0), 0.13), ((0, 1.08, 0), 0.135), ((0, 1.2, -0.005), 0.13),
-                  ((0, 1.31, -0.01), 0.125), ((0, 1.39, -0.008), 0.1)],
+        "pelvis": 0.88, "pelvisR": 0.145,
+        "spine": [((0, 0.98, 0), 0.14), ((0, 1.08, 0), 0.145), ((0, 1.2, -0.005), 0.145),
+                  ((0, 1.31, -0.01), 0.14), ((0, 1.39, -0.008), 0.11)],
         "chestIndex": 4,
         "neck": [((0, 1.45, 0.012), 0.045), ((0, 1.5, 0.02), 0.048)],
         "head": [((0, 1.54, 0.04), 0.062), ((0, 1.6, 0.03), 0.1), ((0, 1.67, 0.02), 0.106),
                  ((0, 1.74, 0.012), 0.092), ((0, 1.78, 0.008), 0.05)],
-        "arm": [((0.13, 1.4, -0.005), 0.06), ((0.2, 1.39, 0), 0.052), ((0.21, 1.27, 0.0), 0.046),
-                ((0.21, 1.15, 0.01), 0.042), ((0.21, 1.03, 0.02), 0.04), ((0.21, 0.93, 0.025), 0.032),
-                ((0.21, 0.87, 0.03), 0.037), ((0.21, 0.81, 0.032), 0.024)],
-        "leg": [((0.095, 0.82, 0), 0.08), ((0.095, 0.66, 0), 0.07), ((0.095, 0.46, 0.005), 0.056),
+        "arm": [((0.1, 1.405, -0.01), 0.068), ((0.165, 1.37, -0.005), 0.062)] + ARM_V[0],
+        "leg": [((0.1, 0.82, 0), 0.085), ((0.097, 0.66, 0), 0.072), ((0.095, 0.46, 0.005), 0.056),
                 ((0.095, 0.3, -0.008), 0.055), ((0.095, 0.16, 0), 0.047), ((0.095, 0.07, 0), 0.045),
                 ((0.095, 0.04, 0.04), 0.046), ((0.095, 0.035, 0.11), 0.036)],
     }
@@ -380,13 +416,14 @@ def villager_spec():
         ("hips", None, (0, 0.9, 0), (0, 0.8, 0)),
         ("torso", "hips", (0, 1.02, 0), (0, 1.42, 0)),
         ("head", "torso", (0, 1.47, 0.02), (0, 1.76, 0.01)),
-        ("armL", "torso", (0.2, 1.39, 0), (0.21, 0.82, 0.03)),
-        ("armR", "torso", (-0.2, 1.39, 0), (-0.21, 0.82, 0.03)),
+        ("armL", "torso", (0.195, 1.35, 0), ARM_V[2]),
+        ("armR", "torso", (-0.195, 1.35, 0), mirror(ARM_V[2])),
         ("legL", "hips", (0.095, 0.86, 0), (0.095, 0.05, 0.05)),
         ("legR", "hips", (-0.095, 0.86, 0), (-0.095, 0.05, 0.05)),
     ]
 
     def deform(p):
+        p = slope_shoulders(p, 1.44)
         if 0.82 < p.y < 1.42 and abs(p.x) < 0.16:
             p.z *= 0.8
             if 0.95 < p.y < 1.2 and p.z > 0:  # round belly
@@ -407,7 +444,7 @@ def villager_spec():
         if b == "head" and p.y > 1.47:
             return "hair" if is_hair(p) else "skin"
         if b in ("armL", "armR"):
-            return "sleeve" if p.y > 0.95 else "skin"
+            return "sleeve" if p.y > 0.91 else "skin"
         if b in ("legL", "legR"):
             if p.y < 0.13:
                 return "shoe"
@@ -465,13 +502,13 @@ def villager_spec():
                 return col * grain(t, 0.02)
             if t.bone == "torso":  # shirt collar
                 return hexc("#d8cfb8") * grain(t, 0.03)
-            if p.y < 0.9 and (p.z * 150) % 1.0 < 0.18:
+            if p.y < 0.86 and (p.z * 150) % 1.0 < 0.18:
                 col = mix(col, skinDark, 0.5)
             return col * grain(t, 0.02)
         if r in ("tunic", "sleeve"):
             col = tunic * (0.9 + 0.15 * noise(p, 35))
             if r == "sleeve":
-                if 0.95 < p.y < 0.99:
+                if 0.91 < p.y < 0.95:
                     col = trim
                 if abs(p.y - 1.15) < 0.05:
                     col = mix(col, tunicDark, 0.4 * max(0.0, math.sin((p.y - 1.15) / 0.05 * math.pi * 2)))

@@ -1,10 +1,11 @@
 #version 460 core
 // Interpolated outputs from the vertex shader.
-in vec3 fragTexCoords;
-in float fragbrightness;
-in float fragHorizontalDistance;
-in vec3 fragWorld;
-in float fragBlockLight;
+// centroid must match shader.vert (see there).
+centroid in vec3 fragTexCoords;
+centroid in float fragbrightness;
+centroid in float fragHorizontalDistance;
+centroid in vec3 fragWorld;
+centroid in float fragBlockLight;
 
 uniform sampler2DArray uTexture;
 // Horizontal distance fog hides chunk streaming at the render distance edge. uFogEnd <= 0 disables it.
@@ -66,8 +67,10 @@ void main()
     if (abs(fragTexCoords.z - uGrassLayer) < 0.5 || abs(fragTexCoords.z - uLeavesLayer) < 0.5)
         texColor.rgb *= foliageTint(fragWorld.xz);
     // Lanterns light their surroundings with a warm colour; whichever is brighter, daylight or lantern light, wins.
-    vec3 light = max(vec3(uDaylight), fragBlockLight * fragBlockLight * vec3(1.0, 0.82, 0.55) * 1.1);
-    vec3 color = texColor.rgb * fragbrightness * light;
+    float blockLight = clamp(fragBlockLight, 0.0, 1.0);
+    vec3 light = max(vec3(uDaylight), blockLight * blockLight * vec3(1.0, 0.82, 0.55) * 1.1);
+    // Corner values lie in 0..1; clamp in case a driver still evaluates slightly outside the face.
+    vec3 color = texColor.rgb * clamp(fragbrightness, 0.0, 1.0) * light;
     if (uFogEnd > 0.0)
         color = mix(color, uFogColor, smoothstep(uFogStart, uFogEnd, fragHorizontalDistance));
     outColor = vec4(color, texColor.a);

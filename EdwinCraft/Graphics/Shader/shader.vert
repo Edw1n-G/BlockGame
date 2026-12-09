@@ -14,12 +14,15 @@ uniform vec3 uCameraFraction;
 uniform float uWrapPeriod;
 uniform vec2 uWrapCenter;
 uniform vec2 uSnapGrid; // PS1 look: cells per half screen; zero = no snapping
-out vec3 fragTexCoords;
-out float fragHorizontalDistance;
-out float fragbrightness;
-out vec3 fragWorld;
+// centroid: with MSAA a pixel that a face only partly covers is shaded once at the pixel center, which can lie
+// outside the face. For a face seen almost edge-on (a block top at eye level) the values there are extrapolated
+// far past the corner values and lit thin white dashes along block edges. Centroid keeps the shading point inside the face.
+centroid out vec3 fragTexCoords;
+centroid out float fragHorizontalDistance;
+centroid out float fragbrightness;
+centroid out vec3 fragWorld;
 // Lantern light in front of the face, 0..1 (bits 8-11 of the second face word).
-out float fragBlockLight;
+centroid out float fragBlockLight;
 
 const float aoLookup[4] = float[4](1.0, 0.8, 0.6, 0.4);
 // Fixed light per face direction (top, bottom, +Z, -Z, -X, +X) so block edges stay readable.

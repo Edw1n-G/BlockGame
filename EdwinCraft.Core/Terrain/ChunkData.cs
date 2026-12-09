@@ -16,6 +16,13 @@ public class ChunkData
     private long _meshRevision;
     internal long MeshRevision => Volatile.Read(ref _meshRevision);
     internal void InvalidateMesh() => Interlocked.Increment(ref _meshRevision);
+    private long _editStamp;
+
+    /// <summary>Remembers when the oldest player edit not yet visible in an uploaded mesh happened.</summary>
+    internal void StampEdit(long timestamp) => Interlocked.CompareExchange(ref _editStamp, timestamp, 0);
+
+    /// <summary>Returns and clears the oldest unseen edit's timestamp; 0 when no edit is waiting.</summary>
+    internal long TakeEditStamp() => Interlocked.Exchange(ref _editStamp, 0);
 
     /// <summary>Immutable borrowed snapshot, or null for an all-air chunk. Never modify the returned array.</summary>
     internal ushort[]? Blocks

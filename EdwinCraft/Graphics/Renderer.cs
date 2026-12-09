@@ -111,6 +111,30 @@ public class Renderer : IDisposable
 
     // LOD1 chunks give way octant by octant: each LOD0 child with a published mesh (empty meshes count) hides its octant.
     private byte ResidentChildren(ChunkCoord lod1) => LodRing.ResidentChildMask(lod1, ChunkProvider.LoadedChunks);
+    /// <summary>Uploads every queued mesh without a time budget; false when the GPU page budget is full.</summary>
+    private bool UploadAll(System.Collections.Concurrent.ConcurrentQueue<BaseMesher> queue)
+    {
+        int count = queue.Count;
+        for (int i = 0; i < count && queue.TryDequeue(out BaseMesher? chunk); i++)
+        {
+            if (!ChunkProvider.IsUploadCurrent(chunk))
+            {
+                chunk.Dispose();
+                continue;
+            }
+            if (_pagedMeshes != null && !_pagedMeshes.CanUpload(checked((int)chunk.FaceCount)))
+            {
+                queue.Enqueue(chunk);
+                return false;
+            }
+            long uploadStart = Stopwatch.GetTimestamp();
+            chunk.UploadToGpu();
+            ChunkProvider.Metrics.Uploaded(Stopwatch.GetTimestamp() - uploadStart);
+            ChunkProvider.AcceptUpload(chunk);
+        }
+        return true;
+    }
+
 
     /// <summary>Opaque-fog distance in blocks for a horizontal render distance in chunks.</summary>
     internal static float FogEndFor(int renderDistanceChunks) => Math.Max(1, renderDistanceChunks - 0.5f) * 16;
@@ -155,7 +179,10 @@ public class Renderer : IDisposable
         _activeShader.BindTexture(_terrainTexture);
 
         _pagedMeshes?.BeginUploads();
-        while (ChunkProvider.UploadQueue.TryDequeue(out BaseMesher? chunk))
+        // Edited chunks first and all of them, so a broken or placed block shows the frame its mesh is ready
+        // and an edit on a chunk border updates both chunks together.
+        bool uploadsBlocked = !UploadAll(ChunkProvider.UrgentUploadQueue);
+        while (!uploadsBlocked && ChunkProvider.UploadQueue.TryDequeue(out BaseMesher? chunk))
         {
             if (!ChunkProvider.IsUploadCurrent(chunk))
             {

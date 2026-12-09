@@ -38,7 +38,8 @@ public class MeshGenerateJob : IJob
             {
                 BeforePublish?.Invoke(mesh);
                 // Only the request that still owns the marker can publish its result.
-                if (_provider.CompleteMeshRequest(_request)) _provider.UploadQueue.Enqueue(mesh);
+                if (_provider.CompleteMeshRequest(_request))
+                    (_request.Urgent ? _provider.UrgentUploadQueue : _provider.UploadQueue).Enqueue(mesh);
                 else mesh.Dispose();
             }
             catch { mesh.Dispose(); throw; }

@@ -84,6 +84,58 @@ public class MeshBackpressureTests
         Assert.True(probe.SawMesh);
     }
 
+    [Fact]
+    public void BlockEditRemeshSkipsTheStreamingBacklogAndTheRamLimit()
+    {
+        using var session = new EngineSession(new GameSettings { MaxChunkMeshesInRam = 2 });
+        var provider = session.ChunkProvider;
+        for (short x = -1; x <= 1; x++)
+        for (short y = -1; y <= 1; y++)
+        for (short z = -1; z <= 1; z++)
+            provider.Chunkdata[new(x, y, z, 0)] = new ChunkData(new(x, y, z, 0));
+        // A streaming backlog that already fills the RAM limit.
+        for (short i = 10; i < 30; i++) provider.QueueMesh(new(i, 0, 0, 0));
+        provider.RequestMeshes();
+        Assert.Equal(2, provider.MeshJobsInFlight);
+
+        ushort stone = session.BlockRegistry.GetBlockId("core:stone");
+        Assert.True(provider.ModifyBlock(8, 8, 8, stone));
+
+        Assert.Equal(3, provider.MeshJobsInFlight);
+        Assert.Equal(new JobQueueDepths(1, 2, 0, 0), session.JobScheduler.PriorityQueueDepths);
+        Assert.Equal(18, provider.PendingMeshRequests.Count);
+        Assert.Empty(provider.UrgentMeshRequests);
+    }
+
+    [Fact]
+    public async Task StreamingRemeshDoesNotDemoteAPendingEdit()
+    {
+        using var session = new EngineSession(new GameSettings());
+        var provider = session.ChunkProvider;
+        var origin = new ChunkCoord(0, 0, 0, 0);
+        for (short x = -1; x <= 1; x++)
+        for (short y = -1; y <= 1; y++)
+        for (short z = -1; z <= 1; z++)
+            provider.Chunkdata[new(x, y, z, 0)] = new ChunkData(new(x, y, z, 0));
+        ushort stone = session.BlockRegistry.GetBlockId("core:stone");
+        Assert.True(provider.ModifyBlock(8, 8, 8, stone));
+        // A neighbour arriving re-queues the chunk before its edit mesh is built.
+        provider.RemeshChunk(origin);
+        Assert.Empty(provider.PendingMeshRequests);
+
+        session.JobScheduler.Start(1, new JobContext(session.TerrainGenerator, provider, session.BlockRegistry));
+        provider.RequestMeshes();
+        Assert.True(await TestHelpers.WaitUntil(() => provider.QueuedForMeshing.IsEmpty && provider.MeshJobsInFlight == 0));
+        Assert.True(provider.UrgentUploadQueue.TryDequeue(out var mesh));
+        Assert.False(mesh!.IsEmpty);
+        mesh.Dispose();
+        Assert.Empty(provider.UploadQueue);
+
+        // Once built, the chunk's next streaming remesh is ordinary again.
+        provider.RemeshChunk(origin);
+        Assert.Single(provider.PendingMeshRequests);
+    }
+
     private sealed class Probe(ChunkProvider provider) : IJob
     {
         public volatile bool Completed;

@@ -346,6 +346,7 @@ Block definitions live at `Content/<Namespace>/Blocks/**/*.json` (nesting allowe
 
 - `textures` is required. Each of `top, bottom, front, back, left, right` falls back to `sides` if absent. A missing/blank face texture raises `InvalidDataException`; an unknown texture ID currently resolves to layer 0.
 - `tags` are normalized (trim + lowercase) and indexed for `HasTag` / `GetByTag`.
+- `lightEmission` (0-15) makes a block a light source (`core:lantern` is 14). LOD0 meshing floods block light from every emitter in the chunk's 3×3×3 neighbourhood (`BlockLight`, one level lost per block, stopped by solid blocks) and stores each face's level in bits 8-11 of the face's second word; the shader adds it as warm light on top of daylight. Placing or removing an emitter remeshes all 26 neighbour chunks.
 - `name` and `properties` are not used by the engine at the moment (`properties` is ignored by the deserializer).
 - IDs are assigned by ordinal sort of `namespace:name`, starting at 1 (0 = `core:air`). With the current content: `dirt=1, grass=2, snow=3, stone=4`. IDs are not stable when blocks are added or renamed, which matters once saving to disk exists.
 - Headless mode (`InitializeHeadless`) discovers texture layers without GL (unknown textures resolve to layer 0). If there is no Content folder it uses hard-coded fallback blocks (dirt=1, grass=2, stone=3, snow=4; a different order than the real registry).
@@ -467,6 +468,8 @@ above; the [benchmarking guide](docs/benchmarking.md) owns verification workflow
 - World type files are not wired into the generator; `world_def.json` is empty.
 - Walking mode (`PlayerBody`) adds gravity and voxel collision, and steps up one-block ledges without jumping while on the ground, and holding Shift sneaks (1.5 blocks/s; horizontal moves that would leave no block under the body are cancelled, so you cannot walk off an edge) (`StepHeight`, needs full body headroom above the ledge); flying remains the default. G or two Space presses within 0.3 s (`PlayerCharacter.DoubleTapSeconds`) switch modes. No flowing water or lighting beyond AO and the day-night light; sounds are block, step, splash, rain and night cricket effects only (no music).
 - Block `properties` (hardness, isSolid, isTransparent, lightEmission) are in the JSON but unused; `name` is ignored.
+- Walking mode (`PlayerBody`) adds gravity and voxel collision, and steps up one-block ledges without jumping while on the ground, and holding Shift sneaks (1.5 blocks/s; horizontal moves that would leave no block under the body are cancelled, so you cannot walk off an edge) (`StepHeight`, needs full body headroom above the ledge); flying remains the default. G or two Space presses within 0.3 s (`PlayerCharacter.DoubleTapSeconds`) switch modes. No flowing water or lighting beyond AO and the day-night light; sounds are synthesized block, step, splash, rain and night cricket effects only (no music).
+- Block `properties` hardness, isSolid and isTransparent are in the JSON but unused (lightEmission is used); `name` is ignored.
 - Block IDs depend on file-name sort order and differ between real and fallback (headless) registries.
 - `Game` keeps much of its state in statics, so run a single game instance per process (headless sessions are fine).
 

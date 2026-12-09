@@ -17,6 +17,7 @@ public static class BlockDefinitionLoader
     internal sealed class BlockProperties
     {
         public float Hardness { get; set; } = 1;
+        public float LightEmission { get; set; }
     }
 
     internal sealed class BlockTextureFaces

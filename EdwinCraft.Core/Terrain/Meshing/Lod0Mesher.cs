@@ -14,6 +14,8 @@ public class Lod0Mesher : BaseMesher
     // Fluid (water) is see-through: solid faces next to it are kept, fluid faces only border air,
     // and fluid does not darken ambient occlusion. 0 when the registry has no fluid.
     private ushort _fluidId;
+    // Lantern light around this chunk; null when no emitter is within the 3x3x3 neighbourhood.
+    private BlockLight? _light;
 
     // Block arrays read through ChunkData.Blocks are never mutated afterwards (edits copy first),
     // so whether one holds fluid can be cached per array.
@@ -52,6 +54,12 @@ public class Lod0Mesher : BaseMesher
         _fluidId = _blockRegistry.FluidId;
         CreateNeighborCache();
         snapshotsCaptured?.Invoke();
+        var registry = _blockRegistry;
+        if (registry.LightEmitters.Length > 0)
+        {
+            ushort fluidId = _fluidId;
+            _light = BlockLight.Compute(_neighborCache, EmitterIds(registry), registry.GetLightEmission, id => id == 0 || id == fluidId);
+        }
         // Fluid only changes faces toward face neighbors (and AO), so scan this chunk and those six.
         bool fluid = ContainsFluid(_blockData, _fluidId);
         for (int i = 0; !fluid && i < FaceNeighborSlots.Length; i++)
@@ -95,6 +103,11 @@ public class Lod0Mesher : BaseMesher
         }
     }
     
+    // One shared emitter array per registry, so BlockLight's per-array scan cache stays valid across meshes.
+    private static readonly ConditionalWeakTable<BlockRegistry, ushort[]> EmitterArrays = new();
+    private static ushort[] EmitterIds(BlockRegistry registry) =>
+        EmitterArrays.GetValue(registry, r => r.LightEmitters.ToArray());
+
     // Neighbor cache slots (dx+1)*9 + (dy+1)*3 + (dz+1) of the six face neighbors.
     private static readonly int[] FaceNeighborSlots = [4, 22, 10, 16, 12, 14];
 
@@ -140,6 +153,8 @@ public class Lod0Mesher : BaseMesher
         model = Matrix4x4.CreateTranslation(new Vector3(ChunkPosition.X * 16, ChunkPosition.Y * 16, ChunkPosition.Z * 16));
         _neighborCache = [];
         _blockData = [];
+        _light?.Dispose();
+        _light = null;
     }
     
     private void CreateCubeFace<TFluid>(int x, int y, int z, int face) where TFluid : struct, IFluidMode
@@ -152,8 +167,18 @@ public class Lod0Mesher : BaseMesher
         byte ao2 = CalcAoLevel<TFluid>(x, y, z, face, 2);
         byte ao3 = CalcAoLevel<TFluid>(x, y, z, face, 3);
         
-        AddFace(x, y, z, face, textureLayer, ao0, ao1, ao2, ao3);
+        byte light = 0;
+        if (_light != null)
+        {
+            // The light of the open cell the face looks into.
+            var (dx, dy, dz) = FaceDirections[face];
+            light = _light.At(x + dx, y + dy, z + dz);
+        }
+        AddFace(x, y, z, face, textureLayer, ao0, ao1, ao2, ao3, light);
     }
+    // Unit offsets of the face directions: top, bottom, +Z, -Z, -X, +X.
+    private static readonly (int, int, int)[] FaceDirections = [(0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1), (-1, 0, 0), (1, 0, 0)];
+
     /// <summary>Whether a face of <paramref name="self"/> toward <paramref name="neighbor"/> is visible.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool IsOpen<TFluid>(ushort self, ushort neighbor) where TFluid : struct, IFluidMode =>

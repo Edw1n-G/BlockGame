@@ -10,6 +10,8 @@ out vec3 fragTexCoords;
 out float fragHorizontalDistance;
 out float fragbrightness;
 out vec3 fragWorld;
+// Lantern light in front of the face, 0..1 (bits 8-11 of the second face word).
+out float fragBlockLight;
 
 const float aoLookup[4] = float[4](1.0, 0.8, 0.6, 0.4);
 // Fixed light per face direction (top, bottom, +Z, -Z, -X, +X) so block edges stay readable.
@@ -46,4 +48,5 @@ void main()
     fragHorizontalDistance = length(world.xz - uCameraPosition.xz);
     fragTexCoords = vec3(quadUVs[corner], float((faceData >> 15) & 65535u));
     fragbrightness = aoLookup[(ao >> (2 * corner)) & 3u] * faceShade[face];
+    fragBlockLight = float((ao >> 8) & 15u) / 15.0;
 }

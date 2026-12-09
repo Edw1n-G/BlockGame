@@ -21,22 +21,19 @@ public sealed class Ambience : IGameSystem
     private readonly World _world;
     private readonly BlockRegistry _registry;
     private readonly PlayerCharacter _player;
-    private readonly Func<float> _rainIntensity;
-    private readonly Func<float> _timeOfDay;
+    private readonly WorldClock _clock;
     private readonly Footsteps _footsteps = new();
     private long _lastInWater = System.Diagnostics.Stopwatch.GetTimestamp(); // no splash when a world starts in the water
     private bool _paused;
 
-    public Ambience(SoundPlayer sound, GameSettings settings, World world, BlockRegistry registry, PlayerCharacter player,
-        Func<float> rainIntensity, Func<float> timeOfDay)
+    public Ambience(SoundPlayer sound, GameSettings settings, World world, BlockRegistry registry, PlayerCharacter player, WorldClock clock)
     {
         _sound = sound;
         _settings = settings;
         _world = world;
         _registry = registry;
         _player = player;
-        _rainIntensity = rainIntensity;
-        _timeOfDay = timeOfDay;
+        _clock = clock;
         player.BlockBroken += (position, id) => { if (settings.Sound) sound.PlayBreak(position, registry.GetSoundMaterial(id)); };
         player.BlockPlaced += (position, _) => { if (settings.Sound) sound.PlayPlace(position); };
     }
@@ -55,8 +52,8 @@ public sealed class Ambience : IGameSystem
         _sound.SetListener(viewer.Position, viewer.Front, viewer.GlobalUp);
         _sound.SetVolume(_settings.SoundVolume);
         bool on = _settings.Sound && !paused;
-        float daylight = _settings.DayNight ? DayCycle.Light(_timeOfDay()) : 1f;
-        float rain = _rainIntensity();
+        float daylight = _clock.Daylight;
+        float rain = _clock.RainIntensity;
         var eye = viewer.Position;
         _sound.SetCrickets(CricketLoudness(daylight, rain, on, eye.Y < TerrainGenerator.SeaLevel));
         _sound.SetBirds(BirdLoudness(daylight, rain, on, eye.Y < TerrainGenerator.SeaLevel || eye.Y > Rain.SnowLine));

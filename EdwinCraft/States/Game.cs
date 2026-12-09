@@ -76,8 +76,8 @@ public class Game : IStates
 
     /// <summary>What the UI shows; filled once per frame by <see cref="UpdateHud"/>.</summary>
     private readonly HudState _hud = new();
-    /// <summary>Current time of day (see <see cref="DayCycle"/>).</summary>
-    private float _timeOfDay = DayCycle.StartTime;
+    /// <summary>Time of day and weather clock; advanced on the simulation tick, saved in world.json.</summary>
+    private WorldClock _clock = null!;
     private System.Diagnostics.Stopwatch? _sinceDeath;
     private bool _paused;
     private bool _craftingOpen;
@@ -126,13 +126,14 @@ public class Game : IStates
 
         _player = new PlayerCharacter(benchmark ? ScriptedMovementInput.StartPosition : PlayerStartPosition, _inputManager, _context.World, _context.Physics, _context.Rules);
         _playerCamera = _player.Camera;
+        float startTime = savedWorld?.TimeOfDay ?? DayCycle.StartTime;
         if (_context.ChunkStore is { } store && PlayerSave.TryLoad(store.Directory) is { } saved)
         {
             _player.Restore(saved);
             // Worlds saved before world.json kept the time in player.json.
-            _timeOfDay = savedWorld?.TimeOfDay ?? saved.TimeOfDay ?? DayCycle.StartTime;
+            startTime = savedWorld?.TimeOfDay ?? saved.TimeOfDay ?? DayCycle.StartTime;
         }
-        else _timeOfDay = savedWorld?.TimeOfDay ?? DayCycle.StartTime;
+        _clock = new WorldClock(settings, startTime, savedWorld?.WeatherSeconds ?? 0);
         if (benchmark) _playerCamera.Rotate(0, -ScriptedMovementInput.StartPitchDegrees);
 
         _sinceDeath = null;
@@ -174,7 +175,7 @@ public class Game : IStates
         _uiManager = new UIManager(_chunkRequestor, _hud)
         {
             KeepLiveTreeAsWorldGraph = () => NodeEditorSession.KeepLiveTreeAsWorldGraph(_context.Settings),
-            SetTimeOfDay = time => _timeOfDay = time,
+            SetTimeOfDay = time => _clock.TimeOfDay = time,
             Resume = TogglePause,
             ReturnToMenu = ReturnToMenu,
             ShowWorldGraph = () => NodeEditorSession.Active?.ShowWorldGraph(),
@@ -209,12 +210,12 @@ public class Game : IStates
 
         _cameras = new CameraRig(_playerCamera, _playerRenderer, _playerMovement, world, _inputManager);
         _systems.Add(_cameras);
-        _weather = new Weather(settings, world, registry, _playerRenderer, _player,
-            () => (DebugCamera ?? _playerCamera).Position, () => _timeOfDay, () => DebugCamera != null, savedWorld?.WeatherSeconds ?? 0);
+        _weather = new Weather(world, registry, _playerRenderer, _player,
+            () => (DebugCamera ?? _playerCamera).Position, _clock, () => DebugCamera != null);
         _systems.Add(_weather);
         if (EdwinCraft.Audio.SoundPlayer.TryCreate() is { } sound)
         {
-            _ambience = new Ambience(sound, settings, world, registry, _player, () => _weather?.Intensity ?? 0, () => _timeOfDay);
+            _ambience = new Ambience(sound, settings, world, registry, _player, _clock);
             _systems.Add(_ambience);
         }
         _systems.Add(new WorldRulesTick(_context.Rules, _playerCamera, () => NodeEditorSession.Active?.LiveTreeApplied == true));
@@ -251,7 +252,7 @@ public class Game : IStates
         _benchmark?.BeginGpuFrame();
         try
         {
-            _playerRenderer.TimeOfDay = _context.Settings.DayNight ? _timeOfDay : null;
+            _playerRenderer.TimeOfDay = _context.Settings.DayNight ? _clock.TimeOfDay : null;
             _playerRenderer.Zoomed = _benchmark == null && !_paused && _inputManager.IsActionPressed(Actions.Zoom);
             bool sprinting = _benchmark == null && !_paused && DebugCamera == null &&
                 _inputManager.IsActionPressed(Actions.Sprint) && _inputManager.IsActionPressed(Actions.Forward);
@@ -262,7 +263,7 @@ public class Game : IStates
             {
                 var viewer = cameras.Viewer;
                 foreach (var system in _systems) system.BeforeRender(viewer, _paused);
-                _characters?.FillDraws(_playerRenderer.Characters, cameras.Debug != null || cameras.ThirdPerson != null, PlayerFeet, _playerCamera.Front);
+                _characters?.FillDraws(_playerRenderer.Characters, cameras.Debug != null || cameras.ThirdPerson != null, PlayerFeet, _playerCamera.Front, (float)_tick.Alpha);
                 var eye = viewer.Position;
                 _playerRenderer.CameraInWater = _context.World.IsFluid((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z));
             }
@@ -325,8 +326,8 @@ public class Game : IStates
         hud.Recipes = _recipes;
         hud.Paused = _paused;
         hud.CraftingOpen = _craftingOpen;
-        hud.TimeOfDay = _timeOfDay;
-        hud.RainIntensity = _weather?.Intensity ?? 0;
+        hud.TimeOfDay = _clock.TimeOfDay;
+        hud.RainIntensity = _clock.RainIntensity;
         hud.AimedBlock = _aimedBlock;
         hud.DensityHere = _density?.DensityHere;
         hud.DensityAimed = _density?.DensityAimed;
@@ -354,7 +355,7 @@ public class Game : IStates
             _playerMovement.MovementUpdate(deltaTime);
             _player.UpdateHeldActions(deltaTime);
             _particles?.Update(seconds);
-            _characters?.Update(seconds, PlayerFeet, _playerCamera.Front, _player.Body, _context.Settings.Npcs, _ambience is { } ambience ? ambience.PlayVoice : null);
+            _characters?.Update(seconds, PlayerFeet, _playerCamera.Front, _player.Body);
             foreach (var system in _systems) system.Update(seconds);
             if (UIManager.ShowDebugUi) _density?.Sample((DebugCamera ?? _playerCamera).Position, _aimBlock);
             for (int steps = _tick.Advance(deltaTime); steps > 0; steps--) FixedUpdate(_tick.StepSeconds);
@@ -362,16 +363,19 @@ public class Game : IStates
         else
         {
             _benchmark.Update(_playerMovement, _playerCamera);
+            _clock.Tick(deltaTime);
             // Frame benchmarks already update at a fixed 60 Hz.
             Autosave(deltaTime);
         }
         _lodRing.ReleaseCovered();
-        if (_context.Settings.DayNight) _timeOfDay = DayCycle.Advance(_timeOfDay, deltaTime, _context.Settings.DayLengthSeconds);
         _chunkProvider.RequestMeshes();
     }
 
     private void FixedUpdate(double seconds)
     {
+        // World simulation: clocks, NPCs and every system's Tick (block rules).
+        _clock.Tick(seconds);
+        _characters?.Tick((float)seconds, PlayerFeet, _context.Settings.Npcs, _ambience is { } ambience ? ambience.PlayVoice : null);
         foreach (var system in _systems) system.Tick(seconds);
         Autosave(seconds);
     }
@@ -443,7 +447,7 @@ public class Game : IStates
     {
         if (_player == null || NodeEditorSession.Active?.LiveTreeApplied == true || _context?.ChunkStore is not { } store) return;
         _player.CaptureSave().TrySave(store.Directory);
-        (_world with { TimeOfDay = _timeOfDay, WeatherSeconds = _weather?.Seconds ?? _world.WeatherSeconds }).TrySave(store.Directory);
+        (_world with { TimeOfDay = _clock.TimeOfDay, WeatherSeconds = _clock.WeatherSeconds }).TrySave(store.Directory);
         foreach (var system in _systems) system.Save();
     }
 

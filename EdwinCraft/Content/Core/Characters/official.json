@@ -1,0 +1,32 @@
+// A balding town official in a navy suit and glasses (a generic archetype with an original face). Walks briskly
+// and checks his wristwatch while idle. Mesh: official.glb from tools/characters/build_characters.py.
+{
+  "walkSpeed": 1.8,
+  "mesh": "official.glb",
+  "clips": {
+    "idle": { "length": 5, "fps": 12, "keys": {
+      "torso":    [ { "time": 0, "rotate": [-2, 0, 0] }, { "time": 2.5, "rotate": [-3, 0, 0] } ],
+      "head":     [ { "time": 0, "rotate": [0, -10, 0] }, { "time": 1.5, "rotate": [0, 15, 0] }, { "time": 2.3, "rotate": [25, 10, 0] },
+                    { "time": 3.6, "rotate": [25, 10, 0] }, { "time": 4.2, "rotate": [0, 0, 0] } ],
+      "armL":     [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 2, "rotate": [0, 0, 0] }, { "time": 2.4, "rotate": [-25, 0, -10] },
+                    { "time": 3.6, "rotate": [-25, 0, -10] }, { "time": 4, "rotate": [0, 0, 0] } ],
+      "forearmL": [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 2, "rotate": [0, 0, 0] }, { "time": 2.4, "rotate": [-95, -30, -25] },
+                    { "time": 3.6, "rotate": [-95, -30, -25] }, { "time": 4, "rotate": [0, 0, 0] } ]
+    } },
+    "walk": { "length": 0.9, "fps": 12, "speed": 1.8, "keys": {
+      "hips":     [ { "time": 0, "move": [0, 0, 0] }, { "time": 0.225, "move": [0, 0.025, 0] }, { "time": 0.45, "move": [0, 0, 0] },
+                    { "time": 0.675, "move": [0, 0.025, 0] } ],
+      "torso":    [ { "time": 0, "rotate": [-3, 5, 0] }, { "time": 0.45, "rotate": [-3, -5, 0] } ],
+      "legL":     [ { "time": 0, "rotate": [-25, 0, 0] }, { "time": 0.45, "rotate": [25, 0, 0] } ],
+      "legR":     [ { "time": 0, "rotate": [25, 0, 0] }, { "time": 0.45, "rotate": [-25, 0, 0] } ],
+      "armL":     [ { "time": 0, "rotate": [20, 0, 0] }, { "time": 0.45, "rotate": [-20, 0, 0] } ],
+      "armR":     [ { "time": 0, "rotate": [-20, 0, 0] }, { "time": 0.45, "rotate": [20, 0, 0] } ],
+      "forearmL": [ { "time": 0, "rotate": [-10, 0, 0] }, { "time": 0.45, "rotate": [-30, 0, 0] } ],
+      "forearmR": [ { "time": 0, "rotate": [-30, 0, 0] }, { "time": 0.45, "rotate": [-10, 0, 0] } ]
+    } },
+    "fall": { "length": 0.4, "fps": 12, "keys": {
+      "armL": [ { "time": 0, "rotate": [-20, 0, 55] }, { "time": 0.2, "rotate": [-20, 0, 70] } ],
+      "armR": [ { "time": 0, "rotate": [-20, 0, -55] }, { "time": 0.2, "rotate": [-20, 0, -70] } ]
+    } }
+  }
+}

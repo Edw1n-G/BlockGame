@@ -172,6 +172,22 @@ public sealed unsafe class SoundPlayer : IDisposable
     public void PlayPlace(Vector3 blockCorner) =>
         Play(AnyVariant(SoundLibrary.Place), blockCorner + new Vector3(0.5f), 0.8f);
 
+    /// <summary>
+    /// An NPC's voice (<c>npc_&lt;kind&gt;.wav</c> or its variants, ElevenLabs sound effects), heard at its head.
+    /// Kinds without a voice stay silent.
+    /// </summary>
+    public void PlayVoice(Vector3 position, string kind)
+    {
+        string sound = SoundLibrary.Voice(kind);
+        if (!_buffers.TryGetValue(sound, out var buffers))
+        {
+            try { buffers = SoundLibrary.Load(sound).Select(Upload).ToArray(); }
+            catch (FileNotFoundException) { buffers = []; }
+            _buffers[sound] = buffers;
+        }
+        if (buffers.Length > 0) Play(buffers[_random.Next(buffers.Length)], position, 0.8f);
+    }
+
     private uint AnyVariant(string sound)
     {
         var buffers = Buffers(sound);

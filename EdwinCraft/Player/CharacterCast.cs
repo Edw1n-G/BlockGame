@@ -51,12 +51,17 @@ public sealed class CharacterCast
         }
     }
 
-    /// <summary>Advances NPCs and the player figure's animation.</summary>
-    public void Update(float seconds, Vector3 playerFeet, Vector3 look, PlayerBody? body, bool npcsEnabled)
+    /// <summary>Advances NPCs and the player figure's animation; <paramref name="onVoice"/> gets NPCs that call out.</summary>
+    public void Update(float seconds, Vector3 playerFeet, Vector3 look, PlayerBody? body, bool npcsEnabled, Action<Npc>? onVoice = null)
     {
         if (Npcs != null)
         {
-            if (npcsEnabled) Npcs.Update(seconds, playerFeet);
+            if (npcsEnabled)
+            {
+                Npcs.Update(seconds, playerFeet);
+                foreach (var npc in Npcs.Npcs)
+                    if (npc.TakeVoiceCue(seconds, playerFeet)) onVoice?.Invoke(npc);
+            }
             else Npcs.Clear();
         }
         if (_player == null) return;

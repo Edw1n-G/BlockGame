@@ -154,6 +154,15 @@ back before stepping into water, and beyond 10 blocks from where it appeared it 
 12-36 blocks around the player on dry, loaded ground (not on leaves); those farther than 72 blocks are removed. NPCs are
 not saved. The "NPCs" checkbox in the settings switches them off.
 
+NPCs call out now and then (every 8-25 s, only within 20 blocks of the player): the game plays
+`Content/Core/Sounds/npc_<name>.wav` (or its variants `npc_<name>_0.wav`, `_1.wav`, ...) at the NPC's head.
+Kinds without such a file stay silent. The shipped voices (witch cackle, jester bells and giggle, vampire hiss,
+official clearing his throat) are ElevenLabs sound effects.
+
+Shipped NPC kinds: `villager`, `critter`, `witch` (hunched over a staff, limps), `jester` (prances with high knees and
+raised hands, dances when idle), `vampire` (stiff glide, only the head turns) and `official` (brisk walk, checks his
+watch).
+
 ## Making a new NPC
 
 1. Copy `villager.json` or `critter.json` to a new name in the same folder and keep its clips.

@@ -255,6 +255,46 @@ public sealed class CharacterTests
     }
 
     [Fact]
+    public void NpcsCallOutNowAndThenOnlyWhenThePlayerIsNear()
+    {
+        var model = CharacterModel.LoadDirectory(CharacterFolder)["witch"];
+        var npc = new Npc(model, new Vector3(0.5f, 0, 0.5f), (_, y, _) => y < 0, (_, _, _) => false, new Random(7));
+        int near = 0, far = 0;
+        for (int i = 0; i < 60 * 120; i++)
+        {
+            if (npc.TakeVoiceCue(1 / 60f, new Vector3(3, 0, 0))) near++;
+        }
+        for (int i = 0; i < 60 * 120; i++)
+        {
+            if (npc.TakeVoiceCue(1 / 60f, new Vector3(Npc.VoiceDistance + 5, 0, 0))) far++;
+        }
+        // Two minutes with calls every 8 to 25 seconds.
+        Assert.InRange(near, 120 / (int)Npc.MaxVoiceSeconds, 120 / (int)Npc.MinVoiceSeconds + 1);
+        Assert.Equal(0, far);
+    }
+
+    [Fact]
+    public void ReferenceInspiredNpcsHaveTheirOwnDanceWalkAndIdle()
+    {
+        var models = CharacterModel.LoadDirectory(CharacterFolder);
+        foreach (var name in new[] { "witch", "jester", "vampire", "official" })
+        {
+            var model = models[name];
+            Assert.True(model.Clips.ContainsKey("idle") && model.Clips.ContainsKey("walk"), name);
+        }
+        // The jester prances: his walk lifts the hips well off the ground, unlike the others.
+        var jester = new CharacterAnimator(models["jester"]);
+        jester.Play("walk");
+        float highest = 0;
+        for (int i = 0; i < 48; i++)
+        {
+            jester.Update(1 / 60f, models["jester"].WalkSpeed);
+            highest = Math.Max(highest, Vector3.Transform(Vector3.Zero, jester.Pose[0]).Y - models["jester"].InverseRest[0].Translation.Y * -1);
+        }
+        Assert.True(highest > 0.08f, $"hips rose {highest}");
+    }
+
+    [Fact]
     public void NpcsHopOverOneBlockWallsAndTurnAtHighOnes()
     {
         var model = CharacterModel.LoadDirectory(CharacterFolder)["villager"];

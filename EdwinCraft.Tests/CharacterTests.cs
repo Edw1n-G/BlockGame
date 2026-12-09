@@ -138,7 +138,7 @@ public sealed class CharacterTests
     public void ShippedCharactersStayWithinAPlayStationStyleTriangleBudget()
     {
         foreach (var (name, model) in CharacterModel.LoadDirectory(CharacterFolder))
-            Assert.True(CharacterMesh.TriangleCount(model) <= 3000, $"{name} has {CharacterMesh.TriangleCount(model)} triangles");
+            Assert.InRange(CharacterMesh.TriangleCount(model), 800, 1500);
     }
 
     [Fact]
@@ -339,6 +339,121 @@ public sealed class CharacterTests
         Assert.False(EdwinCraft.Diagnostics.FrameBenchmarkOptions.Parse(["--benchmark", "--render-distance", "12"]).Settings().Npcs);
     }
 
+    [Fact]
+    public void ShippedCharactersAreOneClosedWeldedMeshWithASmallPixelTexture()
+    {
+        foreach (var (name, model) in CharacterModel.LoadDirectory(CharacterFolder))
+        {
+            var skin = model.Skin;
+            Assert.NotNull(skin);
+
+            // UV seams and hard edges split vertices, so weld by position: then every edge must be
+            // shared by exactly two triangles (no loose primitives, holes or open borders).
+            var ids = new Dictionary<(int, int, int), int>();
+            int Id(int i)
+            {
+                var p = skin.Positions[i] * 1e4f;
+                var key = ((int)MathF.Round(p.X), (int)MathF.Round(p.Y), (int)MathF.Round(p.Z));
+                if (!ids.TryGetValue(key, out int id)) ids[key] = id = ids.Count;
+                return id;
+            }
+            var edges = new Dictionary<(int, int), int>();
+            for (int t = 0; t < skin.Indices.Length; t += 3)
+                for (int k = 0; k < 3; k++)
+                {
+                    int a = Id(skin.Indices[t + k]), b = Id(skin.Indices[t + (k + 1) % 3]);
+                    var edge = a < b ? (a, b) : (b, a);
+                    edges[edge] = edges.GetValueOrDefault(edge) + 1;
+                }
+            Assert.All(edges.Values, uses => Assert.Equal(2, uses));
+
+            // One PNG atlas of at most 256x256 (width and height sit in the IHDR chunk).
+            Assert.NotNull(skin.Texture);
+            Assert.Equal(0x89, skin.Texture[0]);
+            int width = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(skin.Texture.AsSpan(16));
+            int height = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(skin.Texture.AsSpan(20));
+            Assert.InRange(width, 1, 256);
+            Assert.InRange(height, 1, 256);
+            Assert.All(skin.Uvs, uv => Assert.True(uv.X is >= 0 and <= 1 && uv.Y is >= 0 and <= 1, $"{name} UV {uv} is outside the atlas"));
+        }
+    }
+
+    [Fact]
+    public void GlbMeshesLoadWithJointsWeightsAndRestPositions()
+    {
+        // One triangle skinned to a root joint at the origin and a child joint at y = 1.
+        var bin = new List<byte>();
+        void Floats(params float[] values) { foreach (var v in values) bin.AddRange(BitConverter.GetBytes(v)); }
+        Floats(0, 0, 0, 1, 0, 0, 0, 1, 0);                 // POSITION      0..36
+        Floats(0, 0, 1, 0, 0, 1, 0, 0, 1);                 // NORMAL       36..72
+        Floats(0, 0, 1, 0, 0, 1);                          // TEXCOORD_0   72..96
+        bin.AddRange(new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0 }); // JOINTS_0 96..108
+        Floats(1, 0, 0, 0, 1, 0, 0, 0, 0.5f, 0.5f, 0, 0);  // WEIGHTS_0   108..156
+        foreach (ushort i in new ushort[] { 0, 1, 2, 0 }) bin.AddRange(BitConverter.GetBytes(i)); // indices 156..164
+        Floats(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);   // IBM joint 0  164..228
+        Floats(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -1, 0, 1);  // IBM joint 1 (column-major, y = 1)
+        string json = """
+            {
+              "asset": { "version": "2.0" },
+              "nodes": [ { "mesh": 0, "skin": 0 }, { "name": "body", "children": [2] }, { "name": "arm", "translation": [0, 1, 0] } ],
+              "skins": [ { "joints": [1, 2], "inverseBindMatrices": 6 } ],
+              "meshes": [ { "primitives": [ { "attributes": { "POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2, "JOINTS_0": 3, "WEIGHTS_0": 4 }, "indices": 5 } ] } ],
+              "buffers": [ { "byteLength": 292 } ],
+              "bufferViews": [
+                { "buffer": 0, "byteOffset": 0, "byteLength": 36 }, { "buffer": 0, "byteOffset": 36, "byteLength": 36 },
+                { "buffer": 0, "byteOffset": 72, "byteLength": 24 }, { "buffer": 0, "byteOffset": 96, "byteLength": 12 },
+                { "buffer": 0, "byteOffset": 108, "byteLength": 48 }, { "buffer": 0, "byteOffset": 156, "byteLength": 6 },
+                { "buffer": 0, "byteOffset": 164, "byteLength": 128 }
+              ],
+              "accessors": [
+                { "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3" },
+                { "bufferView": 1, "componentType": 5126, "count": 3, "type": "VEC3" },
+                { "bufferView": 2, "componentType": 5126, "count": 3, "type": "VEC2" },
+                { "bufferView": 3, "componentType": 5121, "count": 3, "type": "VEC4" },
+                { "bufferView": 4, "componentType": 5126, "count": 3, "type": "VEC4" },
+                { "bufferView": 5, "componentType": 5123, "count": 3, "type": "SCALAR" },
+                { "bufferView": 6, "componentType": 5126, "count": 2, "type": "MAT4" }
+              ]
+            }
+            """;
+        var mesh = GltfMesh.Parse(GltfMesh.Pack(json, bin.ToArray()));
+        Assert.Equal(["body", "arm"], mesh.JointNames);
+        Assert.Equal([-1, 0], mesh.JointParents);
+        AssertNear(new Vector3(0, 1, 0), mesh.JointRestPositions[1]);
+        Assert.Equal([0, 1, 2], mesh.Indices);
+        Assert.Equal(1, mesh.Joints[2].B);
+        Assert.Equal(new Vector4(0.5f, 0.5f, 0, 0), mesh.Weights[2]);
+        Assert.Equal(new Vector2(1, 0), mesh.Uvs[1]);
+        Assert.Null(mesh.Texture);
+
+        string dir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            File.WriteAllBytes(Path.Combine(dir, "tri.glb"), GltfMesh.Pack(json, bin.ToArray()));
+            var model = CharacterModel.Parse("""
+                { "mesh": "tri.glb", "clips": { "idle": { "length": 1, "keys": { "arm": [ { "time": 0, "move": [0, 0, 1] } ] } } } }
+                """, "tri", dir);
+            Assert.Equal(["body", "arm"], model.Parts.Select(p => p.Name));
+            var animator = new CharacterAnimator(model);
+            animator.Play("idle");
+            animator.Update(0.1f);
+            // The arm's rest position is undone, posed, and applied again: the tip moves by the key.
+            var tip = Vector3.Transform(new Vector3(0, 1, 0), model.InverseRest[1] * animator.Pose[1]);
+            AssertNear(new Vector3(0, 1, 1), tip);
+            Assert.Equal(1, CharacterMesh.TriangleCount(model));
+
+            var both = Assert.Throws<FormatException>(() => CharacterModel.Parse("""
+                { "mesh": "tri.glb", "parts": [ { "name": "x" } ] }
+                """, "both", dir));
+            Assert.Contains("mesh", both.Message);
+            Assert.Throws<FormatException>(() => CharacterModel.Parse("""{ "mesh": "missing.glb" }""", "gone", dir));
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
     private static Vector3 Position(float[] data, int vertex) =>
         new(data[vertex * CharacterMesh.Stride], data[vertex * CharacterMesh.Stride + 1], data[vertex * CharacterMesh.Stride + 2]);
 
@@ -347,9 +462,19 @@ public sealed class CharacterTests
         float[] data = CharacterMesh.Build(model);
         var min = new Vector3(float.MaxValue);
         var max = new Vector3(float.MinValue);
-        for (int v = 0; v < data.Length / CharacterMesh.Stride; v++)
+        int s = CharacterMesh.Stride;
+        for (int v = 0; v < data.Length / s; v++)
         {
-            var p = Vector3.Transform(Position(data, v), pose[(int)data[v * CharacterMesh.Stride + 9]]) * model.Scale;
+            // Same skinning as character.vert: blend the four joints' InverseRest * Pose.
+            var p = Vector3.Zero;
+            for (int k = 0; k < 4; k++)
+            {
+                float w = data[v * s + 15 + k];
+                if (w <= 0) continue;
+                int joint = (int)data[v * s + 11 + k];
+                p += Vector3.Transform(Position(data, v), model.InverseRest[joint] * pose[joint]) * w;
+            }
+            p *= model.Scale;
             min = Vector3.Min(min, p);
             max = Vector3.Max(max, p);
         }

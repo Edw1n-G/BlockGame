@@ -25,11 +25,19 @@ public sealed class CharacterModel
     public IReadOnlyDictionary<string, CharacterClip> Clips { get; }
     /// <summary>Part that follows the look pitch (usually the head), or -1.</summary>
     public int LookPart { get; }
+    /// <summary>The welded, textured mesh when the character comes from a .glb file; null for a model built from shapes.</summary>
+    public GltfMesh? Skin { get; }
+    /// <summary>Per part: model space to the part's rest frame. Skinning uses <c>InverseRest[i] * Pose[i]</c>.
+    /// Identity for shape-built models, whose vertices are already relative to their part.</summary>
+    public IReadOnlyList<Matrix4x4> InverseRest { get; }
 
     private CharacterModel(string name, float scale, float walkSpeed, IReadOnlyList<CharacterPart> parts,
-        IReadOnlyDictionary<string, CharacterClip> clips, int lookPart)
+        IReadOnlyDictionary<string, CharacterClip> clips, int lookPart, GltfMesh? skin)
     {
-        Name = name; Scale = scale; WalkSpeed = walkSpeed; Parts = parts; Clips = clips; LookPart = lookPart;
+        Name = name; Scale = scale; WalkSpeed = walkSpeed; Parts = parts; Clips = clips; LookPart = lookPart; Skin = skin;
+        InverseRest = skin == null
+            ? parts.Select(_ => Matrix4x4.Identity).ToArray()
+            : skin.JointRestPositions.Select(p => Matrix4x4.CreateTranslation(-p)).ToArray();
     }
 
     public int PartIndex(string name)
@@ -54,23 +62,40 @@ public sealed class CharacterModel
         foreach (string path in Directory.GetFiles(directory, "*.json").OrderBy(p => p, StringComparer.Ordinal))
         {
             string name = Path.GetFileNameWithoutExtension(path);
-            models[name] = Parse(File.ReadAllText(path), name);
+            models[name] = Parse(File.ReadAllText(path), name, directory);
         }
         return models;
     }
 
     /// <summary>Parses and checks a character file; throws <see cref="FormatException"/> naming the problem.</summary>
-    public static CharacterModel Parse(string json, string name)
+    /// <param name="directory">Folder that a "mesh" file name is relative to.</param>
+    public static CharacterModel Parse(string json, string name, string? directory = null)
     {
         CharacterFile file;
         try { file = JsonSerializer.Deserialize<CharacterFile>(json, Options) ?? throw new FormatException("empty file"); }
         catch (JsonException e) { throw new FormatException($"Character '{name}': {e.Message}", e); }
-        try { return Build(file, name); }
+        try { return Build(file, name, directory); }
         catch (FormatException e) { throw new FormatException($"Character '{name}': {e.Message}", e); }
     }
 
-    private static CharacterModel Build(CharacterFile file, string name)
+    private static CharacterModel Build(CharacterFile file, string name, string? directory)
     {
+        GltfMesh? skin = null;
+        if (file.Mesh != null)
+        {
+            // A welded mesh from a .glb: its armature is the part tree, so "parts" must not be given as well.
+            if (file.Parts is { Count: > 0 }) throw new FormatException("give either \"mesh\" or \"parts\", not both");
+            string path = Path.Combine(directory ?? ".", file.Mesh);
+            if (!File.Exists(path)) throw new FormatException($"mesh file '{file.Mesh}' not found");
+            skin = GltfMesh.Load(path);
+            if (skin.JointNames.Length > MaxParts) throw new FormatException($"the armature has {skin.JointNames.Length} bones; at most {MaxParts} are allowed");
+            file.Parts = skin.JointNames.Select((n, j) => new PartFile
+            {
+                Name = n,
+                Parent = skin.JointParents[j] >= 0 ? skin.JointNames[skin.JointParents[j]] : null,
+                Pivot = ToArray(skin.JointRestPositions[j] - (skin.JointParents[j] >= 0 ? skin.JointRestPositions[skin.JointParents[j]] : Vector3.Zero)),
+            }).ToList();
+        }
         if (file.Parts is not { Count: > 0 }) throw new FormatException("needs at least one part");
         if (file.Parts.Count > MaxParts) throw new FormatException($"has {file.Parts.Count} parts; at most {MaxParts} are allowed");
         var parts = new List<CharacterPart>();
@@ -115,8 +140,10 @@ public sealed class CharacterModel
         if (file.LookPart != null && look < 0) throw new FormatException($"lookPart '{file.LookPart}' is not a part");
         float scale = file.Scale is > 0 ? file.Scale.Value : 1;
         float walk = file.WalkSpeed is > 0 ? file.WalkSpeed.Value : 1.5f;
-        return new CharacterModel(file.Name ?? name, scale, walk, parts, clips, look);
+        return new CharacterModel(file.Name ?? name, scale, walk, parts, clips, look, skin);
     }
+
+    private static float[] ToArray(Vector3 v) => [v.X, v.Y, v.Z];
 
     private static CharacterShape BuildShape(ShapeFile s, Vector3 defaultColor, bool smoothModel, string where)
     {
@@ -208,6 +235,7 @@ public sealed class CharacterModel
         public float? Scale { get; set; }
         public float? WalkSpeed { get; set; }
         public string? LookPart { get; set; }
+        public string? Mesh { get; set; }
         public bool? Smooth { get; set; }
         public List<PartFile>? Parts { get; set; }
         public Dictionary<string, ClipFile>? Clips { get; set; }

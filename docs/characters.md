@@ -1,9 +1,55 @@
 # Low-poly characters
 
-Characters (the player's figure and NPCs) are small hand-written JSON files in `EdwinCraft/Content/Core/Characters/`.
-`player.json` is the player; every other file there is an NPC kind that spawns in the world. No 3D tool is needed:
-a character is a tree of rigid **parts**, each built from a few simple **shapes**, and **clips** that turn and move the
-parts over time. The look is PS1-era: smooth-shaded low-poly bodies, vertex-color gradients and faces built from small shapes.
+Characters (the player's figure and NPCs) are small JSON files in `EdwinCraft/Content/Core/Characters/`.
+`player.json` is the player; every other file there is an NPC kind that spawns in the world. A character is a tree of
+**parts** (joints) plus **clips** that turn and move the parts over time. Its body is either
+
+- a **skinned mesh** (`"mesh": "player.glb"`), which is what the shipped characters use, or
+- a few simple **shapes** per part, written by hand (no 3D tool needed; good for quick prototypes).
+
+## The PS1 look (shipped characters)
+
+The shipped `player`, `villager` and `critter` follow these rules:
+
+1. **One welded mesh.** Each character is a single closed low-poly mesh of 800 to 1,500 triangles. No loose spheres,
+   cylinders or cones for joints, noses, eyes or beards: torso, shoulders, arms and hands are one continuous surface.
+2. **Flat faces, details in the texture.** The head is a smooth low-poly surface. Eyes, pupils, brows, lips, beards and
+   skin shading are painted into the texture, not modelled.
+3. **One small pixel texture.** One UV atlas of at most 256x256 pixels, sampled with nearest-neighbour filtering and no
+   mipmaps, so the pixels stay sharp and a little grainy.
+4. **Baked shading.** No flat colours: clothing folds, fabric grain, muscle shading, hair strands and ambient occlusion
+   are painted into the diffuse texture.
+5. **Simple shading.** Gouraud (per-vertex) lighting without specular highlights, like roughness 1 and specular 0.
+   Normals are smooth over the body; hard edges are only at clothing borders.
+
+`CharacterTests` checks the shipped files for points 1 and 3 (closed mesh, triangle budget, texture size, UVs inside the atlas).
+
+### Building the meshes
+
+The meshes are generated with Blender (4.x, headless) by `tools/characters/build_characters.py`:
+
+```
+blender -b --python tools/characters/build_characters.py -- [player] [villager] [critter]
+```
+
+For each character the script lays out a graph of joints with radii (Blender's Skin modifier turns it into one welded
+surface), subdivides, smooths and decimates it to the triangle budget, rigs it with bones named like the parts the clips
+animate (automatic weights), unrolls one upright UV strip per bone (the head as a sphere so the face sits in the middle
+of its island, with more texels than the body), marks hard edges where clothing meets skin or other clothing, paints the
+256x256 texture texel by texel from small paint functions (face, hair, folds, seams) and bakes ambient occlusion by ray
+casting against the body. It writes `<name>.glb` next to the JSON files (the painted PNG is left in `$TMPDIR` to look at).
+To change a character, edit its joint graph, `deform` or `paint` function and run the script again.
+
+Any other tool works too, as long as the `.glb` follows the rules below.
+
+### Mesh files (`.glb`)
+
+- One skinned mesh (parent it to an armature before exporting). Up to 4 bone influences per vertex, at most 32 bones.
+- Bone names become part names, so they must match the names used in `clips`. The bone heads are the joints the parts
+  turn around; bone rotations in the rest pose are ignored, so clip rotations always use the model axes below.
+- Export from Blender with "+Y Up" and the character facing Blender's -Y (it then faces +Z here).
+- The base colour texture is embedded (PNG). It is always drawn with nearest filtering and no mipmaps.
+- `mesh` cannot be combined with `parts`: the parts come from the bones.
 
 Comments (`//`) and trailing commas are allowed. A mistake (unknown parent, bad color, missing radius, ...) is
 reported with the file name in the console and that load is skipped.
@@ -23,10 +69,11 @@ reported with the file name in the console and that load is skipped.
 | `walkSpeed` | NPC walking speed in blocks/s (default 1.5). |
 | `smooth` | Default shading for all shapes (default true). |
 | `lookPart` | Part that tilts up and down with the camera pitch (the player's head). |
-| `parts` | List of parts; a parent must come before its children. At most 32. |
+| `mesh` | A `.glb` file in the same folder with the skinned body (see above). Replaces `parts`. |
+| `parts` | List of parts built from shapes; a parent must come before its children. At most 32. |
 | `clips` | Named animations. |
 
-## Parts
+## Parts (shape-built characters)
 
 ```json
 { "name": "armL", "parent": "torso", "pivot": [0.3, 0.4, 0], "color": "#2f5fb3", "shapes": [ ... ] }
@@ -58,11 +105,8 @@ Optional keys for every shape:
 - `centers` (prisms): one `[x, y, z]` per radius value instead of `from`/`to`, so a lathe can bend: a face with a
   forward chin, a curved ponytail. The cross-section stays square to the line from the first to the last centre.
 
-### Faces
-
-Faces are small shapes on the head rather than textures: flat `ball`s for the eye whites, irises and highlights
-(`"radius": [0.027, 0.025, 0.012]` is a flat oval facing forward), thin `box`es for lashes, brows and the mouth, a
-small `cone` for the nose. The player's head is a bent lathe (`centers`) with a pointed chin; copy it as a start.
+Shape-built characters are handy for blocking out a new NPC and its clips before making its mesh. They use vertex
+colours only (no texture), so they do not meet the PS1 rules above.
 
 ## Previewing
 
@@ -112,7 +156,10 @@ not saved. The "NPCs" checkbox in the settings switches them off.
 
 ## Making a new NPC
 
-1. Copy `villager.json` or `critter.json` to a new name in the same folder.
-2. Change parts and colors; keep the feet at y = 0 and the figure about 1.8 high.
+1. Copy `villager.json` or `critter.json` to a new name in the same folder and keep its clips.
+2. Add a spec to `tools/characters/build_characters.py` (copy `villager_spec`): joint graph, bones named like the
+   parts in the clips, paint function. Keep the feet at y = 0 and the figure about 1.8 high. Build it and point `mesh`
+   at the new `.glb`.
 3. Run `EdwinCraft --characters` and keep it open while you edit; it reloads on save. In the game the new kind
-   spawns alongside the others. `CharacterTests` checks that every shipped file loads, stands on its feet and fits the body.
+   spawns alongside the others. `CharacterTests` checks that every shipped file loads, stands on its feet, fits the body
+   and follows the PS1 rules.

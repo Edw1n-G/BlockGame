@@ -1,94 +1,11 @@
 // The player's figure, seen in third person (F5) and from the debug camera (F1).
-// PS1-style: smooth-shaded lathe shapes, vertex colors, a painted-on anime face. Format: docs/characters.md.
+// PS1-style: one welded mesh (player.glb, built by tools/characters/build_characters.py) with a 256x256
+// pixel texture; face, folds and shading are painted in. Format: docs/characters.md.
 // +Y up, +Z forward, +X is the figure's left; 1 unit = 1 block. Preview with: EdwinCraft --characters
 {
   "scale": 0.97,
   "lookPart": "head",
-  "parts": [
-    { "name": "hips", "pivot": [0, 0.95, 0], "color": "#3b3f4a",
-      "shapes": [
-        { "type": "prism", "from": [0, -0.1, 0], "to": [0, 0.12, 0], "radius": [0.13, 0.165, 0.165, 0.14], "squash": 0.72, "sides": 10 },
-        { "type": "prism", "from": [0, 0.07, 0], "to": [0, 0.12, 0], "radius": [0.148, 0.145], "squash": 0.74, "sides": 10, "color": "#6b4126" }
-      ] },
-    { "name": "torso", "parent": "hips", "pivot": [0, 0.1, 0], "color": "#e9e2d0",
-      "shapes": [
-        { "type": "prism", "from": [0, 0, 0], "to": [0, 0.2, 0], "radius": [0.135, 0.125, 0.14], "squash": 0.7, "sides": 10 },
-        { "type": "prism", "from": [0, 0.12, 0], "to": [0, 0.5, 0], "radius": [0.15, 0.165, 0.175, 0.17, 0.1], "squash": 0.68, "sides": 10,
-          "arc": 300, "doubleSided": true, "color": "#2b4c8c", "colorTo": "#30559a" },
-        { "type": "prism", "from": [0, 0.4, 0], "to": [0, 0.52, 0], "radius": [0.115, 0.085, 0.075], "squash": 0.85, "sides": 10, "color": "#c23b2e", "colorTo": "#a8302a" }
-      ] },
-    { "name": "head", "parent": "torso", "pivot": [0, 0.5, 0], "color": "#f1cfb4",
-      "shapes": [
-        { "type": "prism", "from": [0, -0.04, 0.0], "to": [0, 0.13, -0.02], "radius": [0.045, 0.042, 0.042], "sides": 8, "color": "#e2bb9f" },
-        { "type": "prism", "radius": [0, 0.04, 0.068, 0.09, 0.103, 0.109, 0.108, 0.098, 0.072, 0], "squash": 1.08, "sides": 12,
-          "centers": [[0, 0.035, 0.100], [0, 0.063, 0.075], [0, 0.092, 0.045], [0, 0.120, 0.021], [0, 0.148, 0.007], [0, 0.176, -0.000], [0, 0.205, -0.001], [0, 0.233, -0.002], [0, 0.261, -0.003], [0, 0.290, -0.004]] },
-        { "type": "cone", "from": [0, 0.115, 0.112], "to": [0, 0.1, 0.13], "radius": 0.01, "sides": 5 },
-        { "type": "box", "from": [-0.015, 0.068, 0.108], "to": [0.015, 0.072, 0.116], "color": "#b3554f" },
-
-        { "type": "ball", "center": [0.043, 0.138, 0.107], "radius": [0.027, 0.025, 0.012], "sides": 10, "rings": 4, "color": "#fbfaf6" },
-        { "type": "ball", "center": [0.041, 0.134, 0.115], "radius": [0.016, 0.02, 0.007], "sides": 10, "rings": 4, "color": "#3a6a5a", "colorTo": "#1e3a30" },
-        { "type": "ball", "center": [0.036, 0.143, 0.121], "radius": 0.005, "sides": 5, "rings": 2, "color": "#ffffff" },
-        { "type": "box", "from": [0.02, 0.159, 0.103], "to": [0.064, 0.164, 0.114], "color": "#2a1a12" },
-        { "type": "ball", "center": [-0.043, 0.138, 0.107], "radius": [0.027, 0.025, 0.012], "sides": 10, "rings": 4, "color": "#fbfaf6" },
-        { "type": "ball", "center": [-0.041, 0.134, 0.115], "radius": [0.016, 0.02, 0.007], "sides": 10, "rings": 4, "color": "#3a6a5a", "colorTo": "#1e3a30" },
-        { "type": "ball", "center": [-0.046, 0.143, 0.121], "radius": 0.005, "sides": 5, "rings": 2, "color": "#ffffff" },
-        { "type": "box", "from": [-0.064, 0.159, 0.103], "to": [-0.02, 0.164, 0.114], "color": "#2a1a12" },
-
-        { "type": "ball", "center": [0, 0.175, 0.0], "radius": [0.12, 0.138, 0.134], "cut": 80, "sides": 12, "rings": 4, "color": "#5a3524", "colorTo": "#3e2418" },
-        { "type": "ball", "center": [0, 0.175, -0.002], "radius": [0.122, 0.128, 0.134], "cut": 118, "arc": 230, "sides": 10, "rings": 6,
-          "doubleSided": true, "color": "#5a3524", "colorTo": "#2e1a12" },
-        { "type": "cone", "from": [0, 0.275, 0.08], "to": [0.0, 0.175, 0.132], "radius": 0.05, "squash": 0.35, "sides": 6, "color": "#4e2e1f" },
-        { "type": "cone", "from": [0.045, 0.27, 0.075], "to": [0.062, 0.17, 0.124], "radius": 0.045, "squash": 0.35, "sides": 6, "color": "#4e2e1f" },
-        { "type": "cone", "from": [-0.045, 0.27, 0.075], "to": [-0.066, 0.175, 0.122], "radius": 0.045, "squash": 0.35, "sides": 6, "color": "#4e2e1f" },
-        { "type": "cone", "from": [0.085, 0.24, 0.04], "to": [0.105, 0.06, 0.07], "radius": 0.04, "squash": 0.4, "sides": 6, "color": "#4e2e1f", "colorTo": "#2e1a12" },
-        { "type": "cone", "from": [-0.085, 0.24, 0.04], "to": [-0.105, 0.06, 0.07], "radius": 0.04, "squash": 0.4, "sides": 6, "color": "#4e2e1f", "colorTo": "#2e1a12" },
-        { "type": "prism", "from": [0, 0.2, -0.125], "to": [0, 0.24, -0.11], "radius": 0.032, "sides": 8, "color": "#c23b2e" }
-      ] },
-    { "name": "ponytail", "parent": "head", "pivot": [0, 0.21, -0.13], "color": "#4e2e1f",
-      "shapes": [ { "type": "prism", "from": [0, 0.01, 0], "to": [0, -0.33, -0.05], "radius": [0.035, 0.055, 0.05, 0.03, 0], "squash": 0.8, "sides": 8, "colorTo": "#2e1a12" } ] },
-    { "name": "armL", "parent": "torso", "pivot": [0.2, 0.42, 0], "color": "#2b4c8c",
-      "shapes": [
-        { "type": "ball", "center": [0, 0, 0], "radius": 0.058, "sides": 8, "rings": 4 },
-        { "type": "prism", "from": [0, 0.01, 0], "to": [0, -0.27, 0], "radius": [0.055, 0.052, 0.045, 0.042], "sides": 8 }
-      ] },
-    { "name": "forearmL", "parent": "armL", "pivot": [0, -0.27, 0], "color": "#f1cfb4",
-      "shapes": [
-        { "type": "prism", "from": [0, 0.02, 0], "to": [0, -0.06, 0], "radius": [0.046, 0.044], "sides": 8, "color": "#2b4c8c" },
-        { "type": "prism", "from": [0, 0, 0], "to": [0, -0.23, 0], "radius": [0.036, 0.04, 0.03, 0.027], "sides": 8 },
-        { "type": "ball", "center": [0, -0.28, 0.008], "radius": [0.028, 0.052, 0.036], "sides": 8, "rings": 4, "color": "#6b4126" },
-        { "type": "cone", "from": [0, -0.25, 0.03], "to": [-0.005, -0.3, 0.05], "radius": 0.012, "sides": 5, "color": "#f1cfb4" }
-      ] },
-    { "name": "armR", "parent": "torso", "pivot": [-0.2, 0.42, 0], "color": "#2b4c8c",
-      "shapes": [
-        { "type": "ball", "center": [0, 0, 0], "radius": 0.058, "sides": 8, "rings": 4 },
-        { "type": "prism", "from": [0, 0.01, 0], "to": [0, -0.27, 0], "radius": [0.055, 0.052, 0.045, 0.042], "sides": 8 }
-      ] },
-    { "name": "forearmR", "parent": "armR", "pivot": [0, -0.27, 0], "color": "#f1cfb4",
-      "shapes": [
-        { "type": "prism", "from": [0, 0.02, 0], "to": [0, -0.06, 0], "radius": [0.046, 0.044], "sides": 8, "color": "#2b4c8c" },
-        { "type": "prism", "from": [0, 0, 0], "to": [0, -0.23, 0], "radius": [0.036, 0.04, 0.03, 0.027], "sides": 8 },
-        { "type": "ball", "center": [0, -0.28, 0.008], "radius": [0.028, 0.052, 0.036], "sides": 8, "rings": 4, "color": "#6b4126" },
-        { "type": "cone", "from": [0, -0.25, 0.03], "to": [0.005, -0.3, 0.05], "radius": 0.012, "sides": 5, "color": "#f1cfb4" }
-      ] },
-    { "name": "thighL", "parent": "hips", "pivot": [0.085, -0.03, 0], "color": "#3b3f4a",
-      "shapes": [ { "type": "prism", "from": [0, 0.05, 0], "to": [0, -0.44, 0], "radius": [0.06, 0.086, 0.08, 0.068, 0.054], "sides": 8 } ] },
-    { "name": "shinL", "parent": "thighL", "pivot": [0, -0.44, 0], "color": "#3b3f4a",
-      "shapes": [
-        { "type": "prism", "from": [0, 0.03, 0], "to": [0, -0.2, 0], "radius": [0.048, 0.058, 0.05], "sides": 8 },
-        { "type": "prism", "from": [0, -0.14, 0], "to": [0, -0.42, 0], "radius": [0.044, 0.056, 0.05, 0.046], "sides": 8, "color": "#7a4a2a", "colorTo": "#5c3820" },
-        { "type": "prism", "from": [0, -0.45, -0.055], "to": [0, -0.45, 0.15], "radius": [0.05, 0.058, 0.05, 0.025], "squash": 0.6, "sides": 8, "color": "#5c3820", "colorTo": "#4a2c18" }
-      ] },
-    { "name": "thighR", "parent": "hips", "pivot": [-0.085, -0.03, 0], "color": "#3b3f4a",
-      "shapes": [ { "type": "prism", "from": [0, 0.05, 0], "to": [0, -0.44, 0], "radius": [0.06, 0.086, 0.08, 0.068, 0.054], "sides": 8 } ] },
-    { "name": "shinR", "parent": "thighR", "pivot": [0, -0.44, 0], "color": "#3b3f4a",
-      "shapes": [
-        { "type": "prism", "from": [0, 0.03, 0], "to": [0, -0.2, 0], "radius": [0.048, 0.058, 0.05], "sides": 8 },
-        { "type": "prism", "from": [0, -0.14, 0], "to": [0, -0.42, 0], "radius": [0.044, 0.056, 0.05, 0.046], "sides": 8, "color": "#7a4a2a", "colorTo": "#5c3820" },
-        { "type": "prism", "from": [0, -0.45, -0.055], "to": [0, -0.45, 0.15], "radius": [0.05, 0.058, 0.05, 0.025], "squash": 0.6, "sides": 8, "color": "#5c3820", "colorTo": "#4a2c18" }
-      ] }
-  ],
-  // rotate = [x, y, z] in degrees. Positive x swings a hanging limb backwards (and tips an upright part forwards);
-  // positive z swings a hanging limb out to the figure's left. Keys are blended linearly; loops wrap back to the first key.
+  "mesh": "player.glb",
   "clips": {
     "idle": { "length": 2.4, "keys": {
       "ponytail": [ { "time": 0, "rotate": [2, 0, 2] }, { "time": 1.2, "rotate": [4, 0, -2] } ],

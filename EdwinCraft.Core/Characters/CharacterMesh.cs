@@ -9,8 +9,9 @@ namespace EdwinCraft.Core.Characters;
 /// </summary>
 public static class CharacterMesh
 {
-    /// <summary>Floats per vertex: position (3), normal (3), color (3), part index (1).</summary>
-    public const int Stride = 10;
+    /// <summary>Floats per vertex: position (3), normal (3), color (3), texture coordinate (2), four part indices (4)
+    /// and their weights (4). Shape-built vertices use one part with weight 1 and texture coordinate (0, 0).</summary>
+    public const int Stride = 19;
     /// <summary>Edges sharper than this stay hard on smooth shapes (cone tips, caps, the rim of an open hair shell).</summary>
     public const float CreaseDegrees = 55f;
 
@@ -19,6 +20,7 @@ public static class CharacterMesh
 
     public static float[] Build(CharacterModel model)
     {
+        if (model.Skin is { } skin) return BuildSkin(skin);
         var data = new List<float>();
         var triangles = new List<Triangle>();
         for (int part = 0; part < model.Parts.Count; part++)
@@ -207,6 +209,24 @@ public static class CharacterMesh
         data.Add(c.Position.X); data.Add(c.Position.Y); data.Add(c.Position.Z);
         data.Add(n.X); data.Add(n.Y); data.Add(n.Z);
         data.Add(c.Color.X); data.Add(c.Color.Y); data.Add(c.Color.Z);
-        data.Add(part);
+        data.Add(0); data.Add(0);
+        data.Add(part); data.Add(0); data.Add(0); data.Add(0);
+        data.Add(1); data.Add(0); data.Add(0); data.Add(0);
+    }
+
+    /// <summary>Expands the indexed .glb mesh; normals come from the file, so the artist's smooth and sharp edges stay.</summary>
+    private static float[] BuildSkin(GltfMesh m)
+    {
+        var data = new float[m.Indices.Length * Stride];
+        int o = 0;
+        foreach (int i in m.Indices)
+        {
+            var p = m.Positions[i]; var n = m.Normals[i]; var c = m.Colors[i]; var uv = m.Uvs[i];
+            var (a, b, d, e) = m.Joints[i]; var w = m.Weights[i];
+            ReadOnlySpan<float> v = [p.X, p.Y, p.Z, n.X, n.Y, n.Z, c.X, c.Y, c.Z, uv.X, uv.Y, a, b, d, e, w.X, w.Y, w.Z, w.W];
+            v.CopyTo(data.AsSpan(o));
+            o += Stride;
+        }
+        return data;
     }
 }

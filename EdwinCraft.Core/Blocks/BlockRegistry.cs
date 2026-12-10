@@ -122,6 +122,7 @@ public class BlockRegistry : IDisposable
         TexturePaths = [];
         _initialized = false;
         _lightEmitters = null;
+        _ores = null;
     }
 
     /// <summary>Returns the texture layer for a block face; face indices must be in 0..5.</summary>

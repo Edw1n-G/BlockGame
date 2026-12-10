@@ -1,0 +1,21 @@
+{
+  "name": "Glass",
+  "tags": [
+    "tag:block",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.4,
+    "isSolid": true,
+    "isTransparent": true,
+    // You can look through it: neighbours keep their faces and texels with alpha below 0.5 are cut out.
+    "seeThrough": true,
+    "lightEmission": 0,
+    "sound": "stone"
+  },
+  "textures": {
+    "top": "core:glass",
+    "bottom": "core:glass",
+    "sides": "core:glass"
+  }
+}

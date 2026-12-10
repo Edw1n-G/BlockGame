@@ -1,6 +1,8 @@
 // An elderly bearded villager in a green tunic who strolls around and idles. Animated at 12 poses per second
 // for a choppy retro feel. Preview with: EdwinCraft --characters
 {
+  // Spawning (see docs/characters.md): chance among the kinds that fit, biomes, day/night, stroll distance.
+  "npc": { "weight": 3, "biomes": ["meadow", "plains", "forest"], "time": "day" },
   "walkSpeed": 1.6,
   "mesh": "villager.glb",
   "clips": {

@@ -6,6 +6,7 @@ using Silk.NET.Maths;
 using Silk.NET.OpenGL;
 using Egui;
 using Egui.Containers;
+using static EdwinCraft.Core.Content.UiText;
 namespace EdwinCraft.States;
 
 /// <summary>Displays the main menu, settings, and control hints.</summary>
@@ -99,9 +100,9 @@ public class Menu : IStates
                 }
                 .Show(ui, panel =>
                 {
-                    panel.Heading("Welten");
-                    panel.Label($"Gewählt: Seed {settings.Seed}");
-                    if (panel.Button("Neue Welt").Clicked &&
+                    panel.Heading(T("menu.worlds"));
+                    panel.Label(T("menu.worlds.chosen", settings.Seed));
+                    if (panel.Button(T("menu.worlds.new")).Clicked &&
                         EdwinCraft.Core.Terrain.Persistence.ChunkStore.FreeSeed(root, settings.Worldtype, Random.Shared.Next(1, 1001), 1000) is { } fresh)
                     {
                         settings.Seed = fresh;
@@ -110,21 +111,21 @@ public class Menu : IStates
                         return;
                     }
                     panel.Separator();
-                    if (_worlds.Count == 0) panel.Label("Noch keine gespeicherten Welten");
+                    if (_worlds.Count == 0) panel.Label(T("menu.worlds.none"));
                     foreach (var world in _worlds.Take(ListedWorlds))
                     {
                         panel.Horizontal(row =>
                         {
-                            if (row.Button("Spielen").Clicked)
+                            if (row.Button(T("menu.worlds.play")).Clicked)
                             {
                                 settings.Seed = world.Seed;
                                 _confirmReset = false;
                                 _manager.StateChange(new Game());
                             }
-                            row.Label($"Seed {world.Seed}  ·  {world.LastSavedUtc.ToLocalTime():dd.MM. HH:mm}");
+                            row.Label(T("menu.worlds.entry", world.Seed, world.LastSavedUtc.ToLocalTime()));
                         });
                     }
-                    if (_worlds.Count > ListedWorlds) panel.Label($"… und {_worlds.Count - ListedWorlds} weitere (Seed in den Einstellungen wählen)");
+                    if (_worlds.Count > ListedWorlds) panel.Label(T("menu.worlds.more", _worlds.Count - ListedWorlds));
                 }));
     }
 
@@ -147,17 +148,17 @@ public class Menu : IStates
                     
                     frameUi.Separator();
                     
-                    if (frameUi.Button("Spiel starten").Clicked)
+                    if (frameUi.Button(T("menu.start")).Clicked)
                     {
                         _manager.StateChange(new Game());
                     }
 
-                    if (frameUi.Button("Einstellungen").Clicked)
+                    if (frameUi.Button(T("menu.settings")).Clicked)
                     {
                         _showSettings = !_showSettings; 
                     }
 
-                    if (frameUi.Button("Beenden").Clicked)
+                    if (frameUi.Button(T("menu.quit")).Clicked)
                     {
                         _manager.CloseEngine(); 
                     }
@@ -168,18 +169,18 @@ public class Menu : IStates
 
         if (_showSettings)
         {
-            new Egui.Containers.Window("Menü Einstellungen")
+            new Egui.Containers.Window(T("menu.settings.title"))
                 .Resizable((false, false))
                 .Show(ctx, ui =>
                 {
                     int dist = GameSettings.Current.RenderDistance;
-                    if (ui.Add(new Egui.Widgets.Slider<int>(ref dist, GameSettings.MinimumRenderDistance, 40).Text("Render Distance")).Changed)
+                    if (ui.Add(new Egui.Widgets.Slider<int>(ref dist, GameSettings.MinimumRenderDistance, 40).Text(T("menu.settings.render_distance"))).Changed)
                     {
                         GameSettings.Current.SetRenderDistance(dist);
                     }
                     
                     int size = GameSettings.Current.MapSize;
-                    if (ui.Add(new Egui.Widgets.Slider<int>(ref size, 1, 500).Text("World size (in Chunks)")).Changed)
+                    if (ui.Add(new Egui.Widgets.Slider<int>(ref size, 1, 500).Text(T("menu.settings.world_size"))).Changed)
                     {
                         GameSettings.Current.SetMapSize(size);
                     }
@@ -187,11 +188,11 @@ public class Menu : IStates
                     var settings = GameSettings.Current;
                     // Planet: crossing the border leads to the opposite side; the terrain blends across it.
                     bool wrap = settings.WrapWorld;
-                    if (ui.Checkbox(ref wrap, "Planet (Welt umrunden)").Changed)
+                    if (ui.Checkbox(ref wrap, T("menu.settings.planet")).Changed)
                         settings.WrapWorld = wrap;
 
                     int seed = settings.Seed;
-                    if (ui.Add(new Egui.Widgets.Slider<int>(ref seed, 1, 1000).Text("Seed")).Changed)
+                    if (ui.Add(new Egui.Widgets.Slider<int>(ref seed, 1, 1000).Text(T("menu.settings.seed"))).Changed)
                     {
                         settings.Seed = seed;
                         _confirmReset = false;
@@ -199,12 +200,12 @@ public class Menu : IStates
 
                     // World graph: an encoded FastNoise2 node tree, e.g. copied with F8 or from the Node Editor.
                     _worldtypeText ??= settings.Worldtype;
-                    ui.Label("Weltgraph (FastNoise2 Node Tree):");
+                    ui.Label(T("menu.settings.world_graph"));
                     ui.TextEditSingleline(ref _worldtypeText);
                     // Applied only on a click, so half-typed text never becomes the world graph.
                     string? candidate = null;
-                    if (ui.Button("Übernehmen").Clicked) candidate = _worldtypeText.Trim();
-                    if (ui.Button("Aus Zwischenablage").Clicked) candidate = _inputManager.GetClipboardText()?.Trim();
+                    if (ui.Button(T("menu.settings.world_graph.apply")).Clicked) candidate = _worldtypeText.Trim();
+                    if (ui.Button(T("menu.settings.world_graph.paste")).Clicked) candidate = _inputManager.GetClipboardText()?.Trim();
                     if (candidate != null)
                     {
                         if (EdwinCraft.Core.Terrain.Generation.Noise.NoiseCalculator.IsValidNodeTree(candidate))
@@ -213,12 +214,12 @@ public class Menu : IStates
                             _worldtypeMessage = null;
                             _confirmReset = false;
                         }
-                        else _worldtypeMessage = "Ungültiger Node Tree, der vorherige gilt weiter";
+                        else _worldtypeMessage = T("menu.settings.world_graph.invalid");
                         _worldtypeText = settings.Worldtype;
                     }
                     bool isDefault = settings.Worldtype == GameSettings.DefaultWorldtype;
-                    ui.Label(_worldtypeMessage ?? (isDefault ? "Standard-Weltgraph" : "Eigener Weltgraph"));
-                    if (!isDefault && ui.Button("Standard-Weltgraph").Clicked)
+                    ui.Label(_worldtypeMessage ?? (isDefault ? T("menu.settings.world_graph.default") : T("menu.settings.world_graph.custom")));
+                    if (!isDefault && ui.Button(T("menu.settings.world_graph.default")).Clicked)
                     {
                         settings.Worldtype = GameSettings.DefaultWorldtype;
                         _worldtypeText = settings.Worldtype;
@@ -230,21 +231,21 @@ public class Menu : IStates
                     string root = settings.SaveDirectory ?? GameSettings.DefaultSaveDirectory;
                     if (EdwinCraft.Core.Terrain.Persistence.ChunkStore.HasSavedWorld(root, settings.Seed, settings.Worldtype))
                     {
-                        if (ui.Button(_confirmReset ? "Wirklich zurücksetzen? Änderungen gehen verloren" : "Welt zurücksetzen").Clicked)
+                        if (ui.Button(_confirmReset ? T("menu.settings.reset.confirm") : T("menu.settings.reset")).Clicked)
                         {
                             if (_confirmReset)
                                 EdwinCraft.Core.Terrain.Persistence.ChunkStore.DeleteWorld(root, settings.Seed, settings.Worldtype);
                             _confirmReset = !_confirmReset;
                         }
                     }
-                    else ui.Label("Keine gespeicherten Änderungen für diese Welt");
+                    else ui.Label(T("menu.settings.reset.nothing"));
 
                     // Development tool: the world follows the tree selected in a running FastNoise2 Node Editor.
                     bool nodeEditor = settings.NodeEditorLink;
-                    if (ui.Checkbox(ref nodeEditor, "Node Editor Live-Link (Entwicklung)").Changed)
+                    if (ui.Checkbox(ref nodeEditor, T("menu.settings.node_editor")).Changed)
                         settings.NodeEditorLink = nodeEditor;
 
-                    if (ui.Button("Schließen").Clicked)
+                    if (ui.Button(T("menu.settings.close")).Clicked)
                     {
                         _showSettings = false;
                         _confirmReset = false;
@@ -264,26 +265,18 @@ public class Menu : IStates
 
                     backgroundFrame.Show(ui, frameUi =>
                     {
-                        frameUi.Label("WASD Shift Space - Movement");
-                        frameUi.Label("Esc - Pause Menu");
-                        frameUi.Label("F - Mouse Toggle");
-                        frameUi.Label("F1 - Debug Camera");
-                        frameUi.Label("G / Double Space - Walk / Fly");
-                        frameUi.Label("Shift (walking) - Sneak");
-                        frameUi.Label("Left Ctrl - Sprint");
-                        frameUi.Label("1-9 / Wheel - Select Block");
-                        frameUi.Label("Middle Click - Pick Block");
-                        frameUi.Label("C (hold) - Zoom");
-                        frameUi.Label("F2 - Screenshot");
-                        frameUi.Label("F3 - Hide / Show Debug UI");
-                        frameUi.Label("F5 - Third Person");
-                        frameUi.Label("F6 - Terrain to Node Editor (Live-Link)");
-                        frameUi.Label("F7 - Start Node Editor (Live-Link)");
-                        frameUi.Label("F8 - Copy terrain tree (Live-Link)");
-                        frameUi.Label("F9 - Wireframe");
-                        frameUi.Label("F10 - Chunk border");
-                        frameUi.Label("F11 - Fullscreen");
-                        frameUi.Label("F12 - Borderless Fullscreen");
+                        // Generated from the action table, so it always matches the keys (and the player's own bindings).
+                        // The menu lists the play keys; the pause menu's "Steuerung" lists all of them.
+                        new Egui.Grid("menu_controls").Show(frameUi, grid =>
+                        {
+                            foreach (var (keys, label) in _inputManager.ControlRows(a => a.Category is ActionCategory.Movement or ActionCategory.Blocks or ActionCategory.Window))
+                            {
+                                grid.Label(keys);
+                                grid.Label(label);
+                                grid.EndRow();
+                            }
+                        });
+                        frameUi.Label(T("menu.controls.hint"));
                     });
                 });
 

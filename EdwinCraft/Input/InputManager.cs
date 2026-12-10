@@ -93,36 +93,54 @@ public class InputManager
     // ==========================================================
     private Dictionary<Actions, Key> _keyBindings = new Dictionary<Actions, Key>();
     
+    /// <summary>Default keys come from <see cref="ActionCatalog"/>, the same table the control lists show.</summary>
     private void DefaultKeyBindings()
     {
-        _keyBindings.Add(Actions.Close, Key.Escape);
-        _keyBindings.Add(Actions.Fullscreen, Key.F11);
-        _keyBindings.Add(Actions.Borderless, Key.F12);
-        _keyBindings.Add(Actions.Screenshot, Key.F2);
-        _keyBindings.Add(Actions.ToggleDebugUi, Key.F3);
-        _keyBindings.Add(Actions.SendToNodeEditor, Key.F6);
-        _keyBindings.Add(Actions.StartNodeEditor, Key.F7);
-        _keyBindings.Add(Actions.CopyNodeTree, Key.F8);
-        _keyBindings.Add(Actions.ToggleThirdPerson, Key.F5);
-        _keyBindings.Add(Actions.ToggleWireframe, Key.F9);
-        _keyBindings.Add(Actions.ToggleChunkBorders, Key.F10);
-        _keyBindings.Add(Actions.ToggleMinimap, Key.M);
-        _keyBindings.Add(Actions.ToggleCrafting, Key.E);
-        _keyBindings.Add(Actions.ToggleDebugCamera, Key.F1);
-        _keyBindings.Add(Actions.Up, Key.Space);
-        _keyBindings.Add(Actions.Down, Key.ShiftLeft);
-        _keyBindings.Add(Actions.Left, Key.A);
-        _keyBindings.Add(Actions.Right, Key.D);
-        _keyBindings.Add(Actions.Forward, Key.W);
-        _keyBindings.Add(Actions.Backward, Key.S);
-        _keyBindings.Add(Actions.ToggleMouseLock, Key.F);
-        _keyBindings.Add(Actions.ToggleWalkMode, Key.G);
-        _keyBindings.Add(Actions.Sprint, Key.ControlLeft);
-        _keyBindings.Add(Actions.Zoom, Key.C);
-        for (int slot = 0; slot < 9; slot++)
-            _keyBindings.Add(Actions.HotbarSlot1 + slot, Key.Number1 + slot);
+        foreach (var info in ActionCatalog.All)
+            if (info.Key is { } key) _keyBindings[info.Action] = key;
     }
-    
+
+    /// <summary>The key an action is bound to, if any.</summary>
+    public Key? KeyFor(Actions action) => _keyBindings.TryGetValue(action, out var key) ? key : null;
+
+    /// <summary>The mouse button an action is bound to, if any.</summary>
+    public MouseButton? MouseButtonFor(Actions action) => _mouseBindings.TryGetValue(action, out var button) ? button : null;
+
+    /// <summary>Control-list rows with the current bindings (see <see cref="ActionCatalog.Rows"/>).</summary>
+    public IReadOnlyList<(string Keys, string Label)> ControlRows(Func<ActionInfo, bool>? include = null) =>
+        ActionCatalog.Rows(KeyFor, MouseButtonFor, include);
+
+    /// <summary>
+    /// Applies a player's own bindings (settings.json "KeyBindings": action name to key or mouse button name, e.g.
+    /// "ToggleWalkMode": "H" or "PlaceBlock": "Right"). Unknown names are reported and skipped. Returns how many applied.
+    /// </summary>
+    public int ApplyBindings(IReadOnlyDictionary<string, string> bindings)
+    {
+        int applied = 0;
+        foreach (var (actionName, inputName) in bindings)
+        {
+            if (!Enum.TryParse<Actions>(actionName, ignoreCase: true, out var action))
+            {
+                Console.Error.WriteLine($"[Input] Unknown action '{actionName}' in KeyBindings.");
+                continue;
+            }
+            if (Enum.TryParse<Key>(inputName, ignoreCase: true, out var key) && key != Key.Unknown)
+            {
+                _mouseBindings.Remove(action);
+                _keyBindings[action] = key;
+                applied++;
+            }
+            else if (Enum.TryParse<MouseButton>(inputName, ignoreCase: true, out var button) && button != MouseButton.Unknown)
+            {
+                _keyBindings.Remove(action);
+                _mouseBindings[action] = button;
+                applied++;
+            }
+            else Console.Error.WriteLine($"[Input] Unknown key '{inputName}' for {action} in KeyBindings.");
+        }
+        return applied;
+    }
+
     public void SetkeyBindings(Actions action, Key key)
     {
         if (_keyBindings.ContainsKey(action))
@@ -139,9 +157,8 @@ public class InputManager
     
     private void DefaultMouseBindings()
     {
-        _mouseBindings.Add(Actions.DestroyBlock, MouseButton.Left);
-        _mouseBindings.Add(Actions.PlaceBlock, MouseButton.Right);
-        _mouseBindings.Add(Actions.PickBlock, MouseButton.Middle);
+        foreach (var info in ActionCatalog.All)
+            if (info.Mouse is { } button) _mouseBindings[info.Action] = button;
     }
     // ==========================================================
     

@@ -11,7 +11,7 @@ namespace EdwinCraft.Core.Terrain.Generation;
 public class TerrainGenerator
 {
     private readonly NoiseCalculator _noiseCalculator;
-    private readonly GameSettings _settings;
+    private readonly IWorldSettings _settings;
     private readonly ushort _dirtId;
     private readonly ushort _grassId;
     private readonly ushort _stoneId;
@@ -34,14 +34,13 @@ public class TerrainGenerator
     public const int BeachHeight = 1;
     
     public TerrainGenerator(
-        NoiseCalculator? noiseCalculator = null,
-        GameSettings? settings = null,
-        BlockRegistry? blockRegistry = null)
+        NoiseCalculator noiseCalculator,
+        IWorldSettings settings,
+        BlockRegistry registry)
     {
-        _noiseCalculator = noiseCalculator ?? EngineContext.Current?.NoiseCalculator ?? NoiseCalculator.Instance;
-        _settings = settings ?? EngineContext.Current?.Settings ?? GameSettings.Current;
-
-        BlockRegistry registry = blockRegistry ?? EngineContext.Current?.BlockRegistry ?? BlockDefinitionLoader.Current;
+        _noiseCalculator = noiseCalculator ?? throw new ArgumentNullException(nameof(noiseCalculator));
+        _settings = settings ?? throw new ArgumentNullException(nameof(settings));
+        ArgumentNullException.ThrowIfNull(registry);
         // Blocks come from roles.json (BlockRoles); optional roles that are missing switch their feature off.
         _dirtId = registry.RequireRoleBlock(BlockRoles.Dirt);
         _grassId = registry.RequireRoleBlock(BlockRoles.Grass);

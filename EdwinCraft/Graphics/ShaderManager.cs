@@ -52,8 +52,11 @@ public class ShaderManager : IDisposable
         _shader = new Shader(gl, vertPath, fragPath, defines);
     }
     
-    /// <summary>Applies rendering state and camera uniforms, returning the camera's culling frustum.</summary>
-    public unsafe Frustum Use(GL gl, Camera camera)
+    /// <summary>
+    /// Applies rendering state and camera uniforms, returning the camera's culling frustum. A <paramref name="viewCamera"/>
+    /// (the F1 debug camera) changes only what is shown: culling and the wrap centre stay on <paramref name="camera"/>.
+    /// </summary>
+    public unsafe Frustum Use(GL gl, Camera camera, Camera? viewCamera = null)
     {
         gl.Enable(EnableCap.DepthTest);
         gl.Enable(EnableCap.CullFace);
@@ -71,11 +74,11 @@ public class ShaderManager : IDisposable
         Frustum frustum = camera.CreateFrustum(camera.GetViewMatrix(), projection);
         var view = camera.GetRelativeViewMatrix();
         
-        if (global::EdwinCraft.States.Game.DebugCamera != null)
+        if (viewCamera != null)
         {
-            global::EdwinCraft.States.Game.DebugCamera.AspectRatio = (float)size.X / size.Y;
-            var debugView = global::EdwinCraft.States.Game.DebugCamera.GetRelativeViewMatrix();
-            var debugProjection = Matrix4x4.CreatePerspectiveFieldOfView(MathHelper.DegreesToRadians(FieldOfView), global::EdwinCraft.States.Game.DebugCamera.AspectRatio, global::EdwinCraft.States.Game.DebugCamera.nearPlane, global::EdwinCraft.States.Game.DebugCamera.farPlane);
+            viewCamera.AspectRatio = (float)size.X / size.Y;
+            var debugView = viewCamera.GetRelativeViewMatrix();
+            var debugProjection = Matrix4x4.CreatePerspectiveFieldOfView(MathHelper.DegreesToRadians(FieldOfView), viewCamera.AspectRatio, viewCamera.nearPlane, viewCamera.farPlane);
             _shader.SetUniform("uView", debugView);
             _shader.SetUniform("uProjection", debugProjection);
             View = debugView; Projection = debugProjection;
@@ -89,7 +92,7 @@ public class ShaderManager : IDisposable
 
         _shader.SetUniform("uTexture", 0);
         // Fog follows the viewing camera so the debug camera can inspect the streaming edge.
-        var viewer = global::EdwinCraft.States.Game.DebugCamera ?? camera;
+        var viewer = viewCamera ?? camera;
         Origin = CameraOrigin.From(viewer.Position);
         _shader.SetUniform("uCameraBlock", Origin.X, Origin.Y, Origin.Z);
         _shader.SetUniform("uCameraFraction", Origin.Fraction);

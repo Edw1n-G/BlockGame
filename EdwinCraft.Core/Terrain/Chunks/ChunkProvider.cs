@@ -1,3 +1,4 @@
+using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Engine;
 using EdwinCraft.Core.Jobs;
@@ -8,7 +9,8 @@ using System.Collections.Concurrent;
 
 namespace EdwinCraft.Core.Terrain.Chunks;
 
-public readonly record struct MeshRequest(ChunkCoord Coord, long Generation);
+/// <summary>One mesh build; urgent requests come from block edits and skip the streaming backlog.</summary>
+public readonly record struct MeshRequest(ChunkCoord Coord, long Generation, bool Urgent = false);
 
 /// <summary>Coordinates chunk data, generation, remeshing, and mesh residency for one engine instance.</summary>
 public class ChunkProvider : IDisposable
@@ -30,6 +32,12 @@ public class ChunkProvider : IDisposable
 
     /// <summary>Completed CPU meshes awaiting upload on the main thread.</summary>
     public ConcurrentQueue<BaseMesher> UploadQueue => _resources.UploadQueue;
+
+    /// <summary>Completed meshes of edited chunks; the renderer uploads all of them first, outside its time budget.</summary>
+    public ConcurrentQueue<BaseMesher> UrgentUploadQueue => _resources.UrgentUploadQueue;
+
+    /// <summary>Edit remeshes waiting for dispatch (normally empty: edits dispatch immediately).</summary>
+    public ConcurrentQueue<MeshRequest> UrgentMeshRequests => _meshRequests.Urgent;
     
     /// <summary>Looks up resident meshes by coordinate. Publish and unload through the provider.</summary>
     public IReadOnlyDictionary<ChunkCoord, BaseMesher> LoadedChunks => _resources.Resident.ByCoordinate;
@@ -50,6 +58,12 @@ public class ChunkProvider : IDisposable
     private readonly ChunkMeshResources _resources;
     internal IChunkGpuMeshFactory GpuMeshFactory { get; }
 
+    /// <summary>
+    /// The engine's blocks, for edit rules that depend on them (lantern light remeshes all neighbours). Set by
+    /// <see cref="EngineContext"/>; without it, edits remesh only the touched chunks.
+    /// </summary>
+    public BlockRegistry? BlockRegistry { get; set; }
+
     /// <summary>Optional disk store: edited chunks are saved on unload and loaded instead of regenerated.</summary>
     public ChunkStore? Store { get; set; }
     
@@ -57,9 +71,10 @@ public class ChunkProvider : IDisposable
     {
         _resources = new(_lifetime.Gate);
         GpuMeshFactory = gpuMeshFactory;
-        _blockAccess = new ChunkBlockAccess(Chunkdata, RemeshChunk);
+        _blockAccess = new ChunkBlockAccess(Chunkdata, coord => RemeshChunk(coord, urgent: true), () => BlockRegistry);
         _jobScheduler = jobScheduler;
-        _settings = settings ?? EngineContext.Current?.Settings ?? GameSettings.Current;
+        // Without settings, the defaults: never another engine's settings.
+        _settings = settings ?? new GameSettings();
     }
 
     /// <summary>Requests generation of a chunk unless it is already loaded or pending.</summary>
@@ -98,12 +113,19 @@ public class ChunkProvider : IDisposable
     public bool ModifyBlock(int worldX, int worldY, int worldZ, ushort newBlockId)
     {
         // Keep lookup, edit and remesh invalidation in the same lifetime as unload.
+        bool modified;
         lock (_lifetime.Gate)
-            return _blockAccess.ModifyBlock(worldX, worldY, worldZ, newBlockId);
+            modified = _blockAccess.ModifyBlock(worldX, worldY, worldZ, newBlockId);
+        // Start the remesh now rather than at the end of the frame (outside the lifetime lock).
+        if (modified) _meshRequests.DispatchUrgent(_jobScheduler, this);
+        return modified;
     }
 
-    /// <summary>Requests a replacement mesh while keeping the current mesh visible until acceptance.</summary>
-    public void RemeshChunk(ChunkCoord coord)
+    /// <summary>
+    /// Requests a replacement mesh while keeping the current mesh visible until acceptance.
+    /// Urgent requests (block edits) jump ahead of streaming meshes for meshing and upload.
+    /// </summary>
+    public void RemeshChunk(ChunkCoord coord, bool urgent = false)
     {
         lock (_lifetime.Gate)
         {
@@ -112,7 +134,7 @@ public class ChunkProvider : IDisposable
             data.InvalidateMesh();
             if (!ChunkNeighbors.HasAll(Chunkdata, coord)) return;
 
-            QueueMesh(coord);
+            _meshRequests.Queue(coord, urgent);
         }
     }
 
@@ -144,6 +166,8 @@ public class ChunkProvider : IDisposable
 
             if (_resources.Resident.Publish(mesh) is { } oldMesh)
                 UnloadQueue.Enqueue(oldMesh);
+            long edited = current.TakeEditStamp();
+            if (edited != 0) Metrics.EditShown(System.Diagnostics.Stopwatch.GetTimestamp() - edited);
             return true;
         }
     }
@@ -168,7 +192,7 @@ public class ChunkProvider : IDisposable
                 Store?.Save(data);
             _lifetime.Cancel(coord);
             // Unload drops whichever request currently owns this coordinate.
-            QueuedForMeshing.TryRemove(coord, out _);
+            _meshRequests.Forget(coord);
         }
     }
 

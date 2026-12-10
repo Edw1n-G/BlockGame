@@ -1,0 +1,74 @@
+namespace EdwinCraft.Core.Settings;
+
+// GameSettings holds every setting in one object for now. These views say who owns each one, so a server knows what
+// to send and what to ignore, and code can ask for only the part it needs. Every public setting of GameSettings
+// belongs to exactly one group (checked by SettingsGroupsTests): add a new setting to one of them.
+
+/// <summary>
+/// What a world is. Fixed when the world is created and saved in world.json (<see cref="Persistence.WorldManifest"/>);
+/// the same for every player in it, so a server sends it to its clients. Terrain generation reads only this.
+/// </summary>
+public interface IWorldSettings
+{
+    int Seed { get; }
+    /// <summary>The world graph (encoded FastNoise2 node tree).</summary>
+    string Worldtype { get; }
+    int MapSize { get; }
+    bool WrapWorld { get; }
+    bool Trees { get; }
+    bool Caves { get; }
+    bool Biomes { get; }
+    bool Water { get; }
+}
+
+/// <summary>
+/// Rules of a running game, chosen by whoever hosts it (later the server): clocks, weather, NPCs, saving, the tick
+/// rate and how fast players fly. They change the simulation, so all players of a session share them.
+/// </summary>
+public interface ISessionRules
+{
+    bool DayNight { get; }
+    float DayLengthSeconds { get; }
+    bool Weather { get; }
+    bool Npcs { get; }
+    float AutosaveSeconds { get; }
+    /// <summary>Simulation ticks per second.</summary>
+    int UpdateRate { get; }
+    float PlayerMoveSpeed { get; }
+    /// <summary>Where worlds are saved; null saves nothing.</summary>
+    string? SaveDirectory { get; }
+}
+
+/// <summary>
+/// One player's own choices: view distances, graphics, sound, input and developer tools. They never change the
+/// simulation, so each client keeps its own (settings.json) and a server never needs them.
+/// </summary>
+public interface IClientSettings
+{
+    int RenderDistance { get; }
+    int VerticalRenderDistance { get; }
+    bool Lod { get; }
+    int Lod1Distance { get; }
+    int Lod2Distance { get; }
+    int MaxChunkMeshesInRam { get; }
+    float MouseSensitivity { get; }
+    bool InvertMouseY { get; }
+    float FieldOfView { get; }
+    int Msaa { get; }
+    bool Fog { get; }
+    bool SeeThroughWater { get; }
+    bool SkyGradient { get; }
+    bool Clouds { get; }
+    bool RetroLook { get; }
+    bool Sound { get; }
+    bool Music { get; }
+    float SoundVolume { get; }
+    int FrameRate { get; }
+    bool VSync { get; }
+    /// <summary>Live link to the FastNoise2 Node Editor (development tool, off by default).</summary>
+    bool NodeEditorLink { get; }
+    /// <summary>Own key bindings (action name to key or mouse button name).</summary>
+    IReadOnlyDictionary<string, string> KeyBindings { get; }
+    /// <summary>UI language (a file name in Content/&lt;namespace&gt;/Text).</summary>
+    string Language { get; }
+}

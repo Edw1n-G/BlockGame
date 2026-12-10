@@ -1,4 +1,5 @@
 using System.Numerics;
+using EdwinCraft.Core.Entities;
 using EdwinCraft.Core.PhysicsSystem;
 
 namespace EdwinCraft.Core.Characters;
@@ -8,9 +9,9 @@ namespace EdwinCraft.Core.Characters;
 /// hop over what blocks the way, turn back at water and stay near home. Physics is the player's
 /// <see cref="PlayerBody"/>, so NPCs climb one-block ledges, fall and swim like the player.
 /// </summary>
-public sealed class Npc
+public sealed class Npc : Entity
 {
-    /// <summary>How far an NPC strolls from where it appeared before it heads back.</summary>
+    /// <summary>Default stroll distance from where an NPC appeared; a kind can set its own (<see cref="NpcTraits.HomeRadius"/>).</summary>
     public const float HomeRadius = 10f;
     /// <summary>Turning speed in radians per second.</summary>
     public const float TurnRate = 5f;
@@ -27,22 +28,16 @@ public sealed class Npc
     private float _blockedSeconds;
     private float _voiceLeft;
 
-    public PlayerBody Body { get; }
-    public CharacterAnimator Animator { get; }
     public Vector3 Home { get; }
-    /// <summary>Facing in radians; 0 faces +Z.</summary>
-    public float Yaw { get; private set; }
     public bool Walking { get; private set; }
     /// <summary>Horizontal speed reached in the last update, in blocks per second.</summary>
     public float Speed { get; private set; }
 
     public Npc(CharacterModel model, Vector3 feet, Func<int, int, int, bool> isSolid, Func<int, int, int, bool> isFluid, Random random)
+        : base(model, feet, isSolid, isFluid)
     {
         _random = random;
         _isFluid = isFluid;
-        Body = new PlayerBody(feet, isSolid, isFluid);
-        Animator = new CharacterAnimator(model);
-        Animator.Play("idle");
         Home = feet;
         Yaw = _heading = (float)(random.NextDouble() * MathF.Tau);
         _stateLeft = Between(MinIdleSeconds, MaxIdleSeconds);
@@ -61,7 +56,10 @@ public sealed class Npc
         return Vector3.Distance(listener, Body.Position) < VoiceDistance;
     }
 
-    public void Update(float seconds)
+    /// <summary>Advances the NPC by one step (same as <see cref="Entity.Tick"/>).</summary>
+    public void Update(float seconds) => Tick(seconds);
+
+    protected override void Simulate(float seconds)
     {
         _stateLeft -= seconds;
         if (_stateLeft <= 0)
@@ -109,7 +107,7 @@ public sealed class Npc
     {
         var toHome = Home - Body.Position;
         float wander = (float)(_random.NextDouble() * MathF.Tau);
-        if (new Vector2(toHome.X, toHome.Z).Length() > HomeRadius)
+        if (new Vector2(toHome.X, toHome.Z).Length() > Animator.Model.Npc.HomeRadius)
             return CharacterAnimator.YawOf(toHome.X, toHome.Z) + (float)(_random.NextDouble() - 0.5);
         return wander;
     }

@@ -67,6 +67,8 @@ public class EngineContext : IDisposable
     public Raycaster Raycaster { get; }
     public Physics Physics { get; }
     public World World { get; }
+    /// <summary>What breaking and placing blocks does, and how the world changes by itself (grass regrowth).</summary>
+    public EdwinCraft.Core.Rules.BlockRules Rules { get; }
     /// <summary>Disk store for edited chunks, present when <see cref="GameSettings.SaveDirectory"/> is set.</summary>
     public ChunkStore? ChunkStore { get; }
 
@@ -98,9 +100,11 @@ public class EngineContext : IDisposable
         TerrainGenerator = terrainGenerator ?? new TerrainGenerator(NoiseCalculator, Settings, BlockRegistry);
         JobScheduler = jobScheduler ?? new JobScheduler();
         ChunkProvider = chunkProvider ?? new ChunkProvider(gpuMeshFactory, JobScheduler, Settings);
+        ChunkProvider.BlockRegistry ??= BlockRegistry;
         Raycaster = raycaster ?? new Raycaster(ChunkProvider, BlockRegistry);
         Physics = physics ?? new Physics(Raycaster);
         World = world ?? new World(ChunkProvider, BlockRegistry);
+        Rules = new EdwinCraft.Core.Rules.BlockRules(World, BlockRegistry);
 
         if (Settings.SaveDirectory is { } saveRoot)
         {

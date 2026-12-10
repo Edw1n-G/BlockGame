@@ -1,6 +1,7 @@
 using System.Numerics;
 using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Characters;
+using EdwinCraft.Core.Entities;
 using EdwinCraft.Core.PhysicsSystem;
 using EdwinCraft.Core.Terrain;
 using EdwinCraft.Graphics;
@@ -25,9 +26,15 @@ public sealed class CharacterCast
     private float _airSeconds;
 
     public NpcPopulation? Npcs { get; }
+    /// <summary>Every moving character but the local player (NPCs now, remote players later).</summary>
+    public EntityWorld Entities { get; } = new();
+    private readonly List<EntitySnapshot> _snapshots = [];
     public IReadOnlyDictionary<string, CharacterModel> Models { get; }
 
-    public CharacterCast(IReadOnlyDictionary<string, CharacterModel> models, World world, BlockRegistry registry)
+    /// <param name="biomeAt">Biome of a column, for each kind's spawn biomes; null spawns every kind everywhere.</param>
+    /// <param name="isNight">Whether it is night now, for day and night kinds; null counts as day.</param>
+    public CharacterCast(IReadOnlyDictionary<string, CharacterModel> models, World world, BlockRegistry registry,
+        Func<int, int, EdwinCraft.Core.Terrain.Generation.Biome>? biomeAt = null, Func<bool>? isNight = null)
     {
         Models = models;
         if (models.TryGetValue(PlayerModelName, out var playerModel)) _player = new CharacterAnimator(playerModel);
@@ -37,34 +44,51 @@ public sealed class CharacterCast
         ushort leaves = registry.GetRoleBlock(BlockRoles.Leaves);
         Npcs = new NpcPopulation(kinds, world.IsSolidForMovement, world.IsFluid,
             (x, y, z) => world.Provider.GetChunkData(EdwinCraft.Core.Terrain.ChunkData.WorldToChunkCoord(x, y, z)) != null
-                && world.IsSolidForMovement(x, y, z) && (leaves == 0 || world.GetBlockAt(x, y, z) != leaves));
+                && world.IsSolidForMovement(x, y, z) && (leaves == 0 || world.GetBlockAt(x, y, z) != leaves),
+            entities: Entities, biomeAt: biomeAt, isNight: isNight);
     }
 
-    /// <summary>Loads the character folder under the content root; logs and returns an empty set when a file is broken.</summary>
+    /// <summary>
+    /// Loads every character from the Characters folders of all content namespaces (a later namespace's file replaces
+    /// one with the same name); logs and skips a namespace whose files are broken.
+    /// </summary>
     public static IReadOnlyDictionary<string, CharacterModel> LoadModels()
     {
-        string directory = Path.Combine(BlockRegistry.ResolveContentRoot(), "Core", Folder);
-        try { return CharacterModel.LoadDirectory(directory); }
-        catch (Exception e) when (e is FormatException or IOException)
+        var models = new Dictionary<string, CharacterModel>();
+        foreach (string directory in EdwinCraft.Core.Content.ContentFolders.Folders(Folder))
         {
-            Console.Error.WriteLine($"[Characters] {e.Message}");
-            return new Dictionary<string, CharacterModel>();
+            try
+            {
+                foreach (var (name, model) in CharacterModel.LoadDirectory(directory)) models[name] = model;
+            }
+            catch (Exception e) when (e is FormatException or IOException)
+            {
+                Console.Error.WriteLine($"[Characters] {e.Message}");
+            }
         }
+        return models;
     }
 
-    /// <summary>Advances NPCs and the player figure's animation; <paramref name="onVoice"/> gets NPCs that call out.</summary>
-    public void Update(float seconds, Vector3 playerFeet, Vector3 look, PlayerBody? body, bool npcsEnabled, Action<Npc>? onVoice = null)
+    /// <summary>
+    /// Advances the NPCs (movement, animation, spawning) on the simulation tick; <paramref name="onVoice"/> gets NPCs
+    /// that call out. Drawing interpolates between ticks (<see cref="FillDraws"/>).
+    /// </summary>
+    public void Tick(float seconds, Vector3 playerFeet, bool npcsEnabled, Action<Npc>? onVoice = null)
     {
         if (Npcs != null)
         {
-            if (npcsEnabled)
-            {
-                Npcs.Update(seconds, playerFeet);
-                foreach (var npc in Npcs.Npcs)
-                    if (npc.TakeVoiceCue(seconds, playerFeet)) onVoice?.Invoke(npc);
-            }
+            if (npcsEnabled) Npcs.Update(seconds, playerFeet);
             else Npcs.Clear();
         }
+        Entities.Tick(seconds);
+        if (Npcs == null || !npcsEnabled) return;
+        foreach (var npc in Npcs.Npcs)
+            if (npc.TakeVoiceCue(seconds, playerFeet)) onVoice?.Invoke(npc);
+    }
+
+    /// <summary>Advances the player figure's animation every frame, from how the player moved.</summary>
+    public void Update(float seconds, Vector3 playerFeet, Vector3 look, PlayerBody? body)
+    {
         if (_player == null) return;
         float speed = 0;
         if (_lastPlayerFeet is { } last && seconds > 0)
@@ -91,14 +115,14 @@ public sealed class CharacterCast
         return ["idle"];
     }
 
-    /// <summary>Replaces <paramref name="draws"/> with this frame's characters.</summary>
-    public void FillDraws(List<CharacterDraw> draws, bool showPlayer, Vector3 playerFeet, Vector3 look)
+    /// <summary>Replaces <paramref name="draws"/> with this frame's characters; NPCs are drawn <paramref name="tickAlpha"/> of the way to their next tick.</summary>
+    public void FillDraws(List<CharacterDraw> draws, bool showPlayer, Vector3 playerFeet, Vector3 look, float tickAlpha = 1)
     {
         draws.Clear();
         if (showPlayer && _player != null)
             draws.Add(new CharacterDraw(_player.Model, playerFeet, CharacterAnimator.YawOf(look.X, look.Z), _player.Pose));
-        if (Npcs == null) return;
-        foreach (var npc in Npcs.Npcs)
-            draws.Add(new CharacterDraw(npc.Animator.Model, npc.Body.Position, npc.Yaw, npc.Animator.Pose));
+        Entities.Snapshot(_snapshots, tickAlpha);
+        foreach (var entity in _snapshots)
+            draws.Add(new CharacterDraw(entity.Model, entity.Feet, entity.Yaw, entity.Pose));
     }
 }

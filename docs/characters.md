@@ -72,6 +72,7 @@ reported with the file name in the console and that load is skipped.
 | `mesh` | A `.glb` file in the same folder with the skinned body (see above). Replaces `parts`. |
 | `parts` | List of parts built from shapes; a parent must come before its children. At most 32. |
 | `clips` | Named animations. |
+| `npc` | How the kind spawns as an NPC (see "Spawning"); ignored for `player.json`. |
 
 ## Parts (shape-built characters)
 
@@ -150,7 +151,7 @@ Every model needs at least `idle`; missing clips fall back as listed.
 
 Deliberately simple, like older games: an NPC stands for 1.5-5 s, then picks a direction and strolls for 1.5-4.5 s,
 turning smoothly. Ledges of one block are climbed, higher walls make it hop and then pick another direction, it turns
-back before stepping into water, and beyond 10 blocks from where it appeared it heads home. Up to six NPCs are kept
+back before stepping into water, and beyond its `homeRadius` (default 10 blocks) from where it appeared it heads home. Up to six NPCs are kept
 12-36 blocks around the player on dry, loaded ground (not on leaves); those farther than 72 blocks are removed. NPCs are
 not saved. The "NPCs" checkbox in the settings switches them off.
 
@@ -163,12 +164,32 @@ Shipped NPC kinds: `villager`, `critter`, `witch` (hunched over a staff, limps),
 raised hands, dances when idle), `vampire` (stiff glide, only the head turns) and `official` (brisk walk, checks his
 watch).
 
+### Spawning
+
+Each NPC kind's `npc` block says where and when it appears; a kind without one spawns everywhere at any time:
+
+```json
+"npc": { "weight": 3, "biomes": ["meadow", "plains", "forest"], "time": "day", "homeRadius": 10, "voice": "npc_villager" }
+```
+
+| Key | Meaning |
+| --- | --- |
+| `weight` | Relative chance among the kinds that fit the spot and time (default 1). |
+| `biomes` | Biomes it spawns in: `meadow`, `forest`, `plains`, `desert`, `snowy`; empty or missing means all. With biomes off in the settings, every biome fits. |
+| `time` | `any` (default), `day` or `night` (night is when the day-night light is mostly dark). |
+| `homeRadius` | How far it strolls from where it appeared, in blocks (default 10). |
+| `voice` | Sound name of its call; default `npc_<name>`. |
+
+Shipped: villagers (most common) and the jester and official by day in open land, the witch in forests, meadows and snow,
+the vampire only at night, critters everywhere. A spot that no kind fits stays empty.
+
 ## Making a new NPC
 
 1. Copy `villager.json` or `critter.json` to a new name in the same folder and keep its clips.
 2. Add a spec to `tools/characters/build_characters.py` (copy `villager_spec`): joint graph, bones named like the
    parts in the clips, paint function. Keep the feet at y = 0 and the figure about 1.8 high. Build it and point `mesh`
    at the new `.glb`.
-3. Run `EdwinCraft --characters` and keep it open while you edit; it reloads on save. In the game the new kind
+3. Give it an `npc` block (above) so it spawns where it fits.
+4. Run `EdwinCraft --characters` and keep it open while you edit; it reloads on save. In the game the new kind
    spawns alongside the others. `CharacterTests` checks that every shipped file loads, stands on its feet, fits the body
    and follows the PS1 rules.

@@ -36,26 +36,31 @@ public class Renderer : IDisposable
     private GlChunkMeshFactory? _pagedMeshes;
     private long _nextMemoryQuery;
     private BlockHighlight? _highlight;
-    private CharacterRenderer? _characterRenderer;
     /// <summary>Debug view (F9): terrain is drawn as triangle edges, so face and chunk structure show.</summary>
     public bool Wireframe { get; set; }
     /// <summary>Debug view: outlines the chunk the camera is in.</summary>
     public bool ChunkBorders { get; set; }
     /// <summary>Low-poly characters (player figure, NPCs) to draw after the terrain.</summary>
-    public List<CharacterDraw> Characters { get; } = [];
-    private ParticleRenderer? _particleRenderer;
-    private RainRenderer? _rainRenderer;
-    private FireflyRenderer? _fireflyRenderer;
-    /// <summary>Fireflies to draw; null draws none.</summary>
-    public Fireflies? Fireflies { get; set; }
-    /// <summary>Rain drops to draw; null draws none.</summary>
-    public Rain? Rain { get; set; }
+
     /// <summary>Rain strength in [0, 1]; darkens the sky and the terrain light.</summary>
     public float RainIntensity { get; set; }
     /// <summary>How much full rain darkens sky and light.</summary>
     public const float RainDarkening = 0.35f;
     /// <summary>Block-break debris to draw after the terrain; null draws none.</summary>
-    public BlockParticles? Particles { get; set; }
+    private readonly List<EdwinCraft.Graphics.Passes.IRenderPass> _passes = [];
+
+    /// <summary>The GL context, for features that create their own render passes.</summary>
+    public GL Gl => _gl;
+
+    /// <summary>
+    /// Adds an effect drawn after the terrain every frame, in <see cref="EdwinCraft.Graphics.Passes.IRenderPass.Order"/>;
+    /// the renderer disposes it. Call after <see cref="Setup"/>.
+    /// </summary>
+    public void AddPass(EdwinCraft.Graphics.Passes.IRenderPass pass)
+    {
+        _passes.Add(pass);
+        _passes.Sort((a, b) => a.Order.CompareTo(b.Order));
+    }
 
     /// <summary>World position of the block to outline this frame, or null for none.</summary>
     public System.Numerics.Vector3? HighlightedBlock { get; set; }
@@ -96,11 +101,7 @@ public class Renderer : IDisposable
         foreach (var shader in new[] { _terrainshader, _fluidShader })
             if (shader != null) { shader.GrassLayer = grass; shader.LeavesLayer = leaves; }
         _highlight = new BlockHighlight(_gl);
-        _characterRenderer = new CharacterRenderer(_gl);
         _sky = new Sky(_gl);
-        _particleRenderer = new ParticleRenderer(_gl);
-        _rainRenderer = new RainRenderer(_gl);
-        _fireflyRenderer = new FireflyRenderer(_gl);
         _terrainTexture = terrainTexture;
         
         _gl.Enable(EnableCap.Multisample);
@@ -111,9 +112,39 @@ public class Renderer : IDisposable
 
     // LOD1 chunks give way octant by octant: each LOD0 child with a published mesh (empty meshes count) hides its octant.
     private byte ResidentChildren(ChunkCoord lod1) => LodRing.ResidentChildMask(lod1, ChunkProvider.LoadedChunks);
+    /// <summary>Uploads every queued mesh without a time budget; false when the GPU page budget is full.</summary>
+    private bool UploadAll(System.Collections.Concurrent.ConcurrentQueue<BaseMesher> queue)
+    {
+        int count = queue.Count;
+        for (int i = 0; i < count && queue.TryDequeue(out BaseMesher? chunk); i++)
+        {
+            if (!ChunkProvider.IsUploadCurrent(chunk))
+            {
+                chunk.Dispose();
+                continue;
+            }
+            if (_pagedMeshes != null && !_pagedMeshes.CanUpload(checked((int)chunk.FaceCount)))
+            {
+                queue.Enqueue(chunk);
+                return false;
+            }
+            long uploadStart = Stopwatch.GetTimestamp();
+            chunk.UploadToGpu();
+            ChunkProvider.Metrics.Uploaded(Stopwatch.GetTimestamp() - uploadStart);
+            ChunkProvider.AcceptUpload(chunk);
+        }
+        return true;
+    }
+
 
     /// <summary>Opaque-fog distance in blocks for a horizontal render distance in chunks.</summary>
     internal static float FogEndFor(int renderDistanceChunks) => Math.Max(1, renderDistanceChunks - 0.5f) * 16;
+
+    /// <summary>
+    /// Camera that only changes the view (the F1 debug camera): culling, LOD choice and streaming stay on the camera
+    /// from <see cref="SetCamera"/>, and that camera's frustum is outlined. Null shows the main camera's view.
+    /// </summary>
+    public Camera? ViewCamera { get; set; }
 
     public void SetCamera(Camera camera)
     {
@@ -147,7 +178,7 @@ public class Renderer : IDisposable
             : settings.Lod ? Math.Max(Lod1FogEndFor(settings.Lod1Distance), FogEndFor(settings.RenderDistance)) : FogEndFor(settings.RenderDistance);
         _activeShader.SnapGrid = VertexSnapGrid;
         _activeShader.FieldOfView = settings.FieldOfView * (Zoomed ? ZoomFactor : 1 + SprintFovBoost * SprintFovBlend);
-        Frustum frustum = _activeShader.Use(_gl, _camera);
+        Frustum frustum = _activeShader.Use(_gl, _camera, ViewCamera);
         if (settings.SkyGradient && _sky != null && !CameraInWater)
         {
             float time = TimeOfDay ?? 0.5f;
@@ -156,14 +187,17 @@ public class Renderer : IDisposable
             _sky.Draw(_activeShader.View, _activeShader.Projection, _activeShader.FogColor,
                 DayCycle.ZenithColor(time) * (1 - RainDarkening * Math.Clamp(RainIntensity, 0, 1)), DayCycle.SunDirection(time), DayCycle.Night(time),
                 cover, Clouds.Offset(_cloudClock.Elapsed.TotalSeconds), cloudColor);
-            _activeShader.Use(_gl, _camera);
+            _activeShader.Use(_gl, _camera, ViewCamera);
         }
         _activeShader.BindTexture(_terrainTexture);
 
         _pagedMeshes?.BeginUploads();
+        // Edited chunks first and all of them, so a broken or placed block shows the frame its mesh is ready
+        // and an edit on a chunk border updates both chunks together. The streaming budget starts after them.
+        bool uploadsBlocked = !UploadAll(ChunkProvider.UrgentUploadQueue);
         long uploadsStart = Stopwatch.GetTimestamp();
         long maxTicks = (long)(UploadBudgetMilliseconds / 1000.0 * Stopwatch.Frequency);
-        while (ChunkProvider.UploadQueue.TryDequeue(out BaseMesher? chunk))
+        while (!uploadsBlocked && ChunkProvider.UploadQueue.TryDequeue(out BaseMesher? chunk))
         {
             if (!ChunkProvider.IsUploadCurrent(chunk))
             {
@@ -226,25 +260,17 @@ public class Renderer : IDisposable
         _pagedMeshes?.Draw();
         if (Wireframe) _gl.PolygonMode(TriangleFace.FrontAndBack, PolygonMode.Fill);
 
-        if (Rain is { Count: > 0 } rain && !CameraInWater)
-            _rainRenderer?.Draw(rain, _activeShader.Origin, _activeShader.View, _activeShader.Projection,
-                (_activeShader.FogColor * 0.5f + new System.Numerics.Vector3(0.4f)) * _activeShader.Daylight,
-                new System.Numerics.Vector3(0.95f) * _activeShader.Daylight);
-
         var origin = _activeShader.Origin;
-        if (Particles is { Count: > 0 } particles)
-            _particleRenderer?.Draw(particles, origin, _activeShader.View, _activeShader.Projection, _terrainTexture,
-                ViewportHeight, _activeShader.Daylight);
+        if (_passes.Count > 0)
+        {
+            var frame = new EdwinCraft.Graphics.Passes.FrameContext(_activeShader.View, _activeShader.Projection, origin,
+                (ViewCamera ?? _camera).Position, _activeShader.Daylight, _activeShader.FogColor,
+                _activeShader.FogEnd * ShaderManager.FogStartFraction, _activeShader.FogEnd, ViewportHeight,
+                EdwinCraft.Window.WindowSetup.Window.FramebufferSize.Y, CameraInWater, _terrainTexture);
+            foreach (var pass in _passes) pass.Draw(frame);
+        }
 
-        if (Fireflies is { Count: > 0 } fireflies && !CameraInWater)
-            _fireflyRenderer?.Draw(fireflies, origin, _activeShader.View, _activeShader.Projection,
-                EdwinCraft.Window.WindowSetup.Window.FramebufferSize.Y);
-
-        if (Characters.Count > 0)
-            _characterRenderer?.Draw(Characters, (EdwinCraft.States.Game.DebugCamera ?? _camera).Position, _activeShader.View, _activeShader.Projection,
-                _activeShader.Daylight, _activeShader.FogColor, _activeShader.FogEnd * ShaderManager.FogStartFraction, _activeShader.FogEnd);
-
-        if (EdwinCraft.States.Game.DebugCamera is { } debugCamera)
+        if (ViewCamera is { } debugCamera)
             DrawPlayerFrustum(debugCamera);
 
         if (ChunkBorders)
@@ -347,10 +373,8 @@ public class Renderer : IDisposable
         _fluidShader?.Dispose();
         _sky?.Dispose();
         _highlight?.Dispose();
-        _characterRenderer?.Dispose();
-        _particleRenderer?.Dispose();
-        _rainRenderer?.Dispose();
-        _fireflyRenderer?.Dispose();
+        foreach (var pass in _passes) pass.Dispose();
+        _passes.Clear();
         _disposed = true;
     }
     

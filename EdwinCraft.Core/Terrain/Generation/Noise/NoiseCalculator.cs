@@ -17,13 +17,14 @@ public class NoiseCalculator : IDisposable
     private readonly List<FastNoise> _retired = new();
     internal uint ActiveFeatureSet => _Node?.GetActiveFeatureSet()
         ?? throw new ObjectDisposedException(nameof(NoiseCalculator));
-    private readonly GameSettings? _settings;
+    private readonly IWorldSettings? _settings;
     private readonly string? _customWorldtype;
     private readonly int? _customSeed;
     
-    public NoiseCalculator(GameSettings? settings = null)
+    /// <param name="settings">Seed and world graph; null uses the defaults, never another engine's settings.</param>
+    public NoiseCalculator(IWorldSettings? settings = null)
     {
-        _settings = settings;
+        _settings = settings ?? new GameSettings();
         SetNoiseParameters();
     }
 
@@ -74,7 +75,7 @@ public class NoiseCalculator : IDisposable
     /// <summary>The encoded tree the terrain is generated from: the world type, or the last tree set live.</summary>
     public string CurrentNodeTree
     {
-        get => _currentNodeTree ?? _customWorldtype ?? _settings?.Worldtype ?? GameSettings.Current.Worldtype;
+        get => _currentNodeTree ?? _customWorldtype ?? _settings?.Worldtype ?? GameSettings.DefaultWorldtype;
         private set => _currentNodeTree = value;
     }
 
@@ -99,7 +100,7 @@ public class NoiseCalculator : IDisposable
         if (_Node == null) SetNoiseParameters();
         if (stepSize < 1) stepSize = 1;
 
-        int seed = _customSeed ?? _settings?.Seed ?? GameSettings.Current.Seed;
+        int seed = _customSeed ?? _settings?.Seed ?? 1;
 
         _Node!.GenUniformGrid3D(
             noiseOutput,

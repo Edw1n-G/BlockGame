@@ -1,0 +1,45 @@
+using System.Numerics;
+using EdwinCraft.Textures;
+
+namespace EdwinCraft.Graphics.Passes;
+
+/// <summary>
+/// One visual effect drawn after the terrain (rain, particles, fireflies, characters, ...). A feature adds its pass to
+/// the <see cref="Renderer"/> (<see cref="Renderer.AddPass"/>) and owns what it draws; the terrain renderer needs no
+/// edit. Passes draw in <see cref="Order"/>, lowest first; the renderer disposes them.
+/// </summary>
+public interface IRenderPass : IDisposable
+{
+    /// <summary>Draw order after the terrain: transparent effects first, then characters, then overlays.</summary>
+    int Order { get; }
+
+    void Draw(in FrameContext frame);
+}
+
+/// <summary>Well-known pass orders, with gaps for new passes.</summary>
+public static class PassOrder
+{
+    public const int Rain = 100;
+    public const int Particles = 200;
+    public const int Fireflies = 300;
+    public const int Characters = 400;
+}
+
+/// <summary>
+/// What every pass needs about the frame being drawn: the view's camera, fog and light. <c>ViewerPosition</c> is the
+/// viewing camera (the debug camera while it is on); <c>ViewportHeight</c> is the scene height in pixels (240 with the
+/// PS1 look), <c>FramebufferHeight</c> the window's.
+/// </summary>
+public readonly record struct FrameContext(
+    Matrix4x4 View,
+    Matrix4x4 Projection,
+    CameraOrigin Origin,
+    Vector3 ViewerPosition,
+    float Daylight,
+    Vector3 FogColor,
+    float FogStart,
+    float FogEnd,
+    int ViewportHeight,
+    int FramebufferHeight,
+    bool CameraInWater,
+    TextureArray TerrainTexture);

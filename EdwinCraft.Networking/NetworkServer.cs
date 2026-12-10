@@ -46,6 +46,8 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
     public event Action<ConnectedPlayer>? PlayerJoined;
     /// <summary>A joined player's connection ended.</summary>
     public event Action<ConnectedPlayer, DisconnectCause>? PlayerLeft;
+    /// <summary>A joining client was turned away during the handshake (reason and detail, as sent to the client).</summary>
+    public event Action<string>? JoinRejected;
     /// <summary>A joined player sent a gameplay packet (input, later block actions) with its current generation.</summary>
     public event Action<ConnectedPlayer, Packet>? PacketReceived;
     /// <summary>Why the last peer was rejected or dropped, for logs and tests.</summary>
@@ -155,7 +157,8 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
         }
         if (hello.ContentFingerprint != _contentFingerprint)
         {
-            Reject(state, RejectReason.ContentMismatch, "the blocks differ between server and client");
+            Reject(state, RejectReason.ContentMismatch,
+                $"the blocks differ between server ({_contentFingerprint:x16}) and client ({hello.ContentFingerprint:x16}); both need the same game version");
             return;
         }
         string name = hello.PlayerName.Trim();
@@ -178,6 +181,7 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
     private void Reject(PeerState state, RejectReason reason, string detail)
     {
         LastRejection = $"{reason}: {detail}";
+        JoinRejected?.Invoke(LastRejection);
         SendRaw(state, new RejectPacket(reason, detail.Length > Protocol.MaxDetailLength ? detail[..Protocol.MaxDetailLength] : detail));
         Linger(state);
     }

@@ -4,6 +4,7 @@ using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain;
 using EdwinCraft.Graphics;
+using EdwinCraft.Graphics.Passes;
 using EdwinCraft.Player;
 
 namespace EdwinCraft.Systems;
@@ -33,8 +34,8 @@ public sealed class Weather : IGameSystem
         _viewer = viewer;
         _clock = clock;
         _grass = registry.GetRoleBlock(BlockRoles.Grass);
-        renderer.Rain = _rain;
-        renderer.Fireflies = _fireflies;
+        renderer.AddPass(new RainPass(renderer.Gl, _rain));
+        renderer.AddPass(new FireflyPass(renderer.Gl, _fireflies));
         // Effects near the player move along when it wraps to the other side of the world.
         player.Wrapped += offset =>
         {

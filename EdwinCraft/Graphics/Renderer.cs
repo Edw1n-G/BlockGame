@@ -36,26 +36,31 @@ public class Renderer : IDisposable
     private GlChunkMeshFactory? _pagedMeshes;
     private long _nextMemoryQuery;
     private BlockHighlight? _highlight;
-    private CharacterRenderer? _characterRenderer;
     /// <summary>Debug view (F9): terrain is drawn as triangle edges, so face and chunk structure show.</summary>
     public bool Wireframe { get; set; }
     /// <summary>Debug view: outlines the chunk the camera is in.</summary>
     public bool ChunkBorders { get; set; }
     /// <summary>Low-poly characters (player figure, NPCs) to draw after the terrain.</summary>
-    public List<CharacterDraw> Characters { get; } = [];
-    private ParticleRenderer? _particleRenderer;
-    private RainRenderer? _rainRenderer;
-    private FireflyRenderer? _fireflyRenderer;
-    /// <summary>Fireflies to draw; null draws none.</summary>
-    public Fireflies? Fireflies { get; set; }
-    /// <summary>Rain drops to draw; null draws none.</summary>
-    public Rain? Rain { get; set; }
+
     /// <summary>Rain strength in [0, 1]; darkens the sky and the terrain light.</summary>
     public float RainIntensity { get; set; }
     /// <summary>How much full rain darkens sky and light.</summary>
     public const float RainDarkening = 0.35f;
     /// <summary>Block-break debris to draw after the terrain; null draws none.</summary>
-    public BlockParticles? Particles { get; set; }
+    private readonly List<EdwinCraft.Graphics.Passes.IRenderPass> _passes = [];
+
+    /// <summary>The GL context, for features that create their own render passes.</summary>
+    public GL Gl => _gl;
+
+    /// <summary>
+    /// Adds an effect drawn after the terrain every frame, in <see cref="EdwinCraft.Graphics.Passes.IRenderPass.Order"/>;
+    /// the renderer disposes it. Call after <see cref="Setup"/>.
+    /// </summary>
+    public void AddPass(EdwinCraft.Graphics.Passes.IRenderPass pass)
+    {
+        _passes.Add(pass);
+        _passes.Sort((a, b) => a.Order.CompareTo(b.Order));
+    }
 
     /// <summary>World position of the block to outline this frame, or null for none.</summary>
     public System.Numerics.Vector3? HighlightedBlock { get; set; }
@@ -96,11 +101,7 @@ public class Renderer : IDisposable
         foreach (var shader in new[] { _terrainshader, _fluidShader })
             if (shader != null) { shader.GrassLayer = grass; shader.LeavesLayer = leaves; }
         _highlight = new BlockHighlight(_gl);
-        _characterRenderer = new CharacterRenderer(_gl);
         _sky = new Sky(_gl);
-        _particleRenderer = new ParticleRenderer(_gl);
-        _rainRenderer = new RainRenderer(_gl);
-        _fireflyRenderer = new FireflyRenderer(_gl);
         _terrainTexture = terrainTexture;
         
         _gl.Enable(EnableCap.Multisample);
@@ -259,23 +260,15 @@ public class Renderer : IDisposable
         _pagedMeshes?.Draw();
         if (Wireframe) _gl.PolygonMode(TriangleFace.FrontAndBack, PolygonMode.Fill);
 
-        if (Rain is { Count: > 0 } rain && !CameraInWater)
-            _rainRenderer?.Draw(rain, _activeShader.Origin, _activeShader.View, _activeShader.Projection,
-                (_activeShader.FogColor * 0.5f + new System.Numerics.Vector3(0.4f)) * _activeShader.Daylight,
-                new System.Numerics.Vector3(0.95f) * _activeShader.Daylight);
-
         var origin = _activeShader.Origin;
-        if (Particles is { Count: > 0 } particles)
-            _particleRenderer?.Draw(particles, origin, _activeShader.View, _activeShader.Projection, _terrainTexture,
-                ViewportHeight, _activeShader.Daylight);
-
-        if (Fireflies is { Count: > 0 } fireflies && !CameraInWater)
-            _fireflyRenderer?.Draw(fireflies, origin, _activeShader.View, _activeShader.Projection,
-                EdwinCraft.Window.WindowSetup.Window.FramebufferSize.Y);
-
-        if (Characters.Count > 0)
-            _characterRenderer?.Draw(Characters, (ViewCamera ?? _camera).Position, _activeShader.View, _activeShader.Projection,
-                _activeShader.Daylight, _activeShader.FogColor, _activeShader.FogEnd * ShaderManager.FogStartFraction, _activeShader.FogEnd);
+        if (_passes.Count > 0)
+        {
+            var frame = new EdwinCraft.Graphics.Passes.FrameContext(_activeShader.View, _activeShader.Projection, origin,
+                (ViewCamera ?? _camera).Position, _activeShader.Daylight, _activeShader.FogColor,
+                _activeShader.FogEnd * ShaderManager.FogStartFraction, _activeShader.FogEnd, ViewportHeight,
+                EdwinCraft.Window.WindowSetup.Window.FramebufferSize.Y, CameraInWater, _terrainTexture);
+            foreach (var pass in _passes) pass.Draw(frame);
+        }
 
         if (ViewCamera is { } debugCamera)
             DrawPlayerFrustum(debugCamera);
@@ -380,10 +373,8 @@ public class Renderer : IDisposable
         _fluidShader?.Dispose();
         _sky?.Dispose();
         _highlight?.Dispose();
-        _characterRenderer?.Dispose();
-        _particleRenderer?.Dispose();
-        _rainRenderer?.Dispose();
-        _fireflyRenderer?.Dispose();
+        foreach (var pass in _passes) pass.Dispose();
+        _passes.Clear();
         _disposed = true;
     }
     

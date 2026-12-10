@@ -12,6 +12,16 @@ public static class BlockDefinitionLoader
         public List<string>? Tags { get; set; }
         public BlockTextureFaces? Textures { get; set; }
         public BlockProperties? Properties { get; set; }
+        /// <summary>Veins of this block replace stone during generation (see <see cref="OreVein"/>).</summary>
+        public OreFile? Ore { get; set; }
+    }
+
+    internal sealed class OreFile
+    {
+        public float VeinsPerChunk { get; set; } = 1;
+        public int VeinSize { get; set; } = 6;
+        public int MinY { get; set; } = int.MinValue;
+        public int MaxY { get; set; } = int.MaxValue;
     }
 
     internal sealed class BlockProperties

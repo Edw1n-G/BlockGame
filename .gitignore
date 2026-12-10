@@ -43,3 +43,4 @@ build_output.txt
 *.swp
 *.*~
 .DS_Store
+__pycache__/

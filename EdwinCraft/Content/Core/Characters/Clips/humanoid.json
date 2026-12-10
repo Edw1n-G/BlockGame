@@ -1,0 +1,24 @@
+// Clips shared by human-shaped NPCs. A character lists this file in "sharedClips": ["humanoid"] and gets every clip
+// here that it does not define itself; keys for parts it lacks (legL on a robed figure, thighL on the jester) are
+// skipped. Format: the same as a character's "clips" block (see docs/characters.md).
+{
+  // Arms flung out while in the air.
+  "fall": { "length": 0.4, "fps": 12, "keys": {
+    "armL": [ { "time": 0, "rotate": [-25, 0, 55] }, { "time": 0.2, "rotate": [-25, 0, 70] } ],
+    "armR": [ { "time": 0, "rotate": [-25, 0, -55] }, { "time": 0.2, "rotate": [-25, 0, -70] } ],
+    "head": [ { "time": 0, "rotate": [-15, 0, 0] } ]
+  } },
+  // Paddling with the head up: wide breaststroke arms, alternating kicks, body tipped forward.
+  "swim": { "length": 1.2, "fps": 12, "keys": {
+    "torso":    [ { "time": 0, "rotate": [18, 0, 0] } ],
+    "head":     [ { "time": 0, "rotate": [-22, 0, 0] } ],
+    "armL":     [ { "time": 0, "rotate": [-70, 0, 10] }, { "time": 0.6, "rotate": [-30, 0, 60] } ],
+    "armR":     [ { "time": 0, "rotate": [-70, 0, -10] }, { "time": 0.6, "rotate": [-30, 0, -60] } ],
+    "forearmL": [ { "time": 0, "rotate": [-20, 0, 0] }, { "time": 0.6, "rotate": [-50, 0, 0] } ],
+    "forearmR": [ { "time": 0, "rotate": [-20, 0, 0] }, { "time": 0.6, "rotate": [-50, 0, 0] } ],
+    "legL":     [ { "time": 0, "rotate": [20, 0, 0] }, { "time": 0.3, "rotate": [-10, 0, 0] }, { "time": 0.6, "rotate": [20, 0, 0] }, { "time": 0.9, "rotate": [-10, 0, 0] } ],
+    "legR":     [ { "time": 0, "rotate": [-10, 0, 0] }, { "time": 0.3, "rotate": [20, 0, 0] }, { "time": 0.6, "rotate": [-10, 0, 0] }, { "time": 0.9, "rotate": [20, 0, 0] } ],
+    "thighL":   [ { "time": 0, "rotate": [20, 0, 0] }, { "time": 0.3, "rotate": [-10, 0, 0] }, { "time": 0.6, "rotate": [20, 0, 0] }, { "time": 0.9, "rotate": [-10, 0, 0] } ],
+    "thighR":   [ { "time": 0, "rotate": [-10, 0, 0] }, { "time": 0.3, "rotate": [20, 0, 0] }, { "time": 0.6, "rotate": [-10, 0, 0] }, { "time": 0.9, "rotate": [20, 0, 0] } ]
+  } }
+}

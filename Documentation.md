@@ -132,6 +132,8 @@ EdwinCraft.Core/                    graphics-free library
 │  ├─ Generation/                  TerrainGenerator, Noise/
 │  └─ Meshing/                     BaseMesher, Lod0Mesher, Lod1Mesher, Lod2Mesher, ChunkVertexFormat
 └─ native/{win-x64,linux-x64}/      FastNoise2 native builds
+EdwinCraft.Networking/              multiplayer protocol (no game wiring yet): Protocol, PacketCodec, packets,
+                                   INetworkTransport + LiteNetTransport (LiteNetLib 2.1.5), NetworkServer/NetworkClient handshake
 EdwinCraft.Tests/                   xUnit v3 / Microsoft.Testing.Platform executable
 EdwinCraft.Benchmarks/              BenchmarkDotNet executable (Release, Windows/Linux x64)
 ├─ Harness/                        discovery, execution and evidence
@@ -141,11 +143,15 @@ bench.ps1                          PowerShell launcher for BenchCli
 docs/                              benchmarking.md, benchmark-history.md
 ```
 
-Namespaces follow their folder paths under each project's root: `EdwinCraft`, `EdwinCraft.Core`, `EdwinCraft.Tests`, and `EdwinCraft.Benchmarks`. Source comments and XML documentation use English.
+Namespaces follow their folder paths under each project's root: `EdwinCraft`, `EdwinCraft.Core`, `EdwinCraft.Networking`, `EdwinCraft.Tests`, and `EdwinCraft.Benchmarks`. Source comments and XML documentation use English.
 
 Core contains CPU engine logic and GPU interfaces, with no OpenGL, windowing, input-device or image-library dependencies. The app implements `IChunkGpuMesh` and `IChunkGpuMeshFactory` in `Graphics/Chunks/` (`GlChunkMesh`, `GlChunkMeshFactory`); `ChunkVertexLayout` configures GL attributes there. Core owns the packed layout constants in `ChunkVertexFormat`. Headless `EngineSession`s supply `NullChunkGpuMeshFactory`.
 
 All content lives in `EdwinCraft/Content/` (blocks, roles, recipes, textures, sounds, music, characters, world-type placeholders and menu image) and is copied under the executable's `Content/`; Core reads the JSON from there but does not load image data.
+
+### Networking (groundwork)
+
+`EdwinCraft.Networking` is step D of docs/networking-plan.md: the transport and the connection protocol, not yet used by the game. `INetworkTransport` (start, connect, poll events into an `ITransportEventSink` on the owner thread, `TrySend` with an admission result, disconnect, stop) hides LiteNetLib; `LiteNetTransport` is the only file that uses it (4 channels, no unsynced events, readers recycled after the sink returns, reliable-queue backpressure). `Protocol` fixes the version, packet ids, channels (0 control, 1 sequenced player stream, 2 world, 3 chunk segments) and limits. `PacketCodec` encodes packets field by field (little-endian, length-prefixed UTF-8) and decodes with bounds, enum and finite-float checks, returning an error instead of throwing. Packets: `Hello` (protocol version, name, `BlockManifest` fingerprint), `Welcome` (connection generation, world session id, player id, `WorldDescription` = world settings and session rules), `Reject` (reason), `Ready`, `Goodbye`, `InputBatch` (numbered commands with quantized axes, yaw, pitch, sprint) and `PlayerSnapshot`. `NetworkServer` runs the handshake with a deadline, checks version, content fingerprint, name and capacity, assigns player ids and generations, keeps a rejected or kicked peer for `LingerSeconds` so the reason arrives, and passes joined players' packets of the current generation on. `NetworkClient` goes Disconnected → Connecting → Handshaking → Synchronizing (welcomed; world sync and Playing come with later steps) with connect and handshake deadlines. `BlockManifest` (Core) lists block IDs and names with a fingerprint; clients must match exactly. Tests: `NetworkProtocolTests` (round trips, every truncation, golden bytes, bad values), `NetworkHandshakeTests` on the in-memory `SimulatedNetworkTransport`, and `UdpLoopbackTests` over real UDP on 127.0.0.1.
 
 ## 4. Runtime architecture
 
@@ -364,6 +370,8 @@ Block definitions live at `EdwinCraft/Content/<Namespace>/Blocks/**/*.json` (nes
 - `name`: the name players see (hotbar labels, `BlockRegistry.GetDisplayName`); without it the short registry name is used ("tree log").
 - `textures` is required. Each of `top, bottom, front, back, left, right` falls back to `sides` if absent. A missing face texture or a texture name with no matching PNG raises `InvalidDataException` naming the block, face and file.
 - `properties`: `hardness` (mining time while walking, default 1), `lightEmission` (0-15, block light), `isSolid` (bodies collide, default true; blocks tagged `tag:fluid` are never solid), `isTransparent` (light passes through, so grass under it stays grass; meshing still treats it as opaque), `falls` (drops while there is air under it, like sand), `sound` (`stone`, `wood`, `leaves`, `snow`, otherwise dirt) and `tint` (`grass` or `leaves`: the shader's foliage tint on the top texture).
+- `ore` (optional) makes the block generate as veins in stone: `{ "veinsPerChunk": 3, "veinSize": 10, "minY": -256, "maxY": 64 }` (veins per 16-block chunk on average, blocks per vein up to 32, world heights). `OrePlacer` places them in full-resolution chunks before caves are carved, so tunnels show them; only stone is replaced and the result depends only on seed and chunk. `GameSettings.Ores` (world.json `Ores`) switches them; worlds saved before ores existed have no `Ores` field and stay without them, benchmarks turn them off. Shipped: coal ore (common, up to y 64) and iron ore (rarer, up to y 16); recipes turn coal into lanterns and iron ore plus coal into iron blocks.
+- Tag `tag:not_on_starting_hotbar` keeps a block off a new player's hotbar (ores and crafted blocks); it reaches the bar when chosen with the wheel, picked or crafted.
 - `tags` are normalized (trim + lowercase) and indexed for `HasTag` / `GetByTag`. `tag:fluid` marks the water block.
 - **Roles.** `Content/<Namespace>/Blocks/roles.json` is not a block: it says which block does each engine job (`BlockRoles`: `dirt`, `grass`, `stone`, `snow`, `sand`, `log`, `leaves`, `cactus`, `water`, `starting_block`). The terrain generator, grass regrowth and grass cover, fireflies, NPC spawning and the player's first block read their blocks from it, so no engine code names a block. `core` is read first, then other namespaces by name, so a mod's roles file can reassign a role. A missing role or an unknown block turns that feature off; the generator needs dirt, grass, stone and snow.
 - **Recipes** are `Content/<Namespace>/Recipes/*.json` lists of `{ "output", "count", "inputs": { "<block>": n } }` (`Crafting.Load`); a recipe naming a missing block is left out.
@@ -389,7 +397,7 @@ Only `Content/Core/images/**` is embedded (the menu shows it before content load
 
 ### 6.5 Characters
 
-Low-poly characters (player figure and NPCs) are JSON files in `Content/Core/Characters/`; the format is described in [docs/characters.md](docs/characters.md). `player.json` is the player's figure; every other file is an NPC kind. The shipped characters are skinned `.glb` meshes (one welded mesh of 800 to 1,500 triangles, one 256x256 texture with painted details and baked shading) generated by `tools/characters/build_characters.py` in Blender. `CharacterModel` (Core) parses and checks a file (parts come from the `.glb` bones when `mesh` is set; `GltfMesh` reads the binary glTF), `CharacterMesh` turns a skinned mesh or hand-written shapes into vertices with up to four joint weights, `CharacterAnimator` plays keyframe clips with a short cross-fade, `Npc` and `NpcPopulation` give NPCs simple wander/idle behaviour on a `PlayerBody` and keep up to six around the player and call out now and then with their `npc_<name>` sound (`GameSettings.Npcs`, "NPCs" checkbox, off in frame benchmarks; nothing is saved). `CharacterCast` (app) wires this into `Game`, and `CharacterRenderer` (`character.vert/frag`) draws each model with one draw call, camera-relative, skinned on the GPU, Gouraud-lit without specular, with nearest-filtered textures (no mipmaps) and the terrain's fog and daylight. `EdwinCraft --characters` (`CharacterPreview` state) is a hot-reloading workbench, `--character-shot file.png` renders four views and exits.
+Low-poly characters (player figure and NPCs) are JSON files in `Content/Core/Characters/`; the format is described in [docs/characters.md](docs/characters.md). `player.json` is the player's figure; every other file is an NPC kind. The shipped characters are skinned `.glb` meshes (one welded mesh of 800 to 1,500 triangles, one 256x256 texture with painted details and baked shading) generated by `tools/characters/build_characters.py` in Blender (helpers in `common.py`, the build steps in `pipeline.py`, one module per character in `specs/`). Clips several characters share live in `Characters/Clips/<library>.json`, used through `sharedClips`. `CharacterModel` (Core) parses and checks a file (parts come from the `.glb` bones when `mesh` is set; `GltfMesh` reads the binary glTF), `CharacterMesh` turns a skinned mesh or hand-written shapes into vertices with up to four joint weights, `CharacterAnimator` plays keyframe clips with a short cross-fade, `Npc` and `NpcPopulation` give NPCs simple wander/idle behaviour on a `PlayerBody` and keep up to six around the player and call out now and then with their `npc_<name>` sound (`GameSettings.Npcs`, "NPCs" checkbox, off in frame benchmarks; nothing is saved). `CharacterCast` (app) wires this into `Game`, and `CharacterRenderer` (`character.vert/frag`) draws each model with one draw call, camera-relative, skinned on the GPU, Gouraud-lit without specular, with nearest-filtered textures (no mipmaps) and the terrain's fog and daylight. `EdwinCraft --characters` (`CharacterPreview` state) is a hot-reloading workbench, `--character-shot file.png` renders four views and exits.
 
 ## 7. UI and input
 
@@ -514,15 +522,15 @@ Short recipes for the three most common additions. Keep them up to date when the
 ### Add a block
 
 1. Put `<name>.json` in `EdwinCraft/Content/Core/Blocks/` and its PNGs in `EdwinCraft/Content/Core/Textures/` (format in 6.1).
-2. Set its behaviour in `properties`: `hardness`, `isSolid`, `isTransparent`, `falls`, `sound`, `tint`, `lightEmission`.
+2. Set its behaviour in `properties`: `hardness`, `isSolid`, `isTransparent`, `falls`, `sound`, `tint`, `lightEmission`. Add an `ore` block to make it generate as veins in stone.
 3. Only if the block should take over an engine job (surface, trees, water, ...), name it in `Blocks/roles.json`.
 4. For crafting, add an entry to `Content/Core/Recipes/recipes.json`.
 5. No C# change is needed. Run the tests: an unknown texture name fails at load with the file and face.
 
 ### Add a character or NPC
 
-1. Add a `<name>_spec()` to `tools/characters/build_characters.py` (copy the closest existing one) and build the mesh: `blender -b --python tools/characters/build_characters.py -- <name>`. Follow the PSX rules in docs/characters.md (one welded mesh of 800 to 1,500 triangles, one 256x256 atlas).
-2. Write `EdwinCraft/Content/Core/Characters/<name>.json` with `"mesh": "<name>.glb"` and its clips (`idle`, `walk`, optionally `fall`, `run`, `swim`, `fly`), keyed by bone name, and an `"npc"` block saying where and when it spawns (weight, biomes, day or night, stroll radius, voice; see docs/characters.md).
+1. Add `tools/characters/specs/<name>.py` with a `<name>_spec()` (copy the closest existing one), list it in `SPECS` in `tools/characters/build_characters.py` and build the mesh: `blender -b --python tools/characters/build_characters.py -- <name>`. Follow the PSX rules in docs/characters.md (one welded mesh of 800 to 1,500 triangles, one 256x256 atlas).
+2. Write `EdwinCraft/Content/Core/Characters/<name>.json` with `"mesh": "<name>.glb"` and its clips (`idle`, `walk`, optionally `fall`, `run`, `swim`, `fly`), keyed by bone name (`"sharedClips": ["humanoid"]` adds the shared `fall` and `swim` from `Characters/Clips/`), and an `"npc"` block saying where and when it spawns (weight, biomes, day or night, stroll radius, voice; see docs/characters.md).
 3. Optional voice: `EdwinCraft/Content/Core/Sounds/npc_<name>_0.wav`.
 4. Check it with `EdwinCraft --characters` (hot reload) or `--character-shot out.png --only <name>`. Every file except `player.json` becomes an NPC kind.
 

@@ -1,0 +1,160 @@
+namespace EdwinCraft.Networking;
+
+/// <summary>Where a client is in the connection protocol.</summary>
+public enum ClientState
+{
+    Disconnected,
+    Connecting,
+    Handshaking,
+    /// <summary>Welcomed: world and rules are known; world data and the spawn come next (later protocol steps).</summary>
+    Synchronizing,
+    Playing,
+    Disconnecting,
+    Failed,
+}
+
+/// <summary>
+/// Client side of the connection protocol: connect with a deadline, send the hello, accept the welcome (or a
+/// rejection), answer ready, and disconnect cleanly. Gameplay packets are only accepted after the welcome and only
+/// with the current connection generation. Owner-thread only: call <see cref="Update"/> every frame.
+/// </summary>
+public sealed class NetworkClient : ITransportEventSink, IDisposable
+{
+    private readonly INetworkTransport _transport;
+    private readonly NetworkOptions _options;
+    private readonly ulong _contentFingerprint;
+    private readonly Func<double> _clock;
+    private PeerHandle _server;
+    private double _deadline;
+
+    public ClientState State { get; private set; } = ClientState.Disconnected;
+    /// <summary>The server's welcome once the handshake succeeded.</summary>
+    public WelcomePacket? Welcome { get; private set; }
+    /// <summary>Why the connection failed or ended, readable for the UI.</summary>
+    public string? FailureReason { get; private set; }
+    /// <summary>The server's reject reason when it turned this client away.</summary>
+    public RejectReason? Rejection { get; private set; }
+
+    /// <summary>A gameplay packet of the current connection arrived (player snapshots, later world data).</summary>
+    public event Action<Packet>? PacketReceived;
+
+    public NetworkClient(INetworkTransport transport, NetworkOptions options, ulong contentFingerprint, Func<double>? clock = null)
+    {
+        _transport = transport;
+        _options = options.Validate();
+        _contentFingerprint = contentFingerprint;
+        _clock = clock ?? (() => System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency);
+    }
+
+    private string _name = "";
+
+    /// <summary>Starts connecting; watch <see cref="State"/>.</summary>
+    public void Connect(string host, int port, string playerName)
+    {
+        if (State is not (ClientState.Disconnected or ClientState.Failed)) throw new InvalidOperationException($"cannot connect while {State}");
+        _name = playerName;
+        Welcome = null;
+        FailureReason = null;
+        Rejection = null;
+        State = ClientState.Connecting;
+        _deadline = _clock() + _options.ConnectTimeoutSeconds;
+        _server = _transport.Connect(host, port);
+    }
+
+    /// <summary>Polls the transport and enforces the connect and handshake deadlines.</summary>
+    public void Update()
+    {
+        _transport.PollEvents(this);
+        if (State is ClientState.Connecting or ClientState.Handshaking && _clock() > _deadline)
+            Fail(State == ClientState.Connecting ? "the server did not answer" : "the handshake took too long");
+    }
+
+    /// <summary>Sends a gameplay packet to the server on its protocol channel.</summary>
+    public SendResult Send(Packet packet)
+    {
+        if (State is not (ClientState.Synchronizing or ClientState.Playing)) return SendResult.NotConnected;
+        var (channel, delivery) = Protocol.Route(packet.Id);
+        return _transport.TrySend(_server, channel, delivery, PacketCodec.Encode(packet));
+    }
+
+    /// <summary>Says goodbye and closes the connection; <see cref="State"/> becomes Disconnected once it closed.</summary>
+    public void Disconnect()
+    {
+        if (State is ClientState.Disconnected or ClientState.Failed or ClientState.Disconnecting) return;
+        if (Welcome != null) SendRaw(new GoodbyePacket(Welcome.ConnectionGeneration, "leaving"));
+        State = ClientState.Disconnecting;
+        _transport.Disconnect(_server);
+    }
+
+    void ITransportEventSink.OnConnected(PeerHandle peer)
+    {
+        if (peer != _server || State != ClientState.Connecting) return;
+        State = ClientState.Handshaking;
+        _deadline = _clock() + _options.HandshakeTimeoutSeconds;
+        SendRaw(new HelloPacket(Protocol.Version, _name, _contentFingerprint));
+    }
+
+    void ITransportEventSink.OnDisconnected(PeerHandle peer, DisconnectCause cause)
+    {
+        if (peer != _server) return;
+        if (State == ClientState.Disconnecting) { State = ClientState.Disconnected; return; }
+        if (State is ClientState.Failed or ClientState.Disconnected) return;
+        FailureReason ??= cause switch
+        {
+            DisconnectCause.ConnectionFailed => "could not connect to the server",
+            DisconnectCause.Timeout => "the connection timed out",
+            _ => "the server closed the connection",
+        };
+        State = ClientState.Failed;
+    }
+
+    void ITransportEventSink.OnReceived(PeerHandle peer, byte channel, ReadOnlySpan<byte> payload)
+    {
+        if (peer != _server || State is ClientState.Failed or ClientState.Disconnected) return;
+        if (!PacketCodec.TryDecode(payload, out var packet, out string? error))
+        {
+            Fail($"bad message from the server: {error}");
+            return;
+        }
+        switch (State, packet)
+        {
+            case (ClientState.Handshaking, WelcomePacket welcome):
+                Welcome = welcome;
+                State = ClientState.Synchronizing;
+                SendRaw(new ReadyPacket(welcome.ConnectionGeneration));
+                break;
+            case (_, RejectPacket reject):
+                Rejection = reject.Reason;
+                Fail($"{reject.Reason}: {reject.Detail}");
+                break;
+            case (ClientState.Synchronizing or ClientState.Playing, GoodbyePacket bye) when bye.ConnectionGeneration == Welcome!.ConnectionGeneration:
+                FailureReason = $"the server said goodbye: {bye.Detail}";
+                State = ClientState.Disconnecting;
+                _transport.Disconnect(_server);
+                break;
+            case (ClientState.Synchronizing or ClientState.Playing, PlayerSnapshotPacket snapshot):
+                if (snapshot.ConnectionGeneration == Welcome!.ConnectionGeneration) PacketReceived?.Invoke(snapshot);
+                break;
+            case (ClientState.Disconnecting, _):
+                break;
+            default:
+                Fail($"unexpected {packet!.Id} while {State}");
+                break;
+        }
+    }
+
+    private void SendRaw(Packet packet)
+    {
+        var (channel, delivery) = Protocol.Route(packet.Id);
+        _transport.TrySend(_server, channel, delivery, PacketCodec.Encode(packet));
+    }
+
+    private void Fail(string reason)
+    {
+        FailureReason ??= reason;
+        State = ClientState.Failed;
+        _transport.Disconnect(_server);
+    }
+
+    public void Dispose() => _transport.Stop();
+}

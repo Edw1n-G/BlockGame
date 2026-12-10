@@ -132,6 +132,8 @@ EdwinCraft.Core/                    graphics-free library
 │  ├─ Generation/                  TerrainGenerator, Noise/
 │  └─ Meshing/                     BaseMesher, Lod0Mesher, Lod1Mesher, Lod2Mesher, ChunkVertexFormat
 └─ native/{win-x64,linux-x64}/      FastNoise2 native builds
+EdwinCraft.Networking/              multiplayer protocol (no game wiring yet): Protocol, PacketCodec, packets,
+                                   INetworkTransport + LiteNetTransport (LiteNetLib 2.1.5), NetworkServer/NetworkClient handshake
 EdwinCraft.Tests/                   xUnit v3 / Microsoft.Testing.Platform executable
 EdwinCraft.Benchmarks/              BenchmarkDotNet executable (Release, Windows/Linux x64)
 ├─ Harness/                        discovery, execution and evidence
@@ -141,11 +143,15 @@ bench.ps1                          PowerShell launcher for BenchCli
 docs/                              benchmarking.md, benchmark-history.md
 ```
 
-Namespaces follow their folder paths under each project's root: `EdwinCraft`, `EdwinCraft.Core`, `EdwinCraft.Tests`, and `EdwinCraft.Benchmarks`. Source comments and XML documentation use English.
+Namespaces follow their folder paths under each project's root: `EdwinCraft`, `EdwinCraft.Core`, `EdwinCraft.Networking`, `EdwinCraft.Tests`, and `EdwinCraft.Benchmarks`. Source comments and XML documentation use English.
 
 Core contains CPU engine logic and GPU interfaces, with no OpenGL, windowing, input-device or image-library dependencies. The app implements `IChunkGpuMesh` and `IChunkGpuMeshFactory` in `Graphics/Chunks/` (`GlChunkMesh`, `GlChunkMeshFactory`); `ChunkVertexLayout` configures GL attributes there. Core owns the packed layout constants in `ChunkVertexFormat`. Headless `EngineSession`s supply `NullChunkGpuMeshFactory`.
 
 All content lives in `EdwinCraft/Content/` (blocks, roles, recipes, textures, sounds, music, characters, world-type placeholders and menu image) and is copied under the executable's `Content/`; Core reads the JSON from there but does not load image data.
+
+### Networking (groundwork)
+
+`EdwinCraft.Networking` is step D of docs/networking-plan.md: the transport and the connection protocol, not yet used by the game. `INetworkTransport` (start, connect, poll events into an `ITransportEventSink` on the owner thread, `TrySend` with an admission result, disconnect, stop) hides LiteNetLib; `LiteNetTransport` is the only file that uses it (4 channels, no unsynced events, readers recycled after the sink returns, reliable-queue backpressure). `Protocol` fixes the version, packet ids, channels (0 control, 1 sequenced player stream, 2 world, 3 chunk segments) and limits. `PacketCodec` encodes packets field by field (little-endian, length-prefixed UTF-8) and decodes with bounds, enum and finite-float checks, returning an error instead of throwing. Packets: `Hello` (protocol version, name, `BlockManifest` fingerprint), `Welcome` (connection generation, world session id, player id, `WorldDescription` = world settings and session rules), `Reject` (reason), `Ready`, `Goodbye`, `InputBatch` (numbered commands with quantized axes, yaw, pitch, sprint) and `PlayerSnapshot`. `NetworkServer` runs the handshake with a deadline, checks version, content fingerprint, name and capacity, assigns player ids and generations, keeps a rejected or kicked peer for `LingerSeconds` so the reason arrives, and passes joined players' packets of the current generation on. `NetworkClient` goes Disconnected → Connecting → Handshaking → Synchronizing (welcomed; world sync and Playing come with later steps) with connect and handshake deadlines. `BlockManifest` (Core) lists block IDs and names with a fingerprint; clients must match exactly. Tests: `NetworkProtocolTests` (round trips, every truncation, golden bytes, bad values), `NetworkHandshakeTests` on the in-memory `SimulatedNetworkTransport`, and `UdpLoopbackTests` over real UDP on 127.0.0.1.
 
 ## 4. Runtime architecture
 

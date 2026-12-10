@@ -42,10 +42,11 @@ public class BaseMesher : IDisposable
     protected readonly BlockRegistry _blockRegistry;
     public ChunkProvider Provider => _provider;
 
-    public BaseMesher(ChunkProvider? provider = null, BlockRegistry? blockRegistry = null)
+    public BaseMesher(ChunkProvider? provider, BlockRegistry? blockRegistry)
     {
-        _provider = provider ?? EngineContext.Current?.ChunkProvider ?? ChunkProvider.Current;
-        _blockRegistry = blockRegistry ?? EngineContext.Current?.BlockRegistry ?? BlockDefinitionLoader.Current;
+        // Meshers belong to one engine: no fallback to another engine's provider or blocks.
+        _provider = provider ?? throw new ArgumentNullException(nameof(provider));
+        _blockRegistry = blockRegistry ?? throw new ArgumentNullException(nameof(blockRegistry));
         
         if (_blockRegistry == null)
         {

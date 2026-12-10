@@ -34,14 +34,13 @@ public class TerrainGenerator
     public const int BeachHeight = 1;
     
     public TerrainGenerator(
-        NoiseCalculator? noiseCalculator = null,
-        IWorldSettings? settings = null,
-        BlockRegistry? blockRegistry = null)
+        NoiseCalculator noiseCalculator,
+        IWorldSettings settings,
+        BlockRegistry registry)
     {
-        _noiseCalculator = noiseCalculator ?? EngineContext.Current?.NoiseCalculator ?? NoiseCalculator.Instance;
-        _settings = settings ?? (IWorldSettings?)EngineContext.Current?.Settings ?? GameSettings.Current;
-
-        BlockRegistry registry = blockRegistry ?? EngineContext.Current?.BlockRegistry ?? BlockDefinitionLoader.Current;
+        _noiseCalculator = noiseCalculator ?? throw new ArgumentNullException(nameof(noiseCalculator));
+        _settings = settings ?? throw new ArgumentNullException(nameof(settings));
+        ArgumentNullException.ThrowIfNull(registry);
         // Blocks come from roles.json (BlockRoles); optional roles that are missing switch their feature off.
         _dirtId = registry.RequireRoleBlock(BlockRoles.Dirt);
         _grassId = registry.RequireRoleBlock(BlockRoles.Grass);

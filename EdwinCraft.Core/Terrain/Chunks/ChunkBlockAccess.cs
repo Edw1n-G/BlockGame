@@ -3,7 +3,7 @@ using System.Collections.Concurrent;
 
 namespace EdwinCraft.Core.Terrain.Chunks;
 
-internal sealed class ChunkBlockAccess(ConcurrentDictionary<ChunkCoord, ChunkData> chunks, Action<ChunkCoord> remesh)
+internal sealed class ChunkBlockAccess(ConcurrentDictionary<ChunkCoord, ChunkData> chunks, Action<ChunkCoord> remesh, Func<Blocks.BlockRegistry?> registry)
 {
     private readonly ConcurrentDictionary<ChunkCoord, ChunkData> _chunks = chunks;
     private readonly Action<ChunkCoord> _remeshChunk = remesh;
@@ -30,8 +30,7 @@ internal sealed class ChunkBlockAccess(ConcurrentDictionary<ChunkCoord, ChunkDat
         RemeshForEdit(chunkCoord);
 
         // Lantern light reaches into every neighbouring chunk, so adding or removing one remeshes all 26.
-        var registry = Blocks.BlockDefinitionLoader.Current;
-        if (registry.GetLightEmission(oldBlockId) > 0 || registry.GetLightEmission(newBlockId) > 0)
+        if (registry() is { } blocks && (blocks.GetLightEmission(oldBlockId) > 0 || blocks.GetLightEmission(newBlockId) > 0))
         {
             for (int dx = -1; dx <= 1; dx++)
             for (int dy = -1; dy <= 1; dy++)

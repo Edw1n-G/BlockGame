@@ -1,3 +1,4 @@
+using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Engine;
 using EdwinCraft.Core.Jobs;
@@ -57,6 +58,12 @@ public class ChunkProvider : IDisposable
     private readonly ChunkMeshResources _resources;
     internal IChunkGpuMeshFactory GpuMeshFactory { get; }
 
+    /// <summary>
+    /// The engine's blocks, for edit rules that depend on them (lantern light remeshes all neighbours). Set by
+    /// <see cref="EngineContext"/>; without it, edits remesh only the touched chunks.
+    /// </summary>
+    public BlockRegistry? BlockRegistry { get; set; }
+
     /// <summary>Optional disk store: edited chunks are saved on unload and loaded instead of regenerated.</summary>
     public ChunkStore? Store { get; set; }
     
@@ -64,9 +71,10 @@ public class ChunkProvider : IDisposable
     {
         _resources = new(_lifetime.Gate);
         GpuMeshFactory = gpuMeshFactory;
-        _blockAccess = new ChunkBlockAccess(Chunkdata, coord => RemeshChunk(coord, urgent: true));
+        _blockAccess = new ChunkBlockAccess(Chunkdata, coord => RemeshChunk(coord, urgent: true), () => BlockRegistry);
         _jobScheduler = jobScheduler;
-        _settings = settings ?? EngineContext.Current?.Settings ?? GameSettings.Current;
+        // Without settings, the defaults: never another engine's settings.
+        _settings = settings ?? new GameSettings();
     }
 
     /// <summary>Requests generation of a chunk unless it is already loaded or pending.</summary>

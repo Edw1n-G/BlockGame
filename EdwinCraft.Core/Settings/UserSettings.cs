@@ -14,6 +14,7 @@ public sealed record UserSettings
     public int VerticalRenderDistance { get; init; }
     public bool Lod { get; init; }
     public int Lod1Distance { get; init; }
+    public int LodLevels { get; init; }
     public float PlayerMoveSpeed { get; init; }
     public float MouseSensitivity { get; init; }
     public float FieldOfView { get; init; }
@@ -51,7 +52,7 @@ public sealed record UserSettings
     public static UserSettings From(GameSettings s) => new()
     {
         RenderDistance = s.RenderDistance, VerticalRenderDistance = s.VerticalRenderDistance,
-        Lod = s.Lod, Lod1Distance = s.Lod1Distance, PlayerMoveSpeed = s.PlayerMoveSpeed,
+        Lod = s.Lod, Lod1Distance = s.Lod1Distance, LodLevels = s.LodLevels, PlayerMoveSpeed = s.PlayerMoveSpeed,
         MouseSensitivity = s.MouseSensitivity, FieldOfView = s.FieldOfView, InvertMouseY = s.InvertMouseY, Seed = s.Seed, Fog = s.Fog, DayNight = s.DayNight,
         SeeThroughWater = s.SeeThroughWater, SkyGradient = s.SkyGradient, Clouds = s.Clouds, RetroLook = s.RetroLook, Sound = s.Sound, Music = s.Music, SoundVolume = s.SoundVolume, Weather = s.Weather, Npcs = s.Npcs, FrameRate = s.FrameRate, VSync = s.VSync, WrapWorld = s.WrapWorld,
         Worldtype = s.Worldtype == GameSettings.DefaultWorldtype ? null : s.Worldtype,
@@ -65,6 +66,7 @@ public sealed record UserSettings
         s.SetVerticalRenderDistance(VerticalRenderDistance);
         s.Lod = Lod;
         s.SetLod1Distance(Lod1Distance);
+        s.SetLodLevels(LodLevels);
         if (float.IsFinite(PlayerMoveSpeed)) s.SetPlayerMoveSpeed(PlayerMoveSpeed);
         if (float.IsFinite(MouseSensitivity)) s.SetMouseSensitivity(MouseSensitivity);
         s.SetFieldOfView(FieldOfView);

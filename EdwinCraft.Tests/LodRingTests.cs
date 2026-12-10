@@ -60,7 +60,7 @@ public class LodRingTests
     [Fact]
     public void RequestorLoadsTheRingOnlyWhenEnabledAndWhenTheLod1CellChanges()
     {
-        var settings = new GameSettings { RenderDistance = 5, VerticalRenderDistance = 5, Lod1Distance = 5, MapSize = 1000 };
+        var settings = new GameSettings { RenderDistance = 5, VerticalRenderDistance = 5, Lod1Distance = 5, LodLevels = 1, MapSize = 1000 };
         using var session = new EngineSession(settings);
         using var player = new PlayerCharacter(Vector3.Zero, new InputManager(), session.World, session.Physics);
         var ring = new LodRingRequestor(player, session.ChunkProvider, settings);
@@ -82,7 +82,7 @@ public class LodRingTests
     [Fact]
     public void Lod1ChunksTheLod0AreaMovesOverStayUntilTheirChildrenArriveOrThePlayerTurnsBack()
     {
-        var settings = new GameSettings { RenderDistance = 8, VerticalRenderDistance = 8, Lod1Distance = 8, MapSize = 1000 };
+        var settings = new GameSettings { RenderDistance = 8, VerticalRenderDistance = 8, Lod1Distance = 8, LodLevels = 1, MapSize = 1000 };
         using var session = new EngineSession(settings);
         using var player = new PlayerCharacter(Vector3.Zero, new InputManager(), session.World, session.Physics);
         var ring = new LodRingRequestor(player, session.ChunkProvider, settings);
@@ -141,5 +141,85 @@ public class LodRingTests
         LodRing.Children(lod1, children);
         foreach (var child in children) loaded[child] = 0;
         Assert.Equal(0xFF, LodRing.ResidentChildMask(lod1, loaded));
+    }
+
+    [Theory]
+    [InlineData(2, 0, 0, 0)]
+    [InlineData(2, 13, -5, -22)]
+    [InlineData(3, -9, 3, 40)]
+    public void EachLevelCoversTheEdgeOfTheLevelBelowWithMeshableChunks(int level, int px, int py, int pz)
+    {
+        var player = new ChunkCoord(px, py, pz, 0);
+        const int h = 10, v0 = 24;
+        int innerV = level - 1 == 0 ? v0 : LodRing.VerticalRadius(v0, level - 1), v = LodRing.VerticalRadius(v0, level);
+        var inner = level - 1 == 1 ? LodRing.Calculate(1, player, h, v0, h, innerV) : LodRing.Calculate(level - 1, player, h, LodRing.VerticalRadius(v0, level - 2), h, innerV);
+        var ring = LodRing.Calculate(level, player, h, innerV, h, v);
+        Assert.All(ring, c => Assert.Equal(level, c.LodLevel));
+        Assert.DoesNotContain(LodRing.ParentOf(player, level), ring);
+
+        static IEnumerable<ChunkCoord> Neighbors(ChunkCoord c)
+        {
+            for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++)
+                if (dx != 0 || dy != 0 || dz != 0) yield return new ChunkCoord(c.X + dx, c.Y + dy, c.Z + dz, c.LodLevel);
+        }
+
+        // Every chunk at the inner ring's outer edge that cannot mesh lies under a ring chunk that can (within the
+        // ring's vertical extent). Chunks at the inner ring's own hole cannot mesh either, but the level below covers them.
+        int checkedEdges = 0;
+        var innerCenter = LodRing.ParentOf(player, level - 1);
+        foreach (var c in inner)
+        {
+            int dx = c.X - innerCenter.X, dz = c.Z - innerCenter.Z;
+            if (dx * dx + dz * dz < (h - 3) * (h - 3)) continue;
+            if (Neighbors(c).All(inner.Contains)) continue;
+            var parent = LodRing.ParentOf(c, level);
+            // Skip the ring's own outer shell (its top and bottom rims), where the ring ends anyway.
+            var center = LodRing.ParentOf(player, level);
+            double px2 = parent.X - center.X, py2 = parent.Y - center.Y, pz2 = parent.Z - center.Z;
+            if ((px2 * px2 + pz2 * pz2) / ((h - 1.0) * (h - 1)) + py2 * py2 / ((v - 1.0) * (v - 1)) > 1) continue;
+            checkedEdges++;
+            Assert.Contains(parent, ring);
+            Assert.All(Neighbors(parent), n => Assert.Contains(n, ring));
+        }
+        Assert.True(checkedEdges > 0);
+    }
+
+    [Fact]
+    public void ChildrenOfAFarChunkAreOneLevelDown()
+    {
+        var lod3 = new ChunkCoord(-1, 2, 3, 3);
+        Span<ChunkCoord> children = stackalloc ChunkCoord[8];
+        LodRing.Children(lod3, children);
+        foreach (var child in children)
+        {
+            Assert.Equal(2, child.LodLevel);
+            Assert.Equal(lod3, LodRing.ParentOf(child, 3));
+        }
+        Assert.Equal(lod3, LodRing.ParentOf(new ChunkCoord(-8, 16, 31, 0), 3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => LodRing.Children(new ChunkCoord(0, 0, 0, 0), new ChunkCoord[8]));
+    }
+
+    [Fact]
+    public void RequestorLoadsEveryLevelAndTheFogEndsAtTheOuterLevel()
+    {
+        var settings = new GameSettings { RenderDistance = 5, VerticalRenderDistance = 5, Lod1Distance = 5, LodLevels = 3, MapSize = 1000 };
+        using var session = new EngineSession(settings);
+        using var player = new PlayerCharacter(Vector3.Zero, new InputManager(), session.World, session.Physics);
+        var ring = new LodRingRequestor(player, session.ChunkProvider, settings);
+        try
+        {
+            player.ForceChunkUpdate();
+            ring.CurrentUpdate.Wait(TimeSpan.FromSeconds(10));
+            var origin = new ChunkCoord(0, 0, 0, 0);
+            int expected = LodRing.Calculate(1, origin, 5, 5, 5, LodRing.VerticalRadius(5, 1)).Count
+                + LodRing.Calculate(2, origin, 5, LodRing.VerticalRadius(5, 1), 5, LodRing.VerticalRadius(5, 2)).Count
+                + LodRing.Calculate(3, origin, 5, LodRing.VerticalRadius(5, 2), 5, LodRing.VerticalRadius(5, 3)).Count;
+            Assert.Equal(expected, ring.ActiveCount);
+            // LOD3 chunks are 128 blocks: the fog ends 4.5 of them out.
+            Assert.Equal(4.5f * 128, LodRingRequestor.OuterEdgeBlocks(settings));
+            settings.LodLevels = 1;
+            Assert.Equal(4.5f * 32, LodRingRequestor.OuterEdgeBlocks(settings));
+        }
+        finally { Assert.True(ring.Stop(TimeSpan.FromSeconds(5))); }
     }
 }

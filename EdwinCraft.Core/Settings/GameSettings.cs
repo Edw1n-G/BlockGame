@@ -16,7 +16,12 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     public int Lod1Distance { get; set; } = 20;
     /// <summary>Load a ring of LOD1 chunks beyond the LOD0 render distance.</summary>
     public bool Lod { get; set; } = true;
-    public int Lod2Distance { get; set; } = 20;
+    /// <summary>
+    /// Number of far-terrain levels beyond LOD0 (1 = LOD1 only, up to <see cref="MaxLodLevels"/>). Each level is a ring of
+    /// <see cref="Lod1Distance"/> chunks of its own size, so every level doubles the view distance.
+    /// </summary>
+    public int LodLevels { get; set; } = 3;
+    public const int MaxLodLevels = 4;
     public int VerticalRenderDistance { get; set; } = 15;
     
     // Chunk generation
@@ -124,7 +129,7 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
                 RenderDistance = this.RenderDistance,
                 Lod1Distance = this.Lod1Distance,
                 Lod = this.Lod,
-                Lod2Distance = this.Lod2Distance,
+                LodLevels = this.LodLevels,
                 VerticalRenderDistance = this.VerticalRenderDistance,
                 MaxChunkMeshesInRam = this.MaxChunkMeshesInRam,
                 PlayerMoveSpeed = this.PlayerMoveSpeed,
@@ -180,11 +185,11 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
         }
     }
 
-    public void SetLod2Distance(int distance)
+    public void SetLodLevels(int levels)
     {
         lock (_lock)
         {
-            Lod2Distance = Math.Max(3, distance);
+            LodLevels = Math.Clamp(levels, 1, MaxLodLevels);
         }
     }
 

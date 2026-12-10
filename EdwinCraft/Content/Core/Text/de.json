@@ -107,6 +107,7 @@
   "settings.invert_mouse_y": "Invert Mouse Y",
   "settings.lod": "Far Terrain (LOD)",
   "settings.lod_distance": "Far Terrain Distance",
+  "settings.lod_levels": "Far Terrain Levels",
   "settings.mouse_sensitivity": "Mouse Sensitivity",
   "settings.music": "Music",
   "settings.npcs": "NPCs",

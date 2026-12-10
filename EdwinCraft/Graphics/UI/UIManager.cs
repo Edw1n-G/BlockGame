@@ -313,7 +313,7 @@ namespace EdwinCraft.Graphics.UI
                 // Graphics-thread time per uploaded mesh, including any driver stall.
                 var uploadCost = provider.Metrics.UploadCost;
                 if (global::EdwinCraft.Core.Diagnostics.ChunkPipelineMetrics.MillisecondsPerChunk(_previousUploadCost, uploadCost) is { } uploadMs) _lastUploadMs = uploadMs;
-                _throughputText = $"Chunks/s  gen {delta.Generated / seconds:F0}  mesh {delta.Meshed / seconds:F0}  upload {delta.Uploaded / seconds:F0}\nQueues  gen {queues.Generation}  mesh {queues.Mesh + provider.PendingMeshRequests.Count}  upload {provider.UploadQueue.Count}" +
+                _throughputText = $"Chunks/s  gen {delta.Generated / seconds:F0}  mesh {delta.Meshed / seconds:F0}  upload {delta.Uploaded / seconds:F0}\nQueues  gen {queues.Generation}  mesh {queues.Mesh + provider.PendingMeshRequests.Count}  upload {provider.UploadQueue.Count}  far mesh {provider.FarPendingMeshRequests.Count}  far upload {provider.FarUploadQueue.Count}" +
                     (_lastGenerationMs is { } last ? $"\nGeneration  {last:F2} ms per chunk" : "") +
                     (_lastUploadMs is { } lastUpload ? $"\nUpload  {lastUpload * 1000:F1} µs per chunk" : "") +
                     EditLatencyText(provider.Metrics.EditLatency);
@@ -382,6 +382,12 @@ namespace EdwinCraft.Graphics.UI
                         if (ui.Add(new Egui.Widgets.Slider<int>(ref lodDist, 4, 40).Text(T("settings.lod_distance"))).Changed)
                         {
                             _settings.SetLod1Distance(lodDist);
+                            NotifyRenderDistanceChanged();
+                        }
+                        int lodLevels = _settings.LodLevels;
+                        if (ui.Add(new Egui.Widgets.Slider<int>(ref lodLevels, 1, GameSettings.MaxLodLevels).Text(T("settings.lod_levels"))).Changed)
+                        {
+                            _settings.SetLodLevels(lodLevels);
                             NotifyRenderDistanceChanged();
                         }
                         if (ui.Button(T("settings.unload_chunks")).Clicked)

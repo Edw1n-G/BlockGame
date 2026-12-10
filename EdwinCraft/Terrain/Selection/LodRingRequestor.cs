@@ -7,13 +7,12 @@ using EdwinCraft.Player;
 namespace EdwinCraft.Terrain.Selection;
 
 /// <summary>
-/// Keeps the LOD1 far-terrain ring loaded around the player. Independent of
-/// <see cref="ChunkRequestor"/>: it recomputes the whole ring only when the player's LOD1
-/// chunk or the distances change, requests missing chunks on the Background queue and
-/// unloads chunks that left the ring. A chunk that left the ring because the LOD0 area moved over
-/// it stays loaded (and drawn, see the renderer) until all eight LOD0 children have published
-/// meshes, so fast travel does not open holes between the two levels; <see cref="ReleaseCovered"/>
-/// drops it once they have.
+/// Keeps the far-terrain rings (LOD1 up to <see cref="GameSettings.LodLevels"/>) loaded around the player. Independent
+/// of <see cref="ChunkRequestor"/>: it recomputes the rings only when the player's LOD1 chunk or the distances change,
+/// requests missing chunks on the Background queue (inner levels first) and unloads chunks that left their ring. A
+/// chunk that left its ring because the level below moved over it stays loaded (and drawn, see the renderer) until
+/// all eight children have published meshes, so fast travel does not open holes between two levels;
+/// <see cref="ReleaseCovered"/> drops it once they have.
 /// </summary>
 public sealed class LodRingRequestor
 {
@@ -22,12 +21,53 @@ public sealed class LodRingRequestor
     private readonly GameSettings _settings;
     private readonly object _gate = new();
     private HashSet<ChunkCoord> _active = new();
-    // LOD1 chunks outside the ring that wait for their LOD0 children, with the time they left it.
+    // Far chunks outside their ring that wait for their children, with the time they left it.
     private readonly Dictionary<ChunkCoord, long> _retiring = new();
     private ChunkCoord _target;
-    private (ChunkCoord Center, int H0, int V0, int H1, int V1, bool On)? _applied;
+    private Rings? _applied;
     private bool _running, _stopping;
     private Task? _task;
+
+    /// <summary>
+    /// Ring radii per level (index 0 = the LOD0 selection), clamped for wrap-around worlds, and the player's LOD1 chunk.
+    /// Levels the wrap period cannot tile are left out.
+    /// </summary>
+    internal sealed record Rings(ChunkCoord Center, int[] Horizontal, int[] Vertical)
+    {
+        public int Levels => Horizontal.Length - 1;
+        public bool Equals(Rings? other) => other is not null && Center.Equals(other.Center) &&
+            Horizontal.AsSpan().SequenceEqual(other.Horizontal) && Vertical.AsSpan().SequenceEqual(other.Vertical);
+        public override int GetHashCode() => Center.GetHashCode();
+    }
+
+    /// <summary>The rings the settings ask for around a LOD0 chunk; no levels when LOD is off.</summary>
+    internal static Rings RingsFor(IClientSettings settings, ChunkCoord player)
+    {
+        int levels = settings.Lod ? Math.Clamp(settings.LodLevels, 1, GameSettings.MaxLodLevels) : 0;
+        // A wrap period that is not a whole number of a level's chunks cannot hold that level's grid.
+        while (levels > 0 && WorldWrap.Enabled && WorldWrap.PeriodChunks % (1 << levels) != 0) levels--;
+        var h = new int[levels + 1];
+        var v = new int[levels + 1];
+        h[0] = WorldWrap.ClampRadius(settings.RenderDistance, 0);
+        v[0] = settings.VerticalRenderDistance;
+        for (int level = 1; level <= levels; level++)
+        {
+            // The ring, grown by one chunk for meshing, never reaches its own other side.
+            h[level] = WorldWrap.ClampRadius(settings.Lod1Distance, level, margin: 1);
+            v[level] = LodRing.VerticalRadius(settings.VerticalRenderDistance, level);
+        }
+        return new Rings(LodRing.ParentOf(player), h, v);
+    }
+
+    /// <summary>Distance in blocks to the outer edge of the farthest level that loads (0 = LOD off).</summary>
+    public static float OuterEdgeBlocks(IClientSettings settings)
+    {
+        var rings = RingsFor(settings, default);
+        float edge = 0;
+        for (int level = 1; level <= rings.Levels; level++)
+            edge = Math.Max(edge, Math.Max(1, rings.Horizontal[level] - 0.5f) * (16 << level));
+        return edge;
+    }
 
     public LodRingRequestor(PlayerCharacter player, ChunkProvider provider, GameSettings? settings = null)
     {
@@ -61,26 +101,28 @@ public sealed class LodRingRequestor
         while (true)
         {
             ChunkCoord player;
-            (ChunkCoord, int, int, int, int, bool) key;
+            Rings rings;
             lock (_gate)
             {
                 if (_stopping) { _running = false; return; }
                 player = _target;
-                // Wrap-around worlds: the ring (grown by one chunk for meshing) never reaches its own other side.
-                key = (LodRing.ParentOf(player), WorldWrap.ClampRadius(_settings.RenderDistance, 0), _settings.VerticalRenderDistance,
-                    WorldWrap.ClampRadius(_settings.Lod1Distance, 1, margin: 1), (_settings.VerticalRenderDistance + 1) / 2, _settings.Lod);
-                if (_applied == key) { _running = false; return; }
+                rings = RingsFor(_settings, player);
+                if (rings.Equals(_applied)) { _running = false; return; }
             }
 
-            var target = key.Item6
-                ? LodRing.Calculate(player, key.Item2, key.Item3, key.Item4, key.Item5)
-                : new HashSet<ChunkCoord>();
-            // Request every target chunk: the provider skips loaded or pending ones, and this also
-            // repairs the ring after "Unload All Chunks" cleared the provider behind our back.
-            foreach (var coord in target)
+            var target = new HashSet<ChunkCoord>();
+            for (int level = 1; level <= rings.Levels; level++)
             {
-                if (Volatile.Read(ref _stopping)) break;
-                _provider.RequestChunkInBackground(coord);
+                var ring = LodRing.Calculate(level, player, rings.Horizontal[level - 1], rings.Vertical[level - 1],
+                    rings.Horizontal[level], rings.Vertical[level]);
+                // Request every target chunk, inner levels first (the Background queue is FIFO): the provider skips
+                // loaded or pending ones, and this also repairs the rings after "Unload All Chunks" cleared the provider.
+                foreach (var coord in ring)
+                {
+                    if (Volatile.Read(ref _stopping)) break;
+                    _provider.RequestChunkInBackground(coord);
+                }
+                target.UnionWith(ring);
             }
             lock (_gate)
             {
@@ -89,22 +131,23 @@ public sealed class LodRingRequestor
                 foreach (var coord in _active)
                 {
                     if (target.Contains(coord)) continue;
-                    // Inner edge: LOD0 takes over, so keep drawing this chunk until it has.
-                    if (key.Item6 && LodRing.CoveredByLod0(coord, player, key.Item2, key.Item3))
+                    // Inner edge: the level below takes over, so keep drawing this chunk until it has.
+                    if (coord.LodLevel <= rings.Levels && LodRing.CoveredByInner(coord, player,
+                            rings.Horizontal[coord.LodLevel - 1], rings.Vertical[coord.LodLevel - 1]))
                         _retiring.TryAdd(coord, now);
                     else _provider.UnloadChunk(coord);
                 }
                 foreach (var coord in target) _retiring.Remove(coord);
                 _active = target;
-                _applied = key;
+                _applied = rings;
             }
         }
     }
 
     /// <summary>
-    /// Unloads retiring LOD1 chunks whose LOD0 children are all resident, that the LOD0 area no longer
-    /// covers (the player turned back), or that waited longer than <see cref="RetireTimeout"/>.
-    /// Call once per frame; cheap when nothing is retiring.
+    /// Unloads retiring chunks whose children are all resident, that the level below no longer covers (the player
+    /// turned back), or that waited longer than <see cref="RetireTimeout"/>. Call once per frame; cheap when nothing
+    /// is retiring.
     /// </summary>
     public void ReleaseCovered()
     {
@@ -113,12 +156,13 @@ public sealed class LodRingRequestor
             if (_retiring.Count == 0 || _stopping) return;
             var loaded = _provider.LoadedChunks;
             long now = Environment.TickCount64, timeout = (long)RetireTimeout.TotalMilliseconds;
-            int h0 = _settings.RenderDistance, v0 = _settings.VerticalRenderDistance;
+            var rings = RingsFor(_settings, _target);
             List<ChunkCoord>? done = null;
             foreach (var (coord, since) in _retiring)
             {
-                if (LodRing.ChildrenResident(coord, loaded) || now - since >= timeout ||
-                    !_settings.Lod || !LodRing.CoveredByLod0(coord, _target, h0, v0))
+                int level = coord.LodLevel;
+                if (now - since >= timeout || level > rings.Levels || LodRing.ChildrenResident(coord, loaded) ||
+                    !LodRing.CoveredByInner(coord, _target, rings.Horizontal[level - 1], rings.Vertical[level - 1]))
                     (done ??= new()).Add(coord);
             }
             if (done is null) return;

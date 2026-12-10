@@ -1,3 +1,4 @@
+using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Engine;
 using EdwinCraft.Core.Terrain.Meshing;
@@ -48,7 +49,8 @@ public static class TestHelpers
             0 => new Lod0Mesher(coord, data, provider, registry),
             1 => new Lod1Mesher(coord, data, provider, registry),
             2 => new Lod2Mesher(coord, data, provider, registry),
-            _ => throw new ArgumentOutOfRangeException(nameof(lod), lod, "Only LOD 0-2 have meshers.")
+            <= GameSettings.MaxLodLevels => new CoarseLodMesher(coord, data, provider, registry),
+            _ => throw new ArgumentOutOfRangeException(nameof(lod), lod, "Only LOD 0-4 have meshers.")
         };
     }
 }

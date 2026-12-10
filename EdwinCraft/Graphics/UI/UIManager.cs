@@ -51,9 +51,17 @@ namespace EdwinCraft.Graphics.UI
         private string _teleportText = "";
         private bool _teleportFailed;
 
-        public UIManager(ChunkRequestor requestor, GameSettings? settings = null)
+        /// <summary>Makes the last live Node Editor tree the world graph for the next start.</summary>
+        public Action? KeepLiveTreeAsWorldGraph { get; init; }
+        /// <summary>Sets the time of day (the debug slider).</summary>
+        public Action<float>? SetTimeOfDay { get; init; }
+
+        private readonly HudState _hud;
+
+        public UIManager(ChunkRequestor requestor, HudState hud, GameSettings? settings = null)
         {
             _chunkRequestor = requestor;
+            _hud = hud;
             _settings = settings ?? EngineContext.Current?.Settings ?? GameSettings.Current;
         }
 
@@ -65,7 +73,7 @@ namespace EdwinCraft.Graphics.UI
             const float slot = HotbarIcons.Size + 8;
             var (rect, _) = row.AllocateExactSize(new EVec2(slot, slot), Sense.Hover);
             var painter = row.Painter;
-            int? carried = global::EdwinCraft.States.Game.CarriedCount(blockId);
+            int? carried = _hud.CarriedCount(blockId);
             painter.Rect(rect, CornerRadius.Same(2), Color32.FromBlackAlpha((byte)(isSelected ? 120 : 60)),
                 new Stroke(isSelected ? 2 : 1, isSelected ? Color32.FromRgb(255, 220, 80) : Color32.FromGray(90)), StrokeKind.Inside);
             if (_hotbarIcons.Get(ctx, registry, blockId) is { } icon)
@@ -96,9 +104,9 @@ namespace EdwinCraft.Graphics.UI
         private const float IconPixel = 2.5f;
 
         /// <summary>Hearts and air bubbles above the hotbar while walking, a red flash after damage, and a message after dying.</summary>
-        private static void DrawSurvival(Context ctx)
+        private void DrawSurvival(Context ctx)
         {
-            var health = global::EdwinCraft.States.Game.Health;
+            var health = _hud.Health;
             if (health == null) return;
             var screen = ctx.ContentRect;
             var painter = ctx.LayerPainter(new LayerId(Order.Background, new Id("survival")));
@@ -109,14 +117,14 @@ namespace EdwinCraft.Graphics.UI
                 painter.Rect(screen, CornerRadius.Same(0), Color32.FromRgbaUnmultiplied(200, 0, 0, alpha), new Stroke(0, Color32.Transparent), StrokeKind.Inside);
             }
 
-            if (global::EdwinCraft.States.Game.SinceDeath is { } sinceDeath && sinceDeath.Elapsed.TotalSeconds < DeathMessageSeconds)
+            if (_hud.SecondsSinceDeath is { } sinceDeath && sinceDeath < DeathMessageSeconds)
             {
                 var center = new EPos2((screen.Min.X + screen.Max.X) / 2, (screen.Min.Y + screen.Max.Y) / 2 - 60);
                 painter.Text(center + new EVec2(2, 2), Align2.CenterCenter, "Du bist gestorben", new FontId(32, new FontFamily.Proportional()), Color32.FromBlackAlpha(200));
                 painter.Text(center, Align2.CenterCenter, "Du bist gestorben", new FontId(32, new FontFamily.Proportional()), Color32.FromRgb(230, 60, 50));
             }
 
-            if (!global::EdwinCraft.States.Game.IsWalking) return;
+            if (!_hud.IsWalking) return;
             // Centered just above the hotbar.
             float heartWidth = 8 * IconPixel;
             var origin = new EPos2((screen.Min.X + screen.Max.X) / 2 - 5 * heartWidth, screen.Max.Y - 60 - 70);
@@ -163,7 +171,7 @@ namespace EdwinCraft.Graphics.UI
         private void DrawCrafting(Context ctx)
         {
             var registry = global::EdwinCraft.Core.Blocks.BlockDefinitionLoader.Current;
-            var inventory = global::EdwinCraft.States.Game.SurvivalInventory;
+            var inventory = _hud.Inventory;
             new Egui.Containers.Area("Crafting")
                 .Anchor(Align2.CenterCenter, new EVec2(0, -40))
                 .Show(ctx, ui => new Egui.Containers.Frame { Fill = Color32.FromBlackAlpha(220), InnerMargin = Margin.Same(14) }
@@ -172,7 +180,7 @@ namespace EdwinCraft.Graphics.UI
                         menu.Heading("Herstellen");
                         menu.Label("E oder Esc schließt das Menü.");
                         menu.Separator();
-                        foreach (var recipe in global::EdwinCraft.States.Game.Recipes)
+                        foreach (var recipe in _hud.Recipes)
                         {
                             bool can = inventory != null && global::EdwinCraft.Core.Player.Crafting.CanCraft(inventory, recipe);
                             menu.Horizontal(row =>
@@ -234,9 +242,9 @@ namespace EdwinCraft.Graphics.UI
                 style.Visuals = visuals;
             });
             
-            if (global::EdwinCraft.States.Game.CraftingOpen)
+            if (_hud.CraftingOpen)
                 DrawCrafting(ctx);
-            else if (global::EdwinCraft.States.Game.Paused)
+            else if (_hud.Paused)
             {
                 new Egui.Containers.Area("PauseMenu")
                     .Anchor(Align2.CenterCenter, new EVec2(0, 0))
@@ -269,17 +277,17 @@ namespace EdwinCraft.Graphics.UI
                                 });
                                 if (_teleportFailed) menu.ColoredLabel(Color32.FromRgb(255, 120, 120), "Koordinaten nicht lesbar");
                             }
-                            if (global::EdwinCraft.States.Game.LiveTree is { } liveTree)
+                            if (_hud.LiveTree is { } liveTree)
                             {
                                 menu.Separator();
-                                if (global::EdwinCraft.States.Game.ShowingWorldGraph)
+                                if (_hud.ShowingWorldGraph)
                                     menu.Label("Zeigt den Weltgraph (der nächste Baum aus dem Editor ersetzt ihn).");
                                 else if (liveTree != _settings.Worldtype && menu.Button("Weltgraph zum Vergleich zeigen").Clicked)
                                     ShowWorldGraph?.Invoke();
                                 if (liveTree == _settings.Worldtype)
                                     menu.Label("Live-Baum ist Weltgraph ab dem nächsten Start.");
                                 else if (menu.Button("Live-Baum als Weltgraph behalten").Clicked)
-                                    global::EdwinCraft.States.Game.KeepLiveTreeAsWorldGraph(_settings);
+                                    KeepLiveTreeAsWorldGraph?.Invoke();
                             }
                         }));
             }
@@ -290,8 +298,8 @@ namespace EdwinCraft.Graphics.UI
         
             if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options == null)
             {
-                var slots = global::EdwinCraft.States.Game.HotbarLabels;
-                ushort selected = global::EdwinCraft.States.Game.SelectedBlockId;
+                var slots = _hud.Hotbar;
+                ushort selected = _hud.SelectedBlockId;
                 var registry = global::EdwinCraft.Core.Blocks.BlockDefinitionLoader.Current;
                 new Egui.Containers.Area("Hotbar")
                     .Anchor(Align2.CenterBottom, new EVec2(0, -60))
@@ -305,8 +313,8 @@ namespace EdwinCraft.Graphics.UI
 
             if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options == null)
                 DrawSurvival(ctx);
-            if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options == null && EngineContext.Current is { } engine && global::EdwinCraft.States.Game.PlayerCamera is { } eyeCamera)
-                _minimap.Draw(ctx, engine.World, engine.BlockRegistry, eyeCamera.Position, eyeCamera.Front);
+            if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options == null && EngineContext.Current is { } engine && _hud.HasPlayer)
+                _minimap.Draw(ctx, engine.World, engine.BlockRegistry, _hud.PlayerPosition, _hud.PlayerFront);
 
             // F3 hides the debug overlays (throughput, settings windows, player information).
             if (!ShowDebugUi) return;
@@ -361,9 +369,9 @@ namespace EdwinCraft.Graphics.UI
                         if (dayNight)
                         {
                             // Jump to any hour, e.g. to check the night look; the cycle keeps running from there.
-                            float hours = global::EdwinCraft.States.Game.TimeOfDay * 24f;
+                            float hours = _hud.TimeOfDay * 24f;
                             if (ui.Add(new Egui.Widgets.Slider<float>(ref hours, 0f, MaxSliderHour).Text("Time of Day (h)")).Changed)
-                                global::EdwinCraft.States.Game.TimeOfDay = Math.Clamp(hours, 0f, MaxSliderHour) / 24f;
+                                SetTimeOfDay?.Invoke(Math.Clamp(hours, 0f, MaxSliderHour) / 24f);
                         }
                         bool seeThrough = _settings.SeeThroughWater;
                         if (ui.Checkbox(ref seeThrough, "See-through Water").Changed) _settings.SeeThroughWater = seeThrough;
@@ -450,69 +458,68 @@ namespace EdwinCraft.Graphics.UI
                             .Show(frameUi, gridUi =>
                             {
                                 gridUi.Label("X:");
-                                gridUi.Label(global::EdwinCraft.States.Game.PlayerCamera.Position.X.ToString("0.00"));
+                                gridUi.Label(_hud.PlayerPosition.X.ToString("0.00"));
                                 gridUi.EndRow();
 
                                 gridUi.Label("Y:");
-                                gridUi.Label(global::EdwinCraft.States.Game.PlayerCamera.Position.Y.ToString("0.00"));
+                                gridUi.Label(_hud.PlayerPosition.Y.ToString("0.00"));
                                 gridUi.EndRow();
 
                                 gridUi.Label("Z:");
-                                gridUi.Label(global::EdwinCraft.States.Game.PlayerCamera.Position.Z.ToString("0.00"));
+                                gridUi.Label(_hud.PlayerPosition.Z.ToString("0.00"));
                                 gridUi.EndRow();
 
                                 gridUi.Label("Chunk:");
-                                ChunkCoord currentChunk =
-                                    global::EdwinCraft.States.Game.PlayerCamera.GetChunkCoord(global::EdwinCraft.States.Game.PlayerCamera.Position);
+                                ChunkCoord currentChunk = _hud.PlayerChunk;
                                 gridUi.Label(currentChunk.ToString());
                                 gridUi.EndRow();
 
                                 gridUi.Label("FPS (1s):");
-                                gridUi.Label(global::EdwinCraft.States.Game.Fps.ToString("0.00"));
+                                gridUi.Label(_hud.Fps.ToString("0.00"));
                                 gridUi.EndRow();
                                 gridUi.Label("Frame ms (1s):");
-                                gridUi.Label(global::EdwinCraft.States.Game.FrameMilliseconds.ToString("0.00"));
+                                gridUi.Label(_hud.FrameMilliseconds.ToString("0.00"));
                                 gridUi.EndRow();
                                 gridUi.Label("Worst frame ms (1s):");
-                                gridUi.Label(global::EdwinCraft.States.Game.WorstFrameMilliseconds.ToString("0.00"));
+                                gridUi.Label(_hud.WorstFrameMilliseconds.ToString("0.00"));
                                 gridUi.EndRow();
 
                                 gridUi.Label("Block (1-9, wheel):");
-                                gridUi.Label(global::EdwinCraft.States.Game.SelectedBlockName);
+                                gridUi.Label(_hud.SelectedBlockName);
                                 gridUi.EndRow();
 
                                 gridUi.Label("Density here:");
-                                gridUi.Label(global::EdwinCraft.States.Game.DensityHere is { } density
+                                gridUi.Label(_hud.DensityHere is { } density
                                     ? $"{density:0.000} ({(global::EdwinCraft.Core.Terrain.Generation.TerrainGenerator.IsSolid(density) ? "solid" : "air")})" : "-");
                                 gridUi.EndRow();
 
                                 gridUi.Label("Aimed block:");
-                                gridUi.Label(global::EdwinCraft.States.Game.AimedBlock ?? "-");
+                                gridUi.Label(_hud.AimedBlock ?? "-");
                                 gridUi.EndRow();
 
                                 gridUi.Label("Density at aim:");
-                                gridUi.Label(global::EdwinCraft.States.Game.DensityAimed is { } aimed
+                                gridUi.Label(_hud.DensityAimed is { } aimed
                                     ? $"{aimed:0.000} ({(global::EdwinCraft.Core.Terrain.Generation.TerrainGenerator.IsSolid(aimed) ? "solid" : "air")})" : "-");
                                 gridUi.EndRow();
 
                                 if (_settings.NodeEditorLink)
                                 {
                                     gridUi.Label("Node Editor:");
-                                    gridUi.Label(global::EdwinCraft.States.Game.NodeEditorStatus ?? "-");
+                                    gridUi.Label(_hud.NodeEditorStatus ?? "-");
                                     gridUi.EndRow();
                                 }
 
                                 gridUi.Label("Time:");
-                                gridUi.Label(_settings.DayNight ? global::EdwinCraft.Core.Common.DayCycle.Clock(global::EdwinCraft.States.Game.TimeOfDay) : "off");
+                                gridUi.Label(_settings.DayNight ? global::EdwinCraft.Core.Common.DayCycle.Clock(_hud.TimeOfDay) : "off");
                                 gridUi.EndRow();
 
                                 gridUi.Label("Weather:");
-                                float rain = global::EdwinCraft.States.Game.RainIntensity;
+                                float rain = _hud.RainIntensity;
                                 gridUi.Label(rain > 0 ? $"Rain {rain:P0}" : "Clear");
                                 gridUi.EndRow();
 
                                 gridUi.Label("Mode (G):");
-                                gridUi.Label(global::EdwinCraft.States.Game.IsWalking ? "Walking" : "Flying");
+                                gridUi.Label(_hud.IsWalking ? "Walking" : "Flying");
                                 gridUi.EndRow();
                             });
                     });

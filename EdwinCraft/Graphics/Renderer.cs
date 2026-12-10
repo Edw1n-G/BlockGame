@@ -139,6 +139,12 @@ public class Renderer : IDisposable
     /// <summary>Opaque-fog distance in blocks for a horizontal render distance in chunks.</summary>
     internal static float FogEndFor(int renderDistanceChunks) => Math.Max(1, renderDistanceChunks - 0.5f) * 16;
 
+    /// <summary>
+    /// Camera that only changes the view (the F1 debug camera): culling, LOD choice and streaming stay on the camera
+    /// from <see cref="SetCamera"/>, and that camera's frustum is outlined. Null shows the main camera's view.
+    /// </summary>
+    public Camera? ViewCamera { get; set; }
+
     public void SetCamera(Camera camera)
     {
         _camera = camera;
@@ -171,7 +177,7 @@ public class Renderer : IDisposable
             : settings.Lod ? Math.Max(Lod1FogEndFor(settings.Lod1Distance), FogEndFor(settings.RenderDistance)) : FogEndFor(settings.RenderDistance);
         _activeShader.SnapGrid = VertexSnapGrid;
         _activeShader.FieldOfView = settings.FieldOfView * (Zoomed ? ZoomFactor : 1 + SprintFovBoost * SprintFovBlend);
-        Frustum frustum = _activeShader.Use(_gl, _camera);
+        Frustum frustum = _activeShader.Use(_gl, _camera, ViewCamera);
         if (settings.SkyGradient && _sky != null && !CameraInWater)
         {
             float time = TimeOfDay ?? 0.5f;
@@ -180,7 +186,7 @@ public class Renderer : IDisposable
             _sky.Draw(_activeShader.View, _activeShader.Projection, _activeShader.FogColor,
                 DayCycle.ZenithColor(time) * (1 - RainDarkening * Math.Clamp(RainIntensity, 0, 1)), DayCycle.SunDirection(time), DayCycle.Night(time),
                 cover, Clouds.Offset(_cloudClock.Elapsed.TotalSeconds), cloudColor);
-            _activeShader.Use(_gl, _camera);
+            _activeShader.Use(_gl, _camera, ViewCamera);
         }
         _activeShader.BindTexture(_terrainTexture);
 
@@ -268,10 +274,10 @@ public class Renderer : IDisposable
                 EdwinCraft.Window.WindowSetup.Window.FramebufferSize.Y);
 
         if (Characters.Count > 0)
-            _characterRenderer?.Draw(Characters, (EdwinCraft.States.Game.DebugCamera ?? _camera).Position, _activeShader.View, _activeShader.Projection,
+            _characterRenderer?.Draw(Characters, (ViewCamera ?? _camera).Position, _activeShader.View, _activeShader.Projection,
                 _activeShader.Daylight, _activeShader.FogColor, _activeShader.FogEnd * ShaderManager.FogStartFraction, _activeShader.FogEnd);
 
-        if (EdwinCraft.States.Game.DebugCamera is { } debugCamera)
+        if (ViewCamera is { } debugCamera)
             DrawPlayerFrustum(debugCamera);
 
         if (ChunkBorders)

@@ -95,5 +95,6 @@ public sealed class CameraRig : IGameSystem
             _movement.UsePlayerCamera();
             Debug = null;
         }
+        _renderer.ViewCamera = Debug;
     }
 }

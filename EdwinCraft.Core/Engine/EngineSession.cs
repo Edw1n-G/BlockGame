@@ -24,6 +24,7 @@ public class EngineSession : IDisposable
     public TerrainGenerator TerrainGenerator => Context.TerrainGenerator;
     public JobScheduler JobScheduler => Context.JobScheduler;
     public BlockRegistry BlockRegistry => Context.BlockRegistry;
+    public EdwinCraft.Core.Rules.BlockRules Rules => Context.Rules;
     public CoreAvailability CoreAvailability => Context.CoreAvailability;
 
      public EngineSession(EngineContext? context = null, bool isHeadless = true)

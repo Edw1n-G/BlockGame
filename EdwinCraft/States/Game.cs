@@ -124,7 +124,7 @@ public class Game : IStates
         _terrainTexture = BlockTextureLoader.Load(_gl, registry);
         _chunkProvider = _context.ChunkProvider;
 
-        _player = new PlayerCharacter(benchmark ? ScriptedMovementInput.StartPosition : PlayerStartPosition, _inputManager, _context.World, _context.Physics);
+        _player = new PlayerCharacter(benchmark ? ScriptedMovementInput.StartPosition : PlayerStartPosition, _inputManager, _context.World, _context.Physics, _context.Rules);
         _playerCamera = _player.Camera;
         if (_context.ChunkStore is { } store && PlayerSave.TryLoad(store.Directory) is { } saved)
         {
@@ -217,7 +217,7 @@ public class Game : IStates
             _ambience = new Ambience(sound, settings, world, registry, _player, () => _weather?.Intensity ?? 0, () => _timeOfDay);
             _systems.Add(_ambience);
         }
-        _systems.Add(new GrassRegrowth(world, registry, _playerCamera, () => NodeEditorSession.Active?.LiveTreeApplied == true));
+        _systems.Add(new WorldRulesTick(_context.Rules, _playerCamera, () => NodeEditorSession.Active?.LiveTreeApplied == true));
         _screenshots = new Screenshots(_gl, _inputManager);
         _systems.Add(_screenshots);
         _density = new DensityProbe(_context.NoiseCalculator);

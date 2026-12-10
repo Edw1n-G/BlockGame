@@ -316,7 +316,7 @@ Do not add another engine state just for connecting unless its resource lifetime
 
 ### Headless assets
 
-The Core project already copies block definitions and its native FastNoise binaries. Verify their transitive copy into Server output on both supported platforms. The active encoded generation graph currently comes from `GameSettings.Worldtype`, consumed by Core's `NoiseCalculator`; the app's `Content/Core/WorldTypes/1.txt` is not a required runtime input for that path. Pass seed/graph settings explicitly from `ServerOptions` and avoid an unnecessary asset move. Do not make the server reference the windowed app to obtain content. Texture images, UI images and shaders remain app assets. Add a publish/run test from a clean output directory so no working-directory fallback hides missing assets.
+The Core project already copies block definitions and its native FastNoise binaries. Verify their transitive copy into Server output on both supported platforms. The active encoded generation graph currently comes from `GameSettings.Worldtype`, consumed by Core's `NoiseCalculator`. Pass seed/graph settings explicitly from `ServerOptions` and avoid an unnecessary asset move. Do not make the server reference the windowed app to obtain content. Texture images, UI images and shaders remain app assets. Add a publish/run test from a clean output directory so no working-directory fallback hides missing assets.
 
 ### Thread model
 

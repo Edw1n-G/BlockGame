@@ -69,10 +69,17 @@
       <Content Include="Content\**\*.glb">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </Content>
+      <Content Include="Content\**\*.wav">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </Content>
+      <Content Include="Content\**\*.ogg">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </Content>
     </ItemGroup>
 
     <ItemGroup>
-        <EmbeddedResource Include="Content\**">
+        <!-- Only what the start menu shows before content loads; everything else is read from Content/ on disk. -->
+        <EmbeddedResource Include="Content\Core\images\**">
             <LogicalName>$([System.String]::new('%(RelativeDir)').Replace('\','.').Replace('/','.').Substring(8))%(FileName)%(Extension)</LogicalName>
         </EmbeddedResource>
     </ItemGroup>

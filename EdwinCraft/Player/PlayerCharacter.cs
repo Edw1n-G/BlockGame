@@ -35,18 +35,30 @@ public class PlayerCharacter : IDisposable
     /// <summary>Health, air and fall damage; only walking players take damage.</summary>
     public PlayerHealth Health { get; } = new();
 
-    /// <summary>Where the player comes back after dying (the world's start position).</summary>
-    public Vector3 SpawnPoint { get; }
+    /// <summary>Where the player comes back after dying: above the bed they last slept in, or the world's start position.</summary>
+    public Vector3 SpawnPoint => Bed is { } bed ? BedSpawn(bed) : StartPoint;
+
+    /// <summary>The world's start position, used while the player has no bed.</summary>
+    public Vector3 StartPoint { get; }
+
+    /// <summary>The bed block the player last slept in (their respawn point), or null.</summary>
+    public (int X, int Y, int Z)? Bed { get; private set; }
 
     /// <summary>Raised after the player died and was put back at <see cref="SpawnPoint"/>.</summary>
     public event Action? Respawned;
+
+    /// <summary>Raised when a walking player uses a bed: the respawn point is set; the game may skip the night.</summary>
+    public event Action? Slept;
+
+    // Eye position of a player standing on the bed.
+    private static Vector3 BedSpawn((int X, int Y, int Z) bed) => new(bed.X + 0.5f, bed.Y + 1 + PlayerBody.EyeHeight, bed.Z + 0.5f);
 
     public PlayerCharacter(Vector3 spawnPosition, InputManager inputManager, World? world = null, Physics? physics = null, BlockRules? rules = null)
     {
         _world = world;
         _rules = rules;
         _physics = physics;
-        SpawnPoint = spawnPosition;
+        StartPoint = spawnPosition;
         Camera = new Camera(spawnPosition);
         _currentChunkCoord = Camera.GetChunkCoord(Camera.Position);
         UIManager.OnRenderDistanceChanged += ForceChunkUpdate;
@@ -130,7 +142,8 @@ public class PlayerCharacter : IDisposable
         // The body's true eye, not the camera, which may still trail a step up.
         var eye = Body?.EyePosition ?? Camera.Position;
         return new(eye.X, eye.Y, eye.Z, Camera.Yaw, Camera.Pitch, IsWalking, SelectedBlockName, Health: Health.Health,
-            Inventory: Inventory.ToNames(Registry.GetBlockName), Hotbar: Hotbar.ToNames(Registry.GetBlockName));
+            Inventory: Inventory.ToNames(Registry.GetBlockName), Hotbar: Hotbar.ToNames(Registry.GetBlockName),
+            Bed: Bed is { } bed ? [bed.X, bed.Y, bed.Z] : null);
     }
 
     /// <summary>Restores a saved state: position, view direction, walking mode and selected block.</summary>
@@ -143,6 +156,7 @@ public class PlayerCharacter : IDisposable
         if (save.SelectedBlock != null) SelectBlock(save.SelectedBlock);
         Health.Restore(save.Health);
         Inventory.LoadNames(save.Inventory, name => Registry.TryGetBlockId(name, out ushort id) ? id : null);
+        Bed = save.Bed is [int bx, int by, int bz] ? (bx, by, bz) : null;
     }
 
     /// <summary>Cycles through placeable blocks, skipping air.</summary>
@@ -210,13 +224,26 @@ public class PlayerCharacter : IDisposable
         if (Health.IsDead) Respawn();
     }
 
-    /// <summary>Puts a dead player back at the spawn point with full health, flying like after a teleport:
-    /// the spawn point may be high in the air, inside a mountain or in chunks that are not loaded yet.</summary>
+    /// <summary>
+    /// Puts a dead player back with full health. With a bed that still stands, on top of it and walking; otherwise at
+    /// the start position, flying like after a teleport: it may be high in the air or in chunks that are not loaded yet.
+    /// </summary>
     public void Respawn()
     {
+        if (Bed is { } bed && (BedId == 0 || GetBlock(bed.X, bed.Y, bed.Z) != BedId)) Bed = null;
         Teleport(SpawnPoint);
+        if (Bed != null) ToggleWalkMode();
         Health.Reset();
         Respawned?.Invoke();
+    }
+
+    private ushort BedId => Registry.GetRoleBlock(BlockRoles.Bed);
+
+    /// <summary>Sleeps in the bed at a block: it becomes the respawn point (see <see cref="Slept"/>).</summary>
+    public void SleepIn(int x, int y, int z)
+    {
+        Bed = (x, y, z);
+        Slept?.Invoke();
     }
 
     /// <summary>Moves relative to the horizontal look direction and raises chunk-change events when needed.</summary>
@@ -380,6 +407,12 @@ public class PlayerCharacter : IDisposable
 
         if (hit.Hit)
         {
+            // A walking player uses a bed instead of building on it; flying (creative) builds as usual.
+            if (IsWalking && BedId != 0 && GetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z) == BedId)
+            {
+                SleepIn(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z);
+                return;
+            }
             // Place the block on the outside of the entered face.
             int placeX = hit.HitPosition.X + hit.HitNormal.X;
             int placeY = hit.HitPosition.Y + hit.HitNormal.Y;

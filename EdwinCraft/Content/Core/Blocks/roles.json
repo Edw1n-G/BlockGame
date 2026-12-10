@@ -10,5 +10,6 @@
   "leaves": "core:tree_leaves",
   "cactus": "core:thorny_cactus",
   "water": "core:water",
+  "bed": "core:bed",
   "starting_block": "core:dirt"
 }

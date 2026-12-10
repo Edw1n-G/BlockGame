@@ -126,6 +126,13 @@ namespace EdwinCraft.Graphics.UI
                 painter.Text(center, Align2.CenterCenter, T("hud.died"), new FontId(32, new FontFamily.Proportional()), Color32.FromRgb(230, 60, 50));
             }
 
+            if (_hud.Notice is { } notice && _hud.SecondsSinceNotice is { } sinceNotice && sinceNotice < NoticeSeconds)
+            {
+                var center = new EPos2((screen.Min.X + screen.Max.X) / 2, (screen.Min.Y + screen.Max.Y) / 2 - 60);
+                painter.Text(center + new EVec2(2, 2), Align2.CenterCenter, notice, new FontId(24, new FontFamily.Proportional()), Color32.FromBlackAlpha(200));
+                painter.Text(center, Align2.CenterCenter, notice, new FontId(24, new FontFamily.Proportional()), Color32.FromRgb(235, 225, 170));
+            }
+
             if (!_hud.IsWalking) return;
             // Centered just above the hotbar.
             float heartWidth = 8 * IconPixel;
@@ -148,6 +155,7 @@ namespace EdwinCraft.Graphics.UI
 
         private const float DamageFlashSeconds = 0.4f;
         private const double DeathMessageSeconds = 3;
+        private const double NoticeSeconds = 3;
 
         private static void DrawPixels(Painter painter, EPos2 at, string[] pattern, Color32 color, int maxColumn = int.MaxValue, bool outline = false)
         {

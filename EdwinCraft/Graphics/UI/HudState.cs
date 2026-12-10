@@ -29,6 +29,10 @@ public sealed class HudState
     public PlayerHealth? Health { get; set; }
     /// <summary>Seconds since the player last died; null before the first death.</summary>
     public double? SecondsSinceDeath { get; set; }
+    /// <summary>A short message shown in the middle of the screen for a few seconds (after sleeping); null for none.</summary>
+    public string? Notice { get; set; }
+    /// <summary>Seconds since <see cref="Notice"/> was set.</summary>
+    public double? SecondsSinceNotice { get; set; }
     /// <summary>The walking player's inventory; null while flying (unlimited blocks).</summary>
     public Inventory? Inventory { get; set; }
     /// <summary>How many of a block the walking player carries; null while flying.</summary>

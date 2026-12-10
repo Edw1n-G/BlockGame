@@ -1,0 +1,24 @@
+{
+  "name": "Lava",
+  "tags": [
+    "tag:fluid",
+    "tag:lava",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0,
+    "isSolid": false,
+    "isTransparent": false,
+    // Fluids are see-through by default; lava is not (meshed like an opaque block, no dithering).
+    "seeThrough": false,
+    "lightEmission": 15,
+    // Half hearts per second while a walking player's body is in it (ten hearts last about 5 seconds).
+    "contactDamage": 4,
+    "sound": "stone"
+  },
+  "textures": {
+    "top": "core:lava",
+    "bottom": "core:lava",
+    "sides": "core:lava"
+  }
+}

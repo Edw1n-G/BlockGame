@@ -21,6 +21,8 @@ public class TerrainGenerator
     private readonly ushort _logId;
     private readonly ushort _leavesId;
     private readonly ushort _waterId;
+    // Zero when lava is off for this world or the content has no lava role.
+    private readonly ushort _lavaId;
     // Zero when the content has no cactus block.
     private readonly ushort _cactusId;
     // Ore veins from the block files; empty when ores are off for this world.
@@ -30,6 +32,8 @@ public class TerrainGenerator
 
     /// <summary>Air below this world Y fills with water (seas, lakes and flooded caves).</summary>
     public const int SeaLevel = 0;
+    /// <summary>Cave cells carved below this world Y fill with lava instead of water or air.</summary>
+    public const int LavaLevel = -48;
     /// <summary>Top blocks above this world height are snow, and precipitation above it falls as snow.</summary>
     public const int SnowLine = 80;
     /// <summary>Top blocks from this many blocks below sea level up to <see cref="BeachHeight"/> above it are sand
@@ -56,6 +60,7 @@ public class TerrainGenerator
         _cactusId = registry.GetRoleBlock(BlockRoles.Cactus);
         if (_settings.Water) _waterId = registry.GetRoleBlock(BlockRoles.Water);
         if (_settings.Ores) _ores = registry.Ores;
+        if (_settings.Lava) _lavaId = registry.GetRoleBlock(BlockRoles.Lava);
         _carvable = new bool[Math.Max(registry.BlockCount, Math.Max(_stoneId, _dirtId) + 1)];
         _carvable[_stoneId] = _carvable[_dirtId] = true;
         foreach (var ore in _ores) _carvable[ore.BlockId] = true;
@@ -242,7 +247,7 @@ public class TerrainGenerator
     /// <summary>
     /// Carves tunnels (<see cref="CaveCarver"/>) through stone, dirt and ore. Surface blocks (grass, snow
     /// and sea floors) stay, so most caves open only where cliffs cut them. Carved cells below sea
-    /// level fill with water, like other underground air.
+    /// level fill with water, like other underground air, and those below <see cref="LavaLevel"/> with lava.
     /// </summary>
     private void CarveCaves(ushort[] blocks, int chunkStartX, int chunkStartY, int chunkStartZ, int stepSize)
     {
@@ -260,7 +265,8 @@ public class TerrainGenerator
                 int y = (i >> 4) & 15;
                 if (block == _dirtId && y < 15 && blocks[i + 16] == _waterId && _waterId != 0) continue;
                 int globalY = chunkStartY + y * stepSize;
-                blocks[i] = _waterId != 0 && globalY < SeaLevel ? _waterId : (ushort)0;
+                blocks[i] = _lavaId != 0 && globalY < LavaLevel ? _lavaId
+                    : _waterId != 0 && globalY < SeaLevel ? _waterId : (ushort)0;
             }
         }
         finally

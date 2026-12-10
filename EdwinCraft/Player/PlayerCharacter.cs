@@ -220,7 +220,8 @@ public class PlayerCharacter : IDisposable
         var world = _world ?? World.Current;
         var eye = body.EyePosition;
         Health.Update(seconds, body.Position.Y, body.OnGround, body.InFluid,
-            world.IsFluid((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z)));
+            world.IsFluid((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z)),
+            ContactDamage(body.Position, eye));
         if (Health.IsDead) Respawn();
     }
 
@@ -235,6 +236,17 @@ public class PlayerCharacter : IDisposable
         if (Bed != null) ToggleWalkMode();
         Health.Reset();
         Respawned?.Invoke();
+    }
+
+    // The worst contactDamage (lava) among the cells at the feet, the middle and the eyes of the body.
+    private float ContactDamage(Vector3 feet, Vector3 eye)
+    {
+        var registry = Registry;
+        int x = (int)MathF.Floor(feet.X), z = (int)MathF.Floor(feet.Z);
+        float damage = 0;
+        for (int y = (int)MathF.Floor(feet.Y); y <= (int)MathF.Floor(eye.Y); y++)
+            damage = MathF.Max(damage, registry.GetContactDamage(GetBlock(x, y, z)));
+        return damage;
     }
 
     private ushort BedId => Registry.GetRoleBlock(BlockRoles.Bed);

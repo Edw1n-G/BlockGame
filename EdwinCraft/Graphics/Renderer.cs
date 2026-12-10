@@ -173,13 +173,14 @@ public class Renderer : IDisposable
         var settings = ChunkProvider.Settings;
         // End fog half a chunk inside the selection so the outermost ring never pops in visibly.
         _activeShader = settings.SeeThroughWater && _fluidShader != null ? _fluidShader : _terrainshader;
-        _activeShader.FogEnd = CameraInWater ? UnderwaterFogEnd
+        _activeShader.FogEnd = CameraInLava ? InLavaFogEnd
+            : CameraInWater ? UnderwaterFogEnd
             : !settings.Fog ? 0
             : settings.Lod ? Math.Max(Lod1FogEndFor(settings.Lod1Distance), FogEndFor(settings.RenderDistance)) : FogEndFor(settings.RenderDistance);
         _activeShader.SnapGrid = VertexSnapGrid;
         _activeShader.FieldOfView = settings.FieldOfView * (Zoomed ? ZoomFactor : 1 + SprintFovBoost * SprintFovBlend);
         Frustum frustum = _activeShader.Use(_gl, _camera, ViewCamera);
-        if (settings.SkyGradient && _sky != null && !CameraInWater)
+        if (settings.SkyGradient && _sky != null && !CameraInWater && !CameraInLava)
         {
             float time = TimeOfDay ?? 0.5f;
             float cover = settings.Clouds ? Clouds.Cover(RainIntensity) : 0;
@@ -327,6 +328,8 @@ public class Renderer : IDisposable
 
     /// <summary>Whether the viewing camera is inside water: short blue fog, no sky.</summary>
     public bool CameraInWater { get; set; }
+    /// <summary>Whether the viewing camera is inside lava: glowing orange fog a few blocks deep, no sky. Wins over water.</summary>
+    public bool CameraInLava { get; set; }
     /// <summary>While true (zoom key held) the field of view shrinks by <see cref="ZoomFactor"/>.</summary>
     public bool Zoomed { get; set; }
     /// <summary>0 = normal field of view, 1 = fully widened for sprinting; eased by <see cref="EaseSprintFov"/>.</summary>
@@ -350,13 +353,18 @@ public class Renderer : IDisposable
     public static readonly System.Numerics.Vector3 UnderwaterColor = new(0.08f, 0.22f, 0.45f);
     /// <summary>Underwater visibility in blocks.</summary>
     public const float UnderwaterFogEnd = 24f;
+    /// <summary>Fog color inside lava; it glows, so daylight does not dim it.</summary>
+    public static readonly System.Numerics.Vector3 InLavaColor = new(0.85f, 0.28f, 0.04f);
+    /// <summary>Visibility inside lava in blocks.</summary>
+    public const float InLavaFogEnd = 3f;
 
     public void Clear()
     {
         var sky = TimeOfDay is { } time ? DayCycle.SkyColor(time) : DayCycle.DaySky;
         float daylight = TimeOfDay is { } t ? DayCycle.Light(t) : 1;
         if (CameraInWater) sky = UnderwaterColor * daylight;
-        float overcast = 1 - RainDarkening * Math.Clamp(RainIntensity, 0, 1);
+        float overcast = CameraInLava ? 1 : 1 - RainDarkening * Math.Clamp(RainIntensity, 0, 1);
+        if (CameraInLava) sky = InLavaColor;
         sky *= overcast;
         daylight *= overcast;
         _gl.ClearColor(sky.X, sky.Y, sky.Z, 1f);

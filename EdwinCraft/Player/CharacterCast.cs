@@ -52,19 +52,22 @@ public sealed class CharacterCast
         }
     }
 
-    /// <summary>Advances NPCs and the player figure's animation; <paramref name="onVoice"/> gets NPCs that call out.</summary>
-    public void Update(float seconds, Vector3 playerFeet, Vector3 look, PlayerBody? body, bool npcsEnabled, Action<Npc>? onVoice = null)
+    /// <summary>
+    /// Advances the NPCs (movement, animation, spawning) on the simulation tick; <paramref name="onVoice"/> gets NPCs
+    /// that call out. Drawing interpolates between ticks (<see cref="FillDraws"/>).
+    /// </summary>
+    public void Tick(float seconds, Vector3 playerFeet, bool npcsEnabled, Action<Npc>? onVoice = null)
     {
-        if (Npcs != null)
-        {
-            if (npcsEnabled)
-            {
-                Npcs.Update(seconds, playerFeet);
-                foreach (var npc in Npcs.Npcs)
-                    if (npc.TakeVoiceCue(seconds, playerFeet)) onVoice?.Invoke(npc);
-            }
-            else Npcs.Clear();
-        }
+        if (Npcs == null) return;
+        if (!npcsEnabled) { Npcs.Clear(); return; }
+        Npcs.Update(seconds, playerFeet);
+        foreach (var npc in Npcs.Npcs)
+            if (npc.TakeVoiceCue(seconds, playerFeet)) onVoice?.Invoke(npc);
+    }
+
+    /// <summary>Advances the player figure's animation every frame, from how the player moved.</summary>
+    public void Update(float seconds, Vector3 playerFeet, Vector3 look, PlayerBody? body)
+    {
         if (_player == null) return;
         float speed = 0;
         if (_lastPlayerFeet is { } last && seconds > 0)
@@ -91,14 +94,14 @@ public sealed class CharacterCast
         return ["idle"];
     }
 
-    /// <summary>Replaces <paramref name="draws"/> with this frame's characters.</summary>
-    public void FillDraws(List<CharacterDraw> draws, bool showPlayer, Vector3 playerFeet, Vector3 look)
+    /// <summary>Replaces <paramref name="draws"/> with this frame's characters; NPCs are drawn <paramref name="tickAlpha"/> of the way to their next tick.</summary>
+    public void FillDraws(List<CharacterDraw> draws, bool showPlayer, Vector3 playerFeet, Vector3 look, float tickAlpha = 1)
     {
         draws.Clear();
         if (showPlayer && _player != null)
             draws.Add(new CharacterDraw(_player.Model, playerFeet, CharacterAnimator.YawOf(look.X, look.Z), _player.Pose));
         if (Npcs == null) return;
         foreach (var npc in Npcs.Npcs)
-            draws.Add(new CharacterDraw(npc.Animator.Model, npc.Body.Position, npc.Yaw, npc.Animator.Pose));
+            draws.Add(new CharacterDraw(npc.Animator.Model, npc.DrawPosition(tickAlpha), npc.Yaw, npc.Animator.Pose));
     }
 }

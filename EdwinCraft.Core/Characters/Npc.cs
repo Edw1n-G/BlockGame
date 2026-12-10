@@ -28,6 +28,17 @@ public sealed class Npc
     private float _voiceLeft;
 
     public PlayerBody Body { get; }
+    /// <summary>Feet position before the last <see cref="Update"/>, for drawing between two simulation ticks.</summary>
+    public Vector3 PreviousPosition { get; private set; }
+
+    /// <summary>Where to draw the feet <paramref name="alpha"/> (0..1) of the way from the last tick to the next.</summary>
+    public Vector3 DrawPosition(float alpha)
+    {
+        var current = Body.Position;
+        // A jump of several blocks (a wrap across the world seam) is drawn where the NPC is now.
+        if (Vector3.DistanceSquared(PreviousPosition, current) > 4) return current;
+        return Vector3.Lerp(PreviousPosition, current, Math.Clamp(alpha, 0, 1));
+    }
     public CharacterAnimator Animator { get; }
     public Vector3 Home { get; }
     /// <summary>Facing in radians; 0 faces +Z.</summary>
@@ -41,6 +52,7 @@ public sealed class Npc
         _random = random;
         _isFluid = isFluid;
         Body = new PlayerBody(feet, isSolid, isFluid);
+        PreviousPosition = feet;
         Animator = new CharacterAnimator(model);
         Animator.Play("idle");
         Home = feet;
@@ -63,6 +75,7 @@ public sealed class Npc
 
     public void Update(float seconds)
     {
+        PreviousPosition = Body.Position;
         _stateLeft -= seconds;
         if (_stateLeft <= 0)
         {

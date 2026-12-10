@@ -17,11 +17,11 @@ public class NoiseCalculator : IDisposable
     private readonly List<FastNoise> _retired = new();
     internal uint ActiveFeatureSet => _Node?.GetActiveFeatureSet()
         ?? throw new ObjectDisposedException(nameof(NoiseCalculator));
-    private readonly GameSettings? _settings;
+    private readonly IWorldSettings? _settings;
     private readonly string? _customWorldtype;
     private readonly int? _customSeed;
     
-    public NoiseCalculator(GameSettings? settings = null)
+    public NoiseCalculator(IWorldSettings? settings = null)
     {
         _settings = settings;
         SetNoiseParameters();

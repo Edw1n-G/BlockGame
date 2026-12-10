@@ -7,7 +7,7 @@ namespace EdwinCraft.Core.Terrain;
 /// <summary>
 /// Solid and fluid queries straight from the terrain generator, for code that simulates players without a rendered
 /// world (a dedicated server). Chunks are generated on first use and cached; when the cache is full it starts over.
-/// Block edits are not known here yet (they come with replicated edits). Owner-thread only.
+/// <see cref="SetBlock"/> records edits, which survive the cache starting over. Owner-thread only.
 /// </summary>
 public sealed class TerrainCollision
 {
@@ -18,6 +18,8 @@ public sealed class TerrainCollision
     private readonly bool[] _solid;
     private readonly ushort _fluidId;
     private readonly Dictionary<ChunkCoord, ChunkData> _chunks = new();
+    // Edited cells by chunk, re-applied whenever that chunk is generated again.
+    private readonly Dictionary<ChunkCoord, Dictionary<(int X, int Y, int Z), ushort>> _edits = new();
 
     public TerrainCollision(TerrainGenerator generator, BlockRegistry registry)
     {
@@ -38,9 +40,22 @@ public sealed class TerrainCollision
             if (_chunks.Count >= MaxCachedChunks) _chunks.Clear();
             _chunks[coord] = chunk = _generator.GenerateChunk(coord);
             ChunksGenerated++;
+            if (_edits.TryGetValue(coord, out var edits))
+                foreach (var ((ex, ey, ez), block) in edits) chunk.SetBlock(ex, ey, ez, block);
         }
         var (lx, ly, lz) = ChunkData.WorldToLocal(x, y, z);
         return chunk.GetBlock(lx, ly, lz);
+    }
+
+    /// <summary>Changes a block (a player's edit); kept for the lifetime of this object.</summary>
+    public void SetBlock(int x, int y, int z, ushort block)
+    {
+        GetBlock(x, y, z); // Generates and caches the chunk.
+        var coord = ChunkData.WorldToChunkCoord(x, y, z);
+        var (lx, ly, lz) = ChunkData.WorldToLocal(x, y, z);
+        if (!_edits.TryGetValue(coord, out var edits)) _edits[coord] = edits = new();
+        edits[(lx, ly, lz)] = block;
+        _chunks[coord].SetBlock(lx, ly, lz, block);
     }
 
     public bool IsSolid(int x, int y, int z)

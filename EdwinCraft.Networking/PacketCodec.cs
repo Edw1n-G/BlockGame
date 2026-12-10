@@ -83,6 +83,12 @@ public static class PacketCodec
                     writer.Byte(s.Epoch);
                 }
                 break;
+            case BlockEditsPacket p:
+                WriteChanges(writer, p.ConnectionGeneration, p.Changes);
+                break;
+            case BlockChangesPacket p:
+                WriteChanges(writer, p.ConnectionGeneration, p.Changes);
+                break;
             default:
                 throw new ArgumentException($"no encoding for {packet.GetType().Name}");
         }
@@ -104,6 +110,8 @@ public static class PacketCodec
             PacketId.Goodbye => ReadGoodbye(ref reader),
             PacketId.InputBatch => ReadInputBatch(ref reader),
             PacketId.PlayerSnapshot => ReadSnapshot(ref reader),
+            PacketId.BlockEdits => ReadChanges(ref reader, out uint eg) is { } edits ? new BlockEditsPacket(eg, edits) : null,
+            PacketId.BlockChanges => ReadChanges(ref reader, out uint cg) is { } changes ? new BlockChangesPacket(cg, changes) : null,
             _ => null,
         };
         if (packet == null)
@@ -179,6 +187,33 @@ public static class PacketCodec
             players[i] = new PlayerState(id, new Vector3(x, y, z), yaw, pitch, (flags & 1) != 0, vy, (flags & 2) != 0, epoch);
         }
         return new PlayerSnapshotPacket(generation, tick, hasAck == 1 ? ack : null, players);
+    }
+
+    private static void WriteChanges(PacketWriter writer, uint generation, IReadOnlyList<BlockChange> changes)
+    {
+        if (changes.Count > Protocol.MaxBlockChangesPerPacket) throw new ArgumentException($"at most {Protocol.MaxBlockChangesPerPacket} block changes per packet");
+        writer.UInt(generation);
+        writer.UShort((ushort)changes.Count);
+        foreach (var c in changes)
+        {
+            writer.Int(c.X);
+            writer.Int(c.Y);
+            writer.Int(c.Z);
+            writer.UShort(c.Block);
+        }
+    }
+
+    private static BlockChange[]? ReadChanges(ref PacketReader r, out uint generation)
+    {
+        if (!(r.UInt(out generation) && r.UShort(out ushort count))) return null;
+        if (count > Protocol.MaxBlockChangesPerPacket) { r.Fail($"{count} block changes, at most {Protocol.MaxBlockChangesPerPacket}"); return null; }
+        var changes = new BlockChange[count];
+        for (int i = 0; i < count; i++)
+        {
+            if (!(r.Int(out int x) && r.Int(out int y) && r.Int(out int z) && r.UShort(out ushort block))) return null;
+            changes[i] = new BlockChange(x, y, z, block);
+        }
+        return changes;
     }
 
     private static sbyte QuantizeAxis(float value) =>

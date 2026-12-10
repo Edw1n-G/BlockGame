@@ -60,8 +60,10 @@ public sealed class PendingJoin(NetworkClient client, string server, GameSetting
 /// <summary>
 /// Playing on a server: the server simulates the player on its own tick, this system sends one predicted command per
 /// 60 Hz tick (<see cref="PlayerReplicationClient"/>), puts the camera at the predicted eyes every frame (blended
-/// between ticks) and shows the other players with the player figure. Block edits stay local for now (they are not
-/// sent yet). When the connection ends, local movement takes over again and the overlay says why.
+/// between ticks) and shows the other players with the player figure. Blocks the player changes (every change a
+/// break or place makes through <see cref="Core.Rules.BlockRules"/>) go to the server, and the server's block changes
+/// are applied here; changes for chunks that are not loaded wait until they are. When the connection ends, local
+/// movement takes over again and the overlay says why.
 /// </summary>
 public sealed class Multiplayer : IGameSystem
 {
@@ -70,17 +72,57 @@ public sealed class Multiplayer : IGameSystem
     private readonly PlayerCharacter _player;
     private readonly PlayerMovement _movement;
     private readonly CharacterCast? _cast;
+    private readonly World _world;
+    private readonly Core.Rules.BlockRules _rules;
+    private readonly List<BlockChange> _outgoing = new();
+    // Server changes for cells whose chunk is not loaded yet, applied once it is.
+    private readonly Dictionary<(int X, int Y, int Z), ushort> _waiting = new();
     private bool _synced;
     private bool _ended;
 
-    public Multiplayer(PendingJoin join, PlayerCharacter player, PlayerMovement movement, World world, CharacterCast? cast)
+    public Multiplayer(PendingJoin join, PlayerCharacter player, PlayerMovement movement, World world, Core.Rules.BlockRules rules, CharacterCast? cast)
     {
         _join = join;
         _player = player;
         _movement = movement;
         _cast = cast;
+        _world = world;
+        _rules = rules;
         _replication = new PlayerReplicationClient(join.Client, world.IsSolidForMovement, world.IsFluid);
         movement.NetworkDriven = true;
+        rules.Changed += OnLocalChange;
+        join.Client.PacketReceived += OnPacket;
+    }
+
+    /// <summary>Server block changes applied so far, and ones still waiting for their chunk.</summary>
+    public long BlocksApplied { get; private set; }
+    public int BlocksWaiting => _waiting.Count;
+
+    private void OnLocalChange(int x, int y, int z, ushort block)
+    {
+        if (!_ended) _outgoing.Add(new BlockChange(x, y, z, block));
+    }
+
+    private void OnPacket(Packet packet)
+    {
+        if (packet is not BlockChangesPacket changes) return;
+        foreach (var change in changes.Changes) _waiting[(change.X, change.Y, change.Z)] = change.Block;
+        ApplyWaiting();
+    }
+
+    // Applies server changes whose chunk is loaded; straight to the world, so they are not sent back.
+    private void ApplyWaiting()
+    {
+        if (_waiting.Count == 0) return;
+        List<(int, int, int)>? done = null;
+        foreach (var ((x, y, z), block) in _waiting)
+        {
+            if (!_world.Provider.IsChunkLoaded(ChunkData.WorldToChunkCoord(x, y, z))) continue;
+            if (_world.GetBlockAt(x, y, z) != block) _world.SetBlock(x, y, z, block);
+            (done ??= new()).Add((x, y, z));
+            BlocksApplied++;
+        }
+        if (done != null) foreach (var cell in done) _waiting.Remove(cell);
     }
 
     /// <summary>One line for the overlay: server, players and corrections, or why the connection ended.</summary>
@@ -91,7 +133,8 @@ public sealed class Multiplayer : IGameSystem
             var client = _join.Client;
             if (client.State is ClientState.Failed or ClientState.Disconnected) return $"{_join.Server}: {client.FailureReason ?? "disconnected"}";
             if (_replication.Players is not { } players) return $"{_join.Server}: {client.State}";
-            return $"{_join.Server}: {players.RemotePlayers().Count + 1} players, correction {players.LastCorrection:F2}";
+            return $"{_join.Server}: {players.RemotePlayers().Count + 1} players, correction {players.LastCorrection:F2}, blocks {BlocksApplied}"
+                + (_waiting.Count > 0 ? $" (+{_waiting.Count} waiting)" : "");
         }
     }
 
@@ -99,6 +142,15 @@ public sealed class Multiplayer : IGameSystem
     {
         if (_ended) return;
         _replication.Update(seconds, Sample);
+        if (_outgoing.Count > 0 && _replication.Network.Welcome is { } welcome)
+        {
+            foreach (var chunk in _outgoing.Chunk(Protocol.MaxBlockChangesPerPacket))
+                _replication.Network.Send(new BlockEditsPacket(welcome.ConnectionGeneration, chunk));
+            _outgoing.Clear();
+        }
+        // Chunks load over time: about four times a second, apply what was waiting for them.
+        _sinceWaitingCheck += seconds;
+        if (_sinceWaitingCheck >= 0.25f) { _sinceWaitingCheck = 0; ApplyWaiting(); }
         if (_join.Client.State is ClientState.Failed or ClientState.Disconnected)
         {
             // The server is gone: play on locally.
@@ -115,6 +167,8 @@ public sealed class Multiplayer : IGameSystem
         _cast?.UpdateRemotePlayers(seconds, players.RemotePlayers().Select(p => (p.PlayerId, p.Position, p.YawDegrees, p.Walking)).ToList());
     }
 
+    private float _sinceWaitingCheck;
+
     private PlayerReplicationClient.TickInput Sample()
     {
         if (!_synced && _replication.Players is { HasState: true } players)
@@ -129,6 +183,8 @@ public sealed class Multiplayer : IGameSystem
 
     public void Exit()
     {
+        _rules.Changed -= OnLocalChange;
+        _join.Client.PacketReceived -= OnPacket;
         _movement.NetworkDriven = false;
         var client = _join.Client;
         client.Disconnect();

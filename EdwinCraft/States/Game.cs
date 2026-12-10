@@ -220,7 +220,7 @@ public class Game : IStates
         if (PendingJoin.Next is { } join)
         {
             PendingJoin.Next = null;
-            _multiplayer = new Multiplayer(join, _player, _playerMovement, world, _characters);
+            _multiplayer = new Multiplayer(join, _player, _playerMovement, world, _context.Rules, _characters);
             _systems.Add(_multiplayer);
         }
 

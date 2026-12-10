@@ -20,6 +20,8 @@ public class NetworkProtocolTests
         new InputBatchPacket(7, 99, [new WireCommand(1, new Vector3(1, 0, -1), 90, -10, true), new WireCommand(2, Vector3.Zero, 0, 0, false, Walk: true)]),
         new PlayerSnapshotPacket(7, 1234, 2, [new PlayerState(3, new Vector3(1.5f, 70, -2.25f), 45, 10, true, -3.5f, true, 4)]),
         new PlayerSnapshotPacket(7, 1235, null, [new PlayerState(3, new Vector3(1.5f, 70, -2.25f), 45, 10, false)]),
+        new BlockEditsPacket(7, [new BlockChange(-5, 64, 1_000_000, 3), new BlockChange(0, -300, 0, 0)]),
+        new BlockChangesPacket(7, [new BlockChange(1, 2, 3, 65535)]),
     };
 
     [Theory]

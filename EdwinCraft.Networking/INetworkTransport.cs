@@ -36,8 +36,10 @@ public enum DisconnectCause : byte
     Remote,
     /// <summary>Nothing arrived for the disconnect timeout.</summary>
     Timeout,
-    /// <summary>The server could not be reached or refused the connection.</summary>
+    /// <summary>The server could not be reached (no answer, unknown host, unreachable network).</summary>
     ConnectionFailed,
+    /// <summary>The server answered but refused the connection (wrong key or protocol, or no free slot).</summary>
+    Rejected,
 }
 
 /// <summary>

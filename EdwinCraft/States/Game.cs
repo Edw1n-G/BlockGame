@@ -80,6 +80,9 @@ public class Game : IStates
     /// <summary>Time of day and weather clock; advanced on the simulation tick, saved in world.json.</summary>
     private WorldClock _clock = null!;
     private System.Diagnostics.Stopwatch? _sinceDeath;
+    // Short message in the middle of the screen (sleeping) and when it was shown.
+    private string? _notice;
+    private System.Diagnostics.Stopwatch? _sinceNotice;
     private bool _paused;
     private bool _craftingOpen;
     private IReadOnlyList<Recipe> _recipes = [];
@@ -140,6 +143,8 @@ public class Game : IStates
 
         _sinceDeath = null;
         _player.Respawned += () => _sinceDeath = System.Diagnostics.Stopwatch.StartNew();
+        _notice = null;
+        _player.Slept += OnSlept;
         _playerRenderer = new Renderer(_chunkProvider);
         _playerRenderer.Setup(_playerCamera, _gl, _terrainTexture);
 
@@ -326,6 +331,8 @@ public class Game : IStates
         hud.IsWalking = _player.IsWalking;
         hud.Health = _player.Health;
         hud.SecondsSinceDeath = _sinceDeath?.Elapsed.TotalSeconds;
+        hud.Notice = _notice;
+        hud.SecondsSinceNotice = _sinceNotice?.Elapsed.TotalSeconds;
         hud.Inventory = _player.IsWalking ? _player.Inventory : null;
         hud.SelectedBlockName = _player.SelectedBlockName;
         hud.SelectedBlockId = _player.SelectedBlockId;
@@ -416,6 +423,18 @@ public class Game : IStates
     }
 
     /// <summary>E opens the crafting menu while walking (flying has every block) and closes it again.</summary>
+    /// <summary>
+    /// A bed was used: the respawn point is already set; at night (with the day-night cycle on) the clock skips to the
+    /// next morning (<see cref="EdwinCraft.Core.Rules.Sleep"/>).
+    /// </summary>
+    private void OnSlept()
+    {
+        bool night = _context.Settings.DayNight && EdwinCraft.Core.Rules.Sleep.CanSleep(_clock.TimeOfDay);
+        if (night) _clock.TimeOfDay = EdwinCraft.Core.Rules.Sleep.TimeAfterSleeping(_clock.TimeOfDay);
+        _notice = EdwinCraft.Core.Content.UiText.T(night ? "hud.slept" : "hud.spawn_set");
+        _sinceNotice = System.Diagnostics.Stopwatch.StartNew();
+    }
+
     private void ToggleCrafting()
     {
         if (_paused) { if (_craftingOpen) TogglePause(); return; }

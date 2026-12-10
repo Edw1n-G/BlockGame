@@ -26,9 +26,11 @@ public static class BlockRoles
     public const string Cactus = "cactus";
     /// <summary>Fills seas, lakes and flooded caves below sea level.</summary>
     public const string Water = "water";
+    /// <summary>Using it while walking sets the respawn point and sleeps through the night (see <c>Rules.Sleep</c>).</summary>
+    public const string Bed = "bed";
     /// <summary>Block a new player holds before choosing one.</summary>
     public const string StartingBlock = "starting_block";
 
     /// <summary>Every role the engine reads, for checks and documentation.</summary>
-    public static IReadOnlyList<string> All { get; } = [Dirt, Grass, Stone, Snow, Sand, Log, Leaves, Cactus, Water, StartingBlock];
+    public static IReadOnlyList<string> All { get; } = [Dirt, Grass, Stone, Snow, Sand, Log, Leaves, Cactus, Water, Bed, StartingBlock];
 }

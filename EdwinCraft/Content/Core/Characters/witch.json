@@ -1,6 +1,8 @@
 // An old swamp witch: hunched over her walking staff, long white hair, ragged robe. She shuffles with a
 // crooked limp, 10 poses per second. Mesh: witch.glb from tools/characters/build_characters.py.
 {
+  // Spawning (see docs/characters.md): chance among the kinds that fit, biomes, day/night, stroll distance.
+  "npc": { "weight": 1, "biomes": ["forest", "meadow", "snowy"] },
   "walkSpeed": 0.9,
   "mesh": "witch.glb",
   "clips": {

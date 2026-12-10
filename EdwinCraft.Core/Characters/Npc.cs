@@ -11,7 +11,7 @@ namespace EdwinCraft.Core.Characters;
 /// </summary>
 public sealed class Npc : Entity
 {
-    /// <summary>How far an NPC strolls from where it appeared before it heads back.</summary>
+    /// <summary>Default stroll distance from where an NPC appeared; a kind can set its own (<see cref="NpcTraits.HomeRadius"/>).</summary>
     public const float HomeRadius = 10f;
     /// <summary>Turning speed in radians per second.</summary>
     public const float TurnRate = 5f;
@@ -107,7 +107,7 @@ public sealed class Npc : Entity
     {
         var toHome = Home - Body.Position;
         float wander = (float)(_random.NextDouble() * MathF.Tau);
-        if (new Vector2(toHome.X, toHome.Z).Length() > HomeRadius)
+        if (new Vector2(toHome.X, toHome.Z).Length() > Animator.Model.Npc.HomeRadius)
             return CharacterAnimator.YawOf(toHome.X, toHome.Z) + (float)(_random.NextDouble() - 0.5);
         return wander;
     }

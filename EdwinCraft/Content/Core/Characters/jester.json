@@ -1,6 +1,8 @@
 // A lanky court jester in a two-tone suit and a belled cap. He never just walks: he prances with high knees and
 // both hands up, and dances on the spot when idle. Mesh: jester.glb from tools/characters/build_characters.py.
 {
+  // Spawning (see docs/characters.md): chance among the kinds that fit, biomes, day/night, stroll distance.
+  "npc": { "weight": 1, "biomes": ["meadow", "plains", "desert"], "time": "day" },
   "walkSpeed": 2.2,
   "mesh": "jester.glb",
   "clips": {

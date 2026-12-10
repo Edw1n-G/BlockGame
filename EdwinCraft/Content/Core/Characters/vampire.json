@@ -1,6 +1,8 @@
 // A gaunt, bald vampire in a long buttoned greatcoat with long clawed fingers. He glides stiffly with his arms
 // hanging still and only turns his head, 8 poses per second. Mesh: vampire.glb from tools/characters/build_characters.py.
 {
+  // Spawning (see docs/characters.md): chance among the kinds that fit, biomes, day/night, stroll distance.
+  "npc": { "weight": 1, "time": "night" },
   "walkSpeed": 1.1,
   "mesh": "vampire.glb",
   "clips": {

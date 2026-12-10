@@ -25,6 +25,8 @@ public sealed class NpcPopulation
     private readonly Func<int, int, int, bool> _isFluid;
     private readonly Func<int, int, int, bool> _isGround;
     private readonly Random _random;
+    private readonly Func<int, int, Terrain.Generation.Biome>? _biomeAt;
+    private readonly Func<bool>? _isNight;
     private float _untilSpawn;
 
     public int MaxCount { get; set; } = DefaultMaxCount;
@@ -36,8 +38,11 @@ public sealed class NpcPopulation
     /// <param name="isSolid">Collision test that treats unloaded cells as solid.</param>
     /// <param name="isGround">Whether a cell is loaded, solid and not fluid (a place to stand on).</param>
     public NpcPopulation(IReadOnlyList<CharacterModel> kinds, Func<int, int, int, bool> isSolid, Func<int, int, int, bool> isFluid,
-        Func<int, int, int, bool> isGround, Random? random = null, EntityWorld? entities = null)
+        Func<int, int, int, bool> isGround, Random? random = null, EntityWorld? entities = null,
+        Func<int, int, Terrain.Generation.Biome>? biomeAt = null, Func<bool>? isNight = null)
     {
+        _biomeAt = biomeAt;
+        _isNight = isNight;
         Entities = entities ?? new EntityWorld();
         _kinds = kinds;
         _isSolid = isSolid;
@@ -57,9 +62,34 @@ public sealed class NpcPopulation
         _untilSpawn -= seconds;
         if (_untilSpawn > 0 || _npcs.Count >= MaxCount || _kinds.Count == 0) return;
         _untilSpawn = SpawnInterval;
-        if (FindSpawn(playerFeet) is { } feet)
-            _npcs.Add(Entities.Add(new Npc(_kinds[_random.Next(_kinds.Count)], feet, _isSolid, _isFluid, _random)));
+        if (FindSpawn(playerFeet) is { } feet && PickKind(feet) is { } kind)
+            _npcs.Add(Entities.Add(new Npc(kind, feet, _isSolid, _isFluid, _random)));
     }
+
+    /// <summary>
+    /// A kind that may spawn at <paramref name="feet"/> now (its biomes and time of day, see <see cref="NpcTraits"/>),
+    /// picked by weight; null when none fits.
+    /// </summary>
+    internal CharacterModel? PickKind(Vector3 feet)
+    {
+        var biome = _biomeAt?.Invoke((int)MathF.Floor(feet.X), (int)MathF.Floor(feet.Z));
+        bool night = _isNight?.Invoke() ?? false;
+        float total = 0;
+        foreach (var kind in _kinds)
+            if (Fits(kind, biome, night)) total += kind.Npc.Weight;
+        if (total <= 0) return null;
+        float pick = (float)_random.NextDouble() * total;
+        foreach (var kind in _kinds)
+        {
+            if (!Fits(kind, biome, night)) continue;
+            pick -= kind.Npc.Weight;
+            if (pick < 0) return kind;
+        }
+        return _kinds.Last(k => Fits(k, biome, night));
+    }
+
+    private static bool Fits(CharacterModel kind, Terrain.Generation.Biome? biome, bool night) =>
+        (biome is not { } b || kind.Npc.SpawnsIn(b)) && kind.Npc.SpawnsAt(night);
 
     public void Clear()
     {

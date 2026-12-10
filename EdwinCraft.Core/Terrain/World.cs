@@ -17,6 +17,8 @@ public class World : IWorld
     private readonly ushort _fluidId;
     // Per block ID: whether it stops bodies ("isSolid" in its file). Null without a registry: every non-air, non-fluid block is solid.
     private readonly bool[]? _solid;
+    // Per block ID: whether it is a fluid (water, lava). Null without a registry: only _fluidId counts.
+    private readonly bool[]? _fluid;
 
     public World(ChunkProvider provider, EdwinCraft.Core.Blocks.BlockRegistry? registry = null)
     {
@@ -26,6 +28,7 @@ public class World : IWorld
         {
             _solid = new bool[registry.BlockCount];
             for (int id = 0; id < _solid.Length; id++) _solid[id] = registry.IsSolid((ushort)id);
+            _fluid = registry.FluidTable;
         }
     }
 
@@ -52,8 +55,13 @@ public class World : IWorld
         return block != 0 && block != _fluidId;
     }
 
-    /// <summary>Whether a loaded block cell holds fluid.</summary>
-    public bool IsFluid(int x, int y, int z) => _fluidId != 0 && GetBlockAt(x, y, z) == _fluidId;
+    /// <summary>Whether a loaded block cell holds fluid (water or lava).</summary>
+    public bool IsFluid(int x, int y, int z)
+    {
+        ushort block = GetBlockAt(x, y, z);
+        if (_fluid != null) return block < _fluid.Length && _fluid[block];
+        return _fluidId != 0 && block == _fluidId;
+    }
 
     /// <inheritdoc/>
     bool IWorld.ModifyBlock(int x, int y, int z, ushort blockId)

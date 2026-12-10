@@ -1,0 +1,63 @@
+namespace EdwinCraft.Networking;
+
+/// <summary>
+/// Stable wire values: protocol version, packet ids, channels and size limits. Changing a value or a packet layout
+/// needs a new <see cref="Version"/>.
+/// </summary>
+public static class Protocol
+{
+    /// <summary>Raised whenever a packet layout or meaning changes.</summary>
+    public const ushort Version = 1;
+
+    /// <summary>Transport connection key: filters out stray traffic before the handshake. Not a password.</summary>
+    public const string ConnectionKey = "EdwinCraft";
+
+    /// <summary>Hard ceiling for one application message (options may lower it).</summary>
+    public const int MaxMessageBytes = 256 * 1024;
+
+    /// <summary>Longest player name in characters.</summary>
+    public const int MaxNameLength = 32;
+    /// <summary>Longest encoded world graph in characters.</summary>
+    public const int MaxWorldGraphLength = 16 * 1024;
+    /// <summary>Longest free-text detail (reject and goodbye reasons).</summary>
+    public const int MaxDetailLength = 256;
+    /// <summary>Most movement commands in one input batch (the recent history is repeated against loss).</summary>
+    public const int MaxCommandsPerBatch = 32;
+    /// <summary>Most players in one snapshot.</summary>
+    public const int MaxPlayersPerSnapshot = 64;
+    /// <summary>Most block changes in one block packet (13 bytes each).</summary>
+    public const int MaxBlockChangesPerPacket = 1024;
+
+    /// <summary>Channel 0, reliable ordered: handshake, player lifecycle, view and subscription control.</summary>
+    public const byte ControlChannel = 0;
+    /// <summary>Channel 1, sequenced: one stream per direction (client input batches, server player snapshots).</summary>
+    public const byte PlayerChannel = 1;
+    /// <summary>Channel 2, reliable ordered: block requests, results and chunk deltas.</summary>
+    public const byte WorldChannel = 2;
+    /// <summary>Channel 3, reliable unordered: chunk snapshot segments.</summary>
+    public const byte ChunkChannel = 3;
+    /// <summary>Number of channels the transport opens.</summary>
+    public const int ChannelCount = 4;
+
+    /// <summary>The channel and delivery each packet uses.</summary>
+    public static (byte Channel, Delivery Delivery) Route(PacketId id) => id switch
+    {
+        PacketId.InputBatch or PacketId.PlayerSnapshot => (PlayerChannel, Delivery.Sequenced),
+        PacketId.BlockEdits or PacketId.BlockChanges => (WorldChannel, Delivery.ReliableOrdered),
+        _ => (ControlChannel, Delivery.ReliableOrdered),
+    };
+}
+
+/// <summary>First byte of every message.</summary>
+public enum PacketId : byte
+{
+    Hello = 1,
+    Welcome = 2,
+    Reject = 3,
+    Ready = 4,
+    Goodbye = 5,
+    InputBatch = 16,
+    PlayerSnapshot = 17,
+    BlockEdits = 32,
+    BlockChanges = 33,
+}

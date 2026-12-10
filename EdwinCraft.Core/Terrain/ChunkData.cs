@@ -69,6 +69,17 @@ public class ChunkData
         Coord = coord;
     }
 
+    /// <summary>
+    /// A smooth far-terrain chunk (see <c>SurfaceNets</c>): no blocks, only its packed triangles (null when it has no
+    /// surface). It needs no neighbors to mesh.
+    /// </summary>
+    public static ChunkData Smooth(ChunkCoord coord, uint[]? triangles) => new(coord) { IsSmooth = true, SmoothTriangles = triangles };
+
+    /// <summary>Whether this is a smooth far-terrain chunk (no blocks; see <see cref="Smooth"/>).</summary>
+    public bool IsSmooth { get; private init; }
+    /// <summary>Packed triangles of a smooth chunk, four words each; null when it has no surface.</summary>
+    public uint[]? SmoothTriangles { get; private init; }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int ToIndex(int x, int y, int z)
     {

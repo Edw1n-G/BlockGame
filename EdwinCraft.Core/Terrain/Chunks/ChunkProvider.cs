@@ -28,6 +28,8 @@ public class ChunkProvider : IDisposable
     
     
     public ConcurrentQueue<MeshRequest> PendingMeshRequests => _meshRequests.Pending;
+    /// <summary>Far-terrain (LOD 1 and up) mesh requests, dispatched after the LOD0 ones.</summary>
+    public ConcurrentQueue<MeshRequest> FarPendingMeshRequests => _meshRequests.FarPending;
     internal int MeshJobsInFlight => _meshRequests.InFlight;
 
     /// <summary>Completed CPU meshes awaiting upload on the main thread.</summary>
@@ -35,6 +37,9 @@ public class ChunkProvider : IDisposable
 
     /// <summary>Completed meshes of edited chunks; the renderer uploads all of them first, outside its time budget.</summary>
     public ConcurrentQueue<BaseMesher> UrgentUploadQueue => _resources.UrgentUploadQueue;
+
+    /// <summary>Completed far-terrain meshes; the renderer uploads them with the budget left after <see cref="UploadQueue"/>.</summary>
+    public ConcurrentQueue<BaseMesher> FarUploadQueue => _resources.FarUploadQueue;
 
     /// <summary>Edit remeshes waiting for dispatch (normally empty: edits dispatch immediately).</summary>
     public ConcurrentQueue<MeshRequest> UrgentMeshRequests => _meshRequests.Urgent;
@@ -106,7 +111,7 @@ public class ChunkProvider : IDisposable
     /// <summary>Bounds scheduled/running mesh jobs plus completed uploads by MaxChunkMeshesInRam.</summary>
     public void RequestMeshes()
     {
-        _meshRequests.Dispatch(_settings.MaxChunkMeshesInRam, UploadQueue, _jobScheduler, this);
+        _meshRequests.Dispatch(_settings.MaxChunkMeshesInRam, UploadQueue, _jobScheduler, this, FarUploadQueue);
     }
 
     /// <summary>Edits a loaded chunk and invalidates meshes atomically with respect to unload.</summary>
@@ -132,7 +137,8 @@ public class ChunkProvider : IDisposable
             if (!Chunkdata.TryGetValue(coord, out var data)) return;
             // Invalidate queued uploads even if missing neighbors prevent a new build.
             data.InvalidateMesh();
-            if (!ChunkNeighbors.HasAll(Chunkdata, coord)) return;
+            // Smooth far-terrain chunks carry their own border samples and need no neighbors.
+            if (!data.IsSmooth && !ChunkNeighbors.HasAll(Chunkdata, coord)) return;
 
             _meshRequests.Queue(coord, urgent);
         }
@@ -249,6 +255,7 @@ public class ChunkProvider : IDisposable
         lock (_lifetime.Gate) _lifetime.ClearPending();
         QueuedForMeshing.Clear();
         while (PendingMeshRequests.TryDequeue(out _)) { }
+        while (FarPendingMeshRequests.TryDequeue(out _)) { }
     }
 
     // =========================================================================

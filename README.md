@@ -12,6 +12,7 @@ dotnet build EdwinCraft.sln -c Release
 dotnet run --project EdwinCraft -c Release
 dotnet test --solution EdwinCraft.sln -c Release
 dotnet run --project EdwinCraft.Benchmarks -c Release -- cpu run --mode Smoke --output artifacts/smoke
+dotnet run --project EdwinCraft.Server -c Release -- --port 25570 --seed 1 --bots 2   # headless server (multiplayer groundwork)
 ```
 
 PowerShell users can use `./bench.ps1 cpu run ...`. The [benchmarking guide](docs/benchmarking.md)
@@ -53,7 +54,7 @@ High Prio Todos:
 - ~~Storing and loading chunks from disk space~~ (edited chunks are saved per world; see Documentation.md)
 - ~~breaking and placing blocks~~
 - general debugging tools (added debug cam and ui)
-- LODs (first step: a LOD1 far-terrain ring beyond the render distance; see Documentation.md)
+- LODs (LOD1 to LOD3 far-terrain rings beyond the render distance; see Documentation.md)
   - LOD0 chunks but without the data
 - Player Object (first step: third-person view on F5 with a simple box figure)
 - ~~Physics~~ (walking mode with gravity and collision, toggle with G)

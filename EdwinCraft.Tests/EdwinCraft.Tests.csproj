@@ -27,6 +27,8 @@
     <ProjectReference Include="..\EdwinCraft\EdwinCraft.csproj" />
     <ProjectReference Include="../EdwinCraft.Core/EdwinCraft.Core.csproj" />
     <ProjectReference Include="..\EdwinCraft.Benchmarks\EdwinCraft.Benchmarks.csproj" />
+    <ProjectReference Include="../EdwinCraft.Networking/EdwinCraft.Networking.csproj" />
+    <ProjectReference Include="../EdwinCraft.Server/EdwinCraft.Server.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

@@ -22,6 +22,8 @@ public sealed class CharacterCast
     public const float MaxLookPitch = 0.7f;
 
     private readonly CharacterAnimator? _player;
+    // Other players on a server, by player id: their animator, where they were last frame and where they are now.
+    private readonly Dictionary<int, (CharacterAnimator Animator, Vector3 Feet, float Yaw)> _remote = new();
     private Vector3? _lastPlayerFeet;
     private float _airSeconds;
 
@@ -115,12 +117,37 @@ public sealed class CharacterCast
         return ["idle"];
     }
 
+    /// <summary>
+    /// Updates the other players on a server from their interpolated states (feet, view yaw, walking): each gets the
+    /// player figure, animated from how far it moved; players no longer listed are removed.
+    /// </summary>
+    public void UpdateRemotePlayers(float seconds, IReadOnlyList<(int Id, Vector3 Feet, float YawDegrees, bool Walking)> players)
+    {
+        if (_player == null) return;
+        var seen = new HashSet<int>();
+        foreach (var (id, feet, yawDegrees, walking) in players)
+        {
+            seen.Add(id);
+            float yaw = yawDegrees * (MathF.PI / 180f);
+            float figureYaw = CharacterAnimator.YawOf(MathF.Cos(yaw), MathF.Sin(yaw));
+            if (!_remote.TryGetValue(id, out var remote)) remote = (new CharacterAnimator(_player.Model), feet, figureYaw);
+            float speed = seconds > 0 ? new Vector2(feet.X - remote.Feet.X, feet.Z - remote.Feet.Z).Length() / seconds : 0;
+            if (speed > 50) speed = 0;
+            remote.Animator.Play(!walking ? ["fly", "idle"] : speed > RunSpeed ? ["run", "walk", "idle"] : speed > 0.3f ? ["walk", "idle"] : ["idle"]);
+            remote.Animator.Update(seconds, speed);
+            _remote[id] = (remote.Animator, feet, figureYaw);
+        }
+        foreach (int gone in _remote.Keys.Where(id => !seen.Contains(id)).ToList()) _remote.Remove(gone);
+    }
+
     /// <summary>Replaces <paramref name="draws"/> with this frame's characters; NPCs are drawn <paramref name="tickAlpha"/> of the way to their next tick.</summary>
     public void FillDraws(List<CharacterDraw> draws, bool showPlayer, Vector3 playerFeet, Vector3 look, float tickAlpha = 1)
     {
         draws.Clear();
         if (showPlayer && _player != null)
             draws.Add(new CharacterDraw(_player.Model, playerFeet, CharacterAnimator.YawOf(look.X, look.Z), _player.Pose));
+        foreach (var remote in _remote.Values)
+            draws.Add(new CharacterDraw(remote.Animator.Model, remote.Feet, remote.Yaw, remote.Animator.Pose));
         Entities.Snapshot(_snapshots, tickAlpha);
         foreach (var entity in _snapshots)
             draws.Add(new CharacterDraw(entity.Model, entity.Feet, entity.Yaw, entity.Pose));

@@ -126,6 +126,13 @@ namespace EdwinCraft.Graphics.UI
                 painter.Text(center, Align2.CenterCenter, T("hud.died"), new FontId(32, new FontFamily.Proportional()), Color32.FromRgb(230, 60, 50));
             }
 
+            if (_hud.Notice is { } notice && _hud.SecondsSinceNotice is { } sinceNotice && sinceNotice < NoticeSeconds)
+            {
+                var center = new EPos2((screen.Min.X + screen.Max.X) / 2, (screen.Min.Y + screen.Max.Y) / 2 - 60);
+                painter.Text(center + new EVec2(2, 2), Align2.CenterCenter, notice, new FontId(24, new FontFamily.Proportional()), Color32.FromBlackAlpha(200));
+                painter.Text(center, Align2.CenterCenter, notice, new FontId(24, new FontFamily.Proportional()), Color32.FromRgb(235, 225, 170));
+            }
+
             if (!_hud.IsWalking) return;
             // Centered just above the hotbar.
             float heartWidth = 8 * IconPixel;
@@ -148,6 +155,7 @@ namespace EdwinCraft.Graphics.UI
 
         private const float DamageFlashSeconds = 0.4f;
         private const double DeathMessageSeconds = 3;
+        private const double NoticeSeconds = 3;
 
         private static void DrawPixels(Painter painter, EPos2 at, string[] pattern, Color32 color, int maxColumn = int.MaxValue, bool outline = false)
         {
@@ -313,7 +321,7 @@ namespace EdwinCraft.Graphics.UI
                 // Graphics-thread time per uploaded mesh, including any driver stall.
                 var uploadCost = provider.Metrics.UploadCost;
                 if (global::EdwinCraft.Core.Diagnostics.ChunkPipelineMetrics.MillisecondsPerChunk(_previousUploadCost, uploadCost) is { } uploadMs) _lastUploadMs = uploadMs;
-                _throughputText = $"Chunks/s  gen {delta.Generated / seconds:F0}  mesh {delta.Meshed / seconds:F0}  upload {delta.Uploaded / seconds:F0}\nQueues  gen {queues.Generation}  mesh {queues.Mesh + provider.PendingMeshRequests.Count}  upload {provider.UploadQueue.Count}" +
+                _throughputText = $"Chunks/s  gen {delta.Generated / seconds:F0}  mesh {delta.Meshed / seconds:F0}  upload {delta.Uploaded / seconds:F0}\nQueues  gen {queues.Generation}  mesh {queues.Mesh + provider.PendingMeshRequests.Count}  upload {provider.UploadQueue.Count}  far mesh {provider.FarPendingMeshRequests.Count}  far upload {provider.FarUploadQueue.Count}" +
                     (_lastGenerationMs is { } last ? $"\nGeneration  {last:F2} ms per chunk" : "") +
                     (_lastUploadMs is { } lastUpload ? $"\nUpload  {lastUpload * 1000:F1} µs per chunk" : "") +
                     EditLatencyText(provider.Metrics.EditLatency);
@@ -382,6 +390,18 @@ namespace EdwinCraft.Graphics.UI
                         if (ui.Add(new Egui.Widgets.Slider<int>(ref lodDist, 4, 40).Text(T("settings.lod_distance"))).Changed)
                         {
                             _settings.SetLod1Distance(lodDist);
+                            NotifyRenderDistanceChanged();
+                        }
+                        int lodLevels = _settings.LodLevels;
+                        if (ui.Add(new Egui.Widgets.Slider<int>(ref lodLevels, 1, GameSettings.MaxLodLevels).Text(T("settings.lod_levels"))).Changed)
+                        {
+                            _settings.SetLodLevels(lodLevels);
+                            NotifyRenderDistanceChanged();
+                        }
+                        bool smooth = _settings.SmoothFarTerrain;
+                        if (ui.Checkbox(ref smooth, T("settings.smooth_far_terrain")).Changed)
+                        {
+                            _settings.SmoothFarTerrain = smooth;
                             NotifyRenderDistanceChanged();
                         }
                         if (ui.Button(T("settings.unload_chunks")).Clicked)
@@ -486,6 +506,13 @@ namespace EdwinCraft.Graphics.UI
                                 {
                                     gridUi.Label(T("info.node_editor"));
                                     gridUi.Label(_hud.NodeEditorStatus ?? "-");
+                                    gridUi.EndRow();
+                                }
+
+                                if (_hud.ServerStatus is { } server)
+                                {
+                                    gridUi.Label(T("info.server"));
+                                    gridUi.Label(server);
                                     gridUi.EndRow();
                                 }
 

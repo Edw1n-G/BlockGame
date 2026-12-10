@@ -1,0 +1,318 @@
+using System.Buffers.Binary;
+using System.Numerics;
+using System.Text;
+
+namespace EdwinCraft.Networking;
+
+/// <summary>
+/// Explicit field-by-field binary encoding of <see cref="Packet"/>s: little-endian, fixed widths, strings as a 16-bit
+/// byte length plus UTF-8. Decoding checks every length, count, enum and float before allocating and returns an error
+/// text instead of throwing, so malformed input from the network never escapes as an exception. No reflection.
+/// </summary>
+public static class PacketCodec
+{
+    /// <summary>Encodes a packet into a new array.</summary>
+    public static byte[] Encode(Packet packet)
+    {
+        var writer = new PacketWriter();
+        writer.Byte((byte)packet.Id);
+        switch (packet)
+        {
+            case HelloPacket p:
+                writer.UShort(p.ProtocolVersion);
+                writer.String(p.PlayerName, Protocol.MaxNameLength);
+                writer.ULong(p.ContentFingerprint);
+                break;
+            case WelcomePacket p:
+                writer.UInt(p.ConnectionGeneration);
+                writer.ULong(p.WorldSessionId);
+                writer.Int(p.PlayerId);
+                var w = p.World;
+                writer.Int(w.Seed);
+                writer.String(w.WorldGraph, Protocol.MaxWorldGraphLength);
+                writer.Int(w.MapSize);
+                writer.Byte((byte)((w.WrapWorld ? 1 : 0) | (w.Trees ? 2 : 0) | (w.Caves ? 4 : 0) | (w.Biomes ? 8 : 0) | (w.Water ? 16 : 0)));
+                writer.Int(w.TickRate);
+                writer.Float(w.PlayerMoveSpeed);
+                break;
+            case RejectPacket p:
+                writer.Byte((byte)p.Reason);
+                writer.String(p.Detail, Protocol.MaxDetailLength);
+                break;
+            case ReadyPacket p:
+                writer.UInt(p.ConnectionGeneration);
+                break;
+            case GoodbyePacket p:
+                writer.UInt(p.ConnectionGeneration);
+                writer.String(p.Detail, Protocol.MaxDetailLength);
+                break;
+            case InputBatchPacket p:
+                if (p.Commands.Count > Protocol.MaxCommandsPerBatch) throw new ArgumentException($"at most {Protocol.MaxCommandsPerBatch} commands per batch");
+                writer.UInt(p.ConnectionGeneration);
+                writer.UInt(p.AckedSnapshotTick);
+                writer.Byte((byte)p.Commands.Count);
+                foreach (var c in p.Commands)
+                {
+                    writer.UInt(c.Sequence);
+                    // Axes are -1..1 per axis: one signed byte each is exact for keys and plenty for analog sticks.
+                    writer.SByte(QuantizeAxis(c.Axes.X));
+                    writer.SByte(QuantizeAxis(c.Axes.Y));
+                    writer.SByte(QuantizeAxis(c.Axes.Z));
+                    writer.Float(c.YawDegrees);
+                    writer.Float(c.PitchDegrees);
+                    writer.Byte((byte)((c.Sprint ? 1 : 0) | (c.Walk ? 2 : 0)));
+                }
+                break;
+            case PlayerSnapshotPacket p:
+                if (p.Players.Count > Protocol.MaxPlayersPerSnapshot) throw new ArgumentException($"at most {Protocol.MaxPlayersPerSnapshot} players per snapshot");
+                writer.UInt(p.ConnectionGeneration);
+                writer.UInt(p.ServerTick);
+                writer.Byte((byte)(p.AckedInputSequence.HasValue ? 1 : 0));
+                writer.UInt(p.AckedInputSequence ?? 0);
+                writer.Byte((byte)p.Players.Count);
+                foreach (var s in p.Players)
+                {
+                    writer.Int(s.PlayerId);
+                    writer.Float(s.Position.X);
+                    writer.Float(s.Position.Y);
+                    writer.Float(s.Position.Z);
+                    writer.Float(s.YawDegrees);
+                    writer.Float(s.PitchDegrees);
+                    writer.Float(s.VerticalVelocity);
+                    writer.Byte((byte)((s.Walking ? 1 : 0) | (s.OnGround ? 2 : 0)));
+                    writer.Byte(s.Epoch);
+                }
+                break;
+            case BlockEditsPacket p:
+                WriteChanges(writer, p.ConnectionGeneration, p.Changes);
+                break;
+            case BlockChangesPacket p:
+                WriteChanges(writer, p.ConnectionGeneration, p.Changes);
+                break;
+            default:
+                throw new ArgumentException($"no encoding for {packet.GetType().Name}");
+        }
+        return writer.ToArray();
+    }
+
+    /// <summary>Decodes one message; on failure <paramref name="packet"/> is null and <paramref name="error"/> says why.</summary>
+    public static bool TryDecode(ReadOnlySpan<byte> data, out Packet? packet, out string? error)
+    {
+        packet = null;
+        var reader = new PacketReader(data);
+        if (!reader.Byte(out byte id)) { error = "empty message"; return false; }
+        packet = (PacketId)id switch
+        {
+            PacketId.Hello => ReadHello(ref reader),
+            PacketId.Welcome => ReadWelcome(ref reader),
+            PacketId.Reject => ReadReject(ref reader),
+            PacketId.Ready => reader.UInt(out uint g) ? new ReadyPacket(g) : null,
+            PacketId.Goodbye => ReadGoodbye(ref reader),
+            PacketId.InputBatch => ReadInputBatch(ref reader),
+            PacketId.PlayerSnapshot => ReadSnapshot(ref reader),
+            PacketId.BlockEdits => ReadChanges(ref reader, out uint eg) is { } edits ? new BlockEditsPacket(eg, edits) : null,
+            PacketId.BlockChanges => ReadChanges(ref reader, out uint cg) is { } changes ? new BlockChangesPacket(cg, changes) : null,
+            _ => null,
+        };
+        if (packet == null)
+        {
+            error = reader.Error ?? (Enum.IsDefined((PacketId)id) ? $"malformed {(PacketId)id}" : $"unknown packet id {id}");
+            return false;
+        }
+        if (reader.Remaining != 0)
+        {
+            error = $"{reader.Remaining} trailing bytes after {(PacketId)id}";
+            packet = null;
+            return false;
+        }
+        error = null;
+        return true;
+    }
+
+    private static HelloPacket? ReadHello(ref PacketReader r) =>
+        r.UShort(out ushort version) && r.String(Protocol.MaxNameLength, out string name) && r.ULong(out ulong fingerprint)
+            ? new HelloPacket(version, name, fingerprint) : null;
+
+    private static WelcomePacket? ReadWelcome(ref PacketReader r)
+    {
+        if (!(r.UInt(out uint generation) && r.ULong(out ulong session) && r.Int(out int player) && r.Int(out int seed)
+              && r.String(Protocol.MaxWorldGraphLength, out string graph) && r.Int(out int mapSize) && r.Byte(out byte flags)
+              && r.Int(out int tickRate) && r.Float(out float speed)))
+            return null;
+        if ((flags & ~31) != 0) { r.Fail("unknown world flags"); return null; }
+        if (mapSize < 0 || tickRate is < 1 or > 1000) { r.Fail("world values out of range"); return null; }
+        return new WelcomePacket(generation, session, player, new WorldDescription(seed, graph, mapSize,
+            (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, (flags & 8) != 0, (flags & 16) != 0, tickRate, speed));
+    }
+
+    private static RejectPacket? ReadReject(ref PacketReader r)
+    {
+        if (!(r.Byte(out byte reason) && r.String(Protocol.MaxDetailLength, out string detail))) return null;
+        if (!Enum.IsDefined((RejectReason)reason)) { r.Fail($"unknown reject reason {reason}"); return null; }
+        return new RejectPacket((RejectReason)reason, detail);
+    }
+
+    private static GoodbyePacket? ReadGoodbye(ref PacketReader r) =>
+        r.UInt(out uint generation) && r.String(Protocol.MaxDetailLength, out string detail) ? new GoodbyePacket(generation, detail) : null;
+
+    private static InputBatchPacket? ReadInputBatch(ref PacketReader r)
+    {
+        if (!(r.UInt(out uint generation) && r.UInt(out uint ack) && r.Byte(out byte count))) return null;
+        if (count > Protocol.MaxCommandsPerBatch) { r.Fail($"{count} commands, at most {Protocol.MaxCommandsPerBatch}"); return null; }
+        var commands = new WireCommand[count];
+        for (int i = 0; i < count; i++)
+        {
+            if (!(r.UInt(out uint sequence) && r.SByte(out sbyte x) && r.SByte(out sbyte y) && r.SByte(out sbyte z)
+                  && r.Float(out float yaw) && r.Float(out float pitch) && r.Byte(out byte flags)))
+                return null;
+            if (x == sbyte.MinValue || y == sbyte.MinValue || z == sbyte.MinValue) { r.Fail("axis out of range"); return null; }
+            if ((flags & ~3) != 0) { r.Fail("unknown command flags"); return null; }
+            commands[i] = new WireCommand(sequence, new Vector3(x, y, z) / 127f, yaw, pitch, (flags & 1) != 0, (flags & 2) != 0);
+        }
+        return new InputBatchPacket(generation, ack, commands);
+    }
+
+    private static PlayerSnapshotPacket? ReadSnapshot(ref PacketReader r)
+    {
+        if (!(r.UInt(out uint generation) && r.UInt(out uint tick) && r.Byte(out byte hasAck) && r.UInt(out uint ack) && r.Byte(out byte count))) return null;
+        if (hasAck > 1) { r.Fail("bad ack flag"); return null; }
+        if (count > Protocol.MaxPlayersPerSnapshot) { r.Fail($"{count} players, at most {Protocol.MaxPlayersPerSnapshot}"); return null; }
+        var players = new PlayerState[count];
+        for (int i = 0; i < count; i++)
+        {
+            if (!(r.Int(out int id) && r.Float(out float x) && r.Float(out float y) && r.Float(out float z)
+                  && r.Float(out float yaw) && r.Float(out float pitch) && r.Float(out float vy) && r.Byte(out byte flags) && r.Byte(out byte epoch)))
+                return null;
+            if ((flags & ~3) != 0) { r.Fail("unknown player flags"); return null; }
+            players[i] = new PlayerState(id, new Vector3(x, y, z), yaw, pitch, (flags & 1) != 0, vy, (flags & 2) != 0, epoch);
+        }
+        return new PlayerSnapshotPacket(generation, tick, hasAck == 1 ? ack : null, players);
+    }
+
+    private static void WriteChanges(PacketWriter writer, uint generation, IReadOnlyList<BlockChange> changes)
+    {
+        if (changes.Count > Protocol.MaxBlockChangesPerPacket) throw new ArgumentException($"at most {Protocol.MaxBlockChangesPerPacket} block changes per packet");
+        writer.UInt(generation);
+        writer.UShort((ushort)changes.Count);
+        foreach (var c in changes)
+        {
+            writer.Int(c.X);
+            writer.Int(c.Y);
+            writer.Int(c.Z);
+            writer.UShort(c.Block);
+        }
+    }
+
+    private static BlockChange[]? ReadChanges(ref PacketReader r, out uint generation)
+    {
+        if (!(r.UInt(out generation) && r.UShort(out ushort count))) return null;
+        if (count > Protocol.MaxBlockChangesPerPacket) { r.Fail($"{count} block changes, at most {Protocol.MaxBlockChangesPerPacket}"); return null; }
+        var changes = new BlockChange[count];
+        for (int i = 0; i < count; i++)
+        {
+            if (!(r.Int(out int x) && r.Int(out int y) && r.Int(out int z) && r.UShort(out ushort block))) return null;
+            changes[i] = new BlockChange(x, y, z, block);
+        }
+        return changes;
+    }
+
+    private static sbyte QuantizeAxis(float value) =>
+        float.IsFinite(value) ? (sbyte)Math.Round(Math.Clamp(value, -1f, 1f) * 127f) : (sbyte)0;
+}
+
+/// <summary>Growable little-endian writer for <see cref="PacketCodec"/>.</summary>
+internal sealed class PacketWriter
+{
+    private byte[] _buffer = new byte[64];
+    private int _length;
+
+    private Span<byte> Take(int count)
+    {
+        if (_length + count > _buffer.Length) Array.Resize(ref _buffer, Math.Max(_buffer.Length * 2, _length + count));
+        var span = _buffer.AsSpan(_length, count);
+        _length += count;
+        return span;
+    }
+
+    public void Byte(byte v) => Take(1)[0] = v;
+    public void SByte(sbyte v) => Take(1)[0] = unchecked((byte)v);
+    public void UShort(ushort v) => BinaryPrimitives.WriteUInt16LittleEndian(Take(2), v);
+    public void Int(int v) => BinaryPrimitives.WriteInt32LittleEndian(Take(4), v);
+    public void UInt(uint v) => BinaryPrimitives.WriteUInt32LittleEndian(Take(4), v);
+    public void ULong(ulong v) => BinaryPrimitives.WriteUInt64LittleEndian(Take(8), v);
+
+    public void Float(float v)
+    {
+        if (!float.IsFinite(v)) throw new ArgumentException("floats on the wire must be finite");
+        BinaryPrimitives.WriteSingleLittleEndian(Take(4), v);
+    }
+
+    public void String(string value, int maxChars)
+    {
+        if (value.Length > maxChars) throw new ArgumentException($"string longer than {maxChars} characters");
+        int bytes = Encoding.UTF8.GetByteCount(value);
+        if (bytes > ushort.MaxValue) throw new ArgumentException("string too long");
+        UShort((ushort)bytes);
+        Encoding.UTF8.GetBytes(value, Take(bytes));
+    }
+
+    public byte[] ToArray() => _buffer.AsSpan(0, _length).ToArray();
+}
+
+/// <summary>Bounds-checked little-endian reader; every read returns false once data runs out or a check failed.</summary>
+internal ref struct PacketReader(ReadOnlySpan<byte> data)
+{
+    private readonly ReadOnlySpan<byte> _data = data;
+    private int _position;
+
+    public string? Error { get; private set; }
+    public readonly int Remaining => _data.Length - _position;
+
+    /// <summary>Records a failure and stops reading; returns false.</summary>
+    public bool Fail(string error)
+    {
+        Error ??= error;
+        _position = _data.Length;
+        return false;
+    }
+
+    private bool Take(int count, out ReadOnlySpan<byte> span)
+    {
+        if (Error != null || Remaining < count)
+        {
+            span = default;
+            Fail("truncated message");
+            return false;
+        }
+        span = _data.Slice(_position, count);
+        _position += count;
+        return true;
+    }
+
+    public bool Byte(out byte v) { bool ok = Take(1, out var s); v = ok ? s[0] : (byte)0; return ok; }
+    public bool SByte(out sbyte v) { bool ok = Take(1, out var s); v = ok ? unchecked((sbyte)s[0]) : (sbyte)0; return ok; }
+    public bool UShort(out ushort v) { bool ok = Take(2, out var s); v = ok ? BinaryPrimitives.ReadUInt16LittleEndian(s) : (ushort)0; return ok; }
+    public bool Int(out int v) { bool ok = Take(4, out var s); v = ok ? BinaryPrimitives.ReadInt32LittleEndian(s) : 0; return ok; }
+    public bool UInt(out uint v) { bool ok = Take(4, out var s); v = ok ? BinaryPrimitives.ReadUInt32LittleEndian(s) : 0; return ok; }
+    public bool ULong(out ulong v) { bool ok = Take(8, out var s); v = ok ? BinaryPrimitives.ReadUInt64LittleEndian(s) : 0; return ok; }
+
+    public bool Float(out float v)
+    {
+        v = 0;
+        if (!Take(4, out var s)) return false;
+        v = BinaryPrimitives.ReadSingleLittleEndian(s);
+        return float.IsFinite(v) || Fail("non-finite float");
+    }
+
+    public bool String(int maxChars, out string v)
+    {
+        v = "";
+        if (!UShort(out ushort bytes)) return false;
+        // UTF-8 needs at most 4 bytes per character for the allowed length: check before decoding.
+        if (bytes > maxChars * 4) return Fail("string too long");
+        if (!Take(bytes, out var s)) return false;
+        try { v = new UTF8Encoding(false, true).GetString(s); }
+        catch (ArgumentException) { return Fail("invalid UTF-8"); }
+        return v.Length <= maxChars || Fail("string too long");
+    }
+}

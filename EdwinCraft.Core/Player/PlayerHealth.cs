@@ -1,7 +1,7 @@
 namespace EdwinCraft.Core.Player;
 
 /// <summary>
-/// Survival basics for a walking player: health, fall damage, drowning and slow regeneration.
+/// Survival basics for a walking player: health, fall damage, drowning, burning blocks (lava) and slow regeneration.
 /// Flying is free of damage. Health is in half hearts (20 = ten hearts). Pure logic, driven once per walking step.
 /// </summary>
 public sealed class PlayerHealth
@@ -19,6 +19,8 @@ public sealed class PlayerHealth
     /// <summary>Regeneration starts this long after the last damage and then heals one half heart per <see cref="RegenInterval"/>.</summary>
     public const float RegenDelay = 5;
     public const float RegenInterval = 3;
+    /// <summary>Touching a damaging block (lava) hurts at once and then every this many seconds.</summary>
+    public const float ContactInterval = 0.5f;
 
     public float Health { get; private set; } = Max;
     public float Air { get; private set; } = MaxAir;
@@ -33,13 +35,15 @@ public sealed class PlayerHealth
     private float? _fallStartY;
     private bool _wasOnGround = true;
     private float _drownClock, _regenClock;
+    private float _contactClock = ContactInterval;
 
     /// <summary>
     /// Advances one walking step. <paramref name="feetY"/> is the body's feet height after the step,
     /// <paramref name="bodyInFluid"/> whether the lower body is in water (cancels the fall) and
-    /// <paramref name="eyesInFluid"/> whether the head is under water (uses up air).
+    /// <paramref name="eyesInFluid"/> whether the head is under water (uses up air) and
+    /// <paramref name="contactDamage"/> the half hearts per second the blocks the body touches cost (0 for none).
     /// </summary>
-    public void Update(float seconds, float feetY, bool onGround, bool bodyInFluid, bool eyesInFluid)
+    public void Update(float seconds, float feetY, bool onGround, bool bodyInFluid, bool eyesInFluid, float contactDamage = 0)
     {
         if (seconds <= 0 || IsDead) return;
         SinceDamage += seconds;
@@ -85,6 +89,18 @@ public sealed class PlayerHealth
             _drownClock = 0;
         }
 
+        // Burning blocks: damage at first touch, then every ContactInterval.
+        if (contactDamage > 0)
+        {
+            _contactClock += seconds;
+            while (_contactClock >= ContactInterval && !IsDead)
+            {
+                _contactClock -= ContactInterval;
+                TakeDamage(contactDamage * ContactInterval);
+            }
+        }
+        else _contactClock = ContactInterval;
+
         // Regeneration.
         if (Health < Max && SinceDamage >= RegenDelay && !IsDead)
         {
@@ -123,6 +139,7 @@ public sealed class PlayerHealth
         Air = MaxAir;
         SinceDamage = float.PositiveInfinity;
         _drownClock = _regenClock = 0;
+        _contactClock = ContactInterval;
         ResetFall();
     }
 

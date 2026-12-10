@@ -24,13 +24,17 @@ public class ChunkLoadOrGenerateJob : IJob
             if (newChunk is null)
             {
                 long start = System.Diagnostics.Stopwatch.GetTimestamp();
-                newChunk = context.TerrainGen.GenerateChunk(ChunkCoord);
+                newChunk = context.Provider.Settings.IsSmoothLevel(ChunkCoord.LodLevel)
+                    ? context.TerrainGen.GenerateSmoothChunk(ChunkCoord)
+                    : context.TerrainGen.GenerateChunk(ChunkCoord);
                 context.Provider.Metrics.GeneratedFromTree(System.Diagnostics.Stopwatch.GetTimestamp() - start);
             }
             context.Provider.Metrics.Generated();
             if (!context.Provider.TryPublishChunkData(ChunkCoord, _generation, newChunk)) return;
 
-            OnChunkDataGenerated(context.Provider, ChunkCoord);
+            // A smooth chunk meshes from its own samples; its neighbors do not wait for it.
+            if (newChunk.IsSmooth) context.Provider.RemeshChunk(ChunkCoord);
+            else OnChunkDataGenerated(context.Provider, ChunkCoord);
         }
         finally { context.Provider.CompleteChunkRequest(ChunkCoord, _generation); }
     }

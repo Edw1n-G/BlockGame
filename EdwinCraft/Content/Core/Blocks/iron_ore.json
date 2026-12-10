@@ -1,0 +1,24 @@
+{
+  "name": "Iron Ore",
+  "tags": [
+    "tag:block",
+    "tag:mineable_pickaxe",
+    "tag:not_on_starting_hotbar",
+    "tag:earth",
+    "tag:ore"
+  ],
+  "properties": {
+    "hardness": 4,
+    "isSolid": true,
+    "isTransparent": false,
+    "lightEmission": 0,
+    "sound": "stone"
+  },
+  // Generation: veins per chunk (16x16x16) on average, blocks per vein, world heights. See docs/blocks in Documentation.md.
+  "ore": { "veinsPerChunk": 1.5, "veinSize": 6, "minY": -256, "maxY": 16 },
+  "textures": {
+    "top": "core:iron_ore",
+    "bottom": "core:iron_ore",
+    "sides": "core:iron_ore"
+  }
+}

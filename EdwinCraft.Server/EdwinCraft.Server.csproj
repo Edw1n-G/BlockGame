@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <RootNamespace>EdwinCraft.Server</RootNamespace>
+        <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <!-- Block files only: the server needs block names, roles and behaviour, never textures' pixels, sounds or models. -->
+        <Content Include="../EdwinCraft/Content/**/Blocks/*.json" Link="Content/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+        <Content Include="../EdwinCraft/Content/**/Textures/*.png" Link="Content/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="../EdwinCraft.Core/EdwinCraft.Core.csproj" />
+        <ProjectReference Include="../EdwinCraft.Networking/EdwinCraft.Networking.csproj" />
+    </ItemGroup>
+</Project>

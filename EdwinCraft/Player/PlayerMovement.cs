@@ -30,6 +30,15 @@ public class PlayerMovement : IDisposable
 
     public void Dispose() { if (_input is IDisposable disposable) disposable.Dispose(); }
 
+    /// <summary>
+    /// While true (playing on a server), input still turns the player camera but does not move the player: the
+    /// newest command is kept in <see cref="LastCommand"/> for the network tick, and the server's simulation moves it.
+    /// The debug camera keeps flying locally.
+    /// </summary>
+    public bool NetworkDriven { get; set; }
+    /// <summary>The player's command from the newest frame (movement axes held, view yaw, sprint).</summary>
+    public PlayerCommand LastCommand { get; private set; }
+
     public void SetActiveCamera(Camera camera)
     {
         _activeCamera = camera;
@@ -55,6 +64,8 @@ public class PlayerMovement : IDisposable
         _activeCamera.Rotate(sample.LookDegrees.X, sample.LookDegrees.Y);
         var command = new PlayerCommand(sample.Direction, _activeCamera.Yaw, sample.Sprint, sample.MovementFraction);
         bool player = ReferenceEquals(_activeCamera, _player.Camera);
+        LastCommand = player ? command : new PlayerCommand(default, _player.Camera.Yaw);
+        if (player && NetworkDriven) return;
 
         if (_player.IsWalking && player)
         {

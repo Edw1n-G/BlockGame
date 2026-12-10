@@ -70,10 +70,11 @@ public class SchedulerShutdownTests
     public void FailedMesh_ClearsItsMarker()
     {
         using var session = new EngineSession(new GameSettings());
-        var coord = new ChunkCoord(0, 0, 0, 3);
+        // Above GameSettings.MaxLodLevels: no mesher exists for this level.
+        var coord = new ChunkCoord(0, 0, 0, 99);
         session.ChunkProvider.Chunkdata[coord] = new ChunkData(coord);
         session.ChunkProvider.QueueMesh(coord);
-        Assert.True(session.ChunkProvider.PendingMeshRequests.TryDequeue(out var request));
+        Assert.True(session.ChunkProvider.FarPendingMeshRequests.TryDequeue(out var request));
         var context = new JobContext(session.TerrainGenerator, session.ChunkProvider, session.BlockRegistry);
         Assert.Throws<InvalidOperationException>(() => new MeshGenerateJob(request, session.ChunkProvider).Execute(context));
         Assert.False(session.ChunkProvider.QueuedForMeshing.ContainsKey(coord));

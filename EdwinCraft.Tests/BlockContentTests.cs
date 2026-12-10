@@ -67,6 +67,31 @@ public sealed class BlockContentTests : IDisposable
     }
 
     [Fact]
+    public void ScrollAndWobbleMakeAnimatedTextureLayers()
+    {
+        using (var session = new EngineSession(new GameSettings()))
+        {
+            var r = session.BlockRegistry;
+            var water = Assert.Single(r.TextureAnimations(), a => a.Layer == r.Get(r.GetBlockId("core:water"), BlockDefinitionLoader.Top));
+            Assert.True(water.Scroll != default && water.Wobble > 0);
+            Assert.DoesNotContain(r.TextureAnimations(), a => a.Layer == r.Get(r.GetBlockId("core:stone"), BlockDefinitionLoader.Top));
+        }
+        Write("Core/Textures/a.png", "");
+        Write("Core/Textures/b.png", "");
+        Write("Core/Blocks/goo.json", "{\"properties\":{\"scroll\":[0.5,0],\"wobble\":9},\"textures\":{\"sides\":\"core:b\"}}");
+        Write("Core/Blocks/stone.json", "{\"textures\":{\"sides\":\"core:a\"}}");
+        var registry = new BlockRegistry();
+        registry.InitializeHeadless(_root.FullName);
+        var goo = Assert.Single(registry.TextureAnimations());
+        Assert.Equal(registry.Get(registry.GetBlockId("core:goo"), BlockDefinitionLoader.Top), goo.Layer);
+        Assert.Equal(new System.Numerics.Vector2(0.5f, 0), goo.Scroll);
+        Assert.Equal(BlockRegistry.MaxWobble, goo.Wobble); // clamped
+        // A scroll needs exactly two numbers.
+        Write("Core/Blocks/goo.json", "{\"properties\":{\"scroll\":[1]},\"textures\":{\"sides\":\"core:b\"}}");
+        Assert.Throws<InvalidDataException>(() => new BlockRegistry().InitializeHeadless(_root.FullName));
+    }
+
+    [Fact]
     public void FluidsAreNeverSolidEvenIfTheFileSaysSo()
     {
         Write("Core/Textures/a.png", "");

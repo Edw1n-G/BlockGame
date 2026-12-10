@@ -66,6 +66,7 @@ public class Game : IStates
     private Screenshots? _screenshots;
     private BlockParticles? _particles;
     private CharacterCast? _characters;
+    private Multiplayer? _multiplayer;
     private EdwinCraft.Graphics.Passes.CharacterPass? _characterPass;
 
     // The frame-rate independent simulation tick (GameSettings.UpdateRate, 60 Hz). Camera, input and visuals
@@ -80,6 +81,9 @@ public class Game : IStates
     /// <summary>Time of day and weather clock; advanced on the simulation tick, saved in world.json.</summary>
     private WorldClock _clock = null!;
     private System.Diagnostics.Stopwatch? _sinceDeath;
+    // Short message in the middle of the screen (sleeping) and when it was shown.
+    private string? _notice;
+    private System.Diagnostics.Stopwatch? _sinceNotice;
     private bool _paused;
     private bool _craftingOpen;
     private IReadOnlyList<Recipe> _recipes = [];
@@ -140,6 +144,8 @@ public class Game : IStates
 
         _sinceDeath = null;
         _player.Respawned += () => _sinceDeath = System.Diagnostics.Stopwatch.StartNew();
+        _notice = null;
+        _player.Slept += OnSlept;
         _playerRenderer = new Renderer(_chunkProvider);
         _playerRenderer.Setup(_playerCamera, _gl, _terrainTexture);
 
@@ -215,6 +221,14 @@ public class Game : IStates
             settings.Biomes ? (x, z) => EdwinCraft.Core.Terrain.Generation.Biomes.At(settings.Seed, x, z) : null,
             () => DayCycle.Nightness(_clock.Daylight) > 0.5f);
 
+        // Joined a server from the menu: the server moves the player (first, so the cameras follow this frame's position).
+        if (PendingJoin.Next is { } join)
+        {
+            PendingJoin.Next = null;
+            _multiplayer = new Multiplayer(join, _player, _playerMovement, world, _context.Rules, _characters);
+            _systems.Add(_multiplayer);
+        }
+
         _cameras = new CameraRig(_playerCamera, _playerRenderer, _playerMovement, world, _inputManager);
         _systems.Add(_cameras);
         _weather = new Weather(world, registry, _playerRenderer, _player,
@@ -272,7 +286,10 @@ public class Game : IStates
                 foreach (var system in _systems) system.BeforeRender(viewer, _paused);
                 if (_characterPass != null) _characters?.FillDraws(_characterPass.Draws, cameras.Debug != null || cameras.ThirdPerson != null, PlayerFeet, _playerCamera.Front, (float)_tick.Alpha);
                 var eye = viewer.Position;
-                _playerRenderer.CameraInWater = _context.World.IsFluid((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z));
+                var (ex, ey, ez) = ((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z));
+                _playerRenderer.CameraInWater = _context.World.IsFluid(ex, ey, ez);
+                ushort lava = _context.BlockRegistry.GetRoleBlock(BlockRoles.Lava);
+                _playerRenderer.CameraInLava = lava != 0 && _context.World.GetBlockAt(ex, ey, ez) == lava;
             }
             var window = WindowSetup.Window.FramebufferSize;
             bool retro = _context.Settings.RetroLook && _benchmark == null;
@@ -326,6 +343,8 @@ public class Game : IStates
         hud.IsWalking = _player.IsWalking;
         hud.Health = _player.Health;
         hud.SecondsSinceDeath = _sinceDeath?.Elapsed.TotalSeconds;
+        hud.Notice = _notice;
+        hud.SecondsSinceNotice = _sinceNotice?.Elapsed.TotalSeconds;
         hud.Inventory = _player.IsWalking ? _player.Inventory : null;
         hud.SelectedBlockName = _player.SelectedBlockName;
         hud.SelectedBlockId = _player.SelectedBlockId;
@@ -341,6 +360,7 @@ public class Game : IStates
         hud.NodeEditorStatus = NodeEditorSession.Active?.Status;
         hud.LiveTree = NodeEditorSession.LiveTree;
         hud.ShowingWorldGraph = NodeEditorSession.Active?.ShowingWorldGraph == true;
+        hud.ServerStatus = _multiplayer?.Status;
     }
 
     /// <summary>Describes the aimed block for the overlay; the text is rebuilt only when the block or its id changes.</summary>
@@ -416,6 +436,18 @@ public class Game : IStates
     }
 
     /// <summary>E opens the crafting menu while walking (flying has every block) and closes it again.</summary>
+    /// <summary>
+    /// A bed was used: the respawn point is already set; at night (with the day-night cycle on) the clock skips to the
+    /// next morning (<see cref="EdwinCraft.Core.Rules.Sleep"/>).
+    /// </summary>
+    private void OnSlept()
+    {
+        bool night = _context.Settings.DayNight && EdwinCraft.Core.Rules.Sleep.CanSleep(_clock.TimeOfDay);
+        if (night) _clock.TimeOfDay = EdwinCraft.Core.Rules.Sleep.TimeAfterSleeping(_clock.TimeOfDay);
+        _notice = EdwinCraft.Core.Content.UiText.T(night ? "hud.slept" : "hud.spawn_set");
+        _sinceNotice = System.Diagnostics.Stopwatch.StartNew();
+    }
+
     private void ToggleCrafting()
     {
         if (_paused) { if (_craftingOpen) TogglePause(); return; }
@@ -481,6 +513,7 @@ public class Game : IStates
             for (int i = _systems.Count - 1; i >= 0; i--) _systems[i].Exit();
             _systems.Clear();
             _cameras = null;
+            _multiplayer = null;
             _weather = null;
             _density = null;
             _ambience = null;

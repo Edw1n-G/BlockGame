@@ -106,7 +106,7 @@ public sealed class CharacterPreview : IStates
     }
 
     private DateTime LastWrite() => Directory.Exists(_directory)
-        ? Directory.GetFiles(_directory)
+        ? Directory.GetFiles(_directory, "*", SearchOption.AllDirectories)
             .Where(f => f.EndsWith(".json", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".glb", StringComparison.OrdinalIgnoreCase))
             .Select(File.GetLastWriteTimeUtc).DefaultIfEmpty().Max()
         : default;

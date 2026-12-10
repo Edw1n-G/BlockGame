@@ -29,8 +29,12 @@ The shipped `player`, `villager` and `critter` follow these rules:
 The meshes are generated with Blender (4.x, headless) by `tools/characters/build_characters.py`:
 
 ```
-blender -b --python tools/characters/build_characters.py -- [player] [villager] [critter]
+blender -b --python tools/characters/build_characters.py -- [player] [villager] [critter] [witch] ...
 ```
+
+The script is split into `common.py` (coordinates, paint helpers, joint graphs), `pipeline.py` (skin mesh, rig, UVs,
+painting, export) and `specs/<name>.py`, one module per character. With no names it builds all of them; the output is
+deterministic, so rebuilding an unchanged character gives the same `.glb` bytes.
 
 For each character the script lays out a graph of joints with radii (Blender's Skin modifier turns it into one welded
 surface), subdivides, smooths and decimates it to the triangle budget, rigs it with bones named like the parts the clips
@@ -72,6 +76,7 @@ reported with the file name in the console and that load is skipped.
 | `mesh` | A `.glb` file in the same folder with the skinned body (see above). Replaces `parts`. |
 | `parts` | List of parts built from shapes; a parent must come before its children. At most 32. |
 | `clips` | Named animations. |
+| `sharedClips` | Clip libraries from `Clips/` to use, e.g. `["humanoid"]` (see "Shared clips"); the character's own `clips` win. |
 | `npc` | How the kind spawns as an NPC (see "Spawning"); ignored for `player.json`. |
 
 ## Parts (shape-built characters)
@@ -138,6 +143,16 @@ renders front, three-quarter, side and back views into one image and exits.
 - `fps` above 0 snaps the animation to that many poses per second for a choppy retro look (the villager uses 12).
 - Switching clips cross-fades over 0.15 s.
 
+### Shared clips
+
+Clips that several characters can use live in `Clips/<library>.json` next to the character files: a JSON object of
+named clips in the same format as `clips`. A character lists the libraries it uses in `sharedClips` and gets every
+library clip it does not define itself. Library keys for parts the character does not have are skipped (the robed
+witch has no `legL`, the jester has `thighL` instead), while its own clips must only name its parts.
+
+Shipped: `Clips/humanoid.json` with `fall` and `swim`, used by every human NPC (the villager and the official take
+both, the others only `swim`). Add a clip there once and every humanoid NPC gets it.
+
 ### Clip names the game plays
 
 | Character | Clips (first one the model has is used) |
@@ -186,9 +201,12 @@ the vampire only at night, critters everywhere. A spot that no kind fits stays e
 ## Making a new NPC
 
 1. Copy `villager.json` or `critter.json` to a new name in the same folder and keep its clips.
-2. Add a spec to `tools/characters/build_characters.py` (copy `villager_spec`): joint graph, bones named like the
-   parts in the clips, paint function. Keep the feet at y = 0 and the figure about 1.8 high. Build it and point `mesh`
-   at the new `.glb`.
+2. Add a spec module `tools/characters/specs/<name>.py` (copy `specs/villager.py` and rename its function to
+   `<name>_spec`) and list the name in `SPECS` in `tools/characters/build_characters.py`: joint graph, bones named like
+   the parts in the clips, paint function. Shared helpers (paint noise, joint graphs, A-pose arms) are in
+   `tools/characters/common.py`, the mesh/rig/paint/export steps in `tools/characters/pipeline.py`. Keep the feet at
+   y = 0 and the figure about 1.8 high. Build it with `blender -b --python tools/characters/build_characters.py -- <name>`
+   and point `mesh` at the new `.glb`. List `"sharedClips": ["humanoid"]` to get the shared `fall` and `swim`.
 3. Give it an `npc` block (above) so it spawns where it fits.
 4. Run `EdwinCraft --characters` and keep it open while you edit; it reloads on save. In the game the new kind
    spawns alongside the others. `CharacterTests` checks that every shipped file loads, stands on its feet, fits the body

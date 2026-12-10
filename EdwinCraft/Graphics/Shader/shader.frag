@@ -6,6 +6,7 @@ centroid in float fragbrightness;
 centroid in float fragHorizontalDistance;
 centroid in vec3 fragWorld;
 centroid in float fragBlockLight;
+centroid in float fragTiled;
 
 uniform sampler2DArray uTexture;
 // Horizontal distance fog hides chunk streaming at the render distance edge. uFogEnd <= 0 disables it.
@@ -22,9 +23,16 @@ uniform float uWrapPeriod;
 #ifdef FLUID_DITHER
 // Texture layer of the fluid (water) block. Fluid faces are drawn with a screen-door pattern
 // (every other pixel) so terrain below stays visible without sorting. A separate program because
-// discard disables early depth testing for everything it draws.
+// discard disables early depth testing for everything it draws. The same program cuts out transparent texels of
+// see-through blocks (glass); with see-through water off, those texels show their colour instead.
 uniform float uFluidLayer;
 #endif
+
+// Moving textures: per entry (layer, scroll u, scroll v, wobble) from the block files' "scroll" and "wobble".
+#define MAX_ANIMATIONS 8
+uniform int uAnimCount;
+uniform vec4 uAnim[MAX_ANIMATIONS];
+uniform float uTime;
 
 out vec4 outColor;
 
@@ -63,7 +71,30 @@ void main()
     if (abs(fragTexCoords.z - uFluidLayer) < 0.5 && ((int(gl_FragCoord.x) + int(gl_FragCoord.y)) & 1) == 0)
         discard;
 #endif
-    vec4 texColor = texture(uTexture, fragTexCoords);
+    // Derivatives outside any branch, so mip selection stays right when an animated layer or tiled far terrain wraps
+    // its coordinates; smooth far terrain repeats the texture per cell, so distant slopes blend to the average colour.
+    vec2 uvDx = dFdx(fragTexCoords.xy), uvDy = dFdy(fragTexCoords.xy);
+    vec4 texColor;
+    int anim = -1;
+    for (int i = 0; i < uAnimCount; i++)
+        if (abs(fragTexCoords.z - uAnim[i].x) < 0.5) anim = i;
+    if (anim >= 0)
+    {
+        vec4 a = uAnim[anim];
+        vec2 uv = fragTexCoords.xy + a.yz * uTime;
+        // Ripples in world space, so neighbouring faces sway together without seams.
+        uv += a.w * vec2(sin(6.2831853 * (fragWorld.z * 0.25 + fragWorld.y * 0.25 + uTime * 0.35)),
+                         sin(6.2831853 * (fragWorld.x * 0.25 - fragWorld.y * 0.25 + uTime * 0.27)));
+        texColor = textureGrad(uTexture, vec3(fract(uv), fragTexCoords.z), uvDx, uvDy);
+    }
+    else if (fragTiled > 0.5)
+        texColor = textureGrad(uTexture, vec3(fract(fragTexCoords.xy), fragTexCoords.z), uvDx, uvDy);
+    else texColor = texture(uTexture, fragTexCoords);
+#ifdef FLUID_DITHER
+    // See-through blocks (glass) cut out their transparent texels; every other block texture is opaque.
+    if (texColor.a < 0.5)
+        discard;
+#endif
     if (abs(fragTexCoords.z - uGrassLayer) < 0.5 || abs(fragTexCoords.z - uLeavesLayer) < 0.5)
         texColor.rgb *= foliageTint(fragWorld.xz);
     // Lanterns light their surroundings with a warm colour; whichever is brighter, daylight or lantern light, wins.

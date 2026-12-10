@@ -1,0 +1,24 @@
+{
+  "name": "Coal Ore",
+  "tags": [
+    "tag:block",
+    "tag:mineable_pickaxe",
+    "tag:not_on_starting_hotbar",
+    "tag:earth",
+    "tag:ore"
+  ],
+  "properties": {
+    "hardness": 3,
+    "isSolid": true,
+    "isTransparent": false,
+    "lightEmission": 0,
+    "sound": "stone"
+  },
+  // Generation: veins per chunk (16x16x16) on average, blocks per vein, world heights. See docs/blocks in Documentation.md.
+  "ore": { "veinsPerChunk": 3, "veinSize": 10, "minY": -256, "maxY": 64 },
+  "textures": {
+    "top": "core:coal_ore",
+    "bottom": "core:coal_ore",
+    "sides": "core:coal_ore"
+  }
+}

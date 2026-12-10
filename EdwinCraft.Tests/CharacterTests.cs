@@ -494,6 +494,50 @@ public sealed class CharacterTests
         }
     }
 
+    [Fact]
+    public void SharedClipLibrariesFillInClipsAndSkipPartsTheCharacterLacks()
+    {
+        string dir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(dir, CharacterModel.ClipLibraryFolder));
+            File.WriteAllText(Path.Combine(dir, CharacterModel.ClipLibraryFolder, "lib.json"), """
+                {
+                  // "tail" is not a part of TwoParts: library clips skip it.
+                  "fall": { "length": 0.5, "keys": { "arm": [ { "time": 0, "rotate": [0, 0, 60] } ], "tail": [ { "time": 0, "rotate": [1, 0, 0] } ] } },
+                  "idle": { "length": 9, "keys": { "arm": [ { "time": 0, "rotate": [0, 0, 0] } ] } },
+                }
+                """);
+            var model = CharacterModel.Parse(TwoParts.Replace("\"parts\":", "\"sharedClips\": [\"lib\"], \"parts\":"), "shared", dir);
+            Assert.Equal(0.5f, model.Clips["fall"].Length);
+            Assert.NotNull(model.Clips["fall"].Tracks[1]);
+            // The character's own idle wins over the library's.
+            Assert.Equal(1f, model.Clips["idle"].Length);
+
+            var missing = Assert.Throws<FormatException>(() => CharacterModel.Parse(
+                TwoParts.Replace("\"parts\":", "\"sharedClips\": [\"nope\"], \"parts\":"), "missing", dir));
+            Assert.Contains("nope", missing.Message);
+            Assert.Throws<FormatException>(() => CharacterModel.Parse(
+                TwoParts.Replace("\"parts\":", "\"sharedClips\": [\"../lib\"], \"parts\":"), "escape", dir));
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public void ShippedHumanoidNpcsGetSwimAndFallFromTheSharedLibrary()
+    {
+        var models = CharacterModel.LoadDirectory(CharacterFolder);
+        foreach (string name in new[] { "villager", "official", "witch", "vampire", "jester" })
+        {
+            Assert.True(models[name].Clips.ContainsKey("swim"), $"{name} has no swim clip");
+            Assert.True(models[name].Clips.ContainsKey("fall"), $"{name} has no fall clip");
+        }
+        Assert.DoesNotContain("swim", models["critter"].Clips.Keys);
+    }
+
     private static Vector3 Position(float[] data, int vertex) =>
         new(data[vertex * CharacterMesh.Stride], data[vertex * CharacterMesh.Stride + 1], data[vertex * CharacterMesh.Stride + 2]);
 

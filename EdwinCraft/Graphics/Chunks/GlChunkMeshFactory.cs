@@ -29,13 +29,16 @@ internal sealed class GlChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
 
     // Two 16-byte rows match std430 and leave space for future chunk metadata. The origin is in whole blocks so the
     // shader can subtract the camera's block exactly (camera-relative rendering, see CameraOrigin).
-    // HiddenOctants: bit i hides the faces in octant i (LodRing.Children order), where a LOD0 child already draws.
+    // HiddenOctants: bit i hides the faces in octant i (LodRing.Children order), where a child one level down draws.
+    // Flags: bit 0 = smooth far-terrain triangles (SurfaceNets records) instead of block faces.
     [StructLayout(LayoutKind.Sequential)]
     internal struct ChunkTransform
     {
         public int OriginX, OriginY, OriginZ; public float Scale;
-        public uint HiddenOctants, Reserved0, Reserved1, Reserved2;
+        public uint HiddenOctants, Flags, Reserved1, Reserved2;
     }
+
+    internal const uint SmoothFlag = 1;
 
     public GlChunkMeshFactory(GL gl, int slabBytes = MeshPageAllocator.SlabBytes, int pageFaces = MeshPageAllocator.PageFaces)
     {
@@ -80,10 +83,14 @@ internal sealed class GlChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
 
     public IChunkGpuMesh Create(ReadOnlySpan<uint> faces) => Create(faces, Matrix4x4.Identity);
 
-    public unsafe IChunkGpuMesh Create(ReadOnlySpan<uint> faces, Matrix4x4 model)
+    public IChunkGpuMesh Create(ReadOnlySpan<uint> faces, Matrix4x4 model) => Create(faces, model, smooth: false);
+
+    public unsafe IChunkGpuMesh Create(ReadOnlySpan<uint> faces, Matrix4x4 model, bool smooth)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (faces.Length == 0 || faces.Length % 2 != 0) throw new ArgumentException("Expected packed faces.", nameof(faces));
+        // A triangle is two records; pages hold an even number of records, so no triangle spans two draw commands.
+        if (smooth && faces.Length % 4 != 0) throw new ArgumentException("Expected whole smooth triangles.", nameof(faces));
         if (model.M11 != model.M22 || model.M11 != model.M33 || model.M12 != 0 || model.M13 != 0 ||
             model.M21 != 0 || model.M23 != 0 || model.M31 != 0 || model.M32 != 0 || model.M14 != 0 || model.M24 != 0 || model.M34 != 0 || model.M44 != 1)
             throw new ArgumentException("Chunk transform must be uniform scale plus translation.", nameof(model));
@@ -101,7 +108,8 @@ internal sealed class GlChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
                 Array.Resize(ref _transforms, checked(_transforms.Length * 2));
                 ResizeTransforms();
             }
-            _transforms[slot] = new() { OriginX = (int)model.M41, OriginY = (int)model.M42, OriginZ = (int)model.M43, Scale = model.M11 };
+            _transforms[slot] = new() { OriginX = (int)model.M41, OriginY = (int)model.M42, OriginZ = (int)model.M43, Scale = model.M11,
+                Flags = smooth ? SmoothFlag : 0 };
             int staged = -1;
             if (_staging != null)
             {
@@ -128,7 +136,7 @@ internal sealed class GlChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
             }
             _peakReserved = Math.Max(_peakReserved, Allocator.ReservedBytes);
             _peakPadding = Math.Max(_peakPadding, Allocator.PaddingBytes);
-            return new GlChunkMesh(this, allocation, slot);
+            return new GlChunkMesh(this, allocation, slot) { Smooth = smooth };
         }
         catch
         {
@@ -164,6 +172,7 @@ internal sealed class GlChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
     {
         ObjectDisposedException.ThrowIf(mesh.Disposed, mesh);
         if (_transforms[mesh.Slot].HiddenOctants == mask) return;
+        // Only the octant bits change; the flags stay as uploaded.
         _transforms[mesh.Slot].HiddenOctants = mask;
         WriteTransform(mesh.Slot);
     }
@@ -181,7 +190,7 @@ internal sealed class GlChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
     internal void AddDraw(GlChunkMesh mesh)
     {
         ObjectDisposedException.ThrowIf(mesh.Disposed, mesh);
-        _commands.Add(mesh.Allocation, mesh.Slot);
+        _commands.Add(mesh.Allocation, mesh.Slot, mesh.Smooth);
         SubmittedChunks++;
     }
 

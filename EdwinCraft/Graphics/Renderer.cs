@@ -6,6 +6,7 @@ using EdwinCraft.Graphics.Chunks;
 using EdwinCraft.Core.Terrain.Meshing;
 using EdwinCraft.Core.Player;
 using EdwinCraft.Player;
+using EdwinCraft.Terrain.Selection;
 using EdwinCraft.Core.Terrain.Chunks;
 using EdwinCraft.Core.Terrain;
 using EdwinCraft.Textures;
@@ -98,8 +99,11 @@ public class Renderer : IDisposable
         ushort grassId = registry.FirstWithTint("grass"), leavesId = registry.FirstWithTint("leaves");
         float grass = grassId != 0 ? registry.Get(grassId, BlockDefinitionLoader.Top) : -1;
         float leaves = leavesId != 0 ? registry.Get(leavesId, BlockDefinitionLoader.Top) : -1;
+        // Moving textures ("scroll" / "wobble" in block files: water, lava).
+        var animations = registry.TextureAnimations().Take(ShaderManager.MaxTextureAnimations)
+            .Select(a => new System.Numerics.Vector4(a.Layer, a.Scroll.X, a.Scroll.Y, a.Wobble)).ToArray();
         foreach (var shader in new[] { _terrainshader, _fluidShader })
-            if (shader != null) { shader.GrassLayer = grass; shader.LeavesLayer = leaves; }
+            if (shader != null) { shader.GrassLayer = grass; shader.LeavesLayer = leaves; shader.TextureAnimations = animations; }
         _highlight = new BlockHighlight(_gl);
         _sky = new Sky(_gl);
         _terrainTexture = terrainTexture;
@@ -110,8 +114,15 @@ public class Renderer : IDisposable
     /// <summary>Opaque-fog distance in blocks for a LOD1 ring radius in LOD1 chunks.</summary>
     internal static float Lod1FogEndFor(int lod1Chunks) => Math.Max(1, lod1Chunks - 0.5f) * 32;
 
-    // LOD1 chunks give way octant by octant: each LOD0 child with a published mesh (empty meshes count) hides its octant.
-    private byte ResidentChildren(ChunkCoord lod1) => LodRing.ResidentChildMask(lod1, ChunkProvider.LoadedChunks);
+    /// <summary>Smallest far plane; the far terrain levels push it out to their fog end.</summary>
+    public const float MinFarPlane = 1500f;
+
+    /// <summary>Far plane for a fog end: the fogged-out terrain behind it never needs depth.</summary>
+    internal static float FarPlaneFor(float fogEnd) => Math.Max(MinFarPlane, fogEnd + 256f);
+
+    // Far chunks give way octant by octant: each child one level down with a published mesh (empty meshes count)
+    // hides its octant.
+    private byte ResidentChildren(ChunkCoord parent) => LodRing.ResidentChildMask(parent, ChunkProvider.LoadedChunks);
     /// <summary>Uploads every queued mesh without a time budget; false when the GPU page budget is full.</summary>
     private bool UploadAll(System.Collections.Concurrent.ConcurrentQueue<BaseMesher> queue)
     {
@@ -136,6 +147,34 @@ public class Renderer : IDisposable
         return true;
     }
 
+
+    /// <summary>
+    /// Uploads queued meshes until the queue is empty (true) or the deadline passes or the GPU budget is full (false).
+    /// </summary>
+    private bool UploadWithin(System.Collections.Concurrent.ConcurrentQueue<BaseMesher> queue, long deadline)
+    {
+        while (queue.TryDequeue(out BaseMesher? chunk))
+        {
+            if (!ChunkProvider.IsUploadCurrent(chunk))
+            {
+                chunk.Dispose();
+                continue;
+            }
+            if (_pagedMeshes != null && !_pagedMeshes.CanUpload(checked((int)chunk.FaceCount)))
+            {
+                // Keep CPU ownership and the previous resident mesh; retry after retirement, budget recovery
+                // or once the GPU has consumed earlier staged copies.
+                queue.Enqueue(chunk);
+                return false;
+            }
+            long uploadStart = Stopwatch.GetTimestamp();
+            chunk.UploadToGpu();
+            ChunkProvider.Metrics.Uploaded(Stopwatch.GetTimestamp() - uploadStart);
+            ChunkProvider.AcceptUpload(chunk);
+            if (Stopwatch.GetTimestamp() >= deadline) return false;
+        }
+        return true;
+    }
 
     /// <summary>Opaque-fog distance in blocks for a horizontal render distance in chunks.</summary>
     internal static float FogEndFor(int renderDistanceChunks) => Math.Max(1, renderDistanceChunks - 0.5f) * 16;
@@ -173,13 +212,19 @@ public class Renderer : IDisposable
         var settings = ChunkProvider.Settings;
         // End fog half a chunk inside the selection so the outermost ring never pops in visibly.
         _activeShader = settings.SeeThroughWater && _fluidShader != null ? _fluidShader : _terrainshader;
-        _activeShader.FogEnd = CameraInWater ? UnderwaterFogEnd
-            : !settings.Fog ? 0
-            : settings.Lod ? Math.Max(Lod1FogEndFor(settings.Lod1Distance), FogEndFor(settings.RenderDistance)) : FogEndFor(settings.RenderDistance);
+        // Terrain ends at the outer edge of the farthest level that loads.
+        float terrainEnd = settings.Lod ? Math.Max(LodRingRequestor.OuterEdgeBlocks(settings), FogEndFor(settings.RenderDistance)) : FogEndFor(settings.RenderDistance);
+        _activeShader.FogEnd = CameraInLava ? InLavaFogEnd : CameraInWater ? UnderwaterFogEnd : !settings.Fog ? 0 : terrainEnd;
+        // Depth must reach the whole loaded terrain (far LOD levels reach thousands of blocks).
+        float far = FarPlaneFor(terrainEnd);
+        _camera.farPlane = far;
+        if (ViewCamera is { } view) view.farPlane = far;
         _activeShader.SnapGrid = VertexSnapGrid;
+        // Wrapped hourly so the float keeps its precision in long sessions (moving textures jump once an hour).
+        _activeShader.AnimationTime = (float)(_cloudClock.Elapsed.TotalSeconds % 3600);
         _activeShader.FieldOfView = settings.FieldOfView * (Zoomed ? ZoomFactor : 1 + SprintFovBoost * SprintFovBlend);
         Frustum frustum = _activeShader.Use(_gl, _camera, ViewCamera);
-        if (settings.SkyGradient && _sky != null && !CameraInWater)
+        if (settings.SkyGradient && _sky != null && !CameraInWater && !CameraInLava)
         {
             float time = TimeOfDay ?? 0.5f;
             float cover = settings.Clouds ? Clouds.Cover(RainIntensity) : 0;
@@ -196,33 +241,10 @@ public class Renderer : IDisposable
         // and an edit on a chunk border updates both chunks together. The streaming budget starts after them.
         bool uploadsBlocked = !UploadAll(ChunkProvider.UrgentUploadQueue);
         long uploadsStart = Stopwatch.GetTimestamp();
-        long maxTicks = (long)(UploadBudgetMilliseconds / 1000.0 * Stopwatch.Frequency);
-        while (!uploadsBlocked && ChunkProvider.UploadQueue.TryDequeue(out BaseMesher? chunk))
-        {
-            if (!ChunkProvider.IsUploadCurrent(chunk))
-            {
-                chunk.Dispose();
-                continue;
-            }
-            
-            if (_pagedMeshes != null && !_pagedMeshes.CanUpload(checked((int)chunk.FaceCount)))
-            {
-                // Keep CPU ownership and the previous resident mesh; retry after retirement, budget recovery
-                // or once the GPU has consumed earlier staged copies.
-                ChunkProvider.UploadQueue.Enqueue(chunk);
-                break;
-            }
-            long uploadStart = Stopwatch.GetTimestamp();
-            chunk.UploadToGpu();
-            ChunkProvider.Metrics.Uploaded(Stopwatch.GetTimestamp() - uploadStart);
-
-            ChunkProvider.AcceptUpload(chunk);
-            
-            if (Stopwatch.GetTimestamp() - uploadsStart >= maxTicks)
-            {
-                break;
-            }
-        }
+        long deadline = uploadsStart + (long)(UploadBudgetMilliseconds / 1000.0 * Stopwatch.Frequency);
+        // Nearby terrain first; far terrain gets what is left of the budget.
+        if (!uploadsBlocked && UploadWithin(ChunkProvider.UploadQueue, deadline))
+            UploadWithin(ChunkProvider.FarUploadQueue, deadline);
 
         _pagedMeshes?.EndUploads();
 
@@ -236,11 +258,11 @@ public class Renderer : IDisposable
             bool inTarget = coverage?.Visit(chunk.ChunkPosition) == true;
             if (chunk.IsEmpty) continue;
             if (!frustum.IsInFrustum(chunk.ChunkPosition, wrapReference)) continue;
-            if (chunk.ChunkPosition.LodLevel == 1)
+            if (chunk.ChunkPosition.LodLevel >= 1)
             {
                 byte hidden = ResidentChildren(chunk.ChunkPosition);
                 if (hidden == 0xFF) continue;
-                if (chunk.GpuMesh is GlChunkMesh lod1Mesh) _pagedMeshes?.SetHiddenOctants(lod1Mesh, hidden);
+                if (chunk.GpuMesh is GlChunkMesh farMesh) _pagedMeshes?.SetHiddenOctants(farMesh, hidden);
             }
             _drawList.Add(chunk, inTarget, wrapReference);
         }
@@ -327,6 +349,8 @@ public class Renderer : IDisposable
 
     /// <summary>Whether the viewing camera is inside water: short blue fog, no sky.</summary>
     public bool CameraInWater { get; set; }
+    /// <summary>Whether the viewing camera is inside lava: glowing orange fog a few blocks deep, no sky. Wins over water.</summary>
+    public bool CameraInLava { get; set; }
     /// <summary>While true (zoom key held) the field of view shrinks by <see cref="ZoomFactor"/>.</summary>
     public bool Zoomed { get; set; }
     /// <summary>0 = normal field of view, 1 = fully widened for sprinting; eased by <see cref="EaseSprintFov"/>.</summary>
@@ -350,13 +374,18 @@ public class Renderer : IDisposable
     public static readonly System.Numerics.Vector3 UnderwaterColor = new(0.08f, 0.22f, 0.45f);
     /// <summary>Underwater visibility in blocks.</summary>
     public const float UnderwaterFogEnd = 24f;
+    /// <summary>Fog color inside lava; it glows, so daylight does not dim it.</summary>
+    public static readonly System.Numerics.Vector3 InLavaColor = new(0.85f, 0.28f, 0.04f);
+    /// <summary>Visibility inside lava in blocks.</summary>
+    public const float InLavaFogEnd = 3f;
 
     public void Clear()
     {
         var sky = TimeOfDay is { } time ? DayCycle.SkyColor(time) : DayCycle.DaySky;
         float daylight = TimeOfDay is { } t ? DayCycle.Light(t) : 1;
         if (CameraInWater) sky = UnderwaterColor * daylight;
-        float overcast = 1 - RainDarkening * Math.Clamp(RainIntensity, 0, 1);
+        float overcast = CameraInLava ? 1 : 1 - RainDarkening * Math.Clamp(RainIntensity, 0, 1);
+        if (CameraInLava) sky = InLavaColor;
         sky *= overcast;
         daylight *= overcast;
         _gl.ClearColor(sky.X, sky.Y, sky.Z, 1f);

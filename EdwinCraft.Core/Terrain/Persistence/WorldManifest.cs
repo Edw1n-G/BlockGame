@@ -24,6 +24,10 @@ public sealed record WorldManifest
     public bool WrapWorld { get; init; }
     public bool Trees { get; init; }
     public bool Caves { get; init; }
+    /// <summary>Ore veins; missing (null) in worlds made before ores existed, which stay without them.</summary>
+    public bool? Ores { get; init; }
+    /// <summary>Lava in deep caves; null in worlds made before lava existed, which stay without it.</summary>
+    public bool? Lava { get; init; }
     public bool Biomes { get; init; }
     public bool Water { get; init; }
     /// <summary>World time of day (see DayCycle), shared by everyone in the world.</summary>
@@ -41,6 +45,8 @@ public sealed record WorldManifest
         WrapWorld = settings.WrapWorld,
         Trees = settings.Trees,
         Caves = settings.Caves,
+        Ores = settings.Ores,
+        Lava = settings.Lava,
         Biomes = settings.Biomes,
         Water = settings.Water,
         TimeOfDay = timeOfDay,
@@ -58,6 +64,8 @@ public sealed record WorldManifest
         settings.WrapWorld = WrapWorld;
         settings.Trees = Trees;
         settings.Caves = Caves;
+        settings.Ores = Ores ?? false;
+        settings.Lava = Lava ?? false;
         settings.Biomes = Biomes;
         settings.Water = Water;
     }

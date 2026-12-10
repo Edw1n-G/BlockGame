@@ -55,12 +55,13 @@ public sealed class DedicatedServer : IDisposable
             settings.Biomes, settings.Water, PlayerSimulation.TickRate, settings.PlayerMoveSpeed);
         var network = new NetworkOptions { Port = options.Port, MaxPlayers = options.MaxPlayers };
         Fingerprint = BlockManifest.From(registry).Fingerprint;
-        Replication = new PlayerReplicationServer(new NetworkServer(new LiteNetTransport(network), network, Fingerprint, world),
+        Replication = new PlayerReplicationServer(new NetworkServer(new LiteNetTransport(network, _log), network, Fingerprint, world),
             new PlayerSimulation(_terrain.IsSolid, _terrain.IsFluid, settings.PlayerMoveSpeed),
             _ => new PlayerSimState(spawnFeet, 0, false, 0, 0, true));
         Replication.EnableBlocks(_terrain.GetBlock, _terrain.SetBlock, registry.BlockCount);
         _registry = registry;
         Replication.Network.PlayerJoined += p => _log($"[Server] {p.Name} joined as player {p.PlayerId}.");
+        Replication.Network.JoinRejected += why => _log($"[Server] Join rejected: {why}");
         Replication.Network.PlayerLeft += (p, cause) => _log($"[Server] {p.Name} left ({cause}).");
     }
 
@@ -91,7 +92,8 @@ public sealed class DedicatedServer : IDisposable
             _log($"[Server] Could not listen on UDP port {Options.Port}.");
             return false;
         }
-        _log($"[Server] Listening on UDP port {Replication.Network.Port}, seed {Options.Seed}, spawn {SpawnFeet}, up to {Options.MaxPlayers} players.");
+        _log($"[Server] Listening on UDP port {Replication.Network.Port} (all IPv4 addresses), seed {Options.Seed}, spawn {SpawnFeet}, up to {Options.MaxPlayers} players, content {Fingerprint:x16}.");
+        _log($"[Server] Players join with <address>:{Replication.Network.Port}. Forwarded ports must be UDP and point to this port (--port N to change it).");
         for (int i = 0; i < Options.Bots; i++)
         {
             var bot = new PlayerReplicationClient(new NetworkClient(new LiteNetTransport(new NetworkOptions()), new NetworkOptions(), Fingerprint),

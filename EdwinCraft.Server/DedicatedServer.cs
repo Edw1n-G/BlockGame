@@ -86,8 +86,8 @@ public sealed class DedicatedServer : IDisposable
         _clock += seconds;
         for (int i = 0; i < _bots.Count; i++)
         {
-            // Each bot walks a slow circle of its own.
-            float yaw = (float)((_clock * 40 + i * 90) % 360);
+            // Each bot walks its own small circle (about 2.5 blocks across) near the spawn.
+            float yaw = (float)((_clock * 120 + i * 90) % 360);
             _bots[i].Update(seconds, () => new PlayerReplicationClient.TickInput(new PlayerCommand(Vector3.UnitZ, yaw), 0, true));
         }
         Replication.Update(seconds);

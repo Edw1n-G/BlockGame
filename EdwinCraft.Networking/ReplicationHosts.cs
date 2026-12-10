@@ -55,7 +55,8 @@ public sealed class PlayerReplicationServer : IDisposable
 /// </summary>
 public sealed class PlayerReplicationClient : IDisposable
 {
-    private readonly FixedTick _tick = new(PlayerSimulation.TickRate);
+    // Up to 12 ticks per update, so a client drawing only 5-10 frames per second still sends every command.
+    private readonly FixedTick _tick = new(PlayerSimulation.TickRate, maxStepsPerFrame: 12);
     private readonly Func<int, int, int, bool> _isSolid;
     private readonly Func<int, int, int, bool>? _isFluid;
     private readonly uint _firstSequence;
@@ -75,6 +76,9 @@ public sealed class PlayerReplicationClient : IDisposable
     }
 
     public NetworkClient Network { get; }
+    /// <summary>Fraction (0..1) of the next tick already elapsed; blend <see cref="ClientPlayers.PreviousPredicted"/> to <see cref="ClientPlayers.Predicted"/> by it.</summary>
+    public double TickAlpha => _tick.Alpha;
+
     /// <summary>Null until the first snapshot arrived.</summary>
     public ClientPlayers? Players { get; private set; }
 
@@ -87,11 +91,14 @@ public sealed class PlayerReplicationClient : IDisposable
         if (Players == null || Network.State != ClientState.Playing) return;
         Players.AdvanceClock(seconds);
         int steps = _tick.Advance(seconds);
+        if (steps == 0) return;
         for (int i = 0; i < steps; i++)
         {
             var input = sampleInput();
-            if (Players.Predict(input.Command, input.PitchDegrees, input.Walk) is { } batch) Network.Send(batch);
+            Players.Predict(input.Command, input.PitchDegrees, input.Walk);
         }
+        // One packet per update: this update's commands plus the usual repeats of older ones.
+        if (Players.Batch(steps + ClientPlayers.RedundantCommands - 1) is { } batch) Network.Send(batch);
     }
 
     private ClientPlayers Create(WelcomePacket welcome) =>

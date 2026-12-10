@@ -1,0 +1,145 @@
+using System.Numerics;
+using EdwinCraft.Core.Blocks;
+using EdwinCraft.Core.Player;
+using EdwinCraft.Core.PhysicsSystem;
+using EdwinCraft.Core.Settings;
+using EdwinCraft.Core.Terrain;
+using EdwinCraft.Networking;
+using EdwinCraft.Player;
+
+namespace EdwinCraft.Systems;
+
+/// <summary>
+/// A server connection the start menu made, handed to the next <see cref="States.Game"/>: the welcomed client, what
+/// to show for it, and the settings to put back when the game ends (joining changes seed, world and save folder).
+/// </summary>
+public sealed class PendingJoin(NetworkClient client, string server, GameSettings restore)
+{
+    public NetworkClient Client { get; } = client;
+    public string Server { get; } = server;
+    public GameSettings Restore { get; } = restore;
+
+    /// <summary>Set by the menu, taken by the game that starts next.</summary>
+    public static PendingJoin? Next { get; set; }
+
+    /// <summary>
+    /// Makes <paramref name="settings"/> generate the server's world (seed, graph, size, toggles, fly speed) and keeps
+    /// this server's local saves in their own folder, apart from single-player worlds.
+    /// </summary>
+    public static void ApplyWorld(GameSettings settings, WorldDescription world, string server)
+    {
+        settings.Seed = world.Seed;
+        settings.Worldtype = world.WorldGraph;
+        settings.SetMapSize(world.MapSize);
+        settings.WrapWorld = world.WrapWorld;
+        settings.Trees = world.Trees;
+        settings.Caves = world.Caves;
+        settings.Biomes = world.Biomes;
+        settings.Water = world.Water;
+        settings.PlayerMoveSpeed = world.PlayerMoveSpeed;
+        string folder = string.Concat(server.Select(c => char.IsLetterOrDigit(c) ? c : '_'));
+        settings.SaveDirectory = Path.Combine(GameSettings.DefaultSaveDirectory, "multiplayer", folder);
+    }
+
+    /// <summary>Puts the single-player world settings back after playing on a server.</summary>
+    public static void RestoreWorld(GameSettings settings, GameSettings saved)
+    {
+        settings.Seed = saved.Seed;
+        settings.Worldtype = saved.Worldtype;
+        settings.SetMapSize(saved.MapSize);
+        settings.WrapWorld = saved.WrapWorld;
+        settings.Trees = saved.Trees;
+        settings.Caves = saved.Caves;
+        settings.Biomes = saved.Biomes;
+        settings.Water = saved.Water;
+        settings.PlayerMoveSpeed = saved.PlayerMoveSpeed;
+        settings.SaveDirectory = saved.SaveDirectory;
+    }
+}
+
+/// <summary>
+/// Playing on a server: the server simulates the player on its own tick, this system sends one predicted command per
+/// 60 Hz tick (<see cref="PlayerReplicationClient"/>), puts the camera at the predicted eyes every frame (blended
+/// between ticks) and shows the other players with the player figure. Block edits stay local for now (they are not
+/// sent yet). When the connection ends, local movement takes over again and the overlay says why.
+/// </summary>
+public sealed class Multiplayer : IGameSystem
+{
+    private readonly PendingJoin _join;
+    private readonly PlayerReplicationClient _replication;
+    private readonly PlayerCharacter _player;
+    private readonly PlayerMovement _movement;
+    private readonly CharacterCast? _cast;
+    private bool _synced;
+    private bool _ended;
+
+    public Multiplayer(PendingJoin join, PlayerCharacter player, PlayerMovement movement, World world, CharacterCast? cast)
+    {
+        _join = join;
+        _player = player;
+        _movement = movement;
+        _cast = cast;
+        _replication = new PlayerReplicationClient(join.Client, world.IsSolidForMovement, world.IsFluid);
+        movement.NetworkDriven = true;
+    }
+
+    /// <summary>One line for the overlay: server, players and corrections, or why the connection ended.</summary>
+    public string Status
+    {
+        get
+        {
+            var client = _join.Client;
+            if (client.State is ClientState.Failed or ClientState.Disconnected) return $"{_join.Server}: {client.FailureReason ?? "disconnected"}";
+            if (_replication.Players is not { } players) return $"{_join.Server}: {client.State}";
+            return $"{_join.Server}: {players.RemotePlayers().Count + 1} players, correction {players.LastCorrection:F2}";
+        }
+    }
+
+    public void Update(float seconds)
+    {
+        if (_ended) return;
+        _replication.Update(seconds, Sample);
+        if (_join.Client.State is ClientState.Failed or ClientState.Disconnected)
+        {
+            // The server is gone: play on locally.
+            _ended = true;
+            _movement.NetworkDriven = false;
+            _cast?.UpdateRemotePlayers(seconds, []);
+            Console.WriteLine($"[Multiplayer] {Status}");
+            return;
+        }
+        if (_replication.Players is not { HasState: true } players) return;
+        float alpha = (float)Math.Clamp(_replication.TickAlpha, 0, 1);
+        var feet = Vector3.Lerp(players.PreviousPredicted.Feet, players.Predicted.Feet, alpha);
+        _player.SetPosition(feet + new Vector3(0, PlayerBody.EyeHeight, 0));
+        _cast?.UpdateRemotePlayers(seconds, players.RemotePlayers().Select(p => (p.PlayerId, p.Position, p.YawDegrees, p.Walking)).ToList());
+    }
+
+    private PlayerReplicationClient.TickInput Sample()
+    {
+        if (!_synced && _replication.Players is { HasState: true } players)
+        {
+            // Before the first command: start in the mode the server has the player in.
+            _synced = true;
+            if (players.Predicted.Walking != _player.IsWalking) _player.ToggleWalkMode();
+        }
+        var command = _movement.LastCommand;
+        return new PlayerReplicationClient.TickInput(command with { YawDegrees = _player.Camera.Yaw, MovementFraction = 1 }, _player.Camera.Pitch, _player.IsWalking);
+    }
+
+    public void Exit()
+    {
+        _movement.NetworkDriven = false;
+        var client = _join.Client;
+        client.Disconnect();
+        // Give the goodbye a moment to leave before the socket closes.
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (client.State == ClientState.Disconnecting && watch.ElapsedMilliseconds < 300)
+        {
+            client.Update();
+            Thread.Sleep(5);
+        }
+        client.Dispose();
+        PendingJoin.RestoreWorld(GameSettings.Current, _join.Restore);
+    }
+}

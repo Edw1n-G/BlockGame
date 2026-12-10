@@ -16,8 +16,11 @@ namespace EdwinCraft.Networking;
 /// </summary>
 public sealed class ServerPlayers
 {
-    /// <summary>Commands that may wait for their tick per player (about 130 ms at 60 Hz).</summary>
-    public const int MaxBufferedCommands = 8;
+    /// <summary>
+    /// Commands that may wait for their tick per player (about 270 ms at 60 Hz): enough for a client that draws only a
+    /// few frames per second and sends its commands in bursts, small enough that a backlog cannot build up.
+    /// </summary>
+    public const int MaxBufferedCommands = 16;
     /// <summary>Commands further ahead of the last processed one than this are dropped.</summary>
     public const int MaxCommandsAhead = 256;
     /// <summary>Ticks a missing command is waited for before it counts as lost.</summary>

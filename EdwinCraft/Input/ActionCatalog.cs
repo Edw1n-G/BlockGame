@@ -1,4 +1,5 @@
 using Silk.NET.Input;
+using static EdwinCraft.Core.Content.UiText;
 
 namespace EdwinCraft.Input;
 
@@ -6,8 +7,9 @@ namespace EdwinCraft.Input;
 public enum ActionCategory { Movement, Blocks, View, Window, Development }
 
 /// <summary>
-/// One action's default input, its German label for the control lists and its category. <paramref name="Hint"/> is
-/// added after the keys ("(halten)", "Mausrad"). Actions with the same label share one row in the lists.
+/// One action's default input, the text key of its label for the control lists (Content/Core/Text) and its category.
+/// <paramref name="Hint"/> is the text key of a note added after the keys ("(halten)", "Mausrad"). Actions with the
+/// same label share one row in the lists.
 /// </summary>
 public sealed record ActionInfo(Actions Action, Key? Key, MouseButton? Mouse, string Label, ActionCategory Category, string? Hint = null);
 
@@ -20,42 +22,42 @@ public static class ActionCatalog
 {
     public static readonly IReadOnlyList<ActionInfo> All =
     [
-        new(Actions.Forward, Key.W, null, "Bewegen", ActionCategory.Movement),
-        new(Actions.Left, Key.A, null, "Bewegen", ActionCategory.Movement),
-        new(Actions.Backward, Key.S, null, "Bewegen", ActionCategory.Movement),
-        new(Actions.Right, Key.D, null, "Bewegen", ActionCategory.Movement),
-        new(Actions.Up, Key.Space, null, "Springen / hoch (2×: Fliegen)", ActionCategory.Movement),
-        new(Actions.Down, Key.ShiftLeft, null, "Schleichen / runter", ActionCategory.Movement),
-        new(Actions.Sprint, Key.ControlLeft, null, "Sprinten", ActionCategory.Movement),
-        new(Actions.ToggleWalkMode, Key.G, null, "Laufen oder Fliegen", ActionCategory.Movement),
-        new(Actions.DestroyBlock, null, MouseButton.Left, "Block abbauen", ActionCategory.Blocks),
-        new(Actions.PlaceBlock, null, MouseButton.Right, "Block setzen", ActionCategory.Blocks),
-        new(Actions.PickBlock, null, MouseButton.Middle, "Block aufnehmen", ActionCategory.Blocks),
-        new(Actions.HotbarSlot1, Key.Number1, null, "Block wählen", ActionCategory.Blocks, "Mausrad"),
-        new(Actions.HotbarSlot2, Key.Number2, null, "Block wählen", ActionCategory.Blocks, "Mausrad"),
-        new(Actions.HotbarSlot3, Key.Number3, null, "Block wählen", ActionCategory.Blocks, "Mausrad"),
-        new(Actions.HotbarSlot4, Key.Number4, null, "Block wählen", ActionCategory.Blocks, "Mausrad"),
-        new(Actions.HotbarSlot5, Key.Number5, null, "Block wählen", ActionCategory.Blocks, "Mausrad"),
-        new(Actions.HotbarSlot6, Key.Number6, null, "Block wählen", ActionCategory.Blocks, "Mausrad"),
-        new(Actions.HotbarSlot7, Key.Number7, null, "Block wählen", ActionCategory.Blocks, "Mausrad"),
-        new(Actions.HotbarSlot8, Key.Number8, null, "Block wählen", ActionCategory.Blocks, "Mausrad"),
-        new(Actions.HotbarSlot9, Key.Number9, null, "Block wählen", ActionCategory.Blocks, "Mausrad"),
-        new(Actions.ToggleCrafting, Key.E, null, "Herstellen (beim Laufen)", ActionCategory.Blocks),
-        new(Actions.ToggleMinimap, Key.M, null, "Karte", ActionCategory.View),
-        new(Actions.Zoom, Key.C, null, "Zoom", ActionCategory.View, "(halten)"),
-        new(Actions.ToggleThirdPerson, Key.F5, null, "Dritte Person", ActionCategory.View),
-        new(Actions.Screenshot, Key.F2, null, "Screenshot", ActionCategory.View),
-        new(Actions.ToggleDebugUi, Key.F3, null, "Infos ein/aus", ActionCategory.View),
-        new(Actions.ToggleMouseLock, Key.F, null, "Maus freigeben", ActionCategory.Window),
-        new(Actions.Close, Key.Escape, null, "Pause", ActionCategory.Window),
-        new(Actions.Fullscreen, Key.F11, null, "Vollbild", ActionCategory.Window),
-        new(Actions.Borderless, Key.F12, null, "Randloses Vollbild", ActionCategory.Window),
-        new(Actions.ToggleDebugCamera, Key.F1, null, "Debug-Kamera", ActionCategory.Development),
-        new(Actions.ToggleWireframe, Key.F9, null, "Drahtgitter", ActionCategory.Development),
-        new(Actions.ToggleChunkBorders, Key.F10, null, "Chunk-Grenzen", ActionCategory.Development),
-        new(Actions.SendToNodeEditor, Key.F6, null, "Terrain an den Node Editor (Live-Link)", ActionCategory.Development),
-        new(Actions.StartNodeEditor, Key.F7, null, "Node Editor starten (Live-Link)", ActionCategory.Development),
-        new(Actions.CopyNodeTree, Key.F8, null, "Terrain-Baum kopieren (Live-Link)", ActionCategory.Development),
+        new(Actions.Forward, Key.W, null, "action.move", ActionCategory.Movement),
+        new(Actions.Left, Key.A, null, "action.move", ActionCategory.Movement),
+        new(Actions.Backward, Key.S, null, "action.move", ActionCategory.Movement),
+        new(Actions.Right, Key.D, null, "action.move", ActionCategory.Movement),
+        new(Actions.Up, Key.Space, null, "action.up", ActionCategory.Movement),
+        new(Actions.Down, Key.ShiftLeft, null, "action.down", ActionCategory.Movement),
+        new(Actions.Sprint, Key.ControlLeft, null, "action.sprint", ActionCategory.Movement),
+        new(Actions.ToggleWalkMode, Key.G, null, "action.walk_mode", ActionCategory.Movement),
+        new(Actions.DestroyBlock, null, MouseButton.Left, "action.destroy_block", ActionCategory.Blocks),
+        new(Actions.PlaceBlock, null, MouseButton.Right, "action.place_block", ActionCategory.Blocks),
+        new(Actions.PickBlock, null, MouseButton.Middle, "action.pick_block", ActionCategory.Blocks),
+        new(Actions.HotbarSlot1, Key.Number1, null, "action.hotbar", ActionCategory.Blocks, "hint.wheel"),
+        new(Actions.HotbarSlot2, Key.Number2, null, "action.hotbar", ActionCategory.Blocks, "hint.wheel"),
+        new(Actions.HotbarSlot3, Key.Number3, null, "action.hotbar", ActionCategory.Blocks, "hint.wheel"),
+        new(Actions.HotbarSlot4, Key.Number4, null, "action.hotbar", ActionCategory.Blocks, "hint.wheel"),
+        new(Actions.HotbarSlot5, Key.Number5, null, "action.hotbar", ActionCategory.Blocks, "hint.wheel"),
+        new(Actions.HotbarSlot6, Key.Number6, null, "action.hotbar", ActionCategory.Blocks, "hint.wheel"),
+        new(Actions.HotbarSlot7, Key.Number7, null, "action.hotbar", ActionCategory.Blocks, "hint.wheel"),
+        new(Actions.HotbarSlot8, Key.Number8, null, "action.hotbar", ActionCategory.Blocks, "hint.wheel"),
+        new(Actions.HotbarSlot9, Key.Number9, null, "action.hotbar", ActionCategory.Blocks, "hint.wheel"),
+        new(Actions.ToggleCrafting, Key.E, null, "action.crafting", ActionCategory.Blocks),
+        new(Actions.ToggleMinimap, Key.M, null, "action.minimap", ActionCategory.View),
+        new(Actions.Zoom, Key.C, null, "action.zoom", ActionCategory.View, "hint.hold"),
+        new(Actions.ToggleThirdPerson, Key.F5, null, "action.third_person", ActionCategory.View),
+        new(Actions.Screenshot, Key.F2, null, "action.screenshot", ActionCategory.View),
+        new(Actions.ToggleDebugUi, Key.F3, null, "action.debug_ui", ActionCategory.View),
+        new(Actions.ToggleMouseLock, Key.F, null, "action.mouse_lock", ActionCategory.Window),
+        new(Actions.Close, Key.Escape, null, "action.pause", ActionCategory.Window),
+        new(Actions.Fullscreen, Key.F11, null, "action.fullscreen", ActionCategory.Window),
+        new(Actions.Borderless, Key.F12, null, "action.borderless", ActionCategory.Window),
+        new(Actions.ToggleDebugCamera, Key.F1, null, "action.debug_camera", ActionCategory.Development),
+        new(Actions.ToggleWireframe, Key.F9, null, "action.wireframe", ActionCategory.Development),
+        new(Actions.ToggleChunkBorders, Key.F10, null, "action.chunk_borders", ActionCategory.Development),
+        new(Actions.SendToNodeEditor, Key.F6, null, "action.send_to_node_editor", ActionCategory.Development),
+        new(Actions.StartNodeEditor, Key.F7, null, "action.start_node_editor", ActionCategory.Development),
+        new(Actions.CopyNodeTree, Key.F8, null, "action.copy_node_tree", ActionCategory.Development),
     ];
 
     public static ActionInfo For(Actions action) => All.First(a => a.Action == action);
@@ -81,34 +83,34 @@ public static class ActionCatalog
             bool numberRun = names.Count > 2 && names.All(n => n.Length == 1 && char.IsDigit(n[0]))
                 && names.Zip(names.Skip(1)).All(p => p.Second[0] == p.First[0] + 1);
             string keys = numberRun ? $"{names[0]}–{names[^1]}" : string.Join(" ", names);
-            string? hint = group.First().Hint;
+            string? hint = group.First().Hint is { } hintKey ? T(hintKey) : null;
             if (hint != null) keys += hint.StartsWith('(') ? " " + hint : ", " + hint;
-            rows.Add((keys, group.Key));
+            rows.Add((keys, T(group.Key)));
         }
         return rows;
     }
 
-    /// <summary>German name of a key as printed on a German keyboard.</summary>
+    /// <summary>Name of a key as printed on the keyboard of the UI language (texts "key.*").</summary>
     public static string KeyName(Key key) => key switch
     {
-        Key.Space => "Leertaste",
-        Key.ShiftLeft => "Shift",
-        Key.ShiftRight => "Shift rechts",
-        Key.ControlLeft => "Strg",
-        Key.ControlRight => "Strg rechts",
-        Key.AltLeft => "Alt",
-        Key.Escape => "Esc",
-        Key.Enter => "Eingabe",
-        Key.Tab => "Tab",
+        Key.Space => T("key.space"),
+        Key.ShiftLeft => T("key.shift"),
+        Key.ShiftRight => T("key.shift_right"),
+        Key.ControlLeft => T("key.ctrl"),
+        Key.ControlRight => T("key.ctrl_right"),
+        Key.AltLeft => T("key.alt"),
+        Key.Escape => T("key.escape"),
+        Key.Enter => T("key.enter"),
+        Key.Tab => T("key.tab"),
         >= Key.Number0 and <= Key.Number9 => ((int)(key - Key.Number0)).ToString(),
         _ => key.ToString(),
     };
 
     public static string MouseName(MouseButton button) => button switch
     {
-        MouseButton.Left => "Linke Maustaste",
-        MouseButton.Right => "Rechte Maustaste",
-        MouseButton.Middle => "Mittlere Maustaste",
+        MouseButton.Left => T("mouse.left"),
+        MouseButton.Right => T("mouse.right"),
+        MouseButton.Middle => T("mouse.middle"),
         _ => button.ToString(),
     };
 }

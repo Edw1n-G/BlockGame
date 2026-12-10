@@ -69,4 +69,6 @@ public interface IClientSettings
     bool NodeEditorLink { get; }
     /// <summary>Own key bindings (action name to key or mouse button name).</summary>
     IReadOnlyDictionary<string, string> KeyBindings { get; }
+    /// <summary>UI language (a file name in Content/&lt;namespace&gt;/Text).</summary>
+    string Language { get; }
 }

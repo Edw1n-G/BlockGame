@@ -79,12 +79,17 @@ public class PlayerCharacter : IDisposable
     public string SelectedBlockName => Registry.GetBlockName(SelectedBlockId) ?? "?";
 
     /// <summary>The nine number-key slots; a block chosen with the wheel or middle click goes into the selected slot.</summary>
-    public Hotbar Hotbar => _hotbar ??= new Hotbar(Registry.BlockCount - 1);
+    public Hotbar Hotbar => _hotbar ??= StartingHotbar(Registry);
     private Hotbar? _hotbar;
 
-    /// <summary>Hotbar labels of the default bar (the first nine blocks by ID): key 1-9 and the block's display name.</summary>
+    /// <summary>Hotbar labels of the default bar (the first nine blocks by ID, see StartingHotbar): key 1-9 and the block's display name.</summary>
     public static IReadOnlyList<(int Key, ushort BlockId, string Label)> HotbarSlots(BlockRegistry registry) =>
-        Labels(new Hotbar(registry.BlockCount - 1), registry);
+        Labels(StartingHotbar(registry), registry);
+
+    // The first nine blocks by ID, without those whose file tags them to stay off a new bar (ores, crafted blocks).
+    private static Hotbar StartingHotbar(BlockRegistry registry) => new(
+        Enumerable.Range(1, Math.Max(0, registry.BlockCount - 1)).Select(id => (ushort)id)
+            .Where(id => !registry.HasTag(id, Hotbar.NotOnStartingBarTag)));
 
     /// <summary>This player's hotbar labels: key 1-9 and the display name ("name" in its block file) of each filled slot.</summary>
     public IReadOnlyList<(int Key, ushort BlockId, string Label)> HotbarLabels => Labels(Hotbar, Registry);

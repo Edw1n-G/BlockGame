@@ -18,11 +18,15 @@ public class BlockSelectionTests
         using var session = new EngineSession(new GameSettings());
         var registry = session.BlockRegistry;
         var slots = PlayerCharacter.HotbarSlots(registry);
-        Assert.Equal(Math.Min(9, registry.BlockCount - 1), slots.Count);
+        // The first nine blocks by ID, without ores and crafted blocks (tagged to stay off a new bar).
+        var expected = Enumerable.Range(1, registry.BlockCount - 1).Select(id => (ushort)id)
+            .Where(id => !registry.HasTag(id, EdwinCraft.Core.Player.Hotbar.NotOnStartingBarTag)).Take(9).ToArray();
+        Assert.Equal(expected.Length, slots.Count);
+        Assert.DoesNotContain(slots, s => registry.GetBlockName(s.BlockId) is "core:coal_ore" or "core:iron_ore" or "core:iron_block");
         for (int i = 0; i < slots.Count; i++)
         {
             Assert.Equal(i + 1, slots[i].Key);
-            Assert.Equal((ushort)(i + 1), slots[i].BlockId);
+            Assert.Equal(expected[i], slots[i].BlockId);
             Assert.DoesNotContain(':', slots[i].Label);
             Assert.DoesNotContain('_', slots[i].Label);
         }
@@ -89,19 +93,22 @@ public class BlockSelectionTests
         Assert.Equal("core:dirt", player.SelectedBlockName);
 
         int placeable = registry.BlockCount - 1;
+        var start = player.Hotbar.Slots.ToArray();
+        ushort first = start[0];
         input.KeyDown(null!, Key.Number1, 0);
-        Assert.Equal(1, player.SelectedBlockId);
+        Assert.Equal(first, player.SelectedBlockId);
+        // The wheel steps through all blocks by ID, wrapping around.
         player.CycleBlock(-1);
-        Assert.Equal(placeable, player.SelectedBlockId);
+        Assert.Equal(first == 1 ? placeable : first - 1, player.SelectedBlockId);
         player.CycleBlock(1);
-        Assert.Equal(1, player.SelectedBlockId);
+        Assert.Equal(first, player.SelectedBlockId);
         input.OnMouseWheel(mouse, new ScrollWheel(0, -1));
-        Assert.Equal(2, player.SelectedBlockId);
+        Assert.Equal(first == placeable ? 1 : first + 1, player.SelectedBlockId);
         input.KeyDown(null!, Key.Number9, 0);
-        Assert.Equal(placeable >= 9 ? 9 : 2, player.SelectedBlockId);
+        Assert.Equal(start[8], player.SelectedBlockId);
 
         ushort snow = registry.GetBlockId("core:snow");
-        player.SelectSlot(snow - 1);
+        player.SelectSlot(SlotOf(player, snow));
         input.OnMouseClick(mouse, MouseButton.Right, Vector2.Zero);
         Assert.Equal(snow, session.World.GetBlockAt(8, 0, 8));
 
@@ -132,15 +139,22 @@ public class BlockSelectionTests
         player.Camera.Rotate(0, 89);
 
         // Leaves let light through: the grass stays.
-        player.SelectSlot(registry.GetBlockId("core:tree_leaves") - 1);
+        player.SelectSlot(SlotOf(player, registry.GetBlockId("core:tree_leaves")));
         input.OnMouseClick(mouse, MouseButton.Right, Vector2.Zero);
         Assert.Equal(grass, session.World.GetBlockAt(8, -1, 8));
 
         // Stone on top (placed on the leaves' neighbour column) covers the grass.
         player.Camera.Position = new Vector3(5.5f, 2, 5.5f);
-        player.SelectSlot(registry.GetBlockId("core:stone") - 1);
+        player.SelectSlot(SlotOf(player, registry.GetBlockId("core:stone")));
         input.OnMouseClick(mouse, MouseButton.Right, Vector2.Zero);
         Assert.Equal(registry.GetBlockId("core:stone"), session.World.GetBlockAt(5, 0, 5));
         Assert.Equal(dirt, session.World.GetBlockAt(5, -1, 5));
+    }
+
+    private static int SlotOf(PlayerCharacter player, ushort blockId)
+    {
+        int slot = player.Hotbar.Slots.ToList().IndexOf(blockId);
+        Assert.True(slot >= 0, $"block {blockId} is not on the starting hotbar");
+        return slot;
     }
 }

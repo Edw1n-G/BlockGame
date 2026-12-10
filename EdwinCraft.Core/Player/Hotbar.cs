@@ -1,7 +1,8 @@
 namespace EdwinCraft.Core.Player;
 
 /// <summary>
-/// The nine number-key slots. They start with the first nine blocks by ID; choosing a block that is not on the bar
+/// The nine number-key slots. They start with the first nine blocks by ID (without blocks tagged
+/// <see cref="NotOnStartingBarTag"/>); choosing a block that is not on the bar
 /// (mouse wheel, middle-click pick) puts it into the selected slot, so every block can reach a number key however
 /// many blocks the content has. Slots are saved by block name.
 /// </summary>
@@ -19,10 +20,24 @@ public sealed class Hotbar
 
     /// <summary>A bar filled with block IDs 1..9, as far as <paramref name="placeableBlocks"/> reaches.</summary>
     public Hotbar(int placeableBlocks)
+        : this(Enumerable.Range(1, Math.Max(0, placeableBlocks)).Select(id => (ushort)id)) { }
+
+    /// <summary>A bar filled with the first nine of <paramref name="startBlocks"/>.</summary>
+    public Hotbar(IEnumerable<ushort> startBlocks)
     {
         _slots = new ushort[SlotCount];
-        for (int i = 0; i < SlotCount && i < placeableBlocks; i++) _slots[i] = (ushort)(i + 1);
+        int i = 0;
+        foreach (ushort id in startBlocks)
+        {
+            if (i == SlotCount) break;
+            if (id != 0) _slots[i++] = id;
+        }
     }
+
+    /// <summary>
+    /// Tag of blocks that a new bar leaves out (ores, crafted blocks): they reach the bar once chosen or picked.
+    /// </summary>
+    public const string NotOnStartingBarTag = "tag:not_on_starting_hotbar";
 
     /// <summary>Selects a slot; empty or out-of-range slots are ignored. Returns the slot's block, or null.</summary>
     public ushort? SelectSlot(int slot)

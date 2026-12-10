@@ -52,6 +52,8 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     public bool Trees { get; set; } = true;
     /// <summary>Carve spaghetti caves below y 48 (see CaveCarver).</summary>
     public bool Caves { get; set; } = true;
+    /// <summary>Scatter ore veins (blocks whose file has an "ore" block, see OrePlacer) through stone.</summary>
+    public bool Ores { get; set; } = true;
 
     /// <summary>Surface biomes (meadow, forest, plains, desert, snowy): top blocks and tree density per region (<c>Biomes</c>).</summary>
     public bool Biomes { get; set; } = true;
@@ -138,6 +140,7 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
                 SaveDirectory = this.SaveDirectory,
                 Trees = this.Trees,
                 Caves = this.Caves,
+                Ores = this.Ores,
                 Biomes = this.Biomes,
                 Water = this.Water,
                 Msaa = this.Msaa,

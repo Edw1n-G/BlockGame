@@ -36,6 +36,10 @@ public sealed record UserSettings
     public bool WrapWorld { get; init; }
     /// <summary>A custom world graph (encoded node tree); null for <see cref="GameSettings.DefaultWorldtype"/>.</summary>
     public string? Worldtype { get; init; }
+    /// <summary>Own key bindings; null when the player kept the defaults.</summary>
+    public Dictionary<string, string>? KeyBindings { get; init; }
+    /// <summary>UI language; null for <see cref="Content.UiText.DefaultLanguage"/>.</summary>
+    public string? Language { get; init; }
 
     public const string FileName = "settings.json";
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
@@ -50,7 +54,9 @@ public sealed record UserSettings
         Lod = s.Lod, Lod1Distance = s.Lod1Distance, PlayerMoveSpeed = s.PlayerMoveSpeed,
         MouseSensitivity = s.MouseSensitivity, FieldOfView = s.FieldOfView, InvertMouseY = s.InvertMouseY, Seed = s.Seed, Fog = s.Fog, DayNight = s.DayNight,
         SeeThroughWater = s.SeeThroughWater, SkyGradient = s.SkyGradient, Clouds = s.Clouds, RetroLook = s.RetroLook, Sound = s.Sound, Music = s.Music, SoundVolume = s.SoundVolume, Weather = s.Weather, Npcs = s.Npcs, FrameRate = s.FrameRate, VSync = s.VSync, WrapWorld = s.WrapWorld,
-        Worldtype = s.Worldtype == GameSettings.DefaultWorldtype ? null : s.Worldtype
+        Worldtype = s.Worldtype == GameSettings.DefaultWorldtype ? null : s.Worldtype,
+        KeyBindings = s.KeyBindings.Count == 0 ? null : new Dictionary<string, string>(s.KeyBindings),
+        Language = s.Language == Content.UiText.DefaultLanguage ? null : s.Language
     };
 
     public void ApplyTo(GameSettings s)
@@ -80,6 +86,8 @@ public sealed record UserSettings
         s.WrapWorld = WrapWorld;
         // A tree that no longer decodes (hand-edited file, other FastNoise2 version) keeps the default.
         s.Worldtype = Terrain.Generation.Noise.NoiseCalculator.IsValidNodeTree(Worldtype) ? Worldtype! : GameSettings.DefaultWorldtype;
+        s.KeyBindings = KeyBindings is { } keys ? new Dictionary<string, string>(keys) : new Dictionary<string, string>();
+        s.Language = string.IsNullOrWhiteSpace(Language) ? Content.UiText.DefaultLanguage : Language;
     }
 
     /// <summary>Loads settings over a copy of the defaults; returns null when the file is missing or unreadable.</summary>

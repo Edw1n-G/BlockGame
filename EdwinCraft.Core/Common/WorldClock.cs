@@ -1,0 +1,29 @@
+using EdwinCraft.Core.Settings;
+
+namespace EdwinCraft.Core.Common;
+
+/// <summary>
+/// The world's clocks: time of day and the weather clock. They advance only on the simulation tick, so every client
+/// of a world (and a server) sees the same time and rain; both are saved in world.json.
+/// </summary>
+public sealed class WorldClock(ISessionRules settings, float timeOfDay = DayCycle.StartTime, double weatherSeconds = 0)
+{
+    /// <summary>Time of day in [0, 1) (see <see cref="DayCycle"/>). Settable for the debug slider.</summary>
+    public float TimeOfDay { get; set; } = timeOfDay;
+
+    /// <summary>Seconds on the weather clock (<see cref="Rain.Intensity"/>).</summary>
+    public double WeatherSeconds { get; private set; } = Math.Max(0, weatherSeconds);
+
+    /// <summary>Rain strength in [0, 1]; 0 while weather is off.</summary>
+    public float RainIntensity => settings.Weather ? Rain.Intensity(WeatherSeconds) : 0;
+
+    /// <summary>Daylight in [0, 1]; full day while the day-night cycle is off.</summary>
+    public float Daylight => settings.DayNight ? DayCycle.Light(TimeOfDay) : 1f;
+
+    public void Tick(double seconds)
+    {
+        if (seconds <= 0) return;
+        if (settings.DayNight) TimeOfDay = DayCycle.Advance(TimeOfDay, seconds, settings.DayLengthSeconds);
+        WeatherSeconds += seconds;
+    }
+}

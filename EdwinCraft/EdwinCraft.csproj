@@ -27,37 +27,8 @@
     </ItemGroup>
 
     <ItemGroup>
-      <None Update="Graphics\Shader\shader.frag">
-        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      </None>
-      <None Update="Graphics\Shader\highlight.*">
-        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      </None>
-      <None Update="Graphics\Shader\particle.*">
-        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      </None>
-      <None Update="Graphics\Shader\firefly.*">
-        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      </None>
-      <None Update="Graphics\Shader\rain.*">
-        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      </None>
-      <None Update="Graphics\Shader\character.*">
-        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      </None>
-      <None Update="Graphics\Shader\crack.*">
-        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      </None>
-      <None Update="Graphics\Shader\sky.*">
-        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      </None>
-      <None Update="Graphics\Shader\frustum.vert">
-        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      </None>
-      <None Update="Graphics\Shader\retro.*">
-        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      </None>
-      <None Update="Graphics\Shader\shader.vert">
+      <!-- Every shader is copied next to the game: a new effect only adds files here. -->
+      <None Update="Graphics\Shader\*">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </None>
       <Content Include="Content\**\*.json">
@@ -69,10 +40,17 @@
       <Content Include="Content\**\*.glb">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </Content>
+      <Content Include="Content\**\*.wav">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </Content>
+      <Content Include="Content\**\*.ogg">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </Content>
     </ItemGroup>
 
     <ItemGroup>
-        <EmbeddedResource Include="Content\**">
+        <!-- Only what the start menu shows before content loads; everything else is read from Content/ on disk. -->
+        <EmbeddedResource Include="Content\Core\images\**">
             <LogicalName>$([System.String]::new('%(RelativeDir)').Replace('\','.').Replace('/','.').Substring(8))%(FileName)%(Extension)</LogicalName>
         </EmbeddedResource>
     </ItemGroup>

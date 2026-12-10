@@ -10,6 +10,7 @@ These are the coding constraints for EdwinCraft. See [Documentation.md](Document
 - **Comments**: Write source comments and XML documentation in English. Explain constraints and rationale; omit comments that only repeat the code.
 - **Engine access**: Prefer the instances on `EngineContext` (`World`, `BlockRegistry`, `Physics`, `Settings`) passed in through constructors. The static façades (`World.ModifyBlock()`, `BlockDefinitionLoader.Current`, `GameSettings.Current`, `Physics.Raycast()`) still exist for older app code, but new code and anything a future server would run must not depend on them (see docs/networking-plan.md).
 - **No block names in code**: Never write `"core:..."` in engine or app code. A job the engine gives a block goes through `BlockRoles` and `Content/<Namespace>/Blocks/roles.json`; per-block behaviour (solid, transparent, falls, sound, tint, light, hardness) is a property in the block's JSON. Recipes are JSON in `Content/<Namespace>/Recipes`.
+- **Simulation on the tick**: World simulation (block rules, `WorldClock`, NPC movement) runs in `Game.FixedUpdate` / `IGameSystem.Tick` at the fixed rate; drawing interpolates with `FixedTick.Alpha`. The camera, input, particles and sound run every frame.
 - **Features stay out of `Game`**: Put a new feature in its own class (Core when it is simulation, app when it is presentation) and keep `Game` to wiring it up. See "How to extend" in Documentation.md.
 - **Requestor consistency**: Keep the committed selection region consistent with its active set. Canceled/failed plans roll back additions; explicit unload invalidates the region. Retain movement/reset/resize/failure/wraparound tests.
 
@@ -32,6 +33,7 @@ These are the coding constraints for EdwinCraft. See [Documentation.md](Document
 ## Input & UI Patterns
 
 - **Action-Based Input**: Do not map raw Silk.NET inputs manually. Bind C# Actions to keys in `InputManager` (e.g., `inputManager.SetActionBindings(Actions.ToggleDebugCamera, callback)`).
+- **UI text**: Never write player-facing text as a literal. Add a key to `Content/Core/Text/de.json` and show it with `UiText.T("key")`. Logs and exception messages are English literals.
 - **GUI**: We use Egui.NET via `GameEguiIntegration` and the package Silk integration. Draw UI in `_uiIntegration.Run(ctx => Draw(ctx))` during the active state's Render pass.
 
 ## Verification and performance work

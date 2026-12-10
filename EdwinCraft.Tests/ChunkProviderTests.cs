@@ -53,9 +53,11 @@ public class ChunkProviderTests : EngineTestBase
 
         Session.World.SetBlock(8, 8, 8, Stone);
 
-        ChunkCoord queued = Assert.Single(Provider.PendingMeshRequests).Coord;
+        ChunkCoord queued = Assert.Single(Provider.QueuedForMeshing).Key;
         Assert.Equal(Origin, queued);
-        Assert.True(Provider.QueuedForMeshing.ContainsKey(Origin));
+        // Edits skip the streaming backlog: the job already waits on the NextFrame queue.
+        Assert.Empty(Provider.PendingMeshRequests);
+        Assert.Equal(1, Session.JobScheduler.PriorityQueueDepths.NextFrame);
     }
 
     [Fact]
@@ -73,11 +75,11 @@ public class ChunkProviderTests : EngineTestBase
             new ChunkCoord(0, -1, 0, 0),
             new ChunkCoord(0, 0, -1, 0),
         };
-        Assert.Equal(expected.Length, Provider.PendingMeshRequests.Count);
+        Assert.Equal(expected.Length, Provider.QueuedForMeshing.Count);
         Assert.All(expected, c => Assert.True(Provider.QueuedForMeshing.ContainsKey(c), $"{c} should be queued"));
-        Assert.DoesNotContain(new ChunkCoord(1, 0, 0, 0), Provider.PendingMeshRequests.Select(r => r.Coord));
-        Assert.DoesNotContain(new ChunkCoord(0, 1, 0, 0), Provider.PendingMeshRequests.Select(r => r.Coord));
-        Assert.DoesNotContain(new ChunkCoord(0, 0, 1, 0), Provider.PendingMeshRequests.Select(r => r.Coord));
+        Assert.DoesNotContain(new ChunkCoord(1, 0, 0, 0), Provider.QueuedForMeshing.Keys);
+        Assert.DoesNotContain(new ChunkCoord(0, 1, 0, 0), Provider.QueuedForMeshing.Keys);
+        Assert.DoesNotContain(new ChunkCoord(0, 0, 1, 0), Provider.QueuedForMeshing.Keys);
     }
 
     [Fact]
@@ -87,10 +89,10 @@ public class ChunkProviderTests : EngineTestBase
 
         Session.World.SetBlock(15, 15, 15, Stone);
 
-        Assert.Equal(4, Provider.PendingMeshRequests.Count);
-        Assert.Contains(new ChunkCoord(1, 0, 0, 0), Provider.PendingMeshRequests.Select(r => r.Coord));
-        Assert.Contains(new ChunkCoord(0, 1, 0, 0), Provider.PendingMeshRequests.Select(r => r.Coord));
-        Assert.Contains(new ChunkCoord(0, 0, 1, 0), Provider.PendingMeshRequests.Select(r => r.Coord));
+        Assert.Equal(4, Provider.QueuedForMeshing.Count);
+        Assert.Contains(new ChunkCoord(1, 0, 0, 0), Provider.QueuedForMeshing.Keys);
+        Assert.Contains(new ChunkCoord(0, 1, 0, 0), Provider.QueuedForMeshing.Keys);
+        Assert.Contains(new ChunkCoord(0, 0, 1, 0), Provider.QueuedForMeshing.Keys);
     }
 
     [Fact]

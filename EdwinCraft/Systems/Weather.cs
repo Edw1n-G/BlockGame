@@ -1,0 +1,63 @@
+using System.Numerics;
+using EdwinCraft.Core.Blocks;
+using EdwinCraft.Core.Common;
+using EdwinCraft.Core.Settings;
+using EdwinCraft.Core.Terrain;
+using EdwinCraft.Graphics;
+using EdwinCraft.Graphics.Passes;
+using EdwinCraft.Player;
+
+namespace EdwinCraft.Systems;
+
+/// <summary>
+/// Rain and snow particles for the world clock's rain (<see cref="WorldClock.RainIntensity"/>), and fireflies over grass
+/// at night. Both are only visuals, advanced every frame around the viewer; the renderer draws them.
+/// </summary>
+public sealed class Weather : IGameSystem
+{
+    private readonly World _world;
+    private readonly Renderer _renderer;
+    private readonly Func<Vector3> _viewer;
+    private readonly WorldClock _clock;
+    private readonly Rain _rain = new();
+    private readonly Fireflies _fireflies = new();
+    private readonly ushort _grass;
+
+
+    /// <param name="viewer">Where the effects are centred: the debug camera while it is on, else the player's eyes.</param>
+    /// <param name="debugCameraOn">While true, a wrap of the player leaves the effects where they are (they follow the debug camera).</param>
+    public Weather(World world, BlockRegistry registry, Renderer renderer, PlayerCharacter player,
+        Func<Vector3> viewer, WorldClock clock, Func<bool> debugCameraOn)
+    {
+        _world = world;
+        _renderer = renderer;
+        _viewer = viewer;
+        _clock = clock;
+        _grass = registry.GetRoleBlock(BlockRoles.Grass);
+        renderer.AddPass(new RainPass(renderer.Gl, _rain));
+        renderer.AddPass(new FireflyPass(renderer.Gl, _fireflies));
+        // Effects near the player move along when it wraps to the other side of the world.
+        player.Wrapped += offset =>
+        {
+            if (debugCameraOn()) return;
+            _rain.Shift(offset);
+            _fireflies.Shift(offset);
+        };
+    }
+
+    public void Update(float seconds)
+    {
+        float intensity = _clock.RainIntensity;
+        _renderer.RainIntensity = intensity;
+        var viewer = _viewer();
+        if (intensity == 0) _rain.Clear();
+        else _rain.Update(seconds, viewer, intensity, _world.IsSolidForMovement);
+
+        // Fireflies come out with the same night curve as the crickets (no day-night cycle means day).
+        float daylight = _clock.Daylight;
+        ushort grass = _grass;
+        var world = _world;
+        _fireflies.Update(seconds, viewer, DayCycle.Nightness(daylight), intensity,
+            (x, y, z) => grass != 0 && world.GetBlockAt(x, y, z) == grass, (x, y, z) => world.GetBlockAt(x, y, z) == 0);
+    }
+}

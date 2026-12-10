@@ -1,0 +1,35 @@
+using EdwinCraft.Core.Terrain.Generation;
+
+namespace EdwinCraft.Core.Characters;
+
+/// <summary>When an NPC kind comes out.</summary>
+public enum NpcTime { Any, Day, Night }
+
+/// <summary>
+/// How an NPC kind spawns and behaves, from the <c>"npc"</c> block of its character file (see docs/characters.md):
+/// how often it is picked, in which biomes and at what time of day, how far it strolls from where it appeared, and
+/// which sound is its call. A new NPC kind is a character file with this block, with no code changes.
+/// </summary>
+public sealed record NpcTraits
+{
+    public static readonly NpcTraits Default = new();
+
+    /// <summary>Relative chance among the kinds that may spawn at a place and time.</summary>
+    public float Weight { get; init; } = 1;
+    /// <summary>Biomes it spawns in; empty means all.</summary>
+    public IReadOnlyList<Biome> Biomes { get; init; } = [];
+    public NpcTime Time { get; init; } = NpcTime.Any;
+    /// <summary>How far it strolls from where it appeared before it heads back.</summary>
+    public float HomeRadius { get; init; } = 10;
+    /// <summary>Sound name of its call (variants <c>name_0.wav</c>, ...); null uses <c>npc_&lt;kind&gt;</c>.</summary>
+    public string? Voice { get; init; }
+
+    public bool SpawnsIn(Biome biome) => Biomes.Count == 0 || Biomes.Contains(biome);
+
+    public bool SpawnsAt(bool night) => Time switch
+    {
+        NpcTime.Day => !night,
+        NpcTime.Night => night,
+        _ => true,
+    };
+}

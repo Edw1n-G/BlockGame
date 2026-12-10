@@ -12,11 +12,11 @@ public class JobContext
     public ChunkProvider Provider { get; }
     public BlockRegistry BlockRegistry { get; }
 
-    public JobContext(TerrainGenerator terrainGen, ChunkProvider provider, BlockRegistry? blockRegistry = null)
+    public JobContext(TerrainGenerator terrainGen, ChunkProvider provider, BlockRegistry blockRegistry)
     {
         TerrainGen = terrainGen;
         Provider = provider;
-        BlockRegistry = blockRegistry ?? EngineContext.Current?.BlockRegistry ?? BlockDefinitionLoader.Current;
+        BlockRegistry = blockRegistry;
         
         if (BlockRegistry == null)
         {

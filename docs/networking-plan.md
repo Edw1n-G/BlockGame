@@ -76,12 +76,12 @@ All paths below are relative to the repository root.
 | Existing file | Change |
 |---|---|
 | `EdwinCraft/Player/PlayerCharacter.cs` | Keep camera and chunk-change notifications. Build action requests instead of calling `World.SetBlock` directly. Update the camera from session player state. |
-| `EdwinCraft/Player/PlayerMovement.cs` | Read input and submit commands. Remove duplicated player simulation after Core parity is proven. Retain a separate local debug-camera movement path. |
+| `EdwinCraft/Player/PlayerMovement.cs` | Started: builds a `PlayerCommand` (Core) each frame and applies `PlayerMotion` (Core, pure: walk velocity and flight offset from axes, yaw, sprint, sneak); the debug camera uses the same flight rule. Still to do: submit commands to a session instead of moving the player directly. Remove duplicated player simulation after Core parity is proven. Retain a separate local debug-camera movement path. |
 | `EdwinCraft/Player/RealMovementInput.cs` | Continue action-based input sampling; accumulate look/input correctly across fixed ticks. Do not serialize Silk input objects. |
 | `EdwinCraft.Core/Player/IMovementInput.cs` | Preserve scripted benchmark semantics; adapt samples into the new command model without changing the existing benchmark path silently. |
 | `EdwinCraft/States/Game.cs` | Accept session options and delegate gameplay to `IGameSession`. Convert gameplay-resource statics to instance ownership as their callers are migrated. |
-| `EdwinCraft/Graphics/UI/UIManager.cs` | Receive camera/session/metrics explicitly rather than reading `Game.PlayerCamera`, `Game.Fps`, etc. |
-| `EdwinCraft/Graphics/ShaderManager.cs` | Receive active/debug camera information explicitly rather than reading `Game.DebugCamera`. |
+| `EdwinCraft/Graphics/UI/UIManager.cs` | Done: reads `HudState`, which `Game` fills each frame, and calls back through actions. A client can fill it from session state. |
+| `EdwinCraft/Graphics/ShaderManager.cs` | Done: `Use(gl, camera, viewCamera)`; the debug camera is `Renderer.ViewCamera`, set by `CameraRig`. |
 
 The initial extraction preserves existing movement behavior, including diagonal normalization, pitch clamping, chunk-change notifications and debug-camera independence. Fixed-tick network scheduling follows in step 3. If benchmark movement semantics change, version the affected workload and collect matching baselines as required by benchmarking.md.
 
@@ -316,7 +316,7 @@ Do not add another engine state just for connecting unless its resource lifetime
 
 ### Headless assets
 
-The Core project already copies block definitions and its native FastNoise binaries. Verify their transitive copy into Server output on both supported platforms. The active encoded generation graph currently comes from `GameSettings.Worldtype`, consumed by Core's `NoiseCalculator`; the app's `Content/Core/WorldTypes/1.txt` is not a required runtime input for that path. Pass seed/graph settings explicitly from `ServerOptions` and avoid an unnecessary asset move. Do not make the server reference the windowed app to obtain content. Texture images, UI images and shaders remain app assets. Add a publish/run test from a clean output directory so no working-directory fallback hides missing assets.
+The Core project already copies block definitions and its native FastNoise binaries. Verify their transitive copy into Server output on both supported platforms. The active encoded generation graph currently comes from `GameSettings.Worldtype`, consumed by Core's `NoiseCalculator`. Pass seed/graph settings explicitly from `ServerOptions` and avoid an unnecessary asset move. Do not make the server reference the windowed app to obtain content. Texture images, UI images and shaders remain app assets. Add a publish/run test from a clean output directory so no working-directory fallback hides missing assets.
 
 ### Thread model
 

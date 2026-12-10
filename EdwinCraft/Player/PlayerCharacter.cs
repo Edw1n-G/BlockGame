@@ -6,6 +6,7 @@ using EdwinCraft.Graphics.UI;
 using EdwinCraft.Input;
 using EdwinCraft.Core.PhysicsSystem;
 using EdwinCraft.Core.Terrain;
+using EdwinCraft.Core.Rules;
 using System.Numerics;
 
 namespace EdwinCraft.Player;
@@ -18,6 +19,9 @@ public class PlayerCharacter : IDisposable
 
     private readonly World? _world;
     private readonly Physics? _physics;
+    private BlockRules? _rules;
+    /// <summary>Block rules of the player's world (from the engine context; built for the global world in older callers).</summary>
+    private BlockRules Rules => _rules ??= new BlockRules(_world ?? World.Current, Registry);
 
     public Camera Camera { get; }
 
@@ -37,9 +41,10 @@ public class PlayerCharacter : IDisposable
     /// <summary>Raised after the player died and was put back at <see cref="SpawnPoint"/>.</summary>
     public event Action? Respawned;
 
-    public PlayerCharacter(Vector3 spawnPosition,InputManager inputManager, World? world = null, Physics? physics = null)
+    public PlayerCharacter(Vector3 spawnPosition, InputManager inputManager, World? world = null, Physics? physics = null, BlockRules? rules = null)
     {
         _world = world;
+        _rules = rules;
         _physics = physics;
         SpawnPoint = spawnPosition;
         Camera = new Camera(spawnPosition);
@@ -210,13 +215,8 @@ public class PlayerCharacter : IDisposable
     }
 
     /// <summary>Moves relative to the horizontal look direction and raises chunk-change events when needed.</summary>
-    public void Move(Vector3 direction)
-    {
-        // Horizontal movement follows yaw without inheriting camera pitch.
-        Vector3 groundedFront = Vector3.Normalize(new Vector3(Camera.Front.X, 0, Camera.Front.Z));
-
-        SetPosition(Camera.Position + groundedFront * direction.Z + Camera.Right * direction.X + Camera.GlobalUp * direction.Y);
-    }
+    /// <summary>Moves the flying player by a world-space offset (see <see cref="PlayerMotion.FlightOffset"/>).</summary>
+    public void Move(Vector3 offset) => SetPosition(Camera.Position + offset);
 
     /// <summary>Jumps to a position, flying, so the player does not fall through chunks that are not loaded yet.</summary>
     public void Teleport(Vector3 position)
@@ -359,23 +359,13 @@ public class PlayerCharacter : IDisposable
 
     private void BreakBlock(BlockResult hit)
     {
-        if (hit.Hit)
-        {
-            ushort broken = _world != null
-                ? _world.GetBlockAt(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z)
-                : World.GetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z);
-            BlockBroken?.Invoke(new Vector3(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z), broken);
-            if (IsWalking && broken != Registry.FluidId) Inventory.Add(broken);
-            if (_world != null)
-            {
-                _world.SetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z, 0);
-            }
-            else
-            {
-                World.ModifyBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z, 0);
-            }
-            SettleFalling(hit.HitPosition.X, hit.HitPosition.Y + 1, hit.HitPosition.Z);
-        }
+        if (!hit.Hit) return;
+        var (x, y, z) = (hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z);
+        ushort block = GetBlock(x, y, z);
+        if (block == 0) return;
+        BlockBroken?.Invoke(new Vector3(x, y, z), block);
+        Rules.Break(x, y, z);
+        if (IsWalking && Rules.IsCollectable(block)) Inventory.Add(block);
     }
 
     private void PlaceBlock()
@@ -394,39 +384,11 @@ public class PlayerCharacter : IDisposable
             // Walking players build from what they collected; flying is unlimited.
             if (IsWalking && !Inventory.TryTake(SelectedBlockId)) return;
 
-            SetBlock(placeX, placeY, placeZ, SelectedBlockId);
-            CoverGrass(placeX, placeY - 1, placeZ, SelectedBlockId);
+            Rules.Place(placeX, placeY, placeZ, SelectedBlockId);
             BlockPlaced?.Invoke(new Vector3(placeX, placeY, placeZ), SelectedBlockId);
-            SettleFalling(placeX, placeY, placeZ);
         }
     }
 
     private ushort GetBlock(int x, int y, int z) =>
         _world != null ? _world.GetBlockAt(x, y, z) : World.GetBlock(x, y, z);
-
-    private void SetBlock(int x, int y, int z, ushort id)
-    {
-        if (_world != null) _world.SetBlock(x, y, z, id);
-        else World.ModifyBlock(x, y, z, id);
-    }
-
-    /// <summary>Blocks whose file says <c>"falls": true</c> (sand) drop while there is air under them (see <see cref="FallingBlocks"/>).</summary>
-    private void SettleFalling(int x, int y, int z)
-    {
-        var registry = Registry;
-        FallingBlocks.Settle(x, y, z, GetBlock, SetBlock, registry.Falls);
-    }
-
-    /// <summary>
-    /// Grass under a newly placed block turns into dirt, unless the block lets light through
-    /// (<c>"isTransparent": true</c>: water and leaves).
-    /// </summary>
-    private void CoverGrass(int x, int y, int z, ushort placed)
-    {
-        var registry = Registry;
-        if (registry.IsTransparent(placed)) return;
-        ushort grass = registry.GetRoleBlock(BlockRoles.Grass), dirt = registry.GetRoleBlock(BlockRoles.Dirt);
-        if (grass == 0 || dirt == 0) return;
-        if (GetBlock(x, y, z) == grass) SetBlock(x, y, z, dirt);
-    }
 }

@@ -138,6 +138,9 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
                 State = ClientState.Playing;
                 PacketReceived?.Invoke(snapshot);
                 break;
+            case (ClientState.Synchronizing or ClientState.Playing, BlockChangesPacket changes):
+                if (changes.ConnectionGeneration == Welcome!.ConnectionGeneration) PacketReceived?.Invoke(changes);
+                break;
             case (ClientState.Disconnecting, _):
                 break;
             default:

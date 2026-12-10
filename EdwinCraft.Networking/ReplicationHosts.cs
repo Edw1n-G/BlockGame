@@ -20,13 +20,30 @@ public sealed class PlayerReplicationServer : IDisposable
     {
         Network = network;
         Players = new ServerPlayers(simulation, spawn);
-        network.PlayerJoined += Players.Add;
-        network.PlayerLeft += (player, _) => Players.Remove(player.PlayerId);
+        network.PlayerJoined += player =>
+        {
+            Players.Add(player);
+            if (Blocks != null)
+                foreach (var backlog in Blocks.Backlog(player)) network.Send(player, backlog);
+        };
+        network.PlayerLeft += (player, _) =>
+        {
+            Players.Remove(player.PlayerId);
+            Blocks?.Remove(player.PlayerId);
+        };
         network.PacketReceived += (player, packet) =>
         {
             if (packet is InputBatchPacket batch) Players.Admit(player, batch);
+            else if (packet is BlockEditsPacket edits) Blocks?.Admit(player, edits);
         };
     }
+
+    /// <summary>Block edit authority; null until <see cref="EnableBlocks"/> (then edits from clients are ignored).</summary>
+    public ServerBlocks? Blocks { get; private set; }
+
+    /// <summary>Accepts block edits from players, changing the server's world through <paramref name="setBlock"/>.</summary>
+    public void EnableBlocks(Func<int, int, int, ushort> getBlock, Action<int, int, int, ushort> setBlock, int blockCount) =>
+        Blocks = new ServerBlocks(getBlock, setBlock, blockCount, Players.StateOf);
 
     public NetworkServer Network { get; }
     public ServerPlayers Players { get; }
@@ -39,8 +56,17 @@ public sealed class PlayerReplicationServer : IDisposable
         for (int i = 0; i < steps; i++)
         {
             Players.Step();
+            Blocks?.Advance(_tick.StepSeconds);
             if (Players.Tick % SnapshotEveryTicks == 0)
                 foreach (var player in Network.Players) Network.Send(player, Players.SnapshotFor(player));
+        }
+        if (Blocks == null) return;
+        var (accepted, corrections) = Blocks.Drain();
+        foreach (var player in Network.Players)
+        {
+            foreach (var packet in ServerBlocks.Packets(player.ConnectionGeneration, accepted)) Network.Send(player, packet);
+            if (corrections.TryGetValue(player.PlayerId, out var mine))
+                foreach (var packet in ServerBlocks.Packets(player.ConnectionGeneration, mine)) Network.Send(player, packet);
         }
     }
 

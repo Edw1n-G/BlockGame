@@ -27,6 +27,19 @@ public sealed class BlockRules
     }
 
     /// <summary>
+    /// Raised for every block a <see cref="Break"/> or <see cref="Place"/> changes (the block itself, grass turned to
+    /// dirt, falling blocks), with the new block; a client sends these to its server. The world's own changes
+    /// (<see cref="Tick"/>) do not raise it: every side runs those itself.
+    /// </summary>
+    public event Action<int, int, int, ushort>? Changed;
+
+    private void Set(int x, int y, int z, ushort block)
+    {
+        _world.SetBlock(x, y, z, block);
+        Changed?.Invoke(x, y, z, block);
+    }
+
+    /// <summary>
     /// Breaks the block at (x, y, z): it becomes air, and falling blocks above it (<c>"falls": true</c>) drop.
     /// Returns the broken block, 0 when there was only air.
     /// </summary>
@@ -34,7 +47,7 @@ public sealed class BlockRules
     {
         ushort broken = _world.GetBlockAt(x, y, z);
         if (broken == 0) return 0;
-        _world.SetBlock(x, y, z, 0);
+        Set(x, y, z, 0);
         Settle(x, y + 1, z);
         return broken;
     }
@@ -48,9 +61,9 @@ public sealed class BlockRules
     /// </summary>
     public void Place(int x, int y, int z, ushort block)
     {
-        _world.SetBlock(x, y, z, block);
+        Set(x, y, z, block);
         if (!_registry.IsTransparent(block) && _grass != 0 && _dirt != 0 && _world.GetBlockAt(x, y - 1, z) == _grass)
-            _world.SetBlock(x, y - 1, z, _dirt);
+            Set(x, y - 1, z, _dirt);
         Settle(x, y, z);
     }
 
@@ -62,5 +75,5 @@ public sealed class BlockRules
         _grassSpread.Update((float)seconds, near, _world.GetBlockAt, (x, y, z, id) => _world.SetBlock(x, y, z, id), _dirt, _grass);
 
     private void Settle(int x, int y, int z) =>
-        FallingBlocks.Settle(x, y, z, _world.GetBlockAt, (bx, by, bz, id) => _world.SetBlock(bx, by, bz, id), _registry.Falls);
+        FallingBlocks.Settle(x, y, z, _world.GetBlockAt, Set, _registry.Falls);
 }

@@ -50,6 +50,7 @@ public sealed class DedicatedServer : IDisposable
         Replication = new PlayerReplicationServer(new NetworkServer(new LiteNetTransport(network), network, Fingerprint, world),
             new PlayerSimulation(_terrain.IsSolid, _terrain.IsFluid, settings.PlayerMoveSpeed),
             _ => new PlayerSimState(spawnFeet, 0, false, 0, 0, true));
+        Replication.EnableBlocks(_terrain.GetBlock, _terrain.SetBlock, registry.BlockCount);
         Replication.Network.PlayerJoined += p => _log($"[Server] {p.Name} joined as player {p.PlayerId}.");
         Replication.Network.PlayerLeft += (p, cause) => _log($"[Server] {p.Name} left ({cause}).");
     }
@@ -108,7 +109,7 @@ public sealed class DedicatedServer : IDisposable
                 nextStatus += 10;
                 var players = Replication.Network.Players.ToList();
                 _log($"[Server] tick {Replication.Players.Tick}, {players.Count} players: " + string.Join(", ", players.Select(p =>
-                    $"{p.Name} at {Replication.Players.StateOf(p.PlayerId)?.Feet:F1}")) + $", lost commands {Replication.Players.LostCommands}.");
+                    $"{p.Name} at {Replication.Players.StateOf(p.PlayerId)?.Feet:F1}")) + $", lost commands {Replication.Players.LostCommands}, edited blocks {Replication.Blocks?.EditCount ?? 0}.");
             }
             Thread.Sleep(1);
         }

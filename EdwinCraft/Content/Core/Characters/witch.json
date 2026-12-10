@@ -5,6 +5,8 @@
   "npc": { "weight": 1, "biomes": ["forest", "meadow", "snowy"] },
   "walkSpeed": 0.9,
   "mesh": "witch.glb",
+  // swim comes from Clips/humanoid.json.
+  "sharedClips": ["humanoid"],
   "clips": {
     "idle": { "length": 4, "fps": 10, "keys": {
       "torso":    [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 2, "rotate": [4, 0, 0] } ],

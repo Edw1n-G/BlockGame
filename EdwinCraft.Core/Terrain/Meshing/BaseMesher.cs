@@ -70,6 +70,17 @@ public class BaseMesher : IDisposable
         _faceCount++;
     }
 
+    /// <summary>Appends already packed records (two words each) and counts them as faces.</summary>
+    protected void AddRecords(ReadOnlySpan<uint> words)
+    {
+        if (words.Length % 2 != 0) throw new ArgumentException("Records are two words.", nameof(words));
+        Faces.AddRange(words);
+        _faceCount += (uint)(words.Length / 2);
+    }
+
+    /// <summary>Whether the records are smooth triangles (<see cref="SurfaceNets"/>) rather than block faces.</summary>
+    protected virtual bool Smooth => false;
+
     public bool IsUploaded => _uploaded;
     
     /// <summary>Uploads the CPU mesh through the configured factory. Must run on the main thread.</summary>
@@ -82,7 +93,7 @@ public class BaseMesher : IDisposable
         {
             var faces = CollectionsMarshal.AsSpan(Faces);
             var factory = _provider.GpuMeshFactory;
-            GpuMesh = factory.Create(faces, model);
+            GpuMesh = Smooth ? factory.Create(faces, model, smooth: true) : factory.Create(faces, model);
         }
 
         ReturnCpuBuffer();

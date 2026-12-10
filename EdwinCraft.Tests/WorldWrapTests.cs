@@ -23,6 +23,17 @@ public sealed class WorldWrapTests : IDisposable
     public void Dispose() => WorldWrap.Disable();
 
     [Fact]
+    public void FarLevelsThatDoNotTileThePeriodAreLeftOut()
+    {
+        // Period 40 chunks: whole LOD3 chunks (8 LOD0 chunks) fit, LOD4 chunks (16) do not.
+        var settings = new EdwinCraft.Core.Settings.GameSettings { Lod1Distance = 40, LodLevels = 4 };
+        var rings = EdwinCraft.Terrain.Selection.LodRingRequestor.RingsFor(settings, new ChunkCoord(0, 0, 0, 0));
+        Assert.Equal(3, rings.Levels);
+        // Every ring, grown by one chunk, stays within half the period of its level.
+        for (int level = 1; level <= 3; level++) Assert.True(rings.Horizontal[level] + 1 < (40 >> level) / 2.0);
+    }
+
+    [Fact]
     public void Period_IsTheMapWidth_RoundedForCoarseLods()
     {
         Assert.Equal(200, WorldWrap.PeriodForMapSize(100));

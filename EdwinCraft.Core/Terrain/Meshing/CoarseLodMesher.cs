@@ -6,19 +6,23 @@ using System.Runtime.CompilerServices;
 
 namespace EdwinCraft.Core.Terrain.Meshing;
 
-/// <summary>Meshes LOD 1 chunks, where each block covers 2x2x2 world blocks.</summary>
-public class Lod1Mesher : BaseMesher
+/// <summary>
+/// Meshes blocky far-terrain chunks (LOD 1 and up), where each block covers 2^n world blocks per axis. Same face
+/// culling as LOD0, without AO; neighbors are looked up at the chunk's own level.
+/// </summary>
+public class CoarseLodMesher : BaseMesher
 {
     private ushort[] _blockData = [];
     private ushort[]?[] _neighborCache = new ushort[27][];
     
-    public Lod1Mesher(ChunkCoord position, ChunkData chunkData, ChunkProvider provider, BlockRegistry blockRegistry)
+    public CoarseLodMesher(ChunkCoord position, ChunkData chunkData, ChunkProvider provider, BlockRegistry blockRegistry)
         : this(position, chunkData, provider, blockRegistry, null) { }
 
-    internal Lod1Mesher(ChunkCoord position, ChunkData chunkData, ChunkProvider? provider,
+    internal CoarseLodMesher(ChunkCoord position, ChunkData chunkData, ChunkProvider? provider,
         BlockRegistry? blockRegistry, Action? snapshotsCaptured)
     : base(provider, blockRegistry)
     {
+        if (position.LodLevel == 0) throw new ArgumentException("LOD0 chunks use Lod0Mesher.", nameof(position));
         this.ChunkPosition = position;
         SourceChunkData = chunkData;
         // Capture before borrowing blocks: an edit during capture conservatively rejects this build.
@@ -51,7 +55,7 @@ public class Lod1Mesher : BaseMesher
                         ChunkPosition.X + dx,
                         ChunkPosition.Y + dy,
                         ChunkPosition.Z + dz,
-                        1
+                        ChunkPosition.LodLevel
                     );
 
                     if (_provider.Chunkdata.TryGetValue(neighborCoord, out var neighborChunk))
@@ -95,9 +99,10 @@ public class Lod1Mesher : BaseMesher
             }
         }
         
-        // Scale local blocks by two before translating to world coordinates.
-        model = Matrix4x4.CreateScale(2f) * Matrix4x4.CreateTranslation(
-            new Vector3(ChunkPosition.X * 16 * 2, ChunkPosition.Y * 16 * 2, ChunkPosition.Z * 16 * 2));
+        // Scale local blocks by 2^n before translating to world coordinates.
+        int scale = 1 << ChunkPosition.LodLevel;
+        model = Matrix4x4.CreateScale(scale) * Matrix4x4.CreateTranslation(
+            new Vector3(ChunkPosition.X * 16 * scale, ChunkPosition.Y * 16 * scale, ChunkPosition.Z * 16 * scale));
         // Release local references; the provider retains the block data.
         _neighborCache = [];
         _blockData = [];
@@ -149,4 +154,26 @@ public class Lod1Mesher : BaseMesher
 
         return false;
     }
+}
+
+/// <summary>Meshes LOD 1 chunks, where each block covers 2x2x2 world blocks.</summary>
+public sealed class Lod1Mesher : CoarseLodMesher
+{
+    public Lod1Mesher(ChunkCoord position, ChunkData chunkData, ChunkProvider provider, BlockRegistry blockRegistry)
+        : base(position, chunkData, provider, blockRegistry) { }
+
+    internal Lod1Mesher(ChunkCoord position, ChunkData chunkData, ChunkProvider? provider,
+        BlockRegistry? blockRegistry, Action? snapshotsCaptured)
+        : base(position, chunkData, provider, blockRegistry, snapshotsCaptured) { }
+}
+
+/// <summary>Meshes LOD 2 chunks, where each block covers 4x4x4 world blocks.</summary>
+public sealed class Lod2Mesher : CoarseLodMesher
+{
+    public Lod2Mesher(ChunkCoord position, ChunkData chunkData, ChunkProvider provider, BlockRegistry blockRegistry)
+        : base(position, chunkData, provider, blockRegistry) { }
+
+    internal Lod2Mesher(ChunkCoord position, ChunkData chunkData, ChunkProvider? provider,
+        BlockRegistry? blockRegistry, Action? snapshotsCaptured)
+        : base(position, chunkData, provider, blockRegistry, snapshotsCaptured) { }
 }

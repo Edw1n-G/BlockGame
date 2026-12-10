@@ -3,6 +3,7 @@ using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Engine;
 using EdwinCraft.Core.Terrain.Generation.Noise;
 using EdwinCraft.Core.Settings;
+using EdwinCraft.Core.Terrain.Meshing;
 using System.Buffers;
 
 namespace EdwinCraft.Core.Terrain.Generation;
@@ -23,6 +24,7 @@ public class TerrainGenerator
     private readonly ushort _waterId;
     // Zero when the content has no cactus block.
     private readonly ushort _cactusId;
+    private readonly BlockRegistry _registry;
     // Ore veins from the block files; empty when ores are off for this world.
     private readonly IReadOnlyList<OreVein> _ores = [];
     // By block ID: whether caves may carve it (stone, dirt and ores).
@@ -45,6 +47,7 @@ public class TerrainGenerator
         _noiseCalculator = noiseCalculator ?? throw new ArgumentNullException(nameof(noiseCalculator));
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         ArgumentNullException.ThrowIfNull(registry);
+        _registry = registry;
         // Blocks come from roles.json (BlockRoles); optional roles that are missing switch their feature off.
         _dirtId = registry.RequireRoleBlock(BlockRoles.Dirt);
         _grassId = registry.RequireRoleBlock(BlockRoles.Grass);
@@ -188,18 +191,81 @@ public class TerrainGenerator
     }
 
     /// <summary>
+    /// Generates a smooth far-terrain chunk: samples the density on the chunk's grid points -1..16 (one point beyond
+    /// each face, see <see cref="SurfaceNets"/>) and builds its surface, plus a flat water surface at sea level in the
+    /// chunk just below it. Surface materials follow the block rules by height, biome and slope: steep faces are stone,
+    /// slopes dirt, and tops grass, sand or snow like the blocky terrain. No caves or trees (they are too small to see).
+    /// </summary>
+    public ChunkData GenerateSmoothChunk(ChunkCoord coord)
+    {
+        if (!WorldWrap.Enabled && (Math.Abs(coord.X) > _settings.MapSize || Math.Abs(coord.Z) > _settings.MapSize))
+            return ChunkData.Smooth(coord, null);
+        int step = 1 << coord.LodLevel;
+        int startX = coord.X * step * 16, startY = coord.Y * step * 16, startZ = coord.Z * step * 16;
+        const int n = SurfaceNets.Points;
+        float[] field = ArrayPool<float>.Shared.Rent(SurfaceNets.PointCount);
+        try
+        {
+            var density = field.AsSpan(0, SurfaceNets.PointCount);
+            FillDensity(density, startX - step, startY - step, startZ - step, step, n, n, n);
+            bool water = _waterId != 0 && startY + 16 * step == SeaLevel;
+            if (!water && !SurfaceNets.HasSurface(density)) return ChunkData.Smooth(coord, null);
+
+            var words = new List<uint>(1024);
+            SurfaceNets.Build(density, words, (center, normal) =>
+                SmoothMaterial(startX + center.X * step, startY + center.Y * step, startZ + center.Z * step, normal.Y));
+            if (water)
+            {
+                // Sea level is the chunk's top plane (local y 16): open water wherever a corner there is air.
+                ushort waterLayer = _registry.Get(_waterId, BlockDefinitionLoader.Top);
+                for (int x = 0; x < 16; x++)
+                for (int z = 0; z < 16; z++)
+                {
+                    bool open = false;
+                    for (int c = 0; c < 4 && !open; c++)
+                        open = !IsSolid(density[(x + 1 + (c & 1)) + (16 + 1) * n + (z + 1 + (c >> 1)) * n * n]);
+                    if (open) SurfaceNets.AddTopQuad(words, x, 16, z, waterLayer, (uint)((x >= 8 ? 4 : 0) | 2 | (z >= 8 ? 1 : 0)));
+                }
+            }
+            return ChunkData.Smooth(coord, words.Count == 0 ? null : words.ToArray());
+        }
+        finally
+        {
+            ArrayPool<float>.Shared.Return(field);
+        }
+    }
+
+    /// <summary>Texture layer of a smooth surface triangle at a world position with the given normal Y.</summary>
+    internal ushort SmoothMaterial(float worldX, float worldY, float worldZ, float normalY)
+    {
+        // Cliffs and overhangs show rock, slopes earth.
+        if (normalY < 0.55f) return _registry.Get(_stoneId, BlockDefinitionLoader.Front);
+        Biome biome = _settings.Biomes ? Biomes.At(_settings.Seed, (int)MathF.Floor(worldX), (int)MathF.Floor(worldZ)) : Biome.Meadow;
+        int y = (int)MathF.Floor(worldY);
+        ushort top;
+        if (biome == Biome.Snowy && y >= SeaLevel) top = _snowId;
+        else if (_sandId != 0 && _waterId != 0 && IsBeach(y)) top = _sandId;
+        else if (_waterId != 0 && y < SeaLevel - 1) top = _dirtId;
+        else if (y > SnowLine) top = _snowId;
+        else if (biome == Biome.Desert && _sandId != 0) top = _sandId;
+        else top = normalY < 0.8f ? _dirtId : _grassId;
+        return _registry.Get(top, BlockDefinitionLoader.Top);
+    }
+
+    /// <summary>
     /// Samples the density grid (16 x 17 x 16, x fastest) of a chunk. On a wrap-around world, chunks in
     /// the band before the +X/+Z border blend towards the terrain that continues on the other side
     /// (<see cref="WorldWrap.BlendWeight"/>): the generator is sampled again one period back and
     /// mixed per column, so the terrain meets the -border side without a seam. Chunks outside the
     /// band cost nothing extra; band chunks cost two (corners four) noise fills.
     /// </summary>
-    internal void FillDensity(Span<float> field, int startX, int startY, int startZ, int stepSize)
+    internal void FillDensity(Span<float> field, int startX, int startY, int startZ, int stepSize,
+        int sizeX = 16, int sizeY = 17, int sizeZ = 16)
     {
-        const int sizeX = 16, sizeY = 17, sizeZ = 16, count = sizeX * sizeY * sizeZ;
+        int count = sizeX * sizeY * sizeZ;
         _noiseCalculator.FillNoiseValues(field, startX, startY, startZ, sizeX, sizeY, sizeZ, stepSize);
         if (!WorldWrap.Enabled) return;
-        int last = 15 * stepSize;
+        int last = (Math.Max(sizeX, sizeZ) - 1) * stepSize;
         bool blendX = WorldWrap.InBlendBand(startX, startX + last);
         bool blendZ = WorldWrap.InBlendBand(startZ, startZ + last);
         if (!blendX && !blendZ) return;

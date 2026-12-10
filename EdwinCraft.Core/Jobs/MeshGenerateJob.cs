@@ -26,11 +26,12 @@ public class MeshGenerateJob : IJob
             if (!_provider.QueuedForMeshing.TryGetValue(_request.Coord, out long generation) ||
                 generation != _request.Generation || !_provider.Chunkdata.TryGetValue(_request.Coord, out var data)) return;
 
-            BaseMesher mesh = _request.Coord.LodLevel switch
+            BaseMesher mesh = data.IsSmooth ? new SmoothLodMesher(_request.Coord, data, _provider, context.BlockRegistry) : _request.Coord.LodLevel switch
             {
                 0 => new Lod0Mesher(_request.Coord, data, _provider, context.BlockRegistry),
                 1 => new Lod1Mesher(_request.Coord, data, _provider, context.BlockRegistry),
                 2 => new Lod2Mesher(_request.Coord, data, _provider, context.BlockRegistry),
+                <= Settings.GameSettings.MaxLodLevels => new CoarseLodMesher(_request.Coord, data, _provider, context.BlockRegistry),
                 _ => throw new InvalidOperationException($"Invalid LOD {_request.Coord.LodLevel}")
             };
             _provider.Metrics.Meshed();
@@ -39,7 +40,8 @@ public class MeshGenerateJob : IJob
                 BeforePublish?.Invoke(mesh);
                 // Only the request that still owns the marker can publish its result.
                 if (_provider.CompleteMeshRequest(_request))
-                    (_request.Urgent ? _provider.UrgentUploadQueue : _provider.UploadQueue).Enqueue(mesh);
+                    (_request.Urgent ? _provider.UrgentUploadQueue
+                        : _request.Coord.LodLevel > 0 ? _provider.FarUploadQueue : _provider.UploadQueue).Enqueue(mesh);
                 else mesh.Dispose();
             }
             catch { mesh.Dispose(); throw; }

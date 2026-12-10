@@ -10,10 +10,15 @@ internal sealed class MeshRequestCoordinator
 {
     private long _generation;
     private readonly object _dispatchGate = new();
-    private int _inFlight;
+    private int _inFlight, _farInFlight;
     internal int InFlight { get { lock (_dispatchGate) return _inFlight; } }
     public ConcurrentDictionary<ChunkCoord, long> Queued { get; } = new();
     public ConcurrentQueue<MeshRequest> Pending { get; } = new();
+    /// <summary>
+    /// Far-terrain (LOD 1 and up) requests: dispatched only while no LOD0 request waits, with at most half the
+    /// RAM limit, so the far rings never delay the terrain around the player.
+    /// </summary>
+    public ConcurrentQueue<MeshRequest> FarPending { get; } = new();
     /// <summary>Remeshes caused by block edits; dispatched ahead of streaming work and outside the RAM limit.</summary>
     public ConcurrentQueue<MeshRequest> Urgent { get; } = new();
     // Coordinates whose newest request is urgent, so a later streaming remesh cannot demote an edit.
@@ -33,7 +38,7 @@ internal sealed class MeshRequestCoordinator
                 _urgentCoords.Add(coord);
                 Urgent.Enqueue(new(coord, generation, true));
             }
-            else Pending.Enqueue(new(coord, generation));
+            else (coord.LodLevel > 0 ? FarPending : Pending).Enqueue(new(coord, generation));
         }
     }
 
@@ -74,7 +79,8 @@ internal sealed class MeshRequestCoordinator
         }
     }
 
-    public void Dispatch(int limit, ConcurrentQueue<BaseMesher> uploads, JobScheduler? scheduler, ChunkProvider provider)
+    public void Dispatch(int limit, ConcurrentQueue<BaseMesher> uploads, JobScheduler? scheduler, ChunkProvider provider,
+        ConcurrentQueue<BaseMesher>? farUploads = null)
     {
         DispatchUrgent(scheduler, provider);
         while (true)
@@ -84,7 +90,7 @@ internal sealed class MeshRequestCoordinator
             {
                 // Reservations cover waiting/running jobs until their output is published.
                 // Publishing precedes release, so this can over-count briefly but never under-count.
-                if (_inFlight + uploads.Count >= limit || !Pending.TryDequeue(out request)) return;
+                if (_inFlight + uploads.Count + (farUploads?.Count ?? 0) >= limit || !Pending.TryDequeue(out request)) break;
                 if (!Queued.TryGetValue(request.Coord, out long current) || current != request.Generation) continue;
                 _inFlight++;
             }
@@ -93,7 +99,25 @@ internal sealed class MeshRequestCoordinator
             // Bounded meshing takes priority over generation to get resident terrain on screen.
             if (scheduler is null || !scheduler.Enqueue(job, JobPriority.Interactive)) job.Discard(null);
         }
+        int farLimit = Math.Max(1, limit / 2);
+        while (true)
+        {
+            MeshRequest request;
+            lock (_dispatchGate)
+            {
+                int far = farUploads?.Count ?? 0;
+                if (!Pending.IsEmpty || _inFlight + uploads.Count + far >= limit || _farInFlight + far >= farLimit ||
+                    !FarPending.TryDequeue(out request)) return;
+                if (!Queued.TryGetValue(request.Coord, out long current) || current != request.Generation) continue;
+                _inFlight++;
+                _farInFlight++;
+            }
+            var job = new MeshGenerateJob(request, provider, ReleaseFar);
+            // Far meshes wait behind nearby generation; the far rings are background work.
+            if (scheduler is null || !scheduler.Enqueue(job, JobPriority.Streaming)) job.Discard(null);
+        }
     }
 
+    private void ReleaseFar() { lock (_dispatchGate) { _inFlight--; _farInFlight--; } }
     private void Release() { lock (_dispatchGate) _inFlight--; }
 }

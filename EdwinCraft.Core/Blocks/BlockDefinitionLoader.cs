@@ -34,9 +34,11 @@ public static class BlockDefinitionLoader
         public bool? IsTransparent { get; set; }
         /// <summary>
         /// Whether you can look through the block (glass): neighbours keep their faces, texture pixels with alpha below
-        /// one half are cut out. Fluids are always see-through.
+        /// one half are cut out. Fluids are see-through unless the file sets this to false (lava).
         /// </summary>
-        public bool SeeThrough { get; set; }
+        public bool? SeeThrough { get; set; }
+        /// <summary>Damage in half hearts per second to a walking player whose body touches the block (lava).</summary>
+        public float ContactDamage { get; set; }
         /// <summary>Whether the block drops down while there is air under it (sand).</summary>
         public bool Falls { get; set; }
         /// <summary>Sound material for steps and breaking: stone, wood, leaves, snow or dirt (the default).</summary>

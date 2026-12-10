@@ -15,6 +15,8 @@ public class BlockRegistry : IDisposable
         public bool IsSolid { get; init; } = true;
         public bool IsTransparent { get; init; }
         public bool SeeThrough { get; init; }
+        public bool IsFluid { get; init; }
+        public float ContactDamage { get; init; }
         public bool Falls { get; init; }
         public string? Sound { get; init; }
         public string? Tint { get; init; }
@@ -125,6 +127,7 @@ public class BlockRegistry : IDisposable
         _lightEmitters = null;
         _seeThroughBlocks = null;
         _seeThroughTable = null;
+        _fluidTable = null;
         _ores = null;
     }
 
@@ -205,6 +208,31 @@ public class BlockRegistry : IDisposable
         }
     }
 
+    private bool[]? _fluidTable;
+    /// <summary>Which block IDs are fluids (tagged <c>tag:fluid</c>): bodies swim in them, the crosshair looks through them.</summary>
+    public bool[] FluidTable
+    {
+        get
+        {
+            if (!_initialized) InitializeHeadless();
+            return _fluidTable ??= _definitions.Select(d => d.IsFluid).ToArray();
+        }
+    }
+
+    /// <summary>Whether a block is a fluid (see <see cref="FluidTable"/>).</summary>
+    public bool IsFluid(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count && _definitions[blockId].IsFluid;
+    }
+
+    /// <summary>Half hearts per second that touching the block costs a walking player (<c>properties.contactDamage</c>).</summary>
+    public float GetContactDamage(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].ContactDamage : 0;
+    }
+
     /// <summary>Whether a block is see-through (see <see cref="SeeThroughBlocks"/>).</summary>
     public bool IsSeeThrough(ushort blockId)
     {
@@ -240,12 +268,17 @@ public class BlockRegistry : IDisposable
         return id;
     }
 
-    /// <summary>ID of the first block tagged <c>tag:fluid</c>, or 0 (air) when there is none.</summary>
+    /// <summary>
+    /// The water block: the <c>water</c> role, else the first block tagged <c>tag:fluid</c>, or 0 (air) when there is none.
+    /// Other fluids (lava) are in <see cref="FluidTable"/>.
+    /// </summary>
     public ushort FluidId
     {
         get
         {
             if (!_initialized) InitializeHeadless();
+            ushort water = GetRoleBlock(BlockRoles.Water);
+            if (water != 0 && _definitions[water].IsFluid) return water;
             for (int i = 1; i < _definitions.Count; i++)
                 if (_definitions[i].Tags.Contains("tag:fluid")) return (ushort)i;
             return 0;
@@ -351,7 +384,9 @@ public class BlockRegistry : IDisposable
                 // Fluids never stop bodies, whatever the file says.
                 IsSolid = (block.Properties?.IsSolid ?? true) && !tags.Contains("tag:fluid"),
                 IsTransparent = block.Properties?.IsTransparent ?? false,
-                SeeThrough = (block.Properties?.SeeThrough ?? false) || tags.Contains("tag:fluid"),
+                SeeThrough = block.Properties?.SeeThrough ?? tags.Contains("tag:fluid"),
+                IsFluid = tags.Contains("tag:fluid"),
+                ContactDamage = Math.Max(0, block.Properties?.ContactDamage ?? 0),
                 Falls = block.Properties?.Falls ?? false,
                 Sound = NormalizeOptional(block.Properties?.Sound),
                 Tint = NormalizeOptional(block.Properties?.Tint),

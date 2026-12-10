@@ -277,7 +277,10 @@ public class Game : IStates
                 foreach (var system in _systems) system.BeforeRender(viewer, _paused);
                 if (_characterPass != null) _characters?.FillDraws(_characterPass.Draws, cameras.Debug != null || cameras.ThirdPerson != null, PlayerFeet, _playerCamera.Front, (float)_tick.Alpha);
                 var eye = viewer.Position;
-                _playerRenderer.CameraInWater = _context.World.IsFluid((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z));
+                var (ex, ey, ez) = ((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z));
+                _playerRenderer.CameraInWater = _context.World.IsFluid(ex, ey, ez);
+                ushort lava = _context.BlockRegistry.GetRoleBlock(BlockRoles.Lava);
+                _playerRenderer.CameraInLava = lava != 0 && _context.World.GetBlockAt(ex, ey, ez) == lava;
             }
             var window = WindowSetup.Window.FramebufferSize;
             bool retro = _context.Settings.RetroLook && _benchmark == null;

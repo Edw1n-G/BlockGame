@@ -19,6 +19,8 @@ public interface IWorldSettings
     bool Caves { get; }
     /// <summary>Ore veins (block files with an "ore" block) in stone.</summary>
     bool Ores { get; }
+    /// <summary>Lava in deep caves (below TerrainGenerator.LavaLevel).</summary>
+    bool Lava { get; }
     bool Biomes { get; }
     bool Water { get; }
 }

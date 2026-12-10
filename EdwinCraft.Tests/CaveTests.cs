@@ -1,3 +1,4 @@
+using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Engine;
 using EdwinCraft.Core.Settings;
@@ -14,7 +15,8 @@ public class CaveTests
         using var solid = new EngineSession(new GameSettings { Seed = 1, Caves = false });
         var registry = caves.BlockRegistry;
         ushort stone = registry.GetBlockId("core:stone"), dirt = registry.GetBlockId("core:dirt"), water = registry.FluidId;
-        int carved = 0;
+        ushort lava = registry.GetRoleBlock(BlockRoles.Lava);
+        int carved = 0, lavaCells = 0;
         for (int cx = -3; cx <= 3; cx++) for (int cy = -4; cy <= 4; cy++) for (int cz = -3; cz <= 3; cz++)
         {
             var coord = new ChunkCoord(cx, cy, cz, 0);
@@ -28,10 +30,35 @@ public class CaveTests
                 Assert.True(without == stone || without == dirt || registry.HasTag(without, "tag:ore"), $"carved a {registry.GetBlockName(without)} block");
                 int worldY = cy * 16 + y;
                 Assert.True(worldY < CaveCarver.MaxY);
-                Assert.Equal(worldY < TerrainGenerator.SeaLevel ? water : (ushort)0, with);
+                Assert.Equal(worldY < TerrainGenerator.LavaLevel ? lava : worldY < TerrainGenerator.SeaLevel ? water : (ushort)0, with);
+                if (with == lava) lavaCells++;
             }
         }
         Assert.True(carved > 500, $"only {carved} blocks carved");
+        Assert.True(lavaCells > 0, "no lava in the deep caves");
+    }
+
+    [Fact]
+    public void LavaIsOnForNewWorldsOffForBenchmarksAndOffForOldWorldFiles()
+    {
+        Assert.True(new GameSettings().Lava);
+        Assert.False(new GameSettings { Lava = false }.Clone().Lava);
+        Assert.False(EdwinCraft.Diagnostics.FrameBenchmarkOptions.Parse(["--benchmark", "--render-distance", "12"]).Settings().Lava);
+        Assert.False(EdwinCraft.Benchmarks.Workloads.WorkloadCatalog.Settings().Lava);
+        var settings = new GameSettings();
+        new EdwinCraft.Core.Terrain.Persistence.WorldManifest { Seed = 1 }.ApplyTo(settings);
+        Assert.False(settings.Lava);
+        EdwinCraft.Core.Terrain.Persistence.WorldManifest.From(new GameSettings()).ApplyTo(settings);
+        Assert.True(settings.Lava);
+    }
+
+    [Fact]
+    public void WithoutLavaDeepCavesHoldWater()
+    {
+        using var session = new EngineSession(new GameSettings { Seed = 1, Lava = false });
+        ushort lava = session.BlockRegistry.GetRoleBlock(BlockRoles.Lava);
+        for (int cx = -2; cx <= 2; cx++) for (int cz = -2; cz <= 2; cz++)
+            Assert.DoesNotContain(lava, session.TerrainGenerator.GenerateChunk(new ChunkCoord(cx, -4, cz, 0)).Blocks ?? []);
     }
 
     [Fact]

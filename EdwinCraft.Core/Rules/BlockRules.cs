@@ -40,7 +40,7 @@ public sealed class BlockRules
     }
 
     /// <summary>Whether a broken block goes into a walking player's inventory (everything but fluids).</summary>
-    public bool IsCollectable(ushort block) => block != 0 && block != _registry.FluidId;
+    public bool IsCollectable(ushort block) => block != 0 && !_registry.IsFluid(block);
 
     /// <summary>
     /// Places <paramref name="block"/> at (x, y, z). Grass under an opaque block turns into dirt (transparent blocks such

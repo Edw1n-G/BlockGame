@@ -6,5 +6,7 @@
   { "output": "core:water", "count": 1, "inputs": { "core:snow": 1 } },
   { "output": "core:lantern", "count": 1, "inputs": { "core:wood_planks": 3, "core:tree_leaves": 1 } },
   { "output": "core:lantern", "count": 4, "inputs": { "core:coal_ore": 1, "core:wood_planks": 1 } },
-  { "output": "core:iron_block", "count": 1, "inputs": { "core:iron_ore": 4, "core:coal_ore": 1 } }
+  { "output": "core:iron_block", "count": 1, "inputs": { "core:iron_ore": 4, "core:coal_ore": 1 } },
+  { "output": "core:glass", "count": 2, "inputs": { "core:sand": 2, "core:coal_ore": 1 } },
+  { "output": "core:bed", "count": 1, "inputs": { "core:wood_planks": 3, "core:tree_leaves": 3 } }
 ]

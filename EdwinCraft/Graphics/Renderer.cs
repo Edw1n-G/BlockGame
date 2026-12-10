@@ -99,8 +99,11 @@ public class Renderer : IDisposable
         ushort grassId = registry.FirstWithTint("grass"), leavesId = registry.FirstWithTint("leaves");
         float grass = grassId != 0 ? registry.Get(grassId, BlockDefinitionLoader.Top) : -1;
         float leaves = leavesId != 0 ? registry.Get(leavesId, BlockDefinitionLoader.Top) : -1;
+        // Moving textures ("scroll" / "wobble" in block files: water, lava).
+        var animations = registry.TextureAnimations().Take(ShaderManager.MaxTextureAnimations)
+            .Select(a => new System.Numerics.Vector4(a.Layer, a.Scroll.X, a.Scroll.Y, a.Wobble)).ToArray();
         foreach (var shader in new[] { _terrainshader, _fluidShader })
-            if (shader != null) { shader.GrassLayer = grass; shader.LeavesLayer = leaves; }
+            if (shader != null) { shader.GrassLayer = grass; shader.LeavesLayer = leaves; shader.TextureAnimations = animations; }
         _highlight = new BlockHighlight(_gl);
         _sky = new Sky(_gl);
         _terrainTexture = terrainTexture;
@@ -211,15 +214,17 @@ public class Renderer : IDisposable
         _activeShader = settings.SeeThroughWater && _fluidShader != null ? _fluidShader : _terrainshader;
         // Terrain ends at the outer edge of the farthest level that loads.
         float terrainEnd = settings.Lod ? Math.Max(LodRingRequestor.OuterEdgeBlocks(settings), FogEndFor(settings.RenderDistance)) : FogEndFor(settings.RenderDistance);
-        _activeShader.FogEnd = CameraInWater ? UnderwaterFogEnd : !settings.Fog ? 0 : terrainEnd;
+        _activeShader.FogEnd = CameraInLava ? InLavaFogEnd : CameraInWater ? UnderwaterFogEnd : !settings.Fog ? 0 : terrainEnd;
         // Depth must reach the whole loaded terrain (far LOD levels reach thousands of blocks).
         float far = FarPlaneFor(terrainEnd);
         _camera.farPlane = far;
         if (ViewCamera is { } view) view.farPlane = far;
         _activeShader.SnapGrid = VertexSnapGrid;
+        // Wrapped hourly so the float keeps its precision in long sessions (moving textures jump once an hour).
+        _activeShader.AnimationTime = (float)(_cloudClock.Elapsed.TotalSeconds % 3600);
         _activeShader.FieldOfView = settings.FieldOfView * (Zoomed ? ZoomFactor : 1 + SprintFovBoost * SprintFovBlend);
         Frustum frustum = _activeShader.Use(_gl, _camera, ViewCamera);
-        if (settings.SkyGradient && _sky != null && !CameraInWater)
+        if (settings.SkyGradient && _sky != null && !CameraInWater && !CameraInLava)
         {
             float time = TimeOfDay ?? 0.5f;
             float cover = settings.Clouds ? Clouds.Cover(RainIntensity) : 0;
@@ -344,6 +349,8 @@ public class Renderer : IDisposable
 
     /// <summary>Whether the viewing camera is inside water: short blue fog, no sky.</summary>
     public bool CameraInWater { get; set; }
+    /// <summary>Whether the viewing camera is inside lava: glowing orange fog a few blocks deep, no sky. Wins over water.</summary>
+    public bool CameraInLava { get; set; }
     /// <summary>While true (zoom key held) the field of view shrinks by <see cref="ZoomFactor"/>.</summary>
     public bool Zoomed { get; set; }
     /// <summary>0 = normal field of view, 1 = fully widened for sprinting; eased by <see cref="EaseSprintFov"/>.</summary>
@@ -367,13 +374,18 @@ public class Renderer : IDisposable
     public static readonly System.Numerics.Vector3 UnderwaterColor = new(0.08f, 0.22f, 0.45f);
     /// <summary>Underwater visibility in blocks.</summary>
     public const float UnderwaterFogEnd = 24f;
+    /// <summary>Fog color inside lava; it glows, so daylight does not dim it.</summary>
+    public static readonly System.Numerics.Vector3 InLavaColor = new(0.85f, 0.28f, 0.04f);
+    /// <summary>Visibility inside lava in blocks.</summary>
+    public const float InLavaFogEnd = 3f;
 
     public void Clear()
     {
         var sky = TimeOfDay is { } time ? DayCycle.SkyColor(time) : DayCycle.DaySky;
         float daylight = TimeOfDay is { } t ? DayCycle.Light(t) : 1;
         if (CameraInWater) sky = UnderwaterColor * daylight;
-        float overcast = 1 - RainDarkening * Math.Clamp(RainIntensity, 0, 1);
+        float overcast = CameraInLava ? 1 : 1 - RainDarkening * Math.Clamp(RainIntensity, 0, 1);
+        if (CameraInLava) sky = InLavaColor;
         sky *= overcast;
         daylight *= overcast;
         _gl.ClearColor(sky.X, sky.Y, sky.Z, 1f);

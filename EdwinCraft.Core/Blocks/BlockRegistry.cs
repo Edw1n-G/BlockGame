@@ -14,9 +14,14 @@ public class BlockRegistry : IDisposable
         public string DisplayName { get; init; } = "";
         public bool IsSolid { get; init; } = true;
         public bool IsTransparent { get; init; }
+        public bool SeeThrough { get; init; }
+        public bool IsFluid { get; init; }
+        public float ContactDamage { get; init; }
         public bool Falls { get; init; }
         public string? Sound { get; init; }
         public string? Tint { get; init; }
+        public System.Numerics.Vector2 Scroll { get; init; }
+        public float Wobble { get; init; }
         public OreVein? Ore { get; init; }
     }
 
@@ -122,6 +127,9 @@ public class BlockRegistry : IDisposable
         TexturePaths = [];
         _initialized = false;
         _lightEmitters = null;
+        _seeThroughBlocks = null;
+        _seeThroughTable = null;
+        _fluidTable = null;
         _ores = null;
     }
 
@@ -174,6 +182,66 @@ public class BlockRegistry : IDisposable
         }
     }
 
+    private ushort[]? _seeThroughBlocks;
+    /// <summary>
+    /// IDs of blocks you can look through (fluids and <c>properties.seeThrough</c>, like glass): meshing keeps the faces
+    /// behind them and the terrain shader cuts out their transparent texels.
+    /// </summary>
+    public ReadOnlySpan<ushort> SeeThroughBlocks => SeeThroughIdArray;
+
+    // The same as an array (one instance until Reset, so per-array scan caches stay valid) and as a table by ID.
+    internal ushort[] SeeThroughIdArray
+    {
+        get
+        {
+            if (!_initialized) InitializeHeadless();
+            return _seeThroughBlocks ??= Enumerable.Range(0, _definitions.Count)
+                .Where(id => _definitions[id].SeeThrough).Select(id => (ushort)id).ToArray();
+        }
+    }
+
+    private bool[]? _seeThroughTable;
+    internal bool[] SeeThroughTable
+    {
+        get
+        {
+            if (!_initialized) InitializeHeadless();
+            return _seeThroughTable ??= _definitions.Select(d => d.SeeThrough).ToArray();
+        }
+    }
+
+    private bool[]? _fluidTable;
+    /// <summary>Which block IDs are fluids (tagged <c>tag:fluid</c>): bodies swim in them, the crosshair looks through them.</summary>
+    public bool[] FluidTable
+    {
+        get
+        {
+            if (!_initialized) InitializeHeadless();
+            return _fluidTable ??= _definitions.Select(d => d.IsFluid).ToArray();
+        }
+    }
+
+    /// <summary>Whether a block is a fluid (see <see cref="FluidTable"/>).</summary>
+    public bool IsFluid(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count && _definitions[blockId].IsFluid;
+    }
+
+    /// <summary>Half hearts per second that touching the block costs a walking player (<c>properties.contactDamage</c>).</summary>
+    public float GetContactDamage(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].ContactDamage : 0;
+    }
+
+    /// <summary>Whether a block is see-through (see <see cref="SeeThroughBlocks"/>).</summary>
+    public bool IsSeeThrough(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count && _definitions[blockId].SeeThrough;
+    }
+
     private ushort[]? _lightEmitters;
     /// <summary>IDs of all blocks that give off light (usually very few, so span searches stay vectorized).</summary>
     public ReadOnlySpan<ushort> LightEmitters
@@ -202,12 +270,17 @@ public class BlockRegistry : IDisposable
         return id;
     }
 
-    /// <summary>ID of the first block tagged <c>tag:fluid</c>, or 0 (air) when there is none.</summary>
+    /// <summary>
+    /// The water block: the <c>water</c> role, else the first block tagged <c>tag:fluid</c>, or 0 (air) when there is none.
+    /// Other fluids (lava) are in <see cref="FluidTable"/>.
+    /// </summary>
     public ushort FluidId
     {
         get
         {
             if (!_initialized) InitializeHeadless();
+            ushort water = GetRoleBlock(BlockRoles.Water);
+            if (water != 0 && _definitions[water].IsFluid) return water;
             for (int i = 1; i < _definitions.Count; i++)
                 if (_definitions[i].Tags.Contains("tag:fluid")) return (ushort)i;
             return 0;
@@ -313,9 +386,14 @@ public class BlockRegistry : IDisposable
                 // Fluids never stop bodies, whatever the file says.
                 IsSolid = (block.Properties?.IsSolid ?? true) && !tags.Contains("tag:fluid"),
                 IsTransparent = block.Properties?.IsTransparent ?? false,
+                SeeThrough = block.Properties?.SeeThrough ?? tags.Contains("tag:fluid"),
+                IsFluid = tags.Contains("tag:fluid"),
+                ContactDamage = Math.Max(0, block.Properties?.ContactDamage ?? 0),
                 Falls = block.Properties?.Falls ?? false,
                 Sound = NormalizeOptional(block.Properties?.Sound),
                 Tint = NormalizeOptional(block.Properties?.Tint),
+                Scroll = ReadScroll(block.Properties?.Scroll, fullPath),
+                Wobble = Math.Clamp(block.Properties?.Wobble ?? 0, 0, MaxWobble),
                 Ore = block.Ore == null ? null : OreVein.From(id, block.Ore, fullPath)
             });
 
@@ -409,6 +487,38 @@ public class BlockRegistry : IDisposable
     }
 
     /// <summary>The first block with this tint, or 0 when none has it.</summary>
+    /// <summary>Largest <c>wobble</c> a block may ask for (texture widths), so texels never sway into a neighbour face.</summary>
+    public const float MaxWobble = 0.25f;
+
+    private static System.Numerics.Vector2 ReadScroll(float[]? scroll, string path)
+    {
+        if (scroll == null) return default;
+        if (scroll.Length != 2 || !float.IsFinite(scroll[0]) || !float.IsFinite(scroll[1]))
+            throw new InvalidDataException($"{path}: \"scroll\" must be two finite numbers [u, v].");
+        return new System.Numerics.Vector2(scroll[0], scroll[1]);
+    }
+
+    /// <summary>One animated texture layer for the terrain shader: scroll speed (texture widths per second) and wobble.</summary>
+    public readonly record struct TextureAnimation(ushort Layer, System.Numerics.Vector2 Scroll, float Wobble);
+
+    /// <summary>
+    /// Texture layers of blocks with <c>scroll</c> or <c>wobble</c> (each layer once, first block wins), for the terrain
+    /// shader's moving textures.
+    /// </summary>
+    public IReadOnlyList<TextureAnimation> TextureAnimations()
+    {
+        if (!_initialized) InitializeHeadless();
+        var result = new List<TextureAnimation>();
+        var seen = new HashSet<ushort>();
+        foreach (var d in _definitions)
+        {
+            if (d.Scroll == default && d.Wobble == 0) continue;
+            foreach (ushort layer in d.Layers)
+                if (seen.Add(layer)) result.Add(new TextureAnimation(layer, d.Scroll, d.Wobble));
+        }
+        return result;
+    }
+
     public ushort FirstWithTint(string tint)
     {
         if (!_initialized) InitializeHeadless();

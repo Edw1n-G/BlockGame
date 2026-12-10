@@ -1,0 +1,21 @@
+{
+  "name": "Bed",
+  "tags": [
+    "tag:block",
+    "tag:mineable_axe",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.6,
+    "isSolid": true,
+    "isTransparent": false,
+    "lightEmission": 0,
+    "sound": "wood"
+  },
+  // Its job comes from roles.json ("bed"): right-click it while walking to set your respawn point and sleep through the night.
+  "textures": {
+    "top": "core:bed_top",
+    "bottom": "core:wood_planks",
+    "sides": "core:bed_side"
+  }
+}

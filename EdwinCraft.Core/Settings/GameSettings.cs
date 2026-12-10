@@ -68,6 +68,8 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     public bool Caves { get; set; } = true;
     /// <summary>Scatter ore veins (blocks whose file has an "ore" block, see OrePlacer) through stone.</summary>
     public bool Ores { get; set; } = true;
+    /// <summary>Fill caves below <c>TerrainGenerator.LavaLevel</c> with lava (the <c>lava</c> role) instead of water or air.</summary>
+    public bool Lava { get; set; } = true;
 
     /// <summary>Surface biomes (meadow, forest, plains, desert, snowy): top blocks and tree density per region (<c>Biomes</c>).</summary>
     public bool Biomes { get; set; } = true;
@@ -156,6 +158,7 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
                 Trees = this.Trees,
                 Caves = this.Caves,
                 Ores = this.Ores,
+                Lava = this.Lava,
                 Biomes = this.Biomes,
                 Water = this.Water,
                 Msaa = this.Msaa,

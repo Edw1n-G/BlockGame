@@ -30,14 +30,25 @@ public static class BlockDefinitionLoader
         public float LightEmission { get; set; }
         /// <summary>Whether bodies collide with the block; fluids are never solid.</summary>
         public bool? IsSolid { get; set; }
-        /// <summary>Whether light passes through (grass under it stays grass). Meshing still treats the block as opaque.</summary>
+        /// <summary>Whether light passes through (grass under it stays grass). Meshing treats the block as opaque unless <see cref="SeeThrough"/>.</summary>
         public bool? IsTransparent { get; set; }
+        /// <summary>
+        /// Whether you can look through the block (glass): neighbours keep their faces, texture pixels with alpha below
+        /// one half are cut out. Fluids are see-through unless the file sets this to false (lava).
+        /// </summary>
+        public bool? SeeThrough { get; set; }
+        /// <summary>Damage in half hearts per second to a walking player whose body touches the block (lava).</summary>
+        public float ContactDamage { get; set; }
         /// <summary>Whether the block drops down while there is air under it (sand).</summary>
         public bool Falls { get; set; }
         /// <summary>Sound material for steps and breaking: stone, wood, leaves, snow or dirt (the default).</summary>
         public string? Sound { get; set; }
         /// <summary>Colour tint the terrain shader gives the top texture: "grass" or "leaves"; none when absent.</summary>
         public string? Tint { get; set; }
+        /// <summary>Texture scroll in texture widths per second, [u, v] (flowing water, lava); none when absent.</summary>
+        public float[]? Scroll { get; set; }
+        /// <summary>How far, in texture widths, the terrain shader sways the block's texels over time (ripples); 0 for none.</summary>
+        public float Wobble { get; set; }
     }
 
     internal sealed class BlockTextureFaces

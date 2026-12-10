@@ -51,8 +51,10 @@ public sealed class ClientPlayers
     public uint ConnectionGeneration { get; }
     /// <summary>Whether the first snapshot arrived; until then the client does not know where it is and sends nothing.</summary>
     public bool HasState { get; private set; }
-    /// <summary>The predicted own state (drawn every frame).</summary>
+    /// <summary>The predicted own state after the newest tick.</summary>
     public PlayerSimState Predicted { get; private set; }
+    /// <summary>The predicted state one tick earlier; drawing blends from it to <see cref="Predicted"/> between ticks.</summary>
+    public PlayerSimState PreviousPredicted { get; private set; }
     /// <summary>How far the last snapshot moved the prediction, in blocks (0 when prediction was right).</summary>
     public float LastCorrection { get; private set; }
     /// <summary>Commands waiting for acknowledgment.</summary>
@@ -74,8 +76,19 @@ public sealed class ClientPlayers
         var wire = new WireCommand(_nextSequence++, command.Axes, command.YawDegrees, pitchDegrees, command.Sprint, walk);
         _history.Add(wire);
         if (_history.Count > HistoryLimit) _history.RemoveAt(0);
+        PreviousPredicted = Predicted;
         Predicted = _simulation.Step(Predicted, ServerPlayers.ToCommand(wire), wire.PitchDegrees, wire.Walk);
-        int count = Math.Min(RedundantCommands, _history.Count);
+        return Batch(RedundantCommands);
+    }
+
+    /// <summary>
+    /// An input batch with the newest <paramref name="count"/> unacknowledged commands (at most the protocol limit), or
+    /// null when there are none. A client that ran several ticks in one frame sends one batch covering all of them.
+    /// </summary>
+    public InputBatchPacket? Batch(int count)
+    {
+        count = Math.Min(Math.Min(count, Protocol.MaxCommandsPerBatch), _history.Count);
+        if (count <= 0) return null;
         return new InputBatchPacket(ConnectionGeneration, _newestTick ?? 0, _history.GetRange(_history.Count - count, count));
     }
 
@@ -121,7 +134,7 @@ public sealed class ClientPlayers
             _epoch = state.Epoch;
             _history.Clear();
             LastCorrection = 0;
-            Predicted = authoritative;
+            Predicted = PreviousPredicted = authoritative;
             return;
         }
         // Before the server processed any command, its state is the spawn: replay everything sent so far.
@@ -129,6 +142,8 @@ public sealed class ClientPlayers
         foreach (var command in _history)
             replayed = _simulation.Step(replayed, ServerPlayers.ToCommand(command), command.PitchDegrees, command.Walk);
         LastCorrection = Vector3.Distance(replayed.Feet, Predicted.Feet);
+        // The previous tick moves by the same correction, so drawing between the two stays smooth.
+        PreviousPredicted = PreviousPredicted with { Feet = PreviousPredicted.Feet + (replayed.Feet - Predicted.Feet) };
         // Keep the view the player is steering with; only the body follows the server.
         Predicted = replayed with { YawDegrees = Predicted.YawDegrees, PitchDegrees = Predicted.PitchDegrees };
     }

@@ -27,6 +27,12 @@ uniform float uWrapPeriod;
 uniform float uFluidLayer;
 #endif
 
+// Moving textures: per entry (layer, scroll u, scroll v, wobble) from the block files' "scroll" and "wobble".
+#define MAX_ANIMATIONS 8
+uniform int uAnimCount;
+uniform vec4 uAnim[MAX_ANIMATIONS];
+uniform float uTime;
+
 out vec4 outColor;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -64,7 +70,22 @@ void main()
     if (abs(fragTexCoords.z - uFluidLayer) < 0.5 && ((int(gl_FragCoord.x) + int(gl_FragCoord.y)) & 1) == 0)
         discard;
 #endif
-    vec4 texColor = texture(uTexture, fragTexCoords);
+    // Derivatives outside any branch, so mip selection stays right when an animated layer wraps its coordinates.
+    vec2 uvDx = dFdx(fragTexCoords.xy), uvDy = dFdy(fragTexCoords.xy);
+    vec4 texColor;
+    int anim = -1;
+    for (int i = 0; i < uAnimCount; i++)
+        if (abs(fragTexCoords.z - uAnim[i].x) < 0.5) anim = i;
+    if (anim >= 0)
+    {
+        vec4 a = uAnim[anim];
+        vec2 uv = fragTexCoords.xy + a.yz * uTime;
+        // Ripples in world space, so neighbouring faces sway together without seams.
+        uv += a.w * vec2(sin(6.2831853 * (fragWorld.z * 0.25 + fragWorld.y * 0.25 + uTime * 0.35)),
+                         sin(6.2831853 * (fragWorld.x * 0.25 - fragWorld.y * 0.25 + uTime * 0.27)));
+        texColor = textureGrad(uTexture, vec3(fract(uv), fragTexCoords.z), uvDx, uvDy);
+    }
+    else texColor = texture(uTexture, fragTexCoords);
 #ifdef FLUID_DITHER
     // See-through blocks (glass) cut out their transparent texels; every other block texture is opaque.
     if (texColor.a < 0.5)

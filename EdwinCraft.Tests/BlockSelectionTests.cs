@@ -26,7 +26,7 @@ public class BlockSelectionTests
             Assert.DoesNotContain(':', slots[i].Label);
             Assert.DoesNotContain('_', slots[i].Label);
         }
-        Assert.Contains(slots, s => s.Label == "stone" && registry.GetBlockName(s.BlockId) == "core:stone");
+        Assert.Contains(slots, s => s.Label == "Stone" && registry.GetBlockName(s.BlockId) == "core:stone");
     }
 
     [Fact]

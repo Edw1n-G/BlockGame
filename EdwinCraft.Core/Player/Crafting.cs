@@ -9,14 +9,53 @@ public sealed record Recipe(ushort Output, int Count, IReadOnlyList<(ushort Bloc
 /// </summary>
 public static class Crafting
 {
-    /// <summary>All recipes by block name: output, how many it makes, and what it uses up.</summary>
-    public static readonly (string Output, int Count, (string Block, int Count)[] Inputs)[] Definitions =
-    [
-        ("core:wood_planks", 4, [("core:tree_log", 1)]),
-        ("core:grass", 1, [("core:dirt", 1), ("core:tree_leaves", 1)]),
-        ("core:water", 1, [("core:snow", 1)]),
-        ("core:lantern", 1, [("core:wood_planks", 3), ("core:tree_leaves", 1)]),
-    ];
+    /// <summary>Recipe files: <c>Content/&lt;Namespace&gt;/Recipes/*.json</c>, each a list of recipes.</summary>
+    public const string Folder = "Recipes";
+
+    private static (string Output, int Count, (string Block, int Count)[] Inputs)[]? _definitions;
+
+    /// <summary>All recipes by block name (output, how many it makes, what it uses up), loaded once from the content folder.</summary>
+    public static IReadOnlyList<(string Output, int Count, (string Block, int Count)[] Inputs)> Definitions =>
+        _definitions ??= Load(EdwinCraft.Core.Blocks.BlockRegistry.ResolveContentRoot());
+
+    private sealed class RecipeFile
+    {
+        public string? Output { get; set; }
+        public int Count { get; set; } = 1;
+        public Dictionary<string, int>? Inputs { get; set; }
+    }
+
+    private static readonly System.Text.Json.JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        ReadCommentHandling = System.Text.Json.JsonCommentHandling.Skip,
+        AllowTrailingCommas = true
+    };
+
+    /// <summary>Reads every namespace's recipe files below <paramref name="contentRoot"/>, in namespace and file name order.</summary>
+    public static (string Output, int Count, (string Block, int Count)[] Inputs)[] Load(string contentRoot)
+    {
+        var definitions = new List<(string, int, (string, int)[])>();
+        if (!Directory.Exists(contentRoot)) return [];
+        foreach (string namespaceDir in Directory.EnumerateDirectories(contentRoot).Order(StringComparer.Ordinal))
+        {
+            string folder = Path.Combine(namespaceDir, Folder);
+            if (!Directory.Exists(folder)) continue;
+            foreach (string file in Directory.EnumerateFiles(folder, "*.json", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+            {
+                var recipes = System.Text.Json.JsonSerializer.Deserialize<List<RecipeFile>>(File.ReadAllText(file), JsonOptions) ?? [];
+                foreach (var recipe in recipes)
+                {
+                    if (string.IsNullOrWhiteSpace(recipe.Output) || recipe.Count <= 0 || recipe.Inputs is not { Count: > 0 } inputs
+                        || inputs.Values.Any(amount => amount <= 0))
+                        throw new InvalidDataException($"Recipe without an output, a positive count or inputs in {file}");
+                    definitions.Add((recipe.Output.Trim().ToLowerInvariant(), recipe.Count,
+                        inputs.Select(input => (input.Key.Trim().ToLowerInvariant(), input.Value)).ToArray()));
+                }
+            }
+        }
+        return [.. definitions];
+    }
 
     /// <summary>The recipes whose blocks all exist, in <see cref="Definitions"/> order.</summary>
     public static IReadOnlyList<Recipe> Resolve(Func<string, ushort?> idOf)

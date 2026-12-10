@@ -1,20 +1,19 @@
 {
-  "name": "Grass",
+  "name": "Dirt",
   "tags": [
     "tag:block",
     "tag:mineable_shovel",
-    "tag:dirt",
-    "tag:grass"
+    "tag:dirt"
   ],
   "properties": {
-    "hardness": 0.5,
+    "hardness": 1.0,
     "isSolid": true,
     "isTransparent": false,
     "lightEmission": 0
   },
   "textures": {
-    "top": "core:grass",
+    "top": "core:dirt",
     "bottom": "core:dirt",
-    "sides": "core:dirt-grass"
+    "sides": "core:dirt"
   }
 }

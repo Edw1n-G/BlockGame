@@ -15,11 +15,18 @@ public class World : IWorld
 {
     private readonly ChunkProvider _chunkProvider;
     private readonly ushort _fluidId;
+    // Per block ID: whether it stops bodies ("isSolid" in its file). Null without a registry: every non-air, non-fluid block is solid.
+    private readonly bool[]? _solid;
 
     public World(ChunkProvider provider, EdwinCraft.Core.Blocks.BlockRegistry? registry = null)
     {
         _chunkProvider = provider ?? throw new ArgumentNullException(nameof(provider));
         _fluidId = registry?.FluidId ?? 0;
+        if (registry != null)
+        {
+            _solid = new bool[registry.BlockCount];
+            for (int id = 0; id < _solid.Length; id++) _solid[id] = registry.IsSolid((ushort)id);
+        }
     }
 
     public ChunkProvider Provider => _chunkProvider;
@@ -41,6 +48,7 @@ public class World : IWorld
         if (data is null) return true;
         var (lx, ly, lz) = ChunkData.WorldToLocal(x, y, z);
         ushort block = data.GetBlock(lx, ly, lz);
+        if (_solid != null) return block >= _solid.Length || _solid[block];
         return block != 0 && block != _fluidId;
     }
 

@@ -66,8 +66,9 @@ public class PlayerCharacter : IDisposable
     /// <summary>Blocks collected by breaking while walking; placing while walking uses them up.</summary>
     public Inventory Inventory { get; } = new();
 
-    /// <summary>Block placed by the place action. Defaults to dirt.</summary>
-    public ushort SelectedBlockId => _selectedBlockId ??= Registry.GetBlockId("core:dirt");
+    /// <summary>Block placed by the place action. Defaults to the "starting_block" role (dirt), else the first block.</summary>
+    public ushort SelectedBlockId => _selectedBlockId ??= Registry.GetRoleBlock(BlockRoles.StartingBlock) is var start and not 0
+        ? start : (ushort)Math.Min(1, Registry.BlockCount - 1);
 
     /// <summary>Name of the block placed by the place action.</summary>
     public string SelectedBlockName => Registry.GetBlockName(SelectedBlockId) ?? "?";
@@ -76,11 +77,11 @@ public class PlayerCharacter : IDisposable
     public Hotbar Hotbar => _hotbar ??= new Hotbar(Registry.BlockCount - 1);
     private Hotbar? _hotbar;
 
-    /// <summary>Hotbar labels of the default bar (the first nine blocks by ID): key 1-9 and the short block name.</summary>
+    /// <summary>Hotbar labels of the default bar (the first nine blocks by ID): key 1-9 and the block's display name.</summary>
     public static IReadOnlyList<(int Key, ushort BlockId, string Label)> HotbarSlots(BlockRegistry registry) =>
         Labels(new Hotbar(registry.BlockCount - 1), registry);
 
-    /// <summary>This player's hotbar labels: key 1-9 and the short block name of each filled slot.</summary>
+    /// <summary>This player's hotbar labels: key 1-9 and the display name ("name" in its block file) of each filled slot.</summary>
     public IReadOnlyList<(int Key, ushort BlockId, string Label)> HotbarLabels => Labels(Hotbar, Registry);
 
     private static IReadOnlyList<(int Key, ushort BlockId, string Label)> Labels(Hotbar hotbar, BlockRegistry registry)
@@ -90,9 +91,7 @@ public class PlayerCharacter : IDisposable
         {
             ushort id = hotbar.Slots[slot];
             if (id == 0) continue;
-            string name = registry.GetBlockName(id) ?? "?";
-            int colon = name.IndexOf(':');
-            slots.Add((slot + 1, id, (colon >= 0 ? name[(colon + 1)..] : name).Replace('_', ' ')));
+            slots.Add((slot + 1, id, registry.GetDisplayName(id)));
         }
         return slots;
     }
@@ -411,26 +410,23 @@ public class PlayerCharacter : IDisposable
         else World.ModifyBlock(x, y, z, id);
     }
 
-    private ushort _sandId;
-
-    /// <summary>Sand with air under it drops down (see <see cref="FallingBlocks"/>).</summary>
+    /// <summary>Blocks whose file says <c>"falls": true</c> (sand) drop while there is air under them (see <see cref="FallingBlocks"/>).</summary>
     private void SettleFalling(int x, int y, int z)
     {
-        if (_sandId == 0 && (!Registry.TryGetBlockId("core:sand", out _sandId) || _sandId == 0)) return;
-        ushort sand = _sandId;
-        FallingBlocks.Settle(x, y, z, GetBlock, SetBlock, id => id == sand);
+        var registry = Registry;
+        FallingBlocks.Settle(x, y, z, GetBlock, SetBlock, registry.Falls);
     }
 
     /// <summary>
     /// Grass under a newly placed block turns into dirt, unless the block lets light through
-    /// (water and leaves).
+    /// (<c>"isTransparent": true</c>: water and leaves).
     /// </summary>
     private void CoverGrass(int x, int y, int z, ushort placed)
     {
-        string? name = Registry.GetBlockName(placed);
-        if (name is "core:water" or "core:tree_leaves") return;
-        if (!Registry.TryGetBlockId("core:grass", out ushort grass) || grass == 0) return;
-        if (!Registry.TryGetBlockId("core:dirt", out ushort dirt) || dirt == 0) return;
+        var registry = Registry;
+        if (registry.IsTransparent(placed)) return;
+        ushort grass = registry.GetRoleBlock(BlockRoles.Grass), dirt = registry.GetRoleBlock(BlockRoles.Dirt);
+        if (grass == 0 || dirt == 0) return;
         if (GetBlock(x, y, z) == grass) SetBlock(x, y, z, dirt);
     }
 }

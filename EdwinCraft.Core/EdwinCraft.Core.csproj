@@ -16,7 +16,4 @@
         <InternalsVisibleTo Include="EdwinCraft.Benchmarks" />
     </ItemGroup>
 
-    <ItemGroup>
-        <Content Include="Content/**/Blocks/**/*.json" CopyToOutputDirectory="PreserveNewest" />
-    </ItemGroup>
 </Project>

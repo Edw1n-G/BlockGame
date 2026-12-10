@@ -1,0 +1,34 @@
+namespace EdwinCraft.Core.Blocks;
+
+/// <summary>
+/// Jobs the engine gives to particular blocks. Which block does which job is data: <c>Content/&lt;Namespace&gt;/Blocks/roles.json</c>
+/// maps each role to a block name, so no engine code names a block. A role that is missing, or names a block that does
+/// not exist, resolves to air (0) and switches the feature that needs it off; the terrain generator requires
+/// <see cref="Dirt"/>, <see cref="Grass"/>, <see cref="Stone"/> and <see cref="Snow"/>.
+/// </summary>
+public static class BlockRoles
+{
+    /// <summary>Below the surface layer; bare dirt is where grass grows back, and grass under a block turns into it.</summary>
+    public const string Dirt = "dirt";
+    /// <summary>Top block of land; spreads onto nearby dirt, and fireflies hover over it at night.</summary>
+    public const string Grass = "grass";
+    /// <summary>Deep terrain.</summary>
+    public const string Stone = "stone";
+    /// <summary>Top block above the snow line and in snowy biomes.</summary>
+    public const string Snow = "snow";
+    /// <summary>Top block of beaches, shallow sea floors and deserts.</summary>
+    public const string Sand = "sand";
+    /// <summary>Tree trunks.</summary>
+    public const string Log = "log";
+    /// <summary>Tree crowns and bushes.</summary>
+    public const string Leaves = "leaves";
+    /// <summary>Desert plants.</summary>
+    public const string Cactus = "cactus";
+    /// <summary>Fills seas, lakes and flooded caves below sea level.</summary>
+    public const string Water = "water";
+    /// <summary>Block a new player holds before choosing one.</summary>
+    public const string StartingBlock = "starting_block";
+
+    /// <summary>Every role the engine reads, for checks and documentation.</summary>
+    public static IReadOnlyList<string> All { get; } = [Dirt, Grass, Stone, Snow, Sand, Log, Leaves, Cactus, Water, StartingBlock];
+}

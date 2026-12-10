@@ -1,0 +1,109 @@
+using EdwinCraft.Core.Blocks;
+using EdwinCraft.Core.Engine;
+using EdwinCraft.Core.Player;
+using EdwinCraft.Core.Settings;
+
+namespace EdwinCraft.Tests;
+
+/// <summary>Block behaviour and engine roles come from the block files, not from block names in code.</summary>
+[Collection("StaticFacades")]
+public sealed class BlockContentTests : IDisposable
+{
+    private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("block-content-");
+
+    [Fact]
+    public void EveryRoleNamesAnExistingBlockInTheShippedContent()
+    {
+        using var session = new EngineSession(new GameSettings());
+        foreach (string role in BlockRoles.All)
+            Assert.True(session.BlockRegistry.GetRoleBlock(role) != 0, role);
+        Assert.Equal(session.BlockRegistry.GetBlockId("core:tree_log"), session.BlockRegistry.GetRoleBlock(BlockRoles.Log));
+    }
+
+    [Fact]
+    public void ShippedBlocksCarryTheirBehaviour()
+    {
+        using var session = new EngineSession(new GameSettings());
+        var r = session.BlockRegistry;
+        ushort Id(string name) => r.GetBlockId(name);
+        Assert.False(r.IsSolid(Id("core:water")));
+        Assert.True(r.IsSolid(Id("core:tree_leaves")));
+        Assert.False(r.IsSolid(0));
+        Assert.True(r.IsTransparent(Id("core:water")) && r.IsTransparent(Id("core:tree_leaves")));
+        Assert.False(r.IsTransparent(Id("core:stone")));
+        Assert.Equal("wood", r.GetSoundMaterial(Id("core:wood_planks")));
+        Assert.Null(r.GetSoundMaterial(Id("core:grass")));
+        Assert.Equal(Id("core:grass"), r.FirstWithTint("grass"));
+        Assert.Equal(Id("core:tree_leaves"), r.FirstWithTint("leaves"));
+        Assert.Equal("Tree Leaves", r.GetDisplayName(Id("core:tree_leaves")));
+    }
+
+    [Fact]
+    public void RolesFileIsNotABlockAndALaterNamespaceCanReassignARole()
+    {
+        Write("Core/Textures/a.png", "");
+        Write("Core/Blocks/stone.json", "{\"textures\":{\"sides\":\"core:a\"}}");
+        Write("Core/Blocks/roles.json", "// comment\n{\"stone\":\"core:stone\",\"log\":\"core:missing\",}");
+        Write("Mod/Blocks/granite.json", "{\"textures\":{\"sides\":\"core:a\"}}");
+        Write("Mod/Blocks/roles.json", "{\"stone\":\"mod:granite\"}");
+        var registry = new BlockRegistry();
+        registry.InitializeHeadless(_root.FullName);
+        Assert.False(registry.TryGetBlockId("core:roles", out _));
+        Assert.Equal(registry.GetBlockId("mod:granite"), registry.GetRoleBlock(BlockRoles.Stone));
+        Assert.Equal(0, registry.GetRoleBlock(BlockRoles.Log)); // unknown block: feature off
+        Assert.Throws<InvalidDataException>(() => registry.RequireRoleBlock(BlockRoles.Dirt));
+    }
+
+    [Fact]
+    public void UnknownTexturesFailWithBlockFaceAndFile()
+    {
+        Write("Core/Textures/a.png", "");
+        string path = Write("Core/Blocks/stone.json", "{\"textures\":{\"sides\":\"core:a\",\"top\":\"core:typo\"}}");
+        var registry = new BlockRegistry();
+        var error = Assert.Throws<InvalidDataException>(() => registry.InitializeHeadless(_root.FullName));
+        Assert.Contains("core:typo", error.Message);
+        Assert.Contains("top", error.Message);
+        Assert.Contains(path, error.Message);
+    }
+
+    [Fact]
+    public void FluidsAreNeverSolidEvenIfTheFileSaysSo()
+    {
+        Write("Core/Textures/a.png", "");
+        Write("Core/Blocks/lava.json", "{\"tags\":[\"tag:fluid\"],\"properties\":{\"isSolid\":true},\"textures\":{\"sides\":\"core:a\"}}");
+        var registry = new BlockRegistry();
+        registry.InitializeHeadless(_root.FullName);
+        Assert.False(registry.IsSolid(registry.GetBlockId("core:lava")));
+    }
+
+    [Fact]
+    public void RecipesLoadFromJsonAndRejectBrokenEntries()
+    {
+        Write("Core/Recipes/a.json", "[{\"output\":\"core:Planks\",\"count\":4,\"inputs\":{\"core:log\":1}}]");
+        var loaded = Crafting.Load(_root.FullName);
+        Assert.Single(loaded);
+        Assert.Equal(("core:planks", 4), (loaded[0].Output, loaded[0].Count));
+        Assert.Equal([("core:log", 1)], loaded[0].Inputs);
+        Write("Core/Recipes/b.json", "[{\"output\":\"core:x\",\"inputs\":{}}]");
+        Assert.Throws<InvalidDataException>(() => Crafting.Load(_root.FullName));
+    }
+
+    [Fact]
+    public void ShippedRecipesAllResolve()
+    {
+        using var session = new EngineSession(new GameSettings());
+        var registry = session.BlockRegistry;
+        Assert.Equal(Crafting.Definitions.Count,
+            Crafting.Resolve(name => registry.TryGetBlockId(name, out ushort id) ? id : null).Count);
+    }
+
+    private string Write(string relative, string text)
+    {
+        string path = Path.GetFullPath(Path.Combine(_root.FullName, relative));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, text);
+        return path;
+    }
+
+    public void Dispose() => _root.Delete(true);
+}

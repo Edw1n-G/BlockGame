@@ -9,7 +9,8 @@
     "hardness": 2,
     "isSolid": true,
     "isTransparent": false,
-    "lightEmission": 0
+    "lightEmission": 0,
+    "sound": "wood"
   },
   "textures": {
     "top": "core:tree_log_top",

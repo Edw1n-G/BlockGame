@@ -15,13 +15,13 @@ public class SandTests
     public void BeachesSpanShallowsAndTheShoreline(int y, bool beach) => Assert.Equal(beach, TerrainGenerator.IsBeach(y));
 
     [Fact]
-    public void SandIsRegisteredWithoutShiftingTheStoneTextureLayer()
+    public void SandIsTheSandRoleAndFalls()
     {
         using var session = new EngineSession(new GameSettings());
         var registry = session.BlockRegistry;
         Assert.True(registry.TryGetBlockId("core:sand", out ushort sand));
-        // The sand texture is named so it sorts after stone: the mesh golden fixtures store stone's texture layer.
-        ushort stoneLayer = registry.Get(registry.GetBlockId("core:stone"), 0);
-        Assert.True(registry.Get(sand, 0) > stoneLayer);
+        Assert.Equal(sand, registry.GetRoleBlock(EdwinCraft.Core.Blocks.BlockRoles.Sand));
+        Assert.True(registry.Falls(sand));
+        Assert.False(registry.Falls(registry.GetBlockId("core:stone")));
     }
 }

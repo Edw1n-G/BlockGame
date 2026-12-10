@@ -1,0 +1,8 @@
+// Crafting recipes (E opens the crafting menu while walking). Each recipe makes "count" of "output" from "inputs".
+// Blocks are named like in Blocks/ ("namespace:file"). A recipe that names a missing block is left out.
+[
+  { "output": "core:wood_planks", "count": 4, "inputs": { "core:tree_log": 1 } },
+  { "output": "core:grass", "count": 1, "inputs": { "core:dirt": 1, "core:tree_leaves": 1 } },
+  { "output": "core:water", "count": 1, "inputs": { "core:snow": 1 } },
+  { "output": "core:lantern", "count": 1, "inputs": { "core:wood_planks": 3, "core:tree_leaves": 1 } }
+]

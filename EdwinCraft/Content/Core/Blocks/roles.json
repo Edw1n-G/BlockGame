@@ -1,0 +1,14 @@
+// Which block the engine uses for each job (see BlockRoles in EdwinCraft.Core). Change a name here to hand a job to
+// another block. A missing role or an unknown block turns that feature off; dirt, grass, stone and snow are required.
+{
+  "dirt": "core:dirt",
+  "grass": "core:grass",
+  "stone": "core:stone",
+  "snow": "core:snow",
+  "sand": "core:sand",
+  "log": "core:tree_log",
+  "leaves": "core:tree_leaves",
+  "cactus": "core:thorny_cactus",
+  "water": "core:water",
+  "starting_block": "core:dirt"
+}

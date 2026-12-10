@@ -38,9 +38,23 @@ public class SoundLibraryTests
     [InlineData("core:tree_leaves", SoundMaterial.Leaves)]
     [InlineData("core:snow", SoundMaterial.Snow)]
     [InlineData("core:grass", SoundMaterial.Dirt)]
-    [InlineData(null, SoundMaterial.Dirt)]
-    public void BlocksMapToMaterials(string? block, SoundMaterial expected) =>
-        Assert.Equal(expected, SoundLibrary.MaterialFor(block));
+    public void BlocksMapToMaterials(string block, SoundMaterial expected)
+    {
+        using var session = new EdwinCraft.Core.Engine.EngineSession(new EdwinCraft.Core.Settings.GameSettings());
+        var registry = session.BlockRegistry;
+        Assert.Equal(expected, SoundLibrary.MaterialFor(registry.GetSoundMaterial(registry.GetBlockId(block))));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("glass")]
+    [InlineData("12")]
+    public void MissingOrUnknownMaterialsSoundLikeDirt(string? material) =>
+        Assert.Equal(SoundMaterial.Dirt, SoundLibrary.MaterialFor(material));
+
+    [Fact]
+    public void MaterialNamesIgnoreCase() => Assert.Equal(SoundMaterial.Wood, SoundLibrary.MaterialFor("Wood"));
 
     [Theory]
     [InlineData(SoundLibrary.RainLoop)]

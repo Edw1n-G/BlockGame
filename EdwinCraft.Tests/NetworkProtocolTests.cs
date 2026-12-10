@@ -17,8 +17,9 @@ public class NetworkProtocolTests
         new RejectPacket(RejectReason.ServerFull, "full"),
         new ReadyPacket(7),
         new GoodbyePacket(7, "bye"),
-        new InputBatchPacket(7, 99, [new WireCommand(1, new Vector3(1, 0, -1), 90, -10, true), new WireCommand(2, Vector3.Zero, 0, 0, false)]),
-        new PlayerSnapshotPacket(7, 1234, 2, [new PlayerState(3, new Vector3(1.5f, 70, -2.25f), 45, 10, true)]),
+        new InputBatchPacket(7, 99, [new WireCommand(1, new Vector3(1, 0, -1), 90, -10, true), new WireCommand(2, Vector3.Zero, 0, 0, false, Walk: true)]),
+        new PlayerSnapshotPacket(7, 1234, 2, [new PlayerState(3, new Vector3(1.5f, 70, -2.25f), 45, 10, true, -3.5f, true, 4)]),
+        new PlayerSnapshotPacket(7, 1235, null, [new PlayerState(3, new Vector3(1.5f, 70, -2.25f), 45, 10, false)]),
     };
 
     [Theory]
@@ -62,7 +63,7 @@ public class NetworkProtocolTests
         Assert.False(PacketCodec.TryDecode([(byte)PacketId.Reject, 99, 0, 0], out _, out _));
         // A NaN position in a snapshot.
         var snapshot = PacketCodec.Encode(new PlayerSnapshotPacket(1, 1, 1, [new PlayerState(1, Vector3.Zero, 0, 0, false)]));
-        BitConverter.GetBytes(float.NaN).CopyTo(snapshot, 1 + 4 + 4 + 4 + 1 + 4);
+        BitConverter.GetBytes(float.NaN).CopyTo(snapshot, 1 + 4 + 4 + 1 + 4 + 1 + 4);
         Assert.False(PacketCodec.TryDecode(snapshot, out _, out string? nan));
         Assert.Contains("non-finite", nan);
         // Invalid UTF-8.

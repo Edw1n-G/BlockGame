@@ -6,8 +6,9 @@ public enum ClientState
     Disconnected,
     Connecting,
     Handshaking,
-    /// <summary>Welcomed: world and rules are known; world data and the spawn come next (later protocol steps).</summary>
+    /// <summary>Welcomed: world and rules are known; waiting for the first player snapshot (world data comes in a later step).</summary>
     Synchronizing,
+    /// <summary>Player snapshots arrive: the client knows where it is and sends input.</summary>
     Playing,
     Disconnecting,
     Failed,
@@ -133,7 +134,9 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
                 _transport.Disconnect(_server);
                 break;
             case (ClientState.Synchronizing or ClientState.Playing, PlayerSnapshotPacket snapshot):
-                if (snapshot.ConnectionGeneration == Welcome!.ConnectionGeneration) PacketReceived?.Invoke(snapshot);
+                if (snapshot.ConnectionGeneration != Welcome!.ConnectionGeneration) break;
+                State = ClientState.Playing;
+                PacketReceived?.Invoke(snapshot);
                 break;
             case (ClientState.Disconnecting, _):
                 break;

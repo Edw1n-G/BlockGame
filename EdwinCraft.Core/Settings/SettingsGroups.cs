@@ -17,6 +17,8 @@ public interface IWorldSettings
     bool WrapWorld { get; }
     bool Trees { get; }
     bool Caves { get; }
+    /// <summary>Ore veins (block files with an "ore" block) in stone.</summary>
+    bool Ores { get; }
     bool Biomes { get; }
     bool Water { get; }
 }
@@ -49,7 +51,8 @@ public interface IClientSettings
     int VerticalRenderDistance { get; }
     bool Lod { get; }
     int Lod1Distance { get; }
-    int Lod2Distance { get; }
+    int LodLevels { get; }
+    bool SmoothFarTerrain { get; }
     int MaxChunkMeshesInRam { get; }
     float MouseSensitivity { get; }
     bool InvertMouseY { get; }

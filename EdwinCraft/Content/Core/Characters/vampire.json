@@ -5,6 +5,8 @@
   "npc": { "weight": 1, "time": "night" },
   "walkSpeed": 1.1,
   "mesh": "vampire.glb",
+  // swim comes from Clips/humanoid.json.
+  "sharedClips": ["humanoid"],
   "clips": {
     "idle": { "length": 6, "fps": 8, "keys": {
       "torso":    [ { "time": 0, "rotate": [4, 0, 0] }, { "time": 3, "rotate": [6, 0, 0] } ],

@@ -42,13 +42,16 @@ public class SchedulerMeshingTests
         QueueMeshing(a, coord);
         QueueMeshing(b, coord);
 
-        Assert.True(await TestHelpers.WaitUntil(() => a.ChunkProvider.UploadQueue.Count == 1 && a.ChunkProvider.QueuedForMeshing.IsEmpty),
+        // Far-terrain meshes (LOD 1 and up) go to their own upload queue.
+        var uploadsA = lod == 0 ? a.ChunkProvider.UploadQueue : a.ChunkProvider.FarUploadQueue;
+        var uploadsB = lod == 0 ? b.ChunkProvider.UploadQueue : b.ChunkProvider.FarUploadQueue;
+        Assert.True(await TestHelpers.WaitUntil(() => uploadsA.Count == 1 && a.ChunkProvider.QueuedForMeshing.IsEmpty),
             "Session A never produced its mesh.");
-        Assert.True(await TestHelpers.WaitUntil(() => b.ChunkProvider.UploadQueue.Count == 1 && b.ChunkProvider.QueuedForMeshing.IsEmpty),
+        Assert.True(await TestHelpers.WaitUntil(() => uploadsB.Count == 1 && b.ChunkProvider.QueuedForMeshing.IsEmpty),
             "Session B never produced its mesh.");
 
-        var meshA = Assert.Single(a.ChunkProvider.UploadQueue);
-        var meshB = Assert.Single(b.ChunkProvider.UploadQueue);
+        var meshA = Assert.Single(uploadsA);
+        var meshB = Assert.Single(uploadsB);
         Assert.Equal(coord, meshA.ChunkPosition);
         Assert.Equal(coord, meshB.ChunkPosition);
         Type expectedType = lod switch { 0 => typeof(Lod0Mesher), 1 => typeof(Lod1Mesher), _ => typeof(Lod2Mesher) };

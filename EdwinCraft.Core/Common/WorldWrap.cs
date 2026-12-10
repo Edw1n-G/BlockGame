@@ -24,7 +24,10 @@ namespace EdwinCraft.Core.Common;
 /// </summary>
 public static class WorldWrap
 {
-    /// <summary>Highest LOD level whose chunk grid must tile the period (LOD2 = 64 blocks).</summary>
+    /// <summary>
+    /// Highest LOD level with an even number of chunks per period (LOD2 = 64 blocks). The period is a multiple of
+    /// 8 LOD0 chunks, so LOD3 chunks tile it too (odd counts work); far levels that do not tile are left out.
+    /// </summary>
     public const int MaxLod = 2;
     /// <summary>Width of the band before the +X/+Z border where terrain blends into the other side, in chunks.</summary>
     public const int BlendChunks = 16;

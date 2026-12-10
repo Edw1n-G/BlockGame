@@ -1,6 +1,6 @@
 # LiteNetLib integration: file and ownership plan
 
-Status: proposed implementation design, 2026-12-02. This document does not mean networking has been implemented or tested.
+Status: proposed implementation design, 2026-12-02. Progress: change A is partly done (`PlayerCommand`/`PlayerMotion` in Core); change D's transport, codec and handshake exist in `EdwinCraft.Networking` (2026-12-10) but nothing in the game uses them yet. Everything else is still a plan.
 
 The first playable target is a server-authoritative game for 2–8 players over LAN or direct IP: hosting, joining, visible players, streamed terrain, and synchronized block edits. The same server logic runs inside the game or in a headless executable. Single-player stays available without sockets. Initial multiplayer terrain uses LOD0, with configurable, bounded view distances.
 

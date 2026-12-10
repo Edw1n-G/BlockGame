@@ -119,30 +119,56 @@ public sealed class CharacterModel
         }
 
         var clips = new Dictionary<string, CharacterClip>(StringComparer.Ordinal);
+        // Shared clip libraries first (Clips/<name>.json next to the character), so the character's own clips win.
+        foreach (string library in file.SharedClips ?? [])
+            foreach (var (clipName, c) in LoadClipLibrary(library, directory))
+                clips[clipName] = BuildClip(clipName, c, parts, skipUnknownParts: true);
         foreach (var (clipName, c) in file.Clips ?? [])
-        {
-            if (!(c.Length > 0)) throw new FormatException($"clip '{clipName}' needs a length > 0");
-            var tracks = new CharacterTrack?[parts.Count];
-            foreach (var (partName, keys) in c.Keys ?? [])
-            {
-                int index = parts.FindIndex(q => q.Name == partName);
-                if (index < 0) throw new FormatException($"clip '{clipName}' animates unknown part '{partName}'");
-                if (keys is not { Count: > 0 }) continue;
-                var frames = keys.Select(k => new CharacterKey(
-                        Math.Clamp(k.Time, 0, c.Length),
-                        Vec(k.Rotate, Vector3.Zero, $"clip '{clipName}' rotate"),
-                        Vec(k.Move, Vector3.Zero, $"clip '{clipName}' move")))
-                    .OrderBy(k => k.Time).ToArray();
-                tracks[index] = new CharacterTrack(frames);
-            }
-            clips[clipName] = new CharacterClip(clipName, c.Length, c.Loop ?? true, Math.Max(0, c.Fps), Math.Max(0, c.Speed), tracks);
-        }
+            clips[clipName] = BuildClip(clipName, c, parts, skipUnknownParts: false);
 
         int look = file.LookPart == null ? -1 : parts.FindIndex(q => q.Name == file.LookPart);
         if (file.LookPart != null && look < 0) throw new FormatException($"lookPart '{file.LookPart}' is not a part");
         float scale = file.Scale is > 0 ? file.Scale.Value : 1;
         float walk = file.WalkSpeed is > 0 ? file.WalkSpeed.Value : 1.5f;
         return new CharacterModel(file.Name ?? name, scale, walk, parts, clips, look, skin) { Npc = Traits(file.Npc) };
+    }
+
+    /// <summary>Folder (inside the characters folder) with the shared clip libraries named by "sharedClips".</summary>
+    public const string ClipLibraryFolder = "Clips";
+
+    // A clip library is a JSON object of named clips, like a character's "clips" block.
+    private static Dictionary<string, ClipFile> LoadClipLibrary(string library, string? directory)
+    {
+        if (string.IsNullOrWhiteSpace(library) || library.IndexOfAny(['/', '\\', '.']) >= 0)
+            throw new FormatException($"shared clip library '{library}' must be a plain file name without extension");
+        string path = Path.Combine(directory ?? ".", ClipLibraryFolder, library + ".json");
+        if (!File.Exists(path)) throw new FormatException($"shared clip library '{library}' not found ({ClipLibraryFolder}/{library}.json)");
+        try { return JsonSerializer.Deserialize<Dictionary<string, ClipFile>>(File.ReadAllText(path), Options) ?? []; }
+        catch (JsonException e) { throw new FormatException($"shared clip library '{library}': {e.Message}", e); }
+    }
+
+    // Library clips skip parts the character does not have (a robed figure has no thighs), its own clips must not.
+    private static CharacterClip BuildClip(string clipName, ClipFile c, List<CharacterPart> parts, bool skipUnknownParts)
+    {
+        if (!(c.Length > 0)) throw new FormatException($"clip '{clipName}' needs a length > 0");
+        var tracks = new CharacterTrack?[parts.Count];
+        foreach (var (partName, keys) in c.Keys ?? [])
+        {
+            int index = parts.FindIndex(q => q.Name == partName);
+            if (index < 0)
+            {
+                if (skipUnknownParts) continue;
+                throw new FormatException($"clip '{clipName}' animates unknown part '{partName}'");
+            }
+            if (keys is not { Count: > 0 }) continue;
+            var frames = keys.Select(k => new CharacterKey(
+                    Math.Clamp(k.Time, 0, c.Length),
+                    Vec(k.Rotate, Vector3.Zero, $"clip '{clipName}' rotate"),
+                    Vec(k.Move, Vector3.Zero, $"clip '{clipName}' move")))
+                .OrderBy(k => k.Time).ToArray();
+            tracks[index] = new CharacterTrack(frames);
+        }
+        return new CharacterClip(clipName, c.Length, c.Loop ?? true, Math.Max(0, c.Fps), Math.Max(0, c.Speed), tracks);
     }
 
     private static NpcTraits Traits(NpcFile? npc)
@@ -257,6 +283,7 @@ public sealed class CharacterModel
         public bool? Smooth { get; set; }
         public List<PartFile>? Parts { get; set; }
         public Dictionary<string, ClipFile>? Clips { get; set; }
+        public List<string>? SharedClips { get; set; }
         public NpcFile? Npc { get; set; }
     }
 

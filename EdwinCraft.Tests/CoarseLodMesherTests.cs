@@ -19,6 +19,8 @@ public class CoarseLodMesherTests : EngineTestBase
     [InlineData(2, 0, 0, 0)]
     [InlineData(1, 15, 15, 15)]
     [InlineData(2, 15, 15, 15)]
+    [InlineData(3, 7, 8, 9)]
+    [InlineData(4, 15, 0, 15)]
     public void SingleBlockProducesSixOutwardQuadsWithCorrectTextureLayers(int lod, int x, int y, int z)
     {
         var coord = new ChunkCoord(-3, 2, -5, (byte)lod);

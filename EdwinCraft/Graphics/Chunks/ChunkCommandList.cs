@@ -29,14 +29,21 @@ internal sealed class ChunkCommandList(int pageFaces)
     }
 
     /// <summary>Call in front-to-back chunk order. Slabs are submitted by their first (nearest) visible chunk.</summary>
-    internal void Add(MeshPageAllocator.Allocation allocation, int slot)
+    /// <param name="smooth">
+    /// Smooth far-terrain triangles: a triangle is two records drawn as three vertices, so a record is 1.5 vertices
+    /// (the shader finds the triangle as gl_VertexID / 3). Block faces are one record drawn as six vertices.
+    /// </param>
+    internal void Add(MeshPageAllocator.Allocation allocation, int slot, bool smooth = false)
     {
         foreach (var run in allocation.Runs)
         {
             var batch = _batches[run.SlabId];
             if (batch.Commands.Count == 0) _visible.Add(batch);
-            batch.Commands.Add(new(checked((uint)run.UsedFaces * 6), 1,
-                checked((uint)run.FirstPage * (uint)pageFaces * 6), checked((uint)slot)));
+            uint first = checked((uint)run.FirstPage * (uint)pageFaces);
+            uint count = checked((uint)run.UsedFaces);
+            batch.Commands.Add(smooth
+                ? new(count / 2 * 3, 1, first / 2 * 3, checked((uint)slot))
+                : new(checked(count * 6), 1, checked(first * 6), checked((uint)slot)));
         }
     }
 }

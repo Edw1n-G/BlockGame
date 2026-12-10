@@ -6,6 +6,7 @@ centroid in float fragbrightness;
 centroid in float fragHorizontalDistance;
 centroid in vec3 fragWorld;
 centroid in float fragBlockLight;
+centroid in float fragTiled;
 
 uniform sampler2DArray uTexture;
 // Horizontal distance fog hides chunk streaming at the render distance edge. uFogEnd <= 0 disables it.
@@ -63,7 +64,11 @@ void main()
     if (abs(fragTexCoords.z - uFluidLayer) < 0.5 && ((int(gl_FragCoord.x) + int(gl_FragCoord.y)) & 1) == 0)
         discard;
 #endif
-    vec4 texColor = texture(uTexture, fragTexCoords);
+    // Smooth far terrain repeats the texture per cell; the gradients of the unwrapped coordinates pick the mip level,
+    // so distant slopes blend to the texture's average colour instead of shimmering.
+    vec4 texColor = fragTiled > 0.5
+        ? textureGrad(uTexture, vec3(fract(fragTexCoords.xy), fragTexCoords.z), dFdx(fragTexCoords.xy), dFdy(fragTexCoords.xy))
+        : texture(uTexture, fragTexCoords);
     if (abs(fragTexCoords.z - uGrassLayer) < 0.5 || abs(fragTexCoords.z - uLeavesLayer) < 0.5)
         texColor.rgb *= foliageTint(fragWorld.xz);
     // Lanterns light their surroundings with a warm colour; whichever is brighter, daylight or lantern light, wins.

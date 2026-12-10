@@ -1,0 +1,182 @@
+using System.Numerics;
+
+namespace EdwinCraft.Core.Terrain.Meshing;
+
+/// <summary>
+/// Smooth far-terrain surfaces from the density field (naive surface nets). Negative density is solid, as in the
+/// generator and the FastNoise2 node editor; NaN counts as air.
+/// <para>
+/// The field holds <see cref="Points"/>³ samples at local grid points -1..16 (step = the chunk's cell size), x fastest.
+/// Every cell with a sign change gets one vertex: the average of the points where its edges cross zero. Every grid
+/// edge with a sign change becomes a quad joining the vertices of the four cells around it. A chunk owns the edges
+/// whose start point lies in 0..15 on all axes, and reads the one-point border for the cells around them, so it
+/// needs no neighbor chunk: two chunks compute the same border vertices from the same samples and meet without a
+/// crack.
+/// </para>
+/// <para>
+/// Output: two packed records (16 bytes) per triangle. Words 0-2 hold the three corners as 10-bit fixed point per
+/// axis, (position + 1) * <see cref="Steps"/>, position in cells from the chunk origin. Word 3 holds the texture layer
+/// in bits 0-15 and the octant (x &gt;= 8 -&gt; 4, y &gt;= 8 -&gt; 2, z &gt;= 8 -&gt; 1) of the edge that made the triangle in
+/// bits 16-18, so a far chunk can hide the octants where the level below draws. The shader computes a flat normal
+/// from the corners (faceted low-poly look). Corners face the air side counter-clockwise.
+/// </para>
+/// </summary>
+public static class SurfaceNets
+{
+    /// <summary>Samples per axis: local points -1..16.</summary>
+    public const int Points = 18;
+    public const int PointCount = Points * Points * Points;
+    /// <summary>Fixed-point steps per cell (a power of two, so the shader decodes exactly).</summary>
+    public const int Steps = 32;
+    /// <summary>Records (8 bytes) per triangle.</summary>
+    public const int RecordsPerTriangle = 2;
+    public const int WordsPerTriangle = 4;
+
+    private const int Cells = Points - 1; // cells -1..15
+
+    /// <summary>Chooses a texture layer for a triangle from its centre (cells, chunk-local) and its unit normal.</summary>
+    public delegate ushort MaterialFunc(Vector3 center, Vector3 normal);
+
+    [ThreadStatic] private static Vector3[]? _vertices;
+    [ThreadStatic] private static bool[]? _hasVertex;
+
+    private static int Index(int x, int y, int z) => (x + 1) + (y + 1) * Points + (z + 1) * Points * Points;
+    private static bool Solid(float density) => density < 0;
+
+    /// <summary>Whether the field has both solid and air samples (otherwise there is no surface).</summary>
+    public static bool HasSurface(ReadOnlySpan<float> field)
+    {
+        bool first = Solid(field[0]);
+        for (int i = 1; i < PointCount; i++)
+            if (Solid(field[i]) != first) return true;
+        return false;
+    }
+
+    /// <summary>Appends the packed triangles of the surface in <paramref name="field"/> to <paramref name="words"/>.</summary>
+    public static void Build(ReadOnlySpan<float> field, List<uint> words, MaterialFunc material)
+    {
+        if (field.Length < PointCount) throw new ArgumentException("Field too small.", nameof(field));
+        var vertices = _vertices ??= new Vector3[Cells * Cells * Cells];
+        var hasVertex = _hasVertex ??= new bool[Cells * Cells * Cells];
+
+        // One vertex per cell -1..15 with a sign change.
+        Span<float> corner = stackalloc float[8];
+        for (int z = -1; z < 16; z++)
+        for (int y = -1; y < 16; y++)
+        for (int x = -1; x < 16; x++)
+        {
+            int cell = (x + 1) + (y + 1) * Cells + (z + 1) * Cells * Cells;
+            int mask = 0;
+            for (int i = 0; i < 8; i++)
+            {
+                float d = field[Index(x + (i & 1), y + ((i >> 1) & 1), z + (i >> 2))];
+                corner[i] = d;
+                if (Solid(d)) mask |= 1 << i;
+            }
+            if (mask == 0 || mask == 0xFF) { hasVertex[cell] = false; continue; }
+            Vector3 sum = Vector3.Zero;
+            int crossings = 0;
+            for (int e = 0; e < 12; e++)
+            {
+                int a = EdgeCorners[e * 2], b = EdgeCorners[e * 2 + 1];
+                if (((mask >> a) & 1) == ((mask >> b) & 1)) continue;
+                float da = corner[a], db = corner[b];
+                // NaN is air: put the crossing at the middle of the edge.
+                float t = float.IsFinite(da) && float.IsFinite(db) && da != db ? Math.Clamp(da / (da - db), 0f, 1f) : 0.5f;
+                sum += Vector3.Lerp(CornerOffset(a), CornerOffset(b), t);
+                crossings++;
+            }
+            vertices[cell] = new Vector3(x, y, z) + sum / crossings;
+            hasVertex[cell] = true;
+        }
+
+        // One quad per owned edge with a sign change.
+        for (int z = 0; z < 16; z++)
+        for (int y = 0; y < 16; y++)
+        for (int x = 0; x < 16; x++)
+        {
+            bool solid = Solid(field[Index(x, y, z)]);
+            uint octant = (uint)((x >= 8 ? 4 : 0) | (y >= 8 ? 2 : 0) | (z >= 8 ? 1 : 0));
+            for (int axis = 0; axis < 3; axis++)
+            {
+                int nx = x + (axis == 0 ? 1 : 0), ny = y + (axis == 1 ? 1 : 0), nz = z + (axis == 2 ? 1 : 0);
+                if (Solid(field[Index(nx, ny, nz)]) == solid) continue;
+                // The four cells around the edge: offsets -1/0 on the two other axes.
+                int u = (axis + 1) % 3, v = (axis + 2) % 3;
+                Span<int> p = [x, y, z];
+                Vector3 c00 = Vertex(vertices, p, u, v, -1, -1), c10 = Vertex(vertices, p, u, v, 0, -1);
+                Vector3 c11 = Vertex(vertices, p, u, v, 0, 0), c01 = Vertex(vertices, p, u, v, -1, 0);
+                // Outward: from the solid end of the edge towards the air end.
+                Vector3 outward = Axis(axis) * (solid ? 1 : -1);
+                // Split along the shorter diagonal for better-shaped triangles.
+                if (Vector3.DistanceSquared(c00, c11) <= Vector3.DistanceSquared(c10, c01))
+                {
+                    AddTriangle(words, c00, c10, c11, outward, octant, material);
+                    AddTriangle(words, c00, c11, c01, outward, octant, material);
+                }
+                else
+                {
+                    AddTriangle(words, c00, c10, c01, outward, octant, material);
+                    AddTriangle(words, c10, c11, c01, outward, octant, material);
+                }
+            }
+        }
+    }
+
+    /// <summary>Appends a flat quad (two triangles) on the plane y = <paramref name="y"/> over cell (x, z), facing up.</summary>
+    public static void AddTopQuad(List<uint> words, int x, float y, int z, ushort layer, uint octant)
+    {
+        Vector3 a = new(x, y, z), b = new(x + 1, y, z), c = new(x + 1, y, z + 1), d = new(x, y, z + 1);
+        // Counter-clockwise seen from above (+Y): a, d, c and a, c, b.
+        Pack(words, a, d, c, layer, octant);
+        Pack(words, a, c, b, layer, octant);
+    }
+
+    private static Vector3 Vertex(Vector3[] vertices, ReadOnlySpan<int> p, int u, int v, int du, int dv)
+    {
+        Span<int> c = [p[0], p[1], p[2]];
+        c[u] += du;
+        c[v] += dv;
+        return vertices[(c[0] + 1) + (c[1] + 1) * Cells + (c[2] + 1) * Cells * Cells];
+    }
+
+    private static void AddTriangle(List<uint> words, Vector3 a, Vector3 b, Vector3 c, Vector3 outward, uint octant, MaterialFunc material)
+    {
+        Vector3 normal = Vector3.Cross(b - a, c - a);
+        if (Vector3.Dot(normal, outward) < 0) { (b, c) = (c, b); normal = -normal; }
+        float length = normal.Length();
+        // Degenerate (all corners on one line): nothing to draw.
+        if (length < 1e-6f) return;
+        ushort layer = material((a + b + c) / 3, normal / length);
+        Pack(words, a, b, c, layer, octant);
+    }
+
+    private static void Pack(List<uint> words, Vector3 a, Vector3 b, Vector3 c, ushort layer, uint octant)
+    {
+        words.Add(Quantize(a));
+        words.Add(Quantize(b));
+        words.Add(Quantize(c));
+        words.Add(layer | (octant << 16));
+    }
+
+    private static uint Quantize(Vector3 p)
+    {
+        static uint Q(float value) => (uint)Math.Clamp((int)MathF.Round((value + 1) * Steps), 0, 1023);
+        return Q(p.X) | (Q(p.Y) << 10) | (Q(p.Z) << 20);
+    }
+
+    /// <summary>Decodes one packed corner back to cells (for tests and tools).</summary>
+    public static Vector3 Decode(uint word) =>
+        new Vector3(word & 1023, (word >> 10) & 1023, (word >> 20) & 1023) / Steps - Vector3.One;
+
+    private static Vector3 Axis(int axis) => axis == 0 ? Vector3.UnitX : axis == 1 ? Vector3.UnitY : Vector3.UnitZ;
+    private static Vector3 CornerOffset(int i) => new(i & 1, (i >> 1) & 1, i >> 2);
+
+    // Corner pairs of the 12 cube edges (corner i = x bit 0, y bit 1, z bit 2).
+    private static readonly int[] EdgeCorners =
+    [
+        0, 1, 2, 3, 4, 5, 6, 7, // along x
+        0, 2, 1, 3, 4, 6, 5, 7, // along y
+        0, 4, 1, 5, 2, 6, 3, 7, // along z
+    ];
+}

@@ -7,6 +7,8 @@ internal sealed class GlChunkMesh(GlChunkMeshFactory owner, MeshPageAllocator.Al
     internal MeshPageAllocator.Allocation Allocation { get; } = allocation;
     internal int Slot { get; } = slot;
     internal bool Disposed { get; private set; }
+    /// <summary>Smooth far-terrain triangles (two records each, three vertices) instead of block faces (six vertices).</summary>
+    internal bool Smooth { get; init; }
     public ulong AllocatedBytes => (ulong)((Allocation.FaceCount + owner.Allocator.FacesPerPage - 1) / owner.Allocator.FacesPerPage) * (ulong)owner.Allocator.FacesPerPage * 8;
     public bool CanReuse => false;
     public void Dispose()

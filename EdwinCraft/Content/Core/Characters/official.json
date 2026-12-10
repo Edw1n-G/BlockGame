@@ -5,6 +5,8 @@
   "npc": { "weight": 1, "biomes": ["plains", "meadow"], "time": "day", "homeRadius": 6 },
   "walkSpeed": 1.8,
   "mesh": "official.glb",
+  // fall and swim come from Clips/humanoid.json unless defined below.
+  "sharedClips": ["humanoid"],
   "clips": {
     "idle": { "length": 5, "fps": 12, "keys": {
       "torso":    [ { "time": 0, "rotate": [-2, 0, 0] }, { "time": 2.5, "rotate": [-3, 0, 0] } ],
@@ -25,10 +27,6 @@
       "armR":     [ { "time": 0, "rotate": [-20, 0, 0] }, { "time": 0.45, "rotate": [20, 0, 0] } ],
       "forearmL": [ { "time": 0, "rotate": [-10, 0, 0] }, { "time": 0.45, "rotate": [-30, 0, 0] } ],
       "forearmR": [ { "time": 0, "rotate": [-30, 0, 0] }, { "time": 0.45, "rotate": [-10, 0, 0] } ]
-    } },
-    "fall": { "length": 0.4, "fps": 12, "keys": {
-      "armL": [ { "time": 0, "rotate": [-20, 0, 55] }, { "time": 0.2, "rotate": [-20, 0, 70] } ],
-      "armR": [ { "time": 0, "rotate": [-20, 0, -55] }, { "time": 0.2, "rotate": [-20, 0, -70] } ]
     } }
   }
 }

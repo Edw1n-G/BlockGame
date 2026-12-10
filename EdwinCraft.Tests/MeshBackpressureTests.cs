@@ -29,6 +29,26 @@ public class MeshBackpressureTests
     }
 
     [Fact]
+    public void FarMeshesWaitForNearOnesAndUseAtMostHalfTheLimit()
+    {
+        using var session = new EngineSession(new GameSettings { MaxChunkMeshesInRam = 8 });
+        var provider = session.ChunkProvider;
+        for (short i = 0; i < 10; i++) provider.QueueMesh(new(i, 0, 0, 2));
+        provider.QueueMesh(new(0, 0, 0, 0));
+        provider.RequestMeshes();
+        // The LOD0 request goes first (Interactive); far requests fill at most half the limit on the Streaming queue.
+        Assert.Empty(provider.PendingMeshRequests);
+        Assert.Equal(new JobQueueDepths(0, 1, 4, 0), session.JobScheduler.PriorityQueueDepths);
+        Assert.Equal(6, provider.FarPendingMeshRequests.Count);
+        // A new LOD0 request still gets a slot while far ones wait.
+        provider.QueueMesh(new(1, 0, 0, 0));
+        provider.RequestMeshes();
+        Assert.Equal(new JobQueueDepths(0, 2, 4, 0), session.JobScheduler.PriorityQueueDepths);
+        Assert.True(session.Context.JobScheduler.Stop());
+        Assert.Equal(0, provider.MeshJobsInFlight);
+    }
+
+    [Fact]
     public async Task CompletedUploadsHoldCapacityUntilConsumed()
     {
         using var session = new EngineSession(new EngineContext(NullChunkGpuMeshFactory.Instance,

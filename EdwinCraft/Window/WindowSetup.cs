@@ -8,6 +8,9 @@ namespace EdwinCraft.Window;
 public class WindowSetup
 {
     public static IWindow Window { get; private set; } = null!;
+
+    /// <summary>Frame cap for the game loop; null while Silk paces the loop (frame benchmarks).</summary>
+    internal static FramePacer? Pacer { get; private set; }
     
     public static void CreateWindow()
     {
@@ -17,9 +20,20 @@ public class WindowSetup
         options.Samples = GameSettings.Current.Msaa;
         options.Title = "EdwinCraft";
         
-        options.FramesPerSecond = GameSettings.Current.FrameRate;
-        options.UpdatesPerSecond = GameSettings.Current.UpdateRate;
         options.VSync = GameSettings.Current.VSync;
+        if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options != null)
+        {
+            // Frame benchmarks keep Silk's fixed 60 Hz updates so their evidence stays comparable.
+            options.FramesPerSecond = GameSettings.Current.FrameRate;
+            options.UpdatesPerSecond = GameSettings.Current.UpdateRate;
+        }
+        else
+        {
+            // One update per drawn frame (see FramePacer): the camera moves on every frame.
+            options.FramesPerSecond = 0;
+            options.UpdatesPerSecond = 0;
+            Pacer = new FramePacer { CapHz = GameSettings.Current.FrameRate, VSync = GameSettings.Current.VSync };
+        }
         
         Window = Silk.NET.Windowing.Window.Create(options);
         
@@ -35,15 +49,16 @@ public class WindowSetup
         inputManager.SetActionBindings(Actions.Borderless, ToggleBorderless);
     }
 
-    public static void Run(Func<bool> tryShutdown) => Run(Window, tryShutdown);
+    public static void Run(Func<bool> tryShutdown) => Run(Window, tryShutdown, Pacer);
 
-    internal static void Run(IWindow window, Func<bool> tryShutdown)
+    internal static void Run(IWindow window, Func<bool> tryShutdown, FramePacer? pacer = null)
     {
         // The parameterless Silk Run extension resets the native context on return.
         // Own that boundary so a timed-out state exit can safely retry GL cleanup.
         window.Initialize();
         window.Run(() =>
         {
+            pacer?.WaitForNextFrame();
             window.DoEvents();
             if (!window.IsClosing) window.DoUpdate();
             if (!window.IsClosing) window.DoRender();
@@ -60,8 +75,9 @@ public class WindowSetup
     {
         if (Window == null) return;
     
-        // The frame cap generally takes effect only when VSync is disabled.
-        Window.FramesPerSecond = newFps;
+        // The frame cap takes effect only when VSync is disabled.
+        if (Pacer != null) Pacer.CapHz = newFps;
+        else Window.FramesPerSecond = newFps;
     }
     
     private static void OnVSyncChanged(bool VSync)
@@ -69,6 +85,7 @@ public class WindowSetup
         if (Window == null) return;
     
         Window.VSync = VSync;
+        if (Pacer != null) Pacer.VSync = VSync;
     }
     
     private static nint GetNativeHandle()

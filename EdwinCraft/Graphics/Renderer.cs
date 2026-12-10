@@ -120,7 +120,14 @@ public class Renderer : IDisposable
 
     internal EdwinCraft.Diagnostics.FrameCoverage? Coverage { get; set; }
     
-    /// <summary>Uploads meshes with an approximate 5 ms budget, draws visible chunks, and disposes retired meshes.</summary>
+    /// <summary>
+    /// Main-thread time per frame for mesh uploads. Small enough that a burst of new chunks (crossing a
+    /// chunk border, fast flight) cannot push a 144 Hz frame (6.9 ms) past its swap; the queue drains
+    /// over the next frames instead. It was 5 ms, counted from the start of the frame.
+    /// </summary>
+    public const double UploadBudgetMilliseconds = 2.0;
+
+    /// <summary>Uploads meshes within <see cref="UploadBudgetMilliseconds"/>, draws visible chunks, and disposes retired meshes.</summary>
     public unsafe void Render()
     {
         long startTimestamp = Stopwatch.GetTimestamp();
@@ -129,7 +136,6 @@ public class Renderer : IDisposable
             _pagedMeshes?.UpdateBudget(_gpuMemory?.AvailableBytes());
             _nextMemoryQuery = startTimestamp + Stopwatch.Frequency;
         }
-        long maxTicks = (long)(5.0 / 1000.0 * Stopwatch.Frequency);
         
         var settings = ChunkProvider.Settings;
         // End fog half a chunk inside the selection so the outermost ring never pops in visibly.
@@ -153,6 +159,8 @@ public class Renderer : IDisposable
         _activeShader.BindTexture(_terrainTexture);
 
         _pagedMeshes?.BeginUploads();
+        long uploadsStart = Stopwatch.GetTimestamp();
+        long maxTicks = (long)(UploadBudgetMilliseconds / 1000.0 * Stopwatch.Frequency);
         while (ChunkProvider.UploadQueue.TryDequeue(out BaseMesher? chunk))
         {
             if (!ChunkProvider.IsUploadCurrent(chunk))
@@ -174,7 +182,7 @@ public class Renderer : IDisposable
 
             ChunkProvider.AcceptUpload(chunk);
             
-            if (Stopwatch.GetTimestamp() - startTimestamp >= maxTicks)
+            if (Stopwatch.GetTimestamp() - uploadsStart >= maxTicks)
             {
                 break;
             }

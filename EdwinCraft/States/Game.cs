@@ -30,6 +30,10 @@ public class Game : IStates
     private long _fpsStart = System.Diagnostics.Stopwatch.GetTimestamp();
     private int _fpsFrames;
     public static double FrameMilliseconds;
+    /// <summary>Longest gap between two frames in the last second (debug overlay): shows hitches that the average hides.</summary>
+    public static double WorstFrameMilliseconds;
+    private double _worstFrameSoFar;
+    private long _lastFrameStart;
     private EdwinCraft.Diagnostics.FrameBenchmarkRun? _benchmark;
     private EngineContext _context = null!;
     private TextureArray? _terrainTexture;
@@ -221,11 +225,16 @@ public class Game : IStates
         long renderStart = System.Diagnostics.Stopwatch.GetTimestamp();
         if (_benchmark != null) _playerRenderer.Coverage!.Region = _benchmark.Region(PlayerCamera);
         _fpsFrames++;
+        if (_lastFrameStart != 0)
+            _worstFrameSoFar = Math.Max(_worstFrameSoFar, System.Diagnostics.Stopwatch.GetElapsedTime(_lastFrameStart, renderStart).TotalMilliseconds);
+        _lastFrameStart = renderStart;
         double fpsSeconds = System.Diagnostics.Stopwatch.GetElapsedTime(_fpsStart).TotalSeconds;
         if (fpsSeconds >= 1)
         {
             Fps = (float)(_fpsFrames / fpsSeconds);
             FrameMilliseconds = fpsSeconds * 1000 / _fpsFrames;
+            WorstFrameMilliseconds = _worstFrameSoFar;
+            _worstFrameSoFar = 0;
             _fpsFrames = 0; _fpsStart = renderStart;
         }
         _benchmark?.BeginGpuFrame();
@@ -525,21 +534,44 @@ public class Game : IStates
             if (RainIntensity == 0) _rain?.Clear();
             else _rain?.Update((float)deltaTime, (DebugCamera ?? PlayerCamera).Position, RainIntensity, _context.World.IsSolidForMovement);
             UpdateFireflies((float)deltaTime);
-            GrowGrass((float)deltaTime);
+            for (int steps = _tick.Advance(deltaTime); steps > 0; steps--) FixedUpdate(_tick.StepSeconds);
         }
-        else _benchmark.Update(_playerMovement, PlayerCamera);
+        else
+        {
+            _benchmark.Update(_playerMovement, PlayerCamera);
+            // Frame benchmarks already update at a fixed 60 Hz.
+            Autosave(deltaTime);
+        }
         _lodRing.ReleaseCovered();
-        if (_benchmark == null) { PollNodeEditor(deltaTime); ReportLiveTreeReload(); }
-        if (_benchmark == null && UIManager.ShowDebugUi) SampleDensityHere();
+        if (_benchmark == null) ReportLiveTreeReload();
         if (_context.Settings.DayNight) TimeOfDay = DayCycle.Advance(TimeOfDay, deltaTime, _context.Settings.DayLengthSeconds);
-        _sinceAutosave += deltaTime;
+        _chunkProvider.RequestMeshes();
+    }
+
+    // The frame-rate independent simulation tick (GameSettings.UpdateRate, 60 Hz). Camera, input and visuals
+    // run every frame in Update; world simulation runs here, and so will syncing player movement with a server.
+    private readonly FixedTick _tick = new(GameSettings.Current.UpdateRate > 0 ? GameSettings.Current.UpdateRate : GameSettings.DefaultUpdateRate);
+
+    /// <summary>Simulation tick rate in ticks per second.</summary>
+    public double TickRate => 1 / _tick.StepSeconds;
+
+    private void FixedUpdate(double seconds)
+    {
+        GrowGrass((float)seconds);
+        PollNodeEditor(seconds);
+        if (UIManager.ShowDebugUi) SampleDensityHere();
+        Autosave(seconds);
+    }
+
+    private void Autosave(double seconds)
+    {
+        _sinceAutosave += seconds;
         if (_context.Settings.AutosaveSeconds > 0 && _sinceAutosave >= _context.Settings.AutosaveSeconds)
         {
             _sinceAutosave = 0;
             SavePlayer();
             _chunkProvider.SaveEditedChunks();
         }
-        _chunkProvider.RequestMeshes();
     }
     
     public void FramebufferResize(Vector2D<int> newSize)

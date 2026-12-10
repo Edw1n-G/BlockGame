@@ -8,7 +8,8 @@ namespace EdwinCraft.Graphics.UI;
 
 /// <summary>
 /// Top-down map of the loaded terrain around the player in the top-right corner (north up), with an arrow for the
-/// view direction. Rebuilt a few times per second on the main thread; drawn with nearest sampling for chunky pixels.
+/// view direction. Rebuilt a few times per second on a worker thread (the scan took ~5 ms, which made the main
+/// thread hitch every 0.4 s); drawn with nearest sampling for chunky pixels.
 /// </summary>
 internal sealed class Minimap
 {
@@ -27,13 +28,20 @@ internal sealed class Minimap
     private readonly System.Diagnostics.Stopwatch _clock = new();
     private (byte R, byte G, byte B)[]? _colors;
     private ushort _waterId;
+    private Task<byte[]>? _pending;
 
     public void Draw(Context ctx, World world, BlockRegistry registry, System.Numerics.Vector3 eye, System.Numerics.Vector3 front)
     {
         if (!Visible) return;
-        if (_texture == null || _clock.Elapsed.TotalSeconds >= RebuildSeconds)
+        if (_pending is { IsCompleted: true } done)
         {
-            Rebuild(ctx, world, registry, eye);
+            _pending = null;
+            if (done.IsCompletedSuccessfully) Upload(ctx, done.Result);
+            else Console.Error.WriteLine($"[Minimap] Rebuild failed: {done.Exception?.GetBaseException().Message}");
+        }
+        if (_pending == null && (!_clock.IsRunning || _clock.Elapsed.TotalSeconds >= RebuildSeconds))
+        {
+            _pending = StartRebuild(world, registry, eye);
             _clock.Restart();
         }
         if (_texture is not { } texture) return;
@@ -53,12 +61,19 @@ internal sealed class Minimap
         painter.Text(new EPos2(center.X, rect.Min.Y + 2), Align2.CenterTop, "N", new FontId(12, new FontFamily.Proportional()), Color32.FromGray(230));
     }
 
-    private void Rebuild(Context ctx, World world, BlockRegistry registry, System.Numerics.Vector3 eye)
+    // Block reads are thread-safe (meshing reads the same chunks on workers); unloaded columns stay transparent.
+    private Task<byte[]> StartRebuild(World world, BlockRegistry registry, System.Numerics.Vector3 eye)
     {
         _colors ??= BlockColors(registry, out _waterId);
         var colors = _colors;
-        byte[] pixels = MinimapImage.Build(Blocks, (int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Z), (int)MathF.Floor(eye.Y) + ScanAbove,
-            world.GetBlockAt, id => id < colors.Length ? colors[id] : ((byte)255, (byte)0, (byte)255), _waterId);
+        ushort water = _waterId;
+        int x = (int)MathF.Floor(eye.X), z = (int)MathF.Floor(eye.Z), top = (int)MathF.Floor(eye.Y) + ScanAbove;
+        return Task.Run(() => MinimapImage.Build(Blocks, x, z, top,
+            world.GetBlockAt, id => id < colors.Length ? colors[id] : ((byte)255, (byte)0, (byte)255), water));
+    }
+
+    private void Upload(Context ctx, byte[] pixels)
+    {
         var image = ColorImage.FromRgbaUnmultiplied(new((nuint)Blocks, (nuint)Blocks), [.. pixels]);
         if (_texture == null) _texture = ctx.LoadTexture("minimap", new ImageData.Color(image), TextureOptions.Nearest);
         else _texture.Set(new ImageData.Color(image), TextureOptions.Nearest);

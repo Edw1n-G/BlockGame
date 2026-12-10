@@ -67,4 +67,6 @@ public interface IClientSettings
     bool VSync { get; }
     /// <summary>Live link to the FastNoise2 Node Editor (development tool, off by default).</summary>
     bool NodeEditorLink { get; }
+    /// <summary>Own key bindings (action name to key or mouse button name).</summary>
+    IReadOnlyDictionary<string, string> KeyBindings { get; }
 }

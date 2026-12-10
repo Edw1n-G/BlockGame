@@ -264,26 +264,18 @@ public class Menu : IStates
 
                     backgroundFrame.Show(ui, frameUi =>
                     {
-                        frameUi.Label("WASD Shift Space - Movement");
-                        frameUi.Label("Esc - Pause Menu");
-                        frameUi.Label("F - Mouse Toggle");
-                        frameUi.Label("F1 - Debug Camera");
-                        frameUi.Label("G / Double Space - Walk / Fly");
-                        frameUi.Label("Shift (walking) - Sneak");
-                        frameUi.Label("Left Ctrl - Sprint");
-                        frameUi.Label("1-9 / Wheel - Select Block");
-                        frameUi.Label("Middle Click - Pick Block");
-                        frameUi.Label("C (hold) - Zoom");
-                        frameUi.Label("F2 - Screenshot");
-                        frameUi.Label("F3 - Hide / Show Debug UI");
-                        frameUi.Label("F5 - Third Person");
-                        frameUi.Label("F6 - Terrain to Node Editor (Live-Link)");
-                        frameUi.Label("F7 - Start Node Editor (Live-Link)");
-                        frameUi.Label("F8 - Copy terrain tree (Live-Link)");
-                        frameUi.Label("F9 - Wireframe");
-                        frameUi.Label("F10 - Chunk border");
-                        frameUi.Label("F11 - Fullscreen");
-                        frameUi.Label("F12 - Borderless Fullscreen");
+                        // Generated from the action table, so it always matches the keys (and the player's own bindings).
+                        // The menu lists the play keys; the pause menu's "Steuerung" lists all of them.
+                        new Egui.Grid("menu_controls").Show(frameUi, grid =>
+                        {
+                            foreach (var (keys, label) in _inputManager.ControlRows(a => a.Category is ActionCategory.Movement or ActionCategory.Blocks or ActionCategory.Window))
+                            {
+                                grid.Label(keys);
+                                grid.Label(label);
+                                grid.EndRow();
+                            }
+                        });
+                        frameUi.Label("Alle Tasten (F1–F12): Esc im Spiel, dann Steuerung");
                     });
                 });
 

@@ -68,7 +68,8 @@ public class LodRingTests
         {
             player.ForceChunkUpdate();
             ring.CurrentUpdate.Wait(TimeSpan.FromSeconds(10));
-            int expected = LodRing.Calculate(new ChunkCoord(0, 0, 0, 0), 5, 5, 5, 3).Count;
+            var rings = LodRingRequestor.RingsFor(settings, new ChunkCoord(0, 0, 0, 0));
+            int expected = LodRing.Calculate(new ChunkCoord(0, 0, 0, 0), 5, 5, rings.Horizontal[1], rings.Vertical[1]).Count;
             Assert.Equal(expected, ring.ActiveCount);
 
             settings.Lod = false;
@@ -90,13 +91,15 @@ public class LodRingTests
         {
             player.ForceChunkUpdate();
             ring.CurrentUpdate.Wait(TimeSpan.FromSeconds(10));
-            var before = LodRing.Calculate(new ChunkCoord(0, 0, 0, 0), 8, 8, 8, 4);
+            var rings = LodRingRequestor.RingsFor(settings, new ChunkCoord(0, 0, 0, 0));
+            int h1 = rings.Horizontal[1], v1 = rings.Vertical[1];
+            var before = LodRing.Calculate(new ChunkCoord(0, 0, 0, 0), 8, 8, h1, v1);
 
             // Fast travel: four LOD0 chunks forward in one step.
             player.SetPosition(new Vector3(64, 0, 0));
             ring.CurrentUpdate.Wait(TimeSpan.FromSeconds(10));
             var now = new ChunkCoord(4, 0, 0, 0);
-            var after = LodRing.Calculate(now, 8, 8, 8, 4);
+            var after = LodRing.Calculate(now, 8, 8, h1, v1);
             int covered = before.Count(c => !after.Contains(c) && LodRing.CoveredByLod0(c, now, 8, 8));
             Assert.True(covered > 0);
             Assert.Equal(covered, ring.RetiringCount);
@@ -184,6 +187,38 @@ public class LodRingTests
         Assert.True(checkedEdges > 0);
     }
 
+    [Theory]
+    [InlineData(0, 0, 0)]
+    [InlineData(5, 11, -9)]
+    public void NestedRingsNeverHaveAParentWhereTheLevelBelowLeftAHole(int px, int py, int pz)
+    {
+        // With the default distances, the old vertical rule ((v + 1) / 2 per level) put LOD2 parents over the LOD1 hole.
+        var player = new ChunkCoord(px, py, pz, 0);
+        int[] h = [20, 0, 0, 0], v = [15, 0, 0, 0];
+        for (int level = 1; level <= 3; level++)
+        {
+            h[level] = Math.Max(20, LodRing.NestedRadius(h[level - 1]));
+            v[level] = Math.Max(LodRing.VerticalRadius(15, level), LodRing.NestedRadius(v[level - 1]));
+        }
+        for (int level = 2; level <= 3; level++)
+        {
+            var inner = LodRing.Calculate(level - 1, player, h[level - 2], v[level - 2], h[level - 1], v[level - 1]);
+            var ring = LodRing.Calculate(level, player, h[level - 1], v[level - 1], h[level], v[level]);
+            Span<ChunkCoord> children = stackalloc ChunkCoord[8];
+            foreach (var parent in ring)
+            {
+                LodRing.Children(parent, children);
+                foreach (var child in children)
+                {
+                    if (inner.Contains(child)) continue;
+                    // A child missing from the inner ring must lie outside it (past its edge), not in its hole.
+                    Assert.False(LodRing.CoveredByInner(child, player, h[level - 2], v[level - 2]),
+                        $"LOD{level} {parent} sits over the hole of LOD{level - 1} at {child}");
+                }
+            }
+        }
+    }
+
     [Fact]
     public void ChildrenOfAFarChunkAreOneLevelDown()
     {
@@ -211,14 +246,22 @@ public class LodRingTests
             player.ForceChunkUpdate();
             ring.CurrentUpdate.Wait(TimeSpan.FromSeconds(10));
             var origin = new ChunkCoord(0, 0, 0, 0);
-            int expected = LodRing.Calculate(1, origin, 5, 5, 5, LodRing.VerticalRadius(5, 1)).Count
-                + LodRing.Calculate(2, origin, 5, LodRing.VerticalRadius(5, 1), 5, LodRing.VerticalRadius(5, 2)).Count
-                + LodRing.Calculate(3, origin, 5, LodRing.VerticalRadius(5, 2), 5, LodRing.VerticalRadius(5, 3)).Count;
+            var rings = LodRingRequestor.RingsFor(settings, origin);
+            Assert.Equal(3, rings.Levels);
+            int expected = 0;
+            for (int level = 1; level <= 3; level++)
+            {
+                // Every ring reaches far enough past the one inside it to stay nested.
+                Assert.True(rings.Vertical[level] >= LodRing.NestedRadius(rings.Vertical[level - 1]));
+                Assert.True(rings.Horizontal[level] >= LodRing.NestedRadius(rings.Horizontal[level - 1]));
+                expected += LodRing.Calculate(level, origin, rings.Horizontal[level - 1], rings.Vertical[level - 1],
+                    rings.Horizontal[level], rings.Vertical[level]).Count;
+            }
             Assert.Equal(expected, ring.ActiveCount);
-            // LOD3 chunks are 128 blocks: the fog ends 4.5 of them out.
-            Assert.Equal(4.5f * 128, LodRingRequestor.OuterEdgeBlocks(settings));
+            // LOD3 chunks are 128 blocks: the fog ends at the outer LOD3 ring, minus half a chunk.
+            Assert.Equal((rings.Horizontal[3] - 0.5f) * 128, LodRingRequestor.OuterEdgeBlocks(settings));
             settings.LodLevels = 1;
-            Assert.Equal(4.5f * 32, LodRingRequestor.OuterEdgeBlocks(settings));
+            Assert.Equal((rings.Horizontal[1] - 0.5f) * 32, LodRingRequestor.OuterEdgeBlocks(settings));
         }
         finally { Assert.True(ring.Stop(TimeSpan.FromSeconds(5))); }
     }

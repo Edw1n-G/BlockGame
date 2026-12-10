@@ -32,10 +32,10 @@ public sealed class LodRingRequestor
     /// Ring radii per level (index 0 = the LOD0 selection), clamped for wrap-around worlds, and the player's LOD1 chunk.
     /// Levels the wrap period cannot tile are left out.
     /// </summary>
-    internal sealed record Rings(ChunkCoord Center, int[] Horizontal, int[] Vertical)
+    internal sealed record Rings(ChunkCoord Center, int[] Horizontal, int[] Vertical, bool Smooth)
     {
         public int Levels => Horizontal.Length - 1;
-        public bool Equals(Rings? other) => other is not null && Center.Equals(other.Center) &&
+        public bool Equals(Rings? other) => other is not null && Center.Equals(other.Center) && Smooth == other.Smooth &&
             Horizontal.AsSpan().SequenceEqual(other.Horizontal) && Vertical.AsSpan().SequenceEqual(other.Vertical);
         public override int GetHashCode() => Center.GetHashCode();
     }
@@ -52,11 +52,12 @@ public sealed class LodRingRequestor
         v[0] = settings.VerticalRenderDistance;
         for (int level = 1; level <= levels; level++)
         {
-            // The ring, grown by one chunk for meshing, never reaches its own other side.
-            h[level] = WorldWrap.ClampRadius(settings.Lod1Distance, level, margin: 1);
-            v[level] = LodRing.VerticalRadius(settings.VerticalRenderDistance, level);
+            // Each ring reaches far enough past the one inside it to stay nested (LodRing.NestedRadius); the ring,
+            // grown by one chunk for meshing, never reaches its own other side.
+            h[level] = WorldWrap.ClampRadius(Math.Max(settings.Lod1Distance, LodRing.NestedRadius(h[level - 1])), level, margin: 1);
+            v[level] = Math.Max(LodRing.VerticalRadius(settings.VerticalRenderDistance, level), LodRing.NestedRadius(v[level - 1]));
         }
-        return new Rings(LodRing.ParentOf(player), h, v);
+        return new Rings(LodRing.ParentOf(player), h, v, settings.SmoothFarTerrain);
     }
 
     /// <summary>Distance in blocks to the outer edge of the farthest level that loads (0 = LOD off).</summary>
@@ -108,6 +109,22 @@ public sealed class LodRingRequestor
                 player = _target;
                 rings = RingsFor(_settings, player);
                 if (rings.Equals(_applied)) { _running = false; return; }
+            }
+
+            if (_applied is { } previous && previous.Smooth != rings.Smooth)
+            {
+                // Smooth and blocky chunks are generated differently: reload the levels that switch.
+                lock (_gate)
+                {
+                    foreach (var coord in _active)
+                        if (coord.LodLevel >= GameSettings.FirstSmoothLodLevel) _provider.UnloadChunk(coord);
+                    _active.RemoveWhere(c => c.LodLevel >= GameSettings.FirstSmoothLodLevel);
+                    foreach (var coord in _retiring.Keys.Where(c => c.LodLevel >= GameSettings.FirstSmoothLodLevel).ToList())
+                    {
+                        _retiring.Remove(coord);
+                        _provider.UnloadChunk(coord);
+                    }
+                }
             }
 
             var target = new HashSet<ChunkCoord>();

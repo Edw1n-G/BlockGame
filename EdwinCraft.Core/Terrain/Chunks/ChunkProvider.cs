@@ -137,7 +137,8 @@ public class ChunkProvider : IDisposable
             if (!Chunkdata.TryGetValue(coord, out var data)) return;
             // Invalidate queued uploads even if missing neighbors prevent a new build.
             data.InvalidateMesh();
-            if (!ChunkNeighbors.HasAll(Chunkdata, coord)) return;
+            // Smooth far-terrain chunks carry their own border samples and need no neighbors.
+            if (!data.IsSmooth && !ChunkNeighbors.HasAll(Chunkdata, coord)) return;
 
             _meshRequests.Queue(coord, urgent);
         }

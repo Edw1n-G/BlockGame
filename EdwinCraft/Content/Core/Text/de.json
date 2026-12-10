@@ -108,6 +108,7 @@
   "settings.lod": "Far Terrain (LOD)",
   "settings.lod_distance": "Far Terrain Distance",
   "settings.lod_levels": "Far Terrain Levels",
+  "settings.smooth_far_terrain": "Smooth Far Terrain",
   "settings.mouse_sensitivity": "Mouse Sensitivity",
   "settings.music": "Music",
   "settings.npcs": "NPCs",

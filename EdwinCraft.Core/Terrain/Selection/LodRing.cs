@@ -61,11 +61,19 @@ public static class LodRing
 
     /// <summary>
     /// Vertical ring radius of a level, in its own chunks: about the LOD0 vertical distance in blocks (rounded up),
-    /// at least three chunks so tall terrain and a high camera still see the ground (the coarse levels are cheap).
+    /// at least four chunks so tall terrain and a high camera still see the ground (the coarse levels are cheap).
     /// LOD1 keeps (v + 1) / 2.
     /// </summary>
     public static int VerticalRadius(int lod0Vertical, int level) =>
-        Math.Max(3, (lod0Vertical + (1 << level) - 1) >> level);
+        Math.Max(4, (lod0Vertical + (1 << level) - 1) >> level);
+
+    /// <summary>
+    /// Smallest radius (in a level's chunks) that keeps the rings nested: where a chunk one level down is left out
+    /// because the level below it covers that space, its parent must be left out too, or the parent would draw over
+    /// the finer terrain there. Holds when the shrunk inner ellipsoid, grown by one parent chunk, fits in this level's
+    /// shrunk ellipsoid: r &gt;= inner / 2 + <see cref="InnerMargin"/> + 1.
+    /// </summary>
+    public static int NestedRadius(int innerRadius) => (innerRadius + 1) / 2 + InnerMargin + 1;
 
     /// <summary>The LOD1 chunk containing a LOD0 chunk.</summary>
     public static ChunkCoord ParentOf(ChunkCoord lod0) => ParentOf(lod0, 1);

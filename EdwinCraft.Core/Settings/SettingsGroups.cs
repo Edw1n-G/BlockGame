@@ -50,6 +50,7 @@ public interface IClientSettings
     bool Lod { get; }
     int Lod1Distance { get; }
     int LodLevels { get; }
+    bool SmoothFarTerrain { get; }
     int MaxChunkMeshesInRam { get; }
     float MouseSensitivity { get; }
     bool InvertMouseY { get; }

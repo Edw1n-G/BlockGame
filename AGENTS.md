@@ -26,7 +26,7 @@ These are the coding constraints for EdwinCraft. See [Documentation.md](Document
 ## Rendering Pipeline & Shader Quirks
 
 - **No UV Data in Vertices**: We use `Texture2DArray` for block textures. UVs are computationally generated in `shader.vert` using the triangle corner selected from `gl_VertexID % 6`.
-- **Packed Face Layout**: Each face is exactly 8 bytes (two uints). Word 0: local x/y/z (4 bits each), face (3 bits), texture layer (16 bits); word 1: four 2-bit AO levels. Unused bits are zero. Keep `BaseMesher.AddFace`, the SSBO vertex-pulling shader and golden geometry tests consistent. No index buffer or diagonal bit; the shader recomputes the AO flip.
+- **Packed Face Layout**: Each face is exactly 8 bytes (two uints). Word 0: local x/y/z (4 bits each), face (3 bits), texture layer (16 bits); word 1: four 2-bit AO levels. Unused bits are zero. Keep `BaseMesher.AddFace`, the SSBO vertex-pulling shader and golden geometry tests consistent. Smooth far-terrain chunks (LOD2+) use their own triangle records (`SurfaceNets`, flag bit 0 in the chunk entry; see Documentation.md 5.1). No index buffer or diagonal bit; the shader recomputes the AO flip.
 - **Paged GPU Residency**: Chunk handles own page runs and a persistent transform slot. Remesh by allocating and uploading a replacement, publishing it, then retiring old pages after drawing. Indirect commands are the 16-byte non-indexed format; `baseInstance` selects origin and LOD scale. Preserve front-to-back order within each slab and keep allocation and command construction independently testable.
 - **Meshing & AO Flow**: Adding new block geometries? You must correctly split quads based on the AO brightness gradient (`CalcAoLevel()`) to prevent interpolation artifacts across the diagonal.
 

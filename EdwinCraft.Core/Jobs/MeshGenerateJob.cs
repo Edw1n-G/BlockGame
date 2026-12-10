@@ -26,7 +26,7 @@ public class MeshGenerateJob : IJob
             if (!_provider.QueuedForMeshing.TryGetValue(_request.Coord, out long generation) ||
                 generation != _request.Generation || !_provider.Chunkdata.TryGetValue(_request.Coord, out var data)) return;
 
-            BaseMesher mesh = _request.Coord.LodLevel switch
+            BaseMesher mesh = data.IsSmooth ? new SmoothLodMesher(_request.Coord, data, _provider, context.BlockRegistry) : _request.Coord.LodLevel switch
             {
                 0 => new Lod0Mesher(_request.Coord, data, _provider, context.BlockRegistry),
                 1 => new Lod1Mesher(_request.Coord, data, _provider, context.BlockRegistry),

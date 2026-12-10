@@ -2,8 +2,9 @@
 
 layout(std430, binding = 0) readonly buffer FaceBuffer { uint faceWords[]; };
 // Whole-block origin (exact at any world coordinate) and LOD scale; must match GlChunkMeshFactory.ChunkTransform.
-// hiddenOctants: bit i hides faces in octant i (x >= 8 -> 4, y >= 8 -> 2, z >= 8 -> 1), where a LOD0 child draws instead.
-struct ChunkTransform { ivec3 origin; float scale; uint hiddenOctants; uint reserved0; uint reserved1; uint reserved2; };
+// hiddenOctants: bit i hides faces in octant i (x >= 8 -> 4, y >= 8 -> 2, z >= 8 -> 1), where a child one level down
+// draws instead. flags bit 0: smooth far-terrain triangles (SurfaceNets records) instead of block faces.
+struct ChunkTransform { ivec3 origin; float scale; uint hiddenOctants; uint flags; uint reserved1; uint reserved2; };
 layout(std430, binding = 1) readonly buffer ChunkBuffer { ChunkTransform chunks[]; };
 uniform mat4 uView;
 uniform mat4 uProjection;
@@ -24,6 +25,8 @@ centroid out float fragbrightness;
 centroid out vec3 fragWorld;
 // Lantern light in front of the face, 0..1 (bits 8-11 of the second face word).
 centroid out float fragBlockLight;
+// 1 for smooth far terrain: the texture repeats (fragTexCoords.xy go past 1 and the fragment shader wraps them).
+centroid out float fragTiled;
 
 const float aoLookup[4] = float[4](1.0, 0.8, 0.6, 0.4);
 // Fixed light per face direction (top, bottom, +Z, -Z, -X, +X) so block edges stay readable.
@@ -41,8 +44,63 @@ const vec3 corners[24] = vec3[24](
     vec3(1,0,1), vec3(1,0,0), vec3(1,1,0), vec3(1,1,1)
 );
 
+void hide()
+{
+    gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
+    fragTexCoords = vec3(0.0); fragHorizontalDistance = 0.0; fragbrightness = 0.0; fragWorld = vec3(0.0); fragBlockLight = 0.0; fragTiled = 0.0;
+}
+
+// Places a chunk-local position (in cells; one cell = scale blocks) camera-relative and sets the shared outputs.
+void place(ivec3 origin, float scale, vec3 position)
+{
+    // Camera-relative: the integer subtraction is exact, so precision depends only on the distance to the camera.
+    vec3 relative = vec3(origin - uCameraBlock) - uCameraFraction + position * scale;
+    gl_Position = uProjection * uView * vec4(relative, 1.0);
+    // PS1-style wobble: snap vertices to a coarse screen grid (only in front of the camera).
+    if (uSnapGrid.x > 0.0 && gl_Position.w > 0.0)
+        gl_Position.xy = round(gl_Position.xy / gl_Position.w * uSnapGrid) / uSnapGrid * gl_Position.w;
+    fragWorld = vec3(origin) + position * scale;
+    fragHorizontalDistance = length(relative.xz);
+}
+
+vec3 decodeCorner(uint word) { return vec3(word & 1023u, (word >> 10) & 1023u, (word >> 20) & 1023u) / 32.0 - 1.0; }
+
 void main()
 {
+    ChunkTransform chunk = chunks[gl_BaseInstance];
+    ivec3 origin = chunk.origin;
+    if (uWrapPeriod > 0.0)
+    {
+        // Whole periods only, so the camera-relative subtraction stays exact.
+        vec2 chunkCenter = vec2(origin.xz) + 8.0 * chunk.scale;
+        origin.xz -= ivec2(floor((chunkCenter - uWrapCenter) / uWrapPeriod + 0.5)) * int(uWrapPeriod);
+    }
+
+    if ((chunk.flags & 1u) != 0u)
+    {
+        // Smooth far terrain: four words per triangle (three corners, then layer and octant), see SurfaceNets.
+        int triangle = gl_VertexID / 3;
+        uint info = faceWords[triangle * 4 + 3];
+        if ((chunk.hiddenOctants & (1u << ((info >> 16) & 7u))) != 0u) { hide(); return; }
+        vec3 a = decodeCorner(faceWords[triangle * 4]);
+        vec3 b = decodeCorner(faceWords[triangle * 4 + 1]);
+        vec3 c = decodeCorner(faceWords[triangle * 4 + 2]);
+        int cornerIndex = gl_VertexID % 3;
+        vec3 position = cornerIndex == 0 ? a : cornerIndex == 1 ? b : c;
+        // Flat normal per triangle: a faceted low-poly look, lit like the block faces (top 1, sides 0.85/0.7, bottom 0.55).
+        vec3 n = normalize(cross(b - a, c - a));
+        vec3 n2 = n * n;
+        fragbrightness = n2.x * faceShade[4] + n2.z * faceShade[2] + n2.y * (n.y > 0.0 ? faceShade[0] : faceShade[1]);
+        // One texture repeat per cell, projected along the main axis of the normal.
+        vec3 an = abs(n);
+        vec2 uv = an.y >= an.x && an.y >= an.z ? position.xz : an.x >= an.z ? position.zy : position.xy;
+        fragTexCoords = vec3(uv, float(info & 65535u));
+        fragBlockLight = 0.0;
+        fragTiled = 1.0;
+        place(origin, chunk.scale, position);
+        return;
+    }
+
     int faceIndex = gl_VertexID / 6;
     uint faceData = faceWords[faceIndex * 2];
     uint ao = faceWords[faceIndex * 2 + 1];
@@ -51,32 +109,13 @@ void main()
     int face = int((faceData >> 12) & 7u);
     vec3 blockPosition = vec3(faceData & 15u, (faceData >> 4) & 15u, (faceData >> 8) & 15u);
     vec3 position = blockPosition + corners[face * 4 + corner];
-    ChunkTransform chunk = chunks[gl_BaseInstance];
     // A face belongs to the octant of its block (a boundary face to the block that emits it), so all six
     // vertices agree and the whole quad collapses to a point that rasterizes nothing.
     int octant = ((faceData & 8u) != 0u ? 4 : 0) | ((faceData & 128u) != 0u ? 2 : 0) | ((faceData & 2048u) != 0u ? 1 : 0);
-    if ((chunk.hiddenOctants & (1u << octant)) != 0u)
-    {
-        gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
-        fragTexCoords = vec3(0.0); fragHorizontalDistance = 0.0; fragbrightness = 0.0; fragWorld = vec3(0.0); fragBlockLight = 0.0;
-        return;
-    }
-    ivec3 origin = chunk.origin;
-    if (uWrapPeriod > 0.0)
-    {
-        // Whole periods only, so the camera-relative subtraction below stays exact.
-        vec2 chunkCenter = vec2(origin.xz) + 8.0 * chunk.scale;
-        origin.xz -= ivec2(floor((chunkCenter - uWrapCenter) / uWrapPeriod + 0.5)) * int(uWrapPeriod);
-    }
-    // Camera-relative: the integer subtraction is exact, so precision depends only on the distance to the camera.
-    vec3 relative = vec3(origin - uCameraBlock) - uCameraFraction + position * chunk.scale;
-    gl_Position = uProjection * uView * vec4(relative, 1.0);
-    // PS1-style wobble: snap vertices to a coarse screen grid (only in front of the camera).
-    if (uSnapGrid.x > 0.0 && gl_Position.w > 0.0)
-        gl_Position.xy = round(gl_Position.xy / gl_Position.w * uSnapGrid) / uSnapGrid * gl_Position.w;
-    fragWorld = vec3(origin) + position * chunk.scale;
-    fragHorizontalDistance = length(relative.xz);
+    if ((chunk.hiddenOctants & (1u << octant)) != 0u) { hide(); return; }
+    place(origin, chunk.scale, position);
     fragTexCoords = vec3(quadUVs[corner], float((faceData >> 15) & 65535u));
     fragbrightness = aoLookup[(ao >> (2 * corner)) & 3u] * faceShade[face];
     fragBlockLight = float((ao >> 8) & 15u) / 15.0;
+    fragTiled = 0.0;
 }

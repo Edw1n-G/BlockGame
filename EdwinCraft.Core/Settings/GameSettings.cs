@@ -22,6 +22,15 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     /// </summary>
     public int LodLevels { get; set; } = 3;
     public const int MaxLodLevels = 4;
+    /// <summary>
+    /// Far levels from <see cref="FirstSmoothLodLevel"/> up are smooth surfaces built from the density field (surface
+    /// nets) instead of cubes; nearer levels stay blocky.
+    /// </summary>
+    public bool SmoothFarTerrain { get; set; } = true;
+    public const int FirstSmoothLodLevel = 2;
+
+    /// <summary>Whether chunks at a LOD level are generated as smooth surfaces with the current settings.</summary>
+    public bool IsSmoothLevel(int lodLevel) => SmoothFarTerrain && lodLevel >= FirstSmoothLodLevel;
     public int VerticalRenderDistance { get; set; } = 15;
     
     // Chunk generation
@@ -130,6 +139,7 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
                 Lod1Distance = this.Lod1Distance,
                 Lod = this.Lod,
                 LodLevels = this.LodLevels,
+                SmoothFarTerrain = this.SmoothFarTerrain,
                 VerticalRenderDistance = this.VerticalRenderDistance,
                 MaxChunkMeshesInRam = this.MaxChunkMeshesInRam,
                 PlayerMoveSpeed = this.PlayerMoveSpeed,

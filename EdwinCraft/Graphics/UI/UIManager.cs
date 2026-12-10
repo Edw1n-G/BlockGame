@@ -390,6 +390,12 @@ namespace EdwinCraft.Graphics.UI
                             _settings.SetLodLevels(lodLevels);
                             NotifyRenderDistanceChanged();
                         }
+                        bool smooth = _settings.SmoothFarTerrain;
+                        if (ui.Checkbox(ref smooth, T("settings.smooth_far_terrain")).Changed)
+                        {
+                            _settings.SmoothFarTerrain = smooth;
+                            NotifyRenderDistanceChanged();
+                        }
                         if (ui.Button(T("settings.unload_chunks")).Clicked)
                         {
                             _chunkRequestor.UnloadAllChunks();

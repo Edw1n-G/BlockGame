@@ -30,8 +30,13 @@ public static class BlockDefinitionLoader
         public float LightEmission { get; set; }
         /// <summary>Whether bodies collide with the block; fluids are never solid.</summary>
         public bool? IsSolid { get; set; }
-        /// <summary>Whether light passes through (grass under it stays grass). Meshing still treats the block as opaque.</summary>
+        /// <summary>Whether light passes through (grass under it stays grass). Meshing treats the block as opaque unless <see cref="SeeThrough"/>.</summary>
         public bool? IsTransparent { get; set; }
+        /// <summary>
+        /// Whether you can look through the block (glass): neighbours keep their faces, texture pixels with alpha below
+        /// one half are cut out. Fluids are always see-through.
+        /// </summary>
+        public bool SeeThrough { get; set; }
         /// <summary>Whether the block drops down while there is air under it (sand).</summary>
         public bool Falls { get; set; }
         /// <summary>Sound material for steps and breaking: stone, wood, leaves, snow or dirt (the default).</summary>

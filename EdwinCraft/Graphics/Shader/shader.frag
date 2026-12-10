@@ -22,7 +22,8 @@ uniform float uWrapPeriod;
 #ifdef FLUID_DITHER
 // Texture layer of the fluid (water) block. Fluid faces are drawn with a screen-door pattern
 // (every other pixel) so terrain below stays visible without sorting. A separate program because
-// discard disables early depth testing for everything it draws.
+// discard disables early depth testing for everything it draws. The same program cuts out transparent texels of
+// see-through blocks (glass); with see-through water off, those texels show their colour instead.
 uniform float uFluidLayer;
 #endif
 
@@ -64,6 +65,11 @@ void main()
         discard;
 #endif
     vec4 texColor = texture(uTexture, fragTexCoords);
+#ifdef FLUID_DITHER
+    // See-through blocks (glass) cut out their transparent texels; every other block texture is opaque.
+    if (texColor.a < 0.5)
+        discard;
+#endif
     if (abs(fragTexCoords.z - uGrassLayer) < 0.5 || abs(fragTexCoords.z - uLeavesLayer) < 0.5)
         texColor.rgb *= foliageTint(fragWorld.xz);
     // Lanterns light their surroundings with a warm colour; whichever is brighter, daylight or lantern light, wins.

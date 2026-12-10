@@ -14,6 +14,7 @@ public class BlockRegistry : IDisposable
         public string DisplayName { get; init; } = "";
         public bool IsSolid { get; init; } = true;
         public bool IsTransparent { get; init; }
+        public bool SeeThrough { get; init; }
         public bool Falls { get; init; }
         public string? Sound { get; init; }
         public string? Tint { get; init; }
@@ -122,6 +123,8 @@ public class BlockRegistry : IDisposable
         TexturePaths = [];
         _initialized = false;
         _lightEmitters = null;
+        _seeThroughBlocks = null;
+        _seeThroughTable = null;
         _ores = null;
     }
 
@@ -172,6 +175,41 @@ public class BlockRegistry : IDisposable
             if (!_initialized) InitializeHeadless();
             return _ores ??= _definitions.Where(d => d.Ore != null).Select(d => d.Ore!).ToArray();
         }
+    }
+
+    private ushort[]? _seeThroughBlocks;
+    /// <summary>
+    /// IDs of blocks you can look through (fluids and <c>properties.seeThrough</c>, like glass): meshing keeps the faces
+    /// behind them and the terrain shader cuts out their transparent texels.
+    /// </summary>
+    public ReadOnlySpan<ushort> SeeThroughBlocks => SeeThroughIdArray;
+
+    // The same as an array (one instance until Reset, so per-array scan caches stay valid) and as a table by ID.
+    internal ushort[] SeeThroughIdArray
+    {
+        get
+        {
+            if (!_initialized) InitializeHeadless();
+            return _seeThroughBlocks ??= Enumerable.Range(0, _definitions.Count)
+                .Where(id => _definitions[id].SeeThrough).Select(id => (ushort)id).ToArray();
+        }
+    }
+
+    private bool[]? _seeThroughTable;
+    internal bool[] SeeThroughTable
+    {
+        get
+        {
+            if (!_initialized) InitializeHeadless();
+            return _seeThroughTable ??= _definitions.Select(d => d.SeeThrough).ToArray();
+        }
+    }
+
+    /// <summary>Whether a block is see-through (see <see cref="SeeThroughBlocks"/>).</summary>
+    public bool IsSeeThrough(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count && _definitions[blockId].SeeThrough;
     }
 
     private ushort[]? _lightEmitters;
@@ -313,6 +351,7 @@ public class BlockRegistry : IDisposable
                 // Fluids never stop bodies, whatever the file says.
                 IsSolid = (block.Properties?.IsSolid ?? true) && !tags.Contains("tag:fluid"),
                 IsTransparent = block.Properties?.IsTransparent ?? false,
+                SeeThrough = (block.Properties?.SeeThrough ?? false) || tags.Contains("tag:fluid"),
                 Falls = block.Properties?.Falls ?? false,
                 Sound = NormalizeOptional(block.Properties?.Sound),
                 Tint = NormalizeOptional(block.Properties?.Tint),

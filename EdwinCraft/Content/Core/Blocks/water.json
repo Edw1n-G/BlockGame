@@ -8,7 +8,10 @@
     "hardness": 0,
     "isSolid": false,
     "isTransparent": true,
-    "lightEmission": 0
+    "lightEmission": 0,
+    // Moving surface: drift in texture widths per second [u, v] and a slow ripple sway (see Documentation, block files).
+    "scroll": [0.02, 0.035],
+    "wobble": 0.04
   },
   "textures": {
     "top": "core:water",

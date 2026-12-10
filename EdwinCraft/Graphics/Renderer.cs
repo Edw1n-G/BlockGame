@@ -98,8 +98,11 @@ public class Renderer : IDisposable
         ushort grassId = registry.FirstWithTint("grass"), leavesId = registry.FirstWithTint("leaves");
         float grass = grassId != 0 ? registry.Get(grassId, BlockDefinitionLoader.Top) : -1;
         float leaves = leavesId != 0 ? registry.Get(leavesId, BlockDefinitionLoader.Top) : -1;
+        // Moving textures ("scroll" / "wobble" in block files: water, lava).
+        var animations = registry.TextureAnimations().Take(ShaderManager.MaxTextureAnimations)
+            .Select(a => new System.Numerics.Vector4(a.Layer, a.Scroll.X, a.Scroll.Y, a.Wobble)).ToArray();
         foreach (var shader in new[] { _terrainshader, _fluidShader })
-            if (shader != null) { shader.GrassLayer = grass; shader.LeavesLayer = leaves; }
+            if (shader != null) { shader.GrassLayer = grass; shader.LeavesLayer = leaves; shader.TextureAnimations = animations; }
         _highlight = new BlockHighlight(_gl);
         _sky = new Sky(_gl);
         _terrainTexture = terrainTexture;
@@ -178,6 +181,8 @@ public class Renderer : IDisposable
             : !settings.Fog ? 0
             : settings.Lod ? Math.Max(Lod1FogEndFor(settings.Lod1Distance), FogEndFor(settings.RenderDistance)) : FogEndFor(settings.RenderDistance);
         _activeShader.SnapGrid = VertexSnapGrid;
+        // Wrapped hourly so the float keeps its precision in long sessions (moving textures jump once an hour).
+        _activeShader.AnimationTime = (float)(_cloudClock.Elapsed.TotalSeconds % 3600);
         _activeShader.FieldOfView = settings.FieldOfView * (Zoomed ? ZoomFactor : 1 + SprintFovBoost * SprintFovBlend);
         Frustum frustum = _activeShader.Use(_gl, _camera, ViewCamera);
         if (settings.SkyGradient && _sky != null && !CameraInWater && !CameraInLava)

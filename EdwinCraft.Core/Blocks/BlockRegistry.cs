@@ -20,6 +20,8 @@ public class BlockRegistry : IDisposable
         public bool Falls { get; init; }
         public string? Sound { get; init; }
         public string? Tint { get; init; }
+        public System.Numerics.Vector2 Scroll { get; init; }
+        public float Wobble { get; init; }
         public OreVein? Ore { get; init; }
     }
 
@@ -390,6 +392,8 @@ public class BlockRegistry : IDisposable
                 Falls = block.Properties?.Falls ?? false,
                 Sound = NormalizeOptional(block.Properties?.Sound),
                 Tint = NormalizeOptional(block.Properties?.Tint),
+                Scroll = ReadScroll(block.Properties?.Scroll, fullPath),
+                Wobble = Math.Clamp(block.Properties?.Wobble ?? 0, 0, MaxWobble),
                 Ore = block.Ore == null ? null : OreVein.From(id, block.Ore, fullPath)
             });
 
@@ -483,6 +487,38 @@ public class BlockRegistry : IDisposable
     }
 
     /// <summary>The first block with this tint, or 0 when none has it.</summary>
+    /// <summary>Largest <c>wobble</c> a block may ask for (texture widths), so texels never sway into a neighbour face.</summary>
+    public const float MaxWobble = 0.25f;
+
+    private static System.Numerics.Vector2 ReadScroll(float[]? scroll, string path)
+    {
+        if (scroll == null) return default;
+        if (scroll.Length != 2 || !float.IsFinite(scroll[0]) || !float.IsFinite(scroll[1]))
+            throw new InvalidDataException($"{path}: \"scroll\" must be two finite numbers [u, v].");
+        return new System.Numerics.Vector2(scroll[0], scroll[1]);
+    }
+
+    /// <summary>One animated texture layer for the terrain shader: scroll speed (texture widths per second) and wobble.</summary>
+    public readonly record struct TextureAnimation(ushort Layer, System.Numerics.Vector2 Scroll, float Wobble);
+
+    /// <summary>
+    /// Texture layers of blocks with <c>scroll</c> or <c>wobble</c> (each layer once, first block wins), for the terrain
+    /// shader's moving textures.
+    /// </summary>
+    public IReadOnlyList<TextureAnimation> TextureAnimations()
+    {
+        if (!_initialized) InitializeHeadless();
+        var result = new List<TextureAnimation>();
+        var seen = new HashSet<ushort>();
+        foreach (var d in _definitions)
+        {
+            if (d.Scroll == default && d.Wobble == 0) continue;
+            foreach (ushort layer in d.Layers)
+                if (seen.Add(layer)) result.Add(new TextureAnimation(layer, d.Scroll, d.Wobble));
+        }
+        return result;
+    }
+
     public ushort FirstWithTint(string tint)
     {
         if (!_initialized) InitializeHeadless();

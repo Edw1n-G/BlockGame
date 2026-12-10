@@ -14,7 +14,10 @@
     "lightEmission": 15,
     // Half hearts per second while a walking player's body is in it (ten hearts last about 5 seconds).
     "contactDamage": 4,
-    "sound": "stone"
+    "sound": "stone",
+    // Slow crawl and a heavy sway.
+    "scroll": [0.008, 0.012],
+    "wobble": 0.06
   },
   "textures": {
     "top": "core:lava",

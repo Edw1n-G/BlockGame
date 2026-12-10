@@ -1,0 +1,20 @@
+{
+  "name": "Iron Block",
+  "tags": [
+    "tag:block",
+    "tag:mineable_pickaxe",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 5,
+    "isSolid": true,
+    "isTransparent": false,
+    "lightEmission": 0,
+    "sound": "stone"
+  },
+  "textures": {
+    "top": "core:iron_block",
+    "bottom": "core:iron_block",
+    "sides": "core:iron_block"
+  }
+}

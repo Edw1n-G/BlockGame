@@ -23,6 +23,10 @@ public class TerrainGenerator
     private readonly ushort _waterId;
     // Zero when the content has no cactus block.
     private readonly ushort _cactusId;
+    // Ore veins from the block files; empty when ores are off for this world.
+    private readonly IReadOnlyList<OreVein> _ores = [];
+    // By block ID: whether caves may carve it (stone, dirt and ores).
+    private readonly bool[] _carvable;
 
     /// <summary>Air below this world Y fills with water (seas, lakes and flooded caves).</summary>
     public const int SeaLevel = 0;
@@ -51,6 +55,10 @@ public class TerrainGenerator
         _leavesId = registry.GetRoleBlock(BlockRoles.Leaves);
         _cactusId = registry.GetRoleBlock(BlockRoles.Cactus);
         if (_settings.Water) _waterId = registry.GetRoleBlock(BlockRoles.Water);
+        if (_settings.Ores) _ores = registry.Ores;
+        _carvable = new bool[Math.Max(registry.BlockCount, Math.Max(_stoneId, _dirtId) + 1)];
+        _carvable[_stoneId] = _carvable[_dirtId] = true;
+        foreach (var ore in _ores) _carvable[ore.BlockId] = true;
     }
     
     /// <summary>Whether a top block at this height is beach sand rather than grass or sea-floor dirt.</summary>
@@ -165,6 +173,11 @@ public class TerrainGenerator
             ArrayPool<float>.Shared.Return(densityField);
         }
 
+        // Ores before caves, so tunnels cut through veins and show them in their walls. Only full-resolution chunks
+        // get ores: far LOD chunks are too coarse to show a vein.
+        if (coord.LodLevel == 0 && _ores.Count > 0)
+            OrePlacer.Place(chunkBlocks, _ores, _stoneId, _settings.Seed, coord.X, coord.Y, coord.Z);
+
         if (_settings.Caves)
             CarveCaves(chunkBlocks, chunkStartX, chunkStartY, chunkStartZ, stepSize);
 
@@ -227,7 +240,7 @@ public class TerrainGenerator
     }
 
     /// <summary>
-    /// Carves tunnels (<see cref="CaveCarver"/>) through stone and dirt. Surface blocks (grass, snow
+    /// Carves tunnels (<see cref="CaveCarver"/>) through stone, dirt and ore. Surface blocks (grass, snow
     /// and sea floors) stay, so most caves open only where cliffs cut them. Carved cells below sea
     /// level fill with water, like other underground air.
     /// </summary>
@@ -242,7 +255,7 @@ public class TerrainGenerator
             {
                 if (!carve[i]) continue;
                 ushort block = blocks[i];
-                if (block != _stoneId && block != _dirtId) continue;
+                if (!_carvable[block]) continue;
                 // Keep a dirt block that is the top of a sea floor.
                 int y = (i >> 4) & 15;
                 if (block == _dirtId && y < 15 && blocks[i + 16] == _waterId && _waterId != 0) continue;

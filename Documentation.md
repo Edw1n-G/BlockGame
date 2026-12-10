@@ -363,6 +363,8 @@ Block definitions live at `EdwinCraft/Content/<Namespace>/Blocks/**/*.json` (nes
 - `name`: the name players see (hotbar labels, `BlockRegistry.GetDisplayName`); without it the short registry name is used ("tree log").
 - `textures` is required. Each of `top, bottom, front, back, left, right` falls back to `sides` if absent. A missing face texture or a texture name with no matching PNG raises `InvalidDataException` naming the block, face and file.
 - `properties`: `hardness` (mining time while walking, default 1), `lightEmission` (0-15, block light), `isSolid` (bodies collide, default true; blocks tagged `tag:fluid` are never solid), `isTransparent` (light passes through, so grass under it stays grass; meshing still treats it as opaque), `falls` (drops while there is air under it, like sand), `sound` (`stone`, `wood`, `leaves`, `snow`, otherwise dirt) and `tint` (`grass` or `leaves`: the shader's foliage tint on the top texture).
+- `ore` (optional) makes the block generate as veins in stone: `{ "veinsPerChunk": 3, "veinSize": 10, "minY": -256, "maxY": 64 }` (veins per 16-block chunk on average, blocks per vein up to 32, world heights). `OrePlacer` places them in full-resolution chunks before caves are carved, so tunnels show them; only stone is replaced and the result depends only on seed and chunk. `GameSettings.Ores` (world.json `Ores`) switches them; worlds saved before ores existed have no `Ores` field and stay without them, benchmarks turn them off. Shipped: coal ore (common, up to y 64) and iron ore (rarer, up to y 16); recipes turn coal into lanterns and iron ore plus coal into iron blocks.
+- Tag `tag:not_on_starting_hotbar` keeps a block off a new player's hotbar (ores and crafted blocks); it reaches the bar when chosen with the wheel, picked or crafted.
 - `tags` are normalized (trim + lowercase) and indexed for `HasTag` / `GetByTag`. `tag:fluid` marks the water block.
 - **Roles.** `Content/<Namespace>/Blocks/roles.json` is not a block: it says which block does each engine job (`BlockRoles`: `dirt`, `grass`, `stone`, `snow`, `sand`, `log`, `leaves`, `cactus`, `water`, `starting_block`). The terrain generator, grass regrowth and grass cover, fireflies, NPC spawning and the player's first block read their blocks from it, so no engine code names a block. `core` is read first, then other namespaces by name, so a mod's roles file can reassign a role. A missing role or an unknown block turns that feature off; the generator needs dirt, grass, stone and snow.
 - **Recipes** are `Content/<Namespace>/Recipes/*.json` lists of `{ "output", "count", "inputs": { "<block>": n } }` (`Crafting.Load`); a recipe naming a missing block is left out.
@@ -513,7 +515,7 @@ Short recipes for the three most common additions. Keep them up to date when the
 ### Add a block
 
 1. Put `<name>.json` in `EdwinCraft/Content/Core/Blocks/` and its PNGs in `EdwinCraft/Content/Core/Textures/` (format in 6.1).
-2. Set its behaviour in `properties`: `hardness`, `isSolid`, `isTransparent`, `falls`, `sound`, `tint`, `lightEmission`.
+2. Set its behaviour in `properties`: `hardness`, `isSolid`, `isTransparent`, `falls`, `sound`, `tint`, `lightEmission`. Add an `ore` block to make it generate as veins in stone.
 3. Only if the block should take over an engine job (surface, trees, water, ...), name it in `Blocks/roles.json`.
 4. For crafting, add an entry to `Content/Core/Recipes/recipes.json`.
 5. No C# change is needed. Run the tests: an unknown texture name fails at load with the file and face.

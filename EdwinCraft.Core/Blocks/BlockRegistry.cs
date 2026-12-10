@@ -17,6 +17,7 @@ public class BlockRegistry : IDisposable
         public bool Falls { get; init; }
         public string? Sound { get; init; }
         public string? Tint { get; init; }
+        public OreVein? Ore { get; init; }
     }
 
     private readonly Dictionary<string, ushort> _blockIdByName = new(StringComparer.OrdinalIgnoreCase);
@@ -121,6 +122,7 @@ public class BlockRegistry : IDisposable
         TexturePaths = [];
         _initialized = false;
         _lightEmitters = null;
+        _ores = null;
     }
 
     /// <summary>Returns the texture layer for a block face; face indices must be in 0..5.</summary>
@@ -159,6 +161,17 @@ public class BlockRegistry : IDisposable
     {
         if (!_initialized) InitializeHeadless();
         return blockId < _definitions.Count ? _definitions[blockId].LightEmission : (byte)0;
+    }
+
+    private OreVein[]? _ores;
+    /// <summary>Blocks that generate as veins in stone (block JSON <c>"ore"</c>), in block ID order.</summary>
+    public IReadOnlyList<OreVein> Ores
+    {
+        get
+        {
+            if (!_initialized) InitializeHeadless();
+            return _ores ??= _definitions.Where(d => d.Ore != null).Select(d => d.Ore!).ToArray();
+        }
     }
 
     private ushort[]? _lightEmitters;
@@ -302,7 +315,8 @@ public class BlockRegistry : IDisposable
                 IsTransparent = block.Properties?.IsTransparent ?? false,
                 Falls = block.Properties?.Falls ?? false,
                 Sound = NormalizeOptional(block.Properties?.Sound),
-                Tint = NormalizeOptional(block.Properties?.Tint)
+                Tint = NormalizeOptional(block.Properties?.Tint),
+                Ore = block.Ore == null ? null : OreVein.From(id, block.Ore, fullPath)
             });
 
             _blockIdByName[blockId] = id;

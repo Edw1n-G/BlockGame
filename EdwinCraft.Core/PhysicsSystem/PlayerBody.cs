@@ -82,6 +82,18 @@ public sealed class PlayerBody
         OnGround = false;
     }
 
+    /// <summary>
+    /// Puts the body into a saved state (a server's authoritative state, or a state to replay commands from). The
+    /// step-up view lag is presentation only and is cleared.
+    /// </summary>
+    public void Restore(Vector3 feet, float verticalVelocity, bool onGround)
+    {
+        Position = feet;
+        VerticalVelocity = verticalVelocity;
+        OnGround = onGround;
+        StepLag = 0;
+    }
+
     /// <summary>Advances the body with a horizontal world-space velocity in blocks per second.</summary>
     /// <param name="sneak">While sneaking on the ground, horizontal moves that would leave no block under the body are cancelled, so the body never walks off an edge.</param>
     public void Step(float seconds, Vector2 horizontalVelocity, bool jump, bool sneak = false)

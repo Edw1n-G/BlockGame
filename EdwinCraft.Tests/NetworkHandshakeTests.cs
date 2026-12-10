@@ -82,7 +82,8 @@ public class NetworkHandshakeTests
 
         Assert.Single(inputs);
         Assert.Equal(10u, ((PlayerSnapshotPacket)Assert.Single(snapshots)).ServerTick);
-        Assert.Equal(ClientState.Synchronizing, client.State);
+        // The first snapshot of this connection means the client is in the game.
+        Assert.Equal(ClientState.Playing, client.State);
     }
 
     [Fact]

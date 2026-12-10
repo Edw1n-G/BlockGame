@@ -60,14 +60,15 @@ public static class PacketCodec
                     writer.SByte(QuantizeAxis(c.Axes.Z));
                     writer.Float(c.YawDegrees);
                     writer.Float(c.PitchDegrees);
-                    writer.Byte((byte)(c.Sprint ? 1 : 0));
+                    writer.Byte((byte)((c.Sprint ? 1 : 0) | (c.Walk ? 2 : 0)));
                 }
                 break;
             case PlayerSnapshotPacket p:
                 if (p.Players.Count > Protocol.MaxPlayersPerSnapshot) throw new ArgumentException($"at most {Protocol.MaxPlayersPerSnapshot} players per snapshot");
                 writer.UInt(p.ConnectionGeneration);
                 writer.UInt(p.ServerTick);
-                writer.UInt(p.AckedInputSequence);
+                writer.Byte((byte)(p.AckedInputSequence.HasValue ? 1 : 0));
+                writer.UInt(p.AckedInputSequence ?? 0);
                 writer.Byte((byte)p.Players.Count);
                 foreach (var s in p.Players)
                 {
@@ -77,7 +78,9 @@ public static class PacketCodec
                     writer.Float(s.Position.Z);
                     writer.Float(s.YawDegrees);
                     writer.Float(s.PitchDegrees);
-                    writer.Byte((byte)(s.Walking ? 1 : 0));
+                    writer.Float(s.VerticalVelocity);
+                    writer.Byte((byte)((s.Walking ? 1 : 0) | (s.OnGround ? 2 : 0)));
+                    writer.Byte(s.Epoch);
                 }
                 break;
             default:
@@ -155,26 +158,27 @@ public static class PacketCodec
                   && r.Float(out float yaw) && r.Float(out float pitch) && r.Byte(out byte flags)))
                 return null;
             if (x == sbyte.MinValue || y == sbyte.MinValue || z == sbyte.MinValue) { r.Fail("axis out of range"); return null; }
-            if ((flags & ~1) != 0) { r.Fail("unknown command flags"); return null; }
-            commands[i] = new WireCommand(sequence, new Vector3(x, y, z) / 127f, yaw, pitch, (flags & 1) != 0);
+            if ((flags & ~3) != 0) { r.Fail("unknown command flags"); return null; }
+            commands[i] = new WireCommand(sequence, new Vector3(x, y, z) / 127f, yaw, pitch, (flags & 1) != 0, (flags & 2) != 0);
         }
         return new InputBatchPacket(generation, ack, commands);
     }
 
     private static PlayerSnapshotPacket? ReadSnapshot(ref PacketReader r)
     {
-        if (!(r.UInt(out uint generation) && r.UInt(out uint tick) && r.UInt(out uint ack) && r.Byte(out byte count))) return null;
+        if (!(r.UInt(out uint generation) && r.UInt(out uint tick) && r.Byte(out byte hasAck) && r.UInt(out uint ack) && r.Byte(out byte count))) return null;
+        if (hasAck > 1) { r.Fail("bad ack flag"); return null; }
         if (count > Protocol.MaxPlayersPerSnapshot) { r.Fail($"{count} players, at most {Protocol.MaxPlayersPerSnapshot}"); return null; }
         var players = new PlayerState[count];
         for (int i = 0; i < count; i++)
         {
             if (!(r.Int(out int id) && r.Float(out float x) && r.Float(out float y) && r.Float(out float z)
-                  && r.Float(out float yaw) && r.Float(out float pitch) && r.Byte(out byte flags)))
+                  && r.Float(out float yaw) && r.Float(out float pitch) && r.Float(out float vy) && r.Byte(out byte flags) && r.Byte(out byte epoch)))
                 return null;
-            if ((flags & ~1) != 0) { r.Fail("unknown player flags"); return null; }
-            players[i] = new PlayerState(id, new Vector3(x, y, z), yaw, pitch, (flags & 1) != 0);
+            if ((flags & ~3) != 0) { r.Fail("unknown player flags"); return null; }
+            players[i] = new PlayerState(id, new Vector3(x, y, z), yaw, pitch, (flags & 1) != 0, vy, (flags & 2) != 0, epoch);
         }
-        return new PlayerSnapshotPacket(generation, tick, ack, players);
+        return new PlayerSnapshotPacket(generation, tick, hasAck == 1 ? ack : null, players);
     }
 
     private static sbyte QuantizeAxis(float value) =>

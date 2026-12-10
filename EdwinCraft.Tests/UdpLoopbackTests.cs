@@ -76,4 +76,50 @@ public class UdpLoopbackTests
         Assert.Equal(ClientState.Failed, client.State);
         Assert.NotNull(client.FailureReason);
     }
+
+    [Fact]
+    public void TwoClientsWalkAndSeeEachOtherOverUdp()
+    {
+        static bool Floor(int x, int y, int z) => y < 0;
+        var options = new NetworkOptions { Port = 0 };
+        using var server = new PlayerReplicationServer(new NetworkServer(new LiteNetTransport(options), options, 5, World),
+            new EdwinCraft.Core.Player.PlayerSimulation(Floor, null, 10f),
+            id => new EdwinCraft.Core.Player.PlayerSimState(new(id * 4 + 0.5f, 0, 0.5f), 0, true, 0, 0, true));
+        Assert.True(server.Network.Start());
+        using var a = new PlayerReplicationClient(new NetworkClient(new LiteNetTransport(new NetworkOptions()), new NetworkOptions(), 5), Floor);
+        using var b = new PlayerReplicationClient(new NetworkClient(new LiteNetTransport(new NetworkOptions()), new NetworkOptions(), 5), Floor);
+        a.Network.Connect("127.0.0.1", server.Network.Port, "A");
+        b.Network.Connect("127.0.0.1", server.Network.Port, "B");
+        var walk = () => new PlayerReplicationClient.TickInput(new EdwinCraft.Core.Player.PlayerCommand(System.Numerics.Vector3.UnitZ, 90), 0, true);
+        var idle = () => new PlayerReplicationClient.TickInput(new EdwinCraft.Core.Player.PlayerCommand(default, 90), 0, true);
+
+        // Real time on both sides: each loop measures the time since the last one.
+        var watch = Stopwatch.StartNew();
+        double last = 0;
+        bool Loop(Func<bool> done, double walkSeconds)
+        {
+            var started = watch.Elapsed.TotalSeconds;
+            while (watch.Elapsed < TimeSpan.FromSeconds(started + 10))
+            {
+                double now = watch.Elapsed.TotalSeconds, dt = now - last;
+                last = now;
+                var input = now - started < walkSeconds ? walk : idle;
+                a.Update(dt, input);
+                b.Update(dt, idle);
+                server.Update(dt);
+                if (done()) return true;
+                Thread.Sleep(2);
+            }
+            return false;
+        }
+
+        Assert.True(Loop(() => a.Players?.HasState == true && b.Players?.HasState == true && b.Players.RemotePlayers().Count == 1, 0),
+            $"A {a.Network.State} B {b.Network.State}");
+        int idA = a.Players!.LocalPlayerId;
+        // A walks (+Z at yaw 90) for one second, then stands; wait until B sees A where the server has A.
+        Assert.True(Loop(() => watch.Elapsed.TotalSeconds > 0 && server.Players.StateOf(idA) is { } s && s.Feet.Z > 3
+            && System.Numerics.Vector3.Distance(b.Players!.RemotePlayers()[0].Position, s.Feet) < 0.01f
+            && System.Numerics.Vector3.Distance(a.Players.Predicted.Feet, s.Feet) < 0.01f, 1),
+            $"server {server.Players.StateOf(idA)}, predicted {a.Players.Predicted.Feet}");
+    }
 }

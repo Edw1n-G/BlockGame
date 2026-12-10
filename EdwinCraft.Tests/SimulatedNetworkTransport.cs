@@ -14,6 +14,11 @@ internal sealed class SimulatedNetworkTransport : INetworkTransport
         public int NextPeerId = 1;
         /// <summary>When true, nothing is delivered (connects and messages are lost).</summary>
         public bool Blackhole;
+        /// <summary>Share of sequenced (unreliable) messages that are lost.</summary>
+        public double LossRate;
+        /// <summary>Share of sequenced messages that arrive twice.</summary>
+        public double DuplicateRate;
+        public Random Random = new(1);
     }
 
     private readonly Hub _hub;
@@ -59,7 +64,10 @@ internal sealed class SimulatedNetworkTransport : INetworkTransport
         byte[] copy = payload.ToArray();
         Sent.Add(copy);
         if (_hub.Blackhole) return SendResult.Sent;
+        if (delivery == Delivery.Sequenced && _hub.LossRate > 0 && _hub.Random.NextDouble() < _hub.LossRate) return SendResult.Sent;
         link.Other._inbox.Enqueue(s => s.OnReceived(new PeerHandle(link.RemoteId), channel, copy));
+        if (delivery == Delivery.Sequenced && _hub.DuplicateRate > 0 && _hub.Random.NextDouble() < _hub.DuplicateRate)
+            link.Other._inbox.Enqueue(s => s.OnReceived(new PeerHandle(link.RemoteId), channel, copy));
         return SendResult.Sent;
     }
 

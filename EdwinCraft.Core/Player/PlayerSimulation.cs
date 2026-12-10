@@ -1,0 +1,73 @@
+using System.Numerics;
+using EdwinCraft.Core.PhysicsSystem;
+
+namespace EdwinCraft.Core.Player;
+
+/// <summary>
+/// Everything that decides where a player is next tick: feet position, vertical speed, whether the body stood on
+/// ground (jumps need it), view angles and movement mode. A server keeps one per player; a client keeps its predicted
+/// one. Presentation-only state (step-up view lag, camera smoothing) is not part of it.
+/// </summary>
+public readonly record struct PlayerSimState(Vector3 Feet, float VerticalVelocity, bool OnGround, float YawDegrees, float PitchDegrees, bool Walking)
+{
+    /// <summary>Eye position for this state.</summary>
+    public Vector3 Eye => Feet + new Vector3(0, PlayerBody.EyeHeight, 0);
+}
+
+/// <summary>
+/// One fixed step of player movement from a <see cref="PlayerCommand"/>: walking through <see cref="PlayerBody"/>
+/// collision, flying through <see cref="PlayerMotion.FlightOffset"/> (no collision, as in local play). The same input
+/// state, command and step always give the same result, so a server and a predicting client agree and a client can
+/// replay unacknowledged commands after a correction.
+/// </summary>
+public sealed class PlayerSimulation
+{
+    /// <summary>Simulation steps per second for networked players; rendering stays independent.</summary>
+    public const int TickRate = 60;
+    public const float TickSeconds = 1f / TickRate;
+    /// <summary>Pitch is kept within this many degrees of level, like the local camera.</summary>
+    public const float MaxPitch = 89f;
+
+    private readonly PlayerBody _body;
+
+    /// <param name="isSolid">Whether a block cell stops bodies (unloaded cells should count as solid).</param>
+    /// <param name="isFluid">Whether a block cell holds fluid (swimming).</param>
+    /// <param name="flySpeed">Flight speed in blocks per second (a session rule).</param>
+    public PlayerSimulation(Func<int, int, int, bool> isSolid, Func<int, int, int, bool>? isFluid, float flySpeed)
+    {
+        ArgumentNullException.ThrowIfNull(isSolid);
+        if (!float.IsFinite(flySpeed) || flySpeed < 0) throw new ArgumentOutOfRangeException(nameof(flySpeed));
+        _body = new PlayerBody(Vector3.Zero, isSolid, isFluid);
+        FlySpeed = flySpeed;
+    }
+
+    public float FlySpeed { get; }
+
+    /// <summary>
+    /// Advances <paramref name="state"/> by one command. <paramref name="walk"/> is the movement mode the player asks
+    /// for; switching from flying to walking starts the fall from rest. Yaw is wrapped to 0..360 and pitch clamped.
+    /// </summary>
+    public PlayerSimState Step(in PlayerSimState state, in PlayerCommand command, float pitchDegrees, bool walk, float seconds = TickSeconds)
+    {
+        float yaw = WrapYaw(command.YawDegrees);
+        float pitch = float.IsFinite(pitchDegrees) ? Math.Clamp(pitchDegrees, -MaxPitch, MaxPitch) : state.PitchDegrees;
+        var normalized = command with { YawDegrees = yaw };
+        if (!walk)
+        {
+            var feet = state.Feet + PlayerMotion.FlightOffset(normalized, FlySpeed, seconds);
+            return new PlayerSimState(feet, 0, false, yaw, pitch, false);
+        }
+        if (state.Walking) _body.Restore(state.Feet, state.VerticalVelocity, state.OnGround);
+        else _body.Restore(state.Feet, 0, false);
+        _body.Step(seconds, PlayerMotion.WalkVelocity(normalized), normalized.Jump, normalized.Sneak);
+        return new PlayerSimState(_body.Position, _body.VerticalVelocity, _body.OnGround, yaw, pitch, true);
+    }
+
+    /// <summary>Yaw in 0..360 degrees; non-finite yaw becomes 0.</summary>
+    public static float WrapYaw(float yawDegrees)
+    {
+        if (!float.IsFinite(yawDegrees)) return 0;
+        float wrapped = yawDegrees % 360f;
+        return wrapped < 0 ? wrapped + 360f : wrapped;
+    }
+}

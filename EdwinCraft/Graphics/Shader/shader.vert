@@ -2,7 +2,8 @@
 
 layout(std430, binding = 0) readonly buffer FaceBuffer { uint faceWords[]; };
 // Whole-block origin (exact at any world coordinate) and LOD scale; must match GlChunkMeshFactory.ChunkTransform.
-struct ChunkTransform { ivec3 origin; float scale; vec4 reserved; };
+// hiddenOctants: bit i hides faces in octant i (x >= 8 -> 4, y >= 8 -> 2, z >= 8 -> 1), where a LOD0 child draws instead.
+struct ChunkTransform { ivec3 origin; float scale; uint hiddenOctants; uint reserved0; uint reserved1; uint reserved2; };
 layout(std430, binding = 1) readonly buffer ChunkBuffer { ChunkTransform chunks[]; };
 uniform mat4 uView;
 uniform mat4 uProjection;
@@ -51,6 +52,15 @@ void main()
     vec3 blockPosition = vec3(faceData & 15u, (faceData >> 4) & 15u, (faceData >> 8) & 15u);
     vec3 position = blockPosition + corners[face * 4 + corner];
     ChunkTransform chunk = chunks[gl_BaseInstance];
+    // A face belongs to the octant of its block (a boundary face to the block that emits it), so all six
+    // vertices agree and the whole quad collapses to a point that rasterizes nothing.
+    int octant = ((faceData & 8u) != 0u ? 4 : 0) | ((faceData & 128u) != 0u ? 2 : 0) | ((faceData & 2048u) != 0u ? 1 : 0);
+    if ((chunk.hiddenOctants & (1u << octant)) != 0u)
+    {
+        gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
+        fragTexCoords = vec3(0.0); fragHorizontalDistance = 0.0; fragbrightness = 0.0; fragWorld = vec3(0.0); fragBlockLight = 0.0;
+        return;
+    }
     ivec3 origin = chunk.origin;
     if (uWrapPeriod > 0.0)
     {

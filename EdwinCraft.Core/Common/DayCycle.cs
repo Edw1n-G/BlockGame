@@ -23,6 +23,12 @@ public static class DayCycle
     /// <summary>Terrain light multiplier, from <see cref="NightLight"/> to 1.</summary>
     public static float Light(float time) => NightLight + (1 - NightLight) * Day(time);
 
+    /// <summary>
+    /// How much it is night for night life (crickets, fireflies): 0 above about 60 % daylight, rising to 1 at full
+    /// night (<see cref="NightLight"/>). Takes the <see cref="Light"/> value.
+    /// </summary>
+    public static float Nightness(float daylight) => Math.Clamp((0.6f - daylight) / (0.6f - NightLight), 0f, 1f);
+
     /// <summary>Sky and fog color, with a warm tint around sunrise and sunset.</summary>
     public static Vector3 SkyColor(float time)
     {

@@ -1,0 +1,112 @@
+using System.Numerics;
+using EdwinCraft.Audio;
+using EdwinCraft.Core.Blocks;
+using EdwinCraft.Core.Characters;
+using EdwinCraft.Core.Common;
+using EdwinCraft.Core.Settings;
+using EdwinCraft.Core.Terrain;
+using EdwinCraft.Core.Terrain.Generation;
+using EdwinCraft.Player;
+
+namespace EdwinCraft.Systems;
+
+/// <summary>
+/// Everything the player hears: block break and place sounds, footsteps and splashes, NPC voices, the rain, cricket
+/// and bird loops, and the music. Created only when an audio device exists (<see cref="SoundPlayer.TryCreate"/>).
+/// </summary>
+public sealed class Ambience : IGameSystem
+{
+    private readonly SoundPlayer _sound;
+    private readonly GameSettings _settings;
+    private readonly World _world;
+    private readonly BlockRegistry _registry;
+    private readonly PlayerCharacter _player;
+    private readonly Func<float> _rainIntensity;
+    private readonly Func<float> _timeOfDay;
+    private readonly Footsteps _footsteps = new();
+    private long _lastInWater = System.Diagnostics.Stopwatch.GetTimestamp(); // no splash when a world starts in the water
+    private bool _paused;
+
+    public Ambience(SoundPlayer sound, GameSettings settings, World world, BlockRegistry registry, PlayerCharacter player,
+        Func<float> rainIntensity, Func<float> timeOfDay)
+    {
+        _sound = sound;
+        _settings = settings;
+        _world = world;
+        _registry = registry;
+        _player = player;
+        _rainIntensity = rainIntensity;
+        _timeOfDay = timeOfDay;
+        player.BlockBroken += (position, id) => { if (settings.Sound) sound.PlayBreak(position, registry.GetSoundMaterial(id)); };
+        player.BlockPlaced += (position, _) => { if (settings.Sound) sound.PlayPlace(position); };
+    }
+
+    /// <summary>An NPC calls out (see <see cref="Npc.TakeVoiceCue"/>).</summary>
+    public void PlayVoice(Npc npc)
+    {
+        if (_settings.Sound) _sound.PlayVoice(npc.Body.Position + new Vector3(0, 1.5f, 0), npc.Animator.Model.Name);
+    }
+
+    public void Update(float seconds) => _sound.UpdateMusic(seconds, _settings.Music && _settings.Sound);
+
+    public void BeforeRender(Camera viewer, bool paused)
+    {
+        _paused = paused;
+        _sound.SetListener(viewer.Position, viewer.Front, viewer.GlobalUp);
+        _sound.SetVolume(_settings.SoundVolume);
+        bool on = _settings.Sound && !paused;
+        float daylight = _settings.DayNight ? DayCycle.Light(_timeOfDay()) : 1f;
+        float rain = _rainIntensity();
+        var eye = viewer.Position;
+        _sound.SetCrickets(CricketLoudness(daylight, rain, on, eye.Y < TerrainGenerator.SeaLevel));
+        _sound.SetBirds(BirdLoudness(daylight, rain, on, eye.Y < TerrainGenerator.SeaLevel || eye.Y > Rain.SnowLine));
+        _sound.SetRain(RainLoudness(rain, eye, on,
+            _world.IsFluid((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z))));
+        PlayFootsteps();
+    }
+
+    /// <summary>
+    /// How loud the rain loop plays: the rain intensity, much quieter for snow above the snow line, and
+    /// silent under water, while paused or with sounds off.
+    /// </summary>
+    internal static float RainLoudness(float intensity, Vector3 eye, bool soundOn, bool underWater) =>
+        !soundOn || underWater ? 0 : eye.Y > Rain.SnowLine ? intensity * 0.25f : intensity;
+
+    /// <summary>
+    /// How loud the night crickets play: rising as the light fades below about half daylight, hushed by
+    /// rain, and silent below sea level (underground or under water), while paused or with sounds off.
+    /// </summary>
+    internal static float CricketLoudness(float daylight, float rainIntensity, bool soundOn, bool belowSeaLevel) =>
+        !soundOn || belowSeaLevel ? 0 : DayCycle.Nightness(daylight) * (1 - rainIntensity);
+
+    /// <summary>
+    /// How loud the daytime birds sing: the mirror of the crickets, full in daylight and fading out below about
+    /// three quarters of it, hushed by rain, silent below sea level and up in the snow.
+    /// </summary>
+    internal static float BirdLoudness(float daylight, float rainIntensity, bool soundOn, bool outOfReach)
+    {
+        if (!soundOn || outOfReach) return 0;
+        float day = Math.Clamp((daylight - 0.6f) / (0.9f - 0.6f), 0f, 1f);
+        return day * (1 - Math.Clamp(rainIntensity, 0f, 1f));
+    }
+
+    /// <summary>Plays a step sound for the block under a walking player's feet every stride, and a splash on entering water.</summary>
+    private void PlayFootsteps()
+    {
+        var body = _player.Body;
+        bool inWater = body?.InFluid == true;
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        // Entering the water splashes once. Bobbing at the surface while swimming leaves the water for a moment,
+        // so only a dip after at least half a second out of the water counts.
+        if (inWater && System.Diagnostics.Stopwatch.GetElapsedTime(_lastInWater, now).TotalSeconds > 0.5 && _settings.Sound)
+            _sound.PlaySplash(body!.Position);
+        if (inWater || body == null) _lastInWater = now;
+        bool walking = body is { OnGround: true, InFluid: false } && !_paused;
+        if (!_footsteps.Advance(body?.Position ?? default, walking) || !_settings.Sound) return;
+        var feet = body!.Position;
+        ushort below = _world.GetBlockAt((int)MathF.Floor(feet.X), (int)MathF.Floor(feet.Y - 0.05f), (int)MathF.Floor(feet.Z));
+        _sound.PlayStep(feet, _registry.GetSoundMaterial(below));
+    }
+
+    public void Exit() => _sound.Dispose();
+}

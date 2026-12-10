@@ -69,6 +69,20 @@ public static class LodRing
         return true;
     }
 
+    /// <summary>
+    /// Bit i is set when child i (<see cref="Children"/> order: dx * 4 + dy * 2 + dz) has a published mesh.
+    /// 0xFF means the LOD0 level fully replaces the LOD1 chunk.
+    /// </summary>
+    public static byte ResidentChildMask<T>(ChunkCoord lod1, IReadOnlyDictionary<ChunkCoord, T> loaded)
+    {
+        Span<ChunkCoord> children = stackalloc ChunkCoord[8];
+        Children(lod1, children);
+        int mask = 0;
+        for (int i = 0; i < 8; i++)
+            if (loaded.ContainsKey(children[i])) mask |= 1 << i;
+        return (byte)mask;
+    }
+
     private static bool AllChildrenInside(int cx, int cy, int cz, ChunkCoord player, int h, int v)
     {
         for (int dx = 0; dx < 2; dx++) for (int dy = 0; dy < 2; dy++) for (int dz = 0; dz < 2; dz++)

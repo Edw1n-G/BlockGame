@@ -109,8 +109,32 @@ public class Renderer : IDisposable
     /// <summary>Opaque-fog distance in blocks for a LOD1 ring radius in LOD1 chunks.</summary>
     internal static float Lod1FogEndFor(int lod1Chunks) => Math.Max(1, lod1Chunks - 0.5f) * 32;
 
-    // LOD1 chunks give way once every LOD0 child has a published mesh (empty meshes count).
-    private bool ChildrenResident(ChunkCoord lod1) => LodRing.ChildrenResident(lod1, ChunkProvider.LoadedChunks);
+    // LOD1 chunks give way octant by octant: each LOD0 child with a published mesh (empty meshes count) hides its octant.
+    private byte ResidentChildren(ChunkCoord lod1) => LodRing.ResidentChildMask(lod1, ChunkProvider.LoadedChunks);
+    /// <summary>Uploads every queued mesh without a time budget; false when the GPU page budget is full.</summary>
+    private bool UploadAll(System.Collections.Concurrent.ConcurrentQueue<BaseMesher> queue)
+    {
+        int count = queue.Count;
+        for (int i = 0; i < count && queue.TryDequeue(out BaseMesher? chunk); i++)
+        {
+            if (!ChunkProvider.IsUploadCurrent(chunk))
+            {
+                chunk.Dispose();
+                continue;
+            }
+            if (_pagedMeshes != null && !_pagedMeshes.CanUpload(checked((int)chunk.FaceCount)))
+            {
+                queue.Enqueue(chunk);
+                return false;
+            }
+            long uploadStart = Stopwatch.GetTimestamp();
+            chunk.UploadToGpu();
+            ChunkProvider.Metrics.Uploaded(Stopwatch.GetTimestamp() - uploadStart);
+            ChunkProvider.AcceptUpload(chunk);
+        }
+        return true;
+    }
+
 
     /// <summary>Opaque-fog distance in blocks for a horizontal render distance in chunks.</summary>
     internal static float FogEndFor(int renderDistanceChunks) => Math.Max(1, renderDistanceChunks - 0.5f) * 16;
@@ -122,7 +146,14 @@ public class Renderer : IDisposable
 
     internal EdwinCraft.Diagnostics.FrameCoverage? Coverage { get; set; }
     
-    /// <summary>Uploads meshes with an approximate 5 ms budget, draws visible chunks, and disposes retired meshes.</summary>
+    /// <summary>
+    /// Main-thread time per frame for mesh uploads. Small enough that a burst of new chunks (crossing a
+    /// chunk border, fast flight) cannot push a 144 Hz frame (6.9 ms) past its swap; the queue drains
+    /// over the next frames instead. It was 5 ms, counted from the start of the frame.
+    /// </summary>
+    public const double UploadBudgetMilliseconds = 2.0;
+
+    /// <summary>Uploads meshes within <see cref="UploadBudgetMilliseconds"/>, draws visible chunks, and disposes retired meshes.</summary>
     public unsafe void Render()
     {
         long startTimestamp = Stopwatch.GetTimestamp();
@@ -131,7 +162,6 @@ public class Renderer : IDisposable
             _pagedMeshes?.UpdateBudget(_gpuMemory?.AvailableBytes());
             _nextMemoryQuery = startTimestamp + Stopwatch.Frequency;
         }
-        long maxTicks = (long)(5.0 / 1000.0 * Stopwatch.Frequency);
         
         var settings = ChunkProvider.Settings;
         // End fog half a chunk inside the selection so the outermost ring never pops in visibly.
@@ -155,7 +185,12 @@ public class Renderer : IDisposable
         _activeShader.BindTexture(_terrainTexture);
 
         _pagedMeshes?.BeginUploads();
-        while (ChunkProvider.UploadQueue.TryDequeue(out BaseMesher? chunk))
+        // Edited chunks first and all of them, so a broken or placed block shows the frame its mesh is ready
+        // and an edit on a chunk border updates both chunks together. The streaming budget starts after them.
+        bool uploadsBlocked = !UploadAll(ChunkProvider.UrgentUploadQueue);
+        long uploadsStart = Stopwatch.GetTimestamp();
+        long maxTicks = (long)(UploadBudgetMilliseconds / 1000.0 * Stopwatch.Frequency);
+        while (!uploadsBlocked && ChunkProvider.UploadQueue.TryDequeue(out BaseMesher? chunk))
         {
             if (!ChunkProvider.IsUploadCurrent(chunk))
             {
@@ -176,7 +211,7 @@ public class Renderer : IDisposable
 
             ChunkProvider.AcceptUpload(chunk);
             
-            if (Stopwatch.GetTimestamp() - startTimestamp >= maxTicks)
+            if (Stopwatch.GetTimestamp() - uploadsStart >= maxTicks)
             {
                 break;
             }
@@ -194,7 +229,12 @@ public class Renderer : IDisposable
             bool inTarget = coverage?.Visit(chunk.ChunkPosition) == true;
             if (chunk.IsEmpty) continue;
             if (!frustum.IsInFrustum(chunk.ChunkPosition, wrapReference)) continue;
-            if (chunk.ChunkPosition.LodLevel == 1 && ChildrenResident(chunk.ChunkPosition)) continue;
+            if (chunk.ChunkPosition.LodLevel == 1)
+            {
+                byte hidden = ResidentChildren(chunk.ChunkPosition);
+                if (hidden == 0xFF) continue;
+                if (chunk.GpuMesh is GlChunkMesh lod1Mesh) _pagedMeshes?.SetHiddenOctants(lod1Mesh, hidden);
+            }
             _drawList.Add(chunk, inTarget, wrapReference);
         }
 
@@ -231,6 +271,9 @@ public class Renderer : IDisposable
             _characterRenderer?.Draw(Characters, (EdwinCraft.States.Game.DebugCamera ?? _camera).Position, _activeShader.View, _activeShader.Projection,
                 _activeShader.Daylight, _activeShader.FogColor, _activeShader.FogEnd * ShaderManager.FogStartFraction, _activeShader.FogEnd);
 
+        if (EdwinCraft.States.Game.DebugCamera is { } debugCamera)
+            DrawPlayerFrustum(debugCamera);
+
         if (ChunkBorders)
             _highlight?.Draw(_activeShader.View, _activeShader.Projection, origin.Relative(ChunkCorner(_camera.Position)),
                 ChunkData.ChunkSize, new System.Numerics.Vector3(1f, 0.85f, 0.1f));
@@ -247,6 +290,24 @@ public class Renderer : IDisposable
         }
     }
     
+    /// <summary>Color of the player's view frustum seen from the debug camera.</summary>
+    private static readonly System.Numerics.Vector3 FrustumColor = new(1f, 0.25f, 0.9f);
+
+    /// <summary>
+    /// Outlines the culling frustum of <see cref="_camera"/> (the player's view) as seen from the debug camera. The
+    /// far plane is drawn where the terrain ends (the fog distance), since nothing is loaded beyond it.
+    /// </summary>
+    private void DrawPlayerFrustum(Camera viewer)
+    {
+        float far = _activeShader.FogEnd > 0 ? Math.Min(_activeShader.FogEnd, _camera.farPlane) : _camera.farPlane;
+        var corners = FrustumOutline.Corners(_camera.Front, _camera.Up, _camera.Right, _activeShader.FieldOfView,
+            _camera.AspectRatio, _camera.nearPlane, far);
+        // Relative to the viewing camera: both positions are nearby, so the difference keeps float precision.
+        var eye = _camera.Position - viewer.Position;
+        for (int i = 0; i < corners.Length; i++) corners[i] += eye;
+        _highlight?.DrawFrustum(_activeShader.View, _activeShader.Projection, corners, FrustumColor);
+    }
+
     /// <summary>World position of the lowest corner of the chunk that holds <paramref name="position"/>.</summary>
     internal static System.Numerics.Vector3 ChunkCorner(System.Numerics.Vector3 position) =>
         new System.Numerics.Vector3(

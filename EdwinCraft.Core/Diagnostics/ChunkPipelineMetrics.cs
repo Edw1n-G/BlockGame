@@ -48,4 +48,21 @@ public sealed class ChunkPipelineMetrics
 
     public PipelineCounts Snapshot() => new(Interlocked.Read(ref _requested), Interlocked.Read(ref _generated),
         Interlocked.Read(ref _meshed), Interlocked.Read(ref _uploaded), Interlocked.Read(ref _selectionCommits), Interlocked.Read(ref _selectionRollbacks));
+
+    private long _editsShown, _editTicks, _lastEditTicks, _maxEditTicks;
+
+    /// <summary>Records the time from a block edit until a mesh containing it was accepted for drawing.</summary>
+    public void EditShown(long stopwatchTicks)
+    {
+        Interlocked.Increment(ref _editsShown);
+        Interlocked.Add(ref _editTicks, stopwatchTicks);
+        Interlocked.Exchange(ref _lastEditTicks, stopwatchTicks);
+        long max;
+        while (stopwatchTicks > (max = Interlocked.Read(ref _maxEditTicks)) &&
+               Interlocked.CompareExchange(ref _maxEditTicks, stopwatchTicks, max) != max) { }
+    }
+
+    /// <summary>Edited chunks shown, their summed and worst edit-to-visible time, and the latest one, in Stopwatch ticks.</summary>
+    public (long Chunks, long Ticks, long LastTicks, long MaxTicks) EditLatency =>
+        (Interlocked.Read(ref _editsShown), Interlocked.Read(ref _editTicks), Interlocked.Read(ref _lastEditTicks), Interlocked.Read(ref _maxEditTicks));
 }

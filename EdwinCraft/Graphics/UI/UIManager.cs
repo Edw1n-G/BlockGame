@@ -21,6 +21,14 @@ namespace EdwinCraft.Graphics.UI
         private double? _lastGenerationMs;
         private (long Chunks, long Ticks) _previousUploadCost;
         private double? _lastUploadMs;
+
+        /// <summary>Block edit until the remeshed chunks are on screen: latest and session average and worst.</summary>
+        private static string EditLatencyText((long Chunks, long Ticks, long LastTicks, long MaxTicks) edits)
+        {
+            if (edits.Chunks == 0) return "";
+            double toMs = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            return $"\nEdit to visible  {edits.LastTicks * toMs:F0} ms  (avg {edits.Ticks * toMs / edits.Chunks:F0}, max {edits.MaxTicks * toMs:F0})";
+        }
         private double _lastThroughput;
         private string _throughputText = "Chunk throughput: collecting...";
         
@@ -319,7 +327,8 @@ namespace EdwinCraft.Graphics.UI
                 if (global::EdwinCraft.Core.Diagnostics.ChunkPipelineMetrics.MillisecondsPerChunk(_previousUploadCost, uploadCost) is { } uploadMs) _lastUploadMs = uploadMs;
                 _throughputText = $"Chunks/s  gen {delta.Generated / seconds:F0}  mesh {delta.Meshed / seconds:F0}  upload {delta.Uploaded / seconds:F0}\nQueues  gen {queues.Generation}  mesh {queues.Mesh + provider.PendingMeshRequests.Count}  upload {provider.UploadQueue.Count}" +
                     (_lastGenerationMs is { } last ? $"\nGeneration  {last:F2} ms per chunk" : "") +
-                    (_lastUploadMs is { } lastUpload ? $"\nUpload  {lastUpload * 1000:F1} µs per chunk" : "");
+                    (_lastUploadMs is { } lastUpload ? $"\nUpload  {lastUpload * 1000:F1} µs per chunk" : "") +
+                    EditLatencyText(provider.Metrics.EditLatency);
                 _previousCounts = counts; _previousCost = cost; _previousUploadCost = uploadCost; _lastThroughput = now;
             }
             new Egui.Containers.Area("ChunkThroughput")
@@ -463,6 +472,9 @@ namespace EdwinCraft.Graphics.UI
                                 gridUi.EndRow();
                                 gridUi.Label("Frame ms (1s):");
                                 gridUi.Label(global::EdwinCraft.States.Game.FrameMilliseconds.ToString("0.00"));
+                                gridUi.EndRow();
+                                gridUi.Label("Worst frame ms (1s):");
+                                gridUi.Label(global::EdwinCraft.States.Game.WorstFrameMilliseconds.ToString("0.00"));
                                 gridUi.EndRow();
 
                                 gridUi.Label("Block (1-9, wheel):");

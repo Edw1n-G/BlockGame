@@ -51,6 +51,9 @@
       <None Update="Graphics\Shader\sky.*">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </None>
+      <None Update="Graphics\Shader\frustum.vert">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </None>
       <None Update="Graphics\Shader\retro.*">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </None>

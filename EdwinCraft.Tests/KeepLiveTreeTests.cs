@@ -1,3 +1,4 @@
+using EdwinCraft.Systems;
 using EdwinCraft.Core.Settings;
 using EdwinCraft.States;
 
@@ -10,7 +11,7 @@ public class KeepLiveTreeTests : IDisposable
 
     public void Dispose()
     {
-        Game.LiveTree = null;
+        NodeEditorSession.LiveTree = null;
         var dir = Path.GetDirectoryName(_path)!;
         if (Directory.Exists(dir)) Directory.Delete(dir, true);
     }
@@ -21,9 +22,9 @@ public class KeepLiveTreeTests : IDisposable
         const string checkerboard = "Ag@BBABA==";
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
         var settings = new GameSettings();
-        Game.LiveTree = checkerboard;
+        NodeEditorSession.LiveTree = checkerboard;
 
-        Assert.True(Game.KeepLiveTreeAsWorldGraph(settings, _path));
+        Assert.True(NodeEditorSession.KeepLiveTreeAsWorldGraph(settings, _path));
 
         Assert.Equal(checkerboard, settings.Worldtype);
         var reloaded = new GameSettings();
@@ -35,8 +36,8 @@ public class KeepLiveTreeTests : IDisposable
     public void WithoutALiveTreeNothingChanges()
     {
         var settings = new GameSettings();
-        Game.LiveTree = null;
-        Assert.False(Game.KeepLiveTreeAsWorldGraph(settings, _path));
+        NodeEditorSession.LiveTree = null;
+        Assert.False(NodeEditorSession.KeepLiveTreeAsWorldGraph(settings, _path));
         Assert.Equal(GameSettings.DefaultWorldtype, settings.Worldtype);
         Assert.False(File.Exists(_path));
     }

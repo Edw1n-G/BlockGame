@@ -5,6 +5,8 @@
   "npc": { "weight": 1, "biomes": ["meadow", "plains", "desert"], "time": "day" },
   "walkSpeed": 2.2,
   "mesh": "jester.glb",
+  // swim comes from Clips/humanoid.json.
+  "sharedClips": ["humanoid"],
   "clips": {
     "idle": { "length": 1.6, "fps": 12, "keys": {
       "hips":     [ { "time": 0, "move": [0, -0.06, 0], "rotate": [0, 10, 8] }, { "time": 0.4, "move": [0, -0.11, 0], "rotate": [0, 14, 12] },

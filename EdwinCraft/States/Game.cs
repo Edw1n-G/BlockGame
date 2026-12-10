@@ -776,13 +776,13 @@ public class Game : IStates
                 Pitch = PlayerCamera.Pitch,
                 Yaw = PlayerCamera.Yaw
             };
+            // Only the view moves: the renderer keeps culling with the player camera, so the debug camera shows
+            // exactly what the player's frustum and LOD selection keep, from outside (with the frustum outlined).
             _playerMovement.SetActiveCamera(DebugCamera);
-            _playerRenderer.SetCamera(DebugCamera);
         }
         else
         {
             _playerMovement.UsePlayerCamera();
-            _playerRenderer.SetCamera(PlayerCamera);
             DebugCamera = null;
         }
     }

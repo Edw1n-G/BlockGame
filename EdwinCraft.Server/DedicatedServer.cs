@@ -19,6 +19,10 @@ public sealed record ServerOptions
     public int Bots { get; init; }
     /// <summary>Stop after this many seconds (0 = run until Ctrl+C); for scripts and smoke tests.</summary>
     public double Seconds { get; init; }
+    /// <summary>File the block edits are kept in (loaded at start, saved every minute and at shutdown); null keeps them in memory only.</summary>
+    public string? EditsFile { get; init; }
+    /// <summary>Seconds between automatic saves of the edits.</summary>
+    public double SaveSeconds { get; init; } = 60;
 }
 
 /// <summary>
@@ -30,8 +34,12 @@ public sealed class DedicatedServer : IDisposable
 {
     private readonly EngineSession _session;
     private readonly TerrainCollision _terrain;
+    /// <summary>The server's view of the world (generated terrain plus edits).</summary>
+    public TerrainCollision Terrain => _terrain;
     private readonly List<PlayerReplicationClient> _bots = new();
     private readonly Action<string> _log;
+    private readonly BlockRegistry _registry;
+    private double _sinceSave;
 
     public DedicatedServer(ServerOptions options, Action<string>? log = null)
     {
@@ -51,6 +59,7 @@ public sealed class DedicatedServer : IDisposable
             new PlayerSimulation(_terrain.IsSolid, _terrain.IsFluid, settings.PlayerMoveSpeed),
             _ => new PlayerSimState(spawnFeet, 0, false, 0, 0, true));
         Replication.EnableBlocks(_terrain.GetBlock, _terrain.SetBlock, registry.BlockCount);
+        _registry = registry;
         Replication.Network.PlayerJoined += p => _log($"[Server] {p.Name} joined as player {p.PlayerId}.");
         Replication.Network.PlayerLeft += (p, cause) => _log($"[Server] {p.Name} left ({cause}).");
     }
@@ -63,6 +72,20 @@ public sealed class DedicatedServer : IDisposable
 
     public bool Start()
     {
+        if (Options.EditsFile is { } file)
+        {
+            try
+            {
+                var edits = EditStore.Load(file, name => _registry.TryGetBlockId(name, out ushort id) ? id : null);
+                Replication.Blocks!.Restore(edits);
+                _log($"[Server] Loaded {edits.Count} edited blocks from {file}.");
+            }
+            catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
+            {
+                _log($"[Server] Could not load {file}: {e.Message}");
+                return false;
+            }
+        }
         if (!Replication.Network.Start())
         {
             _log($"[Server] Could not listen on UDP port {Options.Port}.");
@@ -92,6 +115,23 @@ public sealed class DedicatedServer : IDisposable
             _bots[i].Update(seconds, () => new PlayerReplicationClient.TickInput(new PlayerCommand(Vector3.UnitZ, yaw), 0, true));
         }
         Replication.Update(seconds);
+        _sinceSave += seconds;
+        if (Options.SaveSeconds > 0 && _sinceSave >= Options.SaveSeconds) SaveEdits();
+    }
+
+    /// <summary>Writes the edits to <see cref="ServerOptions.EditsFile"/> (if set); logs instead of throwing.</summary>
+    public void SaveEdits()
+    {
+        _sinceSave = 0;
+        if (Options.EditsFile is not { } file || Replication.Blocks is not { } blocks) return;
+        try
+        {
+            EditStore.Save(file, blocks.Edits, id => _registry.GetBlockName(id));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _log($"[Server] Could not save {file}: {e.Message}");
+        }
     }
 
     /// <summary>Runs until <paramref name="stop"/> is cancelled (or <see cref="ServerOptions.Seconds"/> passed).</summary>
@@ -126,6 +166,7 @@ public sealed class DedicatedServer : IDisposable
             Update(0.01);
             Thread.Sleep(10);
         }
+        SaveEdits();
         _log("[Server] Stopped.");
     }
 

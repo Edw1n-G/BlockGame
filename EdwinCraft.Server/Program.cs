@@ -1,14 +1,16 @@
 using EdwinCraft.Server;
 
-// Dedicated EdwinCraft server: dotnet run --project EdwinCraft.Server -- [--port N] [--seed N] [--max-players N] [--bots N] [--seconds N]
+// Dedicated EdwinCraft server: dotnet run --project EdwinCraft.Server -- [--port N] [--seed N] [--max-players N] [--bots N] [--seconds N] [--edits FILE|none]
 static int Usage(string? error)
 {
     if (error != null) Console.Error.WriteLine(error);
-    Console.Error.WriteLine("usage: EdwinCraft.Server [--port N] [--seed N] [--max-players N] [--bots N] [--seconds N]");
+    Console.Error.WriteLine("usage: EdwinCraft.Server [--port N] [--seed N] [--max-players N] [--bots N] [--seconds N] [--edits FILE|none]");
+    Console.Error.WriteLine("  --edits: where block edits are kept (default server-edits-<seed>.bin in the working folder; none = memory only)");
     return 2;
 }
 
 var options = new ServerOptions();
+string? edits = null;
 for (int i = 0; i < args.Length; i++)
 {
     string flag = args[i];
@@ -24,9 +26,11 @@ for (int i = 0; i < args.Length; i++)
         case "--bots" when ok && number is >= 0 and <= 16: options = options with { Bots = number }; break;
         case "--seconds" when double.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out double seconds) && seconds >= 0:
             options = options with { Seconds = seconds }; break;
+        case "--edits": edits = value; break;
         default: return Usage($"bad option {flag} {value}");
     }
 }
+options = options with { EditsFile = edits == "none" ? null : edits ?? $"server-edits-{options.Seed}.bin" };
 
 using var server = new DedicatedServer(options);
 if (!server.Start()) return 1;

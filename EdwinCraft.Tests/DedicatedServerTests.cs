@@ -49,4 +49,54 @@ public class DedicatedServerTests
         Assert.Contains(log, l => l.Contains("joined"));
         Assert.Contains(log, l => l.Contains("Stopped"));
     }
+
+    [Fact]
+    public void EditStoreRoundTripsByBlockNameAndSkipsUnknownBlocks()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"edits-{Guid.NewGuid():N}.bin");
+        try
+        {
+            var names = new Dictionary<ushort, string> { [1] = "core:stone", [2] = "core:gone" };
+            EditStore.Save(path, [new(1, -2, 3, 1), new(4, 5, -6, 2), new(7, 8, 9, 0)], id => id == 0 ? "core:air" : names[id]);
+            // After a content change "stone" has a new id and "gone" no longer exists.
+            var loaded = EditStore.Load(path, name => name switch { "core:stone" => (ushort)5, "core:air" => (ushort)0, _ => null });
+            Assert.Equal([new(1, -2, 3, 5), new(7, 8, 9, 0)], loaded);
+            Assert.Empty(EditStore.Load(path + ".missing", _ => 0));
+            File.WriteAllBytes(path, File.ReadAllBytes(path)[..20]);
+            Assert.Throws<InvalidDataException>(() => EditStore.Load(path, _ => 0));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void TheServerKeepsBlockEditsAcrossARestart()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"edits-{Guid.NewGuid():N}.bin");
+        try
+        {
+            var options = new ServerOptions { Port = 0, EditsFile = path };
+            (int X, int Y, int Z) cell;
+            ushort before;
+            using (var server = new DedicatedServer(options, _ => { }))
+            {
+                Assert.True(server.Start());
+                var feet = server.SpawnFeet;
+                cell = ((int)MathF.Floor(feet.X), (int)MathF.Floor(feet.Y) - 1, (int)MathF.Floor(feet.Z));
+                before = server.Terrain.GetBlock(cell.X, cell.Y, cell.Z);
+                Assert.NotEqual((ushort)0, before);
+                server.Replication.Blocks!.Restore([new(cell.X, cell.Y, cell.Z, 0)]);
+                server.Shutdown();
+            }
+            Assert.True(File.Exists(path));
+            using (var server = new DedicatedServer(options, _ => { }))
+            {
+                Assert.Equal(before, server.Terrain.GetBlock(cell.X, cell.Y, cell.Z));
+                Assert.True(server.Start());
+                Assert.Equal((ushort)0, server.Terrain.GetBlock(cell.X, cell.Y, cell.Z));
+                Assert.Equal(1, server.Replication.Blocks!.EditCount);
+                server.Shutdown();
+            }
+        }
+        finally { File.Delete(path); }
+    }
 }

@@ -76,6 +76,20 @@ public sealed class ServerBlocks
         _corrections.Remove(playerId);
     }
 
+    /// <summary>Every changed cell and its block, for saving.</summary>
+    public IEnumerable<BlockChange> Edits => _edits.Select(e => new BlockChange(e.Key.X, e.Key.Y, e.Key.Z, e.Value));
+
+    /// <summary>Puts back saved edits (at startup): applied to the world and kept for joiners, not broadcast.</summary>
+    public void Restore(IEnumerable<BlockChange> edits)
+    {
+        foreach (var e in edits)
+        {
+            if (e.Block >= _blockCount) continue;
+            _setBlock(e.X, e.Y, e.Z, e.Block);
+            _edits[(e.X, e.Y, e.Z)] = e.Block;
+        }
+    }
+
     /// <summary>Every edit so far, in packets, for a player who just joined.</summary>
     public IEnumerable<BlockChangesPacket> Backlog(ConnectedPlayer player) =>
         Packets(player.ConnectionGeneration, _edits.Select(e => new BlockChange(e.Key.X, e.Key.Y, e.Key.Z, e.Value)));

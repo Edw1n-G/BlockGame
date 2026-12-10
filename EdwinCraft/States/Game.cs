@@ -66,6 +66,7 @@ public class Game : IStates
     private Screenshots? _screenshots;
     private BlockParticles? _particles;
     private CharacterCast? _characters;
+    private Multiplayer? _multiplayer;
     private EdwinCraft.Graphics.Passes.CharacterPass? _characterPass;
 
     // The frame-rate independent simulation tick (GameSettings.UpdateRate, 60 Hz). Camera, input and visuals
@@ -220,6 +221,14 @@ public class Game : IStates
             settings.Biomes ? (x, z) => EdwinCraft.Core.Terrain.Generation.Biomes.At(settings.Seed, x, z) : null,
             () => DayCycle.Nightness(_clock.Daylight) > 0.5f);
 
+        // Joined a server from the menu: the server moves the player (first, so the cameras follow this frame's position).
+        if (PendingJoin.Next is { } join)
+        {
+            PendingJoin.Next = null;
+            _multiplayer = new Multiplayer(join, _player, _playerMovement, world, _context.Rules, _characters);
+            _systems.Add(_multiplayer);
+        }
+
         _cameras = new CameraRig(_playerCamera, _playerRenderer, _playerMovement, world, _inputManager);
         _systems.Add(_cameras);
         _weather = new Weather(world, registry, _playerRenderer, _player,
@@ -351,6 +360,7 @@ public class Game : IStates
         hud.NodeEditorStatus = NodeEditorSession.Active?.Status;
         hud.LiveTree = NodeEditorSession.LiveTree;
         hud.ShowingWorldGraph = NodeEditorSession.Active?.ShowingWorldGraph == true;
+        hud.ServerStatus = _multiplayer?.Status;
     }
 
     /// <summary>Describes the aimed block for the overlay; the text is rebuilt only when the block or its id changes.</summary>
@@ -503,6 +513,7 @@ public class Game : IStates
             for (int i = _systems.Count - 1; i >= 0; i--) _systems[i].Exit();
             _systems.Clear();
             _cameras = null;
+            _multiplayer = null;
             _weather = null;
             _density = null;
             _ambience = null;

@@ -12,6 +12,7 @@ dotnet build EdwinCraft.sln -c Release
 dotnet run --project EdwinCraft -c Release
 dotnet test --solution EdwinCraft.sln -c Release
 dotnet run --project EdwinCraft.Benchmarks -c Release -- cpu run --mode Smoke --output artifacts/smoke
+dotnet run --project EdwinCraft.Server -c Release -- --port 25570 --seed 1 --bots 2   # headless server (multiplayer groundwork)
 ```
 
 PowerShell users can use `./bench.ps1 cpu run ...`. The [benchmarking guide](docs/benchmarking.md)

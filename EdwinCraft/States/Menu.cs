@@ -33,6 +33,12 @@ public class Menu : IStates
     private string? _worldsWorldtype;
     /// <summary>How many saved worlds the menu lists.</summary>
     private const int ListedWorlds = 6;
+
+    // Joining a server: the typed address and name, the connection while it is being made, and the last failure.
+    private string _serverText = $"127.0.0.1:{EdwinCraft.Networking.NetworkOptions.DefaultPort}";
+    private string _playerName = "Spieler";
+    private EdwinCraft.Networking.NetworkClient? _joining;
+    private string? _joinMessage;
     
     public void Enter(GL gl, IInputContext inputContext,InputManager inputManager, StateManager manager)
     {
@@ -55,7 +61,88 @@ public class Menu : IStates
 
     public void Update(double delta)
     {
-        
+        if (_joining is not { } client) return;
+        client.Update();
+        switch (client.State)
+        {
+            case EdwinCraft.Networking.ClientState.Synchronizing or EdwinCraft.Networking.ClientState.Playing:
+                // Welcomed: generate the server's world and hand the connection to the game.
+                var settings = GameSettings.Current;
+                var restore = settings.Clone();
+                EdwinCraft.Systems.PendingJoin.ApplyWorld(settings, client.Welcome!.World, _serverText.Trim());
+                EdwinCraft.Systems.PendingJoin.Next = new EdwinCraft.Systems.PendingJoin(client, _serverText.Trim(), restore);
+                _joining = null;
+                _manager.StateChange(new Game());
+                break;
+            case EdwinCraft.Networking.ClientState.Failed or EdwinCraft.Networking.ClientState.Disconnected:
+                _joinMessage = T("menu.join.failed", client.FailureReason ?? "?");
+                client.Dispose();
+                _joining = null;
+                break;
+        }
+    }
+
+    /// <summary>Starts connecting to the typed server ("host:port", or a host for the default port).</summary>
+    private void Join()
+    {
+        string text = _serverText.Trim();
+        string host = text;
+        int port = EdwinCraft.Networking.NetworkOptions.DefaultPort;
+        int colon = text.LastIndexOf(':');
+        if (colon > 0 && int.TryParse(text[(colon + 1)..], out int parsed) && parsed is > 0 and <= 65535)
+        {
+            host = text[..colon];
+            port = parsed;
+        }
+        if (host.Length == 0 || _playerName.Trim().Length == 0) return;
+        var registry = EdwinCraft.Core.Blocks.BlockDefinitionLoader.Current;
+        var options = new EdwinCraft.Networking.NetworkOptions();
+        var client = new EdwinCraft.Networking.NetworkClient(new EdwinCraft.Networking.LiteNetTransport(options), options,
+            EdwinCraft.Core.Blocks.BlockManifest.From(registry).Fingerprint);
+        try
+        {
+            client.Connect(host, port, _playerName.Trim());
+        }
+        catch (Exception e) when (e is System.Net.Sockets.SocketException or ArgumentException)
+        {
+            _joinMessage = T("menu.join.failed", e.Message);
+            client.Dispose();
+            return;
+        }
+        _joining = client;
+        _joinMessage = null;
+    }
+
+    /// <summary>Bottom-left panel: join a server by address.</summary>
+    private void DrawJoin(Context ctx)
+    {
+        new Area("JoinArea")
+            .Anchor(Align2.LeftBottom, new EVec2(30, -20))
+            .Show(ctx, ui => new Frame
+                {
+                    Fill = Color32.FromBlackAlpha(170), InnerMargin = Margin.Same(12),
+                    CornerRadius = new CornerRadius { Nw = 8, Ne = 8, Sw = 8, Se = 8 }
+                }
+                .Show(ui, panel =>
+                {
+                    panel.Heading(T("menu.join"));
+                    panel.Label(T("menu.join.server"));
+                    panel.TextEditSingleline(ref _serverText);
+                    panel.Label(T("menu.join.name"));
+                    panel.TextEditSingleline(ref _playerName);
+                    if (_joining != null)
+                    {
+                        panel.Label(T("menu.join.connecting", _serverText.Trim()));
+                        if (panel.Button(T("menu.join.cancel")).Clicked)
+                        {
+                            _joining.Dispose();
+                            _joining = null;
+                        }
+                    }
+                    else if (panel.Button(T("menu.join.button")).Clicked) Join();
+                    if (_joinMessage != null) panel.Label(_joinMessage);
+                    panel.Label(T("menu.join.hint"));
+                }));
     }
 
     public void Render(double delta)
@@ -73,6 +160,9 @@ public class Menu : IStates
 
     public bool TryExit()
     {
+        // Leaving the menu any other way than through a successful join drops a half-made connection.
+        _joining?.Dispose();
+        _joining = null;
         _uiIntegration?.Dispose();
         _uiIntegration = null;
         return true;
@@ -166,6 +256,7 @@ public class Menu : IStates
             });
         
         DrawWorlds(ctx);
+        DrawJoin(ctx);
 
         if (_showSettings)
         {

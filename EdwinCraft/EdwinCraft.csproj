@@ -14,6 +14,7 @@
     <ItemGroup>
       <PackageReference Include="NVorbis" Version="0.10.5" />
       <ProjectReference Include="../EdwinCraft.Core/EdwinCraft.Core.csproj" />
+      <ProjectReference Include="../EdwinCraft.Networking/EdwinCraft.Networking.csproj" />
       <InternalsVisibleTo Include="EdwinCraft.Tests" />
       <InternalsVisibleTo Include="EdwinCraft.Benchmarks" />
       <PackageReference Include="Egui.Silk.NET" Version="0.10.5" />

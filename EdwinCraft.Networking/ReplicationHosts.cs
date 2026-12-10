@@ -1,0 +1,134 @@
+using EdwinCraft.Core.Common;
+using EdwinCraft.Core.Player;
+
+namespace EdwinCraft.Networking;
+
+/// <summary>
+/// Server runtime for player replication: owns the <see cref="NetworkServer"/>, a 60 Hz <see cref="FixedTick"/> and
+/// <see cref="ServerPlayers"/>. <see cref="Update"/> takes real elapsed time (any frame or loop rate), polls the
+/// network and runs whole simulation ticks; every <see cref="SnapshotEveryTicks"/> ticks each joined player gets a
+/// snapshot. No threads and no window: a dedicated server loop or a hosting game calls it.
+/// </summary>
+public sealed class PlayerReplicationServer : IDisposable
+{
+    /// <summary>Snapshots go out every this many ticks (20 per second at 60 Hz).</summary>
+    public const int SnapshotEveryTicks = 3;
+
+    private readonly FixedTick _tick = new(PlayerSimulation.TickRate);
+
+    public PlayerReplicationServer(NetworkServer network, PlayerSimulation simulation, Func<int, PlayerSimState> spawn)
+    {
+        Network = network;
+        Players = new ServerPlayers(simulation, spawn);
+        network.PlayerJoined += player =>
+        {
+            Players.Add(player);
+            if (Blocks != null)
+                foreach (var backlog in Blocks.Backlog(player)) network.Send(player, backlog);
+        };
+        network.PlayerLeft += (player, _) =>
+        {
+            Players.Remove(player.PlayerId);
+            Blocks?.Remove(player.PlayerId);
+        };
+        network.PacketReceived += (player, packet) =>
+        {
+            if (packet is InputBatchPacket batch) Players.Admit(player, batch);
+            else if (packet is BlockEditsPacket edits) Blocks?.Admit(player, edits);
+        };
+    }
+
+    /// <summary>Block edit authority; null until <see cref="EnableBlocks"/> (then edits from clients are ignored).</summary>
+    public ServerBlocks? Blocks { get; private set; }
+
+    /// <summary>Accepts block edits from players, changing the server's world through <paramref name="setBlock"/>.</summary>
+    public void EnableBlocks(Func<int, int, int, ushort> getBlock, Action<int, int, int, ushort> setBlock, int blockCount) =>
+        Blocks = new ServerBlocks(getBlock, setBlock, blockCount, Players.StateOf);
+
+    public NetworkServer Network { get; }
+    public ServerPlayers Players { get; }
+
+    /// <summary>Polls the network and runs the fixed ticks due for <paramref name="seconds"/> of real time.</summary>
+    public void Update(double seconds)
+    {
+        Network.Update();
+        int steps = _tick.Advance(seconds);
+        for (int i = 0; i < steps; i++)
+        {
+            Players.Step();
+            Blocks?.Advance(_tick.StepSeconds);
+            if (Players.Tick % SnapshotEveryTicks == 0)
+                foreach (var player in Network.Players) Network.Send(player, Players.SnapshotFor(player));
+        }
+        if (Blocks == null) return;
+        var (accepted, corrections) = Blocks.Drain();
+        foreach (var player in Network.Players)
+        {
+            foreach (var packet in ServerBlocks.Packets(player.ConnectionGeneration, accepted)) Network.Send(player, packet);
+            if (corrections.TryGetValue(player.PlayerId, out var mine))
+                foreach (var packet in ServerBlocks.Packets(player.ConnectionGeneration, mine)) Network.Send(player, packet);
+        }
+    }
+
+    public void Dispose() => Network.Dispose();
+}
+
+/// <summary>
+/// Client runtime for player replication: owns the <see cref="NetworkClient"/> and, once welcomed, a
+/// <see cref="ClientPlayers"/> built with the server's fly speed. <see cref="Update"/> takes real elapsed time and a
+/// function that samples the current input; it runs one predicted command per 60 Hz tick and sends each batch.
+/// The camera can draw <see cref="ClientPlayers.Predicted"/> every frame, independent of the tick.
+/// </summary>
+public sealed class PlayerReplicationClient : IDisposable
+{
+    // Up to 12 ticks per update, so a client drawing only 5-10 frames per second still sends every command.
+    private readonly FixedTick _tick = new(PlayerSimulation.TickRate, maxStepsPerFrame: 12);
+    private readonly Func<int, int, int, bool> _isSolid;
+    private readonly Func<int, int, int, bool>? _isFluid;
+    private readonly uint _firstSequence;
+
+    public PlayerReplicationClient(NetworkClient network, Func<int, int, int, bool> isSolid, Func<int, int, int, bool>? isFluid = null, uint firstSequence = 1)
+    {
+        Network = network;
+        _isSolid = isSolid;
+        _isFluid = isFluid;
+        _firstSequence = firstSequence;
+        network.PacketReceived += packet =>
+        {
+            if (packet is not PlayerSnapshotPacket snapshot || Network.Welcome is not { } welcome) return;
+            if (Players == null || Players.ConnectionGeneration != welcome.ConnectionGeneration) Players = Create(welcome);
+            Players.OnSnapshot(snapshot);
+        };
+    }
+
+    public NetworkClient Network { get; }
+    /// <summary>Fraction (0..1) of the next tick already elapsed; blend <see cref="ClientPlayers.PreviousPredicted"/> to <see cref="ClientPlayers.Predicted"/> by it.</summary>
+    public double TickAlpha => _tick.Alpha;
+
+    /// <summary>Null until the first snapshot arrived.</summary>
+    public ClientPlayers? Players { get; private set; }
+
+    /// <summary>One tick of input: the command, the view pitch and whether the player wants to walk.</summary>
+    public readonly record struct TickInput(PlayerCommand Command, float PitchDegrees, bool Walk);
+
+    public void Update(double seconds, Func<TickInput> sampleInput)
+    {
+        Network.Update();
+        if (Players == null || Network.State != ClientState.Playing) return;
+        Players.AdvanceClock(seconds);
+        int steps = _tick.Advance(seconds);
+        if (steps == 0) return;
+        for (int i = 0; i < steps; i++)
+        {
+            var input = sampleInput();
+            Players.Predict(input.Command, input.PitchDegrees, input.Walk);
+        }
+        // One packet per update: this update's commands plus the usual repeats of older ones.
+        if (Players.Batch(steps + ClientPlayers.RedundantCommands - 1) is { } batch) Network.Send(batch);
+    }
+
+    private ClientPlayers Create(WelcomePacket welcome) =>
+        new(new PlayerSimulation(_isSolid, _isFluid, welcome.World.PlayerMoveSpeed), welcome.PlayerId, welcome.ConnectionGeneration, _firstSequence);
+
+    public void Dispose() => Network.Dispose();
+}

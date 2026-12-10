@@ -69,4 +69,6 @@ public sealed class HudState
     public string? LiveTree { get; set; }
     /// <summary>True while the terrain shows the world graph again after live trees.</summary>
     public bool ShowingWorldGraph { get; set; }
+    /// <summary>The server connection line while playing on a server; null in single player.</summary>
+    public string? ServerStatus { get; set; }
 }

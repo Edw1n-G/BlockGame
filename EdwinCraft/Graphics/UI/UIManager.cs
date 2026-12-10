@@ -509,6 +509,13 @@ namespace EdwinCraft.Graphics.UI
                                     gridUi.EndRow();
                                 }
 
+                                if (_hud.ServerStatus is { } server)
+                                {
+                                    gridUi.Label(T("info.server"));
+                                    gridUi.Label(server);
+                                    gridUi.EndRow();
+                                }
+
                                 gridUi.Label(T("info.time"));
                                 gridUi.Label(_settings.DayNight ? global::EdwinCraft.Core.Common.DayCycle.Clock(_hud.TimeOfDay) : T("info.off"));
                                 gridUi.EndRow();

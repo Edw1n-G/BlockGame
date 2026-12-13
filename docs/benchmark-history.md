@@ -464,3 +464,21 @@ about 5.0 µs per chunk with the ring vs 4.8 µs with `EDWINCRAFT_MESH_UPLOAD=su
 (about 25k uploads each), checkerboard world 87 µs vs 122 µs (8192 large meshes, slab
 creation included). These are Smoke numbers, not a performance claim; compare both
 modes on the reference GPU with the "Upload µs per chunk" overlay line.
+
+## 2026-12-13 — Bitmask LOD0 mesher prototype (exploratory, cloud container)
+
+Revision `c82b092ba1` (branch `claude/project-thread-uvgbx5`), `cpu run --case 'meshing/*' --case 'bitmaskmeshing/*'`,
+Measure job, Intel Xeon 2.30 GHz (4 cores, cloud VM), .NET 10.0.16. Same fixtures and identical output (see
+`BitmaskMeshingTests`); only the ratio is meaningful on this machine, not a gated performance claim.
+
+| Fixture | `mesh/*` (Lod0Mesher) | `mesh-bitmask/*` | Ratio |
+| --- | ---: | ---: | ---: |
+| frozen-terrain | 20.6 µs | 7.8 µs | 2.6× |
+| occluded-solid | 16.5 µs | 5.2 µs | 3.2× |
+| exposed-solid | 71.8 µs | 33.9 µs | 2.1× |
+| floor | 41.8 µs | 23.6 µs | 1.8× |
+| checkerboard | 290.5 µs | 173.8 µs | 1.7× |
+| allocated-air | 2.3 µs | 2.5 µs | ~1× |
+| null-air | 0.11 µs | 0.13 µs | ~1× |
+
+Needs confirmation on the reference machine before replacing `Lod0Mesher` (docs/lod-octree-plan.md, phase 1b).

@@ -22,7 +22,7 @@ public class Lod0Mesher : BaseMesher
     private static readonly ConditionalWeakTable<ushort[], SeeThroughScan> SeeThroughScans = new();
     private sealed record SeeThroughScan(ushort[] Ids, bool Contains);
 
-    private static bool ContainsSeeThrough(ushort[]? blocks, ushort[] ids)
+    internal static bool ContainsSeeThrough(ushort[]? blocks, ushort[] ids)
     {
         if (blocks == null || ids.Length == 0) return false;
         if (SeeThroughScans.TryGetValue(blocks, out var scan) && ReferenceEquals(scan.Ids, ids)) return scan.Contains;
@@ -107,7 +107,7 @@ public class Lod0Mesher : BaseMesher
     
     // One shared emitter array per registry, so BlockLight's per-array scan cache stays valid across meshes.
     private static readonly ConditionalWeakTable<BlockRegistry, ushort[]> EmitterArrays = new();
-    private static ushort[] EmitterIds(BlockRegistry registry) =>
+    internal static ushort[] EmitterIds(BlockRegistry registry) =>
         EmitterArrays.GetValue(registry, r => r.LightEmitters.ToArray());
 
 

@@ -10,6 +10,7 @@ namespace EdwinCraft.Benchmarks.Harness;
 public class MeshingBenchmarks
 {
     protected virtual byte Lod => 0;
+    protected virtual bool Bitmask => false;
     public IEnumerable<string> Cases => WorkloadCatalog.MeshCases;
     [ParamsSource(nameof(Cases))] public string Scenario { get; set; } = null!;
     private WorkloadEnvironment _environment = null!;
@@ -20,14 +21,14 @@ public class MeshingBenchmarks
         _environment = new(); _fixture = new(Scenario, _environment.Registry, Lod);
         _fingerprint = _fixture.Fingerprint();
         string outputFingerprint;
-        using (var warm = _fixture.Build()) { _ = MeshWorkload.Summary(warm); outputFingerprint=OutputChecks.Mesh(warm); }
+        using (var warm = _fixture.Build(Bitmask)) { _ = MeshWorkload.Summary(warm); outputFingerprint=OutputChecks.Mesh(warm); }
         _fixture.ValidateRetainedState();
         RunEvidence.Child(GetType(), Scenario, _environment, new { fingerprint = _fingerprint, neighbors = 26, lod = Lod, poolPolicy = "one representative warmed pair; return in operation" },outputFingerprint);
     }
     [Benchmark(Description = "BuildAndReturnBuffers")]
     public int BuildAndReturnBuffers()
     {
-        using var mesh = _fixture.Build();
+        using var mesh = _fixture.Build(Bitmask);
         return MeshWorkload.Summary(mesh);
     }
     [GlobalCleanup] public void Cleanup()
@@ -39,6 +40,13 @@ public class MeshingBenchmarks
         }
         finally { _fixture.Dispose(); _environment.Dispose(); }
     }
+}
+
+/// <summary>The same LOD0 fixtures with the experimental bitmask mesher (identical faces, grouped by direction).</summary>
+[ScenarioFamily("mesh-bitmask")]
+public class BitmaskMeshingBenchmarks : MeshingBenchmarks
+{
+    protected override bool Bitmask => true;
 }
 
 [ScenarioFamily("mesh-lod1")]

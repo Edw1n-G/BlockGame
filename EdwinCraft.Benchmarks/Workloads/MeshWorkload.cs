@@ -70,7 +70,10 @@ public sealed class MeshWorkload : IDisposable
         Data = Provider.Chunkdata[new ChunkCoord(0, 0, 0, lod)];
     }
 
-    public BaseMesher Build() => Data.Coord.LodLevel switch
+    /// <param name="bitmask">LOD0 only: build with the experimental <see cref="BitmaskLod0Mesher"/> instead.</param>
+    public BaseMesher Build(bool bitmask = false) => bitmask && Data.Coord.LodLevel == 0
+        ? new BitmaskLod0Mesher(Data.Coord, Data, Provider, _registry)
+        : Data.Coord.LodLevel switch
     {
         0 => new Lod0Mesher(Data.Coord, Data, Provider, _registry),
         1 => new Lod1Mesher(Data.Coord, Data, Provider, _registry),

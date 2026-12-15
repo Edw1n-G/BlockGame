@@ -15,11 +15,14 @@ public sealed class LiteNetTransport : INetworkTransport
     private readonly Listener _listener;
     private readonly NetManager _manager;
     private readonly Dictionary<int, NetPeer> _peers = new();
+    private readonly Action<string>? _log;
     private int _acceptLimit;
 
-    public LiteNetTransport(NetworkOptions options)
+    /// <param name="log">Optional diagnostics (incoming connection requests, rejections, socket errors), e.g. for a server console.</param>
+    public LiteNetTransport(NetworkOptions options, Action<string>? log = null)
     {
         _options = options.Validate();
+        _log = log;
         _listener = new Listener(this);
         _manager = new NetManager(_listener)
         {
@@ -99,8 +102,9 @@ public sealed class LiteNetTransport : INetworkTransport
     {
         DisconnectReason.DisconnectPeerCalled => DisconnectCause.Local,
         DisconnectReason.Timeout => DisconnectCause.Timeout,
-        DisconnectReason.ConnectionFailed or DisconnectReason.ConnectionRejected or DisconnectReason.HostUnreachable
-            or DisconnectReason.NetworkUnreachable or DisconnectReason.InvalidProtocol or DisconnectReason.UnknownHost => DisconnectCause.ConnectionFailed,
+        DisconnectReason.ConnectionFailed or DisconnectReason.HostUnreachable
+            or DisconnectReason.NetworkUnreachable or DisconnectReason.UnknownHost => DisconnectCause.ConnectionFailed,
+        DisconnectReason.ConnectionRejected or DisconnectReason.InvalidProtocol => DisconnectCause.Rejected,
         _ => DisconnectCause.Remote,
     };
 
@@ -110,8 +114,17 @@ public sealed class LiteNetTransport : INetworkTransport
         {
             // The real admission (version, content, capacity) is the application handshake; this only drops strangers
             // and keeps a few slots of headroom so a full server can still say why it is full.
-            if (owner._peers.Count < owner._acceptLimit + 2) request.AcceptIfKey(Protocol.ConnectionKey);
-            else request.Reject();
+            var from = request.RemoteEndPoint;
+            if (owner._peers.Count >= owner._acceptLimit + 2)
+            {
+                owner._log?.Invoke($"[Net] Connection request from {from} rejected: no free slot.");
+                request.Reject();
+                return;
+            }
+            if (request.AcceptIfKey(Protocol.ConnectionKey) == null)
+                owner._log?.Invoke($"[Net] Connection request from {from} rejected: wrong connection key (not an EdwinCraft client?).");
+            else
+                owner._log?.Invoke($"[Net] Connection request from {from} accepted.");
         }
 
         public void OnPeerConnected(NetPeer peer)
@@ -132,7 +145,8 @@ public sealed class LiteNetTransport : INetworkTransport
             finally { reader.Recycle(); }
         }
 
-        public void OnNetworkError(IPEndPoint endPoint, SocketError socketError) { }
+        public void OnNetworkError(IPEndPoint endPoint, SocketError socketError) =>
+            owner._log?.Invoke($"[Net] Socket error {socketError} with {endPoint}.");
         public void OnNetworkReceiveUnconnected(IPEndPoint remoteEndPoint, NetPacketReader reader, UnconnectedMessageType messageType) => reader.Recycle();
         public void OnNetworkLatencyUpdate(NetPeer peer, int latency) { }
         public void OnMessageDelivered(NetPeer peer, object userData) { }

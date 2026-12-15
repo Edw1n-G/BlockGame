@@ -102,7 +102,8 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
         if (State is ClientState.Failed or ClientState.Disconnected) return;
         FailureReason ??= cause switch
         {
-            DisconnectCause.ConnectionFailed => "could not connect to the server",
+            DisconnectCause.ConnectionFailed => "the server did not answer (check address, UDP port forwarding and firewall)",
+            DisconnectCause.Rejected => "the server refused the connection (different game version, or full)",
             DisconnectCause.Timeout => "the connection timed out",
             _ => "the server closed the connection",
         };

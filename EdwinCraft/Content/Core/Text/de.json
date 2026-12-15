@@ -66,7 +66,7 @@
   "menu.join.cancel": "Abbrechen",
   "menu.join.connecting": "Verbinde mit {0} …",
   "menu.join.failed": "Nicht verbunden: {0}",
-  "menu.join.hint": "Bewegung läuft über den Server; Blöcke ändern sich noch nur bei dir.",
+  "menu.join.hint": "Bewegung und Blöcke laufen über den Server.",
   "menu.join.name": "Name",
   "menu.join.server": "Server (Adresse:Port)",
   "menu.quit": "Beenden",

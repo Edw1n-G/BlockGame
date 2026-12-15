@@ -118,6 +118,12 @@ public static class BlockDefinitionLoader
         }
 
         blockFiles.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
+        // Block IDs come from this order, so two files with one name (e.g. a stale copy in a subfolder of a build's
+        // Content folder) would silently add IDs and make a server and its clients disagree. Refuse them instead.
+        for (int i = 1; i < blockFiles.Count; i++)
+            if (blockFiles[i].Id == blockFiles[i - 1].Id)
+                throw new InvalidDataException(
+                    $"Two block files are named '{blockFiles[i].Id}': {blockFiles[i - 1].FullPath} and {blockFiles[i].FullPath}. Delete the stale one.");
         textures.Sort((a, b) => string.CompareOrdinal(a.TextureId, b.TextureId));
 
         var blocks = new List<(string BlockId, string FullPath, BlockFile Data)>();

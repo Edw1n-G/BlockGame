@@ -41,6 +41,16 @@ public sealed class ContentEdgeTests : IDisposable
     }
 
     [Fact]
+    public void TwoBlockFilesWithOneNameAreRejectedWithBothPaths()
+    {
+        string first = Write("Core/Blocks/dirt.json", "{\"textures\":{\"sides\":\"core:dirt\"}}");
+        string stale = Write("Core/Blocks/stale/Dirt.json", "{\"textures\":{\"sides\":\"core:dirt\"}}");
+        string message = Assert.Throws<InvalidDataException>(() => BlockDefinitionLoader.Load(_root.FullName)).Message;
+        Assert.Contains(first, message);
+        Assert.Contains(stale, message);
+    }
+
+    [Fact]
     public void WorldtypeFacadeFollowsNestedContextsAndRestoresPreviousInstance()
     {
         using var first = new EngineSession(new GameSettings { Seed = 1 });

@@ -17,38 +17,41 @@ public static class CaveCarver
     /// <summary>Caves only form below this world Y, keeping mountain tops intact.</summary>
     public const int MaxY = 48;
     private const int Grid = 4;
-    private const int GridPoints = 16 / Grid + 1;
 
     /// <summary>
     /// Fills <paramref name="carve"/> (16³, x*256 + y*16 + z) with whether each block is inside a tunnel.
     /// Returns false (and leaves the mask untouched) when the chunk lies entirely above <see cref="MaxY"/>.
+    /// With <paramref name="border"/> the mask is 18³ and includes the neighbors' nearest cells, each as its own chunk
+    /// computes it (the noise grid stays aligned to the chunk).
     /// </summary>
-    public static bool Fill(Span<bool> carve, int seed, int chunkStartX, int chunkStartY, int chunkStartZ, int stepSize)
+    public static bool Fill(Span<bool> carve, int seed, int chunkStartX, int chunkStartY, int chunkStartZ, int stepSize, bool border = false)
     {
-        if (chunkStartY >= MaxY) return false;
-        Span<float> a = stackalloc float[GridPoints * GridPoints * GridPoints];
-        Span<float> b = stackalloc float[GridPoints * GridPoints * GridPoints];
-        for (int gx = 0; gx < GridPoints; gx++)
-        for (int gy = 0; gy < GridPoints; gy++)
-        for (int gz = 0; gz < GridPoints; gz++)
+        int size = border ? 18 : 16, gridPoints = border ? 16 / Grid + 3 : 16 / Grid + 1, first = border ? Grid - 1 : 0;
+        if (chunkStartY - (border ? stepSize : 0) >= MaxY) return false;
+        if (border) { chunkStartX -= Grid * stepSize; chunkStartY -= Grid * stepSize; chunkStartZ -= Grid * stepSize; }
+        Span<float> a = stackalloc float[gridPoints * gridPoints * gridPoints];
+        Span<float> b = stackalloc float[gridPoints * gridPoints * gridPoints];
+        for (int gx = 0; gx < gridPoints; gx++)
+        for (int gy = 0; gy < gridPoints; gy++)
+        for (int gz = 0; gz < gridPoints; gz++)
         {
             int px = chunkStartX + gx * Grid * stepSize;
             float wy = (chunkStartY + gy * Grid * stepSize) / Scale;
             int pz = chunkStartZ + gz * Grid * stepSize;
-            int i = (gx * GridPoints + gy) * GridPoints + gz;
+            int i = (gx * gridPoints + gy) * gridPoints + gz;
             a[i] = Blended(seed, px, wy, pz, false);
             b[i] = Blended(seed, px, wy, pz, true);
         }
 
-        for (int x = 0; x < 16; x++)
-        for (int y = 0; y < 16; y++)
+        for (int x = 0; x < size; x++)
+        for (int y = 0; y < size; y++)
         {
-            bool tooHigh = chunkStartY + y * stepSize >= MaxY;
-            for (int z = 0; z < 16; z++)
+            bool tooHigh = chunkStartY + (first + y) * stepSize >= MaxY;
+            for (int z = 0; z < size; z++)
             {
-                int index = x * 256 + y * 16 + z;
+                int index = (x * size + y) * size + z;
                 if (tooHigh) { carve[index] = false; continue; }
-                float na = Interpolate(a, x, y, z), nb = Interpolate(b, x, y, z);
+                float na = Interpolate(a, gridPoints, first + x, first + y, first + z), nb = Interpolate(b, gridPoints, first + x, first + y, first + z);
                 carve[index] = MathF.Abs(na - 0.5f) < Width && MathF.Abs(nb - 0.5f) < Width;
             }
         }
@@ -77,12 +80,13 @@ public static class CaveCarver
             : ValueNoise(seed, wx, wy * 1.6f, wz);
     }
 
-    private static float Interpolate(ReadOnlySpan<float> grid, int x, int y, int z)
+    private static float Interpolate(ReadOnlySpan<float> grid, int gridPoints, int x, int y, int z)
     {
         int gx = x / Grid, gy = y / Grid, gz = z / Grid;
         float fx = (x % Grid) / (float)Grid, fy = (y % Grid) / (float)Grid, fz = (z % Grid) / (float)Grid;
-        int i000 = (gx * GridPoints + gy) * GridPoints + gz;
-        const int dX = GridPoints * GridPoints, dY = GridPoints, dZ = 1;
+        int i000 = (gx * gridPoints + gy) * gridPoints + gz;
+        int dX = gridPoints * gridPoints, dY = gridPoints;
+        const int dZ = 1;
         float x00 = Lerp(grid[i000], grid[i000 + dX], fx), x10 = Lerp(grid[i000 + dY], grid[i000 + dX + dY], fx);
         float x01 = Lerp(grid[i000 + dZ], grid[i000 + dX + dZ], fx), x11 = Lerp(grid[i000 + dY + dZ], grid[i000 + dX + dY + dZ], fx);
         return Lerp(Lerp(x00, x10, fy), Lerp(x01, x11, fy), fz);

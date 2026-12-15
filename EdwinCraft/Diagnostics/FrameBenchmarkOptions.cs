@@ -6,14 +6,14 @@ using EdwinCraft.Core.Settings;
 
 namespace EdwinCraft.Diagnostics;
 
-public sealed record FrameBenchmarkOptions(int RenderDistance, double Duration, string Script, string Output, int Repeats, string World = "checkerboard", int[]? Sweep = null, int FrameCapHz = 500, int VerticalRenderDistance = 15, string Mode = "Smoke")
+public sealed record FrameBenchmarkOptions(int RenderDistance, double Duration, string Script, string Output, int Repeats, string World = "checkerboard", int[]? Sweep = null, int FrameCapHz = 500, int VerticalRenderDistance = 15, string Mode = "Smoke", int ViewDistance = GameSettings.MaxViewDistance)
 {
     public static FrameBenchmarkOptions Parse(string[] args)
     {
         int distance = 0, repeats = 3;
         bool explicitDistance = false;
         string world = "checkerboard", mode = "Smoke";
-        int vertical = 15;
+        int vertical = 15, view = GameSettings.MaxViewDistance;
         int[]? sweep = null;
         double duration = 30;
         int frameCap = 500;
@@ -27,6 +27,7 @@ public sealed record FrameBenchmarkOptions(int RenderDistance, double Duration, 
             {
                 case "--mode": mode = value; break;
                 case "--vertical-distance": vertical = int.Parse(value, CultureInfo.InvariantCulture); break;
+                case "--view-distance": view = int.Parse(value, CultureInfo.InvariantCulture); break;
                 case "--render-distance": distance = int.Parse(value, CultureInfo.InvariantCulture); explicitDistance = true; break;
                 case "--frame-cap": frameCap = int.Parse(value, CultureInfo.InvariantCulture); break;
                 case "--duration": duration = double.Parse(value, CultureInfo.InvariantCulture); break;
@@ -53,6 +54,7 @@ public sealed record FrameBenchmarkOptions(int RenderDistance, double Duration, 
         if (frameCap < 1 || frameCap > 500) throw new ArgumentException("Benchmark frame cap must be between 1 and 500 Hz");
         if (mode is not ("Smoke" or "Measure") || mode == "Measure" && duration < 30) throw new ArgumentException("Use Smoke for short checks; Measure requires at least 30 seconds");
         if (vertical is < 5 or > 60) throw new ArgumentException("Vertical distance must be 5..60");
+        if (view is < GameSettings.MinViewDistance or > GameSettings.MaxViewDistance) throw new ArgumentException("View distance must be 512..8192 blocks (landscape only).");
         if (world is not ("terrain" or "checkerboard" or Landscape)) throw new ArgumentException("World must be terrain, checkerboard or landscape.");
         if (distance is < GameSettings.MinimumRenderDistance or > 60 || !double.IsFinite(duration) || duration is < 1 or > 600 || repeats is < 1 or > 20)
             throw new ArgumentException("Render distance: 5..60, duration: 1..600 seconds, repeats: 1..20.");
@@ -60,7 +62,7 @@ public sealed record FrameBenchmarkOptions(int RenderDistance, double Duration, 
         BenchmarkOutput.Validate(output);
         if (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any())
             throw new ArgumentException("Output directory must be new or empty.");
-        return new(distance, duration, script, output, repeats, world, sweep, frameCap, vertical, mode);
+        return new(distance, duration, script, output, repeats, world, sweep, frameCap, vertical, mode, view);
     }
 
     /// <summary>
@@ -78,7 +80,7 @@ public sealed record FrameBenchmarkOptions(int RenderDistance, double Duration, 
         if (World == Landscape) return new()
         {
             RenderDistance = RenderDistance, VerticalRenderDistance = VerticalRenderDistance,
-            MapSize = 500, Seed = 1, VSync = false, FrameRate = FrameCapHz, Msaa = 2, PlayerMoveSpeed = 32,
+            ViewDistance = ViewDistance, MapSize = 600, Seed = 1, VSync = false, FrameRate = FrameCapHz, Msaa = 2, PlayerMoveSpeed = 32,
             DayNight = false, Clouds = false, Weather = false, Npcs = false, NodeEditorLink = false, Sound = false, Music = false
         };
         return new()

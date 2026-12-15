@@ -6,7 +6,6 @@ using EdwinCraft.Graphics.Chunks;
 using EdwinCraft.Core.Terrain.Meshing;
 using EdwinCraft.Core.Player;
 using EdwinCraft.Player;
-using EdwinCraft.Terrain.Selection;
 using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain.Chunks;
 using EdwinCraft.Core.Terrain.Lod;
@@ -115,9 +114,6 @@ public class Renderer : IDisposable
         _gl.Enable(EnableCap.Multisample);
     }
 
-    /// <summary>Opaque-fog distance in blocks for a LOD1 ring radius in LOD1 chunks.</summary>
-    internal static float Lod1FogEndFor(int lod1Chunks) => Math.Max(1, lod1Chunks - 0.5f) * 32;
-
     /// <summary>Smallest far plane; the far terrain levels push it out to their fog end.</summary>
     public const float MinFarPlane = 1500f;
 
@@ -126,7 +122,7 @@ public class Renderer : IDisposable
 
     // Far chunks give way octant by octant: each child one level down with a published mesh (empty meshes count)
     // hides its octant.
-    private byte ResidentChildren(ChunkCoord parent) => LodRing.ResidentChildMask(parent, ChunkProvider.LoadedChunks);
+    private byte ResidentChildren(ChunkCoord parent) => LodTree.ResidentChildMask(parent, ChunkProvider.LoadedChunks);
     /// <summary>Uploads every queued mesh without a time budget; false when the GPU page budget is full.</summary>
     private bool UploadAll(System.Collections.Concurrent.ConcurrentQueue<BaseMesher> queue)
     {
@@ -195,6 +191,38 @@ public class Renderer : IDisposable
     }
 
     internal EdwinCraft.Diagnostics.FrameCoverage? Coverage { get; set; }
+
+    /// <summary>Loads the far terrain this renderer asks for; <see cref="UpdateFarTerrain"/> hands it the requests.</summary>
+    internal LodStreamer? FarTerrain { get; set; }
+    /// <summary>Whether the latest known frame had all its far terrain.</summary>
+    internal bool FarTerrainSettled => FarTerrain is not { } streamer || streamer.Settled && (_pagedMeshes?.Culler is not { } culler || culler.ResultFrames > 0);
+    private LodTree? _nearTree;
+    private readonly List<LodRequest> _cpuRequests = new();
+    private long _nextCpuWalk;
+
+    /// <summary>
+    /// Loads and unloads far terrain by what the last drawn frames were missing. The GPU reports it; with GPU culling
+    /// off the tree's CPU twin walks it ten times per second.
+    /// </summary>
+    internal void UpdateFarTerrain()
+    {
+        if (FarTerrain is not { } streamer) return;
+        if (_pagedMeshes?.Culler is { } culler)
+        {
+            streamer.Update(_camera.Position, culler.Requests);
+            return;
+        }
+        if (Environment.TickCount64 >= _nextCpuWalk)
+        {
+            _nextCpuWalk = Environment.TickCount64 + 100;
+            var loaded = ChunkProvider.LoadedChunks;
+            _cpuRequests.Clear();
+            streamer.RefreshTree();
+            streamer.Tree.CollectRequests(_camera.Position,
+                coord => loaded.TryGetValue(coord, out var mesh) ? mesh.SourceChunkData?.IsUniform != true : null, _cpuRequests);
+        }
+        streamer.Update(_camera.Position, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_cpuRequests));
+    }
     
     /// <summary>
     /// Main-thread time per frame for mesh uploads. Small enough that a burst of new chunks (crossing a
@@ -216,8 +244,9 @@ public class Renderer : IDisposable
         var settings = ChunkProvider.Settings;
         // End fog half a chunk inside the selection so the outermost ring never pops in visibly.
         _activeShader = settings.SeeThroughWater && _fluidShader != null ? _fluidShader : _terrainshader;
-        // Terrain ends at the outer edge of the farthest level that loads.
-        float terrainEnd = settings.Lod ? Math.Max(LodRingRequestor.OuterEdgeBlocks(settings), FogEndFor(settings.RenderDistance)) : FogEndFor(settings.RenderDistance);
+        FarTerrain?.RefreshTree();
+        // The LOD tree loads terrain up to its view distance.
+        float terrainEnd = Math.Max(FarTerrain?.Tree.ViewDistance ?? 0, FogEndFor(settings.RenderDistance));
         _activeShader.FogEnd = CameraInLava ? InLavaFogEnd : CameraInWater ? UnderwaterFogEnd : !settings.Fog ? 0 : terrainEnd;
         // Depth must reach the whole loaded terrain (far LOD levels reach thousands of blocks).
         float far = FarPlaneFor(terrainEnd);
@@ -253,7 +282,7 @@ public class Renderer : IDisposable
         var coverage = Coverage;
         if (_pagedMeshes?.Culler is { } culler)
         {
-            culler.Sync(ChunkProvider, GridFor(settings), _camera.GetChunkCoord(_camera.Position));
+            culler.Sync(ChunkProvider, FarTerrain?.Tree ?? (_nearTree ??= new LodTree(settings)), _camera.GetChunkCoord(_camera.Position));
             _pagedMeshes.EndUploads();
             GlLodCuller.Target? target = ViewCamera != null || Wireframe ? null
                 : new(_activeShader.View * _activeShader.Projection, Framebuffer, ViewportWidth, ViewportHeight, VertexSnapGrid);
@@ -307,18 +336,6 @@ public class Renderer : IDisposable
         if (on == _wireframeSet) return;
         _wireframeSet = on;
         _gl.PolygonMode(TriangleFace.FrontAndBack, on ? PolygonMode.Line : PolygonMode.Fill);
-    }
-
-    private LodGrid? _grid;
-    private LodRingRequestor.Rings? _gridRings;
-
-    /// <summary>The node array layout for the current render distances; rebuilt only when they change.</summary>
-    private LodGrid GridFor(GameSettings settings)
-    {
-        var rings = LodRingRequestor.RingsFor(settings, default);
-        if (_grid is null || !rings.Equals(_gridRings))
-            (_grid, _gridRings) = (new LodGrid(rings.Horizontal, rings.Vertical, WorldWrap.PeriodChunks), rings);
-        return _grid;
     }
 
     /// <summary>Counts resident and visible chunks of the benchmark's target region, the job of the CPU path's loop.</summary>

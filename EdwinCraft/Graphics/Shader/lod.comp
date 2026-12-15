@@ -1,0 +1,158 @@
+#version 460 core
+
+// Walks the LOD octree once per frame, coarse to fine, and decides per node whether it or its children are shown. The
+// CPU twin is LodTree. Output: the far nodes to draw (cull.comp tests those), the octants in which a node's children
+// replace it, and requests for the nodes that are missing. A missing child never leaves a hole: its octant stays with
+// the parent until the child is resident.
+//
+// The first dispatch tries every root cell around the camera; then one indirect dispatch per level reads the queue the
+// level above filled. The walk covers the whole surroundings, not only the frustum, so terrain is loaded before the
+// player turns around; nodes in view come first.
+layout(local_size_x = 64) in;
+
+// Must match cull.comp, shader.vert and GlLodCuller.Node.
+struct LodNode { uint keyXZ; uint keyYL; uint runStart; uint runCount; uint starts12; uint starts34; uint starts56; uint reserved; };
+layout(std430, binding = 1) readonly buffer NodeBuffer { LodNode nodes[]; };
+layout(std430, binding = 2) writeonly buffer HiddenBuffer { uint hiddenOctants[]; };
+// Node indices; the first three words are the group count of the dispatch that reads them.
+layout(std430, binding = 3) readonly buffer QueueBuffer { uint queueGroups; uint queueY; uint queueZ; uint queueCount; uint queueItems[]; };
+layout(std430, binding = 4) buffer NextBuffer { uint nextGroups; uint nextY; uint nextZ; uint nextCount; uint nextItems[]; };
+layout(std430, binding = 5) buffer DrawnBuffer { uint drawnGroups; uint drawnY; uint drawnZ; uint drawnCount; uint drawnItems[]; };
+// Whether a node showed its children in the last frame.
+layout(std430, binding = 6) buffer RefinedBuffer { uint refinedNodes[]; };
+// Must match GlLodCuller.Request. keyYL bit 20: the node's children are missing, not the node.
+struct Request { uint keyXZ; uint keyYL; float priority; uint reserved; };
+layout(std430, binding = 7) buffer RequestBuffer { uint requestCount; uint reserved1; uint reserved2; uint reserved3; Request requests[]; };
+
+const uint UNIFORM_NODE = 1u << 26, OCCUPIED = 1u << 31, KEY = OCCUPIED | 0xFFFFFu, CHILDREN = 1u << 20;
+
+uniform bool uRoots;
+uniform int uTop;
+uniform int uRootRadius;
+uniform ivec2 uRootRange; // first offset and count on x and z; a planet has no more roots than fit around it
+uniform ivec4 uLevels[9]; // first entry, size x, y, z
+uniform float uRefine[9];
+uniform float uViewDistance;
+uniform float uHysteresis;
+// Planes relative to the player's camera: normal and distance.
+uniform vec4 uPlanes[6];
+uniform ivec3 uCameraBlock;
+uniform vec3 uCameraFraction;
+uniform float uWrapPeriod; // blocks; 0 = off
+uniform vec2 uWrapCenter;
+
+// GLSL leaves % undefined for negative operands, so it only ever sees non-negative ones.
+int floorMod(int value, int size) { return value >= 0 ? value % size : size - 1 - (-1 - value) % size; }
+
+// Canonical coordinate, as in WorldWrap.Chunk.
+ivec3 canonical(ivec3 coord, int level)
+{
+    if (uWrapPeriod > 0.0)
+    {
+        int period = int(uWrapPeriod) >> (4 + level), halfPeriod = period >> 1;
+        coord.x = floorMod(coord.x + halfPeriod, period) - halfPeriod;
+        coord.z = floorMod(coord.z + halfPeriod, period) - halfPeriod;
+    }
+    return coord;
+}
+
+uint packXZ(ivec3 coord) { return (uint(coord.x) & 0xFFFFu) | (uint(coord.z) << 16); }
+uint packYL(ivec3 coord, int level) { return (uint(level) << 16) | (uint(coord.y) & 0xFFFFu); }
+
+// Array index of a canonical coordinate, or -1 when that node is not resident.
+int find(ivec3 coord, int level)
+{
+    ivec4 grid = uLevels[level];
+    int index = grid.x + (floorMod(coord.x, grid.y) * grid.z + floorMod(coord.y, grid.z)) * grid.w + floorMod(coord.z, grid.w);
+    return nodes[index].keyXZ == packXZ(coord) && (nodes[index].keyYL & KEY) == (OCCUPIED | packYL(coord, level)) ? index : -1;
+}
+
+// Lowest corner of a node relative to the camera, at the copy shader.vert draws.
+vec3 cornerOf(ivec3 coord, int level)
+{
+    ivec3 origin = coord * (16 << level);
+    if (uWrapPeriod > 0.0)
+        origin.xz -= ivec2(floor((vec2(origin.xz) + float(8 << level) - uWrapCenter) / uWrapPeriod + 0.5)) * int(uWrapPeriod);
+    return vec3(origin - uCameraBlock) - uCameraFraction;
+}
+
+float distanceTo(vec3 corner, float size) { return length(max(max(corner, -(corner + size)), 0.0)); }
+
+bool inFrustum(vec3 corner, float size)
+{
+    for (int i = 0; i < 6; i++)
+    {
+        vec3 reach = abs(uPlanes[i].xyz) * size * 0.5;
+        if (dot(uPlanes[i].xyz, corner + size * 0.5) + uPlanes[i].w < -(reach.x + reach.y + reach.z)) return false;
+    }
+    return true;
+}
+
+void request(ivec3 coord, int level, uint flags, float priority)
+{
+    uint slot = atomicAdd(requestCount, 1u);
+    // Requests that do not fit come again next frame.
+    if (slot < uint(requests.length())) requests[slot] = Request(packXZ(coord), packYL(coord, level) | flags, priority, 0u);
+}
+
+void enqueue(int index)
+{
+    uint slot = atomicAdd(nextCount, 1u);
+    nextItems[slot] = uint(index);
+    if (slot % gl_WorkGroupSize.x == 0u) atomicAdd(nextGroups, 1u);
+}
+
+void draw(uint index)
+{
+    uint slot = atomicAdd(drawnCount, 1u);
+    drawnItems[slot] = index;
+    if (slot % gl_WorkGroupSize.x == 0u) atomicAdd(drawnGroups, 1u);
+}
+
+void visitRoot()
+{
+    int width = uRootRange.y, height = 2 * uRootRadius + 1, id = int(gl_GlobalInvocationID.x);
+    if (id >= width * height * width) return;
+    ivec3 offset = ivec3(id / (height * width) + uRootRange.x, id / width % height - uRootRadius, id % width + uRootRange.x);
+    ivec3 coord = canonical((uCameraBlock >> (4 + uTop)) + offset, uTop);
+    vec3 corner = cornerOf(coord, uTop);
+    float size = float(16 << uTop);
+    if (distanceTo(corner, size) >= uViewDistance) return;
+    int index = find(coord, uTop);
+    if (index >= 0) enqueue(index);
+    else request(coord, uTop, 0u, inFrustum(corner, size) ? 2e9 : 1e9);
+}
+
+void main()
+{
+    if (uRoots) { visitRoot(); return; }
+    if (gl_GlobalInvocationID.x >= queueCount) return;
+    uint index = queueItems[gl_GlobalInvocationID.x];
+    LodNode node = nodes[index];
+    // Nothing here, and nothing a finer level would add.
+    if ((node.keyYL & UNIFORM_NODE) != 0u) return;
+    int level = int((node.keyYL >> 16) & 15u);
+    ivec3 coord = ivec3(bitfieldExtract(int(node.keyXZ), 0, 16), bitfieldExtract(int(node.keyYL), 0, 16), bitfieldExtract(int(node.keyXZ), 16, 16));
+    vec3 corner = cornerOf(coord, level);
+    float size = float(16 << level), away = distanceTo(corner, size);
+
+    // Level 1 gives way to LOD0 wherever that is loaded.
+    bool refine = level == 1 || away < uRefine[level] * (refinedNodes[index] != 0u ? uHysteresis : 1.0);
+    refinedNodes[index] = refine ? 1u : 0u;
+    uint hidden = 0u;
+    if (refine)
+    {
+        for (int i = 0; i < 8; i++)
+        {
+            int child = find(canonical(coord * 2 + ivec3(i >> 2, (i >> 1) & 1, i & 1), level - 1), level - 1);
+            if (child < 0) continue;
+            hidden |= 1u << i;
+            if (level > 1) enqueue(child);
+        }
+        // How far the node exceeds the allowed error, with nodes in view first.
+        if (hidden != 0xFFu && level > 1)
+            request(coord, level, CHILDREN, uRefine[level] / max(away, 1.0) * (inFrustum(corner, size) ? 4.0 : 1.0));
+    }
+    hiddenOctants[index] = hidden;
+    if (hidden != 0xFFu && node.runCount != 0u) draw(index);
+}

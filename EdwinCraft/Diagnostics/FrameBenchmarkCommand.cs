@@ -77,7 +77,8 @@ public static class FrameBenchmarkCommand
         string[] childArgs = ["--benchmark", "--render-distance", options.RenderDistance.ToString(CultureInfo.InvariantCulture),
             "--duration", options.Duration.ToString(CultureInfo.InvariantCulture), "--script", options.Script,
             "--frame-cap", options.FrameCapHz.ToString(CultureInfo.InvariantCulture),
-            "--vertical-distance", options.VerticalRenderDistance.ToString(CultureInfo.InvariantCulture), "--mode", options.Mode,
+            "--vertical-distance", options.VerticalRenderDistance.ToString(CultureInfo.InvariantCulture),
+            "--view-distance", options.ViewDistance.ToString(CultureInfo.InvariantCulture), "--mode", options.Mode,
             "--world", options.World, "--output", options.Output, "--repeats", "1"];
         foreach (string arg in childArgs) info.ArgumentList.Add(arg);
         // Logs sit beside the child folder: the child requires an empty output directory.

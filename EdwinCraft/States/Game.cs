@@ -12,6 +12,7 @@ using EdwinCraft.Player;
 using EdwinCraft.Systems;
 using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain.Chunks;
+using EdwinCraft.Core.Terrain.Lod;
 using EdwinCraft.Core.Terrain.Persistence;
 using EdwinCraft.Core.Terrain.Selection;
 using EdwinCraft.Terrain.Selection;
@@ -45,7 +46,7 @@ public class Game : IStates
     private RetroPostProcess? _retro; // Created on first use of the PS1 look.
     private ChunkProvider _chunkProvider = null!;
     private ChunkRequestor _chunkRequestor = null!;
-    private LodRingRequestor _lodRing = null!;
+    private LodStreamer _farTerrain = null!;
 
     private GL _gl = null!;
     private InputManager _inputManager = null!;
@@ -114,6 +115,10 @@ public class Game : IStates
         WorldManifest? savedWorld = GameSettings.Current.SaveDirectory is { } saveRoot
             ? WorldManifest.TryLoad(ChunkStore.WorldDirectory(saveRoot, GameSettings.Current.Seed, GameSettings.Current.Worldtype))
             : null;
+        // Its terrain near the border depends on the size, so an old world without the file keeps the size it had.
+        if (savedWorld is null && GameSettings.Current.MapSize == GameSettings.DefaultMapSize && GameSettings.Current.SaveDirectory is { } root &&
+            Directory.Exists(ChunkStore.WorldDirectory(root, GameSettings.Current.Seed, GameSettings.Current.Worldtype)))
+            GameSettings.Current.SetMapSize(GameSettings.LegacyMapSize);
         savedWorld?.ApplyTo(GameSettings.Current);
         _world = savedWorld ?? WorldManifest.From(GameSettings.Current);
         // Wrap-around ("planet") world: configured before any chunk coordinate of this world exists.
@@ -171,9 +176,10 @@ public class Game : IStates
 
         // The requestor subscribes to player chunk changes and schedules terrain requests.
         _chunkRequestor = new ChunkRequestor(_player, _chunkProvider, settings);
-        _lodRing = new LodRingRequestor(_player, _chunkProvider, settings);
-        _chunkRequestor.AllChunksUnloaded += _lodRing.Invalidate;
-        _resources = new(() => _chunkRequestor.Stop(TimeSpan.Zero) & _lodRing.Stop(TimeSpan.Zero), () => _context.Shutdown(TimeSpan.Zero), _playerRenderer, _terrainTexture);
+        _farTerrain = new LodStreamer(_chunkProvider, settings);
+        _chunkRequestor.AllChunksUnloaded += _farTerrain.Forget;
+        _playerRenderer.FarTerrain = _farTerrain;
+        _resources = new(() => _chunkRequestor.Stop(TimeSpan.Zero), () => _context.Shutdown(TimeSpan.Zero), _playerRenderer, _terrainTexture);
 
         var jobContext = new JobContext(_context.TerrainGenerator, _chunkProvider, registry);
         _context.JobScheduler.Start(_context.CoreAvailability.GetCores(), jobContext);
@@ -326,7 +332,7 @@ public class Game : IStates
         _screenshots?.AfterFrame(size.X, size.Y);
         _benchmark?.DrawWork(_playerRenderer.Coverage!.Commands, _playerRenderer.Coverage.Faces);
         _benchmark?.EndFrame(deltaTime, System.Diagnostics.Stopwatch.GetElapsedTime(renderStart).TotalMilliseconds,
-            _chunkProvider, _playerRenderer.Coverage?.Resident ?? 0, _playerRenderer.Coverage?.Drawn ?? 0, _chunkRequestor.LastUpdateFailure != null, !_chunkRequestor.IsUpdating);
+            _chunkProvider, _playerRenderer.Coverage?.Resident ?? 0, _playerRenderer.Coverage?.Drawn ?? 0, _chunkRequestor.LastUpdateFailure != null, !_chunkRequestor.IsUpdating && _playerRenderer.FarTerrainSettled);
         if (_benchmark?.Finished == true) WindowSetup.Window.Close();
     }
 
@@ -378,7 +384,7 @@ public class Game : IStates
     public void Update(double deltaTime)
     {
         if (_benchmark?.MeasurementComplete == true) return;
-        if (_benchmark == null && _paused) { _chunkProvider.RequestMeshes(); _lodRing.ReleaseCovered(); return; }
+        if (_benchmark == null && _paused) { _playerRenderer.UpdateFarTerrain(); _chunkProvider.RequestMeshes(); return; }
         if (_benchmark == null)
         {
             float seconds = (float)deltaTime;
@@ -397,7 +403,7 @@ public class Game : IStates
             // Frame benchmarks already update at a fixed 60 Hz.
             Autosave(deltaTime);
         }
-        _lodRing.ReleaseCovered();
+        _playerRenderer.UpdateFarTerrain();
         _chunkProvider.RequestMeshes();
     }
 

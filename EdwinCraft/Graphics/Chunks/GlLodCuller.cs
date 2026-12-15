@@ -9,8 +9,9 @@ using Silk.NET.OpenGL;
 namespace EdwinCraft.Graphics.Chunks;
 
 /// <summary>
-/// Keeps the resident chunks in a flat node array on the GPU and lets <c>cull.comp</c> write the draw commands. The CPU
-/// only writes the entries whose mesh changed, so a frame in which nothing streams costs it no work per chunk.
+/// Keeps the resident chunks in a flat node array on the GPU, lets <c>lod.comp</c> choose the LOD nodes to show and
+/// <c>cull.comp</c> write the draw commands. The CPU only writes the entries whose mesh changed, so a frame in which
+/// nothing streams costs it no work per chunk. Nodes the view is missing come back as requests (<see cref="Requests"/>).
 /// With occlusion culling a frame has two passes (see <c>cull.comp</c>), each with its own command buffer.
 /// Graphics thread only.
 /// </summary>
@@ -24,8 +25,16 @@ internal sealed unsafe class GlLodCuller : IDisposable
     [StructLayout(LayoutKind.Sequential)]
     private struct Totals { public uint Nodes, Commands, Faces, Reserved; }
 
-    internal const uint SmoothBit = 1u << 24, GroupedBit = 1u << 25, OccupiedBit = 1u << 31;
-    private const int NodeBytes = 32, RunBytes = 16, TotalsBytes = 16, WorkGroup = 64, Readbacks = 4;
+    // Must match Request in lod.comp.
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct Request { public uint KeyXZ, KeyYL; public float Priority; public uint Reserved; }
+
+    internal const uint SmoothBit = 1u << 24, GroupedBit = 1u << 25, UniformBit = 1u << 26, OccupiedBit = 1u << 31, ChildrenBit = 1u << 20;
+    private const int NodeBytes = 32, RunBytes = 16, TotalsBytes = 16, RequestBytes = 16, WorkGroup = 64, Readbacks = 4;
+    /// <summary>Requests one frame can report; more come back in later frames.</summary>
+    internal const int MaxRequests = 2048;
+    // One readback slot: the counters of both passes, then the request count and the requests.
+    private const int SlotBytes = 2 * TotalsBytes + RequestBytes + MaxRequests * RequestBytes;
 
     /// <summary>Which nodes a run of the shader draws; the values match cull.comp.</summary>
     internal enum Pass { All = 0, LastVisible = 1, NewlyVisible = 2 }
@@ -35,16 +44,20 @@ internal sealed unsafe class GlLodCuller : IDisposable
 
     private readonly GL _gl;
     private readonly GlChunkMeshFactory _meshes;
-    private readonly Shader _program;
-    private readonly uint _vao, _nodeBuffer, _hiddenBuffer, _runBuffer, _visibleBuffer, _readback;
+    private readonly Shader _program, _walk;
+    private readonly uint _vao, _nodeBuffer, _hiddenBuffer, _runBuffer, _visibleBuffer, _refinedBuffer, _drawnBuffer, _requestBuffer, _readback;
+    // lod.comp reads one level's nodes from one queue and appends their children to the other.
+    private readonly uint[] _queues = new uint[2];
     // Per pass, so the second pass never writes commands the first pass's draws still read.
     private readonly uint[] _commandBuffers = new uint[2], _countBuffers = new uint[2];
     private readonly GlDepthPyramid? _pyramid;
-    private readonly Totals* _totals;
+    private readonly byte* _results;
     private readonly nint[] _fences = new nint[Readbacks];
     private int _nextReadback;
 
     private LodNodeSlots? _slots;
+    private LodTree? _tree;
+    private readonly List<LodRequest> _requests = new();
     private Node[] _nodes = [];
     private Run[] _runs = new Run[4096];
     private readonly RangeAllocator _runRanges = new();
@@ -58,23 +71,33 @@ internal sealed unsafe class GlLodCuller : IDisposable
     internal int FrameCommands { get; private set; }
     internal long FrameFaces { get; private set; }
     internal int FrameChunks { get; private set; }
+    /// <summary>Nodes missing in the latest frame whose results arrived (a few frames old).</summary>
+    internal ReadOnlySpan<LodRequest> Requests => CollectionsMarshal.AsSpan(_requests);
+    /// <summary>Frames whose requests arrived; stands still while nothing new is known.</summary>
+    internal long ResultFrames { get; private set; }
 
     internal GlLodCuller(GL gl, GlChunkMeshFactory meshes)
     {
         _gl = gl;
         _meshes = meshes;
         _program = new Shader(gl, Path.Combine(AppContext.BaseDirectory, "Graphics", "Shader", "cull.comp"));
+        _walk = new Shader(gl, Path.Combine(AppContext.BaseDirectory, "Graphics", "Shader", "lod.comp"));
         _vao = gl.GenVertexArray();
         _nodeBuffer = gl.GenBuffer(); _hiddenBuffer = gl.GenBuffer(); _runBuffer = gl.GenBuffer();
         _visibleBuffer = gl.GenBuffer(); _readback = gl.GenBuffer();
+        _refinedBuffer = gl.GenBuffer(); _drawnBuffer = gl.GenBuffer(); _requestBuffer = gl.GenBuffer();
+        for (int i = 0; i < 2; i++) _queues[i] = gl.GenBuffer();
+        Reallocate(_requestBuffer, new Request[MaxRequests + 1]);
         for (int i = 0; i < 2; i++) { _commandBuffers[i] = gl.GenBuffer(); _countBuffers[i] = gl.GenBuffer(); }
+        // The totals are read back before the first slab exists, too.
+        foreach (uint buffer in _countBuffers) Reallocate(buffer, new Totals[1]);
         if (!string.Equals(Environment.GetEnvironmentVariable("EDWINCRAFT_OCCLUSION_CULLING"), "off", StringComparison.OrdinalIgnoreCase))
             _pyramid = new(gl);
         Reallocate(_runBuffer, _runs);
         gl.BindBuffer(BufferTargetARB.CopyWriteBuffer, _readback);
-        gl.BufferStorage(BufferStorageTarget.CopyWriteBuffer, 2 * Readbacks * TotalsBytes, null,
+        gl.BufferStorage(BufferStorageTarget.CopyWriteBuffer, Readbacks * SlotBytes, null,
             BufferStorageMask.MapReadBit | BufferStorageMask.MapPersistentBit | BufferStorageMask.MapCoherentBit);
-        _totals = (Totals*)gl.MapBufferRange(BufferTargetARB.CopyWriteBuffer, 0, 2 * Readbacks * TotalsBytes,
+        _results = (byte*)gl.MapBufferRange(BufferTargetARB.CopyWriteBuffer, 0, Readbacks * SlotBytes,
             MapBufferAccessMask.ReadBit | MapBufferAccessMask.PersistentBit | MapBufferAccessMask.CoherentBit);
     }
 
@@ -88,10 +111,11 @@ internal sealed unsafe class GlLodCuller : IDisposable
     internal static uint PackXZ(ChunkCoord coord) => (ushort)coord.X | ((uint)(ushort)coord.Z << 16);
     internal static uint PackYL(ChunkCoord coord) => (ushort)coord.Y | ((uint)coord.LodLevel << 16) | OccupiedBit;
 
-    internal static Node NodeFor(ChunkCoord coord, int runStart, int runCount, bool smooth, FaceGroups groups)
+    internal static Node NodeFor(ChunkCoord coord, int runStart, int runCount, bool smooth, FaceGroups groups, bool uniform = false)
     {
         var node = new Node { KeyXZ = PackXZ(coord), KeyYL = PackYL(coord), RunStart = (uint)runStart, RunCount = (uint)runCount };
         if (smooth) node.KeyYL |= SmoothBit;
+        if (uniform) node.KeyYL |= UniformBit;
         if (groups.IsGrouped)
         {
             node.KeyYL |= GroupedBit;
@@ -106,8 +130,10 @@ internal sealed unsafe class GlLodCuller : IDisposable
     /// Brings the node array up to date with the resident meshes. Call after this frame's uploads, before they are
     /// fenced, and before retired meshes are disposed: an entry never outlives the pages it points to.
     /// </summary>
-    internal void Sync(ChunkProvider provider, LodGrid grid, ChunkCoord player)
+    internal void Sync(ChunkProvider provider, LodTree tree, ChunkCoord player)
     {
+        var grid = tree.Grid;
+        _tree = tree;
         _changes.Clear();
         provider.TakeResidentChanges(_changes);
         var loaded = provider.LoadedChunks;
@@ -120,25 +146,30 @@ internal sealed unsafe class GlLodCuller : IDisposable
             _changes.Clear();
             _changes.AddRange(loaded.Keys);
             Reallocate(_nodeBuffer, _nodes);
-            _gl.BindBuffer(BufferTargetARB.ShaderStorageBuffer, _hiddenBuffer);
-            _gl.BufferData(BufferTargetARB.ShaderStorageBuffer, (nuint)(grid.Count * sizeof(uint)), null, BufferUsageARB.DynamicCopy);
-            Reallocate(_visibleBuffer, new uint[grid.Count]);
+            // LOD0 entries are never hidden, so only lod.comp writes here.
+            var zero = new uint[grid.Count];
+            foreach (uint buffer in (uint[])[_hiddenBuffer, _visibleBuffer, _refinedBuffer]) Reallocate(buffer, zero);
+            // A queue holds at most one level's nodes, the drawn list those of all far levels.
+            int farNodes = grid.Count - grid.Levels[0].Count, largest = 0;
+            foreach (var level in grid.Levels) largest = Math.Max(largest, level.Count);
+            Reallocate(_drawnBuffer, new uint[4 + farNodes]);
+            foreach (uint queue in _queues) Reallocate(queue, new uint[4 + largest]);
         }
         if (_slots.Waiting > 0) _slots.TakeWaiting(_changes);
         foreach (var coord in _changes)
         {
             if (loaded.TryGetValue(coord, out var mesh))
             {
-                if (_slots.Publish(coord, player, out int index)) WriteNode(index, coord, mesh.GpuMesh as GlChunkMesh);
+                if (_slots.Publish(coord, player, out int index)) WriteNode(index, coord, mesh.GpuMesh as GlChunkMesh, mesh.SourceChunkData?.IsUniform == true);
             }
             else if (_slots.Remove(coord, out int index)) ClearNode(index);
         }
     }
 
-    private void WriteNode(int index, ChunkCoord coord, GlChunkMesh? mesh)
+    private void WriteNode(int index, ChunkCoord coord, GlChunkMesh? mesh, bool uniform)
     {
         FreeRuns(_nodes[index]);
-        if (mesh is null) _nodes[index] = NodeFor(coord, 0, 0, smooth: false, default);
+        if (mesh is null) _nodes[index] = NodeFor(coord, 0, 0, smooth: false, default, uniform);
         else
         {
             var source = mesh.Allocation.Runs;
@@ -198,8 +229,11 @@ internal sealed unsafe class GlLodCuller : IDisposable
     /// </summary>
     internal void Render(in Frustum frustum, Vector3 camera, bool cullDirections, Target? target, Action useTerrain)
     {
-        PollTotals();
-        if (_slots is null || _slabs.Count == 0) return;
+        PollResults();
+        if (_slots is null || _tree is null) return;
+        // Also before the first mesh exists: the walk is what asks for it.
+        Walk(frustum, camera);
+        if (_slabs.Count == 0) { ClearCounts(0); ClearCounts(1); RequestResults(); return; }
         if (_commandSlabs < _slabs.Count)
         {
             _commandSlabs = _slabs.Count;
@@ -232,35 +266,96 @@ internal sealed unsafe class GlLodCuller : IDisposable
             useTerrain();
             Draw(1);
         }
-        RequestTotals();
+        RequestResults();
     }
 
     private void SetUniforms(in Frustum frustum, Vector3 camera, bool cullDirections, Target? target)
     {
-        var grid = _slots!.Grid;
-        Span<int> levels = stackalloc int[grid.Levels.Length * 4];
-        for (int i = 0; i < grid.Levels.Length; i++)
-        {
-            var level = grid.Levels[i];
-            (levels[i * 4], levels[i * 4 + 1], levels[i * 4 + 2], levels[i * 4 + 3]) = (level.Base, level.SizeX, level.SizeY, level.SizeZ);
-        }
-        _program.SetUniform("uNodeCount", grid.Count);
-        _program.SetUniform4("uLevels", levels);
+        SetView(_program, frustum, camera);
+        _program.SetUniform("uNearCount", _slots!.Grid.Levels[0].Count);
         _program.SetUniform("uCommandsPerSlab", CommandsPerSlab);
-        Span<Vector4> planes = stackalloc Vector4[6];
-        frustum.RelativeTo(camera, planes);
-        _program.SetUniform("uPlanes", planes);
-        var origin = CameraOrigin.From(camera);
-        _program.SetUniform("uCameraBlock", origin.X, origin.Y, origin.Z);
-        _program.SetUniform("uCameraFraction", origin.Fraction);
-        _program.SetUniform("uWrapPeriod", (float)WorldWrap.PeriodBlocks);
-        _program.SetUniform("uWrapCenter", new Vector2(camera.X, camera.Z));
         _program.SetUniform("uCullDirections", cullDirections);
         if (target is not { } view) return;
         _program.SetUniform("uViewProjection", view.ViewProjection);
         _program.SetUniform("uViewport", new Vector2(view.Width, view.Height));
         // Snapping moves a vertex by at most half a cell.
         _program.SetUniform("uSnapMargin", view.SnapGrid.X > 0 ? new Vector2(0.5f / view.SnapGrid.X, 0.5f / view.SnapGrid.Y) : Vector2.Zero);
+    }
+
+    private static void SetView(Shader program, in Frustum frustum, Vector3 camera)
+    {
+        Span<Vector4> planes = stackalloc Vector4[6];
+        frustum.RelativeTo(camera, planes);
+        program.SetUniform("uPlanes", planes);
+        var origin = CameraOrigin.From(camera);
+        program.SetUniform("uCameraBlock", origin.X, origin.Y, origin.Z);
+        program.SetUniform("uCameraFraction", origin.Fraction);
+        program.SetUniform("uWrapPeriod", (float)WorldWrap.PeriodBlocks);
+        program.SetUniform("uWrapCenter", new Vector2(camera.X, camera.Z));
+    }
+
+    /// <summary>Runs lod.comp: fills the drawn list, the hidden octants and the requests.</summary>
+    private void Walk(in Frustum frustum, Vector3 camera)
+    {
+        ClearQueue(_drawnBuffer);
+        uint zero = 0;
+        _gl.BindBuffer(BufferTargetARB.ShaderStorageBuffer, _requestBuffer);
+        _gl.ClearBufferSubData(GLEnum.ShaderStorageBuffer, GLEnum.R32ui, 0, RequestBytes, GLEnum.RedInteger, GLEnum.UnsignedInt, &zero);
+        var tree = _tree!;
+        if (tree.Top > 0)
+        {
+            _walk.Use();
+            SetView(_walk, frustum, camera);
+            var grid = tree.Grid;
+            Span<int> levels = stackalloc int[grid.Levels.Length * 4];
+            for (int i = 0; i < grid.Levels.Length; i++)
+            {
+                var level = grid.Levels[i];
+                (levels[i * 4], levels[i * 4 + 1], levels[i * 4 + 2], levels[i * 4 + 3]) = (level.Base, level.SizeX, level.SizeY, level.SizeZ);
+            }
+            _walk.SetUniform4("uLevels", levels);
+            _walk.SetUniform("uRefine", tree.RefineDistances);
+            _walk.SetUniform("uTop", tree.Top);
+            _walk.SetUniform("uRootRadius", tree.RootRadius);
+            var (first, width) = tree.RootRange;
+            _walk.SetUniform("uRootRange", first, width);
+            _walk.SetUniform("uViewDistance", tree.ViewDistance);
+            _walk.SetUniform("uHysteresis", LodTree.Hysteresis);
+            _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 1, _nodeBuffer);
+            _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 2, _hiddenBuffer);
+            _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 5, _drawnBuffer);
+            _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 6, _refinedBuffer);
+            _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 7, _requestBuffer);
+
+            int queue = 0;
+            ClearQueue(_queues[queue]);
+            _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 3, _queues[1 - queue]);
+            _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 4, _queues[queue]);
+            _walk.SetUniform("uRoots", true);
+            _gl.DispatchCompute((uint)(width * (2 * tree.RootRadius + 1) * width + WorkGroup - 1) / WorkGroup, 1, 1);
+            _walk.SetUniform("uRoots", false);
+            const MemoryBarrierMask queued = MemoryBarrierMask.CommandBarrierBit | MemoryBarrierMask.ShaderStorageBarrierBit | MemoryBarrierMask.BufferUpdateBarrierBit;
+            for (int level = tree.Top; level >= 1; level--)
+            {
+                _gl.MemoryBarrier(queued);
+                ClearQueue(_queues[1 - queue]);
+                _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 3, _queues[queue]);
+                _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 4, _queues[1 - queue]);
+                _gl.BindBuffer(BufferTargetARB.DispatchIndirectBuffer, _queues[queue]);
+                _gl.DispatchComputeIndirect(0);
+                queue = 1 - queue;
+            }
+            _gl.MemoryBarrier(queued);
+        }
+    }
+
+    // An empty queue: no groups (x 0, y 1, z 1) and no items.
+    private void ClearQueue(uint buffer)
+    {
+        uint zero = 0, one = 1;
+        _gl.BindBuffer(BufferTargetARB.ShaderStorageBuffer, buffer);
+        _gl.ClearBufferSubData(GLEnum.ShaderStorageBuffer, GLEnum.R32ui, 0, 16, GLEnum.RedInteger, GLEnum.UnsignedInt, &zero);
+        _gl.ClearBufferSubData(GLEnum.ShaderStorageBuffer, GLEnum.R32ui, 4, 8, GLEnum.RedInteger, GLEnum.UnsignedInt, &one);
     }
 
     private void ClearCounts(int set)
@@ -274,12 +369,18 @@ internal sealed unsafe class GlLodCuller : IDisposable
     {
         ClearCounts(set);
         _program.SetUniform("uPass", (int)pass);
-        BindNodes();
+        _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 1, _nodeBuffer);
+        _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 2, _drawnBuffer);
         _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 3, _runBuffer);
         _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 4, _commandBuffers[set]);
         _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 5, _countBuffers[set]);
         _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 6, _visibleBuffer);
-        _gl.DispatchCompute((uint)(_slots!.Grid.Count + WorkGroup - 1) / WorkGroup, 1, 1);
+        // The two dispatches touch different nodes and share only atomic counters, so they need no barrier between them.
+        _program.SetUniform("uFar", false);
+        _gl.DispatchCompute((uint)(_slots!.Grid.Levels[0].Count + WorkGroup - 1) / WorkGroup, 1, 1);
+        _program.SetUniform("uFar", true);
+        _gl.BindBuffer(BufferTargetARB.DispatchIndirectBuffer, _drawnBuffer);
+        _gl.DispatchComputeIndirect(0);
         _gl.MemoryBarrier(MemoryBarrierMask.CommandBarrierBit | MemoryBarrierMask.ShaderStorageBarrierBit | MemoryBarrierMask.BufferUpdateBarrierBit);
     }
 
@@ -304,22 +405,25 @@ internal sealed unsafe class GlLodCuller : IDisposable
         }
     }
 
-    // The counters are read without waiting: the GPU copies them into mapped memory and a fence tells when they arrived.
-    private void RequestTotals()
+    // The results are read without waiting: the GPU copies them into mapped memory and a fence tells when they arrived.
+    private void RequestResults()
     {
         if (_fences[_nextReadback] != 0) return;
+        int slot = _nextReadback * SlotBytes;
         _gl.BindBuffer(BufferTargetARB.CopyWriteBuffer, _readback);
-        for (int set = 0; set < 2; set++)
-        {
-            _gl.BindBuffer(BufferTargetARB.CopyReadBuffer, _countBuffers[set]);
-            _gl.CopyBufferSubData(CopyBufferSubDataTarget.CopyReadBuffer, CopyBufferSubDataTarget.CopyWriteBuffer, 0,
-                (2 * _nextReadback + set) * TotalsBytes, TotalsBytes);
-        }
+        for (int set = 0; set < 2; set++) Copy(_countBuffers[set], slot + set * TotalsBytes, TotalsBytes);
+        Copy(_requestBuffer, slot + 2 * TotalsBytes, RequestBytes * (MaxRequests + 1));
         _fences[_nextReadback] = _gl.FenceSync(SyncCondition.SyncGpuCommandsComplete, SyncBehaviorFlags.None);
         _nextReadback = (_nextReadback + 1) % Readbacks;
+
+        void Copy(uint source, int offset, int bytes)
+        {
+            _gl.BindBuffer(BufferTargetARB.CopyReadBuffer, source);
+            _gl.CopyBufferSubData(CopyBufferSubDataTarget.CopyReadBuffer, CopyBufferSubDataTarget.CopyWriteBuffer, 0, offset, (nuint)bytes);
+        }
     }
 
-    private void PollTotals()
+    private void PollResults()
     {
         // Oldest first, so the newest arrived result stays.
         for (int i = 0; i < Readbacks; i++)
@@ -329,19 +433,30 @@ internal sealed unsafe class GlLodCuller : IDisposable
             if (_gl.ClientWaitSync(_fences[slot], (SyncObjectMask)0, 0) is not (GLEnum.AlreadySignaled or GLEnum.ConditionSatisfied)) return;
             _gl.DeleteSync(_fences[slot]);
             _fences[slot] = 0;
-            Totals first = _totals[2 * slot], second = _totals[2 * slot + 1];
+            byte* result = _results + slot * SlotBytes;
+            Totals first = ((Totals*)result)[0], second = ((Totals*)result)[1];
             (FrameChunks, FrameCommands, FrameFaces) = ((int)(first.Nodes + second.Nodes), (int)(first.Commands + second.Commands), (long)first.Faces + second.Faces);
+            uint* count = (uint*)(result + 2 * TotalsBytes);
+            _requests.Clear();
+            foreach (ref readonly var request in new ReadOnlySpan<Request>(count + 4, (int)Math.Min(*count, MaxRequests)))
+                _requests.Add(Unpack(request));
+            ResultFrames++;
         }
     }
+
+    internal static LodRequest Unpack(in Request request) =>
+        new(new ChunkCoord((short)request.KeyXZ, (short)request.KeyYL, (short)(request.KeyXZ >> 16), (byte)((request.KeyYL >> 16) & 15)),
+            (request.KeyYL & ChildrenBit) != 0, request.Priority);
 
     public void Dispose()
     {
         foreach (nint fence in _fences) if (fence != 0) _gl.DeleteSync(fence);
         _gl.BindBuffer(BufferTargetARB.CopyWriteBuffer, _readback);
         _gl.UnmapBuffer(BufferTargetARB.CopyWriteBuffer);
-        foreach (uint buffer in (uint[])[_nodeBuffer, _hiddenBuffer, _runBuffer, _visibleBuffer, _readback, .. _commandBuffers, .. _countBuffers]) _gl.DeleteBuffer(buffer);
+        foreach (uint buffer in (uint[])[_nodeBuffer, _hiddenBuffer, _runBuffer, _visibleBuffer, _refinedBuffer, _drawnBuffer, _requestBuffer, _readback, .. _queues, .. _commandBuffers, .. _countBuffers]) _gl.DeleteBuffer(buffer);
         _gl.DeleteVertexArray(_vao);
         _program.Dispose();
+        _walk.Dispose();
         _pyramid?.Dispose();
     }
 }

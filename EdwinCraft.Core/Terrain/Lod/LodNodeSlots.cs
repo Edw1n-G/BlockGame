@@ -57,7 +57,7 @@ public sealed class LodNodeSlots(LodGrid grid)
 
     private static long DistanceSquared(ChunkCoord coord, ChunkCoord player)
     {
-        var center = Selection.LodRing.ParentOf(player, coord.LodLevel);
+        var center = LodTree.ParentOf(player, coord.LodLevel);
         long x = WorldWrap.ChunkDelta(coord.X - center.X, coord.LodLevel), y = coord.Y - center.Y, z = WorldWrap.ChunkDelta(coord.Z - center.Z, coord.LodLevel);
         return x * x + y * y + z * z;
     }

@@ -271,9 +271,9 @@ public class Menu : IStates
                     }
                     
                     int size = GameSettings.Current.MapSize;
-                    if (ui.Add(new Egui.Widgets.Slider<int>(ref size, 1, 500).Text(T("menu.settings.world_size"))).Changed)
+                    if (ui.Add(new Egui.Widgets.Slider<int>(ref size, 10, GameSettings.MaxMapSize).Text(T("menu.settings.world_size"))).Changed)
                     {
-                        GameSettings.Current.SetMapSize(size);
+                        GameSettings.Current.SetMapSize(GameSettings.TileableMapSize(size));
                     }
                     
                     var settings = GameSettings.Current;

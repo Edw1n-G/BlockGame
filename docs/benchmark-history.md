@@ -550,3 +550,50 @@ just ended (fixed afterwards); that column uses two repeats.
   and 20 and 267 with the PS1 look, no differing pixel.
 - CPU path against GPU culling at a fixed camera: 77 of 2,073,600 pixels differ in color; with and without Hi-Z 59 do.
   The depth comparison shows no missing surface, so these are most likely ties at equal depth that the draw order decides.
+
+## 2026-12-16 — GPU-requested LOD octree, view distance up to 8 km
+
+Phases 1 and 4 of [lod-octree-plan.md](lod-octree-plan.md): `lod.comp` chooses the nodes by screen error and requests
+missing ones; the fixed rings are gone. Candidate: the working tree this entry is committed with; parent `9ed56af`.
+Same machine as the baseline. **Tier C performance gate pending**: these are exploratory Smoke runs of patched builds
+(benchmark cap raised to 5000 FPS), not a gate verdict. Landscape world, render distance 20/15, flight at height 150,
+15 s × 3 repeats, medians. The parent was measured before and after the candidates.
+
+| | Parent, about 2.5 km | Octree, 2,560 blocks | Octree, 8,192 blocks |
+| --- | ---: | ---: | ---: |
+| Frame p50 (ms) | 0.347 / 0.348 | 0.428 | 0.542 |
+| Frame p99 (ms) | 0.814 / 0.805 | 0.932 | 1.145 |
+| GPU p50 (ms) | 0.326 / 0.326 | 0.402 | 0.516 |
+| Render CPU p50 (ms) | 0.083 / 0.083 | 0.098 | 0.107 |
+| Draw commands | 2052 / 2047 | 1998 | 2539 |
+| Faces (million) | 1.64 / 1.64 | 1.54 | 2.64 |
+| Reserved mesh memory, peak (GiB) | 0.375 | 0.5 | 1.125 |
+
+The parent's world had map size 500, the candidate's 600, so that 8 km fit. The terrain near the flight is the same.
+
+### Loading (single runs, 24 threads, 8,192 blocks)
+
+| | First version | Final |
+| --- | ---: | ---: |
+| Everything loaded after the start (s) | 22.3 | 6.8 |
+| Working set afterwards (GB) | 1.5 | 0.7 |
+
+About 122,000 far nodes. The first version shared the mesh RAM limit with LOD0 and got 100 far meshes per 60 Hz update
+at most, with under four cores busy. Far meshes now have their own limit and drop their CPU copy after the upload.
+Flights at 32 and 100 blocks/s (the slider's maximum) kept at most a few hundred nodes loading. At 300 blocks/s the far levels
+fall behind: after 19 s nodes had dropped from 132,000 to 28,000, the coarsest level included.
+
+### Findings
+
+- The octree costs about 0.08 ms GPU time at the old view distance. Where it goes was not measured separately; the tree
+  walk is the new work. Reaching 3.2 times as far costs another 0.11 ms.
+- The world has terrain up to 8 km high, so nodes above the player are many (about a third are above 1 km).
+
+### Correctness checks on the GPU
+
+- GPU against the CPU twin with a still camera, at heights 150 and 1400 and on planets of map size 60, 100 and 512. In
+  the scene whose difference was mapped (height 150), the pixels that differ are animated water plus a few isolated
+  ones; land is equal. In all five scenes at most 0.1 % of the pixels differ by more than 16 of 255.
+- Near plane 0.1 against 1.0 (ten times the depth resolution) changes 0.14 % of the pixels by more than 16 of 255 at
+  heights 900 and 2500, so a different depth buffer was not introduced.
+- Full suite: 1158 of 1158 tests pass.

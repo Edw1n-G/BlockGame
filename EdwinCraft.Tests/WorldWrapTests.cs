@@ -3,6 +3,7 @@ using EdwinCraft.Core.Engine;
 using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain;
 using EdwinCraft.Core.Terrain.Generation;
+using EdwinCraft.Core.Terrain.Lod;
 using EdwinCraft.Core.Terrain.Selection;
 using System.Numerics;
 
@@ -26,11 +27,26 @@ public sealed class WorldWrapTests : IDisposable
     public void FarLevelsThatDoNotTileThePeriodAreLeftOut()
     {
         // Period 40 chunks: whole LOD3 chunks (8 LOD0 chunks) fit, LOD4 chunks (16) do not.
-        var settings = new EdwinCraft.Core.Settings.GameSettings { Lod1Distance = 40, LodLevels = 4 };
-        var rings = EdwinCraft.Terrain.Selection.LodRingRequestor.RingsFor(settings, new ChunkCoord(0, 0, 0, 0));
-        Assert.Equal(3, rings.Levels);
-        // Every ring, grown by one chunk, stays within half the period of its level.
-        for (int level = 1; level <= 3; level++) Assert.True(rings.Horizontal[level] + 1 < (40 >> level) / 2.0);
+        var tree = new LodTree(new GameSettings { RenderDistance = 5, VerticalRenderDistance = 5, Lod1Distance = 4 });
+        Assert.Equal(3, tree.Top);
+        // Half the circumference is the farthest terrain there is.
+        Assert.Equal(Half, tree.ViewDistance);
+        // Around the whole planet, no root is requested twice.
+        var requests = new List<LodRequest>();
+        tree.CollectRequests(new Vector3(300, 0, -310), _ => null, requests);
+        Assert.Equal(requests.Count, requests.Distinct().Count());
+        Assert.Equal(25, requests.Select(r => (r.Node.X, r.Node.Z)).Distinct().Count());
+    }
+
+    [Fact]
+    public void ANewWorldIsLargeEnoughForTheLongestViewDistance()
+    {
+        WorldWrap.Configure(GameSettings.DefaultMapSize);
+        var tree = new LodTree(new GameSettings());
+        Assert.Equal((6, 8192f), (tree.Top, tree.ViewDistance));
+        // Worlds from before keep their size and see half way around.
+        WorldWrap.Configure(GameSettings.LegacyMapSize);
+        Assert.Equal(1600, new LodTree(new GameSettings()).ViewDistance);
     }
 
     [Fact]
@@ -174,20 +190,20 @@ public sealed class WorldWrapTests : IDisposable
     }
 
     [Fact]
-    public void LodRing_ParentsAndChildren_StayCanonical()
+    public void LodTree_ParentsAndChildren_StayCanonical()
     {
-        var parent = LodRing.ParentOf(new ChunkCoord(-20, 0, 19, 0));
+        var parent = LodTree.ParentOf(new ChunkCoord(-20, 0, 19, 0), 1);
         Assert.Equal(new ChunkCoord(-10, 0, 9, 1), parent);
         Span<ChunkCoord> children = stackalloc ChunkCoord[8];
-        LodRing.Children(new ChunkCoord(-10, 0, 9, 1), children);
+        LodTree.Children(new ChunkCoord(-10, 0, 9, 1), children);
         foreach (var child in children) Assert.InRange(child.X, -20, 19);
     }
 
     [Fact]
-    public void Lod1AcrossTheBorder_IsCoveredByLod0AroundThePlayer()
+    public void NodesAcrossTheBorder_AreNear()
     {
-        // Player in the last chunk before +X; LOD1 chunk -10 covers LOD0 chunks -20 and -19 just beyond.
-        Assert.True(LodRing.CoveredByLod0(new ChunkCoord(-10, 0, 0, 1), new ChunkCoord(19, 0, 0, 0), 8, 6));
+        // Camera in the last chunk before +X; LOD1 chunk -10 begins just beyond the border.
+        Assert.Equal(8, LodTree.Distance(new ChunkCoord(-10, 0, 0, 1), new Vector3(Half - 8, 5, 5)), 0.01f);
     }
 
     [Fact]

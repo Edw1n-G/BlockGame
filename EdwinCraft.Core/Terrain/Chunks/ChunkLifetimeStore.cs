@@ -22,6 +22,12 @@ internal sealed class ChunkLifetimeStore
         }
     }
 
+    /// <summary>Whether a request still waits for its data, so a job for an unloaded chunk can stop early.</summary>
+    public bool IsCurrent(ChunkCoord coord, long generation)
+    {
+        lock (Gate) return _pending.TryGetValue(coord, out long current) && current == generation;
+    }
+
     public bool Publish(ChunkCoord coord, long generation, ChunkData data)
     {
         lock (Gate)

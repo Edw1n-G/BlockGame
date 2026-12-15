@@ -45,7 +45,8 @@ public sealed class DedicatedServer : IDisposable
     {
         _log = log ?? Console.WriteLine;
         Options = options;
-        var settings = new GameSettings { Seed = options.Seed };
+        // Saved edits do not name the map size they were made on, so every server world keeps the one servers always had.
+        var settings = new GameSettings { Seed = options.Seed, MapSize = GameSettings.LegacyMapSize };
         _session = new EngineSession(settings);
         var registry = _session.BlockRegistry;
         _terrain = new TerrainCollision(_session.TerrainGenerator, registry);

@@ -1,14 +1,20 @@
 # Umbauplan: Cubic-Chunk-Octree mit GPU-gesteuerter LOD-Auswahl (Voxy-Stil)
 
-Status (2026-12-15): Phase 0, 1b, 3 und 5 sind gebaut (Messwerte in `benchmark-history.md`). Offen sind die Auswahl
-nach Bildschirmfehler (1), LOD-Daten aus den Kindern (2), die Traversierung mit Request-Buffer (4) und die Nähte (6).
+Status (2026-12-16): Phase 0, 1, 1b, 3, 4 und 5 sind gebaut (Messwerte in `benchmark-history.md`). Die Ringe sind
+entfernt, die Sichtweite reicht bis 8.192 Blöcke. Offen sind LOD-Daten aus den Kindern (2) und die Nähte (6).
 
 Abweichungen vom Plan:
 
 - Phase 3 und 5 kamen vor Phase 1: Die Messung zeigte, dass die CPU-Schleife über alle Chunks rund viermal so viel
-  kostete wie die GPU. Welche Chunks geladen werden, entscheiden weiter die Ringe. Der Shader prüft alle Einträge des
-  Arrays in einem Durchlauf statt den Baum von oben nach unten.
-- `hiddenOctants` rechnet schon der Culling-Shader aus, indem er die Kinder über ihre Koordinate nachschlägt.
+  kostete wie die GPU.
+- Die Traversierung heißt `lod.comp`, `LodSelector` heißt `LodTree`, `LodResidency` heißt `LodStreamer`. `cull.comp`
+  liest danach die LOD0-Zellen und die Liste der gewählten fernen Knoten.
+- Entladen wird nach derselben Entfernungsregel wie beim Verfeinern (mit 25 % Reserve) statt nach `lastUsed` von der
+  GPU. Das braucht keinen weiteren Rückkanal, und Eltern überleben ihre Kinder immer.
+- LOD0 fordert die GPU nicht an (Abschnitt 2.5): Physik und Bauen brauchen die Blöcke um den Spieler immer.
+- `Lod1Distance` bleibt als Detailregler, weil "Entfernung in eigenen Chunks" dasselbe ist wie ein fester Winkel pro
+  Zelle. `LodLevels` ist durch `ViewDistance` ersetzt, die Zahl der Level ergibt sich daraus.
+- Ferne Chunks vermaschen sich ohne Nachbarn (eigene Randzellen), und einheitliche Knoten werden nicht verfeinert.
 - Glatte Meshes (ab LOD2) sind noch nicht nach Richtung gruppiert. Sie stellen rund 90 % der gezeichneten Faces,
   deshalb bringt das Richtungs-Culling bisher nur etwa 5 % weniger Faces.
 

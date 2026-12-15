@@ -41,7 +41,7 @@ internal sealed class GlChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
 
     // Two 16-byte rows match std430 and leave space for future chunk metadata. The origin is in whole blocks so the
     // shader can subtract the camera's block exactly (camera-relative rendering, see CameraOrigin).
-    // HiddenOctants: bit i hides the faces in octant i (LodRing.Children order), where a child one level down draws.
+    // HiddenOctants: bit i hides the faces in octant i (LodTree.Children order), where a child one level down draws.
     // Flags: bit 0 = smooth far-terrain triangles (SurfaceNets records) instead of block faces.
     [StructLayout(LayoutKind.Sequential)]
     internal struct ChunkTransform

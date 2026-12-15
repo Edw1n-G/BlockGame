@@ -267,7 +267,7 @@ public class Renderer : IDisposable
             _drawList.Add(chunk, inTarget, wrapReference);
         }
 
-        _pagedMeshes?.BeginDraw();
+        _pagedMeshes?.BeginDraw(_camera.Position);
         foreach (var entry in _drawList.Sort())
         {
             var chunk = entry.Chunk;

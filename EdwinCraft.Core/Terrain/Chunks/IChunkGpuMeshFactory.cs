@@ -10,5 +10,7 @@ public interface IChunkGpuMeshFactory
     /// 8-byte records per triangle) instead of packed block faces.
     /// </summary>
     IChunkGpuMesh Create(ReadOnlySpan<uint> faces, System.Numerics.Matrix4x4 model, bool smooth) => Create(faces, model);
+    /// <summary>Uploads block faces whose records are grouped by direction, so a renderer can skip whole groups.</summary>
+    IChunkGpuMesh Create(ReadOnlySpan<uint> faces, System.Numerics.Matrix4x4 model, Meshing.FaceGroups groups) => Create(faces, model);
     void Update(IChunkGpuMesh mesh, ReadOnlySpan<uint> faces);
 }

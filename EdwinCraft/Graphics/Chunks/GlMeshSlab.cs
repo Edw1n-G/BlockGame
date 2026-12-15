@@ -14,7 +14,7 @@ internal sealed class GlMeshSlab : IDisposable
         gl.BindBuffer(BufferTargetARB.ShaderStorageBuffer, _faces);
         gl.BufferData(BufferTargetARB.ShaderStorageBuffer, (nuint)bytes, null, BufferUsageARB.DynamicDraw);
         gl.BindBuffer(BufferTargetARB.DrawIndirectBuffer, _indirect);
-        gl.BufferData(BufferTargetARB.DrawIndirectBuffer, (nuint)(pages * 16), null, BufferUsageARB.StreamDraw);
+        gl.BufferData(BufferTargetARB.DrawIndirectBuffer, (nuint)(pages * Core.Terrain.Chunks.MeshSlabBudget.CommandBytesPerPage), null, BufferUsageARB.StreamDraw);
         var error = gl.GetError();
         if (error != GLEnum.NoError) { Dispose(); throw new InvalidOperationException($"Slab allocation failed: {error}"); }
     }

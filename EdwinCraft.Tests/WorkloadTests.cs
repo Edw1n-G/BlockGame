@@ -1,6 +1,7 @@
 using EdwinCraft.Benchmarks.Workloads;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Terrain;
+using EdwinCraft.Core.Terrain.Meshing;
 using System.Buffers.Binary;
 using System.Numerics;
 
@@ -98,17 +99,18 @@ public class WorkloadTests
         using var m = f.Build(); var v = MeshWorkload.Vertices(m); var indices = MeshWorkload.Indices(m);
         Assert.Equal(24 * 16, v.Length); Assert.Equal(36, indices.Length);
         Vector3[] normals = [Vector3.UnitY, -Vector3.UnitY, Vector3.UnitZ, -Vector3.UnitZ, -Vector3.UnitX, Vector3.UnitX];
-        for (int face = 0; face < 6; face++)
+        for (int quad = 0; quad < 6; quad++)
         {
+            int face = FaceGroups.StorageOrder[quad];
             for (int i = 0; i < 4; i++)
             {
-                int offset = (face * 4 + i) * 16;
+                int offset = (quad * 4 + i) * 16;
                 Assert.Equal(env.Registry.Get(grass, face), BinaryPrimitives.ReadUInt16LittleEndian(v.Slice(offset + 12, 2)));
                 Assert.Equal(0, v[offset + 14]);
             }
             for (int tri = 0; tri < 2; tri++)
             {
-                int start = face * 6 + tri * 3;
+                int start = quad * 6 + tri * 3;
                 var a = Position(v, (int)indices[start]); var b = Position(v, (int)indices[start + 1]); var c = Position(v, (int)indices[start + 2]);
                 Assert.True(Vector3.Dot(Vector3.Cross(b - a, c - a), normals[face]) > 0);
             }

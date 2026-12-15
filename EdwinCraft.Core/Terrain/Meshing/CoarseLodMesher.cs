@@ -2,19 +2,16 @@ using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Terrain.Chunks;
 using System.Numerics;
-using System.Runtime.CompilerServices;
 
 namespace EdwinCraft.Core.Terrain.Meshing;
 
 /// <summary>
 /// Meshes blocky far-terrain chunks (LOD 1 and up), where each block covers 2^n world blocks per axis. Same face
-/// culling as LOD0, without AO; neighbors are looked up at the chunk's own level.
+/// culling as LOD0 (<see cref="RowMasks"/>), without AO, light or see-through blocks; neighbors are looked up at the
+/// chunk's own level.
 /// </summary>
 public class CoarseLodMesher : BaseMesher
 {
-    private ushort[] _blockData = [];
-    private ushort[]?[] _neighborCache = new ushort[27][];
-    
     public CoarseLodMesher(ChunkCoord position, ChunkData chunkData, ChunkProvider provider, BlockRegistry blockRegistry)
         : this(position, chunkData, provider, blockRegistry, null) { }
 
@@ -23,136 +20,47 @@ public class CoarseLodMesher : BaseMesher
     : base(provider, blockRegistry)
     {
         if (position.LodLevel == 0) throw new ArgumentException("LOD0 chunks use Lod0Mesher.", nameof(position));
-        this.ChunkPosition = position;
+        ChunkPosition = position;
         SourceChunkData = chunkData;
         // Capture before borrowing blocks: an edit during capture conservatively rejects this build.
         SourceMeshRevision = chunkData.MeshRevision;
+        // Scale local blocks by 2^n before translating to world coordinates.
+        int scale = 1 << position.LodLevel;
+        model = Matrix4x4.CreateScale(scale) * Matrix4x4.CreateTranslation(
+            new Vector3(position.X * 16 * scale, position.Y * 16 * scale, position.Z * 16 * scale));
         if (chunkData.Blocks is not { } blocks) return;
-        this._blockData = blocks;
-        CreateNeighborCache();
+        var neighborhood = RowMasks.Neighborhood(_provider, position, blocks);
         snapshotsCaptured?.Invoke();
-        BuildMeshData();
+        Build(blocks, neighborhood);
     }
-    
-    private void CreateNeighborCache()
+
+    private void Build(ushort[] blocks, ushort[]?[] neighborhood)
     {
-        for (int dx = -1; dx <= 1; dx++)
+        Span<uint> air = stackalloc uint[RowMasks.Length];
+        RowMasks.BuildAir(neighborhood, air);
+        Span<int> starts = stackalloc int[FaceGroups.Count + 1];
+        for (int group = 0; group < FaceGroups.Count; group++)
         {
-            for (int dy = -1; dy <= 1; dy++)
-            {
-                for (int dz = -1; dz <= 1; dz++)
-                {
-                    int cacheIndex = (dx + 1) * 9 + (dy + 1) * 3 + (dz + 1);
-
-                    // Reuse this chunk's block array for the center cache entry.
-                    if (dx == 0 && dy == 0 && dz == 0)
-                    {
-                        _neighborCache[cacheIndex] = _blockData;
-                        continue;
-                    }
-
-                    ChunkCoord neighborCoord = new ChunkCoord(
-                        ChunkPosition.X + dx,
-                        ChunkPosition.Y + dy,
-                        ChunkPosition.Z + dz,
-                        ChunkPosition.LodLevel
-                    );
-
-                    if (_provider.Chunkdata.TryGetValue(neighborCoord, out var neighborChunk))
-                    {
-                        _neighborCache[cacheIndex] = neighborChunk.Blocks;
-                    }
-                    else
-                    {
-                        _neighborCache[cacheIndex] = null;
-                    }
-                }
-            }
-        }
-    }
-    
-    private void BuildMeshData()
-    {
-        
-        // BaseMesher clears rented lists; only grow their retained capacity when needed.
-        Faces.EnsureCapacity(EstimatedFaceWords);
-        
-        ushort[] data = _blockData;
-
-        for (int x = 0; x < 16; x++)
-        {
+            starts[group] = (int)_faceCount;
+            int face = FaceGroups.StorageOrder[group];
+            var direction = RowMasks.Directions[face];
+            for (int x = 0; x < 16; x++)
             for (int y = 0; y < 16; y++)
             {
-                for (int z = 0; z < 16; z++)
+                uint visible = ~air[RowMasks.Index(x, y)] & RowMasks.Interior & RowMasks.Toward(air, x, y, direction);
+                if (visible == 0) continue;
+                var words = AppendFaces(BitOperations.PopCount(visible));
+                uint position = (uint)x | ((uint)y << 4) | ((uint)face << 12);
+                for (int i = 0; visible != 0; visible &= visible - 1, i += 2)
                 {
-                    int idx = x * 256 + y * 16 + z;
-
-                    if (data[idx] == 0) continue;
-
-                    if (!IsBlock(x, y + 1, z)) CreateCubeFace(x, y, z, BlockDefinitionLoader.Top);
-                    if (!IsBlock(x, y - 1, z)) CreateCubeFace(x, y, z, BlockDefinitionLoader.Bottom);
-                    if (!IsBlock(x, y, z + 1)) CreateCubeFace(x, y, z, BlockDefinitionLoader.Front);
-                    if (!IsBlock(x, y, z - 1)) CreateCubeFace(x, y, z, BlockDefinitionLoader.Back);
-                    if (!IsBlock(x - 1, y, z)) CreateCubeFace(x, y, z, BlockDefinitionLoader.Left);
-                    if (!IsBlock(x + 1, y, z)) CreateCubeFace(x, y, z, BlockDefinitionLoader.Right);
+                    int z = BitOperations.TrailingZeroCount(visible) - 1;
+                    words[i] = position | ((uint)z << 8) | ((uint)_blockRegistry.Get(blocks[x * 256 + y * 16 + z], face) << 15);
+                    words[i + 1] = 0;
                 }
             }
         }
-        
-        // Scale local blocks by 2^n before translating to world coordinates.
-        int scale = 1 << ChunkPosition.LodLevel;
-        model = Matrix4x4.CreateScale(scale) * Matrix4x4.CreateTranslation(
-            new Vector3(ChunkPosition.X * 16 * scale, ChunkPosition.Y * 16 * scale, ChunkPosition.Z * 16 * scale));
-        // Release local references; the provider retains the block data.
-        _neighborCache = [];
-        _blockData = [];
-    }
-    
-    private void CreateCubeFace(int x, int y, int z, int face)
-    {
-        int id = _blockData[x * 256 + y * 16 + z];
-        ushort textureLayer = _blockRegistry.Get(id, face);
-        
-        AddFace(x, y, z, face, textureLayer);
-    }
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private bool IsBlock(int x, int y, int z)
-    {
-        // An unsigned comparison checks both the lower and upper coordinate bounds.
-        if ((uint)x < 16u && (uint)y < 16u && (uint)z < 16u)
-        {
-            return _blockData[x * 256 + y * 16 + z] != 0; 
-        }
-
-        // Consult the neighbor cache only when coordinates leave this chunk.
-        return IsBlockNeighbor(x, y, z);
-    }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private bool IsBlockNeighbor(int x, int y, int z)
-    {
-        int cx = 1;
-        int cy = 1;
-        int cz = 1;
-
-        // Wrap local coordinates and select the corresponding neighbor.
-        if (x < 0)       { cx = 0; x += 16; }
-        else if (x > 15) { cx = 2; x -= 16; }
-
-        if (y < 0)       { cy = 0; y += 16; }
-        else if (y > 15) { cy = 2; y -= 16; }
-
-        if (z < 0)       { cz = 0; z += 16; }
-        else if (z > 15) { cz = 2; z -= 16; }
-
-        var neighborData = _neighborCache[cx * 9 + cy * 3 + cz];
-
-        if (neighborData != null)
-        {
-            return neighborData[x * 256 + y * 16 + z] != 0;
-        }
-
-        return false;
+        starts[FaceGroups.Count] = (int)_faceCount;
+        Groups = new FaceGroups(starts);
     }
 }
 

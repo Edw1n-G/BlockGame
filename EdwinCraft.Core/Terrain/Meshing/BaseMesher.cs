@@ -70,6 +70,18 @@ public class BaseMesher : IDisposable
         _faceCount++;
     }
 
+    /// <summary>Appends room for <paramref name="count"/> face records (two words each) and returns it; fill every word.</summary>
+    protected Span<uint> AppendFaces(int count)
+    {
+        int start = Faces.Count;
+        CollectionsMarshal.SetCount(Faces, start + count * 2);
+        _faceCount += (uint)count;
+        return CollectionsMarshal.AsSpan(Faces)[start..];
+    }
+
+    /// <summary>Direction groups of the records; default when the mesher does not group them.</summary>
+    internal FaceGroups Groups { get; private protected set; }
+
     /// <summary>Appends already packed records (two words each) and counts them as faces.</summary>
     protected void AddRecords(ReadOnlySpan<uint> words)
     {
@@ -93,7 +105,7 @@ public class BaseMesher : IDisposable
         {
             var faces = CollectionsMarshal.AsSpan(Faces);
             var factory = _provider.GpuMeshFactory;
-            GpuMesh = Smooth ? factory.Create(faces, model, smooth: true) : factory.Create(faces, model);
+            GpuMesh = Smooth ? factory.Create(faces, model, smooth: true) : factory.Create(faces, model, Groups);
         }
 
         ReturnCpuBuffer();

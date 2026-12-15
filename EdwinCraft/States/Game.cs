@@ -140,7 +140,7 @@ public class Game : IStates
             startTime = savedWorld?.TimeOfDay ?? saved.TimeOfDay ?? DayCycle.StartTime;
         }
         _clock = new WorldClock(settings, startTime, savedWorld?.WeatherSeconds ?? 0);
-        if (benchmark) _playerCamera.Rotate(0, -ScriptedMovementInput.StartPitchDegrees);
+        if (benchmark) _playerCamera.Rotate(0, -EdwinCraft.Diagnostics.FrameBenchmarkRun.Options!.PitchDegrees);
 
         _sinceDeath = null;
         _player.Respawned += () => _sinceDeath = System.Diagnostics.Stopwatch.StartNew();
@@ -296,6 +296,8 @@ public class Game : IStates
             if (retro) (_retro ??= new RetroPostProcess(_gl)).Begin(window.X, window.Y);
             var scene = RetroPostProcess.SceneSize(window.X, window.Y);
             _playerRenderer.ViewportHeight = retro ? scene.Height : window.Y;
+            _playerRenderer.ViewportWidth = retro ? scene.Width : window.X;
+            _playerRenderer.Framebuffer = retro ? _retro!.Framebuffer : 0;
             _playerRenderer.VertexSnapGrid = retro ? RetroPostProcess.SnapGrid(scene) : System.Numerics.Vector2.Zero;
             _playerRenderer.Clear();
             if (_benchmark == null)
@@ -322,6 +324,7 @@ public class Game : IStates
         }
         var size = WindowSetup.Window.FramebufferSize;
         _screenshots?.AfterFrame(size.X, size.Y);
+        _benchmark?.DrawWork(_playerRenderer.Coverage!.Commands, _playerRenderer.Coverage.Faces);
         _benchmark?.EndFrame(deltaTime, System.Diagnostics.Stopwatch.GetElapsedTime(renderStart).TotalMilliseconds,
             _chunkProvider, _playerRenderer.Coverage?.Resident ?? 0, _playerRenderer.Coverage?.Drawn ?? 0, _chunkRequestor.LastUpdateFailure != null, !_chunkRequestor.IsUpdating);
         if (_benchmark?.Finished == true) WindowSetup.Window.Close();

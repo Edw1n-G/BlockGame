@@ -27,6 +27,7 @@ public sealed class FrameBenchmarkRun
     private readonly string _workload;
     private double _start = -1, _lastUpdate, _lastFrame, _nextSample = 1;
     private int _stableFrames;
+    private long _drawCommands, _drawFaces;
     private PipelineCounts _baseline;
     private GpuFrameTimer? _gpuTimer;
     private readonly Action<int, double> _recordGpuTime;
@@ -46,7 +47,7 @@ public sealed class FrameBenchmarkRun
         _shape = ChunkSelectionShape.Create(settings.RenderDistance, settings.VerticalRenderDistance)!;
         _environment = JsonSerializer.SerializeToElement(BenchmarkEvidence.EnvironmentInfo(graphics), BenchmarkEvidence.Json);
         _header = BenchmarkEvidence.Capture(options.Mode, _environment, AppContext.BaseDirectory);
-        _workload = FormattableString.Invariant($"{options.Script}/v{ScriptedMovementInput.Version}; duration={options.Duration}; seed={settings.Seed}; start={ScriptedMovementInput.StartPosition.X},{ScriptedMovementInput.StartPosition.Y},{ScriptedMovementInput.StartPosition.Z}; yaw={ScriptedMovementInput.StartYawDegrees}; pitch={ScriptedMovementInput.StartPitchDegrees}; speed={settings.PlayerMoveSpeed}; yawRate={ScriptedMovementInput.YawDegreesPerSecond}; rd={settings.RenderDistance}; vertical={settings.VerticalRenderDistance}; msaa={settings.Msaa}; vsync=false; cap={options.FrameCapHz}; updates={ScriptedMovementInput.NominalUpdatesPerSecond}; size=800x600; overlay=false; meshLimit={settings.MaxChunkMeshesInRam}; workers={EdwinCraft.Core.Common.CoreAvailability.GetTaskCores()}; warmup=initial-streaming-settled-30-consecutive-under-50ms; worldName={options.World}; mapSize={settings.MapSize}; world={settings.Worldtype}");
+        _workload = FormattableString.Invariant($"{options.Script}/v{ScriptedMovementInput.Version}; duration={options.Duration}; seed={settings.Seed}; start={ScriptedMovementInput.StartPosition.X},{ScriptedMovementInput.StartPosition.Y},{ScriptedMovementInput.StartPosition.Z}; yaw={ScriptedMovementInput.StartYawDegrees}; pitch={options.PitchDegrees}; speed={settings.PlayerMoveSpeed}; yawRate={ScriptedMovementInput.YawDegreesPerSecond}; rd={settings.RenderDistance}; vertical={settings.VerticalRenderDistance}; msaa={settings.Msaa}; vsync=false; cap={options.FrameCapHz}; updates={ScriptedMovementInput.NominalUpdatesPerSecond}; size={options.WindowSize.Width}x{options.WindowSize.Height}; overlay=false; meshLimit={settings.MaxChunkMeshesInRam}; workers={EdwinCraft.Core.Common.CoreAvailability.GetTaskCores()}; warmup=initial-streaming-settled-30-consecutive-under-50ms; worldName={options.World}; mapSize={settings.MapSize}; lodLevels={(settings.Lod ? settings.LodLevels : 0)}; lodDistance={settings.Lod1Distance}; world={settings.Worldtype}");
     }
     internal ChunkSelectionRegion Region(Camera camera) => new(camera.GetChunkCoord(camera.Position), _shape);
 
@@ -84,6 +85,14 @@ public sealed class FrameBenchmarkRun
         _metrics.Distance += Vector3.Distance(before, camera.Position);
     }
 
+    /// <summary>Terrain draw commands and face records submitted this frame. Call before <see cref="EndFrame"/>.</summary>
+    internal void DrawWork(long commands, long faces)
+    {
+        if (!Started || MeasurementComplete || Finished) return;
+        _drawCommands += commands;
+        _drawFaces += faces;
+    }
+
     public void EndFrame(double interval, double renderCpuMs, ChunkProvider provider, int resident, int drawn, bool requestorFailed, bool selectionSettled)
     {
         if (Finished) return;
@@ -94,7 +103,7 @@ public sealed class FrameBenchmarkRun
             var queues = provider.JobScheduler!.QueueDepths;
             var counts = provider.Metrics.Snapshot();
             bool settled = selectionSettled && counts.Requested == counts.Generated && queues == (0, 0) &&
-                provider.PendingMeshRequests.IsEmpty && provider.QueuedForMeshing.IsEmpty && provider.UploadQueue.IsEmpty;
+                provider.PendingMeshRequests.IsEmpty && provider.QueuedForMeshing.IsEmpty && provider.UploadQueue.IsEmpty && provider.FarUploadQueue.IsEmpty;
             _stableFrames = settled && interval > 0 && interval < .05 ? _stableFrames + 1 : 0;
             if (_stableFrames >= 30)
             {
@@ -163,6 +172,9 @@ public sealed class FrameBenchmarkRun
             FrameP95Ms = FrameMetrics.Percentile(frames.Select(f => f.IntervalMs), .95),
             FrameP99Ms = FrameMetrics.Percentile(frames.Select(f => f.IntervalMs), .99),
             FrameMaxMs = frames.Length == 0 ? 0 : frames.Max(f => f.IntervalMs),
+            RenderCpuP50Ms = FrameMetrics.Percentile(frames.Select(f => f.RenderCpuMs), .5),
+            MeanDrawCommands = frames.Length == 0 ? 0 : (double)_drawCommands / frames.Length,
+            MeanDrawnFaces = frames.Length == 0 ? 0 : (double)_drawFaces / frames.Length,
             RenderCpuP95Ms = FrameMetrics.Percentile(frames.Select(f => f.RenderCpuMs), .95),
             GpuTimingMethod = _gpuTimer?.Supported == true ? GpuFrameTimer.Method : "unavailable",
             GpuSamples = gpuTimes.Length, GpuDroppedSamples = _gpuTimer?.Dropped ?? 0,

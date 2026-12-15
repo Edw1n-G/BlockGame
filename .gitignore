@@ -44,3 +44,6 @@ build_output.txt
 *.*~
 .DS_Store
 __pycache__/
+
+# Block edits saved by EdwinCraft.Server when started from the repository root
+server-edits-*.bin

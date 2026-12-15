@@ -464,3 +464,89 @@ about 5.0 µs per chunk with the ring vs 4.8 µs with `EDWINCRAFT_MESH_UPLOAD=su
 (about 25k uploads each), checkerboard world 87 µs vs 122 µs (8192 large meshes, slab
 creation included). These are Smoke numbers, not a performance claim; compare both
 modes on the reference GPU with the "Upload µs per chunk" overlay line.
+
+## 2026-12-13 — Bitmask LOD0 mesher prototype (exploratory, cloud container)
+
+Revision `c82b092ba1` (branch `claude/project-thread-uvgbx5`), `cpu run --case 'meshing/*' --case 'bitmaskmeshing/*'`,
+Measure job, Intel Xeon 2.30 GHz (4 cores, cloud VM), .NET 10.0.16. Same fixtures and identical output (see
+`BitmaskMeshingTests`); only the ratio is meaningful on this machine, not a gated performance claim.
+
+| Fixture | `mesh/*` (Lod0Mesher) | `mesh-bitmask/*` | Ratio |
+| --- | ---: | ---: | ---: |
+| frozen-terrain | 20.6 µs | 7.8 µs | 2.6× |
+| occluded-solid | 16.5 µs | 5.2 µs | 3.2× |
+| exposed-solid | 71.8 µs | 33.9 µs | 2.1× |
+| floor | 41.8 µs | 23.6 µs | 1.8× |
+| checkerboard | 290.5 µs | 173.8 µs | 1.7× |
+| allocated-air | 2.3 µs | 2.5 µs | ~1× |
+| null-air | 0.11 µs | 0.13 µs | ~1× |
+
+Needs confirmation on the reference machine before replacing `Lod0Mesher` (docs/lod-octree-plan.md, phase 1b).
+
+## 2026-12-15 — Bitmask meshing, flat node array, GPU culling and Hi-Z
+
+Ryzen 9 7900X, RTX 5070 Ti (driver 610.88), Windows 11, .NET SDK 10.0.103. **Tier C performance gate pending:** the
+reference profile has no fingerprint yet, so these are measurements on the owner's PC, not a gated claim. Raw output
+was kept outside the repository.
+
+### CPU meshing (`cpu run --mode Measure`, medians)
+
+| Fixture (`mesh/*`) | Before (`c1b9b09`) | After (`13b7595`) | Ratio |
+| --- | ---: | ---: | ---: |
+| frozen-terrain | 15.78 µs | 5.12 µs | 3.1× |
+| occluded-solid | 12.40 µs | 3.61 µs | 3.4× |
+| exposed-solid | 63.94 µs | 12.49 µs | 5.1× |
+| floor | 37.53 µs | 8.03 µs | 4.7× |
+| checkerboard | 227.99 µs | 64.65 µs | 3.5× |
+| allocated-air | 1.49 µs | 1.71 µs | 0.9× |
+| null-air | 0.030 µs | 0.026 µs | ~1× |
+
+LOD1 and LOD2 frozen-terrain take 3.2 µs after the change; their old value was not measured.
+
+### Landscape flight (`--world landscape --render-distance 20 --vertical-distance 15 --mode Measure`, 30 s × 5, 500 FPS cap)
+
+Medians of the repeats, all valid, clean revisions. `0ec51c4` is the new mesher, `842747f` adds GPU culling,
+`13b7595` adds Hi-Z.
+
+| | `73ef2d8` before | `0ec51c4` directions off | `0ec51c4` directions on | `842747f` CPU path | `842747f` GPU culling | `13b7595` Hi-Z off | `13b7595` Hi-Z on |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Render CPU p50 (ms) | 1.612 | 1.654 | 1.642 | 1.630 | 0.005 | 0.015 | 0.017 |
+| Render CPU p95 (ms) | 2.283 | 2.337 | 2.314 | 2.292 | 0.109 | 0.117 | 0.121 |
+| GPU p50 (ms) | 0.390 | 0.393 | 0.383 | 0.381 | 0.422 | 0.424 | 0.424 |
+| GPU p95 (ms) | 1.997 | 2.018 | 2.016 | 2.020 | 0.705 | 0.576 | 0.566 |
+| Frame p99 (ms) | 4.978 | 4.913 | 4.856 | 4.911 | 3.380 | 3.328 | 3.346 |
+| Draw commands | 3661 | 3669 | 4141 | 4127 | 4141 | 4125 | 2798 |
+| Faces (million) | 3.65 | 3.65 | 3.48 | 3.48 | 3.48 | 3.48 | 2.18 |
+
+Frame p50 sits at the cap (2.0 ms) everywhere and says nothing. Render CPU covers the graphics thread; driver threads
+are not in it.
+
+### Exploratory runs (patched builds of `13b7595`, Smoke, 15 s × 3)
+
+| | CPU path | GPU culling | GPU culling + Hi-Z |
+| --- | ---: | ---: | ---: |
+| No practical cap (5000 FPS), height 150: frame p50 / p99 (ms) | 1.792 / 4.868 | 0.441 / 0.898 | 0.348 / 0.797 |
+| Same, GPU p50 (ms) | 0.372 | 0.413 | 0.326 |
+| Height 60, 500 FPS cap: GPU p50 (ms) | 0.404 | 0.467 | 0.357 |
+| Height 60: faces (million) | 3.35 | 3.35 | 1.36 |
+
+One of the three height-60 Hi-Z repeats has no summary, because the launcher read the memory use of a process that had
+just ended (fixed afterwards); that column uses two repeats.
+
+### Findings
+
+- The per-chunk loop on the CPU limited the frame rate, not the GPU. Moving it into `cull.comp` is the large gain.
+- The median GPU time rises by about 0.04 ms without Hi-Z: the culling pass itself, and draws are no longer sorted
+  front to back. Hi-Z wins it back near the ground and without the cap, and is neutral in the capped high flight.
+- Direction culling saves only 5 % of the faces, because about 90 % of them belong to smooth far terrain, which is not
+  grouped by direction yet.
+
+### Correctness checks on the GPU
+
+- The draw lists of `cull.comp` and the CPU path were identical (nodes and faces per level) in every sampled frame of
+  a flight, also on wrap-around worlds with map sizes 60 and 100. This found a real error: GLSL leaves `%` undefined
+  for negative operands.
+- Depth with and without occlusion culling was compared within the same moving frame: 388 samples at heights 150, 60
+  and 20 and 267 with the PS1 look, no differing pixel.
+- CPU path against GPU culling at a fixed camera: 77 of 2,073,600 pixels differ in color; with and without Hi-Z 59 do.
+  The depth comparison shows no missing surface, so these are most likely ties at equal depth that the draw order decides.

@@ -49,6 +49,9 @@ public class ChunkProvider : IDisposable
 
     internal ReadOnlySpan<BaseMesher> GetRenderSnapshot() => _resources.Resident.GetFrameSnapshot();
     
+    /// <summary>Coordinates whose resident mesh changed since the last call (see <see cref="ResidentChunkMeshes.TakeChanges"/>).</summary>
+    internal void TakeResidentChanges(List<ChunkCoord> destination) => _resources.Resident.TakeChanges(destination);
+
     /// <summary>Retired meshes awaiting disposal on the main thread.</summary>
     public ConcurrentQueue<BaseMesher> UnloadQueue => _resources.UnloadQueue;
     

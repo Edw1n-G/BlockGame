@@ -93,9 +93,12 @@ public static class FrameBenchmarkCommand
         long peak = 0;
         while (!process.WaitForExit(250))
         {
-            process.Refresh();
-            peak = Math.Max(peak, process.WorkingSet64);
-            if (process.WorkingSet64 > memoryLimit) stopped = $"Process exceeded the {memoryLimit / (1024d * 1024 * 1024):F1} GiB resident-memory limit (half of the runtime-reported total available memory)";
+            long workingSet;
+            try { process.Refresh(); workingSet = process.WorkingSet64; }
+            // The run ended between the wait and the query; its own summary says how it went.
+            catch (InvalidOperationException) { continue; }
+            peak = Math.Max(peak, workingSet);
+            if (workingSet > memoryLimit) stopped = $"Process exceeded the {memoryLimit / (1024d * 1024 * 1024):F1} GiB resident-memory limit (half of the runtime-reported total available memory)";
             if (clock.Elapsed.TotalSeconds > options.Duration + 120) stopped = "Process exceeded the warm-up/run/shutdown deadline";
             if (stopped != null) { process.Kill(entireProcessTree: true); process.WaitForExit(); break; }
         }

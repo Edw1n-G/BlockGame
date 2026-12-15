@@ -34,13 +34,14 @@ public class CoarseLodMesherTests : EngineTestBase
 
         Assert.Equal(6 * 4 * 16, vertices.Length);
         Assert.Equal(6 * 6, indices.Length);
-        for (int face = 0; face < 6; face++)
+        for (int quad = 0; quad < 6; quad++)
         {
+            int face = FaceGroups.StorageOrder[quad];
             Vector3 normal = FaceNormals[face];
             var corners = new HashSet<Vector3>();
             for (int corner = 0; corner < 4; corner++)
             {
-                int vertex = face * 4 + corner;
+                int vertex = quad * 4 + corner;
                 Vector3 point = Position(vertices, vertex);
                 corners.Add(point);
                 Assert.True(point.X == x || point.X == x + 1);
@@ -53,11 +54,11 @@ public class CoarseLodMesherTests : EngineTestBase
                 Assert.Equal(0, vertices[vertex * 16 + 15]);
             }
             Assert.Equal(4, corners.Count);
-            uint start = (uint)(face * 4);
-            Assert.Equal(new uint[] { start, start + 1, start + 2, start, start + 2, start + 3 }, indices.Slice(face * 6, 6).ToArray());
+            uint start = (uint)(quad * 4);
+            Assert.Equal(new uint[] { start, start + 1, start + 2, start, start + 2, start + 3 }, indices.Slice(quad * 6, 6).ToArray());
             for (int triangle = 0; triangle < 2; triangle++)
             {
-                int offset = face * 6 + triangle * 3;
+                int offset = quad * 6 + triangle * 3;
                 Vector3 a = Position(vertices, (int)indices[offset]);
                 Vector3 b = Position(vertices, (int)indices[offset + 1]);
                 Vector3 c = Position(vertices, (int)indices[offset + 2]);

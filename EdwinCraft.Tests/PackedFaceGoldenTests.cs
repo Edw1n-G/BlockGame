@@ -34,16 +34,22 @@ public class PackedFaceGoldenTests : EngineTestBase
                 if (System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(vertices.AsSpan(v + 12)) == stoneLayer)
                     System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(vertices.AsSpan(v + 12), RecordedStoneLayer);
             var indices = MeshDecoder.Indices(mesh);
-            using var stream = new MemoryStream();
-            using (var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, true))
-            {
-                writer.Write(vertices.Length);
-                writer.Write(vertices);
-                writer.Write(indices.Length);
-                foreach (uint index in indices) writer.Write(index);
-            }
             var path = Path.Combine(AppContext.BaseDirectory, "Golden", $"mesh-{seed}-lod{lod}.bin");
-            Assert.Equal(File.ReadAllBytes(path), stream.ToArray());
+            using var reader = new BinaryReader(File.OpenRead(path));
+            var goldenVertices = reader.ReadBytes(reader.ReadInt32());
+            var goldenIndices = new uint[reader.ReadInt32()];
+            for (int i = 0; i < goldenIndices.Length; i++) goldenIndices[i] = reader.ReadUInt32();
+            Assert.Equal(Quads(goldenVertices, goldenIndices), Quads(vertices, indices));
         }
+    }
+
+    // One string per quad: its four vertices and its six indices relative to them. Sorted, because the fixtures were
+    // recorded in block order and meshes are now grouped by direction; every quad must still match exactly.
+    private static string[] Quads(byte[] vertices, uint[] indices)
+    {
+        Assert.Equal(vertices.Length / 64 * 6, indices.Length);
+        return Enumerable.Range(0, vertices.Length / 64)
+            .Select(q => Convert.ToHexString(vertices, q * 64, 64) + ":" + string.Join(',', indices[(q * 6)..(q * 6 + 6)].Select(i => i - (uint)(q * 4))))
+            .Order(StringComparer.Ordinal).ToArray();
     }
 }

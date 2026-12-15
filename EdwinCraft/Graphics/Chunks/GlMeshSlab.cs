@@ -5,16 +5,18 @@ namespace EdwinCraft.Graphics.Chunks;
 internal sealed class GlMeshSlab : IDisposable
 {
     private readonly GL _gl;
-    private readonly uint _faces, _indirect;
+    private readonly uint _faces;
+    private readonly int _commandBytes;
+    // Only the CPU command path fills it; GPU culling writes one command buffer shared by all slabs.
+    private uint _indirect;
 
     internal unsafe GlMeshSlab(GL gl, int bytes, int pages)
     {
         _gl = gl;
-        _faces = gl.GenBuffer(); _indirect = gl.GenBuffer();
+        _faces = gl.GenBuffer();
+        _commandBytes = pages * Core.Terrain.Chunks.MeshSlabBudget.CommandsPerPage * 16;
         gl.BindBuffer(BufferTargetARB.ShaderStorageBuffer, _faces);
         gl.BufferData(BufferTargetARB.ShaderStorageBuffer, (nuint)bytes, null, BufferUsageARB.DynamicDraw);
-        gl.BindBuffer(BufferTargetARB.DrawIndirectBuffer, _indirect);
-        gl.BufferData(BufferTargetARB.DrawIndirectBuffer, (nuint)(pages * 16), null, BufferUsageARB.StreamDraw);
         var error = gl.GetError();
         if (error != GLEnum.NoError) { Dispose(); throw new InvalidOperationException($"Slab allocation failed: {error}"); }
     }
@@ -31,7 +33,10 @@ internal sealed class GlMeshSlab : IDisposable
     internal unsafe void Draw(ReadOnlySpan<MeshDrawCommand> commands)
     {
         _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 0, _faces);
+        bool created = _indirect == 0;
+        if (created) _indirect = _gl.GenBuffer();
         _gl.BindBuffer(BufferTargetARB.DrawIndirectBuffer, _indirect);
+        if (created) _gl.BufferData(BufferTargetARB.DrawIndirectBuffer, (nuint)_commandBytes, null, BufferUsageARB.StreamDraw);
         fixed (MeshDrawCommand* data = commands)
             _gl.BufferSubData(BufferTargetARB.DrawIndirectBuffer, 0, (nuint)(commands.Length * 16), data);
         _gl.MultiDrawArraysIndirect(PrimitiveType.Triangles, null, (uint)commands.Length, 0);

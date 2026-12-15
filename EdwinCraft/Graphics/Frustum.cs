@@ -40,6 +40,13 @@ public struct Frustum
                IsOnOrForwardPlane(in TopFace, center, scale);
     }
 
+    /// <summary>The six planes (normal, distance) relative to <paramref name="origin"/>, for culling on the GPU.</summary>
+    internal readonly void RelativeTo(Vector3 origin, Span<Vector4> planes)
+    {
+        ReadOnlySpan<Plane> faces = [NearFace, LeftFace, RightFace, FarFace, BottomFace, TopFace];
+        for (int i = 0; i < faces.Length; i++) planes[i] = new(faces[i].Normal, faces[i].GetDistanceToPoint(origin));
+    }
+
     internal static Vector3 GetChunkCenter(ChunkCoord chunk, int halfSize, Vector3? wrapReference = null)
     {
         int size = 2 * halfSize;

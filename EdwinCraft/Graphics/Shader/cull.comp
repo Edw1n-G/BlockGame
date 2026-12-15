@@ -1,0 +1,180 @@
+#version 460 core
+
+// Culls the flat LOD node array and writes the frame's draw commands: per node the frustum test, the octants its
+// resident children replace, and the face directions that look away from the camera. The CPU twins are
+// Frustum.IsInFrustum, LodRing.ResidentChildMask, FaceGroups.VisibleMask and ChunkCommandList.
+//
+// With occlusion culling it runs twice per frame. The first pass draws what was visible in the last frame; the depth
+// pyramid is built from that; the second pass tests every node against the pyramid, remembers the result for the next
+// frame and draws the nodes the first pass left out. Nothing visible is ever missing, also when the camera jumps.
+layout(local_size_x = 64) in;
+
+// Must match shader.vert and GlLodCuller.Node.
+// keyXZ: chunk x, z (16 bits each). keyYL: chunk y (16), LOD level (4), bit 24 smooth, bit 25 grouped by direction,
+// bit 31 occupied. starts: first record of direction groups 1..5 and the total, 16 bits each (see FaceGroups).
+struct LodNode { uint keyXZ; uint keyYL; uint runStart; uint runCount; uint starts12; uint starts34; uint starts56; uint reserved; };
+struct DrawCommand { uint count; uint instanceCount; uint first; uint baseInstance; };
+layout(std430, binding = 1) readonly buffer NodeBuffer { LodNode nodes[]; };
+layout(std430, binding = 2) writeonly buffer HiddenBuffer { uint hiddenOctants[]; };
+// A mesh's records are split over runs: slab index, first record in the slab, record count.
+layout(std430, binding = 3) readonly buffer RunBuffer { uvec4 runs[]; };
+layout(std430, binding = 4) writeonly buffer CommandBuffer { DrawCommand commands[]; };
+layout(std430, binding = 5) buffer CountBuffer { uint drawnNodes; uint drawnCommands; uint drawnFaces; uint reservedCount; uint slabCommands[]; };
+layout(std430, binding = 6) buffer VisibleBuffer { uint visibleNodes[]; };
+layout(binding = 1) uniform sampler2D uDepthPyramid; // see hiz.comp
+
+const uint SMOOTH = 1u << 24, GROUPED = 1u << 25, OCCUPIED = 1u << 31, KEY = OCCUPIED | 0xFFFFFu;
+
+uniform int uNodeCount;
+uniform int uLevelCount;
+uniform ivec4 uLevels[8]; // first entry, size x, y, z
+uniform int uCommandsPerSlab;
+// Planes relative to the culling camera: normal and distance.
+uniform vec4 uPlanes[6];
+uniform ivec3 uCameraBlock;
+uniform vec3 uCameraFraction;
+uniform float uWrapPeriod; // blocks; 0 = off
+uniform vec2 uWrapCenter;
+uniform bool uCullDirections;
+const int ALL = 0, LAST_VISIBLE = 1, NEWLY_VISIBLE = 2;
+uniform int uPass;
+uniform mat4 uViewProjection; // relative to the culling camera, as in shader.vert
+uniform vec2 uViewport;
+uniform vec2 uSnapMargin; // NDC distance the PS1 look may move a vertex
+
+// Whether some pixel of the box may lie in front of what is drawn.
+bool isUnoccluded(vec3 low, vec3 high)
+{
+    vec2 ndcLow = vec2(1.0), ndcHigh = vec2(-1.0);
+    float nearest = 1.0;
+    for (int i = 0; i < 8; i++)
+    {
+        vec4 clip = uViewProjection * vec4((i & 1) != 0 ? high.x : low.x, (i & 2) != 0 ? high.y : low.y, (i & 4) != 0 ? high.z : low.z, 1.0);
+        if (clip.w <= 0.01) return true; // reaches behind the camera: no useful rectangle
+        vec3 ndc = clip.xyz / clip.w;
+        ndcLow = min(ndcLow, ndc.xy); ndcHigh = max(ndcHigh, ndc.xy);
+        nearest = min(nearest, ndc.z * 0.5 + 0.5);
+    }
+    // One pixel of margin: multisampling covers pixels whose centers lie outside the box.
+    ivec2 last = ivec2(uViewport) - 1;
+    ivec2 from = clamp(ivec2(floor(((ndcLow - uSnapMargin) * 0.5 + 0.5) * uViewport)) - 1, ivec2(0), last);
+    ivec2 to = clamp(ivec2(floor(((ndcHigh + uSnapMargin) * 0.5 + 0.5) * uViewport)) + 1, ivec2(0), last);
+    // The finest level where the rectangle spans at most 2x2 texels; level n has texels of 2^(n + 1) pixels.
+    int level = max(0, findMSB(max(to.x - from.x, to.y - from.y)) - 1);
+    while (any(greaterThan((to >> (level + 1)) - (from >> (level + 1)), ivec2(1)))) level++;
+    from >>= level + 1; to >>= level + 1;
+    float farthest = max(max(texelFetch(uDepthPyramid, from, level).r, texelFetch(uDepthPyramid, to, level).r),
+        max(texelFetch(uDepthPyramid, ivec2(from.x, to.y), level).r, texelFetch(uDepthPyramid, ivec2(to.x, from.y), level).r));
+    // A few 24-bit depth steps, so a face on the box's own border never hides its chunk.
+    return nearest <= farthest + 5e-7;
+}
+
+// GLSL leaves % undefined for negative operands, so it only ever sees non-negative ones.
+int floorMod(int value, int size) { return value >= 0 ? value % size : size - 1 - (-1 - value) % size; }
+
+bool isResident(ivec3 coord, int level)
+{
+    if (uWrapPeriod > 0.0)
+    {
+        // Canonical coordinate, as in WorldWrap.Chunk.
+        int period = int(uWrapPeriod) >> (4 + level), halfPeriod = period >> 1;
+        coord.x = floorMod(coord.x + halfPeriod, period) - halfPeriod;
+        coord.z = floorMod(coord.z + halfPeriod, period) - halfPeriod;
+    }
+    ivec4 grid = uLevels[level];
+    LodNode node = nodes[grid.x + (floorMod(coord.x, grid.y) * grid.z + floorMod(coord.y, grid.z)) * grid.w + floorMod(coord.z, grid.w)];
+    return node.keyXZ == ((uint(coord.x) & 0xFFFFu) | (uint(coord.z) << 16)) &&
+        (node.keyYL & KEY) == (OCCUPIED | (uint(level) << 16) | (uint(coord.y) & 0xFFFFu));
+}
+
+uint commandTotal = 0u, faceTotal = 0u;
+
+void emitRange(LodNode node, uint index, uint start, uint end)
+{
+    uint runStart = 0u;
+    for (uint i = 0u; i < node.runCount && runStart < end; i++)
+    {
+        uvec4 run = runs[node.runStart + i];
+        uint from = max(start, runStart), to = min(end, runStart + run.z);
+        if (from < to)
+        {
+            uint first = run.y + from - runStart, count = to - from;
+            uint slot = atomicAdd(slabCommands[run.x], 1u) + run.x * uint(uCommandsPerSlab);
+            // A smooth triangle is two records drawn as three vertices; a block face is one record drawn as six.
+            commands[slot] = (node.keyYL & SMOOTH) != 0u
+                ? DrawCommand(count / 2u * 3u, 1u, first / 2u * 3u, index)
+                : DrawCommand(count * 6u, 1u, first * 6u, index);
+            commandTotal++;
+            faceTotal += count;
+        }
+        runStart += run.z;
+    }
+}
+
+void main()
+{
+    uint index = gl_GlobalInvocationID.x;
+    if (index >= uint(uNodeCount)) return;
+    bool wasVisible = uPass != ALL && visibleNodes[index] != 0u;
+    if (uPass == LAST_VISIBLE && !wasVisible) return;
+    // Every early return below means "not visible".
+    if (uPass == NEWLY_VISIBLE && wasVisible) visibleNodes[index] = 0u;
+    LodNode node = nodes[index];
+    if ((node.keyYL & OCCUPIED) == 0u || node.runCount == 0u) return;
+
+    int level = int((node.keyYL >> 16) & 15u);
+    float scale = float(1 << level);
+    ivec3 coord = ivec3(bitfieldExtract(int(node.keyXZ), 0, 16), bitfieldExtract(int(node.keyYL), 0, 16), bitfieldExtract(int(node.keyXZ), 16, 16));
+    ivec3 origin = coord * (16 << level);
+    // The copy of the chunk shader.vert draws.
+    if (uWrapPeriod > 0.0)
+        origin.xz -= ivec2(floor((vec2(origin.xz) + 8.0 * scale - uWrapCenter) / uWrapPeriod + 0.5)) * int(uWrapPeriod);
+    vec3 corner = vec3(origin - uCameraBlock) - uCameraFraction;
+    vec3 center = corner + 8.0 * scale;
+
+    for (int i = 0; i < 6; i++)
+    {
+        vec3 reach = abs(uPlanes[i].xyz) * 8.0 * scale;
+        if (dot(uPlanes[i].xyz, center) + uPlanes[i].w < -(reach.x + reach.y + reach.z)) return;
+    }
+
+    uint hidden = 0u;
+    if (level > 0)
+    {
+        for (int i = 0; i < 8; i++)
+            if (isResident(coord * 2 + ivec3(i >> 2, (i >> 1) & 1, i & 1), level - 1)) hidden |= 1u << i;
+        if (hidden == 0xFFu) return;
+    }
+    if (uPass == NEWLY_VISIBLE)
+    {
+        // Smooth surfaces may reach one cell past the chunk.
+        float reach = (node.keyYL & SMOOTH) != 0u ? scale : 0.0;
+        if (!isUnoccluded(corner - reach, corner + 16.0 * scale + reach)) return;
+        visibleNodes[index] = 1u;
+        if (wasVisible) return; // the first pass drew it
+    }
+    hiddenOctants[index] = hidden;
+
+    if ((node.keyYL & GROUPED) != 0u && uCullDirections)
+    {
+        uint starts[7] = uint[7](0u, node.starts12 & 0xFFFFu, node.starts12 >> 16, node.starts34 & 0xFFFFu, node.starts34 >> 16,
+            node.starts56 & 0xFFFFu, node.starts56 >> 16);
+        vec3 camera = -corner / scale;
+        // Storage order: top, +Z, +X, bottom, -Z, -X.
+        bool visible[6] = bool[6](camera.y > 1.0, camera.z > 1.0, camera.x > 1.0, camera.y < 15.0, camera.z < 15.0, camera.x < 15.0);
+        int group = 0;
+        while (group < 6)
+        {
+            if (!visible[group]) { group++; continue; }
+            uint start = starts[group];
+            while (group < 6 && (visible[group] || starts[group] == starts[group + 1])) group++;
+            emitRange(node, index, start, starts[group]);
+        }
+    }
+    else emitRange(node, index, 0u, 0xFFFFFFFFu);
+
+    if (commandTotal == 0u) return;
+    atomicAdd(drawnNodes, 1u);
+    atomicAdd(drawnCommands, commandTotal);
+    atomicAdd(drawnFaces, faceTotal);
+}

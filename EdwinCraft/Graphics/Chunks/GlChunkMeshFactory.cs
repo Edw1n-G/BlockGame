@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Terrain.Chunks;
+using EdwinCraft.Core.Terrain.Meshing;
 using Silk.NET.OpenGL;
 
 namespace EdwinCraft.Graphics.Chunks;
@@ -20,6 +22,16 @@ internal sealed class GlChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
     private int _nextSlot;
     private uint _chunkBuffer, _vao;
     private bool _disposed;
+    // EDWINCRAFT_DIRECTION_CULLING=off draws every direction, to compare cost and image on the same build.
+    private readonly bool _cullDirections =
+        !string.Equals(Environment.GetEnvironmentVariable("EDWINCRAFT_DIRECTION_CULLING"), "off", StringComparison.OrdinalIgnoreCase);
+    private CameraOrigin _camera;
+    /// <summary>
+    /// GPU culling (see <see cref="GlLodCuller"/>); null when EDWINCRAFT_GPU_CULLING=off keeps culling, sorting and
+    /// command building on the CPU, as a reference and for drivers with trouble.
+    /// </summary>
+    internal GlLodCuller? Culler { get; private set; }
+    private Vector3 _cameraPosition;
     internal long DrawCalls { get; private set; }
     internal long Commands { get; private set; }
     internal long SubmittedChunks { get; private set; }
@@ -48,6 +60,8 @@ internal sealed class GlChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
         Allocator = new(slabBytes, pageFaces);
         _commands = new(pageFaces);
         _staging = GlStagingBuffer.TryCreate(gl);
+        if (!string.Equals(Environment.GetEnvironmentVariable("EDWINCRAFT_GPU_CULLING"), "off", StringComparison.OrdinalIgnoreCase))
+            Culler = new(gl, this);
     }
 
     internal bool UsesStaging => _staging != null;
@@ -73,23 +87,28 @@ internal sealed class GlChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
 
     internal void UpdateBudget(ulong? availableBytes)
     {
-        ulong owned = (ulong)Allocator.ReservedBytes + (ulong)_slabs.Count * (ulong)Allocator.PagesPerSlab * 16;
+        ulong owned = (ulong)Allocator.ReservedBytes + (ulong)_slabs.Count * (ulong)Allocator.PagesPerSlab * MeshSlabBudget.CommandBytesPerPage;
         ulong metadata = (ulong)_transforms.Length * 32;
         if (_chunkBuffer != 0) owned += metadata;
         Allocator.MaxSlabs = MeshSlabBudget.SlabLimit(availableBytes, owned, metadata, Allocator.BytesPerSlab, Allocator.PagesPerSlab);
         foreach (int id in Allocator.RetireEmpty(Now))
-            if (_slabs.Remove(id, out var slab)) { slab.Dispose(); _commands.Remove(id); }
+            if (_slabs.Remove(id, out var slab)) { slab.Dispose(); _commands.Remove(id); Culler?.RemoveSlab(id); }
     }
 
     public IChunkGpuMesh Create(ReadOnlySpan<uint> faces) => Create(faces, Matrix4x4.Identity);
 
     public IChunkGpuMesh Create(ReadOnlySpan<uint> faces, Matrix4x4 model) => Create(faces, model, smooth: false);
 
-    public unsafe IChunkGpuMesh Create(ReadOnlySpan<uint> faces, Matrix4x4 model, bool smooth)
+    public IChunkGpuMesh Create(ReadOnlySpan<uint> faces, Matrix4x4 model, bool smooth) => Create(faces, model, smooth, default);
+
+    public IChunkGpuMesh Create(ReadOnlySpan<uint> faces, Matrix4x4 model, FaceGroups groups) => Create(faces, model, smooth: false, groups);
+
+    private unsafe IChunkGpuMesh Create(ReadOnlySpan<uint> faces, Matrix4x4 model, bool smooth, FaceGroups groups)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (faces.Length == 0 || faces.Length % 2 != 0) throw new ArgumentException("Expected packed faces.", nameof(faces));
         // A triangle is two records; pages hold an even number of records, so no triangle spans two draw commands.
+        if (groups.IsGrouped && groups.Start(FaceGroups.Count) != faces.Length / 2) throw new ArgumentException("Groups do not cover the mesh.", nameof(groups));
         if (smooth && faces.Length % 4 != 0) throw new ArgumentException("Expected whole smooth triangles.", nameof(faces));
         if (model.M11 != model.M22 || model.M11 != model.M33 || model.M12 != 0 || model.M13 != 0 ||
             model.M21 != 0 || model.M23 != 0 || model.M31 != 0 || model.M32 != 0 || model.M14 != 0 || model.M24 != 0 || model.M34 != 0 || model.M44 != 1)
@@ -136,7 +155,7 @@ internal sealed class GlChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
             }
             _peakReserved = Math.Max(_peakReserved, Allocator.ReservedBytes);
             _peakPadding = Math.Max(_peakPadding, Allocator.PaddingBytes);
-            return new GlChunkMesh(this, allocation, slot) { Smooth = smooth };
+            return new GlChunkMesh(this, allocation, slot) { Smooth = smooth, Groups = groups };
         }
         catch
         {
@@ -155,6 +174,32 @@ internal sealed class GlChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
         _gl.BindBuffer(BufferTargetARB.ShaderStorageBuffer, _chunkBuffer);
         fixed (ChunkTransform* data = _transforms)
             _gl.BufferData(BufferTargetARB.ShaderStorageBuffer, (nuint)(_transforms.Length * 32), data, BufferUsageARB.DynamicDraw);
+    }
+
+    internal uint FaceBuffer(int slabId) => _slabs[slabId].FaceBuffer;
+
+    /// <summary>Writes part of a GPU buffer in command order, through the staging ring when it has room.</summary>
+    internal unsafe void Write<T>(uint buffer, int offset, ReadOnlySpan<T> data) where T : unmanaged
+    {
+        int bytes = data.Length * sizeof(T);
+        int staged = _staging?.TryReserve(bytes) ?? -1;
+        if (staged >= 0)
+        {
+            _staging!.Write(staged, data);
+            _staging.CopyTo(buffer, staged, offset, bytes);
+            return;
+        }
+        _gl.BindBuffer(BufferTargetARB.CopyWriteBuffer, buffer);
+        fixed (T* source = data) _gl.BufferSubData(BufferTargetARB.CopyWriteBuffer, offset, (nuint)bytes, source);
+    }
+
+    /// <summary>Culls and draws on the GPU (see <see cref="GlLodCuller.Render"/>).</summary>
+    internal void RenderCulled(in Frustum frustum, Vector3 camera, GlLodCuller.Target? target, Action useTerrain)
+    {
+        Culler!.Render(frustum, camera, _cullDirections, target, useTerrain);
+        FrameCommands = Culler.FrameCommands;
+        SubmittedChunks += Culler.FrameChunks;
+        Commands += FrameCommands;
     }
 
     private unsafe void WriteTransform(int slot)
@@ -186,23 +231,52 @@ internal sealed class GlChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
         _freeSlots.Push(mesh.Slot);
     }
 
-    internal void BeginDraw() => _commands.Begin();
+    /// <summary>Draw commands and face records of the current frame.</summary>
+    internal int FrameCommands { get; private set; }
+    internal long FrameFaces => Culler?.FrameFaces ?? _commands.Faces;
+
+    /// <param name="camera">
+    /// The culling camera (the player's, also while the debug camera is on): directions facing away from it are skipped.
+    /// </param>
+    internal void BeginDraw(Vector3 camera)
+    {
+        _commands.Begin();
+        _cameraPosition = camera;
+        _camera = CameraOrigin.From(camera);
+    }
+
+    /// <summary>Camera position in cells from a chunk's lowest corner, at the copy of the chunk the shader draws.</summary>
+    private Vector3 CameraInCells(in ChunkTransform chunk)
+    {
+        int x = chunk.OriginX, z = chunk.OriginZ;
+        if (WorldWrap.Enabled)
+        {
+            float half = 8 * chunk.Scale;
+            x = (int)(WorldWrap.NearestImage(x + half, _cameraPosition.X) - half);
+            z = (int)(WorldWrap.NearestImage(z + half, _cameraPosition.Z) - half);
+        }
+        return -_camera.Relative(x, chunk.OriginY, z, Vector3.Zero) / chunk.Scale;
+    }
+
     internal void AddDraw(GlChunkMesh mesh)
     {
         ObjectDisposedException.ThrowIf(mesh.Disposed, mesh);
-        _commands.Add(mesh.Allocation, mesh.Slot, mesh.Smooth);
+        if (mesh.Groups.IsGrouped && _cullDirections)
+            _commands.Add(mesh.Allocation, mesh.Slot, mesh.Groups, FaceGroups.VisibleMask(CameraInCells(_transforms[mesh.Slot])));
+        else _commands.Add(mesh.Allocation, mesh.Slot, mesh.Smooth);
         SubmittedChunks++;
     }
 
     internal void Draw()
     {
+        FrameCommands = 0;
         if (_vao == 0) return;
         _gl.BindVertexArray(_vao);
         _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 1, _chunkBuffer);
         foreach (var batch in _commands.Visible)
         {
             _slabs[batch.SlabId].Draw(CollectionsMarshal.AsSpan(batch.Commands));
-            DrawCalls++; Commands += batch.Commands.Count;
+            DrawCalls++; Commands += batch.Commands.Count; FrameCommands += batch.Commands.Count;
         }
     }
 
@@ -210,6 +284,7 @@ internal sealed class GlChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
     {
         if (_disposed) return;
         Console.WriteLine($"[Paged meshes] slabBytes={Allocator.BytesPerSlab} pageFaces={Allocator.FacesPerPage} peakReserved={_peakReserved} peakPadding={_peakPadding} draws={DrawCalls} commands={Commands} chunks={SubmittedChunks} deferred={UploadDeferrals} upload={(_staging != null ? "staging" : "subdata")} stagingDeferred={StagingDeferrals}");
+        Culler?.Dispose();
         _staging?.Dispose();
         foreach (var slab in _slabs.Values) slab.Dispose();
         _slabs.Clear();

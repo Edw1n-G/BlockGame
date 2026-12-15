@@ -1,7 +1,16 @@
 # Umbauplan: Cubic-Chunk-Octree mit GPU-gesteuerter LOD-Auswahl (Voxy-Stil)
 
-Status: Plan, noch nicht umgesetzt (2026-12-11, überarbeitet 2026-12-13, Stand `main` 4ba16c7). Gebaut ist nur der
-Prototyp des Bitmasken-Meshers aus Abschnitt 2.11 (nicht im Spiel eingebunden).
+Status (2026-12-15): Phase 0, 1b, 3 und 5 sind gebaut (Messwerte in `benchmark-history.md`). Offen sind die Auswahl
+nach Bildschirmfehler (1), LOD-Daten aus den Kindern (2), die Traversierung mit Request-Buffer (4) und die Nähte (6).
+
+Abweichungen vom Plan:
+
+- Phase 3 und 5 kamen vor Phase 1: Die Messung zeigte, dass die CPU-Schleife über alle Chunks rund viermal so viel
+  kostete wie die GPU. Welche Chunks geladen werden, entscheiden weiter die Ringe. Der Shader prüft alle Einträge des
+  Arrays in einem Durchlauf statt den Baum von oben nach unten.
+- `hiddenOctants` rechnet schon der Culling-Shader aus, indem er die Kinder über ihre Koordinate nachschlägt.
+- Glatte Meshes (ab LOD2) sind noch nicht nach Richtung gruppiert. Sie stellen rund 90 % der gezeichneten Faces,
+  deshalb bringt das Richtungs-Culling bisher nur etwa 5 % weniger Faces.
 
 Änderungen 2026-12-13 (E): flaches Node-Array ohne Zeiger (2.2), Faces nach Richtung sortiert mit Offsets und
 Richtungs-Culling (2.3), Frustum- und Hi-Z-Culling beide auf der GPU (2.4), Bitmasken-Meshing gemessen (2.11).
@@ -276,6 +285,9 @@ Geometrie nicht exakt.
 
 ### 2.11 Bitmasken-Meshing (gemessen 2026-12-13)
 
+(Nachtrag 2026-12-15: übernommen. `Lod0Mesher` und `CoarseLodMesher` arbeiten jetzt mit Bitmasken, der Prototyp ist
+entfernt. Auf E's Ryzen 9 7900X: gefrorenes Terrain 15,8 → 5,1 µs.)
+
 E's Frage: Wäre Chunk-Meshing mit Bitmasken schneller? **Ja, deutlich.** Prototyp `BitmaskLod0Mesher`
 (`EdwinCraft.Core/Terrain/Meshing/BitmaskLod0Mesher.cs`, noch nicht im Spiel benutzt):
 
@@ -344,7 +356,7 @@ sich die Logik (Nesting, Wrap, Hysterese, Residenz) testen lässt, ohne mit Shad
 - Tests: `LodRingTests` → `LodSelectorTests` (nie Überlappung, nie Loch bei fehlenden Kindern, Wrap über die Grenze,
   Hysterese), Benchmark `RequestorBenchmarks` anpassen.
 
-### Phase 1b: Bitmasken-Mesher und Faces nach Richtung
+### Phase 1b: Bitmasken-Mesher und Faces nach Richtung (gebaut, bis auf `SurfaceNets`)
 
 - `BitmaskLod0Mesher` ersetzt `Lod0Mesher` (Prototyp und Test sind fertig, siehe 2.11), danach dieselbe Technik in
   `CoarseLodMesher`. `SurfaceNets` sortiert Dreiecke nach dominanter Normalenachse in die 6 Gruppen.
@@ -365,7 +377,7 @@ sich die Logik (Nesting, Wrap, Hysterese, Residenz) testen lässt, ohne mit Shad
 - Mehrspieler: `NetworkClient` meldet empfangene Edits an `LodDirtyTracker`.
 - Tests: Mipping deterministisch, Edit unten → Vorfahren ändern sich, Store-Roundtrip, Palette bei verschobenen IDs.
 
-### Phase 3: Flaches Node-Array und GPU-Frustum-Culling (Zwischenschritt mit kleinem Risiko)
+### Phase 3: Flaches Node-Array und GPU-Frustum-Culling (gebaut)
 
 Die CPU entscheidet noch, *welche* Knoten in Frage kommen (Phase-1-Selector), schreibt sie aber schon in das flache
 Node-Array (2.2). Die Pro-Frame-Schleife über alle Chunks fällt weg:
@@ -389,7 +401,7 @@ Node-Array (2.2). Die Pro-Frame-Schleife über alle Chunks fällt weg:
 - Test: CPU-Selector und GPU-Traversierung auf derselben Szene vergleichen (Readback der Draw-Liste in einem
   Debug-Modus), auch im Container mit llvmpipe möglich.
 
-### Phase 5: Hi-Z-Occlusion-Culling auf der GPU
+### Phase 5: Hi-Z-Occlusion-Culling auf der GPU (gebaut)
 
 - Zweiphasig wie in 2.4 Punkt 5 beschrieben: Vorframe-Sichtbare zeichnen, Tiefenpyramide bauen (Compute,
   Max-Reduktion pro Mip), Rest gegen die Pyramide testen und nachzeichnen.

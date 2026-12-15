@@ -235,7 +235,7 @@ dotnet run -c Release --project EdwinCraft -- --benchmark --sweep 22,24 --vertic
 
 Compare matching `rd-NN` folders or full sweeps through `bench frame compare`; the sweep gate checks each distance separately. `--render-distance 8` selects one fixed distance instead of a sweep.
 Horizontal and explicit vertical distances each accept 5–60. Other options: `--duration` (30 seconds, range 1–600),
-`--repeats` (3, range 1–20), `--world terrain|checkerboard`, `--script fly-sweep`,
+`--repeats` (3, range 1–20), `--world terrain|checkerboard|landscape`, `--script fly-sweep`,
 and `--output` (new or empty directory). Calibration, `--baseline` replay and
 `--max-render-distance` are no longer supported.
 
@@ -256,6 +256,13 @@ The script starts at `(0,150,0)`, yaw -90°, pitch -45°, flies horizontally at
 500 Hz maximum, MSAA 2, window 800×600, nominal updates 60 Hz. Checkerboard uses the exact
 FastNoise tree `Ag@BBABA==`. World graph and script settings are recorded in the workload.
 Do not resize, minimize or interact with the window. Escape aborts.
+
+`--world landscape` shows what players see instead: the default terrain with trees, water and three far levels, at
+1920×1080 and pitch -12°. Day cycle, clouds, weather, NPCs and sound stay off so repeats match. Use it for changes to
+far terrain, culling and draw submission. The summary also reports `renderCpuP50Ms` and the mean draw commands and
+faces per frame. `EDWINCRAFT_GPU_CULLING`, `EDWINCRAFT_OCCLUSION_CULLING` and `EDWINCRAFT_DIRECTION_CULLING` (`off`)
+compare the culling paths on one build. Render CPU time covers the graphics thread only; the driver may submit on a
+thread of its own.
 
 Warm-up waits for streaming to settle and 30 consecutive render intervals below
 50 ms; a 60-second timeout invalidates the run. The unmeshable outer shell is expected.
@@ -291,7 +298,8 @@ degraded; pipeline failure, recording overflow, duration overshoot, interrupted 
 fewer than 30 frames, absent drawn terrain or warm-up timeout invalidates a run.
 Work counts/distance differing by over 5%, or coverage by over five percentage points,
 block comparison. Resident coverage includes empty meshes; drawn coverage counts
-nonempty target meshes submitted after frustum culling, not visible-terrain completeness.
+nonempty target meshes inside the frustum, not visible-terrain completeness. With GPU culling nothing else walks the
+chunks, so both are counted four times per second instead of every frame.
 Counters include completed work later discarded as stale and are approximate across workers.
 
 ### GPU elapsed timing, including capped runs

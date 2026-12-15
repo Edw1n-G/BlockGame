@@ -14,7 +14,7 @@ internal sealed class GlMeshSlab : IDisposable
     {
         _gl = gl;
         _faces = gl.GenBuffer();
-        _commandBytes = pages * Core.Terrain.Chunks.MeshSlabBudget.CommandBytesPerPage;
+        _commandBytes = pages * Core.Terrain.Chunks.MeshSlabBudget.CommandsPerPage * 16;
         gl.BindBuffer(BufferTargetARB.ShaderStorageBuffer, _faces);
         gl.BufferData(BufferTargetARB.ShaderStorageBuffer, (nuint)bytes, null, BufferUsageARB.DynamicDraw);
         var error = gl.GetError();

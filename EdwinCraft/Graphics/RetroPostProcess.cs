@@ -18,6 +18,9 @@ public sealed class RetroPostProcess : IDisposable
     private uint _framebuffer, _color, _depth;
     private (int Width, int Height) _size;
 
+    /// <summary>The low-resolution scene target, valid after <see cref="Begin"/>.</summary>
+    public uint Framebuffer => _framebuffer;
+
     public RetroPostProcess(GL gl)
     {
         _gl = gl;

@@ -255,20 +255,22 @@ public class Renderer : IDisposable
         {
             culler.Sync(ChunkProvider, GridFor(settings), _camera.GetChunkCoord(_camera.Position));
             _pagedMeshes.EndUploads();
-            _pagedMeshes.CullOnGpu(frustum, _camera.Position);
-            _activeShader.Bind();
+            GlLodCuller.Target? target = ViewCamera != null || Wireframe ? null
+                : new(_activeShader.View * _activeShader.Projection, Framebuffer, ViewportWidth, ViewportHeight, VertexSnapGrid);
+            SetWireframe(Wireframe);
+            _pagedMeshes.RenderCulled(frustum, _camera.Position, target, _activeShader.Bind);
+            SetWireframe(false);
             if (coverage?.Due() == true) CountCoverage(coverage, frustum);
         }
         else
         {
             _pagedMeshes?.EndUploads();
             BuildDrawList(frustum, coverage);
+            SetWireframe(Wireframe);
+            _pagedMeshes?.Draw();
+            SetWireframe(false);
         }
-
-        if (Wireframe) _gl.PolygonMode(TriangleFace.FrontAndBack, PolygonMode.Line);
-        _pagedMeshes?.Draw();
         if (_pagedMeshes != null) coverage?.Work(_pagedMeshes.FrameCommands, _pagedMeshes.FrameFaces);
-        if (Wireframe) _gl.PolygonMode(TriangleFace.FrontAndBack, PolygonMode.Fill);
 
         var origin = _activeShader.Origin;
         if (_passes.Count > 0)
@@ -299,6 +301,14 @@ public class Renderer : IDisposable
         }
     }
     
+    private bool _wireframeSet;
+    private void SetWireframe(bool on)
+    {
+        if (on == _wireframeSet) return;
+        _wireframeSet = on;
+        _gl.PolygonMode(TriangleFace.FrontAndBack, on ? PolygonMode.Line : PolygonMode.Fill);
+    }
+
     private LodGrid? _grid;
     private LodRingRequestor.Rings? _gridRings;
 
@@ -384,6 +394,10 @@ public class Renderer : IDisposable
 
     /// <summary>Height in pixels of the target being drawn (the window, or the PS1-look scene); sizes particles.</summary>
     public int ViewportHeight { get; set; } = 720;
+    /// <summary>Width in pixels of the target being drawn.</summary>
+    public int ViewportWidth { get; set; } = 1280;
+    /// <summary>The framebuffer being drawn into: 0 for the window, or the PS1-look scene.</summary>
+    public uint Framebuffer { get; set; }
     /// <summary>How far the highlighted block has been mined (0..1); cracks are drawn on it while above 0.</summary>
     public float MiningProgress { get; set; }
 

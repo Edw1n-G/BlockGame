@@ -117,4 +117,24 @@ public class LodGridTests
         Assert.Equal(one, ranges.Allocate(1));
         Assert.Equal(5, ranges.End);
     }
+
+    [Fact]
+    public void RelativePlanesKeepTheirDistances()
+    {
+        var frustum = new Frustum
+        {
+            NearFace = new(System.Numerics.Vector3.UnitZ, 3), LeftFace = new(System.Numerics.Vector3.UnitX, -1), RightFace = new(-System.Numerics.Vector3.UnitX, 9),
+            FarFace = new(-System.Numerics.Vector3.UnitZ, 100), BottomFace = new(System.Numerics.Vector3.UnitY, 2), TopFace = new(-System.Numerics.Vector3.UnitY, 7)
+        };
+        var camera = new System.Numerics.Vector3(4, 5, 6);
+        var point = new System.Numerics.Vector3(1, -2, 3);
+        Span<System.Numerics.Vector4> planes = stackalloc System.Numerics.Vector4[6];
+        frustum.RelativeTo(camera, planes);
+        Plane[] faces = [frustum.NearFace, frustum.LeftFace, frustum.RightFace, frustum.FarFace, frustum.BottomFace, frustum.TopFace];
+        for (int i = 0; i < 6; i++)
+        {
+            var normal = new System.Numerics.Vector3(planes[i].X, planes[i].Y, planes[i].Z);
+            Assert.Equal(faces[i].GetDistanceToPoint(point), System.Numerics.Vector3.Dot(normal, point - camera) + planes[i].W, 4);
+        }
+    }
 }

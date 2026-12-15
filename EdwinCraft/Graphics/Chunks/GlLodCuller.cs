@@ -11,6 +11,7 @@ namespace EdwinCraft.Graphics.Chunks;
 /// <summary>
 /// Keeps the resident chunks in a flat node array on the GPU and lets <c>cull.comp</c> write the draw commands. The CPU
 /// only writes the entries whose mesh changed, so a frame in which nothing streams costs it no work per chunk.
+/// With occlusion culling a frame has two passes (see <c>cull.comp</c>), each with its own command buffer.
 /// Graphics thread only.
 /// </summary>
 internal sealed unsafe class GlLodCuller : IDisposable
@@ -26,10 +27,19 @@ internal sealed unsafe class GlLodCuller : IDisposable
     internal const uint SmoothBit = 1u << 24, GroupedBit = 1u << 25, OccupiedBit = 1u << 31;
     private const int NodeBytes = 32, RunBytes = 16, TotalsBytes = 16, WorkGroup = 64, Readbacks = 4;
 
+    /// <summary>Which nodes a run of the shader draws; the values match cull.comp.</summary>
+    internal enum Pass { All = 0, LastVisible = 1, NewlyVisible = 2 }
+
+    /// <summary>What the occlusion test needs: the culling camera's relative view-projection and the render target.</summary>
+    internal readonly record struct Target(Matrix4x4 ViewProjection, uint Framebuffer, int Width, int Height, Vector2 SnapGrid);
+
     private readonly GL _gl;
     private readonly GlChunkMeshFactory _meshes;
     private readonly Shader _program;
-    private readonly uint _vao, _nodeBuffer, _hiddenBuffer, _runBuffer, _commandBuffer, _countBuffer, _readback;
+    private readonly uint _vao, _nodeBuffer, _hiddenBuffer, _runBuffer, _visibleBuffer, _readback;
+    // Per pass, so the second pass never writes commands the first pass's draws still read.
+    private readonly uint[] _commandBuffers = new uint[2], _countBuffers = new uint[2];
+    private readonly GlDepthPyramid? _pyramid;
     private readonly Totals* _totals;
     private readonly nint[] _fences = new nint[Readbacks];
     private int _nextReadback;
@@ -56,12 +66,15 @@ internal sealed unsafe class GlLodCuller : IDisposable
         _program = new Shader(gl, Path.Combine(AppContext.BaseDirectory, "Graphics", "Shader", "cull.comp"));
         _vao = gl.GenVertexArray();
         _nodeBuffer = gl.GenBuffer(); _hiddenBuffer = gl.GenBuffer(); _runBuffer = gl.GenBuffer();
-        _commandBuffer = gl.GenBuffer(); _countBuffer = gl.GenBuffer(); _readback = gl.GenBuffer();
+        _visibleBuffer = gl.GenBuffer(); _readback = gl.GenBuffer();
+        for (int i = 0; i < 2; i++) { _commandBuffers[i] = gl.GenBuffer(); _countBuffers[i] = gl.GenBuffer(); }
+        if (!string.Equals(Environment.GetEnvironmentVariable("EDWINCRAFT_OCCLUSION_CULLING"), "off", StringComparison.OrdinalIgnoreCase))
+            _pyramid = new(gl);
         Reallocate(_runBuffer, _runs);
         gl.BindBuffer(BufferTargetARB.CopyWriteBuffer, _readback);
-        gl.BufferStorage(BufferStorageTarget.CopyWriteBuffer, Readbacks * TotalsBytes, null,
+        gl.BufferStorage(BufferStorageTarget.CopyWriteBuffer, 2 * Readbacks * TotalsBytes, null,
             BufferStorageMask.MapReadBit | BufferStorageMask.MapPersistentBit | BufferStorageMask.MapCoherentBit);
-        _totals = (Totals*)gl.MapBufferRange(BufferTargetARB.CopyWriteBuffer, 0, Readbacks * TotalsBytes,
+        _totals = (Totals*)gl.MapBufferRange(BufferTargetARB.CopyWriteBuffer, 0, 2 * Readbacks * TotalsBytes,
             MapBufferAccessMask.ReadBit | MapBufferAccessMask.PersistentBit | MapBufferAccessMask.CoherentBit);
     }
 
@@ -109,6 +122,7 @@ internal sealed unsafe class GlLodCuller : IDisposable
             Reallocate(_nodeBuffer, _nodes);
             _gl.BindBuffer(BufferTargetARB.ShaderStorageBuffer, _hiddenBuffer);
             _gl.BufferData(BufferTargetARB.ShaderStorageBuffer, (nuint)(grid.Count * sizeof(uint)), null, BufferUsageARB.DynamicCopy);
+            Reallocate(_visibleBuffer, new uint[grid.Count]);
         }
         if (_slots.Waiting > 0) _slots.TakeWaiting(_changes);
         foreach (var coord in _changes)
@@ -177,25 +191,53 @@ internal sealed unsafe class GlLodCuller : IDisposable
 
     private int CommandsPerSlab => _meshes.Allocator.PagesPerSlab * MeshSlabBudget.CommandsPerPage;
 
-    /// <summary>Runs the culling shader for <paramref name="camera"/>, the player's also while the debug camera is on.</summary>
-    internal void Cull(in Frustum frustum, Vector3 camera, bool cullDirections)
+    /// <summary>
+    /// Culls and draws the terrain for <paramref name="camera"/>, the player's also while the debug camera is on.
+    /// <paramref name="useTerrain"/> makes the terrain program current. Without a <paramref name="target"/> (the debug
+    /// camera looks from elsewhere, so its depth says nothing about the player's view) nothing is culled by occlusion.
+    /// </summary>
+    internal void Render(in Frustum frustum, Vector3 camera, bool cullDirections, Target? target, Action useTerrain)
     {
         PollTotals();
         if (_slots is null || _slabs.Count == 0) return;
         if (_commandSlabs < _slabs.Count)
         {
             _commandSlabs = _slabs.Count;
-            _gl.BindBuffer(BufferTargetARB.ShaderStorageBuffer, _commandBuffer);
-            _gl.BufferData(BufferTargetARB.ShaderStorageBuffer, (nuint)((long)_commandSlabs * CommandsPerSlab * 16), null, BufferUsageARB.DynamicCopy);
-            _gl.BindBuffer(BufferTargetARB.ShaderStorageBuffer, _countBuffer);
-            _gl.BufferData(BufferTargetARB.ShaderStorageBuffer, (nuint)(TotalsBytes + _commandSlabs * sizeof(uint)), null, BufferUsageARB.DynamicCopy);
+            for (int i = 0; i < 2; i++)
+            {
+                _gl.BindBuffer(BufferTargetARB.ShaderStorageBuffer, _commandBuffers[i]);
+                _gl.BufferData(BufferTargetARB.ShaderStorageBuffer, (nuint)((long)_commandSlabs * CommandsPerSlab * 16), null, BufferUsageARB.DynamicCopy);
+                _gl.BindBuffer(BufferTargetARB.ShaderStorageBuffer, _countBuffers[i]);
+                _gl.BufferData(BufferTargetARB.ShaderStorageBuffer, (nuint)(TotalsBytes + _commandSlabs * sizeof(uint)), null, BufferUsageARB.DynamicCopy);
+            }
         }
-        uint zero = 0;
-        _gl.BindBuffer(BufferTargetARB.ShaderStorageBuffer, _countBuffer);
-        _gl.ClearBufferData(GLEnum.ShaderStorageBuffer, GLEnum.R32ui, GLEnum.RedInteger, GLEnum.UnsignedInt, &zero);
-
         _program.Use();
-        var grid = _slots.Grid;
+        SetUniforms(frustum, camera, cullDirections, target);
+        if (target is not { } view || _pyramid is null or { Failed: true })
+        {
+            Cull(Pass.All, 0);
+            ClearCounts(1);
+            useTerrain();
+            Draw(0);
+        }
+        else
+        {
+            Cull(Pass.LastVisible, 0);
+            useTerrain();
+            Draw(0);
+            bool occlusion = _pyramid.Build(view.Framebuffer, view.Width, view.Height);
+            _program.Use();
+            // Without depth this frame draws everything, the first pass's chunks twice; later frames skip occlusion.
+            Cull(occlusion ? Pass.NewlyVisible : Pass.All, 1);
+            useTerrain();
+            Draw(1);
+        }
+        RequestTotals();
+    }
+
+    private void SetUniforms(in Frustum frustum, Vector3 camera, bool cullDirections, Target? target)
+    {
+        var grid = _slots!.Grid;
         Span<int> levels = stackalloc int[grid.Levels.Length * 4];
         for (int i = 0; i < grid.Levels.Length; i++)
         {
@@ -214,14 +256,31 @@ internal sealed unsafe class GlLodCuller : IDisposable
         _program.SetUniform("uWrapPeriod", (float)WorldWrap.PeriodBlocks);
         _program.SetUniform("uWrapCenter", new Vector2(camera.X, camera.Z));
         _program.SetUniform("uCullDirections", cullDirections);
+        if (target is not { } view) return;
+        _program.SetUniform("uViewProjection", view.ViewProjection);
+        _program.SetUniform("uViewport", new Vector2(view.Width, view.Height));
+        // Snapping moves a vertex by at most half a cell.
+        _program.SetUniform("uSnapMargin", view.SnapGrid.X > 0 ? new Vector2(0.5f / view.SnapGrid.X, 0.5f / view.SnapGrid.Y) : Vector2.Zero);
+    }
 
+    private void ClearCounts(int set)
+    {
+        uint zero = 0;
+        _gl.BindBuffer(BufferTargetARB.ShaderStorageBuffer, _countBuffers[set]);
+        _gl.ClearBufferData(GLEnum.ShaderStorageBuffer, GLEnum.R32ui, GLEnum.RedInteger, GLEnum.UnsignedInt, &zero);
+    }
+
+    private void Cull(Pass pass, int set)
+    {
+        ClearCounts(set);
+        _program.SetUniform("uPass", (int)pass);
         BindNodes();
         _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 3, _runBuffer);
-        _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 4, _commandBuffer);
-        _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 5, _countBuffer);
-        _gl.DispatchCompute((uint)(grid.Count + WorkGroup - 1) / WorkGroup, 1, 1);
+        _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 4, _commandBuffers[set]);
+        _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 5, _countBuffers[set]);
+        _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 6, _visibleBuffer);
+        _gl.DispatchCompute((uint)(_slots!.Grid.Count + WorkGroup - 1) / WorkGroup, 1, 1);
         _gl.MemoryBarrier(MemoryBarrierMask.CommandBarrierBit | MemoryBarrierMask.ShaderStorageBarrierBit | MemoryBarrierMask.BufferUpdateBarrierBit);
-        RequestTotals();
     }
 
     private void BindNodes()
@@ -230,14 +289,12 @@ internal sealed unsafe class GlLodCuller : IDisposable
         _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 2, _hiddenBuffer);
     }
 
-    /// <summary>Draws the commands of the last <see cref="Cull"/> with the terrain program in use.</summary>
-    internal void Draw()
+    private void Draw(int set)
     {
-        if (_slots is null || _commandSlabs == 0) return;
         _gl.BindVertexArray(_vao);
         BindNodes();
-        _gl.BindBuffer(BufferTargetARB.DrawIndirectBuffer, _commandBuffer);
-        _gl.BindBuffer(BufferTargetARB.ParameterBuffer, _countBuffer);
+        _gl.BindBuffer(BufferTargetARB.DrawIndirectBuffer, _commandBuffers[set]);
+        _gl.BindBuffer(BufferTargetARB.ParameterBuffer, _countBuffers[set]);
         for (int i = 0; i < _slabs.Count; i++)
         {
             if (_slabs[i] is not { } slabId) continue;
@@ -251,9 +308,13 @@ internal sealed unsafe class GlLodCuller : IDisposable
     private void RequestTotals()
     {
         if (_fences[_nextReadback] != 0) return;
-        _gl.BindBuffer(BufferTargetARB.CopyReadBuffer, _countBuffer);
         _gl.BindBuffer(BufferTargetARB.CopyWriteBuffer, _readback);
-        _gl.CopyBufferSubData(CopyBufferSubDataTarget.CopyReadBuffer, CopyBufferSubDataTarget.CopyWriteBuffer, 0, _nextReadback * TotalsBytes, TotalsBytes);
+        for (int set = 0; set < 2; set++)
+        {
+            _gl.BindBuffer(BufferTargetARB.CopyReadBuffer, _countBuffers[set]);
+            _gl.CopyBufferSubData(CopyBufferSubDataTarget.CopyReadBuffer, CopyBufferSubDataTarget.CopyWriteBuffer, 0,
+                (2 * _nextReadback + set) * TotalsBytes, TotalsBytes);
+        }
         _fences[_nextReadback] = _gl.FenceSync(SyncCondition.SyncGpuCommandsComplete, SyncBehaviorFlags.None);
         _nextReadback = (_nextReadback + 1) % Readbacks;
     }
@@ -268,8 +329,8 @@ internal sealed unsafe class GlLodCuller : IDisposable
             if (_gl.ClientWaitSync(_fences[slot], (SyncObjectMask)0, 0) is not (GLEnum.AlreadySignaled or GLEnum.ConditionSatisfied)) return;
             _gl.DeleteSync(_fences[slot]);
             _fences[slot] = 0;
-            var totals = _totals[slot];
-            (FrameChunks, FrameCommands, FrameFaces) = ((int)totals.Nodes, (int)totals.Commands, totals.Faces);
+            Totals first = _totals[2 * slot], second = _totals[2 * slot + 1];
+            (FrameChunks, FrameCommands, FrameFaces) = ((int)(first.Nodes + second.Nodes), (int)(first.Commands + second.Commands), (long)first.Faces + second.Faces);
         }
     }
 
@@ -278,8 +339,9 @@ internal sealed unsafe class GlLodCuller : IDisposable
         foreach (nint fence in _fences) if (fence != 0) _gl.DeleteSync(fence);
         _gl.BindBuffer(BufferTargetARB.CopyWriteBuffer, _readback);
         _gl.UnmapBuffer(BufferTargetARB.CopyWriteBuffer);
-        foreach (uint buffer in new[] { _nodeBuffer, _hiddenBuffer, _runBuffer, _commandBuffer, _countBuffer, _readback }) _gl.DeleteBuffer(buffer);
+        foreach (uint buffer in (uint[])[_nodeBuffer, _hiddenBuffer, _runBuffer, _visibleBuffer, _readback, .. _commandBuffers, .. _countBuffers]) _gl.DeleteBuffer(buffer);
         _gl.DeleteVertexArray(_vao);
         _program.Dispose();
+        _pyramid?.Dispose();
     }
 }

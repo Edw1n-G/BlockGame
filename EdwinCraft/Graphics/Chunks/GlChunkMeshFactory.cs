@@ -193,8 +193,14 @@ internal sealed class GlChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
         fixed (T* source = data) _gl.BufferSubData(BufferTargetARB.CopyWriteBuffer, offset, (nuint)bytes, source);
     }
 
-    /// <summary>Culls on the GPU; leaves the culling program in use.</summary>
-    internal void CullOnGpu(in Frustum frustum, Vector3 camera) => Culler!.Cull(frustum, camera, _cullDirections);
+    /// <summary>Culls and draws on the GPU (see <see cref="GlLodCuller.Render"/>).</summary>
+    internal void RenderCulled(in Frustum frustum, Vector3 camera, GlLodCuller.Target? target, Action useTerrain)
+    {
+        Culler!.Render(frustum, camera, _cullDirections, target, useTerrain);
+        FrameCommands = Culler.FrameCommands;
+        SubmittedChunks += Culler.FrameChunks;
+        Commands += FrameCommands;
+    }
 
     private unsafe void WriteTransform(int slot)
     {
@@ -263,14 +269,6 @@ internal sealed class GlChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
 
     internal void Draw()
     {
-        if (Culler != null)
-        {
-            Culler.Draw();
-            FrameCommands = Culler.FrameCommands;
-            SubmittedChunks += Culler.FrameChunks;
-            Commands += FrameCommands;
-            return;
-        }
         FrameCommands = 0;
         if (_vao == 0) return;
         _gl.BindVertexArray(_vao);

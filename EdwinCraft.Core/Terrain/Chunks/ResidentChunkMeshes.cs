@@ -12,6 +12,8 @@ internal sealed class ResidentChunkMeshes(object lifetimeGate)
     private BaseMesher[] _snapshot = [];
     private int _snapshotCount;
     private volatile bool _snapshotDirty;
+    // Null until a consumer asks, so sessions without one do not collect changes forever.
+    private HashSet<ChunkCoord>? _changes;
 
     internal IReadOnlyDictionary<ChunkCoord, BaseMesher> ByCoordinate => _byCoordinate;
 
@@ -32,6 +34,7 @@ internal sealed class ResidentChunkMeshes(object lifetimeGate)
 
         _byCoordinate[mesh.ChunkPosition] = mesh;
         _snapshotDirty = true;
+        _changes?.Add(mesh.ChunkPosition);
         return previous;
     }
 
@@ -45,7 +48,27 @@ internal sealed class ResidentChunkMeshes(object lifetimeGate)
         lastMesh.ResidentSlot = removed.ResidentSlot;
         _dense.RemoveAt(lastSlot);
         _snapshotDirty = true;
+        _changes?.Add(coord);
         return removed;
+    }
+
+    /// <summary>
+    /// Adds the coordinates whose mesh was published, replaced or removed since the last call; the first call starts
+    /// tracking and returns every resident coordinate. Look the current state up in <see cref="ByCoordinate"/>.
+    /// </summary>
+    internal void TakeChanges(List<ChunkCoord> destination)
+    {
+        lock (lifetimeGate)
+        {
+            if (_changes is null)
+            {
+                _changes = [];
+                destination.AddRange(_byCoordinate.Keys);
+                return;
+            }
+            destination.AddRange(_changes);
+            _changes.Clear();
+        }
     }
 
     /// <summary>Gets the graphics thread's frame view, valid until the next call or shutdown.</summary>
@@ -74,6 +97,7 @@ internal sealed class ResidentChunkMeshes(object lifetimeGate)
     internal void Clear()
     {
         _byCoordinate.Clear();
+        _changes?.Clear();
         _dense.Clear();
         _snapshot = [];
         _snapshotCount = 0;

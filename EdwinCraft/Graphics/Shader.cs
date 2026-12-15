@@ -20,21 +20,32 @@ namespace EdwinCraft.Graphics
             _gl = gl;
             _defines = defines ?? [];
 
-            uint vertex = LoadShader(ShaderType.VertexShader, vertexPath);
-            uint fragment = LoadShader(ShaderType.FragmentShader, fragmentPath);
+            Link(LoadShader(ShaderType.VertexShader, vertexPath), LoadShader(ShaderType.FragmentShader, fragmentPath));
+        }
+
+        /// <summary>A compute program.</summary>
+        public Shader(GL gl, string computePath)
+        {
+            _gl = gl;
+            _defines = [];
+            Link(LoadShader(ShaderType.ComputeShader, computePath));
+        }
+
+        private void Link(params ReadOnlySpan<uint> stages)
+        {
             _handle = _gl.CreateProgram();
-            _gl.AttachShader(_handle, vertex);
-            _gl.AttachShader(_handle, fragment);
+            foreach (uint stage in stages) _gl.AttachShader(_handle, stage);
             _gl.LinkProgram(_handle);
             _gl.GetProgram(_handle, GLEnum.LinkStatus, out var status);
             if (status == 0)
             {
                 throw new Exception($"Program failed to link with error: {_gl.GetProgramInfoLog(_handle)}");
             }
-            _gl.DetachShader(_handle, vertex);
-            _gl.DetachShader(_handle, fragment);
-            _gl.DeleteShader(vertex);
-            _gl.DeleteShader(fragment);
+            foreach (uint stage in stages)
+            {
+                _gl.DetachShader(_handle, stage);
+                _gl.DeleteShader(stage);
+            }
         }
 
         public void Use()
@@ -99,6 +110,19 @@ namespace EdwinCraft.Graphics
 
             fixed (Vector4* data = values)
                 _gl.Uniform4(location, (uint)values.Length, (float*)data);
+        }
+
+        /// <summary>Sets an ivec4 array uniform (four ints per element); ignored when the shader has no such uniform.</summary>
+        public unsafe void SetUniform4(string name, ReadOnlySpan<int> values)
+        {
+            int location = GetUniformLocation(name);
+            if (location == -1 || values.IsEmpty)
+            {
+                return;
+            }
+
+            fixed (int* data = values)
+                _gl.Uniform4(location, (uint)values.Length / 4, data);
         }
 
         public unsafe void SetUniform(string name, Vector3 value)

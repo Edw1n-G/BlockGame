@@ -7,7 +7,9 @@ using EdwinCraft.Core.Terrain.Meshing;
 using EdwinCraft.Core.Player;
 using EdwinCraft.Player;
 using EdwinCraft.Terrain.Selection;
+using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain.Chunks;
+using EdwinCraft.Core.Terrain.Lod;
 using EdwinCraft.Core.Terrain;
 using EdwinCraft.Textures;
 using System.Diagnostics;
@@ -87,11 +89,13 @@ public class Renderer : IDisposable
         _gl.ClearColor(100f / 255f, 149f / 255f, 237f / 255f, 1f); // CornflowerBlue
         
         _camera = camera;
-        _terrainshader = new ShaderManager(_gl, "shader.vert", "shader.frag");
+        // GPU culling reads chunk origins from the node array instead of the transform buffer.
+        string[] source = _pagedMeshes?.Culler != null ? ["NODE_TABLE"] : [];
+        _terrainshader = new ShaderManager(_gl, "shader.vert", "shader.frag", source);
         _activeShader = _terrainshader;
         var registry = EngineContext.Current?.BlockRegistry ?? BlockDefinitionLoader.Current;
         if (registry.FluidId != 0)
-            _fluidShader = new ShaderManager(_gl, "shader.vert", "shader.frag", ["FLUID_DITHER"])
+            _fluidShader = new ShaderManager(_gl, "shader.vert", "shader.frag", [.. source, "FLUID_DITHER"])
             {
                 FluidLayer = registry.Get(registry.FluidId, BlockDefinitionLoader.Top)
             };
@@ -246,38 +250,21 @@ public class Renderer : IDisposable
         if (!uploadsBlocked && UploadWithin(ChunkProvider.UploadQueue, deadline))
             UploadWithin(ChunkProvider.FarUploadQueue, deadline);
 
-        _pagedMeshes?.EndUploads();
-
         var coverage = Coverage;
-        coverage?.Reset();
-        _drawList.Begin(_camera.Front);
-        // Wrap-around world: each chunk is culled, sorted and drawn at its copy nearest the player.
-        System.Numerics.Vector3? wrapReference = WorldWrap.Enabled ? _camera.Position : null;
-        foreach (var chunk in ChunkProvider.GetRenderSnapshot())
+        if (_pagedMeshes?.Culler is { } culler)
         {
-            bool inTarget = coverage?.Visit(chunk.ChunkPosition) == true;
-            if (chunk.IsEmpty) continue;
-            if (!frustum.IsInFrustum(chunk.ChunkPosition, wrapReference)) continue;
-            if (chunk.ChunkPosition.LodLevel >= 1)
-            {
-                byte hidden = ResidentChildren(chunk.ChunkPosition);
-                if (hidden == 0xFF) continue;
-                if (chunk.GpuMesh is GlChunkMesh farMesh) _pagedMeshes?.SetHiddenOctants(farMesh, hidden);
-            }
-            _drawList.Add(chunk, inTarget, wrapReference);
+            culler.Sync(ChunkProvider, GridFor(settings), _camera.GetChunkCoord(_camera.Position));
+            _pagedMeshes.EndUploads();
+            _pagedMeshes.CullOnGpu(frustum, _camera.Position);
+            _activeShader.Bind();
+            if (coverage?.Due() == true) CountCoverage(coverage, frustum);
+        }
+        else
+        {
+            _pagedMeshes?.EndUploads();
+            BuildDrawList(frustum, coverage);
         }
 
-        _pagedMeshes?.BeginDraw(_camera.Position);
-        foreach (var entry in _drawList.Sort())
-        {
-            var chunk = entry.Chunk;
-            if (chunk.GpuMesh is GlChunkMesh mesh)
-            {
-                _pagedMeshes!.AddDraw(mesh);
-                coverage?.Submit(entry.InTarget);
-            }
-        }
-        
         if (Wireframe) _gl.PolygonMode(TriangleFace.FrontAndBack, PolygonMode.Line);
         _pagedMeshes?.Draw();
         if (_pagedMeshes != null) coverage?.Work(_pagedMeshes.FrameCommands, _pagedMeshes.FrameFaces);
@@ -312,6 +299,61 @@ public class Renderer : IDisposable
         }
     }
     
+    private LodGrid? _grid;
+    private LodRingRequestor.Rings? _gridRings;
+
+    /// <summary>The node array layout for the current render distances; rebuilt only when they change.</summary>
+    private LodGrid GridFor(GameSettings settings)
+    {
+        var rings = LodRingRequestor.RingsFor(settings, default);
+        if (_grid is null || !rings.Equals(_gridRings))
+            (_grid, _gridRings) = (new LodGrid(rings.Horizontal, rings.Vertical, WorldWrap.PeriodChunks), rings);
+        return _grid;
+    }
+
+    /// <summary>Counts resident and visible chunks of the benchmark's target region, the job of the CPU path's loop.</summary>
+    private void CountCoverage(EdwinCraft.Diagnostics.FrameCoverage coverage, in Frustum frustum)
+    {
+        coverage.Reset();
+        System.Numerics.Vector3? wrapReference = WorldWrap.Enabled ? _camera.Position : null;
+        foreach (var chunk in ChunkProvider.GetRenderSnapshot())
+            if (coverage.Visit(chunk.ChunkPosition) && !chunk.IsEmpty && frustum.IsInFrustum(chunk.ChunkPosition, wrapReference))
+                coverage.Submit(true);
+    }
+
+    /// <summary>CPU culling: collects, sorts front to back and turns the visible chunks into draw commands.</summary>
+    private void BuildDrawList(Frustum frustum, EdwinCraft.Diagnostics.FrameCoverage? coverage)
+    {
+        coverage?.Reset();
+        _drawList.Begin(_camera.Front);
+        // Wrap-around world: each chunk is culled, sorted and drawn at its copy nearest the player.
+        System.Numerics.Vector3? wrapReference = WorldWrap.Enabled ? _camera.Position : null;
+        foreach (var chunk in ChunkProvider.GetRenderSnapshot())
+        {
+            bool inTarget = coverage?.Visit(chunk.ChunkPosition) == true;
+            if (chunk.IsEmpty) continue;
+            if (!frustum.IsInFrustum(chunk.ChunkPosition, wrapReference)) continue;
+            if (chunk.ChunkPosition.LodLevel >= 1)
+            {
+                byte hidden = ResidentChildren(chunk.ChunkPosition);
+                if (hidden == 0xFF) continue;
+                if (chunk.GpuMesh is GlChunkMesh farMesh) _pagedMeshes?.SetHiddenOctants(farMesh, hidden);
+            }
+            _drawList.Add(chunk, inTarget, wrapReference);
+        }
+
+        _pagedMeshes?.BeginDraw(_camera.Position);
+        foreach (var entry in _drawList.Sort())
+        {
+            var chunk = entry.Chunk;
+            if (chunk.GpuMesh is GlChunkMesh mesh)
+            {
+                _pagedMeshes!.AddDraw(mesh);
+                coverage?.Submit(entry.InTarget);
+            }
+        }
+    }
+
     /// <summary>Color of the player's view frustum seen from the debug camera.</summary>
     private static readonly System.Numerics.Vector3 FrustumColor = new(1f, 0.25f, 0.9f);
 

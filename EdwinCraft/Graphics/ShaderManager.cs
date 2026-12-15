@@ -123,6 +123,9 @@ public class ShaderManager : IDisposable
         return frustum;
     }
     
+    /// <summary>Makes the program current again after another one ran; keeps the uniforms of the last <see cref="Use"/>.</summary>
+    public void Bind() => _shader.Use();
+
     /// <summary>Binds the terrain texture array to texture slot zero.</summary>
     public void BindTexture(TextureArray texture)
     {

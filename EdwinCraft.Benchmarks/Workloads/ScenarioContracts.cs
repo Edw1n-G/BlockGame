@@ -5,7 +5,7 @@ namespace EdwinCraft.Benchmarks.Workloads;
 
 public static class ScenarioContracts
 {
-    public static bool NeedsNative(string family) => family is "mesh" or "mesh-lod1" or "mesh-lod2" or "mesh-bitmask" or "terrain" or "noise" or "scheduler";
+    public static bool NeedsNative(string family) => family is "mesh" or "mesh-lod1" or "mesh-lod2" or "terrain" or "noise" or "scheduler";
     public static ScenarioContract Create(string family, string scenario, object? dependencies = null, object? extraParameters = null)
     {
         object Coordinates(SelectionTarget t) => new {x=t.Center.X,y=t.Center.Y,z=t.Center.Z,horizontal=t.Horizontal,vertical=t.Vertical,lod=0};
@@ -69,7 +69,6 @@ public static class ScenarioContracts
             case "mesh":
             case "mesh-lod1":
             case "mesh-lod2":
-            case "mesh-bitmask":
                 int meshLod = family switch { "mesh-lod1" => 1, "mesh-lod2" => 2, _ => 0 };
                 string? frozen=null;
                 if(scenario=="frozen-terrain")
@@ -78,8 +77,7 @@ public static class ScenarioContracts
                     frozen=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream));
                 }
                 inputs=new {scenario,lod=meshLod,center=new {x=0,y=0,z=0},neighbors=26,frozen,
-                    pool="representative warmed provider lists, return inside operation",
-                    mesher=family=="mesh-bitmask" ? "bitmask" : null,dependencies};
+                    pool="representative warmed provider lists, return inside operation",dependencies};
                 unit=$"one-lod{meshLod}-build-and-return-buffers"; break;
             case "terrain":
                 var t=WorkloadCatalog.Terrain(scenario);

@@ -186,6 +186,10 @@ internal sealed class GlChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
         _freeSlots.Push(mesh.Slot);
     }
 
+    /// <summary>Draw commands and face records of the current frame.</summary>
+    internal int FrameCommands { get; private set; }
+    internal long FrameFaces => _commands.Faces;
+
     internal void BeginDraw() => _commands.Begin();
     internal void AddDraw(GlChunkMesh mesh)
     {
@@ -196,13 +200,14 @@ internal sealed class GlChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
 
     internal void Draw()
     {
+        FrameCommands = 0;
         if (_vao == 0) return;
         _gl.BindVertexArray(_vao);
         _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 1, _chunkBuffer);
         foreach (var batch in _commands.Visible)
         {
             _slabs[batch.SlabId].Draw(CollectionsMarshal.AsSpan(batch.Commands));
-            DrawCalls++; Commands += batch.Commands.Count;
+            DrawCalls++; Commands += batch.Commands.Count; FrameCommands += batch.Commands.Count;
         }
     }
 

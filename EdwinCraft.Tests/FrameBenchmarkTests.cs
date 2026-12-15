@@ -44,6 +44,21 @@ public class FrameBenchmarkTests
     }
 
     [Fact]
+    public void LandscapeWorldHasFarTerrainButNothingThatVariesBetweenRepeats()
+    {
+        var options = FrameBenchmarkOptions.Parse(["--benchmark", "--world", "landscape", "--render-distance", "20"]);
+        var settings = options.Settings();
+        Assert.True(settings.Lod && settings.Trees && settings.Water);
+        Assert.False(settings.DayNight || settings.Clouds || settings.Weather || settings.Npcs || settings.VSync);
+        Assert.Null(settings.SaveDirectory);
+        Assert.Equal((1920, 1080), options.WindowSize);
+        // The older worlds keep the view their recorded evidence was measured with.
+        var checker = FrameBenchmarkOptions.Parse(["--benchmark", "--render-distance", "20"]);
+        Assert.Equal((800, 600), checker.WindowSize);
+        Assert.Equal(ScriptedMovementInput.StartPitchDegrees, checker.PitchDegrees);
+    }
+
+    [Fact]
     public void FrameBenchmarkRequiresExplicitDistances()
     {
         Assert.Contains("--sweep", Assert.Throws<ArgumentException>(() => FrameBenchmarkOptions.Parse(["--benchmark"])).Message);

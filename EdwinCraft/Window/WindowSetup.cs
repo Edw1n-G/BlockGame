@@ -21,8 +21,9 @@ public class WindowSetup
         options.Title = "EdwinCraft";
         
         options.VSync = GameSettings.Current.VSync;
-        if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options != null)
+        if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options is { } benchmark)
         {
+            options.Size = new Vector2D<int>(benchmark.WindowSize.Width, benchmark.WindowSize.Height);
             // Frame benchmarks keep Silk's fixed 60 Hz updates so their evidence stays comparable.
             options.FramesPerSecond = GameSettings.Current.FrameRate;
             options.UpdatesPerSecond = GameSettings.Current.UpdateRate;

@@ -53,7 +53,7 @@ public sealed record FrameBenchmarkOptions(int RenderDistance, double Duration, 
         if (frameCap < 1 || frameCap > 500) throw new ArgumentException("Benchmark frame cap must be between 1 and 500 Hz");
         if (mode is not ("Smoke" or "Measure") || mode == "Measure" && duration < 30) throw new ArgumentException("Use Smoke for short checks; Measure requires at least 30 seconds");
         if (vertical is < 5 or > 60) throw new ArgumentException("Vertical distance must be 5..60");
-        if (world is not ("terrain" or "checkerboard")) throw new ArgumentException("World must be terrain or checkerboard.");
+        if (world is not ("terrain" or "checkerboard" or Landscape)) throw new ArgumentException("World must be terrain, checkerboard or landscape.");
         if (distance is < GameSettings.MinimumRenderDistance or > 60 || !double.IsFinite(duration) || duration is < 1 or > 600 || repeats is < 1 or > 20)
             throw new ArgumentException("Render distance: 5..60, duration: 1..600 seconds, repeats: 1..20.");
         if (script != ScriptedMovementInput.ScriptName) throw new ArgumentException($"Unknown script '{script}'. Available: fly-sweep");
@@ -63,9 +63,24 @@ public sealed record FrameBenchmarkOptions(int RenderDistance, double Duration, 
         return new(distance, duration, script, output, repeats, world, sweep, frameCap, vertical, mode);
     }
 
+    /// <summary>
+    /// The world as it is played: default terrain with caves, trees, water and the far-terrain levels, seen at a flat
+    /// angle in a 1920x1080 window. The other worlds have no far terrain and look steeply down.
+    /// </summary>
+    public const string Landscape = "landscape";
+    public float PitchDegrees => World == Landscape ? -12 : ScriptedMovementInput.StartPitchDegrees;
+    public (int Width, int Height) WindowSize => World == Landscape ? (1920, 1080) : (800, 600);
+
     public GameSettings Settings()
     {
         if (FrameCapHz is < 1 or > 500) throw new ArgumentException("Benchmark frame cap must be between 1 and 500 Hz");
+        // Everything that depends on wall-clock time or chance stays off, so repeats draw the same scene.
+        if (World == Landscape) return new()
+        {
+            RenderDistance = RenderDistance, VerticalRenderDistance = VerticalRenderDistance,
+            MapSize = 500, Seed = 1, VSync = false, FrameRate = FrameCapHz, Msaa = 2, PlayerMoveSpeed = 32,
+            DayNight = false, Clouds = false, Weather = false, Npcs = false, NodeEditorLink = false, Sound = false, Music = false
+        };
         return new()
         {
             RenderDistance = RenderDistance, VerticalRenderDistance = VerticalRenderDistance,

@@ -26,7 +26,12 @@ public sealed record FrameBenchmarkSummary
     public double FrameP95Ms { get; init; }
     public double FrameP99Ms { get; init; }
     public double FrameMaxMs { get; init; }
+    public double RenderCpuP50Ms { get; init; }
     public double RenderCpuP95Ms { get; init; }
+    /// <summary>Indirect terrain draw commands per measured frame.</summary>
+    public double MeanDrawCommands { get; init; }
+    /// <summary>Face records (8 bytes each) submitted to the vertex shader per measured frame.</summary>
+    public double MeanDrawnFaces { get; init; }
     public string GpuTimingMethod { get; init; } = "unavailable";
     public int GpuSamples { get; init; }
     public int GpuDroppedSamples { get; init; }

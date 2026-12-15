@@ -280,6 +280,7 @@ public class Renderer : IDisposable
         
         if (Wireframe) _gl.PolygonMode(TriangleFace.FrontAndBack, PolygonMode.Line);
         _pagedMeshes?.Draw();
+        if (_pagedMeshes != null) coverage?.Work(_pagedMeshes.FrameCommands, _pagedMeshes.FrameFaces);
         if (Wireframe) _gl.PolygonMode(TriangleFace.FrontAndBack, PolygonMode.Fill);
 
         var origin = _activeShader.Origin;

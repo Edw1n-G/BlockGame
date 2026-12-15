@@ -15,7 +15,13 @@ public static class OutputChecks
             {writer.Write(c.X);writer.Write(c.Y);writer.Write(c.Z);writer.Write(c.LodLevel);}
         return EvidenceJson.Hash(bytes.ToArray());
     }
-    public static string Mesh(BaseMesher mesh)=>EvidenceJson.Fingerprint(new {vertices=EvidenceJson.Hash(MeshWorkload.Vertices(mesh)),indices=EvidenceJson.Hash(MemoryMarshal.AsBytes(MeshWorkload.Indices(mesh)))});
+    // The order of face records is a storage choice (the renderer draws any order), so the check covers the sorted set.
+    public static string Mesh(BaseMesher mesh)
+    {
+        var records=MemoryMarshal.Cast<uint,ulong>(mesh.CpuFaces).ToArray();
+        Array.Sort(records);
+        return EvidenceJson.Fingerprint(new {sortedRecords=EvidenceJson.Hash(MemoryMarshal.AsBytes(records.AsSpan()))});
+    }
     public static string Terrain(ChunkData chunk)
     {
         // Compare logical terrain, independent of the storage representation of air.

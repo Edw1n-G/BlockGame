@@ -22,8 +22,12 @@ internal sealed class ChunkCommandList(int pageFaces)
     internal void Register(int slabId, int pages) => _batches.Add(slabId, new(slabId, pages));
     internal void Remove(int slabId) => _batches.Remove(slabId);
 
+    /// <summary>Face records in the commands since <see cref="Begin"/>.</summary>
+    internal long Faces { get; private set; }
+
     internal void Begin()
     {
+        Faces = 0;
         foreach (var batch in _visible) batch.Commands.Clear();
         _visible.Clear();
     }
@@ -41,6 +45,7 @@ internal sealed class ChunkCommandList(int pageFaces)
             if (batch.Commands.Count == 0) _visible.Add(batch);
             uint first = checked((uint)run.FirstPage * (uint)pageFaces);
             uint count = checked((uint)run.UsedFaces);
+            Faces += count;
             batch.Commands.Add(smooth
                 ? new(count / 2 * 3, 1, first / 2 * 3, checked((uint)slot))
                 : new(checked(count * 6), 1, checked(first * 6), checked((uint)slot)));

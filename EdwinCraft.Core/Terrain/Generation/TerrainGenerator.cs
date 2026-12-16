@@ -88,7 +88,7 @@ public class TerrainGenerator
     /// <summary>
     /// Generates blocks for a chunk, returning air outside the configured map bounds. Far chunks (LOD 1 and up) also
     /// sample the cells around them, so they mesh without waiting for neighbors (<see cref="ChunkData.BorderAir"/>).
-    /// <paramref name="edits"/> tells where LOD0 chunks were edited; a LOD1 chunk mips those in
+    /// <paramref name="edits"/> tells where LOD0 chunks were edited; far chunks up to <see cref="LodMipper.MaxEditLevel"/> mip those in
     /// (<see cref="LodMipper"/>) instead of the generated terrain.
     /// </summary>
     public ChunkData GenerateChunk(ChunkCoord coord, IEditedTerrain? edits = null)
@@ -102,7 +102,7 @@ public class TerrainGenerator
         int chunkStartX = coord.X * stepSize * 16;
         int chunkStartY = coord.Y * stepSize * 16;
         int chunkStartZ = coord.Z * stepSize * 16;
-        if (far) return GenerateFarChunk(coord, chunkStartX, chunkStartY, chunkStartZ, stepSize, coord.LodLevel == 1 ? edits : null);
+        if (far) return GenerateFarChunk(coord, chunkStartX, chunkStartY, chunkStartZ, stepSize, coord.LodLevel <= LodMipper.MaxEditLevel ? edits : null);
 
         var chunkBlocks = BuildTerrain(16, chunkStartX, chunkStartY, chunkStartZ, 1, out bool solid, out _);
         if (chunkBlocks is null) return new ChunkData(coord);
@@ -130,7 +130,7 @@ public class TerrainGenerator
         if (cells is not null && solid && _settings.Caves) CarveCaves(cells, n, startX, startY, startZ, step);
         // Edits may build into the air or dig out a whole node, so its finer level is no longer the same.
         if (edits is not null && EditsAround(coord, edits) &&
-            LodMipper.Overlay(ref cells, n, startX - step, startY - step, startZ - step, edits.Edited))
+            LodMipper.Overlay(ref cells, n, startX - step, startY - step, startZ - step, step, edits.Edited))
             uniform = false;
         if (cells is null) return ChunkData.Far(coord, null, null, uniform);
 
@@ -277,7 +277,7 @@ public class TerrainGenerator
     /// chunk just below it. Surface materials follow the block rules by height, biome and slope: steep faces are stone,
     /// slopes dirt, and tops grass, sand or snow like the blocky terrain. No caves or trees (they are too small to see).
     /// Edited LOD0 chunks (<paramref name="edits"/>) replace the density by their share of solid blocks up to
-    /// <see cref="LodMipper.MaxSmoothLevel"/>.
+    /// <see cref="LodMipper.MaxEditLevel"/>.
     /// </summary>
     public ChunkData GenerateSmoothChunk(ChunkCoord coord, IEditedTerrain? edits = null)
     {
@@ -290,7 +290,7 @@ public class TerrainGenerator
         {
             var density = field.AsSpan(0, SurfaceNets.PointCount);
             FillDensity(density, startX - step, startY - step, startZ - step, step, n, n, n);
-            bool edited = edits is not null && coord.LodLevel <= LodMipper.MaxSmoothLevel && EditsAround(coord, edits) &&
+            bool edited = edits is not null && coord.LodLevel <= LodMipper.MaxEditLevel && EditsAround(coord, edits) &&
                 LodMipper.OverlayDensity(density, n, startX - step, startY - step, startZ - step, step, edits.Edited);
             bool water = _waterId != 0 && startY + 16 * step == SeaLevel;
             if (!water && !SurfaceNets.HasSurface(density))

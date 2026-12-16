@@ -34,7 +34,7 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     /// nets) instead of cubes; nearer levels stay blocky.
     /// </summary>
     public bool SmoothFarTerrain { get; set; } = true;
-    public const int FirstSmoothLodLevel = 2;
+    public const int FirstSmoothLodLevel = 4;
 
     /// <summary>Whether chunks at a LOD level are generated as smooth surfaces with the current settings.</summary>
     public bool IsSmoothLevel(int lodLevel) => SmoothFarTerrain && lodLevel >= FirstSmoothLodLevel;

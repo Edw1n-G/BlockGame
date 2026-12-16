@@ -1,8 +1,9 @@
 # Umbauplan: Cubic-Chunk-Octree mit GPU-gesteuerter LOD-Auswahl (Voxy-Stil)
 
 Status (2026-12-16): Phase 0, 1, 1b, 3, 4, 5 und 6 sind gebaut (Messwerte in `benchmark-history.md`). Die Ringe sind
-entfernt, die Sichtweite reicht bis 8.192 Blöcke. Von Phase 2 ist der erste Schritt gebaut: LOD1 mippt bearbeitete
-LOD0-Chunks aus dem `ChunkStore` (`LodMipper`), LOD2-4 ersetzen die Dichte dort durch den Anteil fester Blöcke.
+entfernt, die Sichtweite reicht bis 8.192 Blöcke. LOD1-3 sind Blöcke, glatt wird es ab LOD4 (E, 2026-12-16). Von
+Phase 2 ist der erste Schritt gebaut: Die Blockstufen mippen bearbeitete LOD0-Chunks aus dem `ChunkStore`
+(`LodMipper`), LOD4 ersetzt die Dichte dort durch den Anteil fester Blöcke.
 Offen sind Edits über LOD4 hinaus (Mipping von Stufe zu Stufe) und der LOD-Disk-Cache.
 
 Abweichungen vom Plan:
@@ -21,7 +22,7 @@ Abweichungen vom Plan:
   hängen schräg (eine Zelle nach innen und eine nach außen), damit sie auch die Lücke von oben schließen. Sie liegen
   am Ende des Meshes, und die GPU zeichnet sie nur an Seiten, hinter denen eine feinere Stufe liegt (`lod.comp`
   markiert Seiten mit verfeinertem Nachbarn, `cull.comp` schneidet ab, `shader.vert` prüft die Seite je Skirt); immer gezeichnet kosteten sie rund 46 % mehr Dreiecke. `Lod0Mesher` bekommt keine Skirts.
-- Glatte Meshes (ab LOD2) sind nach der Hauptachse ihrer Normalen gruppiert (2.3). Übersprungen wird eine Gruppe nur,
+- Glatte Meshes (ab LOD4) sind nach der Hauptachse ihrer Normalen gruppiert (2.3). Übersprungen wird eine Gruppe nur,
   wenn jede Normale im 54,7°-Kegel um ihre Achse von jedem Punkt des Meshes (-1..16 Zellen) weg zeigt
   (`FaceGroups.SmoothVisibleMask`, gleiche Rechnung in `cull.comp`). Gemessen über 2.400 glatte Knoten LOD2-5 in ihren
   Verfeinerungsringen: rund 9,5 % weniger glatte Dreiecke vor dem Frustum-Test (Kamera 80 oder 300 Blöcke hoch).
@@ -50,7 +51,7 @@ schon ein impliziter Octree.**
 | Knotentabelle als SSBO | `GlChunkMeshFactory.ChunkTransform` (32 Byte, binding 1, `gl_BaseInstance` = Slot), 2 Felder `Reserved1/2` frei | vorhanden |
 | Indirect Draw | `ChunkCommandList` → `glMultiDrawArraysIndirect` pro Slab (nicht indiziert) | vorhanden, Befehle von der CPU |
 | Kamera-relativ, Wrap im Shader | `shader.vert` (`uCameraBlock`, `uWrapPeriod`, `uWrapCenter`) | vorhanden |
-| Glatte Fernterrain-Meshes | `SurfaceNets`, `ChunkData.SmoothTriangles`, Flag-Bit 0 | vorhanden (ab LOD2) |
+| Glatte Fernterrain-Meshes | `SurfaceNets`, `ChunkData.SmoothTriangles`, Flag-Bit 0 | vorhanden (ab LOD4) |
 | OpenGL 4.6 Core (Compute, `*IndirectCount`) | `WindowSetup` | vorhanden |
 
 Was **fehlt** (das ist der eigentliche Umbau):
@@ -458,7 +459,7 @@ Offene Fragen an E:
 1. Sollen unbesuchte Gegenden in der Ferne Bäume zeigen (teurer Hintergrund-Generator) oder reicht der
    synthetische Fallback ohne Bäume, bis man dort war?
 2. Wie weit soll man maximal sehen (bestimmt `TopLevel`, z. B. Level 7 = 2.048 Blöcke pro Knoten)?
-3. Ab welchem Level glatt statt blocky (heute ab LOD2)? Mit Mipping wäre auch "blocky bis LOD3" machbar.
+3. Ab welchem Level glatt statt blocky? Entschieden (E, 2026-12-16): Blöcke bis LOD3, glatt ab LOD4.
 4. Darf eine neue Welt eine leicht größere Planetenperiode bekommen, damit alle Levels passen?
 
 ---

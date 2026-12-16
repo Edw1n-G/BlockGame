@@ -597,3 +597,21 @@ fall behind: after 19 s nodes had dropped from 132,000 to 28,000, the coarsest l
 - Near plane 0.1 against 1.0 (ten times the depth resolution) changes 0.14 % of the pixels by more than 16 of 255 at
   heights 900 and 2500, so a different depth buffer was not introduced.
 - Full suite: 1158 of 1158 tests pass.
+
+## 2026-12-16: Surface nets from LOD4 instead of LOD2
+
+LOD1 to LOD3 are blocky now and edits are mipped into each of them. Compared: `a2f9be3` without and with the change,
+RTX 5070 Ti, landscape world, render distance 20/15, view distance 8,192, flight at height 150, Smoke, 3 x 15 s each in
+alternating order, 500 FPS cap. The runs are cap-limited, so only render CPU and GPU times count. Tier C performance
+gate pending.
+
+| Median of 3 | LOD2+ smooth | LOD4+ smooth |
+|---|---:|---:|
+| Render GPU p50 / p95 (ms) | 0.643 / 0.863 | 0.616 / 0.844 |
+| Render CPU p50 / p95 (ms) | 0.007 / 0.105 | 0.007 / 0.091 |
+| Drawn faces per frame (records) | 2,781,621 | 1,490,714 |
+| Peak reserved mesh VRAM (GiB) | 1.375 | 1.125 |
+
+Visible back faces (1920x1080 pixels with culling off, a measure of cracks) at heights 60 / 150 / 400 / 900 / 2,500:
+1,025 / 2,172 / 146 / 183 / 446 before, 1,036 / 2,114 / 742 / 1,432 / 1,076 after. The increase from height 400 up fits
+the new blocky borders between LOD1, LOD2, LOD3 and the smooth LOD4; it stays below 0.07 % of the picture.

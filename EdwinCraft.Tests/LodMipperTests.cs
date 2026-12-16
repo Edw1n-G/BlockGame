@@ -19,15 +19,14 @@ public class LodMipperTests
     [Fact]
     public void ACellIsSolidWhenHalfItsBlocksAreAndTakesTheCommonestBlock()
     {
-        Assert.Equal(0, LodMipper.Mip(null, 0, 0, 0));
         // Ground up to y = 1 (one layer of the cell at y 0..1): solid, like the generator's sample at the lower block.
-        Assert.Equal(3, LodMipper.Mip(Blocks((_, y, _) => y < 1 ? (ushort)3 : (ushort)0), 0, 0, 0));
+        Assert.Equal(3, LodMipper.Mip(Blocks((_, y, _) => y < 1 ? (ushort)3 : (ushort)0), 16, 0, 0, 0));
         // Three of eight: air.
-        Assert.Equal(0, LodMipper.Mip(Blocks((x, y, z) => y == 0 && x + z < 2 ? (ushort)3 : (ushort)0), 0, 0, 0));
+        Assert.Equal(0, LodMipper.Mip(Blocks((x, y, z) => y == 0 && x + z < 2 ? (ushort)3 : (ushort)0), 16, 0, 0, 0));
         // Grass over dirt is a tie: the upper block wins, since it is the one seen from above.
-        Assert.Equal(5, LodMipper.Mip(Blocks((_, y, _) => y % 2 == 1 ? (ushort)5 : (ushort)4), 2, 4, 6));
+        Assert.Equal(5, LodMipper.Mip(Blocks((_, y, _) => y % 2 == 1 ? (ushort)5 : (ushort)4), 16, 2, 4, 6));
         // Otherwise the commonest.
-        Assert.Equal(4, LodMipper.Mip(Blocks((x, y, _) => y % 2 == 1 && x % 2 == 0 ? (ushort)5 : (ushort)4), 0, 0, 0));
+        Assert.Equal(4, LodMipper.Mip(Blocks((x, y, _) => y % 2 == 1 && x % 2 == 0 ? (ushort)5 : (ushort)4), 16, 0, 0, 0));
     }
 
     [Fact]
@@ -50,10 +49,52 @@ public class LodMipperTests
             bool expected = x == 0 && z == 0 && y < 8 || x >= 8 && y >= 8 && z >= 8;
             Assert.Equal(expected ? stone : 0, data.GetBlock(x, y, z));
         }
-        // Blocky LOD2 and up still come from the generator.
-        Assert.Null(session.TerrainGenerator.GenerateChunk(new ChunkCoord(0, 10, 0, 2), edits).Blocks);
         // Without an edit nearby, nothing changes.
         Assert.Null(session.TerrainGenerator.GenerateChunk(new ChunkCoord(8, 20, 8, 1), edits).Blocks);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void EveryBlockyLevelUpToTheLastShowsEdits(byte level)
+    {
+        using var session = new EngineSession(new GameSettings { Seed = 1, Biomes = false, SmoothFarTerrain = false });
+        ushort stone = session.BlockRegistry.GetBlockId("core:stone");
+        var full = new ChunkData(new ChunkCoord(1, 1025, 1, 0), Blocks((_, _, _) => stone));
+        var node = new ChunkCoord(0, 1024 >> level, 0, level);
+        var plain = session.TerrainGenerator.GenerateChunk(node);
+        var data = session.TerrainGenerator.GenerateChunk(node, new Edits(full));
+        Assert.False(data.IsUniform);
+        int side = 16 >> level;
+        for (int x = 0; x < 16; x++) for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++)
+            Assert.Equal(x / side == 1 && y / side == 1 && z / side == 1 ? stone : plain.GetBlock(x, y, z), data.GetBlock(x, y, z));
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    [InlineData(8)]
+    [InlineData(16)]
+    public void AMeadowStaysGreenAtEveryCellSize(int step)
+    {
+        // One layer of grass (5) over dirt (4): a single count over a large cell would pick dirt.
+        for (int top = 0; top < 16; top++)
+        {
+            var target = new ushort[512];
+            LodMipper.Shrink(Blocks((_, y, _) => y < top ? (ushort)4 : y == top ? (ushort)5 : (ushort)0), step, target);
+            int side = 16 / step;
+            for (int x = 0; x < side; x++) for (int y = 0; y < side; y++) for (int z = 0; z < side; z++)
+                Assert.Equal(y == top / step ? 5 : y < top / step ? 4 : 0, target[(x * side + y) * side + z]);
+        }
+    }
+
+    [Fact]
+    public void SmoothTerrainStartsAtLod4()
+    {
+        var settings = new GameSettings();
+        for (int level = 1; level <= GameSettings.MaxLodLevels; level++)
+            Assert.Equal(level >= 4, settings.IsSmoothLevel(level));
     }
 
     [Fact]
@@ -84,7 +125,7 @@ public class LodMipperTests
             Assert.InRange(p.Y, -1f, 9f);
             Assert.InRange(p.Z, -1f, 9f);
         }
-        // Levels above MaxSmoothLevel leave edits out.
+        // Levels above MaxEditLevel leave edits out.
         var high = new ChunkCoord(0, 1, 0, 5);
         Assert.Equal(session.TerrainGenerator.GenerateSmoothChunk(high).SmoothTriangles,
             session.TerrainGenerator.GenerateSmoothChunk(high, edits).SmoothTriangles);

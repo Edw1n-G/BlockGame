@@ -4,7 +4,7 @@ using EdwinCraft.Core.Terrain;
 namespace EdwinCraft.Core.Jobs;
 
 /// <summary>
-/// Builds a loaded blocky far chunk again after an edit below it was saved, and swaps the new data in. The old mesh
+/// Builds a loaded far chunk again after an edit below it was saved, and swaps the new data in. The old mesh
 /// stays drawn until the new one is uploaded.
 /// </summary>
 public sealed class FarChunkRefreshJob(ChunkCoord coord, ChunkData old) : IJob
@@ -13,7 +13,9 @@ public sealed class FarChunkRefreshJob(ChunkCoord coord, ChunkData old) : IJob
     {
         // Unloaded or already replaced meanwhile.
         if (!ReferenceEquals(context.Provider.GetChunkData(coord), old)) return;
-        var data = context.TerrainGen.GenerateChunk(coord, context.Provider.EditedChunk);
+        var data = old.IsSmooth
+            ? context.TerrainGen.GenerateSmoothChunk(coord, context.Provider)
+            : context.TerrainGen.GenerateChunk(coord, context.Provider);
         context.Provider.ReplaceFarChunkData(coord, old, data);
     }
 

@@ -74,4 +74,53 @@ public static class LodMipper
         }
         return any;
     }
+
+    /// <summary>Smooth levels mip edits in up to this level; above it a sample spans several LOD0 chunks.</summary>
+    public const int MaxSmoothLevel = 4;
+
+    /// <summary>
+    /// Replaces density samples (<paramref name="points"/>³, x fastest, negative = solid, sample 0 at block
+    /// <paramref name="originX"/>, <paramref name="originY"/>, <paramref name="originZ"/>, spaced
+    /// <paramref name="step"/>) inside edited LOD0 chunks by the share of solid blocks in the step³ box from the sample
+    /// on: solid when at least half are, like <see cref="Mip"/>. Returns whether any sample changed.
+    /// </summary>
+    public static bool OverlayDensity(Span<float> density, int points, int originX, int originY, int originZ, int step,
+        Func<ChunkCoord, ChunkData?> edited)
+    {
+        if (step > 16) return false;
+        bool any = false;
+        ChunkCoord cached = default;
+        ChunkData? chunk = null;
+        bool haveCached = false;
+        for (int k = 0; k < points; k++)
+        for (int j = 0; j < points; j++)
+        for (int i = 0; i < points; i++)
+        {
+            int bx = originX + i * step, by = originY + j * step, bz = originZ + k * step;
+            int cy = by >> 4;
+            if (cy < short.MinValue || cy > short.MaxValue) continue;
+            var coord = new ChunkCoord(WorldWrap.Chunk(bx >> 4, 0), cy, WorldWrap.Chunk(bz >> 4, 0), 0);
+            if (!haveCached || !coord.Equals(cached))
+            {
+                cached = coord;
+                haveCached = true;
+                chunk = edited(coord);
+            }
+            if (chunk is null) continue;
+            density[i + (j + k * points) * points] = 0.4999f - SolidShare(chunk.Blocks, bx & 15, by & 15, bz & 15, step);
+            any = true;
+        }
+        return any;
+    }
+
+    private static float SolidShare(ushort[]? blocks, int x0, int y0, int z0, int step)
+    {
+        if (blocks is null) return 0;
+        int solid = 0;
+        for (int x = x0; x < x0 + step; x++)
+        for (int y = y0; y < y0 + step; y++)
+        for (int z = z0; z < z0 + step; z++)
+            if (blocks[ChunkData.ToIndex(x, y, z)] != 0) solid++;
+        return solid / (float)(step * step * step);
+    }
 }

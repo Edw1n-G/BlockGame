@@ -283,10 +283,11 @@ public class SurfaceNetsTests : EngineTestBase
     [Fact]
     public void SkirtsCloseTheCracksBetweenLevels()
     {
-        // Without skirts about 6 % of the rays look through cracks along the border (723 of 12,740 when written).
-        // With them only a few rays slip through the wedge between two strips at a corner (4 when written).
+        // Without skirts several percent of the rays look through cracks along the border (723 of 12,740 when written,
+        // 445 once faces on the chunk's border went to the chunk holding their solid side). With them only a few rays
+        // slip through the wedge between two strips at a corner (4 when written).
         int without = RaysThroughLevelBorder(skirts: false), with = RaysThroughLevelBorder(skirts: true);
-        Assert.True(without > 500, $"{without} rays through cracks without skirts");
+        Assert.True(without > 300, $"{without} rays through cracks without skirts");
         Assert.True(with * 100 < without, $"{with} rays through cracks with skirts, {without} without");
     }
 

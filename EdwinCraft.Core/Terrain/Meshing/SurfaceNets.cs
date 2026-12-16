@@ -129,17 +129,25 @@ public static class SurfaceNets
             hasVertex[cell] = true;
         }
 
-        // One quad per owned edge with a sign change.
-        for (int z = 0; z < 16; z++)
-        for (int y = 0; y < 16; y++)
-        for (int x = 0; x < 16; x++)
+        // One quad per owned edge with a sign change. An edge across the chunk's face (from point -1 to 0, or 15 to 16)
+        // belongs to the chunk holding its solid end, like a block face: when only the air side is refined, the finer
+        // blocky level draws nothing there, so the face must come from this side.
+        for (int z = -1; z < 16; z++)
+        for (int y = -1; y < 16; y++)
+        for (int x = -1; x < 16; x++)
         {
             bool solid = Solid(field[Index(x, y, z)]);
             uint octant = (uint)((x >= 8 ? 4 : 0) | (y >= 8 ? 2 : 0) | (z >= 8 ? 1 : 0));
             for (int axis = 0; axis < 3; axis++)
             {
+                int along = axis == 0 ? x : axis == 1 ? y : z;
+                // Only the edge's own axis may start outside the chunk.
+                if ((x < 0 || y < 0 || z < 0) && along >= 0) continue;
+                if ((x < 0 ? 1 : 0) + (y < 0 ? 1 : 0) + (z < 0 ? 1 : 0) > 1) continue;
                 int nx = x + (axis == 0 ? 1 : 0), ny = y + (axis == 1 ? 1 : 0), nz = z + (axis == 2 ? 1 : 0);
-                if (Solid(field[Index(nx, ny, nz)]) == solid) continue;
+                bool next = Solid(field[Index(nx, ny, nz)]);
+                if (next == solid) continue;
+                if (along == -1 && !next || along == 15 && !solid) continue;
                 // The four cells around the edge: offsets -1/0 on the two other axes.
                 int u = (axis + 1) % 3, v = (axis + 2) % 3;
                 Span<int> p = [x, y, z];

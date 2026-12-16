@@ -2,8 +2,8 @@
 
 Status (2026-12-16): Phase 0, 1, 1b, 3, 4, 5 und 6 sind gebaut (Messwerte in `benchmark-history.md`). Die Ringe sind
 entfernt, die Sichtweite reicht bis 8.192 Blöcke. Von Phase 2 ist der erste Schritt gebaut: LOD1 mippt bearbeitete
-LOD0-Chunks aus dem `ChunkStore` (`LodMipper`). Offen sind Mipping für LOD2+ (glatt, braucht Belegung statt Dichte)
-und der LOD-Disk-Cache.
+LOD0-Chunks aus dem `ChunkStore` (`LodMipper`), LOD2-4 ersetzen die Dichte dort durch den Anteil fester Blöcke.
+Offen sind Edits über LOD4 hinaus (Mipping von Stufe zu Stufe) und der LOD-Disk-Cache.
 
 Abweichungen vom Plan:
 

@@ -80,7 +80,7 @@ void place(ivec3 origin, float scale, vec3 position)
     fragHorizontalDistance = length(relative.xz);
 }
 
-vec3 decodeCorner(uint word) { return vec3(word & 1023u, (word >> 10) & 1023u, (word >> 20) & 1023u) / 32.0 - 1.0; }
+vec3 decodeCorner(uint word) { return vec3(word & 1023u, (word >> 10) & 1023u, (word >> 20) & 1023u) / 32.0 - 2.0; } // SurfaceNets.Steps, Offset
 
 void main()
 {

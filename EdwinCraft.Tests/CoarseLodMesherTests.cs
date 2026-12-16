@@ -174,6 +174,44 @@ public class CoarseLodMesherTests : EngineTestBase
         Assert.Equal(500_000, vertices.Capacity);
     }
 
+    [Fact]
+    public void GeneratedFarChunksGetSkirtsAtTheirFacesAndOctantBorders()
+    {
+        // A stone floor at y 0..3 with a step up at x >= 8 (y 0..5), meshed alone from its border cells as the
+        // generator delivers far chunks.
+        static bool Solid(int x, int y, int z) => y <= (x >= 8 ? 5 : 3);
+        var coord = new ChunkCoord(0, 0, 0, 1);
+        var blocks = new ushort[ChunkData.BlockCount];
+        for (int x = 0; x < 16; x++) for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++)
+            if (Solid(x, y, z)) blocks[ChunkData.ToIndex(x, y, z)] = Stone;
+        var cells = new ushort[RowMasks.Size * RowMasks.Size * RowMasks.Size];
+        for (int x = -1; x <= 16; x++) for (int y = -1; y <= 16; y++) for (int z = -1; z <= 16; z++)
+            cells[((x + 1) * RowMasks.Size + y + 1) * RowMasks.Size + z + 1] = Solid(x, y, z) ? Stone : (ushort)0;
+        var air = new uint[RowMasks.Length];
+        RowMasks.BuildAir(cells, air);
+        using var mesh = CreateMesher(1, coord, ChunkData.Far(coord, blocks, air, uniform: false));
+
+        var sides = new List<(Vector3 Normal, Vector3 Center)>();
+        var vertices = MeshDecoder.Vertices(mesh).AsSpan();
+        for (int vertex = 0; vertex < vertices.Length / 16; vertex += 4)
+        {
+            Vector3 a = Position(vertices, vertex), b = Position(vertices, vertex + 1), c = Position(vertices, vertex + 2), d = Position(vertices, vertex + 3);
+            Vector3 normal = Vector3.Cross(b - a, c - a);
+            if (normal.Y == 0) sides.Add((normal, (a + b + c + d) / 4));
+        }
+        // The step's real face (-X at x 8, y 4..5) plus skirts: the top cells of each column at x = 0, 7, 8, 15 and
+        // z = 0, 7, 8, 15 facing out of their octant, but never down the side the step already shows.
+        Assert.Equal(32, sides.Count(s => s.Normal == -Vector3.UnitX && s.Center.X == 8 && s.Center.Y > 4));
+        Assert.Equal(16, sides.Count(s => s.Normal == -Vector3.UnitX && s.Center.X == 0));
+        Assert.Equal(16, sides.Count(s => s.Normal == Vector3.UnitX && s.Center.X == 8 && s.Center.Y == 3.5f));
+        Assert.Equal(16, sides.Count(s => s.Normal == Vector3.UnitX && s.Center.X == 16 && s.Center.Y == 5.5f));
+        foreach (float z in new[] { 0f, 8f })
+            Assert.Equal(16, sides.Count(s => s.Normal == -Vector3.UnitZ && s.Center.Z == z));
+        foreach (float z in new[] { 8f, 16f })
+            Assert.Equal(16, sides.Count(s => s.Normal == Vector3.UnitZ && s.Center.Z == z));
+        Assert.Equal(32 + 16 * 7, sides.Count);
+    }
+
     private static Vector3 Position(ReadOnlySpan<byte> vertices, int vertex)
     {
         var data = vertices.Slice(vertex * 16, 12);

@@ -1,7 +1,7 @@
 # Umbauplan: Cubic-Chunk-Octree mit GPU-gesteuerter LOD-Auswahl (Voxy-Stil)
 
-Status (2026-12-16): Phase 0, 1, 1b, 3, 4 und 5 sind gebaut (Messwerte in `benchmark-history.md`). Die Ringe sind
-entfernt, die Sichtweite reicht bis 8.192 Blöcke. Offen sind LOD-Daten aus den Kindern (2) und die Nähte (6).
+Status (2026-12-16): Phase 0, 1, 1b, 3, 4, 5 und 6 sind gebaut (Messwerte in `benchmark-history.md`). Die Ringe sind
+entfernt, die Sichtweite reicht bis 8.192 Blöcke. Offen sind LOD-Daten aus den Kindern (2).
 
 Abweichungen vom Plan:
 
@@ -15,6 +15,10 @@ Abweichungen vom Plan:
 - `Lod1Distance` bleibt als Detailregler, weil "Entfernung in eigenen Chunks" dasselbe ist wie ein fester Winkel pro
   Zelle. `LodLevels` ist durch `ViewDistance` ersetzt, die Zahl der Level ergibt sich daraus.
 - Ferne Chunks vermaschen sich ohne Nachbarn (eigene Randzellen), und einheitliche Knoten werden nicht verfeinert.
+- Nähte (Phase 6): Skirts nur auf der gröberen Seite, weil die Kamera immer auf der feineren steht. Glatte Skirts
+  hängen schräg (eine Zelle nach innen und eine nach außen), damit sie auch die Lücke von oben schließen. Sie liegen
+  am Ende des Meshes, und die GPU zeichnet sie nur für Knoten an einer Levelgrenze (`lod.comp` markiert, `cull.comp`
+  schneidet ab); immer gezeichnet kosteten sie rund 46 % mehr Dreiecke. `Lod0Mesher` bekommt keine Skirts.
 - Glatte Meshes (ab LOD2) sind noch nicht nach Richtung gruppiert. Sie stellen rund 90 % der gezeichneten Faces,
   deshalb bringt das Richtungs-Culling bisher nur etwa 5 % weniger Faces.
 

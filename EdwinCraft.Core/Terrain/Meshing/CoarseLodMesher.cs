@@ -7,7 +7,8 @@ namespace EdwinCraft.Core.Terrain.Meshing;
 
 /// <summary>
 /// Meshes blocky far-terrain chunks (LOD 1 and up), where each block covers 2^n world blocks per axis. Same face
-/// culling as LOD0 (<see cref="RowMasks"/>), without AO, light or see-through blocks. Generated chunks bring the cells
+/// culling as LOD0 (<see cref="RowMasks"/>), without AO, light or see-through blocks. Octree chunks from the generator
+/// (with <see cref="ChunkData.BorderAir"/>) also get skirts at the borders where a finer level can meet them. Generated chunks bring the cells
 /// around them along (<see cref="ChunkData.BorderAir"/>); others look up their neighbors at the chunk's own level.
 /// </summary>
 public class CoarseLodMesher : BaseMesher
@@ -15,8 +16,9 @@ public class CoarseLodMesher : BaseMesher
     public CoarseLodMesher(ChunkCoord position, ChunkData chunkData, ChunkProvider provider, BlockRegistry blockRegistry)
         : this(position, chunkData, provider, blockRegistry, null) { }
 
+    /// <param name="skirts">Add skirts; by default only octree chunks from the generator get them.</param>
     internal CoarseLodMesher(ChunkCoord position, ChunkData chunkData, ChunkProvider? provider,
-        BlockRegistry? blockRegistry, Action? snapshotsCaptured)
+        BlockRegistry? blockRegistry, Action? snapshotsCaptured, bool? skirts = null)
     : base(provider, blockRegistry)
     {
         if (position.LodLevel == 0) throw new ArgumentException("LOD0 chunks use Lod0Mesher.", nameof(position));
@@ -29,15 +31,18 @@ public class CoarseLodMesher : BaseMesher
         model = Matrix4x4.CreateScale(scale) * Matrix4x4.CreateTranslation(
             new Vector3(position.X * 16 * scale, position.Y * 16 * scale, position.Z * 16 * scale));
         if (chunkData.Blocks is not { } blocks) return;
-        if (chunkData.BorderAir is { } border) { Build(blocks, border); return; }
+        if (chunkData.BorderAir is { } border) { Build(blocks, border, skirts ?? true); return; }
         var neighborhood = RowMasks.Neighborhood(_provider, position, blocks);
         snapshotsCaptured?.Invoke();
         Span<uint> air = stackalloc uint[RowMasks.Length];
         RowMasks.BuildAir(neighborhood, air);
-        Build(blocks, air);
+        Build(blocks, air, skirts ?? false);
     }
 
-    private void Build(ushort[] blocks, ReadOnlySpan<uint> air)
+    // Row bits (z + 1) of the cells next to the planes z = 8 and z = 16, and z = 0 and z = 8.
+    private const uint SkirtZPlus = (1u << 8) | (1u << 16), SkirtZMinus = (1u << 1) | (1u << 9);
+
+    private void Build(ushort[] blocks, ReadOnlySpan<uint> air, bool skirts)
     {
         Span<int> starts = stackalloc int[FaceGroups.Count + 1];
         for (int group = 0; group < FaceGroups.Count; group++)
@@ -48,7 +53,18 @@ public class CoarseLodMesher : BaseMesher
             for (int x = 0; x < 16; x++)
             for (int y = 0; y < 16; y++)
             {
-                uint visible = ~air[RowMasks.Index(x, y)] & RowMasks.Interior & RowMasks.Toward(air, x, y, direction);
+                uint solid = ~air[RowMasks.Index(x, y)] & RowMasks.Interior;
+                uint visible = solid & RowMasks.Toward(air, x, y, direction);
+                // Skirts: side faces of top-exposed cells at the chunk's faces and its octant borders, where a
+                // finer level may meet this one lower down; they close the crack the camera (always on the finer
+                // side) would see. A face belongs to its cell's octant, so it hides with that octant.
+                if (skirts && direction.Y == 0)
+                {
+                    uint border = direction.X > 0 ? (x is 7 or 15 ? RowMasks.Interior : 0)
+                        : direction.X < 0 ? (x is 0 or 8 ? RowMasks.Interior : 0)
+                        : direction.Z > 0 ? SkirtZPlus : SkirtZMinus;
+                    visible |= solid & border & air[RowMasks.Index(x, y + 1)];
+                }
                 if (visible == 0) continue;
                 var words = AppendFaces(BitOperations.PopCount(visible));
                 uint position = (uint)x | ((uint)y << 4) | ((uint)face << 12);

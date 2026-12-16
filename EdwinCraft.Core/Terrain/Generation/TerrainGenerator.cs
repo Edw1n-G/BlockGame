@@ -283,8 +283,6 @@ public class TerrainGenerator
                 return ChunkData.Smooth(coord, null, IsUniform(density, n, n, n, startY - step, step));
 
             var words = new List<uint>(1024);
-            SurfaceNets.Build(density, words, (center, normal) =>
-                SmoothMaterial(startX + center.X * step, startY + center.Y * step, startZ + center.Z * step, normal.Y));
             if (water)
             {
                 // Sea level is the chunk's top plane (local y 16): open water wherever a corner there is air.
@@ -298,7 +296,11 @@ public class TerrainGenerator
                     if (open) SurfaceNets.AddTopQuad(words, x, 16, z, waterLayer, (uint)((x >= 8 ? 4 : 0) | 2 | (z >= 8 ? 1 : 0)));
                 }
             }
-            return ChunkData.Smooth(coord, words.Count == 0 ? null : words.ToArray());
+            // Skirts come last, so a renderer can leave them out where no finer level is next to the chunk.
+            int skirtStart = SurfaceNets.Build(density, words, (center, normal) =>
+                SmoothMaterial(startX + center.X * step, startY + center.Y * step, startZ + center.Z * step, normal.Y),
+                skirts: true);
+            return ChunkData.Smooth(coord, words.Count == 0 ? null : words.ToArray(), skirtStart: skirtStart);
         }
         finally
         {

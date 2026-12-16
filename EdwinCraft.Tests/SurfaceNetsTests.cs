@@ -129,6 +129,25 @@ public class SurfaceNetsTests : EngineTestBase
     }
 
     [Fact]
+    public void GeneratedSkirtsComeLastSoTheRendererCanLeaveThemOut()
+    {
+        int found = 0;
+        for (int x = -6; x <= 6; x += 2)
+        for (int y = -3; y <= 3; y++)
+        {
+            var chunk = Session.TerrainGenerator.GenerateSmoothChunk(new ChunkCoord(x, y, 1, 2));
+            if (chunk.SmoothTriangles is not { } words) continue;
+            // Null when nothing has an open edge (only water, say).
+            int start = chunk.SmoothSkirtStart ?? words.Length;
+            Assert.Equal(0, start % SurfaceNets.WordsPerTriangle);
+            for (int i = 0; i < words.Length; i += SurfaceNets.WordsPerTriangle)
+                Assert.Equal(i >= start, (words[i + 3] & SurfaceNets.SkirtFlag) != 0);
+            if (chunk.SmoothSkirtStart is not null) found++;
+        }
+        Assert.True(found > 0);
+    }
+
+    [Fact]
     public void TheSeaLevelChunkGetsAWaterSurface()
     {
         // Chunk Y -1 ends at sea level (y 0); deep sea far out has water quads on top.
@@ -142,5 +161,102 @@ public class SurfaceNetsTests : EngineTestBase
                 if ((words[i + 3] & 0xFFFF) == waterLayer && SurfaceNets.Decode(words[i]).Y == 16) { found = true; break; }
         }
         Assert.True(found);
+    }
+
+    // Hills between y 4 and 12 in world units (negative = solid below the surface).
+    private static float Hills(Vector3 p) => p.Y - 8 - 3 * MathF.Sin(p.X * 0.37f + 1.3f) * MathF.Cos(p.Z * 0.29f) - 1.2f * MathF.Sin(p.X * 1.7f + p.Z * 1.1f);
+
+    /// <summary>
+    /// A level-1 parent over world [0, 32)³ (cells of 2) whose octants x &gt;= 16 are drawn by two level-0 children, as
+    /// the octree does at a level border. Returns how many of a fan of slanted rays aimed at the hills around the
+    /// border find no triangle, i.e. look through a crack.
+    /// </summary>
+    private static int RaysThroughLevelBorder(bool skirts)
+    {
+        var triangles = new List<(Vector3 A, Vector3 B, Vector3 C)>();
+        void Add(Vector3 origin, float scale, IEnumerable<(Vector3 A, Vector3 B, Vector3 C, uint Info)> chunk, int hiddenOctants)
+        {
+            foreach (var (a, b, c, info) in chunk)
+                if ((hiddenOctants >> (int)((info >> 16) & 7) & 1) == 0)
+                    triangles.Add((origin + a * scale, origin + b * scale, origin + c * scale));
+        }
+        List<uint> Build(Vector3 origin, float scale)
+        {
+            var words = new List<uint>();
+            SurfaceNets.Build(Field(p => Hills(origin + p * scale)), words, (_, _) => 1, skirts);
+            return words;
+        }
+        // Children replace the parent's octants 4 (x high, y low, z low) and 5 (z high).
+        Add(Vector3.Zero, 2, Triangles(Build(Vector3.Zero, 2)), (1 << 4) | (1 << 5));
+        Add(new Vector3(16, 0, 0), 1, Triangles(Build(new Vector3(16, 0, 0), 1)), 0);
+        Add(new Vector3(16, 0, 16), 1, Triangles(Build(new Vector3(16, 0, 16), 1)), 0);
+
+        int misses = 0;
+        var directions = new[] { new Vector3(1, -0.6f, 0.2f), new Vector3(-1, -0.6f, -0.3f), new Vector3(0.3f, -0.5f, 1), new Vector3(0.1f, -1, 0.05f) };
+        for (float x = 12; x <= 20; x += 0.125f)
+        for (float z = 4; z <= 28; z += 0.5f)
+            foreach (var direction in directions)
+            {
+                // Aim at the hills below (x, z) from 20 units back along the ray.
+                var d = Vector3.Normalize(direction);
+                var target = new Vector3(x, 8, z);
+                var origin = target - d * 20;
+                bool hit = false;
+                foreach (var (a, b, c) in triangles)
+                    if (Hits(origin, d, a, b, c)) { hit = true; break; }
+                if (!hit) misses++;
+            }
+        return misses;
+    }
+
+    // Möller-Trumbore, both sides.
+    private static bool Hits(Vector3 origin, Vector3 direction, Vector3 a, Vector3 b, Vector3 c)
+    {
+        Vector3 e1 = b - a, e2 = c - a, p = Vector3.Cross(direction, e2);
+        float det = Vector3.Dot(e1, p);
+        if (MathF.Abs(det) < 1e-9f) return false;
+        Vector3 t = origin - a;
+        float u = Vector3.Dot(t, p) / det;
+        if (u < -1e-4f || u > 1 + 1e-4f) return false;
+        Vector3 q = Vector3.Cross(t, e1);
+        float v = Vector3.Dot(direction, q) / det;
+        return v >= -1e-4f && u + v <= 1 + 1e-4f && Vector3.Dot(e2, q) / det > 0;
+    }
+
+    [Fact]
+    public void SkirtsCloseTheCracksBetweenLevels()
+    {
+        // Without skirts about 6 % of the rays look through cracks along the border (723 of 12,740 when written).
+        // With them only a few rays slip through the wedge between two strips at a corner (4 when written).
+        int without = RaysThroughLevelBorder(skirts: false), with = RaysThroughLevelBorder(skirts: true);
+        Assert.True(without > 500, $"{without} rays through cracks without skirts");
+        Assert.True(with * 100 < without, $"{with} rays through cracks with skirts, {without} without");
+    }
+
+    [Fact]
+    public void SkirtsHangFromTheOpenEdgesOnly()
+    {
+        // A ball inside one octant has no open edge: no skirt.
+        var words = new List<uint>();
+        SurfaceNets.Build(Field(p => Vector3.Distance(p, new Vector3(3.6f, 4.2f, 3.3f)) - 2.4f), words, (_, _) => 1, skirts: true);
+        Assert.NotEmpty(words);
+        Assert.DoesNotContain(Triangles(words), t => (t.Info & SurfaceNets.SkirtFlag) != 0);
+
+        // A flat floor: strips along the chunk's faces and the planes between octants, sloping down and outward.
+        words.Clear();
+        SurfaceNets.Build(Field(p => p.Y - 3.5f), words, (_, _) => 1, skirts: true);
+        var skirts = Triangles(words).Where(t => (t.Info & SurfaceNets.SkirtFlag) != 0).ToList();
+        Assert.NotEmpty(skirts);
+        static bool OnBorder(float v) => new[] { -0.5f, 7.5f, 15.5f }.Any(b => MathF.Abs(v - b) < 0.05f);
+        Assert.All(skirts, t =>
+        {
+            var corners = new[] { t.A, t.B, t.C };
+            Assert.All(corners, v => Assert.InRange(v.Y, 3.5f - SurfaceNets.SkirtDepth - 0.05f, 3.55f));
+            // Facing up and out at 45 degrees, so they also fill gaps seen from above.
+            Vector3 normal = Vector3.Normalize(Vector3.Cross(t.B - t.A, t.C - t.A));
+            Assert.InRange(normal.Y, 0.65f, 0.76f);
+            // The top corners lie on an octant border (x or z at -0.5, 7.5 or 15.5).
+            Assert.Contains(corners, v => MathF.Abs(v.Y - 3.5f) < 0.05f && (OnBorder(v.X) || OnBorder(v.Z)));
+        });
     }
 }

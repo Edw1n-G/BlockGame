@@ -8,6 +8,9 @@
 // The first dispatch tries every root cell around the camera; then one indirect dispatch per level reads the queue the
 // level above filled. The walk covers the whole surroundings, not only the frustum, so terrain is loaded before the
 // player turns around; nodes in view come first.
+//
+// A drawn entry carries bit 31 when a finer level may meet the node: some of its octants are refined, or a neighbor
+// of the same size can be (it lies at most 1.75 sizes closer). Only then does cull.comp draw the node's skirts.
 layout(local_size_x = 64) in;
 
 // Must match cull.comp, shader.vert and GlLodCuller.Node.
@@ -102,10 +105,12 @@ void enqueue(int index)
     if (slot % gl_WorkGroupSize.x == 0u) atomicAdd(nextGroups, 1u);
 }
 
-void draw(uint index)
+const uint NEEDS_SKIRTS = 1u << 31;
+
+void draw(uint index, bool skirts)
 {
     uint slot = atomicAdd(drawnCount, 1u);
-    drawnItems[slot] = index;
+    drawnItems[slot] = index | (skirts ? NEEDS_SKIRTS : 0u);
     if (slot % gl_WorkGroupSize.x == 0u) atomicAdd(drawnGroups, 1u);
 }
 
@@ -154,5 +159,6 @@ void main()
             request(coord, level, CHILDREN, uRefine[level] / max(away, 1.0) * (inFrustum(corner, size) ? 4.0 : 1.0));
     }
     hiddenOctants[index] = hidden;
-    if (hidden != 0xFFu && node.runCount != 0u) draw(index);
+    if (hidden != 0xFFu && node.runCount != 0u)
+        draw(index, hidden != 0u || level > 1 && away - 1.75 * size < uRefine[level] * uHysteresis);
 }

@@ -203,7 +203,8 @@ public class LodTreeTests
             var coord = new ChunkCoord(x, y + dy, z, 1);
             var alone = session.TerrainGenerator.GenerateChunk(coord);
             Assert.True(alone.MeshesAlone);
-            var own = new CoarseLodMesher(coord, alone, session.ChunkProvider, session.BlockRegistry);
+            // Skirts aside (they only come with the octree path, see CoarseLodMesherTests).
+            var own = new CoarseLodMesher(coord, alone, session.ChunkProvider, session.BlockRegistry, null, skirts: false);
 
             // The same chunks without the stored border, so the mesher reads its neighbors.
             session.ChunkProvider.Chunkdata.Clear();

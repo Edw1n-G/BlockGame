@@ -19,7 +19,11 @@ public sealed class SmoothLodMesher : BaseMesher
         ChunkPosition = position;
         SourceChunkData = chunkData;
         SourceMeshRevision = chunkData.MeshRevision;
-        if (chunkData.SmoothTriangles is { } triangles) AddRecords(triangles);
+        if (chunkData.SmoothTriangles is { } triangles)
+        {
+            AddRecords(triangles);
+            if (chunkData.SmoothSkirtStart is { } skirts) SkirtStart = skirts / 2;
+        }
         int scale = 1 << position.LodLevel;
         model = Matrix4x4.CreateScale(scale) * Matrix4x4.CreateTranslation(
             new Vector3(position.X * 16 * scale, position.Y * 16 * scale, position.Z * 16 * scale));

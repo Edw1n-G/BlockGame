@@ -3,7 +3,7 @@
 layout(std430, binding = 0) readonly buffer FaceBuffer { uint faceWords[]; };
 // Whole-block origin (exact at any world coordinate) and LOD scale; must match GlChunkMeshFactory.ChunkTransform.
 // hiddenOctants: bit i hides faces in octant i (x >= 8 -> 4, y >= 8 -> 2, z >= 8 -> 1), where a child one level down
-// draws instead. flags bit 0: smooth far-terrain triangles (SurfaceNets records) instead of block faces.
+// draws instead; bits 8-13 mark sides with a finer neighbor (see lod.comp). flags bit 0: smooth far-terrain triangles (SurfaceNets records) instead of block faces.
 struct ChunkTransform { ivec3 origin; float scale; uint hiddenOctants; uint flags; uint reserved1; uint reserved2; };
 #ifdef NODE_TABLE
 // GPU culling: gl_BaseInstance is an entry of the flat LOD node array. Must match cull.comp and GlLodCuller.Node.
@@ -80,7 +80,7 @@ void place(ivec3 origin, float scale, vec3 position)
     fragHorizontalDistance = length(relative.xz);
 }
 
-vec3 decodeCorner(uint word) { return vec3(word & 1023u, (word >> 10) & 1023u, (word >> 20) & 1023u) / 32.0 - 1.0; }
+vec3 decodeCorner(uint word) { return vec3(word & 1023u, (word >> 10) & 1023u, (word >> 20) & 1023u) / 32.0 - 2.0; } // SurfaceNets.Steps, Offset
 
 void main()
 {
@@ -98,7 +98,24 @@ void main()
         // Smooth far terrain: four words per triangle (three corners, then layer and octant), see SurfaceNets.
         int triangle = gl_VertexID / 3;
         uint info = faceWords[triangle * 4 + 3];
-        if ((chunk.hiddenOctants & (1u << ((info >> 16) & 7u))) != 0u) { hide(); return; }
+        uint octant = (info >> 16) & 7u;
+        if ((chunk.hiddenOctants & (1u << octant)) != 0u) { hide(); return; }
+        if ((info & (1u << 19)) != 0u)
+        {
+            // A skirt only where a finer level is across its side: a hidden octant of this node, or (bits 8-13, see
+            // lod.comp) a refined neighbor. Elsewhere the surface continues at this level and the strip would stick out.
+            bool needed = false;
+            for (int side = 0; side < 6; side++)
+            {
+                if ((info & (1u << (20 + side))) == 0u) continue;
+                uint axisBit = 4u >> (side >> 1);
+                bool high = (octant & axisBit) != 0u, positive = (side & 1) == 0;
+                needed = needed || (positive != high
+                    ? (chunk.hiddenOctants & (1u << (octant ^ axisBit))) != 0u
+                    : (chunk.hiddenOctants & (1u << (8 + side))) != 0u);
+            }
+            if (!needed) { hide(); return; }
+        }
         vec3 a = decodeCorner(faceWords[triangle * 4]);
         vec3 b = decodeCorner(faceWords[triangle * 4 + 1]);
         vec3 c = decodeCorner(faceWords[triangle * 4 + 2]);

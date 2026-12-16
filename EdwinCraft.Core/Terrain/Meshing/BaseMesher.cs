@@ -81,6 +81,8 @@ public class BaseMesher : IDisposable
 
     /// <summary>Direction groups of the records; default when the mesher does not group them.</summary>
     internal FaceGroups Groups { get; private protected set; }
+    /// <summary>First record of the skirts, which come last and are only needed next to a finer level; -1 without skirts.</summary>
+    internal int SkirtStart { get; private protected set; } = -1;
 
     /// <summary>Appends already packed records (two words each) and counts them as faces.</summary>
     protected void AddRecords(ReadOnlySpan<uint> words)
@@ -105,7 +107,7 @@ public class BaseMesher : IDisposable
         {
             var faces = CollectionsMarshal.AsSpan(Faces);
             var factory = _provider.GpuMeshFactory;
-            GpuMesh = Smooth ? factory.Create(faces, model, smooth: true) : factory.Create(faces, model, Groups);
+            GpuMesh = Smooth ? factory.Create(faces, model, smooth: true, SkirtStart) : factory.Create(faces, model, Groups);
         }
 
         ReturnCpuBuffer();

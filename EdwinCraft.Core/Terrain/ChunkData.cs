@@ -73,8 +73,10 @@ public class ChunkData
     /// A smooth far-terrain chunk (see <c>SurfaceNets</c>): no blocks, only its packed triangles (null when it has no
     /// surface). It needs no neighbors to mesh.
     /// </summary>
-    public static ChunkData Smooth(ChunkCoord coord, uint[]? triangles, bool uniform = false) =>
-        new(coord) { IsSmooth = true, SmoothTriangles = triangles, IsUniform = uniform, MeshesAlone = true };
+    /// <param name="skirtStart">Word at which the skirt triangles start (they come last); null without skirts.</param>
+    public static ChunkData Smooth(ChunkCoord coord, uint[]? triangles, bool uniform = false, int? skirtStart = null) =>
+        new(coord) { IsSmooth = true, SmoothTriangles = triangles, IsUniform = uniform, MeshesAlone = true,
+            SmoothSkirtStart = triangles is null ? null : skirtStart is { } start && start < triangles.Length ? start : null };
 
     /// <summary>A blocky far-terrain chunk that knows which cells around it are air (see <see cref="BorderAir"/>).</summary>
     internal static ChunkData Far(ChunkCoord coord, ushort[]? blocks, uint[]? borderAir, bool uniform) =>
@@ -107,6 +109,8 @@ public class ChunkData
     public bool IsSmooth { get; private init; }
     /// <summary>Packed triangles of a smooth chunk, four words each; null when it has no surface.</summary>
     public uint[]? SmoothTriangles { get; private set; }
+    /// <summary>Word of <see cref="SmoothTriangles"/> at which the skirts start (see <c>SurfaceNets</c>); null without skirts.</summary>
+    public int? SmoothSkirtStart { get; private init; }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int ToIndex(int x, int y, int z)

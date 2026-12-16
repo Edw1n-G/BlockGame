@@ -101,15 +101,18 @@ internal sealed class GlChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
 
     public IChunkGpuMesh Create(ReadOnlySpan<uint> faces, Matrix4x4 model, bool smooth) => Create(faces, model, smooth, default);
 
+    public IChunkGpuMesh Create(ReadOnlySpan<uint> faces, Matrix4x4 model, bool smooth, int skirtStart) => Create(faces, model, smooth, default, skirtStart);
+
     public IChunkGpuMesh Create(ReadOnlySpan<uint> faces, Matrix4x4 model, FaceGroups groups) => Create(faces, model, smooth: false, groups);
 
-    private unsafe IChunkGpuMesh Create(ReadOnlySpan<uint> faces, Matrix4x4 model, bool smooth, FaceGroups groups)
+    private unsafe IChunkGpuMesh Create(ReadOnlySpan<uint> faces, Matrix4x4 model, bool smooth, FaceGroups groups, int skirtStart = -1)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (faces.Length == 0 || faces.Length % 2 != 0) throw new ArgumentException("Expected packed faces.", nameof(faces));
         // A triangle is two records; pages hold an even number of records, so no triangle spans two draw commands.
         if (groups.IsGrouped && groups.Start(FaceGroups.Count) != faces.Length / 2) throw new ArgumentException("Groups do not cover the mesh.", nameof(groups));
         if (smooth && faces.Length % 4 != 0) throw new ArgumentException("Expected whole smooth triangles.", nameof(faces));
+        if (skirtStart >= 0 && (skirtStart >= faces.Length / 2 || smooth && skirtStart % 2 != 0)) throw new ArgumentException("Skirts must start at a triangle inside the mesh.", nameof(skirtStart));
         if (model.M11 != model.M22 || model.M11 != model.M33 || model.M12 != 0 || model.M13 != 0 ||
             model.M21 != 0 || model.M23 != 0 || model.M31 != 0 || model.M32 != 0 || model.M14 != 0 || model.M24 != 0 || model.M34 != 0 || model.M44 != 1)
             throw new ArgumentException("Chunk transform must be uniform scale plus translation.", nameof(model));
@@ -155,7 +158,7 @@ internal sealed class GlChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
             }
             _peakReserved = Math.Max(_peakReserved, Allocator.ReservedBytes);
             _peakPadding = Math.Max(_peakPadding, Allocator.PaddingBytes);
-            return new GlChunkMesh(this, allocation, slot) { Smooth = smooth, Groups = groups };
+            return new GlChunkMesh(this, allocation, slot) { Smooth = smooth, Groups = groups, SkirtStart = skirtStart };
         }
         catch
         {
@@ -216,9 +219,11 @@ internal sealed class GlChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
     internal void SetHiddenOctants(GlChunkMesh mesh, byte mask)
     {
         ObjectDisposedException.ThrowIf(mesh.Disposed, mesh);
-        if (_transforms[mesh.Slot].HiddenOctants == mask) return;
+        // The CPU path does not know its neighbors' levels: skirts stay on at all six sides (bits 8-13, see lod.comp).
+        uint value = mask | (mesh.SkirtStart >= 0 ? 0x3F00u : 0u);
+        if (_transforms[mesh.Slot].HiddenOctants == value) return;
         // Only the octant bits change; the flags stay as uploaded.
-        _transforms[mesh.Slot].HiddenOctants = mask;
+        _transforms[mesh.Slot].HiddenOctants = value;
         WriteTransform(mesh.Slot);
     }
 

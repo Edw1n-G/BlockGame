@@ -11,6 +11,8 @@ internal sealed class GlChunkMesh(GlChunkMeshFactory owner, MeshPageAllocator.Al
     internal bool Smooth { get; init; }
     /// <summary>Direction groups of the records; ungrouped meshes are always drawn whole.</summary>
     internal Core.Terrain.Meshing.FaceGroups Groups { get; init; }
+    /// <summary>First record of the skirts (last in the mesh, only needed next to a finer level); -1 without skirts.</summary>
+    internal int SkirtStart { get; init; } = -1;
     public ulong AllocatedBytes => (ulong)((Allocation.FaceCount + owner.Allocator.FacesPerPage - 1) / owner.Allocator.FacesPerPage) * (ulong)owner.Allocator.FacesPerPage * 8;
     public bool CanReuse => false;
     public void Dispose()

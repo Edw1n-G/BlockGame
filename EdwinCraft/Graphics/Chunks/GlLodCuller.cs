@@ -29,7 +29,7 @@ internal sealed unsafe class GlLodCuller : IDisposable
     [StructLayout(LayoutKind.Sequential)]
     internal struct Request { public uint KeyXZ, KeyYL; public float Priority; public uint Reserved; }
 
-    internal const uint SmoothBit = 1u << 24, GroupedBit = 1u << 25, UniformBit = 1u << 26, OccupiedBit = 1u << 31, ChildrenBit = 1u << 20;
+    internal const uint SmoothBit = 1u << 24, GroupedBit = 1u << 25, UniformBit = 1u << 26, SkirtsBit = 1u << 27, OccupiedBit = 1u << 31, ChildrenBit = 1u << 20;
     private const int NodeBytes = 32, RunBytes = 16, TotalsBytes = 16, RequestBytes = 16, WorkGroup = 64, Readbacks = 4;
     /// <summary>Requests one frame can report; more come back in later frames.</summary>
     internal const int MaxRequests = 2048;
@@ -111,9 +111,11 @@ internal sealed unsafe class GlLodCuller : IDisposable
     internal static uint PackXZ(ChunkCoord coord) => (ushort)coord.X | ((uint)(ushort)coord.Z << 16);
     internal static uint PackYL(ChunkCoord coord) => (ushort)coord.Y | ((uint)coord.LodLevel << 16) | OccupiedBit;
 
-    internal static Node NodeFor(ChunkCoord coord, int runStart, int runCount, bool smooth, FaceGroups groups, bool uniform = false)
+    internal static Node NodeFor(ChunkCoord coord, int runStart, int runCount, bool smooth, FaceGroups groups, bool uniform = false, int skirtStart = -1)
     {
         var node = new Node { KeyXZ = PackXZ(coord), KeyYL = PackYL(coord), RunStart = (uint)runStart, RunCount = (uint)runCount };
+        // Reserved: the first skirt record; cull.comp leaves the skirts out unless lod.comp says a finer level is near.
+        if (skirtStart >= 0) { node.KeyYL |= SkirtsBit; node.Reserved = (uint)skirtStart; }
         if (smooth) node.KeyYL |= SmoothBit;
         if (uniform) node.KeyYL |= UniformBit;
         if (groups.IsGrouped)
@@ -187,7 +189,7 @@ internal sealed unsafe class GlLodCuller : IDisposable
                     Count = (uint)source[i].UsedFaces
                 };
             _meshes.Write<Run>(_runBuffer, start * RunBytes, _runs.AsSpan(start, source.Length));
-            _nodes[index] = NodeFor(coord, start, source.Length, mesh.Smooth, mesh.Groups);
+            _nodes[index] = NodeFor(coord, start, source.Length, mesh.Smooth, mesh.Groups, skirtStart: mesh.SkirtStart);
         }
         _meshes.Write<Node>(_nodeBuffer, index * NodeBytes, _nodes.AsSpan(index, 1));
     }

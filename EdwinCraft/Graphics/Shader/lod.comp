@@ -9,8 +9,9 @@
 // level above filled. The walk covers the whole surroundings, not only the frustum, so terrain is loaded before the
 // player turns around; nodes in view come first.
 //
-// A drawn entry carries bit 31 when a finer level may meet the node: some of its octants are refined, or a neighbor
-// of the same size can be (it lies at most 1.75 sizes closer). Only then does cull.comp draw the node's skirts.
+// Skirts: hiddenOctants bits 8-13 (+X, -X, +Y, -Y, +Z, -Z) mark the sides where the neighbor of the same size is
+// refined and has a child loaded on the shared face, so a finer level meets this node there. shader.vert draws a skirt only on such a side or toward a hidden
+// octant. A drawn entry carries bit 31 when the node needs any skirt; otherwise cull.comp leaves them all out.
 layout(local_size_x = 64) in;
 
 // Must match cull.comp, shader.vert and GlLodCuller.Node.
@@ -27,7 +28,7 @@ layout(std430, binding = 6) buffer RefinedBuffer { uint refinedNodes[]; };
 struct Request { uint keyXZ; uint keyYL; float priority; uint reserved; };
 layout(std430, binding = 7) buffer RequestBuffer { uint requestCount; uint reserved1; uint reserved2; uint reserved3; Request requests[]; };
 
-const uint UNIFORM_NODE = 1u << 26, OCCUPIED = 1u << 31, KEY = OCCUPIED | 0xFFFFFu, CHILDREN = 1u << 20;
+const uint SKIRTS = 1u << 27, UNIFORM_NODE = 1u << 26, OCCUPIED = 1u << 31, KEY = OCCUPIED | 0xFFFFFu, CHILDREN = 1u << 20;
 
 uniform bool uRoots;
 uniform int uTop;
@@ -158,7 +159,30 @@ void main()
         if (hidden != 0xFFu && level > 1)
             request(coord, level, CHILDREN, uRefine[level] / max(away, 1.0) * (inFrustum(corner, size) ? 4.0 : 1.0));
     }
-    hiddenOctants[index] = hidden;
+    uint sides = 0u;
+    if (hidden != 0xFFu && node.runCount != 0u && (node.keyYL & SKIRTS) != 0u)
+        for (int side = 0; side < 6; side++)
+        {
+            ivec3 step = ivec3(0);
+            step[side >> 1] = (side & 1) == 0 ? 1 : -1;
+            ivec3 next = canonical(coord + step, level);
+            int neighbor = find(next, level);
+            if (neighbor < 0 || (nodes[neighbor].keyYL & UNIFORM_NODE) != 0u) continue;
+            // The neighbor's own refine test (its flag may already be this frame's; a frame late at worst).
+            float distance = distanceTo(cornerOf(next, level), size);
+            if (distance >= uRefine[level] * (refinedNodes[neighbor] != 0u ? uHysteresis : 1.0)) continue;
+            // And a child on the face toward this node is loaded, so the finer level really draws there.
+            int axis = side >> 1;
+            for (int i = 0; i < 4; i++)
+            {
+                ivec3 child = next * 2;
+                child[axis] += (side & 1) == 0 ? 0 : 1;
+                child[(axis + 1) % 3] += i & 1;
+                child[(axis + 2) % 3] += i >> 1;
+                if (find(canonical(child, level - 1), level - 1) >= 0) { sides |= 1u << side; break; }
+            }
+        }
+    hiddenOctants[index] = hidden | sides << 8;
     if (hidden != 0xFFu && node.runCount != 0u)
-        draw(index, hidden != 0u || level > 1 && away - 1.75 * size < uRefine[level] * uHysteresis);
+        draw(index, hidden != 0u || sides != 0u);
 }

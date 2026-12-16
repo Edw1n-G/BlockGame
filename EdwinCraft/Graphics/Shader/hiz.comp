@@ -1,20 +1,20 @@
 #version 460 core
 
-// One level of the depth pyramid: each texel holds the largest (farthest) depth of the 2x2 texels below it, so a box
-// nearer than that value anywhere may be visible. The pyramid is a power of two, so texel (x, y) of level n covers
+// One level of the depth pyramid: each texel holds the farthest depth of the 2x2 texels below it, so a box nearer
+// than that value anywhere may be visible. Depth is reversed (DepthConvention): 1 is near, 0 far, so farthest = smallest. The pyramid is a power of two, so texel (x, y) of level n covers
 // exactly the pixels [x << (n + 1), (x + 1) << (n + 1)).
 layout(local_size_x = 8, local_size_y = 8) in;
 
 layout(binding = 1) uniform sampler2D uSource; // the depth copy for level 0, then the pyramid itself
 layout(r32f, binding = 0) writeonly uniform image2D uTarget;
 uniform int uSourceLevel;
-uniform ivec2 uSourceSize; // texels with content; those outside count as nearest, so they never raise the maximum
+uniform ivec2 uSourceSize; // texels with content; those outside count as nearest, so they never lower the minimum
 
-float depthAt(ivec2 texel) { return any(greaterThanEqual(texel, uSourceSize)) ? 0.0 : texelFetch(uSource, texel, uSourceLevel).r; }
+float depthAt(ivec2 texel) { return any(greaterThanEqual(texel, uSourceSize)) ? 1.0 : texelFetch(uSource, texel, uSourceLevel).r; }
 
 void main()
 {
     ivec2 texel = ivec2(gl_GlobalInvocationID.xy), source = texel * 2;
-    float depth = max(max(depthAt(source), depthAt(source + ivec2(1, 0))), max(depthAt(source + ivec2(0, 1)), depthAt(source + ivec2(1, 1))));
+    float depth = min(min(depthAt(source), depthAt(source + ivec2(1, 0))), min(depthAt(source + ivec2(0, 1)), depthAt(source + ivec2(1, 1))));
     imageStore(uTarget, texel, vec4(depth));
 }

@@ -44,6 +44,7 @@ public class Game : IStates
 
     private Renderer _playerRenderer = null!;
     private RetroPostProcess? _retro; // Created on first use of the PS1 look.
+    private SceneTarget? _scene; // Float depth and multisampling for the world drawn into the window.
     private ChunkProvider _chunkProvider = null!;
     private ChunkRequestor _chunkRequestor = null!;
     private LodStreamer _farTerrain = null!;
@@ -300,10 +301,11 @@ public class Game : IStates
             var window = WindowSetup.Window.FramebufferSize;
             bool retro = _context.Settings.RetroLook && _benchmark == null;
             if (retro) (_retro ??= new RetroPostProcess(_gl)).Begin(window.X, window.Y);
+            bool floatDepth = !retro && (_scene ??= new SceneTarget(_gl)).Begin(window.X, window.Y, _context.Settings.Msaa);
             var scene = RetroPostProcess.SceneSize(window.X, window.Y);
             _playerRenderer.ViewportHeight = retro ? scene.Height : window.Y;
             _playerRenderer.ViewportWidth = retro ? scene.Width : window.X;
-            _playerRenderer.Framebuffer = retro ? _retro!.Framebuffer : 0;
+            _playerRenderer.Framebuffer = retro ? _retro!.Framebuffer : floatDepth ? _scene!.Framebuffer : 0;
             _playerRenderer.VertexSnapGrid = retro ? RetroPostProcess.SnapGrid(scene) : System.Numerics.Vector2.Zero;
             _playerRenderer.Clear();
             if (_benchmark == null)
@@ -318,6 +320,7 @@ public class Game : IStates
             }
             _playerRenderer.Render();
             if (retro) _retro!.End(window.X, window.Y);
+            if (floatDepth) _scene!.End();
         }
         finally { _benchmark?.EndGpuFrame(); }
 
@@ -529,6 +532,8 @@ public class Game : IStates
             _screenshots = null;
             _retro?.Dispose();
             _retro = null;
+            _scene?.Dispose();
+            _scene = null;
             _aimedBlock = null; _aimBlock = _describedAim = null; _describedAimId = 0;
         }
         _exited = _resources?.TryShutdown() ?? true;

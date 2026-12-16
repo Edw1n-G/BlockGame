@@ -84,16 +84,18 @@ public class ShaderManager : IDisposable
         {
             viewCamera.AspectRatio = (float)size.X / size.Y;
             var debugView = viewCamera.GetRelativeViewMatrix();
-            var debugProjection = Matrix4x4.CreatePerspectiveFieldOfView(MathHelper.DegreesToRadians(FieldOfView), viewCamera.AspectRatio, viewCamera.nearPlane, viewCamera.farPlane);
+            var debugProjection = DepthConvention.Reverse(Matrix4x4.CreatePerspectiveFieldOfView(MathHelper.DegreesToRadians(FieldOfView), viewCamera.AspectRatio, viewCamera.nearPlane, viewCamera.farPlane));
             _shader.SetUniform("uView", debugView);
             _shader.SetUniform("uProjection", debugProjection);
             View = debugView; Projection = debugProjection;
         }
         else
         {
+            // Drawn with reversed depth (see DepthConvention); the frustum planes are the same either way.
+            var drawProjection = DepthConvention.Reverse(projection);
             _shader.SetUniform("uView", view);
-            _shader.SetUniform("uProjection", projection);
-            View = view; Projection = projection;
+            _shader.SetUniform("uProjection", drawProjection);
+            View = view; Projection = drawProjection;
         }
 
         _shader.SetUniform("uTexture", 0);

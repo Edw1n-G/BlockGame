@@ -17,7 +17,8 @@ public class WindowSetup
         WindowOptions options = WindowOptions.Default;
         options.API = new GraphicsAPI(ContextAPI.OpenGL, ContextProfile.Core, ContextFlags.ForwardCompatible, new APIVersion(4, 6));
         options.Size = new Vector2D<int>(800, 600);
-        options.Samples = GameSettings.Current.Msaa;
+        // The world is multisampled in its own framebuffer (SceneTarget), so the window needs no samples.
+        options.Samples = 0;
         options.Title = "EdwinCraft";
         
         options.VSync = GameSettings.Current.VSync;

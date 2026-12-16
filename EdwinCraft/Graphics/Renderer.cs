@@ -328,6 +328,7 @@ public class Renderer : IDisposable
         {
             chunk.Dispose();
         }
+        DepthConvention.EndWorld(_gl);
     }
     
     private bool _wireframeSet;
@@ -465,6 +466,8 @@ public class Renderer : IDisposable
         _gl.ClearColor(sky.X, sky.Y, sky.Z, 1f);
         foreach (var shader in new[] { _terrainshader, _fluidShader })
             if (shader != null) { shader.FogColor = sky; shader.Daylight = daylight; }
+        // The world uses reversed depth until the end of Render.
+        DepthConvention.BeginWorld(_gl);
         _gl.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
     }
     

@@ -43,6 +43,16 @@ public static class CaveCarver
             b[i] = Blended(seed, px, wy, pz, true);
         }
 
+        // A grid cell can hold a tunnel only if both fields reach the middle band somewhere between its corners
+        // (interpolation stays within the corner values); most cells don't, and skip the per-block interpolation.
+        int cellsPerAxis = gridPoints - 1;
+        Span<bool> maybe = stackalloc bool[cellsPerAxis * cellsPerAxis * cellsPerAxis];
+        for (int gx = 0; gx < cellsPerAxis; gx++)
+        for (int gy = 0; gy < cellsPerAxis; gy++)
+        for (int gz = 0; gz < cellsPerAxis; gz++)
+            maybe[(gx * cellsPerAxis + gy) * cellsPerAxis + gz] =
+                ReachesBand(a, gridPoints, gx, gy, gz) && ReachesBand(b, gridPoints, gx, gy, gz);
+
         for (int x = 0; x < size; x++)
         for (int y = 0; y < size; y++)
         {
@@ -50,12 +60,29 @@ public static class CaveCarver
             for (int z = 0; z < size; z++)
             {
                 int index = (x * size + y) * size + z;
-                if (tooHigh) { carve[index] = false; continue; }
+                if (tooHigh || !maybe[(((first + x) / Grid * cellsPerAxis) + (first + y) / Grid) * cellsPerAxis + (first + z) / Grid])
+                {
+                    carve[index] = false;
+                    continue;
+                }
                 float na = Interpolate(a, gridPoints, first + x, first + y, first + z), nb = Interpolate(b, gridPoints, first + x, first + y, first + z);
                 carve[index] = MathF.Abs(na - 0.5f) < Width && MathF.Abs(nb - 0.5f) < Width;
             }
         }
         return true;
+    }
+
+    // A small margin keeps rounding in the interpolation from carving a block this test ruled out.
+    private static bool ReachesBand(ReadOnlySpan<float> grid, int gridPoints, int gx, int gy, int gz)
+    {
+        float min = float.MaxValue, max = float.MinValue;
+        for (int i = 0; i < 8; i++)
+        {
+            float value = grid[((gx + (i >> 2)) * gridPoints + gy + ((i >> 1) & 1)) * gridPoints + gz + (i & 1)];
+            min = MathF.Min(min, value);
+            max = MathF.Max(max, value);
+        }
+        return max > 0.5f - Width - 1e-4f && min < 0.5f + Width + 1e-4f;
     }
 
     // On a wrap-around world the fields blend into the other side before the +X/+Z border,

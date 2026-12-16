@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Common;
+using EdwinCraft.Core.Terrain.Lod;
 
 namespace EdwinCraft.Core.Terrain.Persistence;
 
@@ -14,6 +15,11 @@ namespace EdwinCraft.Core.Terrain.Persistence;
 public sealed class ChunkStore : IDisposable
 {
     private readonly ConcurrentDictionary<ChunkCoord, Snapshot> _pending = new();
+    // Every chunk with a file or a pending write, so far terrain can ask cheaply which chunks to mip in.
+    private readonly ConcurrentDictionary<ChunkCoord, byte> _saved = new();
+    // The far nodes holding a saved chunk, on the levels that mip edits in.
+    private readonly ConcurrentDictionary<ChunkCoord, byte> _savedNodes = new();
+    private const int MaxIndexedLevel = LodMipper.MaxSmoothLevel;
     private readonly BlockingCollection<ChunkCoord> _queue = new();
     private readonly Thread _writer;
     private readonly BlockRegistry _registry;
@@ -32,6 +38,8 @@ public sealed class ChunkStore : IDisposable
         Directory = directory;
         _registry = registry;
         System.IO.Directory.CreateDirectory(directory);
+        foreach (string path in System.IO.Directory.EnumerateFiles(directory, "c.*.chunk"))
+            if (ParseCoord(Path.GetFileName(path)) is { } coord) Index(coord);
         _writer = new Thread(WriteLoop) { IsBackground = true, Name = "ChunkStore writer" };
         _writer.Start();
     }
@@ -102,6 +110,7 @@ public sealed class ChunkStore : IDisposable
         if (chunk.Coord.LodLevel != 0) return;
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         _pending[chunk.Coord] = new Snapshot(chunk.Blocks);
+        Index(chunk.Coord);
         Interlocked.Increment(ref _outstanding);
         _queue.Add(chunk.Coord);
     }
@@ -132,6 +141,29 @@ public sealed class ChunkStore : IDisposable
     public void Flush()
     {
         while (Volatile.Read(ref _outstanding) > 0 && _writer.IsAlive) Thread.Sleep(1);
+    }
+
+    /// <summary>Whether the LOD0 chunk was saved (or is waiting to be written), without touching the disk.</summary>
+    public bool HasSaved(ChunkCoord coord) => coord.LodLevel == 0 && _saved.ContainsKey(coord);
+
+    /// <summary>Whether a saved chunk lies inside the far node (level 1 and up).</summary>
+    public bool HasSavedWithin(ChunkCoord node) => node.LodLevel is > 0 and <= MaxIndexedLevel && _savedNodes.ContainsKey(node);
+
+    private void Index(ChunkCoord coord)
+    {
+        if (!_saved.TryAdd(coord, 0)) return;
+        for (int level = 1; level <= MaxIndexedLevel; level++)
+            // Saved coordinates are already canonical, so their ancestors are too.
+            _savedNodes[new ChunkCoord(coord.X >> level, coord.Y >> level, coord.Z >> level, (byte)level)] = 0;
+    }
+
+    private static ChunkCoord? ParseCoord(string name)
+    {
+        // c.X.Y.Z.chunk
+        string[] parts = name.Split('.');
+        if (parts.Length != 5 || !int.TryParse(parts[1], out int x) || !int.TryParse(parts[2], out int y) ||
+            !int.TryParse(parts[3], out int z)) return null;
+        return new ChunkCoord(x, y, z, 0);
     }
 
     internal string PathFor(ChunkCoord coord) => Path.Combine(Directory, $"c.{coord.X}.{coord.Y}.{coord.Z}.chunk");

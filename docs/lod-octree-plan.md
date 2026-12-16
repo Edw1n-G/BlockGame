@@ -1,7 +1,9 @@
 # Umbauplan: Cubic-Chunk-Octree mit GPU-gesteuerter LOD-Auswahl (Voxy-Stil)
 
 Status (2026-12-16): Phase 0, 1, 1b, 3, 4, 5 und 6 sind gebaut (Messwerte in `benchmark-history.md`). Die Ringe sind
-entfernt, die Sichtweite reicht bis 8.192 Blöcke. Offen sind LOD-Daten aus den Kindern (2).
+entfernt, die Sichtweite reicht bis 8.192 Blöcke. Von Phase 2 ist der erste Schritt gebaut: LOD1 mippt bearbeitete
+LOD0-Chunks aus dem `ChunkStore` (`LodMipper`), LOD2-4 ersetzen die Dichte dort durch den Anteil fester Blöcke.
+Offen sind Edits über LOD4 hinaus (Mipping von Stufe zu Stufe) und der LOD-Disk-Cache.
 
 Abweichungen vom Plan:
 
@@ -17,8 +19,8 @@ Abweichungen vom Plan:
 - Ferne Chunks vermaschen sich ohne Nachbarn (eigene Randzellen), und einheitliche Knoten werden nicht verfeinert.
 - Nähte (Phase 6): Skirts nur auf der gröberen Seite, weil die Kamera immer auf der feineren steht. Glatte Skirts
   hängen schräg (eine Zelle nach innen und eine nach außen), damit sie auch die Lücke von oben schließen. Sie liegen
-  am Ende des Meshes, und die GPU zeichnet sie nur für Knoten an einer Levelgrenze (`lod.comp` markiert, `cull.comp`
-  schneidet ab); immer gezeichnet kosteten sie rund 46 % mehr Dreiecke. `Lod0Mesher` bekommt keine Skirts.
+  am Ende des Meshes, und die GPU zeichnet sie nur an Seiten, hinter denen eine feinere Stufe liegt (`lod.comp`
+  markiert Seiten mit verfeinertem Nachbarn, `cull.comp` schneidet ab, `shader.vert` prüft die Seite je Skirt); immer gezeichnet kosteten sie rund 46 % mehr Dreiecke. `Lod0Mesher` bekommt keine Skirts.
 - Glatte Meshes (ab LOD2) sind nach der Hauptachse ihrer Normalen gruppiert (2.3). Übersprungen wird eine Gruppe nur,
   wenn jede Normale im 54,7°-Kegel um ihre Achse von jedem Punkt des Meshes (-1..16 Zellen) weg zeigt
   (`FaceGroups.SmoothVisibleMask`, gleiche Rechnung in `cull.comp`). Gemessen über 2.400 glatte Knoten LOD2-5 in ihren

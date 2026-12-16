@@ -13,7 +13,7 @@ namespace EdwinCraft.Core.Terrain.Chunks;
 public readonly record struct MeshRequest(ChunkCoord Coord, long Generation, bool Urgent = false);
 
 /// <summary>Coordinates chunk data, generation, remeshing, and mesh residency for one engine instance.</summary>
-public class ChunkProvider : IDisposable
+public class ChunkProvider : IDisposable, Lod.IEditedTerrain
 {
     public EdwinCraft.Core.Diagnostics.ChunkPipelineMetrics Metrics { get; } = new();
     public ConcurrentDictionary<ChunkCoord, ChunkData> Chunkdata => _lifetime.Data;
@@ -201,11 +201,64 @@ public class ChunkProvider : IDisposable
                 UnloadQueue.Enqueue(chunk);
 
             if (Chunkdata.TryRemove(coord, out var data) && data.HasEdits)
+            {
                 Store?.Save(data);
+                RefreshFarParents(coord);
+            }
             _lifetime.Cancel(coord);
             // Unload drops whichever request currently owns this coordinate.
             _meshRequests.Forget(coord);
         }
+    }
+
+    /// <summary>
+    /// Real blocks of an edited LOD0 chunk (loaded with edits, or saved), for far terrain to mip in; null when the
+    /// generator's terrain is still right there.
+    /// </summary>
+    public ChunkData? Edited(ChunkCoord coord)
+    {
+        bool saved = Store?.HasSaved(coord) == true;
+        if (Chunkdata.TryGetValue(coord, out var loaded) && (loaded.HasEdits || saved)) return loaded;
+        return saved ? Store?.TryLoad(coord) : null;
+    }
+
+    /// <inheritdoc />
+    public bool AnyWithin(ChunkCoord node) => Store?.HasSavedWithin(node) == true;
+
+    /// <summary>
+    /// Builds the loaded far chunks again whose samples cover an edited LOD0 chunk (its ancestor on each level that
+    /// mips edits in, and the neighbors whose border samples reach into it), so the edit shows once the player has
+    /// walked away. Call under the lifetime gate.
+    /// </summary>
+    private void RefreshFarParents(ChunkCoord coord)
+    {
+        if (coord.LodLevel != 0 || _jobScheduler is null) return;
+        Span<ChunkCoord> nodes = stackalloc ChunkCoord[27];
+        for (int level = 1; level <= Lod.LodMipper.MaxSmoothLevel; level++)
+        {
+            int count = 0;
+            for (int dx = -1; dx <= 1; dx++)
+            for (int dy = -1; dy <= 1; dy++)
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                var node = new ChunkCoord(WorldWrap.Chunk((coord.X + dx) >> level, level), (coord.Y + dy) >> level,
+                    WorldWrap.Chunk((coord.Z + dz) >> level, level), (byte)level);
+                if (nodes[..count].Contains(node)) continue;
+                nodes[count++] = node;
+                // Blocky far levels above LOD1 still sample the generator only.
+                if (Chunkdata.TryGetValue(node, out var current) && (current.IsSmooth || level == 1))
+                    _jobScheduler.Enqueue(new FarChunkRefreshJob(node, current), JobPriority.Background);
+            }
+        }
+    }
+
+    /// <summary>Puts rebuilt far data in place of <paramref name="old"/> if that is still loaded, then remeshes it.</summary>
+    internal bool ReplaceFarChunkData(ChunkCoord coord, ChunkData old, ChunkData replacement)
+    {
+        lock (_lifetime.Gate)
+            if (!Chunkdata.TryUpdate(coord, replacement, old)) return false;
+        RemeshChunk(coord);
+        return true;
     }
 
     public IEnumerable<BaseMesher> GetLoadedChunks()

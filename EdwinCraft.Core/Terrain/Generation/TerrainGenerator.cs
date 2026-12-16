@@ -7,6 +7,8 @@ using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain.Meshing;
 using System.Buffers;
 
+using EdwinCraft.Core.Terrain.Lod;
+
 namespace EdwinCraft.Core.Terrain.Generation;
 
 /// <summary>Builds CPU-side chunk data from 3D density grids on worker threads.</summary>
@@ -86,8 +88,10 @@ public class TerrainGenerator
     /// <summary>
     /// Generates blocks for a chunk, returning air outside the configured map bounds. Far chunks (LOD 1 and up) also
     /// sample the cells around them, so they mesh without waiting for neighbors (<see cref="ChunkData.BorderAir"/>).
+    /// <paramref name="edits"/> tells where LOD0 chunks were edited; a LOD1 chunk mips those in
+    /// (<see cref="LodMipper"/>) instead of the generated terrain.
     /// </summary>
-    public ChunkData GenerateChunk(ChunkCoord coord)
+    public ChunkData GenerateChunk(ChunkCoord coord, IEditedTerrain? edits = null)
     {
         bool far = coord.LodLevel > 0;
         if (IsOutsideMap(coord))
@@ -98,7 +102,7 @@ public class TerrainGenerator
         int chunkStartX = coord.X * stepSize * 16;
         int chunkStartY = coord.Y * stepSize * 16;
         int chunkStartZ = coord.Z * stepSize * 16;
-        if (far) return GenerateFarChunk(coord, chunkStartX, chunkStartY, chunkStartZ, stepSize);
+        if (far) return GenerateFarChunk(coord, chunkStartX, chunkStartY, chunkStartZ, stepSize, coord.LodLevel == 1 ? edits : null);
 
         var chunkBlocks = BuildTerrain(16, chunkStartX, chunkStartY, chunkStartZ, 1, out bool solid, out _);
         if (chunkBlocks is null) return new ChunkData(coord);
@@ -118,12 +122,17 @@ public class TerrainGenerator
         return new ChunkData(coord, chunkBlocks);
     }
 
-    private ChunkData GenerateFarChunk(ChunkCoord coord, int startX, int startY, int startZ, int step)
+    private ChunkData GenerateFarChunk(ChunkCoord coord, int startX, int startY, int startZ, int step,
+        IEditedTerrain? edits)
     {
         const int n = RowMasks.Size;
         var cells = BuildTerrain(n, startX - step, startY - step, startZ - step, step, out bool solid, out bool uniform);
+        if (cells is not null && solid && _settings.Caves) CarveCaves(cells, n, startX, startY, startZ, step);
+        // Edits may build into the air or dig out a whole node, so its finer level is no longer the same.
+        if (edits is not null && EditsAround(coord, edits) &&
+            LodMipper.Overlay(ref cells, n, startX - step, startY - step, startZ - step, edits.Edited))
+            uniform = false;
         if (cells is null) return ChunkData.Far(coord, null, null, uniform);
-        if (solid && _settings.Caves) CarveCaves(cells, n, startX, startY, startZ, step);
 
         var blocks = new ushort[ChunkData.BlockCount];
         for (int x = 0; x < 16; x++)
@@ -267,8 +276,10 @@ public class TerrainGenerator
     /// each face, see <see cref="SurfaceNets"/>) and builds its surface, plus a flat water surface at sea level in the
     /// chunk just below it. Surface materials follow the block rules by height, biome and slope: steep faces are stone,
     /// slopes dirt, and tops grass, sand or snow like the blocky terrain. No caves or trees (they are too small to see).
+    /// Edited LOD0 chunks (<paramref name="edits"/>) replace the density by their share of solid blocks up to
+    /// <see cref="LodMipper.MaxSmoothLevel"/>.
     /// </summary>
-    public ChunkData GenerateSmoothChunk(ChunkCoord coord)
+    public ChunkData GenerateSmoothChunk(ChunkCoord coord, IEditedTerrain? edits = null)
     {
         if (IsOutsideMap(coord)) return ChunkData.Smooth(coord, null, uniform: true);
         int step = 1 << coord.LodLevel;
@@ -279,9 +290,11 @@ public class TerrainGenerator
         {
             var density = field.AsSpan(0, SurfaceNets.PointCount);
             FillDensity(density, startX - step, startY - step, startZ - step, step, n, n, n);
+            bool edited = edits is not null && coord.LodLevel <= LodMipper.MaxSmoothLevel && EditsAround(coord, edits) &&
+                LodMipper.OverlayDensity(density, n, startX - step, startY - step, startZ - step, step, edits.Edited);
             bool water = _waterId != 0 && startY + 16 * step == SeaLevel;
             if (!water && !SurfaceNets.HasSurface(density))
-                return ChunkData.Smooth(coord, null, IsUniform(density, n, n, n, startY - step, step));
+                return ChunkData.Smooth(coord, null, !edited && IsUniform(density, n, n, n, startY - step, step));
 
             var words = new List<uint>(1024);
             var sea = new List<uint>();
@@ -309,6 +322,18 @@ public class TerrainGenerator
         {
             ArrayPool<float>.Shared.Return(field);
         }
+    }
+
+    /// <summary>Whether the node or one of its 26 neighbors (whose cells the node's border samples reach) has edits.</summary>
+    private static bool EditsAround(ChunkCoord coord, IEditedTerrain edits)
+    {
+        int level = coord.LodLevel;
+        for (int dx = -1; dx <= 1; dx++)
+        for (int dy = -1; dy <= 1; dy++)
+        for (int dz = -1; dz <= 1; dz++)
+            if (edits.AnyWithin(new ChunkCoord(WorldWrap.Chunk(coord.X + dx, level), coord.Y + dy, WorldWrap.Chunk(coord.Z + dz, level), coord.LodLevel)))
+                return true;
+        return false;
     }
 
     /// <summary>Texture layer of a smooth surface triangle at a world position with the given normal Y.</summary>

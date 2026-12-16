@@ -27,8 +27,8 @@ public class ChunkLoadOrGenerateJob : IJob
             {
                 long start = System.Diagnostics.Stopwatch.GetTimestamp();
                 newChunk = context.Provider.Settings.IsSmoothLevel(ChunkCoord.LodLevel)
-                    ? context.TerrainGen.GenerateSmoothChunk(ChunkCoord)
-                    : context.TerrainGen.GenerateChunk(ChunkCoord);
+                    ? context.TerrainGen.GenerateSmoothChunk(ChunkCoord, context.Provider)
+                    : context.TerrainGen.GenerateChunk(ChunkCoord, context.Provider);
                 context.Provider.Metrics.GeneratedFromTree(System.Diagnostics.Stopwatch.GetTimestamp() - start);
             }
             context.Provider.Metrics.Generated();

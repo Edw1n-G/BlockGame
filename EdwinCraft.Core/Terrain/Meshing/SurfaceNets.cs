@@ -59,7 +59,8 @@ public static class SurfaceNets
     [ThreadStatic] private static Vector3[]? _vertices;
     [ThreadStatic] private static bool[]? _hasVertex;
     [ThreadStatic] private static List<Quad>? _quads;
-    [ThreadStatic] private static List<long>? _edges;
+    [ThreadStatic] private static byte[]? _edgeUses;
+    [ThreadStatic] private static byte[]? _solids;
     [ThreadStatic] private static List<uint>[]? _groups;
 
     /// <summary>A surface quad: its four vertex cells (in winding order around the edge), octant, layer and normal.</summary>
@@ -98,21 +99,24 @@ public static class SurfaceNets
         var quads = _quads ??= [];
         quads.Clear();
 
+        // Solid bits first: most cells are all air or all solid and need no float work.
+        var solids = _solids ??= new byte[PointCount];
+        for (int i = 0; i < PointCount; i++) solids[i] = Solid(field[i]) ? (byte)1 : (byte)0;
+
         // One vertex per cell -1..15 with a sign change.
+        const int P = Points, P2 = Points * Points;
         Span<float> corner = stackalloc float[8];
         for (int z = -1; z < 16; z++)
         for (int y = -1; y < 16; y++)
         for (int x = -1; x < 16; x++)
         {
             int cell = (x + 1) + (y + 1) * Cells + (z + 1) * Cells * Cells;
-            int mask = 0;
-            for (int i = 0; i < 8; i++)
-            {
-                float d = field[Index(x + (i & 1), y + ((i >> 1) & 1), z + (i >> 2))];
-                corner[i] = d;
-                if (Solid(d)) mask |= 1 << i;
-            }
+            int point = Index(x, y, z);
+            // Corner i is at (i & 1, i >> 1 & 1, i >> 2).
+            int mask = solids[point] | solids[point + 1] << 1 | solids[point + P] << 2 | solids[point + P + 1] << 3 |
+                solids[point + P2] << 4 | solids[point + P2 + 1] << 5 | solids[point + P2 + P] << 6 | solids[point + P2 + P + 1] << 7;
             if (mask == 0 || mask == 0xFF) { hasVertex[cell] = false; continue; }
+            for (int i = 0; i < 8; i++) corner[i] = field[point + (i & 1) + ((i >> 1) & 1) * P + (i >> 2) * P2];
             Vector3 sum = Vector3.Zero;
             int crossings = 0;
             for (int e = 0; e < 12; e++)
@@ -136,7 +140,8 @@ public static class SurfaceNets
         for (int y = -1; y < 16; y++)
         for (int x = -1; x < 16; x++)
         {
-            bool solid = Solid(field[Index(x, y, z)]);
+            int point = Index(x, y, z);
+            bool solid = solids[point] != 0;
             uint octant = (uint)((x >= 8 ? 4 : 0) | (y >= 8 ? 2 : 0) | (z >= 8 ? 1 : 0));
             for (int axis = 0; axis < 3; axis++)
             {
@@ -144,8 +149,7 @@ public static class SurfaceNets
                 // Only the edge's own axis may start outside the chunk.
                 if ((x < 0 || y < 0 || z < 0) && along >= 0) continue;
                 if ((x < 0 ? 1 : 0) + (y < 0 ? 1 : 0) + (z < 0 ? 1 : 0) > 1) continue;
-                int nx = x + (axis == 0 ? 1 : 0), ny = y + (axis == 1 ? 1 : 0), nz = z + (axis == 2 ? 1 : 0);
-                bool next = Solid(field[Index(nx, ny, nz)]);
+                bool next = solids[point + (axis == 0 ? 1 : axis == 1 ? P : P2)] != 0;
                 if (next == solid) continue;
                 if (along == -1 && !next || along == 15 && !solid) continue;
                 // The four cells around the edge: offsets -1/0 on the two other axes.
@@ -197,49 +201,47 @@ public static class SurfaceNets
     /// </summary>
     private static void AddSkirts(List<uint> words, List<Quad> quads, Vector3[] vertices)
     {
-        // Key: both cells and the octant; low bits: quad and which of its edges.
-        var edges = _edges ??= [];
-        edges.Clear();
-        for (int q = 0; q < quads.Count; q++)
-        {
-            var quad = quads[q];
+        // How often each edge (lower cell, axis) is used per octant; an edge used once is open.
+        var uses = _edgeUses ??= new byte[Cells * Cells * Cells * 3 * 8];
+        Array.Clear(uses);
+        foreach (var quad in quads)
             for (int e = 0; e < 4; e++)
             {
-                (int a, int b) = Corners(quad, e);
-                long key = Math.Min(a, b) | (long)Math.Max(a, b) << 13 | (long)quad.Octant << 26;
-                edges.Add(key << 24 | (long)q << 2 | (long)e);
+                int slot = EdgeSlot(quad, e);
+                if (uses[slot] < 2) uses[slot]++;
             }
-        }
-        edges.Sort();
-        for (int i = 0; i < edges.Count;)
+        for (int q = 0; q < quads.Count; q++)
+        for (int e = 0; e < 4; e++)
         {
-            int j = i + 1;
-            while (j < edges.Count && edges[j] >> 24 == edges[i] >> 24) j++;
-            if (j - i == 1)
-            {
-                int q = (int)(edges[i] >> 2 & 0x3FFFFF), e = (int)(edges[i] & 3);
-                var quad = quads[q];
-                (int a, int b) = Corners(quad, e);
-                Vector3 pa = vertices[a], pb = vertices[b];
-                Vector3 center = (vertices[quad.C0] + vertices[quad.C1] + vertices[quad.C2] + vertices[quad.C3]) / 4;
-                Vector3 away = (pa + pb) / 2 - center;
-                // Along the surface, square to the edge, away from the quad.
-                Vector3 outward = Vector3.Cross(pb - pa, quad.Normal);
-                float outwardLength = outward.Length();
-                outward = outwardLength > 1e-6f ? outward / outwardLength : Vector3.Zero;
-                if (Vector3.Dot(outward, away) < 0) outward = -outward;
-                // Into the solid and outward: the strip also covers the gap seen from above, where the neighbor's
-                // surface starts a little beyond this one's last vertex.
-                Vector3 offset = (outward - quad.Normal) * SkirtDepth;
-                Vector3 qa = pa + offset, qb = pb + offset;
-                // Face away from the quad, toward the neighbor the strip covers.
-                if (Vector3.Dot(Vector3.Cross(pb - pa, qa - pa), away) < 0) (pa, pb, qa, qb) = (pb, pa, qb, qa);
-                uint info = quad.Octant | (SkirtFlag >> 16) | (Sides(a, b, quad.Octant) >> 16);
-                Pack(words, pa, pb, qb, quad.Layer, info);
-                Pack(words, pa, qb, qa, quad.Layer, info);
-            }
-            i = j;
+            if (uses[EdgeSlot(quads[q], e)] != 1) continue;
+            var quad = quads[q];
+            (int a, int b) = Corners(quad, e);
+            Vector3 pa = vertices[a], pb = vertices[b];
+            Vector3 center = (vertices[quad.C0] + vertices[quad.C1] + vertices[quad.C2] + vertices[quad.C3]) / 4;
+            Vector3 away = (pa + pb) / 2 - center;
+            // Along the surface, square to the edge, away from the quad.
+            Vector3 outward = Vector3.Cross(pb - pa, quad.Normal);
+            float outwardLength = outward.Length();
+            outward = outwardLength > 1e-6f ? outward / outwardLength : Vector3.Zero;
+            if (Vector3.Dot(outward, away) < 0) outward = -outward;
+            // Into the solid and outward: the strip also covers the gap seen from above, where the neighbor's
+            // surface starts a little beyond this one's last vertex.
+            Vector3 offset = (outward - quad.Normal) * SkirtDepth;
+            Vector3 qa = pa + offset, qb = pb + offset;
+            // Face away from the quad, toward the neighbor the strip covers.
+            if (Vector3.Dot(Vector3.Cross(pb - pa, qa - pa), away) < 0) (pa, pb, qa, qb) = (pb, pa, qb, qa);
+            uint info = quad.Octant | (SkirtFlag >> 16) | (Sides(a, b, quad.Octant) >> 16);
+            Pack(words, pa, pb, qb, quad.Layer, info);
+            Pack(words, pa, qb, qa, quad.Layer, info);
         }
+    }
+
+    private static int EdgeSlot(Quad quad, int edge)
+    {
+        (int a, int b) = Corners(quad, edge);
+        int low = Math.Min(a, b), step = Math.Abs(a - b);
+        int axis = step == 1 ? 0 : step == Cells ? 1 : 2;
+        return ((low * 3 + axis) << 3) | (int)quad.Octant;
     }
 
     /// <summary>The sides of the octant the edge between two vertex cells lies on (see <see cref="SkirtSide"/>).</summary>
@@ -300,8 +302,13 @@ public static class SurfaceNets
         if (length < 1e-6f) return -1;
         ushort layer = material((a + b + c) / 3, normal / length);
         // Grouped by the corners as the shader sees them, so rounding cannot move a normal out of its group's cone.
-        Vector3 qa = Decode(Quantize(a)), qb = Decode(Quantize(b)), qc = Decode(Quantize(c));
-        Pack(groups[GroupOf(Vector3.Cross(qb - qa, qc - qa))], a, b, c, layer, octant);
+        uint wa = Quantize(a), wb = Quantize(b), wc = Quantize(c);
+        Vector3 qa = Decode(wa);
+        var words = groups[GroupOf(Vector3.Cross(Decode(wb) - qa, Decode(wc) - qa))];
+        words.Add(wa);
+        words.Add(wb);
+        words.Add(wc);
+        words.Add(layer | (octant << 16));
         return layer;
     }
 

@@ -4,7 +4,7 @@ using EdwinCraft.Core.Terrain.Chunks;
 
 namespace EdwinCraft.Core.Jobs;
 
-/// <summary>Loads saved chunk data or generates it, and publishes it and publishes it only while its request token remains current.</summary>
+/// <summary>Loads saved chunk data or generates it, and publishes it only while its request token remains current.</summary>
 public class ChunkLoadOrGenerateJob : IJob
 {
     private ChunkCoord ChunkCoord;
@@ -20,6 +20,8 @@ public class ChunkLoadOrGenerateJob : IJob
     {
         try
         {
+            // Unloaded while it waited, as happens to far chunks in fast flight.
+            if (!context.Provider.IsRequestCurrent(ChunkCoord, _generation)) return;
             ChunkData? newChunk = context.Provider.Store?.TryLoad(ChunkCoord);
             if (newChunk is null)
             {
@@ -32,8 +34,8 @@ public class ChunkLoadOrGenerateJob : IJob
             context.Provider.Metrics.Generated();
             if (!context.Provider.TryPublishChunkData(ChunkCoord, _generation, newChunk)) return;
 
-            // A smooth chunk meshes from its own samples; its neighbors do not wait for it.
-            if (newChunk.IsSmooth) context.Provider.RemeshChunk(ChunkCoord);
+            // A far chunk meshes from its own samples; its neighbors do not wait for it.
+            if (newChunk.MeshesAlone) context.Provider.RemeshChunk(ChunkCoord);
             else OnChunkDataGenerated(context.Provider, ChunkCoord);
         }
         finally { context.Provider.CompleteChunkRequest(ChunkCoord, _generation); }

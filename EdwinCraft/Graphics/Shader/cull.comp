@@ -1,8 +1,8 @@
 #version 460 core
 
-// Culls the flat LOD node array and writes the frame's draw commands: per node the frustum test, the octants its
-// resident children replace, and the face directions that look away from the camera. The CPU twins are
-// Frustum.IsInFrustum, LodRing.ResidentChildMask, FaceGroups.VisibleMask and ChunkCommandList.
+// Culls the loaded LOD0 chunks and the far nodes lod.comp chose, and writes the frame's draw commands: per node the
+// frustum test and the face directions that look away from the camera. The CPU twins are Frustum.IsInFrustum,
+// FaceGroups.VisibleMask and ChunkCommandList.
 //
 // With occlusion culling it runs twice per frame. The first pass draws what was visible in the last frame; the depth
 // pyramid is built from that; the second pass tests every node against the pyramid, remembers the result for the next
@@ -11,11 +11,12 @@ layout(local_size_x = 64) in;
 
 // Must match shader.vert and GlLodCuller.Node.
 // keyXZ: chunk x, z (16 bits each). keyYL: chunk y (16), LOD level (4), bit 24 smooth, bit 25 grouped by direction,
-// bit 31 occupied. starts: first record of direction groups 1..5 and the total, 16 bits each (see FaceGroups).
+// bit 26 uniform (see lod.comp), bit 31 occupied. starts: first record of direction groups 1..5 and the total, 16 bits each (see FaceGroups).
 struct LodNode { uint keyXZ; uint keyYL; uint runStart; uint runCount; uint starts12; uint starts34; uint starts56; uint reserved; };
 struct DrawCommand { uint count; uint instanceCount; uint first; uint baseInstance; };
 layout(std430, binding = 1) readonly buffer NodeBuffer { LodNode nodes[]; };
-layout(std430, binding = 2) writeonly buffer HiddenBuffer { uint hiddenOctants[]; };
+// The far nodes to draw, see lod.comp.
+layout(std430, binding = 2) readonly buffer DrawnBuffer { uint drawnGroups; uint drawnY; uint drawnZ; uint drawnCount; uint drawnItems[]; };
 // A mesh's records are split over runs: slab index, first record in the slab, record count.
 layout(std430, binding = 3) readonly buffer RunBuffer { uvec4 runs[]; };
 layout(std430, binding = 4) writeonly buffer CommandBuffer { DrawCommand commands[]; };
@@ -23,11 +24,10 @@ layout(std430, binding = 5) buffer CountBuffer { uint drawnNodes; uint drawnComm
 layout(std430, binding = 6) buffer VisibleBuffer { uint visibleNodes[]; };
 layout(binding = 1) uniform sampler2D uDepthPyramid; // see hiz.comp
 
-const uint SMOOTH = 1u << 24, GROUPED = 1u << 25, OCCUPIED = 1u << 31, KEY = OCCUPIED | 0xFFFFFu;
+const uint SMOOTH = 1u << 24, GROUPED = 1u << 25, OCCUPIED = 1u << 31;
 
-uniform int uNodeCount;
-uniform int uLevelCount;
-uniform ivec4 uLevels[8]; // first entry, size x, y, z
+uniform bool uFar; // the drawn list, or every LOD0 cell
+uniform int uNearCount; // LOD0 cells, the first entries of the array
 uniform int uCommandsPerSlab;
 // Planes relative to the culling camera: normal and distance.
 uniform vec4 uPlanes[6];
@@ -69,24 +69,6 @@ bool isUnoccluded(vec3 low, vec3 high)
     return nearest <= farthest + 5e-7;
 }
 
-// GLSL leaves % undefined for negative operands, so it only ever sees non-negative ones.
-int floorMod(int value, int size) { return value >= 0 ? value % size : size - 1 - (-1 - value) % size; }
-
-bool isResident(ivec3 coord, int level)
-{
-    if (uWrapPeriod > 0.0)
-    {
-        // Canonical coordinate, as in WorldWrap.Chunk.
-        int period = int(uWrapPeriod) >> (4 + level), halfPeriod = period >> 1;
-        coord.x = floorMod(coord.x + halfPeriod, period) - halfPeriod;
-        coord.z = floorMod(coord.z + halfPeriod, period) - halfPeriod;
-    }
-    ivec4 grid = uLevels[level];
-    LodNode node = nodes[grid.x + (floorMod(coord.x, grid.y) * grid.z + floorMod(coord.y, grid.z)) * grid.w + floorMod(coord.z, grid.w)];
-    return node.keyXZ == ((uint(coord.x) & 0xFFFFu) | (uint(coord.z) << 16)) &&
-        (node.keyYL & KEY) == (OCCUPIED | (uint(level) << 16) | (uint(coord.y) & 0xFFFFu));
-}
-
 uint commandTotal = 0u, faceTotal = 0u;
 
 void emitRange(LodNode node, uint index, uint start, uint end)
@@ -114,7 +96,8 @@ void emitRange(LodNode node, uint index, uint start, uint end)
 void main()
 {
     uint index = gl_GlobalInvocationID.x;
-    if (index >= uint(uNodeCount)) return;
+    if (index >= (uFar ? drawnCount : uint(uNearCount))) return;
+    if (uFar) index = drawnItems[index];
     bool wasVisible = uPass != ALL && visibleNodes[index] != 0u;
     if (uPass == LAST_VISIBLE && !wasVisible) return;
     // Every early return below means "not visible".
@@ -138,13 +121,6 @@ void main()
         if (dot(uPlanes[i].xyz, center) + uPlanes[i].w < -(reach.x + reach.y + reach.z)) return;
     }
 
-    uint hidden = 0u;
-    if (level > 0)
-    {
-        for (int i = 0; i < 8; i++)
-            if (isResident(coord * 2 + ivec3(i >> 2, (i >> 1) & 1, i & 1), level - 1)) hidden |= 1u << i;
-        if (hidden == 0xFFu) return;
-    }
     if (uPass == NEWLY_VISIBLE)
     {
         // Smooth surfaces may reach one cell past the chunk.
@@ -153,7 +129,6 @@ void main()
         visibleNodes[index] = 1u;
         if (wasVisible) return; // the first pass drew it
     }
-    hiddenOctants[index] = hidden;
 
     if ((node.keyYL & GROUPED) != 0u && uCullDirections)
     {

@@ -387,22 +387,17 @@ namespace EdwinCraft.Graphics.UI
                             NotifyRenderDistanceChanged();
                         }
                         int lodDist = _settings.Lod1Distance;
-                        if (ui.Add(new Egui.Widgets.Slider<int>(ref lodDist, 4, 40).Text(T("settings.lod_distance"))).Changed)
+                        if (ui.Add(new Egui.Widgets.Slider<int>(ref lodDist, GameSettings.MinLod1Distance, GameSettings.MaxLod1Distance).Text(T("settings.lod_distance"))).Changed)
                         {
                             _settings.SetLod1Distance(lodDist);
-                            NotifyRenderDistanceChanged();
                         }
-                        int lodLevels = _settings.LodLevels;
-                        if (ui.Add(new Egui.Widgets.Slider<int>(ref lodLevels, 1, GameSettings.MaxLodLevels).Text(T("settings.lod_levels"))).Changed)
-                        {
-                            _settings.SetLodLevels(lodLevels);
-                            NotifyRenderDistanceChanged();
-                        }
+                        int viewDistance = _settings.ViewDistance;
+                        if (ui.Add(new Egui.Widgets.Slider<int>(ref viewDistance, GameSettings.MinViewDistance, GameSettings.MaxViewDistance).Text(T("settings.view_distance"))).Changed)
+                            _settings.SetViewDistance(viewDistance);
                         bool smooth = _settings.SmoothFarTerrain;
                         if (ui.Checkbox(ref smooth, T("settings.smooth_far_terrain")).Changed)
                         {
                             _settings.SmoothFarTerrain = smooth;
-                            NotifyRenderDistanceChanged();
                         }
                         if (ui.Button(T("settings.unload_chunks")).Clicked)
                         {

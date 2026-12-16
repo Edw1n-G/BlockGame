@@ -73,12 +73,40 @@ public class ChunkData
     /// A smooth far-terrain chunk (see <c>SurfaceNets</c>): no blocks, only its packed triangles (null when it has no
     /// surface). It needs no neighbors to mesh.
     /// </summary>
-    public static ChunkData Smooth(ChunkCoord coord, uint[]? triangles) => new(coord) { IsSmooth = true, SmoothTriangles = triangles };
+    public static ChunkData Smooth(ChunkCoord coord, uint[]? triangles, bool uniform = false) =>
+        new(coord) { IsSmooth = true, SmoothTriangles = triangles, IsUniform = uniform, MeshesAlone = true };
+
+    /// <summary>A blocky far-terrain chunk that knows which cells around it are air (see <see cref="BorderAir"/>).</summary>
+    internal static ChunkData Far(ChunkCoord coord, ushort[]? blocks, uint[]? borderAir, bool uniform) =>
+        new(coord) { _blocks = blocks, BorderAir = borderAir, IsUniform = uniform, MeshesAlone = true };
+
+    /// <summary>Whether the chunk carries everything its mesh needs, so it does not wait for its 26 neighbors.</summary>
+    public bool MeshesAlone { get; private init; }
+    /// <summary>Air bits of the chunk and the cells around it, as <c>RowMasks</c> lays them out; null without blocks.</summary>
+    internal uint[]? BorderAir { get; private set; }
+    /// <summary>Whether <see cref="ReleaseMeshSource"/> ran: there is nothing left to mesh.</summary>
+    internal bool MeshSourceReleased { get; private set; }
+
+    /// <summary>
+    /// Drops what a far chunk was meshed from once its mesh is on the GPU. Far chunks are never edited, so they mesh once,
+    /// and over a hundred thousand of them would keep a second copy of all far geometry in RAM.
+    /// </summary>
+    internal void ReleaseMeshSource()
+    {
+        if (!MeshesAlone) return;
+        MeshSourceReleased = true;
+        _blocks = null;
+        BorderAir = null;
+        SmoothTriangles = null;
+    }
+
+    /// <summary>Whether no finer level shows a surface in here either, so the LOD tree stops at this chunk.</summary>
+    public bool IsUniform { get; private init; }
 
     /// <summary>Whether this is a smooth far-terrain chunk (no blocks; see <see cref="Smooth"/>).</summary>
     public bool IsSmooth { get; private init; }
     /// <summary>Packed triangles of a smooth chunk, four words each; null when it has no surface.</summary>
-    public uint[]? SmoothTriangles { get; private init; }
+    public uint[]? SmoothTriangles { get; private set; }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int ToIndex(int x, int y, int z)

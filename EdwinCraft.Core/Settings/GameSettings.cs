@@ -12,16 +12,23 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
 
     // Render distances
     public int RenderDistance { get; set; } = 20;
-    /// <summary>Horizontal radius of the LOD1 far-terrain ring, in LOD1 chunks (32 blocks).</summary>
+    /// <summary>
+    /// Detail of the far terrain: each level is shown up to this many of its own chunks away, then the next one, with
+    /// cells twice as wide, takes over (LOD1 chunks are 32 blocks, so 20 shows LOD1 up to 640 blocks). A cell therefore
+    /// never looks larger than 1 / (8 * this) of its distance, about 8 pixels at the default on a 1080p screen.
+    /// </summary>
     public int Lod1Distance { get; set; } = 20;
-    /// <summary>Load a ring of LOD1 chunks beyond the LOD0 render distance.</summary>
+    /// <summary>Show far terrain beyond the LOD0 render distance (see <c>LodTree</c>).</summary>
     public bool Lod { get; set; } = true;
     /// <summary>
-    /// Number of far-terrain levels beyond LOD0 (1 = LOD1 only, up to <see cref="MaxLodLevels"/>). Each level is a ring of
-    /// <see cref="Lod1Distance"/> chunks of its own size, so every level doubles the view distance.
+    /// How far terrain is visible, in blocks. The number of LOD levels follows from it; a wrap-around world shows at most
+    /// half its circumference.
     /// </summary>
-    public int LodLevels { get; set; } = 3;
-    public const int MaxLodLevels = 4;
+    public int ViewDistance { get; set; } = MaxViewDistance;
+    public const int MinViewDistance = 512;
+    public const int MaxViewDistance = 8192;
+    /// <summary>Coarsest LOD level the octree uses (cells of 256 blocks).</summary>
+    public const int MaxLodLevels = 8;
     /// <summary>
     /// Far levels from <see cref="FirstSmoothLodLevel"/> up are smooth surfaces built from the density field (surface
     /// nets) instead of cubes; nearer levels stay blocky.
@@ -52,7 +59,21 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     /// <summary>The built-in world graph (encoded FastNoise2 node tree).</summary>
     public const string DefaultWorldtype = "HAkM@BpkEJFgIECKabRDsb@BPwQKBhDsUTi+GI/C9T0UAhYCFwkNCQg@ADwQAQD4XoUPwt7FC4/BAOPwnW8BAocCS4AAQ@BklCQs@BlRBCPwvU9GGZmJsAgAg@ADgC@BCiQIzczMPgkJ@BPkIQH4XrPhjNzEw/DBIkCM3MzD4JCQ@ADBCCAE@BQzczMvhg@B/JAL/CwAL7FE4PgwLAACAPwQ=";
     public string Worldtype { get; set; } = DefaultWorldtype;
-    public int MapSize { get; set; } = 100;
+    /// <summary>
+    /// Chunks from the origin to the border. The default makes a planet 16 km around, so the far side is just past the
+    /// largest <see cref="ViewDistance"/>.
+    /// </summary>
+    public int MapSize { get; set; } = DefaultMapSize;
+    public const int DefaultMapSize = 512;
+    public const int MaxMapSize = 1024;
+    /// <summary>Map size of worlds saved without one (before <c>world.json</c> existed), unless the player set another.</summary>
+    public const int LegacyMapSize = 100;
+
+    /// <summary>
+    /// The nearest size whose planet the coarse LOD levels can tile: multiples of 32 (LOD6) from 64 up. Other sizes
+    /// work, but stop at a finer level and therefore at a shorter view distance.
+    /// </summary>
+    public static int TileableMapSize(int size) => size < 64 ? size : Math.Min(MaxMapSize, (size + 16) / 32 * 32);
     /// <summary>
     /// Planet world: X and Z wrap around at the map border, so walking straight ahead leads back to
     /// the start (see <c>WorldWrap</c>). Off: the map ends at <see cref="MapSize"/> with empty space beyond.
@@ -142,7 +163,7 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
                 RenderDistance = this.RenderDistance,
                 Lod1Distance = this.Lod1Distance,
                 Lod = this.Lod,
-                LodLevels = this.LodLevels,
+                ViewDistance = this.ViewDistance,
                 SmoothFarTerrain = this.SmoothFarTerrain,
                 VerticalRenderDistance = this.VerticalRenderDistance,
                 MaxChunkMeshesInRam = this.MaxChunkMeshesInRam,
@@ -193,19 +214,22 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
         }
     }
 
+    public const int MinLod1Distance = 4;
+    public const int MaxLod1Distance = 40;
+
     public void SetLod1Distance(int distance)
     {
         lock (_lock)
         {
-            Lod1Distance = Math.Max(2, distance);
+            Lod1Distance = Math.Clamp(distance, MinLod1Distance, MaxLod1Distance);
         }
     }
 
-    public void SetLodLevels(int levels)
+    public void SetViewDistance(int blocks)
     {
         lock (_lock)
         {
-            LodLevels = Math.Clamp(levels, 1, MaxLodLevels);
+            ViewDistance = Math.Clamp(blocks, MinViewDistance, MaxViewDistance);
         }
     }
 

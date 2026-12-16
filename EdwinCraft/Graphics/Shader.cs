@@ -112,6 +112,15 @@ namespace EdwinCraft.Graphics
                 _gl.Uniform4(location, (uint)values.Length, (float*)data);
         }
 
+        /// <summary>Sets a float array uniform from its first element; ignored when the shader has no such uniform.</summary>
+        public unsafe void SetUniform(string name, ReadOnlySpan<float> values)
+        {
+            int location = GetUniformLocation(name);
+            if (location == -1 || values.IsEmpty) return;
+            fixed (float* data = values)
+                _gl.Uniform1(location, (uint)values.Length, data);
+        }
+
         /// <summary>Sets an ivec4 array uniform (four ints per element); ignored when the shader has no such uniform.</summary>
         public unsafe void SetUniform4(string name, ReadOnlySpan<int> values)
         {

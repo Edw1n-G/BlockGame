@@ -257,7 +257,7 @@ The script starts at `(0,150,0)`, yaw -90°, pitch -45°, flies horizontally at
 FastNoise tree `Ag@BBABA==`. World graph and script settings are recorded in the workload.
 Do not resize, minimize or interact with the window. Escape aborts.
 
-`--world landscape` shows what players see instead: the default terrain with trees, water and three far levels, at
+`--world landscape` shows what players see instead: the default terrain with trees, water and far terrain up to `--view-distance` (512–8192 blocks, default 8192), at
 1920×1080 and pitch -12°. Day cycle, clouds, weather, NPCs and sound stay off so repeats match. Use it for changes to
 far terrain, culling and draw submission. The summary also reports `renderCpuP50Ms` and the mean draw commands and
 faces per frame. `EDWINCRAFT_GPU_CULLING`, `EDWINCRAFT_OCCLUSION_CULLING` and `EDWINCRAFT_DIRECTION_CULLING` (`off`)

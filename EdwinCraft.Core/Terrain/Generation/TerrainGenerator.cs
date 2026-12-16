@@ -72,62 +72,113 @@ public class TerrainGenerator
     /// <summary>Whether a top block at this height is beach sand rather than grass or sea-floor dirt.</summary>
     public static bool IsBeach(int globalY) => globalY >= SeaLevel - BeachDepth && globalY <= SeaLevel + BeachHeight;
 
-    /// <summary>Generates blocks for a chunk, returning air outside the configured map bounds.</summary>
+    /// <summary>Whether a chunk lies completely outside a map that ends (a wrap-around world has no outside).</summary>
+    private bool IsOutsideMap(ChunkCoord coord)
+    {
+        if (WorldWrap.Enabled) return false;
+        int mapSize = _settings.MapSize, level = coord.LodLevel;
+        return Outside(coord.X) || Outside(coord.Z);
+        // LOD0 chunks the node covers: [c << level, (c + 1) << level).
+        bool Outside(int c) => c << level > mapSize || ((c + 1) << level) - 1 < -mapSize;
+    }
+
+    /// <summary>
+    /// Generates blocks for a chunk, returning air outside the configured map bounds. Far chunks (LOD 1 and up) also
+    /// sample the cells around them, so they mesh without waiting for neighbors (<see cref="ChunkData.BorderAir"/>).
+    /// </summary>
     public ChunkData GenerateChunk(ChunkCoord coord)
     {
-        int mapSize = _settings.MapSize;
-        // A wrap-around world has no outside: coordinates are canonical and the map repeats.
-        if (!WorldWrap.Enabled && (Math.Abs(coord.X) > mapSize || Math.Abs(coord.Z) > mapSize))
-        {
-            return new ChunkData(coord); // Air chunks outside the map keep border neighbors available for meshing.
-        }
+        bool far = coord.LodLevel > 0;
+        if (IsOutsideMap(coord))
+            // Air chunks outside the map keep border neighbors available for meshing.
+            return far ? ChunkData.Far(coord, null, null, uniform: true) : new ChunkData(coord);
 
-        int stepSize = (1 << coord.LodLevel); // lod0 -> 1, lod1 -> 2, lod2 -> 4, lod3 -> 8,lod4 -> 16
+        int stepSize = 1 << coord.LodLevel; // lod0 -> 1, lod1 -> 2, lod2 -> 4, ...
         int chunkStartX = coord.X * stepSize * 16;
         int chunkStartY = coord.Y * stepSize * 16;
         int chunkStartZ = coord.Z * stepSize * 16;
-        int chunkTopY = chunkStartY + stepSize - 1;
+        if (far) return GenerateFarChunk(coord, chunkStartX, chunkStartY, chunkStartZ, stepSize);
 
-        ushort[] chunkBlocks;
-        
+        var chunkBlocks = BuildTerrain(16, chunkStartX, chunkStartY, chunkStartZ, 1, out bool solid, out _);
+        if (chunkBlocks is null) return new ChunkData(coord);
+        if (solid)
+        {
+            // Ores before caves, so tunnels cut through veins and show them in their walls. Only full-resolution chunks
+            // get ores: far LOD chunks are too coarse to show a vein.
+            if (_ores.Count > 0)
+                OrePlacer.Place(chunkBlocks, _ores, _stoneId, _settings.Seed, coord.X, coord.Y, coord.Z);
+
+            if (_settings.Caves)
+                CarveCaves(chunkBlocks, 16, chunkStartX, chunkStartY, chunkStartZ, 1);
+
+            if (_settings.Trees && _logId != 0 && _leavesId != 0)
+                PlaceTrees(chunkBlocks, chunkStartX, chunkStartY, chunkStartZ);
+        }
+        return new ChunkData(coord, chunkBlocks);
+    }
+
+    private ChunkData GenerateFarChunk(ChunkCoord coord, int startX, int startY, int startZ, int step)
+    {
+        const int n = RowMasks.Size;
+        var cells = BuildTerrain(n, startX - step, startY - step, startZ - step, step, out bool solid, out bool uniform);
+        if (cells is null) return ChunkData.Far(coord, null, null, uniform);
+        if (solid && _settings.Caves) CarveCaves(cells, n, startX, startY, startZ, step);
+
+        var blocks = new ushort[ChunkData.BlockCount];
+        for (int x = 0; x < 16; x++)
+        for (int y = 0; y < 16; y++)
+            cells.AsSpan(((x + 1) * n + y + 1) * n + 1, 16).CopyTo(blocks.AsSpan(ChunkData.ToIndex(x, y, 0)));
+        if (blocks.AsSpan().IndexOfAnyExcept((ushort)0) < 0) return ChunkData.Far(coord, null, null, uniform);
+        var air = new uint[RowMasks.Length];
+        RowMasks.BuildAir(cells, air);
+        return ChunkData.Far(coord, blocks, air, uniform);
+    }
+
+    /// <summary>
+    /// Fills a cube of <paramref name="size"/>³ cells (x * size² + y * size + z) with terrain and water; null when all of
+    /// it is air. <paramref name="solid"/>: whether it holds more than water. <paramref name="uniform"/>: see
+    /// <see cref="IsUniform"/>.
+    /// </summary>
+    private ushort[]? BuildTerrain(int size, int startX, int startY, int startZ, int stepSize, out bool solid, out bool uniform)
+    {
         // Sample one extra Y plane to identify surface blocks.
-        const int noiseSizeX = 16;
-        const int noiseSizeY = 17;
-        const int noiseSizeZ = 16;
-        const int densityCount = noiseSizeX * noiseSizeY * noiseSizeZ;
+        int sizeY = size + 1, densityCount = size * sizeY * size;
         float[] densityField = ArrayPool<float>.Shared.Rent(densityCount);
         try
         {
-            FillDensity(densityField.AsSpan(0, densityCount), chunkStartX, chunkStartY, chunkStartZ, stepSize);
+            var field = densityField.AsSpan(0, densityCount);
+            FillDensity(field, startX, startY, startZ, stepSize, size, sizeY, size);
+            // Only far levels have finer ones to ask for.
+            uniform = stepSize > 1 && IsUniform(field, size, sizeY, size, startY, stepSize);
 
             // Ignore the extra Y plane: it is sampled only for surface detection.
             // Exit as soon as a solid voxel is found, keeping the usual nonempty
             // generation loop free of a per-voxel allocation check.
-            bool belowSea = _waterId != 0 && chunkStartY < SeaLevel;
-            if (!HasSolidVoxel(densityField.AsSpan(0, densityCount)))
+            bool belowSea = _waterId != 0 && startY < SeaLevel;
+            solid = HasSolidVoxel(field, size);
+            if (!solid && !belowSea) return null;
+            var blocks = new ushort[size * size * size];
+            if (!solid)
             {
-                if (!belowSea) return new ChunkData(coord);
                 // All air: fill the part below sea level with water.
-                chunkBlocks = new ushort[ChunkData.BlockCount];
-                for (int x = 0; x < 16; x++) for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++)
-                    if (chunkStartY + y * stepSize < SeaLevel) chunkBlocks[ChunkData.ToIndex(x, y, z)] = _waterId;
-                return new ChunkData(coord, chunkBlocks);
+                for (int x = 0; x < size; x++) for (int y = 0; y < size; y++)
+                    if (startY + y * stepSize < SeaLevel) blocks.AsSpan((x * size + y) * size, size).Fill(_waterId);
+                return blocks;
             }
-            chunkBlocks = new ushort[ChunkData.BlockCount];
 
-            for (byte x = 0; x < 16; x++)
+            for (int x = 0; x < size; x++)
             {
-                for (byte z = 0; z < 16; z++)
+                for (int z = 0; z < size; z++)
                 {
-                    Biome biome = _settings.Biomes ? Biomes.At(_settings.Seed, chunkStartX + x * stepSize, chunkStartZ + z * stepSize) : Biome.Meadow;
-                    for (byte y = 0; y < 16; y++)
+                    Biome biome = _settings.Biomes ? Biomes.At(_settings.Seed, startX + x * stepSize, startZ + z * stepSize) : Biome.Meadow;
+                    for (int y = 0; y < size; y++)
                     {
-                        int globalY = chunkStartY + y * stepSize;
+                        int globalY = startY + y * stepSize;
 
-                        int blockIndex = x * 256 + y * 16 + z;
+                        int blockIndex = (x * size + y) * size + z;
 
-                        int densityIndex = x + y * noiseSizeX + z * noiseSizeX * noiseSizeY;
-                        int aboveIndex = densityIndex + noiseSizeX;
+                        int densityIndex = x + y * size + z * size * sizeY;
+                        int aboveIndex = densityIndex + size;
 
                         float density = densityField[densityIndex];
                         float densityAbove = densityField[aboveIndex];
@@ -139,60 +190,75 @@ public class TerrainGenerator
 
                             if (isTopSolidBlock && biome == Biome.Snowy && globalY >= SeaLevel)
                             {
-                                chunkBlocks[blockIndex] = _snowId;
+                                blocks[blockIndex] = _snowId;
                             }
                             else if (isTopSolidBlock && _sandId != 0 && _waterId != 0 && IsBeach(globalY))
                             {
-                                chunkBlocks[blockIndex] = _sandId;
+                                blocks[blockIndex] = _sandId;
                             }
                             else if (isTopSolidBlock && belowSea && globalY < SeaLevel - 1)
                             {
                                 // Sea and lake floors are dirt rather than grass.
-                                chunkBlocks[blockIndex] = _dirtId;
+                                blocks[blockIndex] = _dirtId;
                             }
                             else if (globalY > SnowLine && isTopSolidBlock)
                             {
-                                chunkBlocks[blockIndex] = _snowId;
+                                blocks[blockIndex] = _snowId;
                             }
                             else if (isTopSolidBlock)
                             {
-                                chunkBlocks[blockIndex] = biome == Biome.Desert && _sandId != 0 ? _sandId : _grassId;
+                                blocks[blockIndex] = biome == Biome.Desert && _sandId != 0 ? _sandId : _grassId;
                             }
                             else if (isNearSurface)
                             {
-                                chunkBlocks[blockIndex] = biome == Biome.Desert && _sandId != 0 ? _sandId : _dirtId;
+                                blocks[blockIndex] = biome == Biome.Desert && _sandId != 0 ? _sandId : _dirtId;
                             }
                             else
                             {
-                                chunkBlocks[blockIndex] = _stoneId;
+                                blocks[blockIndex] = _stoneId;
                             }
                         }
                         else if (belowSea && globalY < SeaLevel)
                         {
-                            chunkBlocks[blockIndex] = _waterId;
+                            blocks[blockIndex] = _waterId;
                         }
                     }
                 }
             }
+            return blocks;
         }
         finally
         {
             // No clearing needed: every value is overwritten before the next read.
             ArrayPool<float>.Shared.Return(densityField);
         }
+    }
 
-        // Ores before caves, so tunnels cut through veins and show them in their walls. Only full-resolution chunks
-        // get ores: far LOD chunks are too coarse to show a vein.
-        if (coord.LodLevel == 0 && _ores.Count > 0)
-            OrePlacer.Place(chunkBlocks, _ores, _stoneId, _settings.Seed, coord.X, coord.Y, coord.Z);
-
-        if (_settings.Caves)
-            CarveCaves(chunkBlocks, chunkStartX, chunkStartY, chunkStartZ, stepSize);
-
-        if (coord.LodLevel == 0 && _settings.Trees && _logId != 0 && _leavesId != 0)
-            PlaceTrees(chunkBlocks, chunkStartX, chunkStartY, chunkStartZ);
-
-        return new ChunkData(coord, chunkBlocks);
+    /// <summary>
+    /// Whether finer levels can show no surface inside this field either, so the LOD tree need not look for one. All
+    /// samples lie on one side, and even the closest is farther from zero than the density changes between neighboring
+    /// samples: at twice the largest step, a crossing cannot hide between them unless the terrain is far rougher than
+    /// anything sampled here. Never true where the sea surface passes through.
+    /// </summary>
+    private bool IsUniform(ReadOnlySpan<float> field, int sizeX, int sizeY, int sizeZ, int startY, int step)
+    {
+        bool solid = IsSolid(field[0]);
+        float nearest = float.MaxValue;
+        foreach (float d in field)
+        {
+            if (!float.IsFinite(d) || IsSolid(d) != solid) return false;
+            nearest = Math.Min(nearest, MathF.Abs(d));
+        }
+        int topY = startY + (sizeY - 1) * step;
+        if (!solid && _waterId != 0 && startY <= SeaLevel && topY >= SeaLevel) return false;
+        float limit = nearest / 2;
+        for (int z = 0, i = 0; z < sizeZ; z++)
+        for (int y = 0; y < sizeY; y++)
+        for (int x = 0; x < sizeX; x++, i++)
+            if (x > 0 && MathF.Abs(field[i] - field[i - 1]) > limit ||
+                y > 0 && MathF.Abs(field[i] - field[i - sizeX]) > limit ||
+                z > 0 && MathF.Abs(field[i] - field[i - sizeX * sizeY]) > limit) return false;
+        return true;
     }
 
     /// <summary>
@@ -203,8 +269,7 @@ public class TerrainGenerator
     /// </summary>
     public ChunkData GenerateSmoothChunk(ChunkCoord coord)
     {
-        if (!WorldWrap.Enabled && (Math.Abs(coord.X) > _settings.MapSize || Math.Abs(coord.Z) > _settings.MapSize))
-            return ChunkData.Smooth(coord, null);
+        if (IsOutsideMap(coord)) return ChunkData.Smooth(coord, null, uniform: true);
         int step = 1 << coord.LodLevel;
         int startX = coord.X * step * 16, startY = coord.Y * step * 16, startZ = coord.Z * step * 16;
         const int n = SurfaceNets.Points;
@@ -214,7 +279,8 @@ public class TerrainGenerator
             var density = field.AsSpan(0, SurfaceNets.PointCount);
             FillDensity(density, startX - step, startY - step, startZ - step, step, n, n, n);
             bool water = _waterId != 0 && startY + 16 * step == SeaLevel;
-            if (!water && !SurfaceNets.HasSurface(density)) return ChunkData.Smooth(coord, null);
+            if (!water && !SurfaceNets.HasSurface(density))
+                return ChunkData.Smooth(coord, null, IsUniform(density, n, n, n, startY - step, step));
 
             var words = new List<uint>(1024);
             SurfaceNets.Build(density, words, (center, normal) =>
@@ -315,22 +381,24 @@ public class TerrainGenerator
     /// and sea floors) stay, so most caves open only where cliffs cut them. Carved cells below sea
     /// level fill with water, like other underground air, and those below <see cref="LavaLevel"/> with lava.
     /// </summary>
-    private void CarveCaves(ushort[] blocks, int chunkStartX, int chunkStartY, int chunkStartZ, int stepSize)
+    /// <param name="size">16, or 18 for a far chunk with its border cells.</param>
+    private void CarveCaves(ushort[] blocks, int size, int chunkStartX, int chunkStartY, int chunkStartZ, int stepSize)
     {
-        bool[] carve = ArrayPool<bool>.Shared.Rent(ChunkData.BlockCount);
+        int count = blocks.Length, firstY = chunkStartY - (size - 16) / 2 * stepSize;
+        bool[] carve = ArrayPool<bool>.Shared.Rent(count);
         try
         {
-            if (!CaveCarver.Fill(carve.AsSpan(0, ChunkData.BlockCount), _settings.Seed, chunkStartX, chunkStartY, chunkStartZ, stepSize))
+            if (!CaveCarver.Fill(carve.AsSpan(0, count), _settings.Seed, chunkStartX, chunkStartY, chunkStartZ, stepSize, border: size > 16))
                 return;
-            for (int i = 0; i < ChunkData.BlockCount; i++)
+            for (int i = 0; i < count; i++)
             {
                 if (!carve[i]) continue;
                 ushort block = blocks[i];
                 if (!_carvable[block]) continue;
                 // Keep a dirt block that is the top of a sea floor.
-                int y = (i >> 4) & 15;
-                if (block == _dirtId && y < 15 && blocks[i + 16] == _waterId && _waterId != 0) continue;
-                int globalY = chunkStartY + y * stepSize;
+                int y = i / size % size;
+                if (block == _dirtId && y < size - 1 && blocks[i + size] == _waterId && _waterId != 0) continue;
+                int globalY = firstY + y * stepSize;
                 blocks[i] = _lavaId != 0 && globalY < LavaLevel ? _lavaId
                     : _waterId != 0 && globalY < SeaLevel ? _waterId : (ushort)0;
             }
@@ -500,12 +568,12 @@ public class TerrainGenerator
     }
 
     // Density layout is x + y * 16 + z * 16 * 17, including one halo Y plane.
-    internal static bool HasSolidVoxel(ReadOnlySpan<float> densityField)
+    internal static bool HasSolidVoxel(ReadOnlySpan<float> densityField, int size = 16)
     {
-        for (int z = 0; z < 16; z++)
+        for (int z = 0; z < size; z++)
         {
-            int start = z * 16 * 17;
-            for (int i = start; i < start + ChunkData.ChunkArea; i++)
+            int start = z * size * (size + 1);
+            for (int i = start; i < start + size * size; i++)
                 if (IsSolid(densityField[i])) return true;
         }
         return false;

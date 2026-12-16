@@ -108,10 +108,11 @@ public class ChunkProvider : IDisposable
     }
 
     internal long? BeginChunkRequest(ChunkCoord coord) => _lifetime.Begin(coord, () => LoadedChunks.ContainsKey(coord));
+    internal bool IsRequestCurrent(ChunkCoord coord, long generation) => _lifetime.IsCurrent(coord, generation);
     internal bool TryPublishChunkData(ChunkCoord coord, long generation, ChunkData data) => _lifetime.Publish(coord, generation, data);
     internal void CompleteChunkRequest(ChunkCoord coord, long generation) => _lifetime.Complete(coord, generation);
 
-    /// <summary>Bounds scheduled/running mesh jobs plus completed uploads by MaxChunkMeshesInRam.</summary>
+    /// <summary>Bounds scheduled/running mesh jobs plus completed uploads by MaxChunkMeshesInRam (far terrain by its own limit).</summary>
     public void RequestMeshes()
     {
         _meshRequests.Dispatch(_settings.MaxChunkMeshesInRam, UploadQueue, _jobScheduler, this, FarUploadQueue);
@@ -138,10 +139,11 @@ public class ChunkProvider : IDisposable
         lock (_lifetime.Gate)
         {
             if (!Chunkdata.TryGetValue(coord, out var data)) return;
+            if (data.MeshSourceReleased) return;
             // Invalidate queued uploads even if missing neighbors prevent a new build.
             data.InvalidateMesh();
-            // Smooth far-terrain chunks carry their own border samples and need no neighbors.
-            if (!data.IsSmooth && !ChunkNeighbors.HasAll(Chunkdata, coord)) return;
+            // Far-terrain chunks carry their own border samples and need no neighbors.
+            if (!data.MeshesAlone && !ChunkNeighbors.HasAll(Chunkdata, coord)) return;
 
             _meshRequests.Queue(coord, urgent);
         }
@@ -175,6 +177,7 @@ public class ChunkProvider : IDisposable
 
             if (_resources.Resident.Publish(mesh) is { } oldMesh)
                 UnloadQueue.Enqueue(oldMesh);
+            current.ReleaseMeshSource();
             long edited = current.TakeEditStamp();
             if (edited != 0) Metrics.EditShown(System.Diagnostics.Stopwatch.GetTimestamp() - edited);
             return true;

@@ -53,7 +53,7 @@ public interface IClientSettings
     int VerticalRenderDistance { get; }
     bool Lod { get; }
     int Lod1Distance { get; }
-    int LodLevels { get; }
+    int ViewDistance { get; }
     bool SmoothFarTerrain { get; }
     int MaxChunkMeshesInRam { get; }
     float MouseSensitivity { get; }

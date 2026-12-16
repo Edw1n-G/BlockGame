@@ -61,6 +61,17 @@ internal static class RowMasks
         }
     }
 
+    /// <summary>The same from one 18³ cube of cells, (x * 18 + y) * 18 + z from the border corner.</summary>
+    public static void BuildAir(ReadOnlySpan<ushort> cells, Span<uint> air)
+    {
+        for (int row = 0; row < Length; row++)
+        {
+            uint bits = 0;
+            for (int z = 0; z < Size; z++) if (cells[row * Size + z] == 0) bits |= 1u << z;
+            air[row] = bits;
+        }
+    }
+
     private static uint RowAir(ushort[]? blocks, int row)
     {
         if (blocks == null) return 0xFFFF;

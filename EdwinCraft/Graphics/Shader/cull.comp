@@ -132,13 +132,25 @@ void main()
         if (wasVisible) return; // the first pass drew it
     }
 
+    // Skirts are only drawn where a finer level may leave a crack next to the node.
+    bool skirts = (node.keyYL & SKIRTS) != 0u;
+    uint end = skirts && !needsSkirts ? node.reserved : 0xFFFFFFFFu;
     if ((node.keyYL & GROUPED) != 0u && uCullDirections)
     {
         uint starts[7] = uint[7](0u, node.starts12 & 0xFFFFu, node.starts12 >> 16, node.starts34 & 0xFFFFu, node.starts34 >> 16,
             node.starts56 & 0xFFFFu, node.starts56 >> 16);
         vec3 camera = -corner / scale;
         // Storage order: top, +Z, +X, bottom, -Z, -X.
-        bool visible[6] = bool[6](camera.y > 1.0, camera.z > 1.0, camera.x > 1.0, camera.y < 15.0, camera.z < 15.0, camera.x < 15.0);
+        bool visible[6];
+        if ((node.keyYL & SMOOTH) != 0u)
+        {
+            // Normals at most 54.7 degrees off their group's axis; corners in -1..16 (FaceGroups.SmoothVisibleMask).
+            vec3 far = max(abs(camera + 1.0), abs(camera - 16.0));
+            vec3 across = sqrt(2.0 * vec3(far.y * far.y + far.z * far.z, far.x * far.x + far.z * far.z, far.x * far.x + far.y * far.y));
+            visible = bool[6](!(-1.0 - camera.y > across.y), !(-1.0 - camera.z > across.z), !(-1.0 - camera.x > across.x),
+                !(camera.y - 16.0 > across.y), !(camera.z - 16.0 > across.z), !(camera.x - 16.0 > across.x));
+        }
+        else visible = bool[6](camera.y > 1.0, camera.z > 1.0, camera.x > 1.0, camera.y < 15.0, camera.z < 15.0, camera.x < 15.0);
         int group = 0;
         while (group < 6)
         {
@@ -147,9 +159,10 @@ void main()
             while (group < 6 && (visible[group] || starts[group] == starts[group + 1])) group++;
             emitRange(node, index, start, starts[group]);
         }
+        // Skirts follow the groups.
+        if (skirts && needsSkirts) emitRange(node, index, starts[6], 0xFFFFFFFFu);
     }
-    // Skirts are only drawn where a finer level may leave a crack next to the node.
-    else emitRange(node, index, 0u, (node.keyYL & SKIRTS) != 0u && !needsSkirts ? node.reserved : 0xFFFFFFFFu);
+    else emitRange(node, index, 0u, end);
 
     if (commandTotal == 0u) return;
     atomicAdd(drawnNodes, 1u);

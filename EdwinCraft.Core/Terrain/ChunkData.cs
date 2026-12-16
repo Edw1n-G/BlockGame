@@ -74,8 +74,10 @@ public class ChunkData
     /// surface). It needs no neighbors to mesh.
     /// </summary>
     /// <param name="skirtStart">Word at which the skirt triangles start (they come last); null without skirts.</param>
-    public static ChunkData Smooth(ChunkCoord coord, uint[]? triangles, bool uniform = false, int? skirtStart = null) =>
-        new(coord) { IsSmooth = true, SmoothTriangles = triangles, IsUniform = uniform, MeshesAlone = true,
+    /// <param name="groups">Direction groups of the triangles before the skirts (see <c>SurfaceNets.Build</c>).</param>
+    public static ChunkData Smooth(ChunkCoord coord, uint[]? triangles, bool uniform = false, int? skirtStart = null,
+        Meshing.FaceGroups groups = default) =>
+        new(coord) { IsSmooth = true, SmoothTriangles = triangles, IsUniform = uniform, MeshesAlone = true, SmoothGroups = triangles is null ? default : groups,
             SmoothSkirtStart = triangles is null ? null : skirtStart is { } start && start < triangles.Length ? start : null };
 
     /// <summary>A blocky far-terrain chunk that knows which cells around it are air (see <see cref="BorderAir"/>).</summary>
@@ -111,6 +113,8 @@ public class ChunkData
     public uint[]? SmoothTriangles { get; private set; }
     /// <summary>Word of <see cref="SmoothTriangles"/> at which the skirts start (see <c>SurfaceNets</c>); null without skirts.</summary>
     public int? SmoothSkirtStart { get; private init; }
+    /// <summary>Direction groups (in records) of <see cref="SmoothTriangles"/> before the skirts; default when ungrouped.</summary>
+    public Meshing.FaceGroups SmoothGroups { get; private init; }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int ToIndex(int x, int y, int z)

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Engine;
@@ -283,6 +284,7 @@ public class TerrainGenerator
                 return ChunkData.Smooth(coord, null, IsUniform(density, n, n, n, startY - step, step));
 
             var words = new List<uint>(1024);
+            var sea = new List<uint>();
             if (water)
             {
                 // Sea level is the chunk's top plane (local y 16): open water wherever a corner there is air.
@@ -293,14 +295,15 @@ public class TerrainGenerator
                     bool open = false;
                     for (int c = 0; c < 4 && !open; c++)
                         open = !IsSolid(density[(x + 1 + (c & 1)) + (16 + 1) * n + (z + 1 + (c >> 1)) * n * n]);
-                    if (open) SurfaceNets.AddTopQuad(words, x, 16, z, waterLayer, (uint)((x >= 8 ? 4 : 0) | 2 | (z >= 8 ? 1 : 0)));
+                    if (open) SurfaceNets.AddTopQuad(sea, x, 16, z, waterLayer, (uint)((x >= 8 ? 4 : 0) | 2 | (z >= 8 ? 1 : 0)));
                 }
             }
-            // Skirts come last, so a renderer can leave them out where no finer level is next to the chunk.
-            int skirtStart = SurfaceNets.Build(density, words, (center, normal) =>
+            // Grouped by direction so a renderer can skip the groups facing away; skirts come last, so it can leave
+            // them out where no finer level is next to the chunk.
+            var (groups, skirtStart) = SurfaceNets.Build(density, words, (center, normal) =>
                 SmoothMaterial(startX + center.X * step, startY + center.Y * step, startZ + center.Z * step, normal.Y),
-                skirts: true);
-            return ChunkData.Smooth(coord, words.Count == 0 ? null : words.ToArray(), skirtStart: skirtStart);
+                skirts: true, top: CollectionsMarshal.AsSpan(sea));
+            return ChunkData.Smooth(coord, words.Count == 0 ? null : words.ToArray(), skirtStart: skirtStart, groups: groups);
         }
         finally
         {

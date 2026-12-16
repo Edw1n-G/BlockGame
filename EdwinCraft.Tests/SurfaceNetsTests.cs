@@ -148,6 +148,63 @@ public class SurfaceNetsTests : EngineTestBase
     }
 
     [Fact]
+    public void TrianglesAreGroupedByTheMainAxisOfTheirNormal()
+    {
+        var words = new List<uint> { 5, 6 }; // something before: groups count from the first appended word
+        var sea = new List<uint>();
+        SurfaceNets.AddTopQuad(sea, 2, 16, 3, 9, 0);
+        var (groups, skirtStart) = SurfaceNets.Build(Field(p => Vector3.Distance(p, new Vector3(7.5f, 8.2f, 6.9f)) - 6.1f),
+            words, (_, _) => 1, skirts: true, top: sea.ToArray());
+        Assert.True(groups.IsGrouped);
+        Assert.Equal(2 + groups.Start(FaceGroups.Count) * 2, skirtStart);
+        var triangles = Triangles(words.Skip(2).Take(skirtStart - 2).ToList());
+        Assert.Equal(groups.Start(FaceGroups.Count), triangles.Count * 2);
+        for (int group = 0; group < FaceGroups.Count; group++)
+        {
+            Assert.True(groups.Start(group + 1) > groups.Start(group)); // a ball faces every way
+            for (int record = groups.Start(group); record < groups.Start(group + 1); record += 2)
+            {
+                var (a, b, c, _) = triangles[record / 2];
+                Assert.Equal(group, SurfaceNets.GroupOf(Vector3.Cross(b - a, c - a)));
+            }
+        }
+        // The sea quad is in the top group.
+        Assert.Contains(triangles.Take(groups.Start(1) / 2), t => (t.Info & 0xFFFF) == 9);
+    }
+
+    [Fact]
+    public void SkippedSmoothGroupsOnlyHoldTrianglesFacingAway()
+    {
+        // Random triangles with corners in -1..16, against cameras around the chunk: whatever SmoothVisibleMask
+        // leaves out must face away from the camera.
+        var random = new Random(7);
+        float R(float low, float high) => low + (float)random.NextDouble() * (high - low);
+        var triangles = new List<(Vector3 A, Vector3 B, Vector3 C, int Group)>();
+        while (triangles.Count < 3000)
+        {
+            Vector3 a = new(R(-1, 16), R(-1, 16), R(-1, 16));
+            Vector3 b = a + new Vector3(R(-1, 1), R(-1, 1), R(-1, 1)), c = a + new Vector3(R(-1, 1), R(-1, 1), R(-1, 1));
+            Vector3 normal = Vector3.Cross(b - a, c - a);
+            if (normal.Length() < 1e-3f || new[] { b, c }.Any(v => v.X is < -1 or > 16 || v.Y is < -1 or > 16 || v.Z is < -1 or > 16)) continue;
+            triangles.Add((a, b, c, SurfaceNets.GroupOf(normal)));
+        }
+        int skipped = 0;
+        for (int i = 0; i < 400; i++)
+        {
+            Vector3 camera = Vector3.Normalize(new Vector3(R(-1, 1), R(-1, 1), R(-1, 1))) * R(10, 400) + new Vector3(7.5f);
+            int mask = FaceGroups.SmoothVisibleMask(camera);
+            foreach (var (a, b, c, group) in triangles)
+            {
+                if ((mask >> group & 1) != 0) continue;
+                skipped++;
+                Vector3 normal = Vector3.Cross(b - a, c - a);
+                foreach (var corner in new[] { a, b, c }) Assert.True(Vector3.Dot(normal, camera - corner) < 0);
+            }
+        }
+        Assert.True(skipped > 0);
+    }
+
+    [Fact]
     public void TheSeaLevelChunkGetsAWaterSurface()
     {
         // Chunk Y -1 ends at sea level (y 0); deep sea far out has water quads on top.

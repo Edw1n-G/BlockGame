@@ -107,7 +107,7 @@ public class BaseMesher : IDisposable
         {
             var faces = CollectionsMarshal.AsSpan(Faces);
             var factory = _provider.GpuMeshFactory;
-            GpuMesh = Smooth ? factory.Create(faces, model, smooth: true, SkirtStart) : factory.Create(faces, model, Groups);
+            GpuMesh = Smooth ? factory.Create(faces, model, smooth: true, Groups, SkirtStart) : factory.Create(faces, model, Groups);
         }
 
         ReturnCpuBuffer();

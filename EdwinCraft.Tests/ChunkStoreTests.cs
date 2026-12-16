@@ -84,7 +84,9 @@ public sealed class ChunkStoreTests : IDisposable
         using (var store = new ChunkStore(_root, _registry))
         {
             Assert.Null(store.TryLoad(coord));
+            Assert.False(store.HasSaved(coord));
             store.Save(data);
+            Assert.True(store.HasSaved(coord));
             Assert.Equal(MixedBlocks(), store.TryLoad(coord)!.Blocks);
             // Later edits to the live chunk do not leak into the queued snapshot.
             data.SetBlock(0, 0, 0, 0);
@@ -100,6 +102,10 @@ public sealed class ChunkStoreTests : IDisposable
             Assert.False(loaded.HasEdits);
             Assert.Null(reopened.TryLoad(new ChunkCoord(-3, 4, 5, 1)));
             Assert.Null(reopened.TryLoad(new ChunkCoord(99, 4, 5, 0)));
+            // The index of saved chunks comes back from the file names.
+            Assert.True(reopened.HasSaved(coord));
+            Assert.False(reopened.HasSaved(new ChunkCoord(-3, 4, 5, 1)));
+            Assert.False(reopened.HasSaved(new ChunkCoord(99, 4, 5, 0)));
         }
     }
 

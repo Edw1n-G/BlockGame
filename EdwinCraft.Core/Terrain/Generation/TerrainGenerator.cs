@@ -7,6 +7,8 @@ using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain.Meshing;
 using System.Buffers;
 
+using EdwinCraft.Core.Terrain.Lod;
+
 namespace EdwinCraft.Core.Terrain.Generation;
 
 /// <summary>Builds CPU-side chunk data from 3D density grids on worker threads.</summary>
@@ -86,8 +88,10 @@ public class TerrainGenerator
     /// <summary>
     /// Generates blocks for a chunk, returning air outside the configured map bounds. Far chunks (LOD 1 and up) also
     /// sample the cells around them, so they mesh without waiting for neighbors (<see cref="ChunkData.BorderAir"/>).
+    /// <paramref name="edited"/> gives the real blocks of LOD0 chunks that were edited, or null; a LOD1 chunk mips
+    /// those in (<see cref="LodMipper"/>) instead of the generated terrain.
     /// </summary>
-    public ChunkData GenerateChunk(ChunkCoord coord)
+    public ChunkData GenerateChunk(ChunkCoord coord, Func<ChunkCoord, ChunkData?>? edited = null)
     {
         bool far = coord.LodLevel > 0;
         if (IsOutsideMap(coord))
@@ -98,7 +102,7 @@ public class TerrainGenerator
         int chunkStartX = coord.X * stepSize * 16;
         int chunkStartY = coord.Y * stepSize * 16;
         int chunkStartZ = coord.Z * stepSize * 16;
-        if (far) return GenerateFarChunk(coord, chunkStartX, chunkStartY, chunkStartZ, stepSize);
+        if (far) return GenerateFarChunk(coord, chunkStartX, chunkStartY, chunkStartZ, stepSize, coord.LodLevel == 1 ? edited : null);
 
         var chunkBlocks = BuildTerrain(16, chunkStartX, chunkStartY, chunkStartZ, 1, out bool solid, out _);
         if (chunkBlocks is null) return new ChunkData(coord);
@@ -118,12 +122,16 @@ public class TerrainGenerator
         return new ChunkData(coord, chunkBlocks);
     }
 
-    private ChunkData GenerateFarChunk(ChunkCoord coord, int startX, int startY, int startZ, int step)
+    private ChunkData GenerateFarChunk(ChunkCoord coord, int startX, int startY, int startZ, int step,
+        Func<ChunkCoord, ChunkData?>? edited)
     {
         const int n = RowMasks.Size;
         var cells = BuildTerrain(n, startX - step, startY - step, startZ - step, step, out bool solid, out bool uniform);
+        if (cells is not null && solid && _settings.Caves) CarveCaves(cells, n, startX, startY, startZ, step);
+        // Edits may build into the air or dig out a whole node, so its finer level is no longer the same.
+        if (edited is not null && LodMipper.Overlay(ref cells, n, startX - step, startY - step, startZ - step, edited))
+            uniform = false;
         if (cells is null) return ChunkData.Far(coord, null, null, uniform);
-        if (solid && _settings.Caves) CarveCaves(cells, n, startX, startY, startZ, step);
 
         var blocks = new ushort[ChunkData.BlockCount];
         for (int x = 0; x < 16; x++)

@@ -201,11 +201,56 @@ public class ChunkProvider : IDisposable
                 UnloadQueue.Enqueue(chunk);
 
             if (Chunkdata.TryRemove(coord, out var data) && data.HasEdits)
+            {
                 Store?.Save(data);
+                RefreshFarParents(coord);
+            }
             _lifetime.Cancel(coord);
             // Unload drops whichever request currently owns this coordinate.
             _meshRequests.Forget(coord);
         }
+    }
+
+    /// <summary>
+    /// Real blocks of an edited LOD0 chunk (loaded with edits, or saved), for far terrain to mip in; null when the
+    /// generator's terrain is still right there.
+    /// </summary>
+    public ChunkData? EditedChunk(ChunkCoord coord)
+    {
+        bool saved = Store?.HasSaved(coord) == true;
+        if (Chunkdata.TryGetValue(coord, out var loaded) && (loaded.HasEdits || saved)) return loaded;
+        return saved ? Store?.TryLoad(coord) : null;
+    }
+
+    /// <summary>
+    /// Builds the loaded LOD1 chunks again whose cells cover an edited LOD0 chunk (its parent, and the neighbors whose
+    /// border cells reach into it), so the edit shows once the player has walked away. Call under the lifetime gate.
+    /// </summary>
+    private void RefreshFarParents(ChunkCoord coord)
+    {
+        if (coord.LodLevel != 0 || _jobScheduler is null) return;
+        Span<ChunkCoord> parents = stackalloc ChunkCoord[27];
+        int count = 0;
+        for (int dx = -1; dx <= 1; dx++)
+        for (int dy = -1; dy <= 1; dy++)
+        for (int dz = -1; dz <= 1; dz++)
+        {
+            var parent = new ChunkCoord(WorldWrap.Chunk((coord.X + dx) >> 1, 1), (coord.Y + dy) >> 1,
+                WorldWrap.Chunk((coord.Z + dz) >> 1, 1), 1);
+            if (parents[..count].Contains(parent)) continue;
+            parents[count++] = parent;
+            if (Chunkdata.TryGetValue(parent, out var current) && !current.IsSmooth)
+                _jobScheduler.Enqueue(new FarChunkRefreshJob(parent, current), JobPriority.Background);
+        }
+    }
+
+    /// <summary>Puts rebuilt far data in place of <paramref name="old"/> if that is still loaded, then remeshes it.</summary>
+    internal bool ReplaceFarChunkData(ChunkCoord coord, ChunkData old, ChunkData replacement)
+    {
+        lock (_lifetime.Gate)
+            if (!Chunkdata.TryUpdate(coord, replacement, old)) return false;
+        RemeshChunk(coord);
+        return true;
     }
 
     public IEnumerable<BaseMesher> GetLoadedChunks()

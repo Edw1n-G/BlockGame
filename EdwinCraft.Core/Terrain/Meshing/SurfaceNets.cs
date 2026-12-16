@@ -56,6 +56,7 @@ public static class SurfaceNets
     [ThreadStatic] private static bool[]? _hasVertex;
     [ThreadStatic] private static List<Quad>? _quads;
     [ThreadStatic] private static List<long>? _edges;
+    [ThreadStatic] private static List<uint>[]? _groups;
 
     /// <summary>A surface quad: its four vertex cells (in winding order around the edge), octant, layer and normal.</summary>
     private record struct Quad(int C0, int C1, int C2, int C3, uint Octant, ushort Layer, Vector3 Normal);
@@ -72,10 +73,21 @@ public static class SurfaceNets
         return false;
     }
 
-    /// <summary>Appends the packed triangles of the surface in <paramref name="field"/> to <paramref name="words"/>.</summary>
-    /// <returns>The word at which the skirts start (they come last); <c>words.Count</c> when there are none.</returns>
-    public static int Build(ReadOnlySpan<float> field, List<uint> words, MaterialFunc material, bool skirts = false)
+    /// <summary>
+    /// Appends the packed triangles of the surface in <paramref name="field"/> to <paramref name="words"/>, grouped by
+    /// the main axis of their normal in <see cref="FaceGroups.StorageOrder"/> (top, +Z, +X, bottom, -Z, -X), then the
+    /// skirts. <paramref name="top"/> holds extra triangles facing straight up (the sea surface) for the top group.
+    /// </summary>
+    /// <returns>
+    /// The groups in records from the first appended word (ungrouped if a group would not fit 16 bits), and the word
+    /// at which the skirts start; <c>words.Count</c> when there are none.
+    /// </returns>
+    public static (FaceGroups Groups, int SkirtStart) Build(ReadOnlySpan<float> field, List<uint> words, MaterialFunc material,
+        bool skirts = false, ReadOnlySpan<uint> top = default)
     {
+        var groups = _groups ??= [[], [], [], [], [], []];
+        foreach (var group in groups) group.Clear();
+        groups[0].AddRange(top);
         if (field.Length < PointCount) throw new ArgumentException("Field too small.", nameof(field));
         var vertices = _vertices ??= new Vector3[Cells * Cells * Cells];
         var hasVertex = _hasVertex ??= new bool[Cells * Cells * Cells];
@@ -136,13 +148,13 @@ public static class SurfaceNets
                 int layer;
                 if (Vector3.DistanceSquared(c00, c11) <= Vector3.DistanceSquared(c10, c01))
                 {
-                    layer = AddTriangle(words, c00, c10, c11, outward, octant, material);
-                    layer = Math.Max(layer, AddTriangle(words, c00, c11, c01, outward, octant, material));
+                    layer = AddTriangle(groups, c00, c10, c11, outward, octant, material);
+                    layer = Math.Max(layer, AddTriangle(groups, c00, c11, c01, outward, octant, material));
                 }
                 else
                 {
-                    layer = AddTriangle(words, c00, c10, c01, outward, octant, material);
-                    layer = Math.Max(layer, AddTriangle(words, c10, c11, c01, outward, octant, material));
+                    layer = AddTriangle(groups, c00, c10, c01, outward, octant, material);
+                    layer = Math.Max(layer, AddTriangle(groups, c10, c11, c01, outward, octant, material));
                 }
                 if (skirts && layer >= 0)
                 {
@@ -154,9 +166,17 @@ public static class SurfaceNets
                 }
             }
         }
+        int first = words.Count;
+        Span<int> starts = stackalloc int[FaceGroups.Count + 1];
+        for (int group = 0; group < FaceGroups.Count; group++)
+        {
+            starts[group] = (words.Count - first) / 2;
+            words.AddRange(groups[group]);
+        }
+        starts[FaceGroups.Count] = (words.Count - first) / 2;
         int skirtStart = words.Count;
         if (skirts) AddSkirts(words, quads, vertices);
-        return skirtStart;
+        return (starts[FaceGroups.Count] <= ushort.MaxValue ? new FaceGroups(starts) : default, skirtStart);
     }
 
     /// <summary>
@@ -236,7 +256,7 @@ public static class SurfaceNets
     }
 
     /// <returns>The triangle's texture layer, or -1 if it was degenerate and left out.</returns>
-    private static int AddTriangle(List<uint> words, Vector3 a, Vector3 b, Vector3 c, Vector3 outward, uint octant, MaterialFunc material)
+    private static int AddTriangle(List<uint>[] groups, Vector3 a, Vector3 b, Vector3 c, Vector3 outward, uint octant, MaterialFunc material)
     {
         Vector3 normal = Vector3.Cross(b - a, c - a);
         if (Vector3.Dot(normal, outward) < 0) { (b, c) = (c, b); normal = -normal; }
@@ -244,8 +264,22 @@ public static class SurfaceNets
         // Degenerate (all corners on one line): nothing to draw.
         if (length < 1e-6f) return -1;
         ushort layer = material((a + b + c) / 3, normal / length);
-        Pack(words, a, b, c, layer, octant);
+        // Grouped by the corners as the shader sees them, so rounding cannot move a normal out of its group's cone.
+        Vector3 qa = Decode(Quantize(a)), qb = Decode(Quantize(b)), qc = Decode(Quantize(c));
+        Pack(groups[GroupOf(Vector3.Cross(qb - qa, qc - qa))], a, b, c, layer, octant);
         return layer;
+    }
+
+    /// <summary>
+    /// Storage position (see <see cref="FaceGroups.StorageOrder"/>) of a triangle: the main axis of its normal. Its
+    /// normal is then at most 54.7 degrees off that axis, which <see cref="FaceGroups.SmoothVisibleMask"/> relies on.
+    /// </summary>
+    internal static int GroupOf(Vector3 normal)
+    {
+        Vector3 a = Vector3.Abs(normal);
+        if (a.Y >= a.X && a.Y >= a.Z) return normal.Y >= 0 ? 0 : 3;
+        if (a.Z >= a.X) return normal.Z >= 0 ? 1 : 4;
+        return normal.X >= 0 ? 2 : 5;
     }
 
     private static void Pack(List<uint> words, Vector3 a, Vector3 b, Vector3 c, ushort layer, uint octant)

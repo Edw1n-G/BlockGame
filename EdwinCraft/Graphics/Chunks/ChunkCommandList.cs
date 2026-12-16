@@ -57,7 +57,8 @@ internal sealed class ChunkCommandList(int pageFaces)
     /// Adds the block faces of the direction groups in <paramref name="visible"/> (see <see cref="FaceGroups.VisibleMask"/>).
     /// Groups that follow each other in storage share a command.
     /// </summary>
-    internal void Add(MeshPageAllocator.Allocation allocation, int slot, FaceGroups groups, int visible)
+    /// <param name="end">Records after the groups up to here (skirts) are always added.</param>
+    internal void Add(MeshPageAllocator.Allocation allocation, int slot, FaceGroups groups, int visible, bool smooth = false, int end = -1)
     {
         int group = 0;
         while (group < FaceGroups.Count)
@@ -66,12 +67,13 @@ internal sealed class ChunkCommandList(int pageFaces)
             int start = groups.Start(group);
             // Continue over the next group when it is visible, or empty and so free to cross.
             while (group < FaceGroups.Count && ((visible & (1 << group)) != 0 || groups.Start(group) == groups.Start(group + 1))) group++;
-            AddRange(allocation, slot, start, groups.Start(group));
+            AddRange(allocation, slot, start, groups.Start(group), smooth);
         }
+        if (end > groups.Start(FaceGroups.Count)) AddRange(allocation, slot, groups.Start(FaceGroups.Count), end, smooth);
     }
 
     /// <summary>Adds the block faces [start, end) of a mesh, which may span several page runs.</summary>
-    private void AddRange(MeshPageAllocator.Allocation allocation, int slot, int start, int end)
+    private void AddRange(MeshPageAllocator.Allocation allocation, int slot, int start, int end, bool smooth)
     {
         if (start == end) return;
         int runStart = 0;
@@ -84,7 +86,9 @@ internal sealed class ChunkCommandList(int pageFaces)
                 if (batch.Commands.Count == 0) _visible.Add(batch);
                 uint first = checked((uint)(run.FirstPage * pageFaces + from - runStart)), count = (uint)(to - from);
                 Faces += count;
-                batch.Commands.Add(new(checked(count * 6), 1, checked(first * 6), checked((uint)slot)));
+                batch.Commands.Add(smooth
+                    ? new(count / 2 * 3, 1, first / 2 * 3, checked((uint)slot))
+                    : new(checked(count * 6), 1, checked(first * 6), checked((uint)slot)));
             }
             runStart += run.UsedFaces;
             if (runStart >= end) break;

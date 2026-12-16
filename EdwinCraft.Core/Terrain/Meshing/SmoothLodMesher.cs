@@ -23,6 +23,7 @@ public sealed class SmoothLodMesher : BaseMesher
         {
             AddRecords(triangles);
             if (chunkData.SmoothSkirtStart is { } skirts) SkirtStart = skirts / 2;
+            Groups = chunkData.SmoothGroups;
         }
         int scale = 1 << position.LodLevel;
         model = Matrix4x4.CreateScale(scale) * Matrix4x4.CreateTranslation(

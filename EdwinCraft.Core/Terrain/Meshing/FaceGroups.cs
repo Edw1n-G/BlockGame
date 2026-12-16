@@ -49,4 +49,21 @@ public readonly struct FaceGroups
         return (camera.Y > first ? 1 : 0) | (camera.Z > first ? 2 : 0) | (camera.X > first ? 4 : 0) |
                (camera.Y < last ? 8 : 0) | (camera.Z < last ? 16 : 0) | (camera.X < last ? 32 : 0);
     }
+
+    /// <summary>
+    /// The same for smooth triangles (<see cref="SurfaceNets"/>), grouped by the main axis of their normal: a normal
+    /// is then at most 54.7 degrees off its axis (its other two components together are at most √2 times the main
+    /// one). A triangle at p faces away when dot(n, camera - p) &lt; 0, which holds for every such normal when the
+    /// camera lies behind p along the axis by more than √2 times its distance across. The group is skipped when that
+    /// holds for every point of the mesh, whose corners lie in -1..16 cells. Must match cull.comp.
+    /// </summary>
+    public static int SmoothVisibleMask(Vector3 camera)
+    {
+        const float low = -1, high = 16;
+        static float Far(float c) => MathF.Max(MathF.Abs(c - low), MathF.Abs(c - high));
+        float fx = Far(camera.X), fy = Far(camera.Y), fz = Far(camera.Z);
+        float acrossY = MathF.Sqrt(2 * (fx * fx + fz * fz)), acrossZ = MathF.Sqrt(2 * (fx * fx + fy * fy)), acrossX = MathF.Sqrt(2 * (fy * fy + fz * fz));
+        return (low - camera.Y > acrossY ? 0 : 1) | (low - camera.Z > acrossZ ? 0 : 2) | (low - camera.X > acrossX ? 0 : 4) |
+               (camera.Y - high > acrossY ? 0 : 8) | (camera.Z - high > acrossZ ? 0 : 16) | (camera.X - high > acrossX ? 0 : 32);
+    }
 }

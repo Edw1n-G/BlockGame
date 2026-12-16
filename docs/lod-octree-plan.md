@@ -19,8 +19,10 @@ Abweichungen vom Plan:
   hängen schräg (eine Zelle nach innen und eine nach außen), damit sie auch die Lücke von oben schließen. Sie liegen
   am Ende des Meshes, und die GPU zeichnet sie nur für Knoten an einer Levelgrenze (`lod.comp` markiert, `cull.comp`
   schneidet ab); immer gezeichnet kosteten sie rund 46 % mehr Dreiecke. `Lod0Mesher` bekommt keine Skirts.
-- Glatte Meshes (ab LOD2) sind noch nicht nach Richtung gruppiert. Sie stellen rund 90 % der gezeichneten Faces,
-  deshalb bringt das Richtungs-Culling bisher nur etwa 5 % weniger Faces.
+- Glatte Meshes (ab LOD2) sind nach der Hauptachse ihrer Normalen gruppiert (2.3). Übersprungen wird eine Gruppe nur,
+  wenn jede Normale im 54,7°-Kegel um ihre Achse von jedem Punkt des Meshes (-1..16 Zellen) weg zeigt
+  (`FaceGroups.SmoothVisibleMask`, gleiche Rechnung in `cull.comp`). Gemessen über 2.400 glatte Knoten LOD2-5 in ihren
+  Verfeinerungsringen: rund 9,5 % weniger glatte Dreiecke vor dem Frustum-Test (Kamera 80 oder 300 Blöcke hoch).
 
 Änderungen 2026-12-13 (E): flaches Node-Array ohne Zeiger (2.2), Faces nach Richtung sortiert mit Offsets und
 Richtungs-Culling (2.3), Frustum- und Hi-Z-Culling beide auf der GPU (2.4), Bitmasken-Meshing gemessen (2.11).

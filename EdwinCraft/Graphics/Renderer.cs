@@ -42,6 +42,8 @@ public class Renderer : IDisposable
     public bool Wireframe { get; set; }
     /// <summary>Debug view: outlines the chunk the camera is in.</summary>
     public bool ChunkBorders { get; set; }
+    /// <summary>Debug view (F4): terrain tinted by LOD level, smooth-terrain skirts in magenta.</summary>
+    public bool LodColors { get; set; }
     /// <summary>Low-poly characters (player figure, NPCs) to draw after the terrain.</summary>
 
     /// <summary>Rain strength in [0, 1]; darkens the sky and the terrain light.</summary>
@@ -253,6 +255,7 @@ public class Renderer : IDisposable
         _camera.farPlane = far;
         if (ViewCamera is { } view) view.farPlane = far;
         _activeShader.SnapGrid = VertexSnapGrid;
+        _activeShader.LodColors = LodColors;
         // Wrapped hourly so the float keeps its precision in long sessions (moving textures jump once an hour).
         _activeShader.AnimationTime = (float)(_cloudClock.Elapsed.TotalSeconds % 3600);
         _activeShader.FieldOfView = settings.FieldOfView * (Zoomed ? ZoomFactor : 1 + SprintFovBoost * SprintFovBlend);

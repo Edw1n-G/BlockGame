@@ -33,6 +33,7 @@ public enum Actions
     ToggleThirdPerson,
     ToggleWireframe,
     ToggleChunkBorders,
+    ToggleLodColors,
     ToggleMinimap,
     ToggleCrafting
 }

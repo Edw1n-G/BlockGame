@@ -1,6 +1,7 @@
 {
   "action.borderless": "Randloses Vollbild",
   "action.chunk_borders": "Chunk-Grenzen",
+  "action.lod_colors": "LOD-Stufen einfärben",
   "action.copy_node_tree": "Terrain-Baum kopieren (Live-Link)",
   "action.crafting": "Herstellen (beim Laufen)",
   "action.debug_camera": "Debug-Kamera",

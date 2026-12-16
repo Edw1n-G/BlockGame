@@ -55,6 +55,7 @@ public static class ActionCatalog
         new(Actions.ToggleDebugCamera, Key.F1, null, "action.debug_camera", ActionCategory.Development),
         new(Actions.ToggleWireframe, Key.F9, null, "action.wireframe", ActionCategory.Development),
         new(Actions.ToggleChunkBorders, Key.F10, null, "action.chunk_borders", ActionCategory.Development),
+        new(Actions.ToggleLodColors, Key.F4, null, "action.lod_colors", ActionCategory.Development),
         new(Actions.SendToNodeEditor, Key.F6, null, "action.send_to_node_editor", ActionCategory.Development),
         new(Actions.StartNodeEditor, Key.F7, null, "action.start_node_editor", ActionCategory.Development),
         new(Actions.CopyNodeTree, Key.F8, null, "action.copy_node_tree", ActionCategory.Development),

@@ -257,6 +257,20 @@ public class SurfaceNetsTests : EngineTestBase
             Assert.InRange(normal.Y, 0.65f, 0.76f);
             // The top corners lie on an octant border (x or z at -0.5, 7.5 or 15.5).
             Assert.Contains(corners, v => MathF.Abs(v.Y - 3.5f) < 0.05f && (OnBorder(v.X) || OnBorder(v.Z)));
+            // And carry that side of their octant: -0.5 is the low side, 15.5 the high one, 7.5 the side facing the
+            // other half.
+            uint octant = (t.Info >> 16) & 7;
+            var top = corners.Where(v => MathF.Abs(v.Y - 3.5f) < 0.05f).ToList();
+            // A triangle with one top corner does not show along which axis its edge runs.
+            foreach (var (axis, bit) in top.Count < 2 ? [] : new[] { (0, 4u), (2, 1u) })
+            {
+                float at = axis == 0 ? top[0].X : top[0].Z;
+                if (!top.All(v => MathF.Abs((axis == 0 ? v.X : v.Z) - at) < 0.05f) || !OnBorder(at)) continue;
+                bool high = (octant & bit) != 0;
+                bool positive = at > 15 || (at > 7 && at < 8 && !high);
+                Assert.NotEqual(0u, t.Info & SurfaceNets.SkirtSide(axis, positive));
+            }
+            Assert.NotEqual(0u, t.Info & (0x3Fu << 20));
         });
     }
 }

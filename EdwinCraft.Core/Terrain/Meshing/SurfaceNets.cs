@@ -27,7 +27,9 @@ namespace EdwinCraft.Core.Terrain.Meshing;
 /// octants) gets a strip that slopes <see cref="SkirtDepth"/> cells into the solid side and as far outward, facing away
 /// from the octant.
 /// Between neighbors at the same level the strips lie under the surface and stay hidden. Skirt triangles carry
-/// <see cref="SkirtFlag"/> in word 3 and the octant of the quad they hang from, so they hide with it.
+/// <see cref="SkirtFlag"/> in word 3, the octant of the quad they hang from, so they hide with it, and in bits 20-25
+/// the sides of that octant they lie on (<see cref="SkirtSide"/>), so the shader can drop them where the octant or node
+/// across is drawn at the same level and the strip would only stick out.
 /// </para>
 /// </summary>
 public static class SurfaceNets
@@ -46,6 +48,8 @@ public static class SurfaceNets
     public const uint SkirtFlag = 1u << 19;
     /// <summary>How far skirts reach into the solid side, in cells of the chunk's level.</summary>
     public const float SkirtDepth = 1f;
+    /// <summary>Bit of a skirt's side in bits 20-25 of word 3: +X, -X, +Y, -Y, +Z, -Z.</summary>
+    public static uint SkirtSide(int axis, bool positive) => 1u << (20 + axis * 2 + (positive ? 0 : 1));
 
     private const int Cells = Points - 1; // cells -1..15
 
@@ -202,13 +206,36 @@ public static class SurfaceNets
                 Vector3 qa = pa + offset, qb = pb + offset;
                 // Face away from the quad, toward the neighbor the strip covers.
                 if (Vector3.Dot(Vector3.Cross(pb - pa, qa - pa), away) < 0) (pa, pb, qa, qb) = (pb, pa, qb, qa);
-                uint info = quad.Octant | (SkirtFlag >> 16);
+                uint info = quad.Octant | (SkirtFlag >> 16) | (Sides(a, b, quad.Octant) >> 16);
                 Pack(words, pa, pb, qb, quad.Layer, info);
                 Pack(words, pa, qb, qa, quad.Layer, info);
             }
             i = j;
         }
     }
+
+    /// <summary>The sides of the octant the edge between two vertex cells lies on (see <see cref="SkirtSide"/>).</summary>
+    private static uint Sides(int a, int b, uint octant)
+    {
+        uint sides = 0;
+        for (int axis = 0; axis < 3; axis++)
+        {
+            int ca = Coordinate(a, axis), cb = Coordinate(b, axis);
+            if (ca != cb) continue;
+            // An octant's quads use vertex cells -1..7 (low half) or 7..15 (high half) on each axis.
+            bool high = (octant & (4u >> axis)) != 0;
+            if (ca == (high ? 15 : 7)) sides |= SkirtSide(axis, true);
+            if (ca == (high ? 7 : -1)) sides |= SkirtSide(axis, false);
+        }
+        return sides;
+    }
+
+    private static int Coordinate(int cell, int axis) => axis switch
+    {
+        0 => cell % Cells - 1,
+        1 => cell / Cells % Cells - 1,
+        _ => cell / (Cells * Cells) - 1,
+    };
 
     private static (int A, int B) Corners(Quad quad, int edge) => edge switch
     {

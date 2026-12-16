@@ -219,9 +219,11 @@ internal sealed class GlChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
     internal void SetHiddenOctants(GlChunkMesh mesh, byte mask)
     {
         ObjectDisposedException.ThrowIf(mesh.Disposed, mesh);
-        if (_transforms[mesh.Slot].HiddenOctants == mask) return;
+        // The CPU path does not know its neighbors' levels: skirts stay on at all six sides (bits 8-13, see lod.comp).
+        uint value = mask | (mesh.SkirtStart >= 0 ? 0x3F00u : 0u);
+        if (_transforms[mesh.Slot].HiddenOctants == value) return;
         // Only the octant bits change; the flags stay as uploaded.
-        _transforms[mesh.Slot].HiddenOctants = mask;
+        _transforms[mesh.Slot].HiddenOctants = value;
         WriteTransform(mesh.Slot);
     }
 

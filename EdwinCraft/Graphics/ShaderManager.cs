@@ -39,6 +39,8 @@ public class ShaderManager : IDisposable
     public float LeavesLayer { get; set; } = -1;
     /// <summary>PS1-style vertex snapping: vertices snap to a grid of this many cells per half screen (x, y); zero turns it off.</summary>
     public Vector2 SnapGrid { get; set; }
+    /// <summary>Debug view: tint terrain by LOD level (see shader.frag).</summary>
+    public bool LodColors { get; set; }
     /// <summary>Most animated texture layers the terrain shader handles (matches MAX_ANIMATIONS in shader.frag).</summary>
     public const int MaxTextureAnimations = 8;
     /// <summary>Animated texture layers: (layer, scroll u, scroll v, wobble), at most <see cref="MaxTextureAnimations"/>.</summary>
@@ -115,6 +117,7 @@ public class ShaderManager : IDisposable
         _shader.SetUniform("uGrassLayer", GrassLayer);
         _shader.SetUniform("uLeavesLayer", LeavesLayer);
         _shader.SetUniform("uSnapGrid", SnapGrid);
+        _shader.SetUniform("uLodColors", LodColors ? 1 : 0);
         _shader.SetUniform("uAnimCount", TextureAnimations.Length);
         if (TextureAnimations.Length > 0)
         {

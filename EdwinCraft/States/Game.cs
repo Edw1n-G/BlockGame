@@ -212,6 +212,7 @@ public class Game : IStates
 
         _inputManager.SetActionBindings(Actions.ToggleWireframe, () => _playerRenderer.Wireframe = !_playerRenderer.Wireframe);
         _inputManager.SetActionBindings(Actions.ToggleChunkBorders, () => _playerRenderer.ChunkBorders = !_playerRenderer.ChunkBorders);
+        _inputManager.SetActionBindings(Actions.ToggleLodColors, () => _playerRenderer.LodColors = !_playerRenderer.LodColors);
         _inputManager.SetActionBindings(Actions.ToggleMinimap, () => Minimap.Visible = !Minimap.Visible);
         _inputManager.SetActionBindings(Actions.ToggleCrafting, ToggleCrafting);
         // Escape pauses instead of closing the window; TryExit restores the close binding.

@@ -44,6 +44,9 @@ centroid out vec3 fragWorld;
 centroid out float fragBlockLight;
 // 1 for smooth far terrain: the texture repeats (fragTexCoords.xy go past 1 and the fragment shader wraps them).
 centroid out float fragTiled;
+// Debug view (F4): LOD level of the chunk, and 1 for smooth-terrain skirts.
+flat out int fragLevel;
+flat out int fragSkirt;
 
 const float aoLookup[4] = float[4](1.0, 0.8, 0.6, 0.4);
 // Fixed light per face direction (top, bottom, +Z, -Z, -X, +X) so block edges stay readable.
@@ -64,6 +67,7 @@ const vec3 corners[24] = vec3[24](
 void hide()
 {
     gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
+    fragLevel = 0; fragSkirt = 0;
     fragTexCoords = vec3(0.0); fragHorizontalDistance = 0.0; fragbrightness = 0.0; fragWorld = vec3(0.0); fragBlockLight = 0.0; fragTiled = 0.0;
 }
 
@@ -85,6 +89,8 @@ vec3 decodeCorner(uint word) { return vec3(word & 1023u, (word >> 10) & 1023u, (
 void main()
 {
     ChunkTransform chunk = loadChunk();
+    fragLevel = findMSB(int(chunk.scale));
+    fragSkirt = 0;
     ivec3 origin = chunk.origin;
     if (uWrapPeriod > 0.0)
     {
@@ -131,6 +137,7 @@ void main()
         fragTexCoords = vec3(uv, float(info & 65535u));
         fragBlockLight = 0.0;
         fragTiled = 1.0;
+        fragSkirt = int((info >> 19) & 1u);
         place(origin, chunk.scale, position);
         return;
     }

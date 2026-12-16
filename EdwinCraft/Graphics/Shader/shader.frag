@@ -7,6 +7,12 @@ centroid in float fragHorizontalDistance;
 centroid in vec3 fragWorld;
 centroid in float fragBlockLight;
 centroid in float fragTiled;
+flat in int fragLevel;
+flat in int fragSkirt;
+// Debug view (F4): tint by LOD level, skirts magenta.
+uniform int uLodColors;
+const vec3 levelColors[9] = vec3[9](vec3(1.0), vec3(0.2, 0.9, 0.2), vec3(0.2, 0.5, 1.0), vec3(1.0, 0.85, 0.1),
+    vec3(1.0, 0.45, 0.1), vec3(0.9, 0.1, 0.1), vec3(0.5, 0.2, 0.9), vec3(0.1, 0.9, 0.9), vec3(0.4));
 
 uniform sampler2DArray uTexture;
 // Horizontal distance fog hides chunk streaming at the render distance edge. uFogEnd <= 0 disables it.
@@ -104,5 +110,8 @@ void main()
     vec3 color = texColor.rgb * clamp(fragbrightness, 0.0, 1.0) * light;
     if (uFogEnd > 0.0)
         color = mix(color, uFogColor, smoothstep(uFogStart, uFogEnd, fragHorizontalDistance));
+    // After the fog, so the far levels stay readable.
+    if (uLodColors != 0)
+        color = fragSkirt != 0 ? vec3(1.0, 0.0, 1.0) : mix(color, levelColors[min(fragLevel, 8)], 0.5);
     outColor = vec4(color, texColor.a);
 }

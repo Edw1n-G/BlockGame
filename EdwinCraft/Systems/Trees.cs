@@ -300,8 +300,27 @@ public sealed class Trees : IGameSystem, IAimTarget
         var branch = hit.Tree.Skeleton.Branches[hit.Branch];
         // Thick wood takes longer: a full-grown trunk several seconds, a twig with leaves a moment.
         float diameter = branch.Radii[0] * 2;
-        float seconds = Core.Player.BlockMining.BreakSeconds(_logHardness) * Math.Clamp(diameter / 0.3f, 0.2f, 3.5f);
-        return new AimHit(hit.Distance, KeyOf(hit), seconds, walking => Cut(hit, walking, eye), Label: Describe(hit));
+        float seconds = Core.Player.BlockMining.BreakSeconds(_logHardness) * Math.Clamp(diameter / 0.3f, 0.2f, MaxThickness);
+        return new AimHit(hit.Distance, KeyOf(hit), seconds, walking => Cut(hit, walking, eye), Label: Describe(hit),
+            Strike: () => Strike(hit, eye + direction * hit.Distance, direction));
+    }
+
+    /// <summary>Thickest wood counts as this many times a 0.3 block branch for mining time (a full-grown trunk ~3.75 s).</summary>
+    public const float MaxThickness = 2.5f;
+
+    /// <summary>Plays a sound effect at a position (Content/*/Sounds, name or name_0, name_1 ...).</summary>
+    public Action<Vector3, string>? PlaySound { get; set; }
+
+    public const string ChopSound = "tree_chop", FallSound = "tree_fall", SnapSound = "branch_snap";
+
+    // One swing while mining: a chop and wood chips on a branch or the trunk; leafy twigs only shed a few leaves.
+    private void Strike(TreeHit hit, Vector3 point, Vector3 direction)
+    {
+        var branch = hit.Tree.Skeleton.Branches[Math.Clamp(hit.Branch, 0, hit.Tree.Skeleton.Branches.Count - 1)];
+        bool wood = hit.IsTrunk || branch.Radii[0] >= 0.05f;
+        if (wood) PlaySound?.Invoke(point, ChopSound);
+        ushort block = wood ? _log : _leaves;
+        if (block != 0) _particles?.Spawn(point - direction * 0.2f - new Vector3(0.5f), _context.BlockRegistry.Get(block, BlockDefinitionLoader.Top));
     }
 
     private static string Describe(TreeHit hit)
@@ -326,6 +345,7 @@ public sealed class Trees : IGameSystem, IAimTarget
         var cut = Forest.Cut(hit);
         Send(new TreeEvent(TreeEventKind.Cut, tree.X, tree.Y, tree.Z, hit.Branch == 0 ? 0 : key));
         _player.RaiseBlockBroken(point - new Vector3(0.5f), hit.IsTrunk || cut.Leaves == 0 ? _log : _leaves);
+        if (!hit.IsTrunk) PlaySound?.Invoke(point, SnapSound);
         if (!walking) return;
         var (logs, leaves, saplings) = Yield(cut, tree.Seed);
         if (_log != 0 && logs > 0) _player.Inventory.Add(_log, logs);
@@ -350,6 +370,8 @@ public sealed class Trees : IGameSystem, IAimTarget
     private void StartFall(Tree tree, TreeSkeleton skeleton, Vector3 basePos, Vector3 eye)
     {
         if (tree.Maturity < 0.2f) return;
+        // Creaks while it tips over; the take's crash lands with the crown (FallSeconds).
+        PlaySound?.Invoke(basePos + new Vector3(0, MathF.Min(4, skeleton.Height * 0.3f), 0), FallSound);
         var vertices = new List<TreeVertex>();
         var indices = new List<uint>();
         TreeMesher.Build([new TreeMeshInput(skeleton, Vector3.Zero, 0)], 1, vertices, indices);

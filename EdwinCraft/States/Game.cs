@@ -242,6 +242,7 @@ public class Game : IStates
         {
             _trees = new Trees(_gl, _context, _player, _playerRenderer, _particles, _multiplayer != null);
             _trees.RainIntensity = () => _clock.RainIntensity;
+            _trees.PlaySound = (position, sound) => _ambience?.PlayEffect(position, sound);
             if (_multiplayer != null) _trees.Connect(_multiplayer);
             _systems.Add(_trees);
         }

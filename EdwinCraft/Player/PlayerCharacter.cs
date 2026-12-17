@@ -367,6 +367,10 @@ public class PlayerCharacter : IDisposable
         return tMin;
     }
 
+    /// <summary>Seconds between swings (<see cref="AimHit.Strike"/>) while a walking player mines a target.</summary>
+    public const double StrikeSeconds = 0.5;
+    private double _strikeTimer;
+
     /// <summary>Seconds between repeated creative tree cuts while the button stays held.</summary>
     public const double TargetRepeatSeconds = 0.3;
 
@@ -386,6 +390,14 @@ public class PlayerCharacter : IDisposable
             return true;
         }
         if (!held) return true;
+        if (TargetProgress == 0) _strikeTimer = 0;
+        _strikeTimer -= seconds;
+        if (_strikeTimer <= 0)
+        {
+            _strikeTimer += StrikeSeconds;
+            if (_strikeTimer <= 0) _strikeTimer = StrikeSeconds;
+            hit.Strike?.Invoke();
+        }
         TargetProgress += (float)(seconds / hit.BreakSeconds);
         if (TargetProgress >= 1)
         {

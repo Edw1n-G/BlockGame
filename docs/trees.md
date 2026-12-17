@@ -63,7 +63,13 @@ decided cells, every tree's maturity and its cut branches are saved in `trees.bi
 ## Felling and saplings
 
 Trees are aimed like blocks (`IAimTarget`). Flying breaks at once; walking takes the log hardness scaled by the
-branch or trunk thickness. A branch or twig drops alone; the trunk fells the whole tree with a falling animation.
+branch or trunk thickness (at most 2.5 times a 0.3 block branch, so a full-grown trunk takes about 3.75 s). A
+branch or twig drops alone; the trunk fells the whole tree with a falling animation. Branch roots sit inside the
+trunk and poke out of the bark, and leaf clusters round out over it, so the trunk wins the aim when it is hit less
+than `TreeSkeleton.TrunkPreference` (0.3 blocks) behind them. While a walking player mines wood, every swing
+(`PlayerCharacter.StrikeSeconds`, 0.5 s) plays `tree_chop` and throws a few chips; a cut branch plays
+`branch_snap` and a felled tree `tree_fall` (creaking, then the crash about when the crown lands). These and the
+`punch` hits are ElevenLabs Sound Effects v3 takes, cut into variants.
 Logs, leaves and (for big trees) saplings are added to the inventory while walking. The trunk is solid for walking
 up to 6 blocks (`World.ExtraSolid`); in multiplayer this is off, because the server does not know the trees.
 

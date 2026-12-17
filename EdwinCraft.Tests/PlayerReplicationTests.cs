@@ -203,6 +203,33 @@ public class PlayerReplicationTests
     }
 
     [Fact]
+    public void TreeChangesReachEveryoneOnceAndLateJoinersGetThem()
+    {
+        var net = new Net();
+        var a = net.Client("A");
+        var b = net.Client("B");
+        var idle = Walk(Vector3.Zero);
+        net.Run(0.5, (a, idle), (b, idle));
+        var seenByB = new List<TreeEvent>();
+        b.Network.PacketReceived += p => { if (p is TreeChangesPacket t) seenByB.AddRange(t.Events); };
+        var feet = net.Server.Players.StateOf(a.Players!.LocalPlayerId)!.Value.Feet;
+        int x = (int)feet.X + 3, z = (int)feet.Z;
+        var cut = new TreeEvent(TreeEventKind.Cut, x, 0, z, 77);
+        var far = new TreeEvent(TreeEventKind.Cut, x + 100, 0, z, 0);
+        uint generation = a.Network.Welcome!.ConnectionGeneration;
+        a.Network.Send(new TreeEditsPacket(generation, [cut, far, cut]));
+        net.Run(0.3, (a, idle), (b, idle));
+        Assert.Equal([cut], seenByB); // The far one is rejected, the repeat ignored.
+        Assert.Equal(1, net.Server.Trees.Rejected);
+
+        var c = net.Client("C");
+        var seenByC = new List<TreeEvent>();
+        c.Network.PacketReceived += p => { if (p is TreeChangesPacket t) seenByC.AddRange(t.Events); };
+        net.Run(0.5, (a, idle), (b, idle), (c, idle));
+        Assert.Equal([cut], seenByC);
+    }
+
+    [Fact]
     public void RemotePlayersAreInterpolatedBetweenSnapshotsAndResetOnTeleport()
     {
         var sim = Simulation();

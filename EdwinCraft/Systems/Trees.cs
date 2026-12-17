@@ -1,3 +1,4 @@
+using EdwinCraft.Networking;
 using System.Collections.Concurrent;
 using System.Numerics;
 using EdwinCraft.Core.Blocks;
@@ -98,6 +99,40 @@ public sealed class Trees : IGameSystem, IAimTarget
     // EDWINCRAFT_TREE_GROWTH=60 makes trees grow 60 times faster, to watch a sapling grow up.
     private static float? EnvironmentGrowth() =>
         float.TryParse(Environment.GetEnvironmentVariable("EDWINCRAFT_TREE_GROWTH"), System.Globalization.CultureInfo.InvariantCulture, out float r) && r > 0 ? r : null;
+
+    private Multiplayer? _network;
+    private readonly HashSet<TreeEvent> _sent = new();
+
+    /// <summary>Shares cuts and planted saplings with the other players on the server, and applies theirs.</summary>
+    public void Connect(Multiplayer network)
+    {
+        _network = network;
+        network.TreeChanged += OnRemoteChange;
+    }
+
+    private void Send(TreeEvent change)
+    {
+        if (_network == null) return;
+        _sent.Add(change);
+        _network.SendTree(change);
+    }
+
+    private void OnRemoteChange(TreeEvent change)
+    {
+        if (_sent.Remove(change)) return; // Our own change coming back.
+        if (change.Kind == TreeEventKind.Plant)
+        {
+            Forest.ApplyPlant(change.X, change.Y, change.Z, change.Value);
+            return;
+        }
+        if (Forest.ApplyCut(change.X, change.Z, change.Value) is { } felled)
+        {
+            var eye = _player.Camera.Position;
+            var basePos = WorldWrap.NearestImage(felled.Base, eye);
+            // Falls away from where the other player most likely stood: unknown here, so away from this player.
+            StartFall(felled, felled.Skeleton, basePos, eye);
+        }
+    }
 
     /// <summary>Rain strength (0..1); trees sway harder in the rain.</summary>
     public Func<float>? RainIntensity { get; set; }
@@ -273,7 +308,9 @@ public sealed class Trees : IGameSystem, IAimTarget
         var branch = skeleton.Branches[Math.Clamp(hit.Branch, 0, skeleton.Branches.Count - 1)];
         var point = basePos + branch.At(0.15f).Point;
         if (hit.IsTrunk) StartFall(tree, skeleton, basePos, eye);
+        uint key = skeleton.Branches[Math.Clamp(hit.Branch, 0, skeleton.Branches.Count - 1)].Key;
         var cut = Forest.Cut(hit);
+        Send(new TreeEvent(TreeEventKind.Cut, tree.X, tree.Y, tree.Z, hit.Branch == 0 ? 0 : key));
         _player.RaiseBlockBroken(point - new Vector3(0.5f), hit.IsTrunk || cut.Leaves == 0 ? _log : _leaves);
         if (!walking) return;
         var (logs, leaves, saplings) = Yield(cut, tree.Seed);
@@ -329,7 +366,8 @@ public sealed class Trees : IGameSystem, IAimTarget
         int x = (int)position.X, y = (int)position.Y, z = (int)position.Z;
         _context.World.SetBlock(x, y, z, 0);
         uint roll = (uint)Random.Shared.Next();
-        if (!Forest.Plant(x, y, z, roll) && _player.IsWalking) _player.Inventory.Add(_sapling);
+        if (Forest.Plant(x, y, z, roll)) Send(new TreeEvent(TreeEventKind.Plant, x, y, z, roll));
+        else if (_player.IsWalking) _player.Inventory.Add(_sapling);
     }
 
     // ---- drawing ----
@@ -401,6 +439,7 @@ public sealed class Trees : IGameSystem, IAimTarget
 
     public void Exit()
     {
+        if (_network != null) _network.TreeChanged -= OnRemoteChange;
         _player.AimTargets.Remove(this);
         _player.BlockPlaced -= OnBlockPlaced;
         _context.World.ExtraSolid = null;

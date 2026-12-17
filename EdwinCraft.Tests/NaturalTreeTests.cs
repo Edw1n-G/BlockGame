@@ -225,4 +225,36 @@ public class NaturalTreeTests
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
     }
+
+    [Fact]
+    public void RemoteCutsAndPlantsApplyOnceAndWaitForTreesNotPlacedYet()
+    {
+        var terrain = new FlatTerrain();
+        var forest = new Forest(Species, 1, (_, _) => Biome.Forest, terrain);
+        forest.Update(new Vector3(0, 20, 0), 40, 0.01f, placementBudget: 10_000);
+        var tree = forest.Nearby(0, 0, 40).First(t => t.Skeleton.Branches.Count > 3);
+        uint branch = tree.Skeleton.Branches[2].Key;
+        Assert.Null(forest.ApplyCut(tree.X, tree.Z, branch));
+        Assert.Contains(branch, tree.Removed);
+        Assert.Null(forest.ApplyCut(tree.X, tree.Z, branch)); // Twice: no change.
+        int count = forest.TreeCount;
+        Assert.Same(tree, forest.ApplyCut(tree.X, tree.Z, 0));
+        Assert.Equal(count - 1, forest.TreeCount);
+
+        // A tree outside the placed area gets its cut when it is placed: a felled one never appears.
+        var other = new Forest(Species, 1, (_, _) => Biome.Forest, terrain);
+        var far = forest.Nearby(0, 0, 40).OrderByDescending(t => Math.Abs(t.X) + Math.Abs(t.Z)).First();
+        other.ApplyCut(far.X, far.Z, 0);
+        other.Update(new Vector3(0, 20, 0), 40, 0.01f, placementBudget: 10_000);
+        Assert.DoesNotContain(other.Nearby(far.X, far.Z, 0), t => t.X == far.X && t.Z == far.Z);
+
+        // A planted sapling appears once, also when the ground loads later.
+        var free = (X: 50, Z: 50);
+        while (forest.Nearby(free.X, free.Z, 2).Any()) free.X++;
+        forest.ApplyPlant(free.X, 10, free.Z, 7);
+        forest.ApplyPlant(free.X, 10, free.Z, 7);
+        Assert.Single(forest.Nearby(free.X, free.Z, 0));
+        forest.ApplyPlant(100, 10, 0, 7); // Not loaded: waits.
+        Assert.Empty(forest.Nearby(100, 0, 0));
+    }
 }

@@ -115,8 +115,22 @@ public sealed class Multiplayer : IGameSystem
         if (!_ended && _replication.Network.Welcome is { } welcome) _replication.Network.Send(new HitPacket(welcome.ConnectionGeneration, targetId));
     }
 
+    /// <summary>Raised for every tree change the server relays (other players' and this player's own echo).</summary>
+    public event Action<TreeEvent>? TreeChanged;
+
+    /// <summary>Tells the server about a tree this player cut or planted.</summary>
+    public void SendTree(TreeEvent change)
+    {
+        if (!_ended && _replication.Network.Welcome is { } welcome) _replication.Network.Send(new TreeEditsPacket(welcome.ConnectionGeneration, [change]));
+    }
+
     private void OnPacket(Packet packet)
     {
+        if (packet is TreeChangesPacket trees)
+        {
+            foreach (var change in trees.Events) TreeChanged?.Invoke(change);
+            return;
+        }
         if (packet is PlayerHitPacket hit)
         {
             if (hit.TargetId == PlayerId && _player.IsWalking) _player.Health.TakeDamage(hit.Damage);

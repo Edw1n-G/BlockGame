@@ -27,6 +27,8 @@ public static class Protocol
     public const int MaxPlayersPerSnapshot = 64;
     /// <summary>Most block changes in one block packet (13 bytes each).</summary>
     public const int MaxBlockChangesPerPacket = 1024;
+    /// <summary>Most tree events in one packet.</summary>
+    public const int MaxTreeEventsPerPacket = 512;
 
     /// <summary>Channel 0, reliable ordered: handshake, player lifecycle, view and subscription control.</summary>
     public const byte ControlChannel = 0;
@@ -43,7 +45,7 @@ public static class Protocol
     public static (byte Channel, Delivery Delivery) Route(PacketId id) => id switch
     {
         PacketId.InputBatch or PacketId.PlayerSnapshot => (PlayerChannel, Delivery.Sequenced),
-        PacketId.BlockEdits or PacketId.BlockChanges => (WorldChannel, Delivery.ReliableOrdered),
+        PacketId.BlockEdits or PacketId.BlockChanges or PacketId.TreeEdits or PacketId.TreeChanges => (WorldChannel, Delivery.ReliableOrdered),
         _ => (ControlChannel, Delivery.ReliableOrdered),
     };
 }
@@ -60,6 +62,8 @@ public enum PacketId : byte
     PlayerSnapshot = 17,
     BlockEdits = 32,
     BlockChanges = 33,
+    TreeEdits = 34,
+    TreeChanges = 35,
     Hit = 48,
     PlayerHit = 49,
 }

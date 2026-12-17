@@ -64,7 +64,15 @@ decided cells, every tree's maturity and its cut branches are saved in `trees.bi
 Trees are aimed like blocks (`IAimTarget`). Flying breaks at once; walking takes the log hardness scaled by the
 branch or trunk thickness. A branch or twig drops alone; the trunk fells the whole tree with a falling animation.
 Logs, leaves and (for big trees) saplings are added to the inventory while walking. The trunk is solid for walking
-up to 6 blocks (`World.ExtraSolid`); in multiplayer this is off and trees are client-side only.
+up to 6 blocks (`World.ExtraSolid`); in multiplayer this is off, because the server does not know the trees.
+
+## Multiplayer
+
+Every client places the same forest from the seed. Cuts and planted saplings go to the server as `TreeEditsPacket`
+(`TreeEvent`: kind, column, branch key or planting roll); `ServerTrees` checks reach (16 blocks horizontally) and rate
+(20/s), keeps them for players who join later and relays them to everyone (`TreeChangesPacket`). `Forest.ApplyCut`
+and `ApplyPlant` are idempotent; a cut on a tree the client has not placed yet waits until it is placed. The server
+keeps tree changes only in memory; growth runs on each client.
 
 The `sapling` block role (`core:tree_sapling`) placed on grass, dirt or snow becomes a young tree of a species that
 fits the biome.

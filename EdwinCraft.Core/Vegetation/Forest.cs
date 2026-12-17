@@ -158,6 +158,7 @@ public sealed class Forest
         _sinceGroundCheck += seconds;
         bool checkGround = _sinceGroundCheck >= 1f;
         if (checkGround) _sinceGroundCheck = 0;
+        RetryPlants(seconds);
         // Nearest regions first, so trees appear around the player before far away.
         for (int ring = 0; ring <= regions; ring++)
         for (int dz = -ring; dz <= ring; dz++)
@@ -243,8 +244,72 @@ public sealed class Forest
 
     private void AddTree(Region region, Tree tree)
     {
+        if (_pendingCuts.Remove((tree.X, tree.Z), out var cuts))
+        {
+            if (cuts.Contains(0)) return; // Felled elsewhere before this world placed it.
+            foreach (uint key in cuts) tree.Removed.Add(key);
+        }
         region.Trees.Add(tree);
         Changed(region);
+    }
+
+    // Cuts made by other players on trees this forest has not placed yet, by base column.
+    private readonly Dictionary<(int X, int Z), HashSet<uint>> _pendingCuts = new();
+    // Saplings other players planted where the terrain was not loaded yet.
+    private readonly List<(int X, int Y, int Z, uint Roll)> _pendingPlants = new();
+    private float _sincePlantRetry;
+
+    /// <summary>
+    /// Applies a cut another player made (multiplayer): the branch with <paramref name="branchKey"/> of the tree
+    /// standing on column (x, z), or the whole tree for key 0. Returns the felled tree (for its falling animation) or
+    /// null. A tree this world has not placed yet gets the cut when it is placed. Cutting twice changes nothing.
+    /// </summary>
+    public Tree? ApplyCut(int x, int z, uint branchKey)
+    {
+        x = WorldWrap.Block(x); z = WorldWrap.Block(z);
+        var tree = Nearby(x, z, 0).FirstOrDefault(t => t.X == x && t.Z == z);
+        if (tree == null)
+        {
+            if (!_pendingCuts.TryGetValue((x, z), out var set)) _pendingCuts[(x, z)] = set = new();
+            set.Add(branchKey);
+            return null;
+        }
+        var region = RegionOfTree(tree);
+        if (branchKey == 0)
+        {
+            region?.Trees.Remove(tree);
+            if (region != null) Changed(region);
+            return tree;
+        }
+        if (!tree.Removed.Add(branchKey)) return null;
+        tree.Invalidate();
+        if (region != null) Changed(region);
+        return null;
+    }
+
+    /// <summary>
+    /// Applies a sapling another player planted (multiplayer). Nothing happens when a tree already stands there (the
+    /// planter's own echo); where the ground is not loaded yet it is tried again later.
+    /// </summary>
+    public void ApplyPlant(int x, int y, int z, uint roll)
+    {
+        x = WorldWrap.Block(x); z = WorldWrap.Block(z);
+        if (Nearby(x, z, 0).Any(t => t.X == x && t.Z == z)) return;
+        if (_terrain.BlockIfLoaded(x, y - 1, z) == null) { _pendingPlants.Add((x, y, z, roll)); return; }
+        Plant(x, y, z, roll);
+    }
+
+    private void RetryPlants(float seconds)
+    {
+        if (_pendingPlants.Count == 0 || (_sincePlantRetry += seconds) < 1) return;
+        _sincePlantRetry = 0;
+        for (int i = _pendingPlants.Count - 1; i >= 0; i--)
+        {
+            var (x, y, z, roll) = _pendingPlants[i];
+            if (_terrain.BlockIfLoaded(x, y - 1, z) == null) continue;
+            _pendingPlants.RemoveAt(i);
+            if (!Nearby(x, z, 0).Any(t => t.X == x && t.Z == z)) Plant(x, y, z, roll);
+        }
     }
 
     private void Changed(Region region)
@@ -366,6 +431,7 @@ public sealed class Forest
         if (!_regions.TryGetValue(key, out var region)) _regions[key] = region = new Region(key.X, key.Z);
         foreach (var nearby in Nearby(x, z, 2))
             if (Math.Abs(nearby.X - x) <= 1 && Math.Abs(nearby.Z - z) <= 1) return false;
+        _pendingCuts.Remove((WorldWrap.Block(x), WorldWrap.Block(z))); // A new tree, not the one cut there before.
         AddTree(region, new Tree(_nextId++, WorldWrap.Block(x), y, WorldWrap.Block(z), species, roll * 2654435761u ^ 0x9E37u, maturity));
         return true;
     }

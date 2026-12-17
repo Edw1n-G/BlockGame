@@ -89,6 +89,12 @@ public static class PacketCodec
             case BlockChangesPacket p:
                 WriteChanges(writer, p.ConnectionGeneration, p.Changes);
                 break;
+            case TreeEditsPacket p:
+                WriteTreeEvents(writer, p.ConnectionGeneration, p.Events);
+                break;
+            case TreeChangesPacket p:
+                WriteTreeEvents(writer, p.ConnectionGeneration, p.Events);
+                break;
             case HitPacket p:
                 writer.UInt(p.ConnectionGeneration);
                 writer.Int(p.TargetId);
@@ -122,6 +128,8 @@ public static class PacketCodec
             PacketId.PlayerSnapshot => ReadSnapshot(ref reader),
             PacketId.BlockEdits => ReadChanges(ref reader, out uint eg) is { } edits ? new BlockEditsPacket(eg, edits) : null,
             PacketId.BlockChanges => ReadChanges(ref reader, out uint cg) is { } changes ? new BlockChangesPacket(cg, changes) : null,
+            PacketId.TreeEdits => ReadTreeEvents(ref reader, out uint tg) is { } tree ? new TreeEditsPacket(tg, tree) : null,
+            PacketId.TreeChanges => ReadTreeEvents(ref reader, out uint ug) is { } trees ? new TreeChangesPacket(ug, trees) : null,
             PacketId.Hit => reader.UInt(out uint hg) && reader.Int(out int target) ? new HitPacket(hg, target) : null,
             PacketId.PlayerHit => reader.UInt(out uint pg) && reader.Int(out int attacker) && reader.Int(out int hitTarget) && reader.Float(out float damage)
                 ? new PlayerHitPacket(pg, attacker, hitTarget, damage) : null,
@@ -227,6 +235,35 @@ public static class PacketCodec
             changes[i] = new BlockChange(x, y, z, block);
         }
         return changes;
+    }
+
+    private static void WriteTreeEvents(PacketWriter writer, uint generation, IReadOnlyList<TreeEvent> events)
+    {
+        if (events.Count > Protocol.MaxTreeEventsPerPacket) throw new ArgumentException($"at most {Protocol.MaxTreeEventsPerPacket} tree events per packet");
+        writer.UInt(generation);
+        writer.UShort((ushort)events.Count);
+        foreach (var e in events)
+        {
+            writer.Byte((byte)e.Kind);
+            writer.Int(e.X);
+            writer.Int(e.Y);
+            writer.Int(e.Z);
+            writer.UInt(e.Value);
+        }
+    }
+
+    private static TreeEvent[]? ReadTreeEvents(ref PacketReader r, out uint generation)
+    {
+        if (!(r.UInt(out generation) && r.UShort(out ushort count))) return null;
+        if (count > Protocol.MaxTreeEventsPerPacket) { r.Fail($"{count} tree events, at most {Protocol.MaxTreeEventsPerPacket}"); return null; }
+        var events = new TreeEvent[count];
+        for (int i = 0; i < count; i++)
+        {
+            if (!(r.Byte(out byte kind) && r.Int(out int x) && r.Int(out int y) && r.Int(out int z) && r.UInt(out uint value))) return null;
+            if (kind > (byte)TreeEventKind.Plant) { r.Fail($"unknown tree event {kind}"); return null; }
+            events[i] = new TreeEvent((TreeEventKind)kind, x, y, z, value);
+        }
+        return events;
     }
 
     private static sbyte QuantizeAxis(float value) =>

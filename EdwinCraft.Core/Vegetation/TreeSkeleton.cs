@@ -356,6 +356,9 @@ public sealed class TreeSkeleton
     /// <summary>Most a thin twig or leaf counts as for aiming, so small parts are still easy to hit.</summary>
     public const float MinAimRadius = 0.12f;
 
+    /// <summary>How far behind a branch the trunk may be hit and still win the aim (branch roots stick out of the bark).</summary>
+    public const float TrunkPreference = 0.3f;
+
     /// <summary>
     /// Nearest part of the tree along a ray in tree space: a branch (as a capsule, at least <see cref="MinAimRadius"/>
     /// thick) or a leaf cluster (as a sphere, counted as its branch). Returns the ray distance and branch index.
@@ -369,6 +372,7 @@ public sealed class TreeSkeleton
         float along = Vector3.Dot(toCenter, direction);
         float closest = (toCenter - direction * along).LengthSquared();
         if (closest > BoundsRadius * BoundsRadius || along < -BoundsRadius || along - BoundsRadius > maxDistance) return false;
+        float trunkDistance = float.MaxValue;
         for (int b = 0; b < Branches.Count; b++)
         {
             var points = Branches[b].Points;
@@ -376,7 +380,9 @@ public sealed class TreeSkeleton
             for (int i = 1; i < points.Length; i++)
             {
                 float r = MathF.Max(MinAimRadius, MathF.Max(radii[i - 1], radii[i]));
-                if (RayCapsule(origin, direction, points[i - 1], points[i], r, out float t) && t < distance && t <= maxDistance)
+                if (!RayCapsule(origin, direction, points[i - 1], points[i], r, out float t) || t > maxDistance) continue;
+                if (b == 0) trunkDistance = MathF.Min(trunkDistance, t);
+                if (t < distance)
                 {
                     distance = t;
                     branch = b;
@@ -394,6 +400,10 @@ public sealed class TreeSkeleton
             if (t < 0) t = 0;
             if (t < distance && t <= maxDistance) { distance = t; branch = leaf.Branch; }
         }
+        // Branches start on the trunk axis, so their roots poke out of the bark, and leaf clusters near the trunk
+        // round out over it: a ray at the trunk then reports the branch. When the trunk is hit just behind, the
+        // player was aiming at the trunk.
+        if (branch > 0 && trunkDistance - distance < TrunkPreference) { branch = 0; distance = trunkDistance; }
         return branch >= 0;
     }
 

@@ -97,6 +97,37 @@ public class NaturalTreeTests
         Assert.True(cut.Leaves.Count < TreeSkeleton.Grow(Get("oak"), 5, 1.2f).Leaves.Count);
     }
 
+    [Theory]
+    [InlineData("oak")]
+    [InlineData("birch")]
+    [InlineData("spruce")]
+    [InlineData("pine")]
+    public void AimingAtTheTrunkWhereABranchGrowsOutHitsTheTrunk(string name)
+    {
+        // Branch roots sit inside the trunk and poke out of the bark; the trunk right behind wins the aim.
+        int checkedRoots = 0;
+        for (uint seed = 1; seed < 12; seed++)
+        {
+            var tree = TreeSkeleton.Grow(Get(name), seed, 1);
+            foreach (var b in tree.Branches.Where(b => b.Level == 1 && b.Parent == 0))
+            {
+                var root = b.Points[0];
+                var (axis, radius, _) = tree.Trunk.At(Math.Clamp(root.Y / tree.Trunk.Points[^1].Y, 0, 1));
+                if (radius < 0.1f) continue;
+                var side = new Vector3(b.Points[1].X - root.X, 0, b.Points[1].Z - root.Z);
+                if (side.LengthSquared() < 1e-6f) continue;
+                // Looking at the trunk across the branch: the branch leaves sideways, its root bulges out of the bark.
+                var direction = Vector3.Normalize(new Vector3(-side.Z, 0, side.X));
+                var origin = new Vector3(axis.X, root.Y, axis.Z) - direction * (radius + 1.5f);
+                if (!tree.Raycast(origin, direction, 5, out float distance, out int hit)) continue;
+                if (distance < 1.2f) continue; // Something else (a leaf, another branch) is clearly in front.
+                Assert.Equal(0, hit);
+                checkedRoots++;
+            }
+        }
+        Assert.True(checkedRoots > 0);
+    }
+
     [Fact]
     public void RaysHitTheTrunkAndMissNextToTheTree()
     {

@@ -85,6 +85,11 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
 
     /// <summary>Grow trees on grass during generation.</summary>
     public bool Trees { get; set; } = true;
+    /// <summary>
+    /// With <see cref="Trees"/>: trees are mesh trees that grow and can be felled (<c>Vegetation.Forest</c>) instead of
+    /// the old log-and-leaves block trees; bushes and cacti stay blocks either way.
+    /// </summary>
+    public bool NaturalTrees { get; set; } = true;
     /// <summary>Carve spaghetti caves below y 48 (see CaveCarver).</summary>
     public bool Caves { get; set; } = true;
     /// <summary>Scatter ore veins (blocks whose file has an "ore" block, see OrePlacer) through stone.</summary>
@@ -177,6 +182,7 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
                 WrapWorld = this.WrapWorld,
                 SaveDirectory = this.SaveDirectory,
                 Trees = this.Trees,
+                NaturalTrees = this.NaturalTrees,
                 Caves = this.Caves,
                 Ores = this.Ores,
                 Lava = this.Lava,

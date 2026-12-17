@@ -23,6 +23,8 @@ public sealed record WorldManifest
     /// <summary>Planet world: crossing the border leads to the opposite side.</summary>
     public bool WrapWorld { get; init; }
     public bool Trees { get; init; }
+    /// <summary>Mesh trees that grow and can be felled instead of block trees; null in worlds made before them, which get them too (their unedited chunks are generated again without block trees).</summary>
+    public bool? NaturalTrees { get; init; }
     public bool Caves { get; init; }
     /// <summary>Ore veins; missing (null) in worlds made before ores existed, which stay without them.</summary>
     public bool? Ores { get; init; }
@@ -44,6 +46,7 @@ public sealed record WorldManifest
         MapSize = settings.MapSize,
         WrapWorld = settings.WrapWorld,
         Trees = settings.Trees,
+        NaturalTrees = settings.NaturalTrees,
         Caves = settings.Caves,
         Ores = settings.Ores,
         Lava = settings.Lava,
@@ -63,6 +66,7 @@ public sealed record WorldManifest
         if (MapSize > 0) settings.SetMapSize(MapSize);
         settings.WrapWorld = WrapWorld;
         settings.Trees = Trees;
+        settings.NaturalTrees = NaturalTrees ?? true;
         settings.Caves = Caves;
         settings.Ores = Ores ?? false;
         settings.Lava = Lava ?? false;

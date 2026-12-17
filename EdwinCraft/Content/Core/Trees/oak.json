@@ -1,0 +1,30 @@
+// A broadleaf tree like an oak: short thick trunk that splits into a few leaders, wide round crown.
+// Sizes are in blocks (1 block = 1 m; the player is 1.8 tall) for a full-grown tree. Format: docs/trees.md.
+{
+  "form": "broadleaf",
+  "height": 17,
+  "sizeVariation": 0.18,
+  "trunkRadius": 0.42,
+  "crownBase": 0.24,
+  "leaderStart": 0.55,
+  "leaders": 3,
+  "branches": 9,
+  "branchAngle": 58,
+  "branchAngleVariation": 14,
+  "branchLength": 0.42,
+  "branchUpturn": 0.35,
+  "twigs": 6,
+  "twigAngle": 48,
+  "twigLength": 0.5,
+  "lean": 5,
+  "wobble": 9,
+  "leafSize": 1.7,
+  "leafDensity": 1.15,
+  "leaves": "broad",
+  "bark": "oak",
+  "leafColor": [0.34, 0.54, 0.19],
+  "barkColor": [1, 1, 1],
+  "growMinutes": 45,
+  // Chance per 8x8 block cell to stand there, per biome.
+  "biomes": { "meadow": 0.14, "forest": 0.42, "plains": 0.035 }
+}

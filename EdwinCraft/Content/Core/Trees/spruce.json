@@ -1,0 +1,26 @@
+// A spruce: one straight trunk to the tip, whorls of drooping branches making a narrow cone, needle sprays.
+{
+  "form": "conifer",
+  "height": 21,
+  "sizeVariation": 0.18,
+  "trunkRadius": 0.33,
+  "crownBase": 0.1,
+  "branches": 26,
+  "branchAngle": 100,
+  "branchAngleVariation": 8,
+  "branchLength": 0.24,
+  "branchUpturn": 0.12,
+  "twigs": 7,
+  "twigAngle": 55,
+  "twigLength": 0.45,
+  "lean": 1.5,
+  "wobble": 4,
+  "leafSize": 1.25,
+  "leafDensity": 1.25,
+  "leaves": "needle",
+  "bark": "spruce",
+  "leafColor": [0.2, 0.37, 0.24],
+  "barkColor": [1, 1, 1],
+  "growMinutes": 50,
+  "biomes": { "snowy": 0.45, "forest": 0.08 }
+}

@@ -450,6 +450,8 @@ public class TerrainGenerator
     /// </summary>
     private void PlaceTrees(ushort[] blocks, int chunkStartX, int chunkStartY, int chunkStartZ)
     {
+        // Natural trees are not blocks: Vegetation.Forest places them once the terrain is loaded.
+        if (!_settings.NaturalTrees)
         for (int x = TreeMargin; x < 16 - TreeMargin; x++)
         for (int z = TreeMargin; z < 16 - TreeMargin; z++)
         {

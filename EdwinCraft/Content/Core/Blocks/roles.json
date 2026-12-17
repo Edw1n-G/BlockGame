@@ -12,5 +12,6 @@
   "water": "core:water",
   "lava": "core:lava",
   "bed": "core:bed",
+  "sapling": "core:tree_sapling",
   "starting_block": "core:dirt"
 }

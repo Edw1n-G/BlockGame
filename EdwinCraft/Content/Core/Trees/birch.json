@@ -1,0 +1,28 @@
+// A birch: slender white trunk running high up, narrow upright crown of small leaves.
+{
+  "form": "broadleaf",
+  "height": 15,
+  "sizeVariation": 0.2,
+  "trunkRadius": 0.2,
+  "crownBase": 0.35,
+  "leaderStart": 0.82,
+  "leaders": 2,
+  "branches": 11,
+  "branchAngle": 38,
+  "branchAngleVariation": 10,
+  "branchLength": 0.24,
+  "branchUpturn": 0.5,
+  "twigs": 5,
+  "twigAngle": 42,
+  "twigLength": 0.55,
+  "lean": 7,
+  "wobble": 7,
+  "leafSize": 1.15,
+  "leafDensity": 1.0,
+  "leaves": "broad",
+  "bark": "birch",
+  "leafColor": [0.47, 0.64, 0.23],
+  "barkColor": [1, 1, 1],
+  "growMinutes": 30,
+  "biomes": { "meadow": 0.05, "forest": 0.32 }
+}

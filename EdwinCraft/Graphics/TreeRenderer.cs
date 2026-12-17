@@ -1,0 +1,144 @@
+using System.Numerics;
+using EdwinCraft.Core.Vegetation;
+using Silk.NET.OpenGL;
+
+namespace EdwinCraft.Graphics;
+
+/// <summary>An uploaded tree batch: one vertex and index buffer holding the trees of one region at one detail level.</summary>
+public sealed class TreeBatchMesh
+{
+    internal uint Vao, Vbo, Ebo;
+    public int IndexCount { get; internal set; }
+    /// <summary>World position the vertices are relative to.</summary>
+    public Vector3 Origin { get; init; }
+}
+
+/// <summary>What to light up on the aimed tree: tree number in its batch, branch range and strength.</summary>
+public readonly record struct TreeHighlight(TreeBatchMesh Batch, int Tree, int FirstBranch, int LastBranch, float Strength);
+
+/// <summary>
+/// Draws tree batches built by <see cref="TreeMesher"/>: bark and leaf cards from one small texture array
+/// (<see cref="TreeTextures"/>), alpha-tested, both sides of every card, camera-relative positions, wind in the vertex
+/// shader. Main thread only.
+/// </summary>
+public sealed class TreeRenderer : IDisposable
+{
+    private readonly GL _gl;
+    private readonly Shader _shader;
+    private readonly uint _texture;
+
+    public TreeRenderer(GL gl)
+    {
+        _gl = gl;
+        string dir = Path.Combine(AppContext.BaseDirectory, "Graphics", "Shader");
+        _shader = new Shader(gl, Path.Combine(dir, "tree.vert"), Path.Combine(dir, "tree.frag"));
+        _texture = CreateTextures();
+    }
+
+    private unsafe uint CreateTextures()
+    {
+        byte[] data = TreeTextures.Generate();
+        uint texture = _gl.GenTexture();
+        _gl.BindTexture(TextureTarget.Texture2DArray, texture);
+        _gl.PixelStore(PixelStoreParameter.UnpackAlignment, 1);
+        fixed (byte* p = data)
+            _gl.TexImage3D(TextureTarget.Texture2DArray, 0, InternalFormat.Rgba8, TreeTextures.Size, TreeTextures.Size,
+                TreeTextures.LayerCount, 0, PixelFormat.Rgba, PixelType.UnsignedByte, p);
+        _gl.GenerateMipmap(TextureTarget.Texture2DArray);
+        // Crisp texels up close; mipmaps keep distant crowns from shimmering.
+        _gl.TexParameter(TextureTarget.Texture2DArray, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.NearestMipmapLinear);
+        _gl.TexParameter(TextureTarget.Texture2DArray, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Nearest);
+        _gl.TexParameter(TextureTarget.Texture2DArray, TextureParameterName.TextureWrapS, (int)TextureWrapMode.Repeat);
+        _gl.TexParameter(TextureTarget.Texture2DArray, TextureParameterName.TextureWrapT, (int)TextureWrapMode.Repeat);
+        _gl.TexParameter(TextureTarget.Texture2DArray, TextureParameterName.TextureMaxLevel, 3);
+        return texture;
+    }
+
+    /// <summary>Uploads a built batch; null when it has no triangles.</summary>
+    public unsafe TreeBatchMesh? Upload(Vector3 origin, List<TreeVertex> vertices, List<uint> indices)
+    {
+        if (indices.Count == 0) return null;
+        var mesh = new TreeBatchMesh { Origin = origin, IndexCount = indices.Count };
+        mesh.Vao = _gl.GenVertexArray();
+        mesh.Vbo = _gl.GenBuffer();
+        mesh.Ebo = _gl.GenBuffer();
+        _gl.BindVertexArray(mesh.Vao);
+        _gl.BindBuffer(BufferTargetARB.ArrayBuffer, mesh.Vbo);
+        var vertexSpan = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(vertices);
+        fixed (TreeVertex* p = vertexSpan)
+            _gl.BufferData(BufferTargetARB.ArrayBuffer, (nuint)(vertices.Count * TreeVertex.SizeInBytes), p, BufferUsageARB.StaticDraw);
+        _gl.BindBuffer(BufferTargetARB.ElementArrayBuffer, mesh.Ebo);
+        var indexSpan = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(indices);
+        fixed (uint* p = indexSpan)
+            _gl.BufferData(BufferTargetARB.ElementArrayBuffer, (nuint)(indices.Count * sizeof(uint)), p, BufferUsageARB.StaticDraw);
+        uint stride = TreeVertex.SizeInBytes;
+        _gl.EnableVertexAttribArray(0);
+        _gl.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, stride, (void*)0);
+        _gl.EnableVertexAttribArray(1);
+        _gl.VertexAttribPointer(1, 4, VertexAttribPointerType.Byte, true, stride, (void*)12);
+        _gl.EnableVertexAttribArray(2);
+        _gl.VertexAttribPointer(2, 4, VertexAttribPointerType.UnsignedByte, true, stride, (void*)16);
+        _gl.EnableVertexAttribArray(3);
+        _gl.VertexAttribPointer(3, 2, VertexAttribPointerType.Float, false, stride, (void*)20);
+        _gl.EnableVertexAttribArray(4);
+        _gl.VertexAttribIPointer(4, 4, VertexAttribIType.UnsignedShort, stride, (void*)28);
+        _gl.BindVertexArray(0);
+        return mesh;
+    }
+
+    public void Delete(TreeBatchMesh mesh)
+    {
+        _gl.DeleteBuffer(mesh.Vbo);
+        _gl.DeleteBuffer(mesh.Ebo);
+        _gl.DeleteVertexArray(mesh.Vao);
+        mesh.IndexCount = 0;
+    }
+
+    /// <summary>
+    /// Draws <paramref name="batches"/> (each with an extra model transform, identity for standing trees) with the camera
+    /// at <paramref name="cameraPosition"/>. <paramref name="time"/> drives the wind.
+    /// </summary>
+    public void Draw(IReadOnlyList<(TreeBatchMesh Mesh, Matrix4x4 Model)> batches, Vector3 cameraPosition, Matrix4x4 view, Matrix4x4 projection,
+        float daylight, Vector3 fogColor, float fogStart, float fogEnd, float time, float wind, TreeHighlight? highlight)
+    {
+        if (batches.Count == 0) return;
+        var viewRotation = view;
+        viewRotation.M41 = viewRotation.M42 = viewRotation.M43 = 0;
+        _shader.Use();
+        _shader.SetUniform("uViewRotation", viewRotation);
+        _shader.SetUniform("uProjection", projection);
+        _shader.SetUniform("uLightDirection", CharacterRenderer.LightDirection);
+        _shader.SetUniform("uAmbient", 0.5f);
+        _shader.SetUniform("uTexture", 0);
+        _shader.SetUniform("uDaylight", daylight);
+        _shader.SetUniform("uFogColor", fogColor);
+        _shader.SetUniform("uFogStart", fogStart);
+        _shader.SetUniform("uFogEnd", fogEnd);
+        _shader.SetUniform("uTime", time);
+        _shader.SetUniform("uWind", wind);
+        _gl.ActiveTexture(TextureUnit.Texture0);
+        _gl.BindTexture(TextureTarget.Texture2DArray, _texture);
+        bool cull = _gl.IsEnabled(EnableCap.CullFace);
+        _gl.Disable(EnableCap.CullFace); // Leaf cards are seen from both sides.
+        foreach (var (mesh, model) in batches)
+        {
+            if (mesh.IndexCount == 0) continue;
+            bool lit = highlight is { } h && ReferenceEquals(h.Batch, mesh);
+            _shader.SetUniform("uHighlightTree", lit ? highlight!.Value.Tree : -1);
+            if (lit) _shader.SetUniform("uHighlightBranches", highlight!.Value.FirstBranch, highlight.Value.LastBranch);
+            _shader.SetUniform("uHighlight", lit ? highlight!.Value.Strength : 0f);
+            _shader.SetUniform("uModel", model);
+            _shader.SetUniform("uOrigin", EdwinCraft.Core.Common.WorldWrap.NearestImage(mesh.Origin, cameraPosition) - cameraPosition);
+            _gl.BindVertexArray(mesh.Vao);
+            unsafe { _gl.DrawElements(PrimitiveType.Triangles, (uint)mesh.IndexCount, DrawElementsType.UnsignedInt, (void*)0); }
+        }
+        _gl.BindVertexArray(0);
+        if (cull) _gl.Enable(EnableCap.CullFace);
+    }
+
+    public void Dispose()
+    {
+        _gl.DeleteTexture(_texture);
+        _shader.Dispose();
+    }
+}

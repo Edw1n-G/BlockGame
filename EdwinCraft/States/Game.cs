@@ -69,6 +69,7 @@ public class Game : IStates
     private BlockParticles? _particles;
     private CharacterCast? _characters;
     private Multiplayer? _multiplayer;
+    private Trees? _trees;
     private EdwinCraft.Graphics.Passes.CharacterPass? _characterPass;
 
     // The frame-rate independent simulation tick (GameSettings.UpdateRate, 60 Hz). Camera, input and visuals
@@ -235,6 +236,12 @@ public class Game : IStates
             PendingJoin.Next = null;
             _multiplayer = new Multiplayer(join, _player, _playerMovement, world, _context.Rules, _characters);
             _systems.Add(_multiplayer);
+        }
+
+        if (settings.Trees && settings.NaturalTrees)
+        {
+            _trees = new Trees(_gl, _context, _player, _playerRenderer, _particles, _multiplayer != null);
+            _systems.Add(_trees);
         }
 
         _cameras = new CameraRig(_playerCamera, _playerRenderer, _playerMovement, world, _inputManager);
@@ -527,6 +534,7 @@ public class Game : IStates
             _systems.Clear();
             _cameras = null;
             _multiplayer = null;
+            _trees = null;
             _weather = null;
             _density = null;
             _ambience = null;

@@ -16,6 +16,7 @@ public interface IWorldSettings
     int MapSize { get; }
     bool WrapWorld { get; }
     bool Trees { get; }
+    bool NaturalTrees { get; }
     bool Caves { get; }
     /// <summary>Ore veins (block files with an "ore" block) in stone.</summary>
     bool Ores { get; }

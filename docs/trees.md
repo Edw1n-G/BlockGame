@@ -38,7 +38,7 @@ grows (branches only get longer and thicker, new ones appear) and a cut branch s
 full size), not every tick.
 
 Trees in loaded regions grow on the fixed tick (`Forest.Update`); `EDWINCRAFT_TREE_GROWTH=<factor>` speeds this up
-for testing. A tree whose ground is gone falls away.
+for testing. A tree whose ground is gone topples; one whose tip reaches a solid block (a roof, an overhang) stops growing until it is cleared.
 
 ## Meshes and LODs
 

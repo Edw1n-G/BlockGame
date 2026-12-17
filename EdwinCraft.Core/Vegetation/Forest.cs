@@ -82,6 +82,9 @@ public sealed class Tree
         return (height, height * 0.65f + 1);
     }
 
+    /// <summary>Solid blocks above the trunk stop it growing (checked about once a second).</summary>
+    public bool Stunted { get; internal set; }
+
     internal void Invalidate() => _skeleton = null;
 
     /// <summary>Whether the next <see cref="Skeleton"/> read rebuilds the shape.</summary>
@@ -383,7 +386,7 @@ public sealed class Forest
         bool changed = false;
         foreach (var tree in region.Trees)
         {
-            if (tree.Maturity >= TreeGrowth.MaxMaturity) continue;
+            if (tree.Maturity >= TreeGrowth.MaxMaturity || tree.Stunted) continue;
             float rate = seconds * GrowthRate / (tree.Species.GrowMinutes * 60);
             // Old trees still thicken, but slowly.
             if (tree.Maturity >= 1) rate *= 0.25f;
@@ -404,6 +407,17 @@ public sealed class Forest
                 region.Trees.RemoveAt(i);
                 Changed(region);
                 TreeToppled?.Invoke(tree);
+                continue;
+            }
+            // A tree whose tip reaches a solid block (a roof, an overhang) stops growing until it is cleared.
+            if (tree.Maturity < TreeGrowth.MaxMaturity)
+            {
+                var tip = tree.Base + tree.Trunk.Points[^1];
+                int tipY = (int)MathF.Floor(tip.Y);
+                bool blocked = false;
+                for (int y = tree.Y + 1; y <= tipY + 1 && !blocked; y++)
+                    blocked = _terrain.BlockIfLoaded(tree.X, y, tree.Z) is { } b && _terrain.IsSolid(b);
+                tree.Stunted = blocked;
             }
         }
     }

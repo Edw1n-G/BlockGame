@@ -313,4 +313,25 @@ public class NaturalTreeTests
             Assert.Equal(TreeLayer.Tree, forest.Nearby(0, 0, 0).Single().Species.Layer);
         }
     }
+
+    [Fact]
+    public void ATreeStopsGrowingUnderARoof()
+    {
+        var terrain = new FlatTerrain();
+        var forest = new Forest(Species.Where(s => s.Name == "oak").ToList(), 1, (_, _) => Biome.Meadow, terrain);
+        Assert.True(forest.Plant(0, 10, 0, 1, 0.3f));
+        var tree = forest.Nearby(0, 0, 0).Single();
+        for (int y = 11; y < 40; y++) terrain.Edits[(0, y, 0)] = 0;
+        terrain.Edits[(0, 10 + (int)tree.Skeleton.Height + 1, 0)] = 1; // A roof just above the tip.
+        forest.Update(Vector3.Zero, 20, 1.1f);
+        Assert.True(tree.Stunted);
+        float before = tree.Maturity;
+        forest.Update(Vector3.Zero, 20, 600);
+        Assert.Equal(before, tree.Maturity);
+        terrain.Edits.Clear();
+        forest.Update(Vector3.Zero, 20, 1.1f);
+        Assert.False(tree.Stunted);
+        forest.Update(Vector3.Zero, 20, 600);
+        Assert.True(tree.Maturity > before);
+    }
 }

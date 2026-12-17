@@ -80,4 +80,5 @@ fits the biome.
 ## Overlay and wind
 
 The Player Information window's "Aimed block" line names an aimed tree instead (species, trunk/branch/twig,
-height, growth), and the block outline behind it is hidden. Trees sway harder while it rains.
+height, growth), and the block outline behind it is hidden. Trees sway harder while it rains. The forest ends at the
+terrain render distance; trees dither out over the last 40 blocks (`TreeRenderer.FadeEnd`) instead of popping.

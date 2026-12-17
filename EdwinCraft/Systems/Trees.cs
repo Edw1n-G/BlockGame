@@ -398,6 +398,7 @@ public sealed class Trees : IGameSystem, IAimTarget
             _draws.Add((mesh, Matrix4x4.Identity));
         }
         foreach (var f in _falling) _draws.Add((f.Mesh, Matrix4x4.CreateFromAxisAngle(f.Axis, FallAngle(f.Time))));
+        _renderer.FadeEnd = Radius;
         float wind = 1 + 1.6f * Math.Clamp(RainIntensity?.Invoke() ?? 0, 0, 1);
         _renderer.Draw(_draws, frame.ViewerPosition, frame.View, frame.Projection, frame.Daylight, frame.FogColor, frame.FogStart, frame.FogEnd,
             (float)(_time % 3600), wind, Highlight());

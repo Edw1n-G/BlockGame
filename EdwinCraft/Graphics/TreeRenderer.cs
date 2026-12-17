@@ -98,6 +98,10 @@ public sealed class TreeRenderer : IDisposable
     /// Draws <paramref name="batches"/> (each with an extra model transform, identity for standing trees) with the camera
     /// at <paramref name="cameraPosition"/>. <paramref name="time"/> drives the wind.
     /// </summary>
+    /// <summary>Horizontal distance where trees end (they dither out over the last <see cref="FadeBand"/> blocks); 0 draws all.</summary>
+    public float FadeEnd { get; set; }
+    public const float FadeBand = 40f;
+
     public void Draw(IReadOnlyList<(TreeBatchMesh Mesh, Matrix4x4 Model)> batches, Vector3 cameraPosition, Matrix4x4 view, Matrix4x4 projection,
         float daylight, Vector3 fogColor, float fogStart, float fogEnd, float time, float wind, TreeHighlight? highlight)
     {
@@ -116,6 +120,7 @@ public sealed class TreeRenderer : IDisposable
         _shader.SetUniform("uFogEnd", fogEnd);
         _shader.SetUniform("uTime", time);
         _shader.SetUniform("uWind", wind);
+        _shader.SetUniform("uFadeEnd", FadeEnd);
         _gl.ActiveTexture(TextureUnit.Texture0);
         _gl.BindTexture(TextureTarget.Texture2DArray, _texture);
         bool cull = _gl.IsEnabled(EnableCap.CullFace);

@@ -63,6 +63,7 @@ public sealed class Ambience : IGameSystem
         float rain = _clock.RainIntensity;
         var eye = viewer.Position;
         _sound.SetCrickets(CricketLoudness(daylight, rain, on, eye.Y < TerrainGenerator.SeaLevel));
+        _sound.SetWind(WindLoudness(rain, on, eye.Y < TerrainGenerator.SeaLevel));
         _sound.SetBirds(BirdLoudness(daylight, rain, on, eye.Y < TerrainGenerator.SeaLevel || eye.Y > Rain.SnowLine));
         _sound.SetRain(RainLoudness(rain, eye, on,
             _world.IsFluid((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z))));
@@ -82,6 +83,13 @@ public sealed class Ambience : IGameSystem
     /// </summary>
     internal static float CricketLoudness(float daylight, float rainIntensity, bool soundOn, bool belowSeaLevel) =>
         !soundOn || belowSeaLevel ? 0 : DayCycle.Nightness(daylight) * (1 - rainIntensity);
+
+    /// <summary>
+    /// How loud the outdoor wind plays: a light breeze in clear weather, louder in rain, and silent underground or
+    /// under water, while paused or with sounds off.
+    /// </summary>
+    internal static float WindLoudness(float rainIntensity, bool soundOn, bool underground) =>
+        !soundOn || underground ? 0 : 0.25f + 0.35f * Math.Clamp(rainIntensity, 0f, 1f);
 
     /// <summary>
     /// How loud the daytime birds sing: the mirror of the crickets, full in daylight and fading out below about

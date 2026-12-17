@@ -10,7 +10,8 @@
     "isSolid": true,
     "isTransparent": false,
     "lightEmission": 0,
-    "falls": true
+    "falls": true,
+    "sound": "sand"
   },
   "textures": {
     "top": "core:sand",

@@ -23,6 +23,8 @@ public sealed class Trees : IGameSystem, IAimTarget
 {
     /// <summary>Region distance (blocks, centre to camera) up to which each detail level is used; beyond the last, 3.</summary>
     public static readonly float[] DetailDistances = [40, 96, 180];
+    /// <summary>Per detail level: seconds a batch may lag behind trees that only grew (cuts and new trees rebuild at once).</summary>
+    public static readonly float[] GrowthRebuildSeconds = [0, 4, 15, 45];
     /// <summary>Batches built per frame at most, and finished batches uploaded per frame at most.</summary>
     public const int MaxBuildsInFlight = 4, MaxUploadsPerFrame = 6;
     /// <summary>Seconds a felled tree takes to fall, and how long it lies before it is gone.</summary>
@@ -31,12 +33,13 @@ public sealed class Trees : IGameSystem, IAimTarget
     private sealed class Batch
     {
         public TreeBatchMesh? Mesh;
-        public int Version = -1, Detail = -1;
+        public int Version = -1, Detail = -1, Shape = -1;
+        public float BuiltAt;
         public bool Building;
         public List<int> TreeIds = [];
     }
 
-    private sealed record Built((int X, int Z) Region, int Version, int Detail, Vector3 Origin, List<TreeVertex> Vertices, List<uint> Indices, List<int> TreeIds);
+    private sealed record Built((int X, int Z) Region, int Version, int Shape, int Detail, Vector3 Origin, List<TreeVertex> Vertices, List<uint> Indices, List<int> TreeIds);
 
     private sealed class Falling
     {
@@ -204,6 +207,8 @@ public sealed class Trees : IGameSystem, IAimTarget
             if (batch is { Building: true }) continue;
             if (trees.Count == 0 && batch?.Mesh == null) continue;
             if (batch != null && batch.Version == version && batch.Detail == detail) continue;
+            // Far regions show growth steps late: a step is barely visible there and rebuilding costs worker time.
+            if (batch != null && batch.Detail == detail && batch.Shape == Forest.RegionShape(key) && _time - batch.BuiltAt < GrowthRebuildSeconds[detail]) continue;
             wanted.Add((key, distance));
         }
         foreach (var (key, distance) in wanted.OrderBy(w => w.Distance))
@@ -230,6 +235,7 @@ public sealed class Trees : IGameSystem, IAimTarget
     private void StartBuild((int X, int Z) key, int detail)
     {
         var (trees, version) = Forest.RegionTrees(key);
+        int shape = Forest.RegionShape(key);
         if (!_batches.TryGetValue(key, out var batch)) _batches[key] = batch = new Batch();
         batch.Building = true;
         _inFlight++;
@@ -256,7 +262,7 @@ public sealed class Trees : IGameSystem, IAimTarget
             {
                 Console.Error.WriteLine($"[Trees] Meshing region {key} failed: {e.Message}");
             }
-            _built.Enqueue(new Built(key, version, detail, origin, vertices, indices, ids));
+            _built.Enqueue(new Built(key, version, shape, detail, origin, vertices, indices, ids));
         });
     }
 
@@ -270,6 +276,8 @@ public sealed class Trees : IGameSystem, IAimTarget
             if (batch.Mesh != null) _renderer.Delete(batch.Mesh);
             batch.Mesh = _renderer.Upload(built.Origin, built.Vertices, built.Indices);
             batch.Version = built.Version;
+            batch.Shape = built.Shape;
+            batch.BuiltAt = _time;
             batch.Detail = built.Detail;
             batch.TreeIds = built.TreeIds;
         }

@@ -102,6 +102,8 @@ public sealed class Forest
         public int Decided { get; set; }
         /// <summary>Changes whenever a tree of this region changes shape, appears or goes.</summary>
         public int Version { get; set; }
+        /// <summary>Changes when a tree appears, goes or loses a branch (not when trees only grow a step).</summary>
+        public int Shape { get; set; }
         public List<(int X, int Y, int Z)> TrunkCells { get; } = [];
         public bool CellsStale { get; set; } = true;
     }
@@ -142,6 +144,9 @@ public sealed class Forest
     /// <summary>The trees of a region (empty when unknown) and its version.</summary>
     public (IReadOnlyList<Tree> Trees, int Version) RegionTrees((int X, int Z) key) =>
         _regions.TryGetValue(key, out var r) ? (r.Trees, r.Version) : ([], 0);
+
+    /// <summary>Counts changes of a region other than growth steps (trees placed, felled, cut, planted).</summary>
+    public int RegionShape((int X, int Z) key) => _regions.TryGetValue(key, out var r) ? r.Shape : 0;
 
     /// <summary>Every known region key.</summary>
     public IEnumerable<(int X, int Z)> RegionKeys => _regions.Keys;
@@ -312,9 +317,10 @@ public sealed class Forest
         }
     }
 
-    private void Changed(Region region)
+    private void Changed(Region region, bool growthOnly = false)
     {
         region.Version++;
+        if (!growthOnly) region.Shape++;
         region.CellsStale = true;
         RegionChanged?.Invoke((region.X, region.Z));
     }
@@ -333,7 +339,7 @@ public sealed class Forest
             tree.Maturity = Math.Min(TreeGrowth.MaxMaturity, tree.Maturity + rate);
             if (Tree.Step(tree.Maturity) != before) changed = true;
         }
-        if (changed) Changed(region);
+        if (changed) Changed(region, growthOnly: true);
     }
 
     private void CheckGround(Region region)

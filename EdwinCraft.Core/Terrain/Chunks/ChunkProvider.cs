@@ -234,7 +234,7 @@ public class ChunkProvider : IDisposable, Lod.IEditedTerrain
     {
         if (coord.LodLevel != 0 || _jobScheduler is null) return;
         Span<ChunkCoord> nodes = stackalloc ChunkCoord[27];
-        for (int level = 1; level <= Lod.LodMipper.MaxSmoothLevel; level++)
+        for (int level = 1; level <= Lod.LodMipper.MaxEditLevel; level++)
         {
             int count = 0;
             for (int dx = -1; dx <= 1; dx++)
@@ -245,8 +245,7 @@ public class ChunkProvider : IDisposable, Lod.IEditedTerrain
                     WorldWrap.Chunk((coord.Z + dz) >> level, level), (byte)level);
                 if (nodes[..count].Contains(node)) continue;
                 nodes[count++] = node;
-                // Blocky far levels above LOD1 still sample the generator only.
-                if (Chunkdata.TryGetValue(node, out var current) && (current.IsSmooth || level == 1))
+                if (Chunkdata.TryGetValue(node, out var current))
                     _jobScheduler.Enqueue(new FarChunkRefreshJob(node, current), JobPriority.Background);
             }
         }

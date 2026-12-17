@@ -19,7 +19,7 @@ public sealed class ChunkStore : IDisposable
     private readonly ConcurrentDictionary<ChunkCoord, byte> _saved = new();
     // The far nodes holding a saved chunk, on the levels that mip edits in.
     private readonly ConcurrentDictionary<ChunkCoord, byte> _savedNodes = new();
-    private const int MaxIndexedLevel = LodMipper.MaxSmoothLevel;
+    private const int MaxIndexedLevel = LodMipper.MaxEditLevel;
     private readonly BlockingCollection<ChunkCoord> _queue = new();
     private readonly Thread _writer;
     private readonly BlockRegistry _registry;

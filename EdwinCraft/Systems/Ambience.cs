@@ -45,6 +45,12 @@ public sealed class Ambience : IGameSystem
             npc.Animator.Model.Npc.Voice ?? SoundLibrary.Voice(npc.Animator.Model.Name));
     }
 
+    /// <summary>Plays a one-off effect from Content/*/Sounds (<paramref name="sound"/>.wav or its _0, _1 variants) at a position; silent when the file is missing.</summary>
+    public void PlayEffect(Vector3 position, string sound)
+    {
+        if (_settings.Sound) _sound.PlayVoice(position, sound);
+    }
+
     public void Update(float seconds) => _sound.UpdateMusic(seconds, _settings.Music && _settings.Sound);
 
     public void BeforeRender(Camera viewer, bool paused)

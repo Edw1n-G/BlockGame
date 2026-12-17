@@ -20,6 +20,7 @@ public sealed class PlayerReplicationServer : IDisposable
     {
         Network = network;
         Players = new ServerPlayers(simulation, spawn);
+        Combat = new ServerCombat(Players);
         network.PlayerJoined += player =>
         {
             Players.Add(player);
@@ -30,13 +31,18 @@ public sealed class PlayerReplicationServer : IDisposable
         {
             Players.Remove(player.PlayerId);
             Blocks?.Remove(player.PlayerId);
+            Combat.Remove(player.PlayerId);
         };
         network.PacketReceived += (player, packet) =>
         {
             if (packet is InputBatchPacket batch) Players.Admit(player, batch);
             else if (packet is BlockEditsPacket edits) Blocks?.Admit(player, edits);
+            else if (packet is HitPacket hit) Combat.Admit(player, hit);
         };
     }
+
+    /// <summary>Punches between players.</summary>
+    public ServerCombat Combat { get; }
 
     /// <summary>Block edit authority; null until <see cref="EnableBlocks"/> (then edits from clients are ignored).</summary>
     public ServerBlocks? Blocks { get; private set; }
@@ -57,9 +63,15 @@ public sealed class PlayerReplicationServer : IDisposable
         {
             Players.Step();
             Blocks?.Advance(_tick.StepSeconds);
+            Combat.Advance(_tick.StepSeconds);
             if (Players.Tick % SnapshotEveryTicks == 0)
                 foreach (var player in Network.Players) Network.Send(player, Players.SnapshotFor(player));
         }
+        var hits = Combat.Drain();
+        if (hits.Count > 0)
+            foreach (var player in Network.Players)
+            foreach (var (attacker, target) in hits)
+                Network.Send(player, new PlayerHitPacket(player.ConnectionGeneration, attacker, target, ServerCombat.Damage));
         if (Blocks == null) return;
         var (accepted, corrections) = Blocks.Drain();
         foreach (var player in Network.Players)

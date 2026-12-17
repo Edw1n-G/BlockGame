@@ -25,6 +25,22 @@ public sealed class CharacterCast
     // Other players on a server, by player id: their animator, where they were last frame and where they are now.
     private readonly Dictionary<int, (CharacterAnimator Animator, Vector3 Feet, float Yaw)> _remote = new();
     private Vector3? _lastPlayerFeet;
+    private float _punchLeft;
+    // Remote players' punch animations and hit flashes (seconds left / 0..1), by player id.
+    private readonly Dictionary<int, float> _remotePunch = new(), _remoteFlash = new();
+
+    /// <summary>Seconds the punch clip plays.</summary>
+    public const float PunchSeconds = 0.36f;
+
+    /// <summary>Plays the punch on the player's figure.</summary>
+    public void Punch() => _punchLeft = PunchSeconds;
+
+    /// <summary>A remote player punched (shows the clip) or was hit (flashes red).</summary>
+    public void RemotePunch(int playerId) => _remotePunch[playerId] = PunchSeconds;
+    public void RemoteHurt(int playerId) => _remoteFlash[playerId] = 1;
+
+    /// <summary>Feet of every remote player figure, by id, for aiming punches.</summary>
+    public IEnumerable<(int Id, Vector3 Feet)> RemoteFeet => _remote.Select(r => (r.Key, r.Value.Feet));
     private float _airSeconds;
 
     public NpcPopulation? Npcs { get; }
@@ -101,7 +117,9 @@ public sealed class CharacterCast
         }
         _lastPlayerFeet = playerFeet;
         _airSeconds = body is { OnGround: false, InFluid: false } ? _airSeconds + seconds : 0;
-        _player.Play(PlayerClips(body, speed, _airSeconds));
+        _punchLeft = Math.Max(0, _punchLeft - seconds);
+        if (_punchLeft > 0) _player.Play("punch");
+        else _player.Play(PlayerClips(body, speed, _airSeconds));
         _player.LookPitch = Math.Clamp(MathF.Asin(Math.Clamp(-look.Y, -1, 1)), -MaxLookPitch, MaxLookPitch);
         _player.Update(seconds, speed);
     }
@@ -133,7 +151,10 @@ public sealed class CharacterCast
             if (!_remote.TryGetValue(id, out var remote)) remote = (new CharacterAnimator(_player.Model), feet, figureYaw);
             float speed = seconds > 0 ? new Vector2(feet.X - remote.Feet.X, feet.Z - remote.Feet.Z).Length() / seconds : 0;
             if (speed > 50) speed = 0;
-            remote.Animator.Play(!walking ? ["fly", "idle"] : speed > RunSpeed ? ["run", "walk", "idle"] : speed > 0.3f ? ["walk", "idle"] : ["idle"]);
+            float punch = _remotePunch.GetValueOrDefault(id);
+            if (punch > 0) { _remotePunch[id] = punch - seconds; remote.Animator.Play("punch"); }
+            else remote.Animator.Play(!walking ? ["fly", "idle"] : speed > RunSpeed ? ["run", "walk", "idle"] : speed > 0.3f ? ["walk", "idle"] : ["idle"]);
+            if (_remoteFlash.TryGetValue(id, out float flash)) _remoteFlash[id] = Math.Max(0, flash - seconds * 3);
             remote.Animator.Update(seconds, speed);
             _remote[id] = (remote.Animator, feet, figureYaw);
         }
@@ -146,10 +167,10 @@ public sealed class CharacterCast
         draws.Clear();
         if (showPlayer && _player != null)
             draws.Add(new CharacterDraw(_player.Model, playerFeet, CharacterAnimator.YawOf(look.X, look.Z), _player.Pose));
-        foreach (var remote in _remote.Values)
-            draws.Add(new CharacterDraw(remote.Animator.Model, remote.Feet, remote.Yaw, remote.Animator.Pose));
+        foreach (var (id, remote) in _remote)
+            draws.Add(new CharacterDraw(remote.Animator.Model, remote.Feet, remote.Yaw, remote.Animator.Pose, _remoteFlash.GetValueOrDefault(id)));
         Entities.Snapshot(_snapshots, tickAlpha);
         foreach (var entity in _snapshots)
-            draws.Add(new CharacterDraw(entity.Model, entity.Feet, entity.Yaw, entity.Pose));
+            draws.Add(new CharacterDraw(entity.Model, entity.Feet, entity.Yaw, entity.Pose, entity.Flash, entity.Lying));
     }
 }

@@ -28,6 +28,42 @@ public sealed class Npc : Entity
     private float _blockedSeconds;
     private float _voiceLeft;
 
+    /// <summary>Hits an NPC takes before it is knocked out, how long it lies there and how long it runs away after a hit.</summary>
+    public const int MaxHealth = 5;
+    public const float KnockedOutSeconds = 5f, FleeSeconds = 3.5f, FleeSpeedFactor = 1.7f;
+    /// <summary>Horizontal speed a hit gives (blocks per second), how fast it fades, and the upward speed.</summary>
+    public const float KnockbackSpeed = 7f, KnockbackDecay = 7f, KnockbackLift = 5f;
+
+    private Vector2 _push;
+    private float _flee, _knockedOut;
+
+    /// <summary>Hits left before the NPC is knocked out; refills while it lies on the ground.</summary>
+    public int Health { get; private set; } = MaxHealth;
+    public bool KnockedOut => _knockedOut > 0;
+
+    public override bool Hit(Vector3 attacker, float damage)
+    {
+        if (KnockedOut) return false;
+        var away = new Vector2(Body.Position.X - attacker.X, Body.Position.Z - attacker.Z);
+        away = away.LengthSquared() > 1e-4f ? Vector2.Normalize(away) : new Vector2(MathF.Sin(Yaw), MathF.Cos(Yaw));
+        _push = away * KnockbackSpeed;
+        Body.Launch(KnockbackLift);
+        HurtFlash = 1;
+        Health -= Math.Max(1, (int)MathF.Round(damage));
+        if (Health <= 0)
+        {
+            _knockedOut = KnockedOutSeconds;
+            Walking = false;
+            return true;
+        }
+        // Run away from the attacker.
+        _flee = FleeSeconds;
+        Walking = true;
+        _heading = CharacterAnimator.YawOf(away.X, away.Y);
+        _stateLeft = FleeSeconds;
+        return true;
+    }
+
     public Vector3 Home { get; }
     public bool Walking { get; private set; }
     /// <summary>Horizontal speed reached in the last update, in blocks per second.</summary>
@@ -61,6 +97,28 @@ public sealed class Npc : Entity
 
     protected override void Simulate(float seconds)
     {
+        HurtFlash = Math.Max(0, HurtFlash - seconds * 3);
+        _push *= MathF.Exp(-KnockbackDecay * seconds);
+        if (_knockedOut > 0)
+        {
+            // Lying on the back; gets up again with full health and runs off.
+            _knockedOut -= seconds;
+            Lying = Math.Min(1, Lying + seconds * 4);
+            Body.Step(seconds, _push, false);
+            Speed = 0;
+            Animator.Play("idle");
+            Animator.Update(seconds, 0);
+            if (_knockedOut <= 0)
+            {
+                Health = MaxHealth;
+                _flee = FleeSeconds;
+                Walking = true;
+                _stateLeft = FleeSeconds;
+            }
+            return;
+        }
+        Lying = Math.Max(0, Lying - seconds * 3);
+        _flee = Math.Max(0, _flee - seconds);
         _stateLeft -= seconds;
         if (_stateLeft <= 0)
         {
@@ -84,8 +142,8 @@ public sealed class Npc : Entity
         }
 
         var before = Body.Position;
-        float speed = Walking && MathF.Abs(AngleDifference(Yaw, _heading)) < 1.2f ? Animator.Model.WalkSpeed : 0;
-        Body.Step(seconds, forward * speed, jump);
+        float speed = Walking && MathF.Abs(AngleDifference(Yaw, _heading)) < 1.2f ? Animator.Model.WalkSpeed * (_flee > 0 ? FleeSpeedFactor : 1) : 0;
+        Body.Step(seconds, forward * speed + _push, jump);
         var moved = Body.Position - before;
         Speed = seconds > 0 ? new Vector2(moved.X, moved.Z).Length() / seconds : 0;
 
@@ -97,6 +155,7 @@ public sealed class Npc : Entity
         _airSeconds = Body.OnGround || Body.InFluid ? 0 : _airSeconds + seconds;
         if (Body.InFluid) Animator.Play("swim", "walk", "idle");
         else if (_airSeconds > 0.15f) Animator.Play("fall", "jump", "idle");
+        else if (_flee > 0 && Speed > 0.3f) Animator.Play("run", "walk", "idle");
         else if (Speed > 0.3f) Animator.Play("walk", "idle");
         else Animator.Play("idle");
         Animator.Update(seconds, Speed);

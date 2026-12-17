@@ -344,6 +344,7 @@ public sealed class Trees : IGameSystem, IAimTarget
         {
             if (batch.Mesh is not { } mesh) continue;
             var center = WorldWrap.NearestImage(mesh.Origin, frame.ViewerPosition) + new Vector3(Forest.RegionSize / 2f, 0, Forest.RegionSize / 2f);
+            center.Y = frame.ViewerPosition.Y; // Trees can stand at any height; test a tall column around the eye.
             if (!Visible(viewProjection, center - frame.ViewerPosition, frame.ViewerPosition.Y)) continue;
             _draws.Add((mesh, Matrix4x4.Identity));
         }
@@ -359,7 +360,7 @@ public sealed class Trees : IGameSystem, IAimTarget
     {
         // The view matrix is camera-relative in this renderer's convention only for rotation; positions here are
         // relative to the camera, so use the rotation part of the view-projection on the relative position.
-        for (float dy = -40; dy <= 40; dy += 20)
+        for (float dy = -80; dy <= 40; dy += 20)
         {
             var p = relativeCenter + new Vector3(0, dy, 0);
             if (InsideClip(viewProjection, p, 26)) return true;

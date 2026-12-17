@@ -176,6 +176,33 @@ public class PlayerReplicationTests
     }
 
     [Fact]
+    public void APunchGoesThroughTheServerShovesTheTargetAndReachesEveryone()
+    {
+        var net = new Net();
+        var a = net.Client("A");
+        var b = net.Client("B");
+        var idle = Walk(Vector3.Zero);
+        net.Run(0.5, (a, idle), (b, idle));
+        var seenByA = new List<PlayerHitPacket>();
+        var seenByB = new List<PlayerHitPacket>();
+        a.Network.PacketReceived += p => { if (p is PlayerHitPacket h) seenByA.Add(h); };
+        b.Network.PacketReceived += p => { if (p is PlayerHitPacket h) seenByB.Add(h); };
+        int idA = a.Players!.LocalPlayerId, idB = b.Players!.LocalPlayerId;
+        var before = net.Server.Players.StateOf(idB)!.Value.Feet;
+
+        a.Network.Send(new HitPacket(a.Network.Welcome!.ConnectionGeneration, idB));
+        net.Run(0.5, (a, idle), (b, idle));
+
+        var hit = Assert.Single(seenByB);
+        Assert.Equal((idA, idB), (hit.AttackerId, hit.TargetId));
+        Assert.Single(seenByA);
+        var after = net.Server.Players.StateOf(idB)!.Value.Feet;
+        // Shoved away from A (the spawns are 4 blocks apart along X).
+        Assert.True(MathF.Abs(after.X - before.X) > ServerCombat.Knockback * 0.5f, $"{before} -> {after}");
+        Assert.True(MathF.Sign(after.X - before.X) == MathF.Sign(before.X - net.Server.Players.StateOf(idA)!.Value.Feet.X));
+    }
+
+    [Fact]
     public void RemotePlayersAreInterpolatedBetweenSnapshotsAndResetOnTeleport()
     {
         var sim = Simulation();

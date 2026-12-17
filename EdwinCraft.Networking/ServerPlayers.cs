@@ -70,6 +70,16 @@ public sealed class ServerPlayers
         e.Epoch++;
     }
 
+    /// <summary>
+    /// Shoves a player (a punch): walking bodies move by <paramref name="offset"/> through collision and are thrown up
+    /// with <paramref name="lift"/>; flying players just move. Not a teleport: the client corrects its prediction.
+    /// </summary>
+    public void Push(int playerId, System.Numerics.Vector3 offset, float lift)
+    {
+        if (!_players.TryGetValue(playerId, out var e)) return;
+        e.State = _simulation.Shove(e.State, offset, lift);
+    }
+
     /// <summary>Takes the commands of an input batch that <paramref name="sender"/> sent (the server checked its generation).</summary>
     public void Admit(ConnectedPlayer sender, InputBatchPacket batch)
     {

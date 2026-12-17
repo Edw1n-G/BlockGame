@@ -157,7 +157,7 @@ both, the others only `swim`). Add a clip there once and every humanoid NPC gets
 
 | Character | Clips (first one the model has is used) |
 | --- | --- |
-| Player | `idle`; `walk`; `run` (sprinting, faster than 6.5 blocks/s); `fall`/`jump` (in the air); `swim`; `fly` (fly mode) |
+| Player | `idle`; `walk`; `run` (sprinting, faster than 6.5 blocks/s); `fall`/`jump` (in the air); `swim`; `fly` (fly mode); `punch` (one-shot when the player punches, from the shared `humanoid` clips; also shown on remote players) |
 | NPC | `idle`; `walk`; `fall`/`jump`; `swim` (falls back to `walk`) |
 
 Every model needs at least `idle`; missing clips fall back as listed.

@@ -103,8 +103,28 @@ public sealed class Multiplayer : IGameSystem
         if (!_ended) _outgoing.Add(new BlockChange(x, y, z, block));
     }
 
+    /// <summary>Raised when the server reports a punch: attacker id, target id, damage.</summary>
+    public event Action<int, int, float>? PlayerHit;
+
+    /// <summary>This client's player id on the server, once welcomed.</summary>
+    public int? PlayerId => _replication.Network.Welcome?.PlayerId;
+
+    /// <summary>Asks the server to count a punch on another player.</summary>
+    public void SendHit(int targetId)
+    {
+        if (!_ended && _replication.Network.Welcome is { } welcome) _replication.Network.Send(new HitPacket(welcome.ConnectionGeneration, targetId));
+    }
+
     private void OnPacket(Packet packet)
     {
+        if (packet is PlayerHitPacket hit)
+        {
+            if (hit.TargetId == PlayerId && _player.IsWalking) _player.Health.TakeDamage(hit.Damage);
+            if (hit.AttackerId != PlayerId) _cast?.RemotePunch(hit.AttackerId);
+            if (hit.TargetId != PlayerId) _cast?.RemoteHurt(hit.TargetId);
+            PlayerHit?.Invoke(hit.AttackerId, hit.TargetId, hit.Damage);
+            return;
+        }
         if (packet is not BlockChangesPacket changes) return;
         foreach (var change in changes.Changes) _waiting[(change.X, change.Y, change.Z)] = change.Block;
         ApplyWaiting();

@@ -2,6 +2,14 @@
 // here that it does not define itself; keys for parts it lacks (legL on a robed figure, thighL on the jester) are
 // skipped. Format: the same as a character's "clips" block (see docs/characters.md).
 {
+  // A quick right jab (hitting another player or an NPC): wind up, punch forward, pull back. Played once.
+  "punch": { "length": 0.36, "fps": 15, "loop": false, "keys": {
+    "torso":    [ { "time": 0, "rotate": [0, 10, 0] }, { "time": 0.12, "rotate": [4, -18, 0] }, { "time": 0.36, "rotate": [0, 0, 0] } ],
+    "armR":     [ { "time": 0, "rotate": [-20, 0, -10] }, { "time": 0.12, "rotate": [-88, -10, 0] }, { "time": 0.36, "rotate": [0, 0, 0] } ],
+    "forearmR": [ { "time": 0, "rotate": [-80, 0, 0] }, { "time": 0.12, "rotate": [-5, 0, 0] }, { "time": 0.36, "rotate": [0, 0, 0] } ],
+    "armL":     [ { "time": 0, "rotate": [-30, 0, 10] }, { "time": 0.36, "rotate": [0, 0, 0] } ],
+    "forearmL": [ { "time": 0, "rotate": [-70, 0, 0] }, { "time": 0.36, "rotate": [0, 0, 0] } ]
+  } },
   // Arms flung out while in the air.
   "fall": { "length": 0.4, "fps": 12, "keys": {
     "armL": [ { "time": 0, "rotate": [-25, 0, 55] }, { "time": 0.2, "rotate": [-25, 0, 70] } ],

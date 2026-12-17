@@ -5,7 +5,7 @@ using Silk.NET.OpenGL;
 namespace EdwinCraft.Graphics;
 
 /// <summary>One character to draw this frame: its model, feet position, facing and animated part matrices.</summary>
-public readonly record struct CharacterDraw(CharacterModel Model, Vector3 Feet, float Yaw, Matrix4x4[] Pose);
+public readonly record struct CharacterDraw(CharacterModel Model, Vector3 Feet, float Yaw, Matrix4x4[] Pose, float Flash = 0, float Lying = 0);
 
 /// <summary>
 /// Draws low-poly <see cref="CharacterModel"/>s. Each model's triangles are uploaded once into their own vertex buffer;
@@ -60,8 +60,12 @@ public sealed class CharacterRenderer : IDisposable
             _gl.ActiveTexture(TextureUnit.Texture0);
             _gl.BindTexture(TextureTarget.Texture2D, texture);
             _shader.SetUniform("uParts[0]", _parts.AsSpan(0, n));
-            _shader.SetUniform("uModel", CharacterAnimator.ModelMatrix(c.Model,
-                EdwinCraft.Core.Common.WorldWrap.NearestImage(c.Feet, cameraPosition) - cameraPosition, c.Yaw));
+            var feet = EdwinCraft.Core.Common.WorldWrap.NearestImage(c.Feet, cameraPosition) - cameraPosition;
+            var model = CharacterAnimator.ModelMatrix(c.Model, feet + new Vector3(0, 0.15f * c.Lying, 0), c.Yaw);
+            // Knocked out: tipped onto the back around the feet.
+            if (c.Lying > 0) model = Matrix4x4.CreateRotationX(-MathF.PI / 2 * c.Lying) * model;
+            _shader.SetUniform("uModel", model);
+            _shader.SetUniform("uFlash", c.Flash);
             _gl.BindVertexArray(vao);
             _gl.DrawArrays(PrimitiveType.Triangles, 0, count);
         }

@@ -89,6 +89,16 @@ public static class PacketCodec
             case BlockChangesPacket p:
                 WriteChanges(writer, p.ConnectionGeneration, p.Changes);
                 break;
+            case HitPacket p:
+                writer.UInt(p.ConnectionGeneration);
+                writer.Int(p.TargetId);
+                break;
+            case PlayerHitPacket p:
+                writer.UInt(p.ConnectionGeneration);
+                writer.Int(p.AttackerId);
+                writer.Int(p.TargetId);
+                writer.Float(p.Damage);
+                break;
             default:
                 throw new ArgumentException($"no encoding for {packet.GetType().Name}");
         }
@@ -112,6 +122,9 @@ public static class PacketCodec
             PacketId.PlayerSnapshot => ReadSnapshot(ref reader),
             PacketId.BlockEdits => ReadChanges(ref reader, out uint eg) is { } edits ? new BlockEditsPacket(eg, edits) : null,
             PacketId.BlockChanges => ReadChanges(ref reader, out uint cg) is { } changes ? new BlockChangesPacket(cg, changes) : null,
+            PacketId.Hit => reader.UInt(out uint hg) && reader.Int(out int target) ? new HitPacket(hg, target) : null,
+            PacketId.PlayerHit => reader.UInt(out uint pg) && reader.Int(out int attacker) && reader.Int(out int hitTarget) && reader.Float(out float damage)
+                ? new PlayerHitPacket(pg, attacker, hitTarget, damage) : null,
             _ => null,
         };
         if (packet == null)

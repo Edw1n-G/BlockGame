@@ -214,7 +214,7 @@ public sealed class Forest
     {
         groundY = 0;
         int air = 0;
-        bool loadedAbove = false;
+        bool loadedAbove = false, gapAbove = false;
         for (int y = aroundY + range; y >= aroundY - range; y--)
         {
             ushort? block = _terrain.BlockIfLoaded(x, y, z);
@@ -223,17 +223,23 @@ public sealed class Forest
                 // Unloaded: what is above the next loaded block is unknown, skip down to the next chunk.
                 air = 0;
                 loadedAbove = false;
+                gapAbove = true;
                 y = (int)MathF.Floor(y / 16f) * 16;
                 continue;
             }
             if (b == 0) { air++; loadedAbove = true; continue; }
             if (!loadedAbove || air < 1) return Ground.Unknown;
             if (_terrain.IsFluid(b) || !_terrain.IsSoil(b) || air < 3) return Ground.None;
+            // Unloaded terrain above could be an overhang or a cave ceiling: only a long open stretch counts as sky.
+            if (gapAbove && air < MinOpenAir) return Ground.Unknown;
             groundY = y;
             return Ground.Found;
         }
         return Ground.Unknown;
     }
+
+    /// <summary>Air a soil block needs above it, below unloaded terrain, before it counts as open ground and not a cave floor.</summary>
+    public const int MinOpenAir = 20;
 
     private void AddTree(Region region, Tree tree)
     {

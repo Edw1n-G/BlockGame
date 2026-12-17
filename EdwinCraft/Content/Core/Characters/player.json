@@ -6,6 +6,7 @@
   "scale": 0.97,
   "lookPart": "head",
   "mesh": "player.glb",
+  "sharedClips": ["humanoid"],
   "clips": {
     "idle": { "length": 2.4, "keys": {
       "ponytail": [ { "time": 0, "rotate": [2, 0, 2] }, { "time": 1.2, "rotate": [4, 0, -2] } ],

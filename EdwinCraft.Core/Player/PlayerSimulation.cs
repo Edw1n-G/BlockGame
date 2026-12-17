@@ -63,6 +63,19 @@ public sealed class PlayerSimulation
         return new PlayerSimState(_body.Position, _body.VerticalVelocity, _body.OnGround, yaw, pitch, true);
     }
 
+    /// <summary>
+    /// Moves a player by <paramref name="offset"/> (horizontal) as if shoved: a walking body slides through collision
+    /// over a tenth of a second and leaves with upward speed <paramref name="lift"/>; a flying player just moves.
+    /// </summary>
+    public PlayerSimState Shove(in PlayerSimState state, Vector3 offset, float lift)
+    {
+        if (!state.Walking) return state with { Feet = state.Feet + offset };
+        const float duration = 0.1f;
+        _body.Restore(state.Feet, Math.Max(state.VerticalVelocity, lift), false);
+        _body.Step(duration, new Vector2(offset.X, offset.Z) / duration, false);
+        return state with { Feet = _body.Position, VerticalVelocity = _body.VerticalVelocity, OnGround = _body.OnGround };
+    }
+
     /// <summary>Yaw in 0..360 degrees; non-finite yaw becomes 0.</summary>
     public static float WrapYaw(float yawDegrees)
     {

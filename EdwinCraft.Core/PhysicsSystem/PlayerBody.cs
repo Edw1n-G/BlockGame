@@ -75,6 +75,13 @@ public sealed class PlayerBody
         MinX = x, MinY = y, MinZ = z, MaxX = x + 1, MaxY = y + 1, MaxZ = z + 1
     });
 
+    /// <summary>Throws the body up with <paramref name="speed"/> (a hit, a launch), unless it already rises faster.</summary>
+    public void Launch(float speed)
+    {
+        VerticalVelocity = Math.Max(VerticalVelocity, speed);
+        OnGround = false;
+    }
+
     public void Stop()
     {
         VerticalVelocity = 0;

@@ -257,4 +257,27 @@ public class NaturalTreeTests
         forest.ApplyPlant(100, 10, 0, 7); // Not loaded: waits.
         Assert.Empty(forest.Nearby(100, 0, 0));
     }
+
+    [Fact]
+    public void TheTrunkAloneMatchesTheFullTreeAndRoughBoundsHoldTheTree()
+    {
+        foreach (var species in Species)
+        foreach (float maturity in new[] { 0.05f, 0.5f, 1f, 1.6f })
+        {
+            var full = TreeSkeleton.Grow(species, 99, maturity);
+            var trunk = TreeSkeleton.GrowTrunk(species, 99, maturity);
+            Assert.Equal(full.Trunk.Points, trunk.Trunk.Points);
+            Assert.Single(trunk.Branches);
+
+            var forest = new Forest([species], 1, (_, _) => Biome.Forest, new FlatTerrain());
+            Assert.True(forest.Plant(0, 10, 0, 3, maturity));
+            var tree = forest.Nearby(0, 0, 0).Single();
+            var (height, reach) = tree.RoughBounds();
+            foreach (var leaf in tree.Skeleton.Leaves)
+            {
+                Assert.InRange(leaf.Center.Y, -1, height);
+                Assert.True(new Vector2(leaf.Center.X, leaf.Center.Z).Length() + leaf.Size * 0.5f <= reach, $"{species.Name} {maturity}");
+            }
+        }
+    }
 }

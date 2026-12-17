@@ -53,6 +53,35 @@ public sealed class Tree
         }
     }
 
+    private TreeSkeleton? _trunk;
+    private int _trunkStep = -1;
+
+    /// <summary>The trunk at the current growth step; uses the full skeleton when it is already built.</summary>
+    public TreeBranch Trunk
+    {
+        get
+        {
+            int step = Step(Maturity);
+            if (_skeleton != null && step == _skeletonStep) return _skeleton.Trunk;
+            if (_trunk == null || step != _trunkStep)
+            {
+                _trunk = TreeSkeleton.GrowTrunk(Species, Seed, StepMaturity(step));
+                _trunkStep = step;
+            }
+            return _trunk.Trunk;
+        }
+    }
+
+    /// <summary>
+    /// A cheap upper bound of the tree's size without building it: height above the base and horizontal reach of
+    /// the crown, for skipping trees a ray cannot touch.
+    /// </summary>
+    public (float Height, float Reach) RoughBounds()
+    {
+        float height = Species.Height * (1 + Species.SizeVariation) * TreeGrowth.HeightFactor(Maturity) * 1.15f + 1;
+        return (height, height * 0.65f + 1);
+    }
+
     internal void Invalidate() => _skeleton = null;
 
     /// <summary>Whether the next <see cref="Skeleton"/> read rebuilds the shape.</summary>
@@ -363,7 +392,7 @@ public sealed class Forest
         foreach (var tree in region.Trees)
         {
             var seen = new HashSet<(int, int, int)>();
-            foreach (var p in tree.Skeleton.TrunkCollisionPoints())
+            foreach (var p in TreeSkeleton.TrunkCollisionPoints(tree.Trunk))
             {
                 var w = tree.Base + p;
                 var cell = (WorldWrap.Block((int)MathF.Floor(w.X)), (int)MathF.Floor(w.Y), WorldWrap.Block((int)MathF.Floor(w.Z)));
@@ -394,11 +423,24 @@ public sealed class Forest
             foreach (var tree in region.Trees)
             {
                 var basePos = WorldWrap.NearestImage(tree.Base, origin);
+                if (!MayHit(tree, basePos, origin, direction, best?.Distance ?? maxDistance)) continue;
                 if (tree.Skeleton.Raycast(origin - basePos, direction, best?.Distance ?? maxDistance, out float distance, out int branch))
                     best = new TreeHit(tree, branch, distance);
             }
         }
         return best;
+    }
+
+    // Rough test against the tree's bounding cylinder, so trees the ray passes far from never build their skeleton.
+    private static bool MayHit(Tree tree, Vector3 basePos, Vector3 origin, Vector3 direction, float maxDistance)
+    {
+        var (height, reach) = tree.RoughBounds();
+        var end = origin + direction * maxDistance;
+        if (MathF.Max(origin.Y, end.Y) < basePos.Y - 1 || MathF.Min(origin.Y, end.Y) > basePos.Y + height) return false;
+        var a = new Vector2(origin.X - basePos.X, origin.Z - basePos.Z);
+        var d = new Vector2(end.X - origin.X, end.Z - origin.Z);
+        float t = d.LengthSquared() > 1e-8f ? Math.Clamp(-Vector2.Dot(a, d) / d.LengthSquared(), 0, 1) : 0;
+        return (a + d * t).Length() <= reach;
     }
 
     /// <summary>

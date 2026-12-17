@@ -121,7 +121,18 @@ public sealed class TreeSkeleton
         return tree;
     }
 
-    private void Build(uint seed, IReadOnlySet<uint>? removed)
+    /// <summary>
+    /// Only the trunk of the tree <see cref="Grow"/> would build (same shape, a fraction of the work): for trunk
+    /// collision, which needs no branches.
+    /// </summary>
+    public static TreeSkeleton GrowTrunk(TreeSpecies species, uint seed, float maturity)
+    {
+        var tree = new TreeSkeleton { Species = species, Maturity = Math.Clamp(maturity, 0, TreeGrowth.MaxMaturity) };
+        tree.Build(seed, null, trunkOnly: true);
+        return tree;
+    }
+
+    private void Build(uint seed, IReadOnlySet<uint>? removed, bool trunkOnly = false)
     {
         var s = Species;
         float m = Maturity, grown = Math.Min(m, 1);
@@ -161,6 +172,7 @@ public sealed class TreeSkeleton
         }
         var trunk = new TreeBranch { Parent = -1, Level = 0, Key = 0, Points = points, Radii = radii, Length = PolylineLength(points) };
         Branches.Add(trunk);
+        if (trunkOnly) { Finish(); return; }
 
         float mainLength = s.BranchLength * height;
         float crownTop = broad ? split : 0.97f;
@@ -417,9 +429,11 @@ public sealed class TreeSkeleton
     /// Points along the trunk that are thick enough to stop a walking body, up to <paramref name="maxHeight"/> above the
     /// base, every half block: the block cells they fall in count as solid for movement.
     /// </summary>
-    public IEnumerable<Vector3> TrunkCollisionPoints(float minRadius = 0.14f, float maxHeight = 6f)
+    public IEnumerable<Vector3> TrunkCollisionPoints(float minRadius = 0.14f, float maxHeight = 6f) => TrunkCollisionPoints(Trunk, minRadius, maxHeight);
+
+    /// <summary>Points along <paramref name="trunk"/> (every half block up to <paramref name="maxHeight"/>) where it is thick enough to block walking.</summary>
+    public static IEnumerable<Vector3> TrunkCollisionPoints(TreeBranch trunk, float minRadius = 0.14f, float maxHeight = 6f)
     {
-        var trunk = Trunk;
         if (trunk.Length <= 0) yield break;
         for (float along = 0.1f; along <= Math.Min(trunk.Length, maxHeight); along += 0.5f)
         {

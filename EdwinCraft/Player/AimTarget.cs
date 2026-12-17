@@ -16,6 +16,7 @@ public interface IAimTarget
 /// <summary>
 /// One aimed thing. <paramref name="Key"/> identifies it while aiming (mining starts over when it changes).
 /// <paramref name="BreakSeconds"/> is how long a walking player holds the button (0 acts at once, like a punch);
-/// <paramref name="Act"/> does it, with whether the player walks (survival) or flies (creative).
+/// <paramref name="Act"/> does it, with whether the player walks (survival) or flies (creative). <paramref name="Label"/>
+/// describes it in the overlay's "Aimed block" line.
 /// </summary>
-public sealed record AimHit(float Distance, long Key, float BreakSeconds, Action<bool> Act, float Cooldown = 0);
+public sealed record AimHit(float Distance, long Key, float BreakSeconds, Action<bool> Act, float Cooldown = 0, string? Label = null);

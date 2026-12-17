@@ -241,6 +241,7 @@ public class Game : IStates
         if (settings.Trees && settings.NaturalTrees)
         {
             _trees = new Trees(_gl, _context, _player, _playerRenderer, _particles, _multiplayer != null);
+            _trees.RainIntensity = () => _clock.RainIntensity;
             _systems.Add(_trees);
         }
 
@@ -322,8 +323,10 @@ public class Game : IStates
             {
                 var aim = _player.AimRay();
                 _aimBlock = aim.Hit ? (aim.HitPosition.X, aim.HitPosition.Y, aim.HitPosition.Z) : null;
-                UpdateAimedBlock();
-                _playerRenderer.HighlightedBlock = aim.Hit
+                var target = _player.AimedTarget();
+                UpdateAimedBlock(target);
+                // A tree or character in front of the block takes the aim: no block outline then.
+                _playerRenderer.HighlightedBlock = aim.Hit && target == null
                     ? new System.Numerics.Vector3(aim.HitPosition.X, aim.HitPosition.Y, aim.HitPosition.Z)
                     : null;
                 _playerRenderer.MiningProgress = _player.Mining.Target == _aimBlock ? _player.Mining.Progress : 0;
@@ -386,8 +389,15 @@ public class Game : IStates
     }
 
     /// <summary>Describes the aimed block for the overlay; the text is rebuilt only when the block or its id changes.</summary>
-    private void UpdateAimedBlock()
+    private void UpdateAimedBlock(Player.AimHit? target)
     {
+        // A tree or character in front of the block is described instead (its label is built when aimed at).
+        if (target is { Label: { } label })
+        {
+            _aimedBlock = label;
+            _describedAim = null; _describedAimId = ushort.MaxValue;
+            return;
+        }
         ushort id = _aimBlock is { } a ? _context.World.GetBlockAt(a.X, a.Y, a.Z) : (ushort)0;
         if (_aimBlock == _describedAim && id == _describedAimId) return;
         _describedAim = _aimBlock; _describedAimId = id;

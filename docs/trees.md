@@ -68,3 +68,8 @@ up to 6 blocks (`World.ExtraSolid`); in multiplayer this is off and trees are cl
 
 The `sapling` block role (`core:tree_sapling`) placed on grass, dirt or snow becomes a young tree of a species that
 fits the biome.
+
+## Overlay and wind
+
+The Player Information window's "Aimed block" line names an aimed tree instead (species, trunk/branch/twig,
+height, growth), and the block outline behind it is hidden. Trees sway harder while it rains.

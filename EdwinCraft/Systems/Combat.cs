@@ -49,6 +49,7 @@ public sealed class Combat : IAimTarget, IGameSystem
         float best = float.MaxValue;
         Action<bool>? act = null;
         long key = 0;
+        string? label = null;
         foreach (var entity in _cast.Entities.All)
         {
             if (entity is not Npc npc || npc.KnockedOut) continue;
@@ -56,6 +57,7 @@ public sealed class Combat : IAimTarget, IGameSystem
             {
                 best = t;
                 key = 1L << 40 | (uint)npc.Id;
+                label = $"NPC, {npc.Health}/{Npc.MaxHealth} health";
                 act = _ => PunchNpc(npc, eye);
             }
         }
@@ -66,11 +68,12 @@ public sealed class Combat : IAimTarget, IGameSystem
                 {
                     best = t;
                     key = 2L << 40 | (uint)id;
+                    label = $"player {id}";
                     int target = id;
                     act = _ => PunchPlayer(mp, target, feet);
                 }
             }
-        return act == null ? null : new AimHit(best, key, 0, act, Cooldown);
+        return act == null ? null : new AimHit(best, key, 0, act, Cooldown, label);
     }
 
     // Ray against a character's box (feet centre, body height); returns the entry distance.

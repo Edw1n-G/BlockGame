@@ -99,6 +99,9 @@ public sealed class Trees : IGameSystem, IAimTarget
     private static float? EnvironmentGrowth() =>
         float.TryParse(Environment.GetEnvironmentVariable("EDWINCRAFT_TREE_GROWTH"), System.Globalization.CultureInfo.InvariantCulture, out float r) && r > 0 ? r : null;
 
+    /// <summary>Rain strength (0..1); trees sway harder in the rain.</summary>
+    public Func<float>? RainIntensity { get; set; }
+
     private float Radius => _context.Settings.RenderDistance * 16f;
 
     public void Tick(double seconds)
@@ -249,7 +252,15 @@ public sealed class Trees : IGameSystem, IAimTarget
         // Thick wood takes longer: a full-grown trunk several seconds, a twig with leaves a moment.
         float diameter = branch.Radii[0] * 2;
         float seconds = Core.Player.BlockMining.BreakSeconds(_logHardness) * Math.Clamp(diameter / 0.3f, 0.2f, 3.5f);
-        return new AimHit(hit.Distance, KeyOf(hit), seconds, walking => Cut(hit, walking, eye));
+        return new AimHit(hit.Distance, KeyOf(hit), seconds, walking => Cut(hit, walking, eye), Label: Describe(hit));
+    }
+
+    private static string Describe(TreeHit hit)
+    {
+        var tree = hit.Tree;
+        string part = hit.IsTrunk ? "trunk" : hit.Tree.Skeleton.Branches[hit.Branch].Level == 1 ? "branch" : "twig";
+        string age = tree.Maturity < 1 ? $"{tree.Maturity * 100:0} % grown" : "full-grown";
+        return $"{tree.Species.Name} tree ({part}), {tree.Skeleton.Height:0.0} m, {age}";
     }
 
     private static long KeyOf(TreeHit hit) => (long)hit.Tree.Id << 20 | (uint)hit.Branch;
@@ -349,7 +360,7 @@ public sealed class Trees : IGameSystem, IAimTarget
             _draws.Add((mesh, Matrix4x4.Identity));
         }
         foreach (var f in _falling) _draws.Add((f.Mesh, Matrix4x4.CreateFromAxisAngle(f.Axis, FallAngle(f.Time))));
-        const float wind = 1;
+        float wind = 1 + 1.6f * Math.Clamp(RainIntensity?.Invoke() ?? 0, 0, 1);
         _renderer.Draw(_draws, frame.ViewerPosition, frame.View, frame.Projection, frame.Daylight, frame.FogColor, frame.FogStart, frame.FogEnd,
             (float)(_time % 3600), wind, Highlight());
     }

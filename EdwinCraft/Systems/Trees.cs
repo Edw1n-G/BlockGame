@@ -340,9 +340,10 @@ public sealed class Trees : IGameSystem, IAimTarget
     public static (int Logs, int Leaves, int Saplings) Yield(TreeCut cut, uint seed)
     {
         int logs = Math.Min(64, (int)MathF.Round(cut.Volume * 2));
-        int leaves = Math.Min(32, (int)MathF.Round(cut.Leaves / 10f));
+        // Even a small leafy twig gives a leaves block, so trimming a tree is worth the time it takes.
+        int leaves = cut.Leaves > 0 ? Math.Clamp((int)MathF.Round(cut.Leaves / 10f), 1, 32) : 0;
         int saplings = !cut.Felled ? 0 : cut.Maturity < 0.25f ? 1 : cut.Maturity >= 0.6f ? 1 + (int)(seed & 1) : 0;
-        if (cut.Felled && cut.Maturity >= 0.25f) logs = Math.Max(1, logs);
+        if ((cut.Felled && cut.Maturity >= 0.25f) || cut.Volume >= 0.1f) logs = Math.Max(1, logs);
         return (logs, leaves, saplings);
     }
 

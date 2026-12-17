@@ -41,6 +41,47 @@ public static class TreePlacement
         return new TreeCandidate(x, z, chosen, (uint)(hash >> 24) ^ (uint)hash, StartMaturity(hash >> 48));
     }
 
+    /// <summary>Shrub grid: <see cref="ShrubCellSize"/>×<see cref="ShrubCellSize"/> cells, aligned with the tree cells.</summary>
+    public const int ShrubCellSize = 4;
+    /// <summary>Horizontal distance a shrub keeps from any tree trunk.</summary>
+    public const float ShrubClearance = 2.5f;
+
+    /// <summary>
+    /// The shrub in shrub cell (<paramref name="cellX"/>, <paramref name="cellZ"/>), or null. Shrubs come from their own
+    /// hash and chances (<paramref name="shrubs"/>), and leave room around the tree of the surrounding tree cell.
+    /// </summary>
+    public static TreeCandidate? ShrubInCell(int worldSeed, int cellX, int cellZ, Func<int, int, Biome> biomeAt,
+        IReadOnlyList<TreeSpecies> shrubs, IReadOnlyList<TreeSpecies> trees)
+    {
+        if (shrubs.Count == 0) return null;
+        ulong hash = TerrainGenerator.TreeHash(worldSeed ^ 0x5B2B5, cellX, cellZ);
+        int x = cellX * ShrubCellSize + (int)(hash % ShrubCellSize);
+        int z = cellZ * ShrubCellSize + (int)((hash >> 8) % ShrubCellSize);
+        Biome biome = biomeAt(x, z);
+        float total = 0;
+        foreach (var s in shrubs) total += s.DensityIn(biome);
+        if (total <= 0) return null;
+        float roll = ((hash >> 16) & 0xFFFF) / 65536f;
+        if (roll >= Math.Min(0.95f, total)) return null;
+        int treeCellX = (int)MathF.Floor((float)x / CellSize), treeCellZ = (int)MathF.Floor((float)z / CellSize);
+        for (int dx = -1; dx <= 1; dx++)
+        for (int dz = -1; dz <= 1; dz++)
+            if (InCell(worldSeed, treeCellX + dx, treeCellZ + dz, biomeAt, trees) is { } tree
+                && new System.Numerics.Vector2(tree.X - x, tree.Z - z).Length() < ShrubClearance)
+                return null;
+        float pick = ((hash >> 32) & 0xFFFF) / 65536f * total;
+        TreeSpecies chosen = shrubs[^1];
+        foreach (var s in shrubs)
+        {
+            pick -= s.DensityIn(biome);
+            if (pick < 0 && s.DensityIn(biome) > 0) { chosen = s; break; }
+        }
+        // Shrubs are mostly full-grown, a few young.
+        float r = ((hash >> 48) & 0xFFFF) / 65536f;
+        float maturity = r < 0.2f ? 0.3f + r / 0.2f * 0.6f : 0.9f + (r - 0.2f) / 0.8f * 0.6f;
+        return new TreeCandidate(x, z, chosen, (uint)(hash >> 24) ^ (uint)hash, maturity);
+    }
+
     /// <summary>
     /// How grown a generated tree starts, from 16 random bits: a mixed-age stand of mostly full-grown and old trees,
     /// some young ones and a few saplings.

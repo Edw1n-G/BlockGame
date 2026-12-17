@@ -146,6 +146,11 @@ public sealed class Forest
     private float _sinceGroundCheck;
 
     public IReadOnlyList<TreeSpecies> Species { get; }
+    private readonly TreeSpecies[] _trees, _shrubs;
+    private const int ShrubCellsPerRegion = RegionSize / TreePlacement.ShrubCellSize;
+    private const int TreeBits = CellsPerRegion * CellsPerRegion;
+    // Decided bits: tree cells first, then the shrub cells.
+    private const int AllDecided = (1 << TreeBits + ShrubCellsPerRegion * ShrubCellsPerRegion) - 1;
 
     /// <summary>Growth speed multiplier (1 = species' GrowMinutes); tests and debugging raise it.</summary>
     public float GrowthRate { get; set; } = 1;
@@ -156,6 +161,8 @@ public sealed class Forest
     public Forest(IReadOnlyList<TreeSpecies> species, int seed, Func<int, int, Biome> biomeAt, IForestTerrain terrain)
     {
         Species = species;
+        _trees = species.Where(s => s.Layer == TreeLayer.Tree).ToArray();
+        _shrubs = species.Where(s => s.Layer == TreeLayer.Shrub).ToArray();
         _seed = seed;
         _biomeAt = biomeAt;
         _terrain = terrain;
@@ -201,7 +208,7 @@ public sealed class Forest
             if (Math.Max(Math.Abs(dx), Math.Abs(dz)) != ring) continue;
             var key = Canonical(home.X + dx, home.Z + dz);
             if (!_regions.TryGetValue(key, out var region)) _regions[key] = region = new Region(key.X, key.Z);
-            if (region.Decided != (1 << CellsPerRegion * CellsPerRegion) - 1 && placementBudget > 0)
+            if (region.Decided != AllDecided && placementBudget > 0)
                 placementBudget -= Place(region, cy);
             Grow(region, seconds);
             if (checkGround) CheckGround(region);
@@ -226,20 +233,34 @@ public sealed class Forest
             int cellX = region.X * CellsPerRegion + i % CellsPerRegion;
             int cellZ = region.Z * CellsPerRegion + i / CellsPerRegion;
             looked++;
-            if (TreePlacement.InCell(_seed, cellX, cellZ, _biomeAt, Species) is not { } candidate)
-            {
-                region.Decided |= 1 << i;
-                continue;
-            }
-            switch (FindGround(candidate.X, candidate.Z, aroundY, out int groundY))
-            {
-                case Ground.Unknown: continue;
-                case Ground.None: region.Decided |= 1 << i; continue;
-            }
-            region.Decided |= 1 << i;
-            AddTree(region, new Tree(_nextId++, candidate.X, groundY + 1, candidate.Z, candidate.Species, candidate.Seed, candidate.Maturity));
+            TryPlace(region, i, TreePlacement.InCell(_seed, cellX, cellZ, _biomeAt, _trees), aroundY);
+        }
+        for (int i = 0; i < ShrubCellsPerRegion * ShrubCellsPerRegion; i++)
+        {
+            int bit = TreeBits + i;
+            if ((region.Decided & 1 << bit) != 0) continue;
+            int cellX = region.X * ShrubCellsPerRegion + i % ShrubCellsPerRegion;
+            int cellZ = region.Z * ShrubCellsPerRegion + i / ShrubCellsPerRegion;
+            looked++;
+            TryPlace(region, bit, TreePlacement.ShrubInCell(_seed, cellX, cellZ, _biomeAt, _shrubs, _trees), aroundY);
         }
         return looked;
+    }
+
+    private void TryPlace(Region region, int bit, TreeCandidate? found, int aroundY)
+    {
+        if (found is not { } candidate)
+        {
+            region.Decided |= 1 << bit;
+            return;
+        }
+        switch (FindGround(candidate.X, candidate.Z, aroundY, out int groundY))
+        {
+            case Ground.Unknown: return;
+            case Ground.None: region.Decided |= 1 << bit; return;
+        }
+        region.Decided |= 1 << bit;
+        AddTree(region, new Tree(_nextId++, candidate.X, groundY + 1, candidate.Z, candidate.Species, candidate.Seed, candidate.Maturity));
     }
 
     internal enum Ground { Unknown, None, Found }
@@ -474,7 +495,7 @@ public sealed class Forest
     public bool Plant(int x, int y, int z, uint roll, float maturity = 0)
     {
         if (_terrain.BlockIfLoaded(x, y - 1, z) is not { } below || !_terrain.IsSoil(below)) return false;
-        if (TreePlacement.ForPlanting(_biomeAt(x, z), Species, roll) is not { } species) return false;
+        if (TreePlacement.ForPlanting(_biomeAt(x, z), _trees.Length > 0 ? _trees : Species, roll) is not { } species) return false;
         var key = RegionOf(x, z);
         if (!_regions.TryGetValue(key, out var region)) _regions[key] = region = new Region(key.X, key.Z);
         foreach (var nearby in Nearby(x, z, 2))

@@ -19,6 +19,9 @@ public enum BarkKind { Oak, Birch, Spruce }
 /// <summary>Leaf card texture layer of <see cref="TreeTextures"/>.</summary>
 public enum LeafKind { Broad, Needle }
 
+/// <summary>Where a species grows: trees share the 8×8 tree cells, shrubs fill their own denser grid between the trees.</summary>
+public enum TreeLayer { Tree, Shrub }
+
 /// <summary>
 /// One kind of tree, read from <c>Content/&lt;namespace&gt;/Trees/&lt;name&gt;.json</c>. Every size is in blocks (1 block
 /// = 1 m, the player is 1.8 tall), for a full-grown tree; <see cref="TreeGrowth"/> scales them for younger stages.
@@ -29,6 +32,8 @@ public sealed class TreeSpecies
     /// <summary>File name without extension ("oak"); saves store it.</summary>
     public string Name { get; init; } = "";
     public TreeForm Form { get; init; } = TreeForm.Broadleaf;
+    /// <summary>Tree (one per 8×8 cell) or shrub (one per 4×4 cell, away from trees; saplings never grow into shrubs).</summary>
+    public TreeLayer Layer { get; init; } = TreeLayer.Tree;
     /// <summary>Height of a full-grown tree, and how much single trees differ (0.2 = ±20 %).</summary>
     public float Height { get; init; } = 16;
     public float SizeVariation { get; init; } = 0.15f;
@@ -92,7 +97,7 @@ public sealed class TreeSpecies
             throw new FormatException($"Tree species {name}: height, trunkRadius, leafSize and growMinutes must be positive");
         return new TreeSpecies
         {
-            Name = name, Form = species.Form, Height = species.Height, SizeVariation = Math.Clamp(species.SizeVariation, 0, 0.9f),
+            Name = name, Form = species.Form, Layer = species.Layer, Height = species.Height, SizeVariation = Math.Clamp(species.SizeVariation, 0, 0.9f),
             TrunkRadius = species.TrunkRadius, CrownBase = Math.Clamp(species.CrownBase, 0, 0.95f),
             LeaderStart = Math.Clamp(species.LeaderStart, 0.2f, 1), Leaders = Math.Clamp(species.Leaders, 1, 6),
             Branches = Math.Clamp(species.Branches, 0, 80), BranchAngle = species.BranchAngle,

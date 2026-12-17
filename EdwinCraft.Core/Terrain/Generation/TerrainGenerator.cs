@@ -469,7 +469,8 @@ public class TerrainGenerator
                 if (pine ? TryGrowPine(blocks, x, y + 1, z, trunk) : TryGrowTree(blocks, x, y + 1, z, trunk)) break;
             }
         }
-        PlaceBushes(blocks, chunkStartX, chunkStartZ);
+        // Natural trees bring mesh bushes (Content/Core/Trees/bush.json) instead of leaf-block ones.
+        if (!_settings.NaturalTrees) PlaceBushes(blocks, chunkStartX, chunkStartZ);
         PlaceCacti(blocks, chunkStartX, chunkStartY, chunkStartZ);
     }
 

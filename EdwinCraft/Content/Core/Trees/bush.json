@@ -1,0 +1,31 @@
+// A shrub: several thin stems from the ground, a low round mass of leaves. Too thin to block walking.
+// Sizes are in blocks (1 block = 1 m; the player is 1.8 tall) for a full-grown bush. Format: docs/trees.md.
+{
+  "form": "broadleaf",
+  "layer": "shrub",
+  "height": 1.7,
+  "sizeVariation": 0.3,
+  "trunkRadius": 0.05,
+  "crownBase": 0.05,
+  "leaderStart": 0.2,
+  "leaders": 5,
+  "branches": 9,
+  "branchAngle": 75,
+  "branchAngleVariation": 15,
+  "branchLength": 0.5,
+  "branchUpturn": 0.8,
+  "twigs": 2,
+  "twigAngle": 45,
+  "twigLength": 0.5,
+  "lean": 6,
+  "wobble": 12,
+  "leafSize": 1.1,
+  "leafDensity": 0.7,
+  "leaves": "broad",
+  "bark": "oak",
+  "leafColor": [0.3, 0.5, 0.18],
+  "barkColor": [0.9, 0.85, 0.8],
+  "growMinutes": 12,
+  // Chance per 4x4 block cell (shrubs keep 2.5 blocks from trees).
+  "biomes": { "meadow": 0.12, "forest": 0.16, "plains": 0.06, "snowy": 0.03 }
+}

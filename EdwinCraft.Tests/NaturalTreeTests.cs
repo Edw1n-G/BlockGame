@@ -15,7 +15,9 @@ public class NaturalTreeTests
     {
         Assert.Contains(Species, s => s.Form == TreeForm.Broadleaf);
         Assert.Contains(Species, s => s.Form == TreeForm.Conifer);
-        Assert.All(Species, s => Assert.InRange(s.Height, 8, 40));
+        Assert.All(Species.Where(s => s.Layer == TreeLayer.Tree), s => Assert.InRange(s.Height, 8, 40));
+        Assert.All(Species.Where(s => s.Layer == TreeLayer.Shrub), s => Assert.InRange(s.Height, 0.5f, 4));
+        Assert.Contains(Species, s => s.Layer == TreeLayer.Shrub);
     }
 
     [Fact]
@@ -122,6 +124,7 @@ public class NaturalTreeTests
     [Fact]
     public void PlacementIsDeterministicAndFollowsBiomes()
     {
+        var Species = NaturalTreeTests.Species.Where(s => s.Layer == TreeLayer.Tree).ToList();
         int forest = 0, plains = 0;
         for (int cx = 0; cx < 40; cx++)
         for (int cz = 0; cz < 40; cz++)
@@ -163,6 +166,7 @@ public class NaturalTreeTests
         var forest = new Forest(Species, 1, (_, _) => Biome.Forest, terrain);
         forest.Update(new Vector3(0, 20, 0), 40, 0.01f, placementBudget: 10_000);
         Assert.True(forest.TreeCount > 20);
+        Assert.Contains(forest.Nearby(0, 0, 40), t => t.Species.Layer == TreeLayer.Shrub);
         var tree = forest.Nearby(0, 0, 40).First();
         Assert.Equal(10, tree.Y);
 
@@ -278,6 +282,35 @@ public class NaturalTreeTests
                 Assert.InRange(leaf.Center.Y, -1, height);
                 Assert.True(new Vector2(leaf.Center.X, leaf.Center.Z).Length() + leaf.Size * 0.5f <= reach, $"{species.Name} {maturity}");
             }
+        }
+    }
+
+    [Fact]
+    public void ShrubsFillTheirOwnGridAwayFromTrees()
+    {
+        var trees = Species.Where(s => s.Layer == TreeLayer.Tree).ToList();
+        var shrubs = Species.Where(s => s.Layer == TreeLayer.Shrub).ToList();
+        int count = 0;
+        for (int cx = 0; cx < 60; cx++)
+        for (int cz = 0; cz < 60; cz++)
+        {
+            if (TreePlacement.ShrubInCell(1, cx, cz, (_, _) => Biome.Forest, shrubs, trees) is not { } shrub) continue;
+            count++;
+            Assert.Equal(TreeLayer.Shrub, shrub.Species.Layer);
+            Assert.InRange(shrub.X, cx * 4, cx * 4 + 3);
+            for (int tx = shrub.X / 8 - 1; tx <= shrub.X / 8 + 1; tx++)
+            for (int tz = shrub.Z / 8 - 1; tz <= shrub.Z / 8 + 1; tz++)
+                if (TreePlacement.InCell(1, tx, tz, (_, _) => Biome.Forest, trees) is { } tree)
+                    Assert.True(new Vector2(tree.X - shrub.X, tree.Z - shrub.Z).Length() >= TreePlacement.ShrubClearance);
+        }
+        Assert.InRange(count, 60 * 60 * 0.05, 60 * 60 * 0.2);
+        Assert.Null(TreePlacement.ShrubInCell(1, 3, 3, (_, _) => Biome.Desert, shrubs, trees));
+        // Saplings always grow into trees.
+        for (uint roll = 0; roll < 200; roll++)
+        {
+            var forest = new Forest(Species, 1, (_, _) => Biome.Forest, new FlatTerrain());
+            Assert.True(forest.Plant(0, 10, 0, roll * 7919));
+            Assert.Equal(TreeLayer.Tree, forest.Nearby(0, 0, 0).Single().Species.Layer);
         }
     }
 }

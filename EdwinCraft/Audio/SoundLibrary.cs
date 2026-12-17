@@ -4,7 +4,7 @@ using System.Reflection;
 namespace EdwinCraft.Audio;
 
 /// <summary>How a block sounds when it is broken or walked on.</summary>
-public enum SoundMaterial { Dirt, Stone, Wood, Leaves, Snow }
+public enum SoundMaterial { Dirt, Stone, Wood, Leaves, Snow, Sand }
 
 /// <summary>A mono 16-bit PCM sound.</summary>
 public sealed record SoundClip(short[] Samples, int SampleRate)
@@ -30,7 +30,7 @@ public static class SoundLibrary
     public const string MusicFolder = "Music";
 
     /// <summary>
-    /// The sound material a block file names in <c>properties.sound</c> ("stone", "wood", "leaves", "snow", "dirt");
+    /// The sound material a block file names in <c>properties.sound</c> ("stone", "wood", "leaves", "snow", "sand", "dirt");
     /// a block without one, or with an unknown one, sounds like dirt.
     /// </summary>
     public static SoundMaterial MaterialFor(string? material) =>
@@ -43,6 +43,7 @@ public static class SoundLibrary
         SoundMaterial.Wood => "break_wood",
         SoundMaterial.Leaves => "break_leaves",
         SoundMaterial.Snow => "break_snow",
+        SoundMaterial.Sand => "break_sand",
         _ => "break_dirt"
     };
 
@@ -52,6 +53,7 @@ public static class SoundLibrary
         SoundMaterial.Stone => "step_stone",
         SoundMaterial.Wood => "step_wood",
         SoundMaterial.Snow => "step_snow",
+        SoundMaterial.Sand => "step_sand",
         _ => "step_grass"
     };
 

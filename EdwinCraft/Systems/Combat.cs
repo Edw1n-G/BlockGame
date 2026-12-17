@@ -104,6 +104,10 @@ public sealed class Combat : IAimTarget, IGameSystem
         if (!npc.Hit(eye, NpcDamage)) return;
         Landed++;
         _playSound?.Invoke(npc.Body.Position + new Vector3(0, 1.2f, 0), PunchSound);
+        // The first punch and the knock-out make it call out.
+        if (npc.KnockedOut || npc.Health == Npc.MaxHealth - 1)
+            _playSound?.Invoke(npc.Body.Position + new Vector3(0, 1.5f, 0),
+                npc.Animator.Model.Npc.Voice ?? EdwinCraft.Audio.SoundLibrary.Voice(npc.Animator.Model.Name));
     }
 
     private void PunchPlayer(Multiplayer mp, int target, Vector3 feet)

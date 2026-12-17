@@ -111,4 +111,12 @@ public class SoundLibraryTests
     [InlineData(1f, 0f, true, true, 0f)]            // underground or in the snow
     public void BirdsSingByDayOutdoorsWhenDry(float daylight, float rain, bool soundOn, bool away, float expected) =>
         Assert.Equal(expected, EdwinCraft.Systems.Ambience.BirdLoudness(daylight, rain, soundOn, away), 3);
+
+    [Theory]
+    [InlineData(0f, true, false, 0.25f)]            // clear weather
+    [InlineData(1f, true, false, 0.6f)]             // heavy rain
+    [InlineData(0.5f, false, false, 0f)]            // sounds off
+    [InlineData(0.5f, true, true, 0f)]              // underground or under water
+    public void WindBlowsOutdoorsLouderInRain(float rain, bool soundOn, bool underground, float expected) =>
+        Assert.Equal(expected, EdwinCraft.Systems.Ambience.WindLoudness(rain, soundOn, underground), 3);
 }

@@ -95,7 +95,7 @@ public sealed class TreeSpecies
             Name = name, Form = species.Form, Height = species.Height, SizeVariation = Math.Clamp(species.SizeVariation, 0, 0.9f),
             TrunkRadius = species.TrunkRadius, CrownBase = Math.Clamp(species.CrownBase, 0, 0.95f),
             LeaderStart = Math.Clamp(species.LeaderStart, 0.2f, 1), Leaders = Math.Clamp(species.Leaders, 1, 6),
-            Branches = Math.Clamp(species.Branches, 0, 40), BranchAngle = species.BranchAngle,
+            Branches = Math.Clamp(species.Branches, 0, 80), BranchAngle = species.BranchAngle,
             BranchAngleVariation = species.BranchAngleVariation, BranchLength = Math.Max(0, species.BranchLength),
             BranchUpturn = species.BranchUpturn, Twigs = Math.Clamp(species.Twigs, 0, 16), TwigAngle = species.TwigAngle,
             TwigLength = Math.Max(0, species.TwigLength), Lean = species.Lean, Wobble = species.Wobble,

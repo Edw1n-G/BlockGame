@@ -25,7 +25,7 @@ full-grown tree; the player is 1.8 tall. Out-of-range values are clamped.
 | `growMinutes` | real minutes (in loaded chunks) from sapling to full-grown |
 | `biomes` | `{ "forest": 0.4, ... }` chance per 8×8 cell to hold a tree of this species |
 
-Shipped: oak (17 m), birch (15 m), spruce (21 m).
+Shipped: oak (17 m), birch (15 m), spruce (21 m), pine (23 m, crown only at the top when old). Young trees keep branches lower on the trunk; the crown base rises to `crownBase` as they mature.
 
 ## Growth
 

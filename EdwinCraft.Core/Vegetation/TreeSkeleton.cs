@@ -164,6 +164,8 @@ public sealed class TreeSkeleton
 
         float mainLength = s.BranchLength * height;
         float crownTop = broad ? split : 0.97f;
+        // Young trees keep branches low on the trunk; lower ones die off as the crown rises with age.
+        float crownBase = MathF.Min(s.CrownBase, 0.06f) + (s.CrownBase - MathF.Min(s.CrownBase, 0.06f)) * (0.3f + 0.7f * TreeGrowth.Stage(grown, 0.2f, 1f));
         int mains = (int)MathF.Round(s.Branches * TreeGrowth.Stage(grown, 0.06f, 0.8f));
         for (int i = 0; i < mains; i++)
         {
@@ -171,9 +173,9 @@ public sealed class TreeSkeleton
             if (removed?.Contains(key) == true) continue;
             var r = new TreeRandom(seed ^ key);
             // Van der Corput spacing: a new branch fills the largest gap, older ones stay where they were.
-            float u = s.CrownBase + (crownTop - s.CrownBase) * (0.04f + 0.94f * TreeRandom.VanDerCorput(i + 1));
+            float u = crownBase + (crownTop - crownBase) * (0.04f + 0.94f * TreeRandom.VanDerCorput(i + 1));
             var (at, parentRadius, tangent) = trunk.At(u / split);
-            float crown = (u - s.CrownBase) / MathF.Max(0.05f, crownTop - s.CrownBase);
+            float crown = (u - crownBase) / MathF.Max(0.05f, crownTop - crownBase);
             float profile = broad ? 0.55f + 0.45f * MathF.Sin(MathF.PI * Math.Clamp(0.15f + crown * 0.85f, 0, 1))
                                   : 0.08f + 0.92f * MathF.Pow(1 - crown, 0.9f);
             float length = mainLength * profile * (0.8f + 0.4f * r.Float());

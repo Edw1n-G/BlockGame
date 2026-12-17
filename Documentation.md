@@ -415,7 +415,7 @@ Only `Content/Core/images/**` is embedded (the menu shows it before content load
 
 ### 6.5 Natural trees
 
-Trees are meshes grown from species files in `Content/Core/Trees/` (oak, birch, spruce), not blocks: `Core/Vegetation` holds the species parser, the skeleton grower (deterministic per tree and stable while growing), the mesher with four detail levels, the placement rules, `Forest` (placement per 8×8 cell, passive growth in loaded regions, felling, saplings, trunk collision) and `ForestStore` (`trees.bin`); the app's `Trees` system builds region meshes on worker threads and draws them with `tree.vert/frag`. `GameSettings.NaturalTrees` (per world, default on) switches the generator's block trees off. Details: [docs/trees.md](docs/trees.md).
+Trees are meshes grown from species files in `Content/Core/Trees/` (oak, birch, spruce, pine), not blocks: `Core/Vegetation` holds the species parser, the skeleton grower (deterministic per tree and stable while growing), the mesher with four detail levels, the placement rules, `Forest` (placement per 8×8 cell, passive growth in loaded regions, felling, saplings, trunk collision) and `ForestStore` (`trees.bin`); the app's `Trees` system builds region meshes on worker threads and draws them with `tree.vert/frag`. `GameSettings.NaturalTrees` (per world, default on) switches the generator's block trees off. Details: [docs/trees.md](docs/trees.md).
 
 ### 6.6 Characters
 

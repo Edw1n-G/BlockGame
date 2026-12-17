@@ -125,14 +125,25 @@ public sealed class TreeRenderer : IDisposable
         _gl.BindTexture(TextureTarget.Texture2DArray, _texture);
         bool cull = _gl.IsEnabled(EnableCap.CullFace);
         _gl.Disable(EnableCap.CullFace); // Leaf cards are seen from both sides.
+        // Only what changes between batches is set per draw (hundreds of region batches in a frame).
+        bool? wasLit = null;
+        Matrix4x4? lastModel = null;
         foreach (var (mesh, model) in batches)
         {
             if (mesh.IndexCount == 0) continue;
             bool lit = highlight is { } h && ReferenceEquals(h.Batch, mesh);
-            _shader.SetUniform("uHighlightTree", lit ? highlight!.Value.Tree : -1);
-            if (lit) _shader.SetUniform("uHighlightBranches", highlight!.Value.FirstBranch, highlight.Value.LastBranch);
-            _shader.SetUniform("uHighlight", lit ? highlight!.Value.Strength : 0f);
-            _shader.SetUniform("uModel", model);
+            if (lit || wasLit != false)
+            {
+                _shader.SetUniform("uHighlightTree", lit ? highlight!.Value.Tree : -1);
+                if (lit) _shader.SetUniform("uHighlightBranches", highlight!.Value.FirstBranch, highlight.Value.LastBranch);
+                _shader.SetUniform("uHighlight", lit ? highlight!.Value.Strength : 0f);
+                wasLit = lit;
+            }
+            if (lastModel != model)
+            {
+                _shader.SetUniform("uModel", model);
+                lastModel = model;
+            }
             _shader.SetUniform("uOrigin", EdwinCraft.Core.Common.WorldWrap.NearestImage(mesh.Origin, cameraPosition) - cameraPosition);
             _gl.BindVertexArray(mesh.Vao);
             unsafe { _gl.DrawElements(PrimitiveType.Triangles, (uint)mesh.IndexCount, DrawElementsType.UnsignedInt, (void*)0); }

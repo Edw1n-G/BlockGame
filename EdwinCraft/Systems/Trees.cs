@@ -96,6 +96,12 @@ public sealed class Trees : IGameSystem, IAimTarget
         renderer.AddPass(_pass);
         player.AimTargets.Add(this);
         player.BlockPlaced += OnBlockPlaced;
+        Forest.TreeToppled += tree =>
+        {
+            var eye = _player.Camera.Position;
+            var basePos = WorldWrap.NearestImage(tree.Base, eye);
+            if (Vector3.Distance(basePos, eye) < Radius) StartFall(tree, tree.Skeleton, basePos, eye);
+        };
         Console.WriteLine($"[Trees] {Forest.Species.Count} species: {string.Join(", ", Forest.Species.Select(s => s.Name))}");
     }
 

@@ -170,6 +170,8 @@ public sealed class Forest
 
     /// <summary>Raised with a region key when its trees changed (for remeshing).</summary>
     public event Action<(int X, int Z)>? RegionChanged;
+    /// <summary>A tree lost the ground under it (dug out) and was removed; the app lets it fall over.</summary>
+    public event Action<Tree>? TreeToppled;
 
     public int TreeCount => _regions.Values.Sum(r => r.Trees.Count);
 
@@ -401,6 +403,7 @@ public sealed class Forest
             {
                 region.Trees.RemoveAt(i);
                 Changed(region);
+                TreeToppled?.Invoke(tree);
             }
         }
     }

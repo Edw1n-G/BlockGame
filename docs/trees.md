@@ -76,7 +76,7 @@ and `ApplyPlant` are idempotent; a cut on a tree the client has not placed yet w
 keeps tree changes only in memory; growth runs on each client.
 
 The `sapling` block role (`core:tree_sapling`) placed on grass, dirt or snow becomes a young tree of a species that
-fits the biome.
+fits the biome. Crafting makes one from 4 tree leaves and 1 dirt. Digging out the block under a tree topples it.
 
 ## Overlay and wind
 

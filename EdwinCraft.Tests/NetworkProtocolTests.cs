@@ -22,6 +22,10 @@ public class NetworkProtocolTests
         new PlayerSnapshotPacket(7, 1235, null, [new PlayerState(3, new Vector3(1.5f, 70, -2.25f), 45, 10, false)]),
         new BlockEditsPacket(7, [new BlockChange(-5, 64, 1_000_000, 3), new BlockChange(0, -300, 0, 0)]),
         new BlockChangesPacket(7, [new BlockChange(1, 2, 3, 65535)]),
+        new HitPacket(7, 3),
+        new TreeEditsPacket(7, [new TreeEvent(TreeEventKind.Cut, -5, 64, 1_000_000, 0), new TreeEvent(TreeEventKind.Plant, 1, 2, 3, uint.MaxValue)]),
+        new TreeChangesPacket(7, [new TreeEvent(TreeEventKind.Cut, 0, -300, 0, 123456789)]),
+        new PlayerHitPacket(7, 3, 4, 2.5f),
     };
 
     [Theory]

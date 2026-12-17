@@ -1,0 +1,74 @@
+using System.Numerics;
+using EdwinCraft.Core.Player;
+
+namespace EdwinCraft.Networking;
+
+/// <summary>
+/// Relays tree changes between players. The server does not grow trees itself (every client places the same forest
+/// from the seed); it checks that a change is near the sender (<see cref="MaxReach"/>) and under the rate limit, keeps
+/// it for players who join later and sends it to everyone, the sender included. Kept in memory only: after a server
+/// restart the trees are whole again (the clients' own saved forests keep their cuts). Owner-thread only.
+/// </summary>
+public sealed class ServerTrees
+{
+    /// <summary>Furthest a tree's base column may be from the sender's eyes, horizontally (a tall tree's crown is cut far above its base).</summary>
+    public const float MaxReach = 16f;
+    public const float EventsPerSecond = 20f, EventBurst = 40f;
+    /// <summary>Most changes kept for joiners; the oldest go first.</summary>
+    public const int MaxHistory = 200_000;
+
+    private readonly Func<int, PlayerSimState?> _stateOf;
+    private readonly List<TreeEvent> _history = new();
+    private readonly HashSet<TreeEvent> _known = new();
+    private readonly List<TreeEvent> _accepted = new();
+    private readonly Dictionary<int, (float Tokens, double At)> _buckets = new();
+    private double _now;
+
+    public ServerTrees(Func<int, PlayerSimState?> stateOf) => _stateOf = stateOf;
+
+    public int Count => _history.Count;
+    public long Rejected { get; private set; }
+
+    public void Advance(double seconds) => _now += Math.Max(0, seconds);
+
+    public void Admit(ConnectedPlayer sender, TreeEditsPacket packet)
+    {
+        if (sender.ConnectionGeneration != packet.ConnectionGeneration || _stateOf(sender.PlayerId) is not { } state) return;
+        var bucket = _buckets.TryGetValue(sender.PlayerId, out var b) ? b : (EventBurst, _now);
+        float tokens = Math.Min(EventBurst, bucket.Item1 + (float)(_now - bucket.Item2) * EventsPerSecond);
+        foreach (var e in packet.Events)
+        {
+            float distance = new Vector2(e.X + 0.5f - state.Eye.X, e.Z + 0.5f - state.Eye.Z).Length();
+            if (distance > MaxReach || tokens < 1) { Rejected++; continue; }
+            tokens -= 1;
+            if (!_known.Add(e)) continue; // Already happened (two players cut the same branch).
+            _history.Add(e);
+            _accepted.Add(e);
+            if (_history.Count > MaxHistory)
+            {
+                _known.Remove(_history[0]);
+                _history.RemoveAt(0);
+            }
+        }
+        _buckets[sender.PlayerId] = (tokens, _now);
+    }
+
+    public void Remove(int playerId) => _buckets.Remove(playerId);
+
+    /// <summary>Every kept change, in packets, for a player who just joined.</summary>
+    public IEnumerable<TreeChangesPacket> Backlog(ConnectedPlayer player) => Packets(player.ConnectionGeneration, _history);
+
+    /// <summary>Changes accepted since the last call.</summary>
+    public List<TreeEvent> Drain()
+    {
+        var accepted = new List<TreeEvent>(_accepted);
+        _accepted.Clear();
+        return accepted;
+    }
+
+    public static IEnumerable<TreeChangesPacket> Packets(uint generation, IEnumerable<TreeEvent> events)
+    {
+        foreach (var chunk in events.Chunk(Protocol.MaxTreeEventsPerPacket))
+            yield return new TreeChangesPacket(generation, chunk);
+    }
+}

@@ -70,6 +70,7 @@ namespace EdwinCraft.States
             _currentState.Enter(_gl, _inputContext, _inputManager, this);
             if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options != null) StateChange(new Game());
             else if (CharacterPreview.Options != null) StateChange(new CharacterPreview());
+            else if (TreePreview.Options != null) StateChange(new TreePreview());
         }
 
         internal void onRender(double delta)

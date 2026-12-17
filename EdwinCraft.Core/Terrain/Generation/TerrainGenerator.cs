@@ -450,6 +450,8 @@ public class TerrainGenerator
     /// </summary>
     private void PlaceTrees(ushort[] blocks, int chunkStartX, int chunkStartY, int chunkStartZ)
     {
+        // Natural trees are not blocks: Vegetation.Forest places them once the terrain is loaded.
+        if (!_settings.NaturalTrees)
         for (int x = TreeMargin; x < 16 - TreeMargin; x++)
         for (int z = TreeMargin; z < 16 - TreeMargin; z++)
         {
@@ -467,7 +469,8 @@ public class TerrainGenerator
                 if (pine ? TryGrowPine(blocks, x, y + 1, z, trunk) : TryGrowTree(blocks, x, y + 1, z, trunk)) break;
             }
         }
-        PlaceBushes(blocks, chunkStartX, chunkStartZ);
+        // Natural trees bring mesh bushes (Content/Core/Trees/bush.json) instead of leaf-block ones.
+        if (!_settings.NaturalTrees) PlaceBushes(blocks, chunkStartX, chunkStartZ);
         PlaceCacti(blocks, chunkStartX, chunkStartY, chunkStartZ);
     }
 

@@ -324,6 +324,78 @@ public class PlayerCharacter : IDisposable
     /// <summary>Raised after a block was placed: its position and id.</summary>
     public event Action<Vector3, ushort>? BlockPlaced;
 
+    /// <summary>Raises <see cref="BlockBroken"/> for something that breaks like a block (a cut branch), so it gets the block's debris and sound.</summary>
+    public void RaiseBlockBroken(Vector3 position, ushort block) => BlockBroken?.Invoke(position, block);
+
+    /// <summary>Trees, characters and other things the break button can act on besides blocks.</summary>
+    public List<IAimTarget> AimTargets { get; } = [];
+
+    /// <summary>Mining progress on the aimed <see cref="AimHit"/> (by key) while walking; 0..1.</summary>
+    public float TargetProgress { get; private set; }
+    private long? _targetKey;
+    private double _targetCooldown;
+
+    /// <summary>The nearest non-block target under the crosshair when it is nearer than the aimed block, else null.</summary>
+    public AimHit? AimedTarget()
+    {
+        if (AimTargets.Count == 0) return null;
+        var eye = Camera.Position;
+        var dir = Vector3.Normalize(Camera.Front);
+        BlockResult block = AimRay();
+        float limit = block.Hit ? BlockEntryDistance(eye, dir, block.HitPosition.X, block.HitPosition.Y, block.HitPosition.Z) : Reach;
+        AimHit? best = null;
+        foreach (var target in AimTargets)
+            if (target.Aim(eye, dir, best?.Distance ?? limit) is { } hit && hit.Distance <= (best?.Distance ?? limit)) best = hit;
+        return best;
+    }
+
+    /// <summary>Distance along a ray to where it enters a block cell (slab test).</summary>
+    public static float BlockEntryDistance(Vector3 origin, Vector3 dir, int x, int y, int z)
+    {
+        float tMin = 0, tMax = float.MaxValue;
+        for (int axis = 0; axis < 3; axis++)
+        {
+            float o = axis == 0 ? origin.X : axis == 1 ? origin.Y : origin.Z;
+            float d = axis == 0 ? dir.X : axis == 1 ? dir.Y : dir.Z;
+            float lo = axis == 0 ? x : axis == 1 ? y : z;
+            if (MathF.Abs(d) < 1e-8f) continue;
+            float t1 = (lo - o) / d, t2 = (lo + 1 - o) / d;
+            if (t1 > t2) (t1, t2) = (t2, t1);
+            tMin = MathF.Max(tMin, t1);
+            tMax = MathF.Min(tMax, t2);
+        }
+        return tMin;
+    }
+
+    /// <summary>Seconds between repeated creative tree cuts while the button stays held.</summary>
+    public const double TargetRepeatSeconds = 0.3;
+
+    // Acts on a non-block target. Punches (BreakSeconds 0) and flying cuts act at once and then wait their cooldown
+    // while the button stays held; a walking player mines a branch by holding the button for BreakSeconds.
+    // Returns whether a target was aimed (then blocks are left alone).
+    private bool UpdateTarget(double seconds, bool held, bool clicked)
+    {
+        if (AimedTarget() is not { } hit) { _targetKey = null; TargetProgress = 0; return false; }
+        if (hit.Key != _targetKey) { _targetKey = hit.Key; TargetProgress = 0; }
+        Mining.Cancel();
+        if (hit.BreakSeconds <= 0 || !IsWalking)
+        {
+            if (_targetCooldown > 0) return true;
+            _targetCooldown = hit.BreakSeconds <= 0 ? hit.Cooldown : TargetRepeatSeconds;
+            hit.Act(IsWalking);
+            return true;
+        }
+        if (!held) return true;
+        TargetProgress += (float)(seconds / hit.BreakSeconds);
+        if (TargetProgress >= 1)
+        {
+            TargetProgress = 0;
+            _targetKey = null;
+            hit.Act(true);
+        }
+        return true;
+    }
+
     /// <summary>Seconds a break/place button must be held before it starts repeating.</summary>
     public const double RepeatDelay = 0.3;
     /// <summary>Seconds between repeated breaks/places while the button stays held.</summary>
@@ -349,6 +421,9 @@ public class PlayerCharacter : IDisposable
     {
         if (_input == null) return;
         bool destroyHeld = _input.IsActionPressed(Actions.DestroyBlock);
+        _targetCooldown = Math.Max(0, _targetCooldown - seconds);
+        if (!destroyHeld) { _targetKey = null; TargetProgress = 0; }
+        if (InteractionEnabled && destroyHeld && UpdateTarget(seconds, true, false)) { _heldPlace.Update(_input.IsActionPressed(Actions.PlaceBlock), seconds, PlaceBlock); return; }
         if (IsWalking) UpdateMining(seconds, destroyHeld);
         else
         {
@@ -396,6 +471,8 @@ public class PlayerCharacter : IDisposable
     private void DestroyBlock()
     {
         if (!InteractionEnabled) return;
+        // Punches and creative tree cuts act on the click itself.
+        if (UpdateTarget(0, false, true)) return;
         // Walking players mine over time (UpdateMining); the click itself only starts it.
         if (IsWalking) return;
         BreakBlock(AimRay());
@@ -429,8 +506,11 @@ public class PlayerCharacter : IDisposable
             int placeX = hit.HitPosition.X + hit.HitNormal.X;
             int placeY = hit.HitPosition.Y + hit.HitNormal.Y;
             int placeZ = hit.HitPosition.Z + hit.HitNormal.Z;
-            // Walking players cannot place a block inside themselves.
+            // Walking players cannot place a block inside themselves, and nobody into a tree trunk.
             if (Body?.Overlaps(placeX, placeY, placeZ) == true) return;
+            if (_world?.ExtraSolid?.Invoke(placeX, placeY, placeZ) == true) return;
+            // A tree or character in front of the block hides it: nothing to build on there.
+            if (AimedTarget() != null) return;
             // Walking players build from what they collected; flying is unlimited.
             if (IsWalking && !Inventory.TryTake(SelectedBlockId)) return;
 

@@ -51,8 +51,19 @@ public abstract class Entity
     }
 
     /// <summary>What a renderer (or a network snapshot) needs to show the entity <paramref name="alpha"/> of the way to the next tick.</summary>
-    public EntitySnapshot Snapshot(float alpha) => new(Id, Kind, Animator.Model, DrawPosition(alpha), Yaw, Animator.Pose);
+    public EntitySnapshot Snapshot(float alpha) => new(Id, Kind, Animator.Model, DrawPosition(alpha), Yaw, Animator.Pose, HurtFlash, Lying);
+
+    /// <summary>1 right after being hit, fading to 0: drawn as a red flash.</summary>
+    public float HurtFlash { get; protected set; }
+    /// <summary>0 standing .. 1 lying flat on the back (knocked out).</summary>
+    public float Lying { get; protected set; }
+
+    /// <summary>
+    /// Hit by someone standing at <paramref name="attacker"/>: knocked back and up. Returns false when the entity
+    /// cannot be hit now (already knocked out). Subclasses react (flee, fall over).
+    /// </summary>
+    public virtual bool Hit(Vector3 attacker, float damage) => false;
 }
 
-/// <summary>One entity as drawn this frame.</summary>
-public readonly record struct EntitySnapshot(int Id, string Kind, CharacterModel Model, Vector3 Feet, float Yaw, Matrix4x4[] Pose);
+/// <summary>One entity as drawn this frame; <paramref name="Flash"/> and <paramref name="Lying"/> show hits.</summary>
+public readonly record struct EntitySnapshot(int Id, string Kind, CharacterModel Model, Vector3 Feet, float Yaw, Matrix4x4[] Pose, float Flash = 0, float Lying = 0);

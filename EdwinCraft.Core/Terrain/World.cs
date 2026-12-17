@@ -44,6 +44,12 @@ public class World : IWorld
         return _chunkProvider.GetBlockAt(x, y, z);
     }
 
+    /// <summary>
+    /// Cells that stop movement although their block does not, such as the trunks of natural trees
+    /// (<c>Vegetation.Forest.IsTrunkCell</c>). Main thread only, like the bodies that ask.
+    /// </summary>
+    public Func<int, int, int, bool>? ExtraSolid { get; set; }
+
     /// <summary>Whether a block stops movement. Unloaded chunks count as solid so bodies wait for terrain.</summary>
     public bool IsSolidForMovement(int x, int y, int z)
     {
@@ -51,8 +57,8 @@ public class World : IWorld
         if (data is null) return true;
         var (lx, ly, lz) = ChunkData.WorldToLocal(x, y, z);
         ushort block = data.GetBlock(lx, ly, lz);
-        if (_solid != null) return block >= _solid.Length || _solid[block];
-        return block != 0 && block != _fluidId;
+        bool solid = _solid != null ? block >= _solid.Length || _solid[block] : block != 0 && block != _fluidId;
+        return solid || ExtraSolid?.Invoke(x, y, z) == true;
     }
 
     /// <summary>Whether a loaded block cell holds fluid (water or lava).</summary>

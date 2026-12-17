@@ -1,0 +1,32 @@
+#version 460 core
+
+in vec3 fragColor;
+in vec3 fragUv;
+in float fragHorizontalDistance;
+
+uniform sampler2DArray uTexture; // TreeTextures: barks and leaf cards, nearest texels
+uniform float uDaylight;
+uniform vec3 uFogColor;
+uniform float uFogStart;
+uniform float uFogEnd;
+uniform float uFadeEnd; // Trees end here (the forest is only placed this far): dither them out instead of popping.
+
+out vec4 outColor;
+
+void main()
+{
+    if (uFadeEnd > 0.0)
+    {
+        float fade = smoothstep(uFadeEnd - 40.0, uFadeEnd, fragHorizontalDistance);
+        // 4x4 ordered dither, stable on screen.
+        ivec2 p = ivec2(gl_FragCoord.xy) & 3;
+        int bayer[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+        if (fade > (float(bayer[p.y * 4 + p.x]) + 0.5) / 16.0) discard;
+    }
+    vec4 texel = texture(uTexture, fragUv);
+    if (texel.a < 0.5) discard; // Leaf cards are cut out, no sorting needed.
+    vec3 color = texel.rgb * fragColor * uDaylight;
+    if (uFogEnd > 0.0)
+        color = mix(color, uFogColor, smoothstep(uFogStart, uFogEnd, fragHorizontalDistance));
+    outColor = vec4(color, 1.0);
+}

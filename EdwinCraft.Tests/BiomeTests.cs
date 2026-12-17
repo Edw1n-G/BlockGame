@@ -87,7 +87,7 @@ public class PineTests
     [Fact]
     public void SnowyBiomesGrowTallTreesOnSnow()
     {
-        using var session = new EdwinCraft.Core.Engine.EngineSession(new EdwinCraft.Core.Settings.GameSettings { Seed = 1 });
+        using var session = new EdwinCraft.Core.Engine.EngineSession(new EdwinCraft.Core.Settings.GameSettings { Seed = 1, NaturalTrees = false });
         var registry = session.BlockRegistry;
         ushort log = registry.GetBlockId("core:tree_log"), snow = registry.GetBlockId("core:snow");
         int pines = 0;

@@ -1,0 +1,111 @@
+using EdwinCraft.Core.Terrain.Generation;
+
+namespace EdwinCraft.Core.Vegetation;
+
+/// <summary>A tree the world generator wants at a column: species, its own seed and how grown it starts.</summary>
+public readonly record struct TreeCandidate(int X, int Z, TreeSpecies Species, uint Seed, float Maturity);
+
+/// <summary>
+/// Where trees stand: the world is divided into <see cref="CellSize"/>×<see cref="CellSize"/> block cells and each cell
+/// holds at most one tree at a jittered spot, so trees keep a natural spacing. Whether a cell has a tree and of which
+/// species comes from the species' per-biome chances. A pure function of the world seed and the cell, so near terrain,
+/// far terrain levels and every client agree on where the trees are without loading anything.
+/// </summary>
+public static class TreePlacement
+{
+    public const int CellSize = 8;
+    /// <summary>Distance a tree keeps from its cell border, so neighbouring trunks are at least twice this apart.</summary>
+    public const int CellMargin = 1;
+
+    /// <summary>The tree in cell (<paramref name="cellX"/>, <paramref name="cellZ"/>), or null when the cell has none.</summary>
+    public static TreeCandidate? InCell(int worldSeed, int cellX, int cellZ, Func<int, int, Biome> biomeAt, IReadOnlyList<TreeSpecies> species)
+    {
+        if (species.Count == 0) return null;
+        ulong hash = TerrainGenerator.TreeHash(worldSeed ^ 0x7EE5EED, cellX, cellZ);
+        int span = CellSize - 2 * CellMargin;
+        int x = cellX * CellSize + CellMargin + (int)(hash % (ulong)span);
+        int z = cellZ * CellSize + CellMargin + (int)((hash >> 8) % (ulong)span);
+        Biome biome = biomeAt(x, z);
+        float total = 0;
+        foreach (var s in species) total += s.DensityIn(biome);
+        if (total <= 0) return null;
+        float roll = ((hash >> 16) & 0xFFFF) / 65536f;
+        if (roll >= Math.Min(0.95f, total)) return null;
+        float pick = ((hash >> 32) & 0xFFFF) / 65536f * total;
+        TreeSpecies chosen = species[^1];
+        foreach (var s in species)
+        {
+            pick -= s.DensityIn(biome);
+            if (pick < 0 && s.DensityIn(biome) > 0) { chosen = s; break; }
+        }
+        return new TreeCandidate(x, z, chosen, (uint)(hash >> 24) ^ (uint)hash, StartMaturity(hash >> 48));
+    }
+
+    /// <summary>Shrub grid: <see cref="ShrubCellSize"/>×<see cref="ShrubCellSize"/> cells, aligned with the tree cells.</summary>
+    public const int ShrubCellSize = 4;
+    /// <summary>Horizontal distance a shrub keeps from any tree trunk.</summary>
+    public const float ShrubClearance = 2.5f;
+
+    /// <summary>
+    /// The shrub in shrub cell (<paramref name="cellX"/>, <paramref name="cellZ"/>), or null. Shrubs come from their own
+    /// hash and chances (<paramref name="shrubs"/>), and leave room around the tree of the surrounding tree cell.
+    /// </summary>
+    public static TreeCandidate? ShrubInCell(int worldSeed, int cellX, int cellZ, Func<int, int, Biome> biomeAt,
+        IReadOnlyList<TreeSpecies> shrubs, IReadOnlyList<TreeSpecies> trees)
+    {
+        if (shrubs.Count == 0) return null;
+        ulong hash = TerrainGenerator.TreeHash(worldSeed ^ 0x5B2B5, cellX, cellZ);
+        int x = cellX * ShrubCellSize + (int)(hash % ShrubCellSize);
+        int z = cellZ * ShrubCellSize + (int)((hash >> 8) % ShrubCellSize);
+        Biome biome = biomeAt(x, z);
+        float total = 0;
+        foreach (var s in shrubs) total += s.DensityIn(biome);
+        if (total <= 0) return null;
+        float roll = ((hash >> 16) & 0xFFFF) / 65536f;
+        if (roll >= Math.Min(0.95f, total)) return null;
+        int treeCellX = (int)MathF.Floor((float)x / CellSize), treeCellZ = (int)MathF.Floor((float)z / CellSize);
+        for (int dx = -1; dx <= 1; dx++)
+        for (int dz = -1; dz <= 1; dz++)
+            if (InCell(worldSeed, treeCellX + dx, treeCellZ + dz, biomeAt, trees) is { } tree
+                && new System.Numerics.Vector2(tree.X - x, tree.Z - z).Length() < ShrubClearance)
+                return null;
+        float pick = ((hash >> 32) & 0xFFFF) / 65536f * total;
+        TreeSpecies chosen = shrubs[^1];
+        foreach (var s in shrubs)
+        {
+            pick -= s.DensityIn(biome);
+            if (pick < 0 && s.DensityIn(biome) > 0) { chosen = s; break; }
+        }
+        // Shrubs are mostly full-grown, a few young.
+        float r = ((hash >> 48) & 0xFFFF) / 65536f;
+        float maturity = r < 0.2f ? 0.3f + r / 0.2f * 0.6f : 0.9f + (r - 0.2f) / 0.8f * 0.6f;
+        return new TreeCandidate(x, z, chosen, (uint)(hash >> 24) ^ (uint)hash, maturity);
+    }
+
+    /// <summary>
+    /// How grown a generated tree starts, from 16 random bits: a mixed-age stand of mostly full-grown and old trees,
+    /// some young ones and a few saplings.
+    /// </summary>
+    public static float StartMaturity(ulong bits)
+    {
+        float r = (bits & 0xFFFF) / 65536f;
+        if (r < 0.08f) return 0.04f + r / 0.08f * 0.14f;
+        if (r < 0.3f) return 0.3f + (r - 0.08f) / 0.22f * 0.55f;
+        return 0.92f + (r - 0.3f) / 0.7f * 0.55f;
+    }
+
+    /// <summary>The species for a sapling planted at a column: weighted by the biome's chances, else the first species.</summary>
+    public static TreeSpecies? ForPlanting(Biome biome, IReadOnlyList<TreeSpecies> species, uint roll)
+    {
+        if (species.Count == 0) return null;
+        float total = species.Sum(s => s.DensityIn(biome));
+        if (total <= 0) return species[0];
+        float pick = (roll & 0xFFFF) / 65536f * total;
+        foreach (var s in species)
+        {
+            pick -= s.DensityIn(biome);
+            if (pick < 0 && s.DensityIn(biome) > 0) return s;
+        }
+        return species[^1];
+    }
+}

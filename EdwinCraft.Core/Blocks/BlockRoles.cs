@@ -30,9 +30,11 @@ public static class BlockRoles
     public const string Lava = "lava";
     /// <summary>Using it while walking sets the respawn point and sleeps through the night (see <c>Rules.Sleep</c>).</summary>
     public const string Bed = "bed";
+    /// <summary>Placed on soil it becomes a young tree that grows (see <c>Vegetation.Forest</c>); felled trees give some back.</summary>
+    public const string Sapling = "sapling";
     /// <summary>Block a new player holds before choosing one.</summary>
     public const string StartingBlock = "starting_block";
 
     /// <summary>Every role the engine reads, for checks and documentation.</summary>
-    public static IReadOnlyList<string> All { get; } = [Dirt, Grass, Stone, Snow, Sand, Log, Leaves, Cactus, Water, Lava, Bed, StartingBlock];
+    public static IReadOnlyList<string> All { get; } = [Dirt, Grass, Stone, Snow, Sand, Log, Leaves, Cactus, Water, Lava, Bed, Sapling, StartingBlock];
 }

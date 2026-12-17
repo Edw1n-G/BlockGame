@@ -20,23 +20,36 @@ public sealed class PlayerReplicationServer : IDisposable
     {
         Network = network;
         Players = new ServerPlayers(simulation, spawn);
+        Combat = new ServerCombat(Players);
+        Trees = new ServerTrees(Players.StateOf);
         network.PlayerJoined += player =>
         {
             Players.Add(player);
             if (Blocks != null)
                 foreach (var backlog in Blocks.Backlog(player)) network.Send(player, backlog);
+            foreach (var backlog in Trees.Backlog(player)) network.Send(player, backlog);
         };
         network.PlayerLeft += (player, _) =>
         {
             Players.Remove(player.PlayerId);
             Blocks?.Remove(player.PlayerId);
+            Combat.Remove(player.PlayerId);
+            Trees.Remove(player.PlayerId);
         };
         network.PacketReceived += (player, packet) =>
         {
             if (packet is InputBatchPacket batch) Players.Admit(player, batch);
             else if (packet is BlockEditsPacket edits) Blocks?.Admit(player, edits);
+            else if (packet is HitPacket hit) Combat.Admit(player, hit);
+            else if (packet is TreeEditsPacket trees) Trees.Admit(player, trees);
         };
     }
+
+    /// <summary>Punches between players.</summary>
+    public ServerCombat Combat { get; }
+
+    /// <summary>Tree cuts and planted saplings, relayed to everyone.</summary>
+    public ServerTrees Trees { get; }
 
     /// <summary>Block edit authority; null until <see cref="EnableBlocks"/> (then edits from clients are ignored).</summary>
     public ServerBlocks? Blocks { get; private set; }
@@ -57,9 +70,21 @@ public sealed class PlayerReplicationServer : IDisposable
         {
             Players.Step();
             Blocks?.Advance(_tick.StepSeconds);
+            Combat.Advance(_tick.StepSeconds);
+            Trees.Advance(_tick.StepSeconds);
             if (Players.Tick % SnapshotEveryTicks == 0)
                 foreach (var player in Network.Players) Network.Send(player, Players.SnapshotFor(player));
         }
+        var treeEvents = Trees.Drain();
+        if (treeEvents.Count > 0)
+            foreach (var player in Network.Players)
+            foreach (var packet in ServerTrees.Packets(player.ConnectionGeneration, treeEvents))
+                Network.Send(player, packet);
+        var hits = Combat.Drain();
+        if (hits.Count > 0)
+            foreach (var player in Network.Players)
+            foreach (var (attacker, target) in hits)
+                Network.Send(player, new PlayerHitPacket(player.ConnectionGeneration, attacker, target, ServerCombat.Damage));
         if (Blocks == null) return;
         var (accepted, corrections) = Blocks.Drain();
         foreach (var player in Network.Players)

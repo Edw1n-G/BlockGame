@@ -506,8 +506,11 @@ public class PlayerCharacter : IDisposable
             int placeX = hit.HitPosition.X + hit.HitNormal.X;
             int placeY = hit.HitPosition.Y + hit.HitNormal.Y;
             int placeZ = hit.HitPosition.Z + hit.HitNormal.Z;
-            // Walking players cannot place a block inside themselves.
+            // Walking players cannot place a block inside themselves, and nobody into a tree trunk.
             if (Body?.Overlaps(placeX, placeY, placeZ) == true) return;
+            if (_world?.ExtraSolid?.Invoke(placeX, placeY, placeZ) == true) return;
+            // A tree or character in front of the block hides it: nothing to build on there.
+            if (AimedTarget() != null) return;
             // Walking players build from what they collected; flying is unlimited.
             if (IsWalking && !Inventory.TryTake(SelectedBlockId)) return;
 

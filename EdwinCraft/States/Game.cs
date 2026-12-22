@@ -247,6 +247,7 @@ public class Game : IStates
             _systems.Add(_trees);
         }
 
+        _systems.Add(new ImpactEffects(_player, world, registry, _particles));
         _systems.Add(new Combat(_player, _characters, () => _multiplayer, (position, sound) => _ambience?.PlayEffect(position, sound)));
 
         _cameras = new CameraRig(_playerCamera, _playerRenderer, _playerMovement, world, _inputManager);
@@ -415,7 +416,7 @@ public class Game : IStates
             float seconds = (float)deltaTime;
             _playerMovement.MovementUpdate(deltaTime);
             _player.UpdateHeldActions(deltaTime);
-            _particles?.Update(seconds);
+            _particles?.Update(seconds, _context.World.IsSolidForMovement, _context.World.IsFluid);
             _characters?.Update(seconds, PlayerFeet, _playerCamera.Front, _player.Body);
             foreach (var system in _systems) system.Update(seconds);
             if (UIManager.ShowDebugUi) _density?.Sample((DebugCamera ?? _playerCamera).Position, _aimBlock);

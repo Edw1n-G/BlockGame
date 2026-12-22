@@ -65,6 +65,7 @@ public interface IClientSettings
     bool SeeThroughWater { get; }
     bool SkyGradient { get; }
     bool Clouds { get; }
+    int GrassDistance { get; }
     bool RetroLook { get; }
     bool Sound { get; }
     bool Music { get; }

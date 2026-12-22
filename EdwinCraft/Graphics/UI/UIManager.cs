@@ -367,6 +367,9 @@ namespace EdwinCraft.Graphics.UI
                         if (ui.Checkbox(ref sky, T("settings.sky_gradient")).Changed) _settings.SkyGradient = sky;
                         bool clouds = _settings.Clouds;
                         if (ui.Checkbox(ref clouds, T("settings.clouds")).Changed) _settings.Clouds = clouds;
+                        int grass = _settings.GrassDistance;
+                        if (ui.Add(new Egui.Widgets.Slider<int>(ref grass, 0, GameSettings.MaxGrassDistance).Text(T("settings.grass_distance"))).Changed)
+                            _settings.SetGrassDistance(grass);
                         bool retro = _settings.RetroLook;
                         if (ui.Checkbox(ref retro, T("settings.retro_look")).Changed) _settings.RetroLook = retro;
                         bool sound = _settings.Sound;

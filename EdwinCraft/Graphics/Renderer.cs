@@ -38,6 +38,7 @@ public class Renderer : IDisposable
     private GlChunkMeshFactory? _pagedMeshes;
     private long _nextMemoryQuery;
     private BlockHighlight? _highlight;
+    private GrassRenderer? _grass;
     /// <summary>Debug view (F9): terrain is drawn as triangle edges, so face and chunk structure show.</summary>
     public bool Wireframe { get; set; }
     /// <summary>Debug view: outlines the chunk the camera is in.</summary>
@@ -110,6 +111,7 @@ public class Renderer : IDisposable
         foreach (var shader in new[] { _terrainshader, _fluidShader })
             if (shader != null) { shader.GrassLayer = grass; shader.LeavesLayer = leaves; shader.TextureAnimations = animations; }
         _highlight = new BlockHighlight(_gl);
+        if (_pagedMeshes != null && grassId != 0) _grass = new GrassRenderer(_gl, _pagedMeshes, (int)grass);
         _sky = new Sky(_gl);
         _terrainTexture = terrainTexture;
         
@@ -177,6 +179,9 @@ public class Renderer : IDisposable
         }
         return true;
     }
+
+    /// <summary>Grass ends inside the meshed LOD0 chunks (the outer two may still wait for neighbors), so it thins out instead of stopping at a chunk border.</summary>
+    internal static float GrassRadius(int grassDistance, int renderDistanceChunks) => Math.Min(grassDistance, Math.Max(1, renderDistanceChunks - 2) * 16);
 
     /// <summary>Opaque-fog distance in blocks for a horizontal render distance in chunks.</summary>
     internal static float FogEndFor(int renderDistanceChunks) => Math.Max(1, renderDistanceChunks - 0.5f) * 16;
@@ -303,6 +308,10 @@ public class Renderer : IDisposable
             SetWireframe(false);
         }
         if (_pagedMeshes != null) coverage?.Work(_pagedMeshes.FrameCommands, _pagedMeshes.FrameFaces);
+
+        if (settings.GrassDistance > 0 && !CameraInLava)
+            _grass?.Draw(ChunkProvider, frustum, _camera.Position, _activeShader, _terrainTexture,
+                GrassRadius(settings.GrassDistance, settings.RenderDistance), ViewportHeight, RainIntensity);
 
         var origin = _activeShader.Origin;
         if (_passes.Count > 0)
@@ -482,6 +491,7 @@ public class Renderer : IDisposable
         _fluidShader?.Dispose();
         _sky?.Dispose();
         _highlight?.Dispose();
+        _grass?.Dispose();
         foreach (var pass in _passes) pass.Dispose();
         _passes.Clear();
         _disposed = true;

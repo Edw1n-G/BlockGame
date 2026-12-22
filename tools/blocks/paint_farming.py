@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from paint_blocks import SIZE, TEXTURES, surface
+from paint_blocks import SIZE, TEXTURES, apple_side, apple_top, masonry, surface
 
 GAP = (58, 74, 30)  # colour of the cut out texels, seen with see-through water off
 
@@ -142,8 +142,84 @@ def wheat_top(rng):
     return img
 
 
+def stove_side(rng):
+    img = masonry(rng, (118, 114, 112), (54, 50, 50), 4, 16)
+    for y in range(10, 29):  # the arch of the fire hole
+        half = 9 if y > 14 else (4, 6, 7, 8, 8)[y - 10]
+        img[y, 16 - half - 1:16 + half + 1] = (50, 46, 46)
+        img[y, 16 - half:16 + half] = (34, 18, 14)
+    for x in range(8, 24):  # flames over embers
+        height = int(6 + 5 * abs(np.sin(x * 0.9)) + rng.integers(0, 3))
+        for i in range(height):
+            heat = 1 - i / height
+            img[27 - i, x] = np.array((255, 96 + 140 * heat, 28 + 90 * heat * heat))
+    for x in range(7, 25):
+        img[28, x] = np.array((232, 84, 30), float) * rng.uniform(0.6, 1.1)
+    return img
+
+
+def stove_top(rng):
+    img = surface(rng, (62, 62, 68), 0.10)
+    y, x = np.mgrid[0:SIZE, 0:SIZE] - 15.5
+    r = np.hypot(x, y)
+    img[(r > 11.5) & (r < 13)] = (34, 34, 38)
+    img[(r > 5) & (r < 11)] *= np.array((1.9, 0.95, 0.72))  # hot iron
+    img[(r > 7.5) & (r < 9)] *= np.array((1.35, 1.0, 0.8))
+    for i, tone in ((0, 1.4), (31, 0.6)):
+        img[i, :] *= tone
+        img[:, i] *= tone
+    return img
+
+
+def dough(rng):
+    img = surface(rng, (232, 214, 176), 0.05)
+    img[28:] *= 0.86
+    return img
+
+
+def dough_top(rng):
+    img = surface(rng, (240, 224, 188), 0.05)
+    for i in range(6):
+        img[12 + i, 13 + i] *= 0.88
+    return img
+
+
+def bread(rng):
+    img = surface(rng, (188, 122, 58), 0.08)
+    img[18:22] *= 1.14
+    img[28:] *= np.array((1.14, 1.2, 1.3))
+    return img
+
+
+def bread_top(rng):
+    img = surface(rng, (202, 136, 66), 0.08)
+    for start in (11, 15, 19):  # cuts in the crust
+        for i in range(8):
+            img[start + i // 4, 12 + i] = (236, 200, 138)
+            img[start + i // 4 + 1, 12 + i] *= 0.74
+    return img
+
+
+def baked_apple(rng):
+    img = apple_side(rng)
+    img[..., 0] *= 0.82
+    img[..., 1] = img[..., 1] * 1.15 + 34
+    img[27:30, 9:23] *= 0.8
+    return img
+
+
+def baked_apple_top(rng):
+    img = apple_top(rng)
+    img[..., 0] *= 0.82
+    img[..., 1] = img[..., 1] * 1.1 + 30
+    img[14:18, 14:18] = (232, 176, 84)  # honey where the stalk was
+    img[14, 14:18] = (252, 220, 140)
+    return img
+
+
 PICTURES = [wheat_sprouts, wheat_sprouts_top, wheat_young, wheat_young_top, wheat_green, wheat_green_top, wheat_ripe, wheat_ripe_top,
-            field, wet_field, wheat_seeds, wheat, wheat_top]
+            field, wet_field, wheat_seeds, wheat, wheat_top, stove_side, stove_top, dough, dough_top,
+            bread, bread_top, baked_apple, baked_apple_top]
 
 
 def main():

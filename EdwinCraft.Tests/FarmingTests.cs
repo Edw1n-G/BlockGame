@@ -167,6 +167,44 @@ public sealed class FarmingTests : IDisposable
         Assert.Equal(0, player.Inventory.Count(Id("wheat_ripe")));
     }
 
+    [Theory]
+    [InlineData("dough", "bread")]
+    [InlineData("apple", "baked_apple")]
+    public void FoodGetsDoneOnAStove_NotBesideIt(string raw, string done)
+    {
+        var rules = new BlockRules(World, Registry);
+        var changes = Changes();
+        rules.Changed += changes.Notice;
+        World.SetBlock(4, 1, 4, Id("stove"));
+        rules.Place(4, 2, 4, Id(raw));
+        rules.Place(6, 1, 6, Id(raw));
+        Run(changes, 30);
+        Assert.Equal((Id(done), Id(raw)), (World.GetBlockAt(4, 2, 4), World.GetBlockAt(6, 1, 6)));
+        Assert.True(Registry.GetFood(Id(done)) > Registry.GetFood(Id(raw)));
+    }
+
+    [Fact]
+    public void AHurtPlayerCooksInsteadOfEating_WhenAimingAtAStove()
+    {
+        var input = new InputManager();
+        var mouse = new FakeMouse();
+        input.InitializeDevices(new FakeKeyboard(), mouse);
+        using var player = new PlayerCharacter(new Vector3(8.5f, 2.7f, 8.5f), input, World, _session.Physics);
+        player.Camera.Rotate(0, 60);
+        player.ToggleWalkMode();
+        player.SelectBlock("core:apple");
+        player.Inventory.Add(Id("apple"), 2);
+        player.Health.TakeDamage(10);
+        var aim = player.AimRay().HitPosition;
+        World.SetBlock(aim.X, aim.Y, aim.Z, Id("stove"));
+        input.OnMouseClick(mouse, MouseButton.Right, Vector2.Zero);
+        Assert.Equal((Id("apple"), 10f), (World.GetBlockAt(aim.X, aim.Y + 1, aim.Z), player.Health.Health));
+        World.SetBlock(aim.X, aim.Y + 1, aim.Z, 0);
+        World.SetBlock(aim.X, aim.Y, aim.Z, Id("dirt"));
+        input.OnMouseClick(mouse, MouseButton.Right, Vector2.Zero);
+        Assert.Equal(14f, player.Health.Health);
+    }
+
     [Fact]
     public void DugUpGrassSometimesHoldsSeeds()
     {

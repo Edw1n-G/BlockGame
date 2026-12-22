@@ -99,8 +99,9 @@ public sealed class BlockRules
     {
         if (!hit.Hit || hit.HitNormal.Y <= 0) return false;
         ushort ground = _world.GetBlockAt(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z);
-        ushort started = _registry.PlantOf(item) is var plant and not 0 ? plant : item;
-        return _registry.SlowChangeOf(started) is { } change && _registry.HasTag(ground, change.Over);
+        return Starts(item) || Starts(_registry.PlantOf(item));
+
+        bool Starts(ushort block) => _registry.SlowChangeOf(block) is { } change && _registry.HasTag(ground, change.Over);
     }
 
     // Seeds grow on tilled soil and on what becomes that when they are sown.

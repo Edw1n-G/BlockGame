@@ -23,6 +23,9 @@
   { "output": "core:iron_lamp", "count": 4, "inputs": { "core:iron_block": 1, "core:lantern": 2 } },
   { "output": "core:path", "count": 4, "inputs": { "core:dirt": 3, "core:stone": 1 } },
   { "output": "core:chest", "count": 1, "inputs": { "core:wood_planks": 8 } },
+  { "output": "core:stove", "count": 1, "inputs": { "core:stone": 8, "core:coal_ore": 1 } },
+  // Bakes to bread on a stove.
+  { "output": "core:dough", "count": 1, "inputs": { "core:wheat": 2 } },
   { "output": "core:door", "count": 1, "inputs": { "core:wood_planks": 6 } },
   // Two halves on each other make the whole block again, so nothing is won or lost.
   { "output": "core:wood_planks_slab", "count": 2, "inputs": { "core:wood_planks": 1 } },

@@ -164,7 +164,7 @@ public sealed unsafe class SoundPlayer : IDisposable
     public void SetRoom(RoomEffect.Room room)
     {
         _room?.Set(room);
-        _rain.Outside = _crickets.Outside = _birds.Outside = room.Outside;
+        _rain.Outside = _crickets.Outside = _birds.Outside = _wind.Outside = room.Outside;
     }
 
     /// <summary>Moves the listener to the viewing camera.</summary>

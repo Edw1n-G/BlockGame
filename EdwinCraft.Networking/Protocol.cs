@@ -7,7 +7,7 @@ namespace EdwinCraft.Networking;
 public static class Protocol
 {
     /// <summary>Raised whenever a packet layout or meaning changes.</summary>
-    public const ushort Version = 11;
+    public const ushort Version = 12;
 
     /// <summary>Transport connection key: filters out stray traffic before the handshake. Not a password.</summary>
     public const string ConnectionKey = "EdwinCraft";
@@ -34,6 +34,9 @@ public static class Protocol
 
     /// <summary>Most kinds of blocks in one list of a chest packet.</summary>
     public const int MaxChestItems = 4096;
+
+    /// <summary>Most inventory slots a player can have on the wire.</summary>
+    public const int MaxStacks = 1024;
 
     /// <summary>Most NPCs in one snapshot: a sequenced message is never split, so it has to fit one datagram.</summary>
     public const int MaxNpcsPerSnapshot = 44;
@@ -94,4 +97,5 @@ public enum PacketId : byte
     ChatSay = 80,
     ChatLine = 81,
     PlayerList = 82,
+    Belongings = 96,
 }

@@ -5,8 +5,22 @@ using EdwinCraft.Networking;
 
 namespace EdwinCraft.Server;
 
+/// <summary>What a player has, with blocks by name so that it survives changed block numbers. <c>Bed</c> is x, y, z or null.</summary>
+public sealed record SavedBelongings(List<SavedStack>? Stacks, int Slot, float Health, int[]? Bed)
+{
+    public static SavedBelongings From(Belongings b, Func<ushort, string?> nameOf) => new(
+        [.. b.Stacks.Where(s => nameOf(s.Item) != null).Select(s => new SavedStack(s.Slot, nameOf(s.Item)!, s.Count))], b.Slot, b.Health,
+        b.Bed is { } bed ? [bed.X, bed.Y, bed.Z] : null);
+
+    /// <summary>Blocks that no longer exist are left out.</summary>
+    public Belongings ToWire(Func<string, ushort?> idOf) => new(
+        [.. (Stacks ?? []).Where(s => s?.Item != null && s.Slot is >= 0 and < Protocol.MaxStacks && s.Count is > 0 and <= Inventory.MaxCount && idOf(s.Item) != null)
+            .Select(s => new WireStack((ushort)s.Slot, idOf(s.Item)!.Value, (ushort)s.Count))],
+        (byte)Math.Clamp(Slot, 0, Inventory.HotbarSlots - 1), float.IsFinite(Health) ? Health : PlayerHealth.Max, Bed is [int x, int y, int z] ? (x, y, z) : null);
+}
+
 /// <summary>
-/// Where each player was last, by name, so they come back there instead of at the spawn, and the key that owns the
+/// Where each player was last, by name, so they come back there instead of at the spawn, what they had, and the key that owns the
 /// name (<see cref="ClientIdentity"/>): whoever joins under a free name first. Removing a player's entry, or only its Key, from the
 /// file while the server is stopped frees the name. Owner-thread only.
 /// </summary>
@@ -17,7 +31,7 @@ public sealed class PlayerStore
     /// <summary>Positions beyond this are not believed.</summary>
     private const float MaxCoordinate = 10_000_000;
 
-    private sealed record Saved(string Name, float X, float Y, float Z, float Yaw, float Pitch, bool Walking, string? Key = null);
+    private sealed record Saved(string Name, float X, float Y, float Z, float Yaw, float Pitch, bool Walking, string? Key = null, SavedBelongings? Belongings = null);
 
     // Longest away first.
     private readonly List<Saved> _players = new();
@@ -28,17 +42,23 @@ public sealed class PlayerStore
     public static string PathFor(string editsFile) => editsFile + ".players.json";
 
     /// <param name="key">The key the player proved; null leaves the name's owner as it is.</param>
-    public void Remember(string name, in PlayerSimState state, string? key = null)
+    /// <param name="belongings">What the player has; null leaves what is stored as it is.</param>
+    public void Remember(string name, in PlayerSimState state, string? key = null, SavedBelongings? belongings = null)
     {
-        key ??= Entry(name)?.Key;
+        var before = Entry(name);
+        key ??= before?.Key;
+        belongings ??= before?.Belongings;
         _players.RemoveAll(p => PlayerNames.Same(p.Name, name));
-        _players.Add(new Saved(name, state.Feet.X, state.Feet.Y, state.Feet.Z, state.YawDegrees, state.PitchDegrees, state.Walking, key));
+        _players.Add(new Saved(name, state.Feet.X, state.Feet.Y, state.Feet.Z, state.YawDegrees, state.PitchDegrees, state.Walking, key, belongings));
         if (_players.Count > MaxPlayers) _players.RemoveAt(0);
     }
 
     /// <summary>Where the player was, standing still; null for a new name.</summary>
     public PlayerSimState? Find(string name) =>
         Entry(name) is { } p ? new PlayerSimState(new Vector3(p.X, p.Y, p.Z), 0, false, p.Yaw, p.Pitch, p.Walking) : null;
+
+    /// <summary>What the player had; null when nothing is known.</summary>
+    public SavedBelongings? BelongingsOf(string name) => Entry(name)?.Belongings;
 
     /// <summary>Whether the name is free or belongs to <paramref name="key"/>.</summary>
     public bool MayUse(string name, string key) => Entry(name)?.Key is not { } owner || owner == key;

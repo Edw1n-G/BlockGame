@@ -157,6 +157,13 @@ public sealed class Multiplayer : IGameSystem
         !_ended && _replication.Network.Welcome is { } welcome &&
         _replication.Network.Send(new ChestMovePacket(welcome.ConnectionGeneration, x, y, z, block, amount)) == SendResult.Sent;
 
+    /// <summary>Raised once after joining, with what the server kept for this player.</summary>
+    public event Action<BelongingsPacket>? BelongingsReceived;
+
+    /// <summary>Tells the server what this player has now; false when it could not be sent.</summary>
+    public bool SendBelongings(Belongings belongings) => !_ended && _replication.Network.Welcome is { } welcome &&
+        _replication.Network.Send(new BelongingsPacket(welcome.ConnectionGeneration, belongings)) == SendResult.Sent;
+
     /// <summary>Raised for every chat line, this player's own included, and whenever someone joins or leaves.</summary>
     public event Action<ChatLinePacket>? ChatReceived;
     public event Action<PlayerListPacket>? PlayersChanged;
@@ -201,6 +208,11 @@ public sealed class Multiplayer : IGameSystem
         if (packet is WorldClockPacket clock)
         {
             ClockReceived?.Invoke(clock);
+            return;
+        }
+        if (packet is BelongingsPacket belongings)
+        {
+            BelongingsReceived?.Invoke(belongings);
             return;
         }
         if (packet is ChatLinePacket line)
@@ -322,6 +334,12 @@ public sealed class Multiplayer : IGameSystem
         _join.Client.PacketReceived -= OnPacket;
         _movement.NetworkDriven = false;
         var client = _join.Client;
+        // Disconnecting drops what is still queued, such as the last change of the inventory.
+        for (int i = 0; i < 5 && client.State == ClientState.Playing; i++)
+        {
+            client.Update();
+            Thread.Sleep(10);
+        }
         client.Disconnect();
         // Give the goodbye a moment to leave before the socket closes.
         var watch = System.Diagnostics.Stopwatch.StartNew();

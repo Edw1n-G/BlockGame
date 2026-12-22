@@ -258,6 +258,9 @@ public class Game : IStates
             _multiplayer = new Multiplayer(join, _player, _playerMovement, world, _context.Rules, _characters);
             _multiplayer.ClockReceived += c => _clock.Follow(c.TimeOfDay, c.WeatherSeconds, c.DayLengthSeconds);
             _systems.Add(_multiplayer);
+            var belongings = new BelongingsSync(_player.CaptureBelongings, _player.RestoreBelongings, _multiplayer.SendBelongings);
+            _multiplayer.BelongingsReceived += belongings.OnAnswer;
+            _systems.Add(belongings);
             _chat = new Chat(_inputManager, _multiplayer.SendChat);
             _chat.Done += () => { if (_paused) TogglePause(); };
             _multiplayer.ChatReceived += _chat.OnLine;

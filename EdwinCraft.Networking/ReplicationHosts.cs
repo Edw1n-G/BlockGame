@@ -30,6 +30,12 @@ public sealed class PlayerReplicationServer : IDisposable
             foreach (var backlog in Trees.Backlog(player)) network.Send(player, backlog);
             if (Clock != null) network.Send(player, Clock.PacketFor(player));
             if (Npcs != null) network.Send(player, Npcs.KindsFor(player));
+            if (Belongings != null)
+            {
+                var kept = Belongings(player);
+                if (kept != null) _belongings[player.PlayerId] = kept;
+                network.Send(player, new BelongingsPacket(player.ConnectionGeneration, kept));
+            }
             SendPlayerList();
         };
         network.PlayerLeft += (player, _) =>
@@ -43,6 +49,7 @@ public sealed class PlayerReplicationServer : IDisposable
             Chests?.Remove(player.PlayerId);
             Clock?.Remove(player.PlayerId);
             _respawnedAt.Remove(player.PlayerId);
+            _belongings.Remove(player.PlayerId);
             SendPlayerList();
         };
         network.PacketReceived += (player, packet) =>
@@ -56,6 +63,7 @@ public sealed class PlayerReplicationServer : IDisposable
             else if (packet is SleepPacket sleep) Clock?.Sleep(player, sleep);
             else if (packet is RespawnPacket respawn) Respawn(player, respawn);
             else if (packet is ChatSayPacket say) Chat.Admit(player, say);
+            else if (packet is BelongingsPacket { Belongings: { } now } && Belongings != null) _belongings[player.PlayerId] = now;
         };
     }
 
@@ -70,6 +78,16 @@ public sealed class PlayerReplicationServer : IDisposable
 
     /// <summary>Where a joining player starts; null, or null for a player, is the spawn.</summary>
     public Func<ConnectedPlayer, PlayerSimState?>? StartOf { get; set; }
+
+    /// <summary>
+    /// What this server kept for a joining player (inventory, health, bed), null for nothing. Without this function players
+    /// keep it in their own games. The server believes what their games report from then on; it does not check how a player got something.
+    /// </summary>
+    public Func<ConnectedPlayer, Belongings?>? Belongings { get; set; }
+    private readonly Dictionary<int, Belongings> _belongings = new();
+
+    /// <summary>What a joined player has, as their game last said; null before it did.</summary>
+    public Belongings? BelongingsOf(int playerId) => _belongings.GetValueOrDefault(playerId);
 
     /// <summary>A joined player's connection ended; with where they were.</summary>
     public event Action<ConnectedPlayer, PlayerSimState>? PlayerLeaving;

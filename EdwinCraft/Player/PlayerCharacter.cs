@@ -168,6 +168,25 @@ public class PlayerCharacter : IDisposable
             Bed: Bed is { } bed ? [bed.X, bed.Y, bed.Z] : null);
     }
 
+    /// <summary>What a server keeps for this player: inventory, health and bed.</summary>
+    public Networking.Belongings CaptureBelongings()
+    {
+        var stacks = new List<Networking.WireStack>();
+        for (int slot = 0; slot < Inventory.Slots.Count; slot++)
+            if (Inventory.Slots[slot] is { IsEmpty: false } stack) stacks.Add(new((ushort)slot, stack.Item, (ushort)stack.Count));
+        return new(stacks, (byte)_carriedSlot, Health.Health, Bed);
+    }
+
+    /// <summary>Takes over what a server kept, instead of what this game had.</summary>
+    public void RestoreBelongings(Networking.Belongings kept)
+    {
+        Inventory.LoadStacks(kept.Stacks.Where(s => Registry.GetBlockName(s.Item) != null).Select(s => new SavedStack(s.Slot, Registry.GetBlockName(s.Item)!, s.Count)), IdOf);
+        _carriedSlot = Math.Min((int)kept.Slot, Inventory.HotbarSlots - 1);
+        Health.Restore(kept.Health);
+        _bedUnchecked = false;
+        Bed = kept.Bed;
+    }
+
     /// <summary>Turns the view to a direction in degrees.</summary>
     public void Look(float yaw, float pitch) => Camera.Rotate(yaw - Camera.Yaw, Camera.Pitch - pitch);
 

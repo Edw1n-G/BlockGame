@@ -3,10 +3,11 @@ using Egui;
 
 namespace EdwinCraft.Graphics.UI;
 
-/// <summary>What clicks on the hotbar of an open menu do.</summary>
+/// <summary>What clicks in the inventory menus do.</summary>
 /// <param name="SelectSlot">Selects a slot, 0-based.</param>
 /// <param name="ChooseBlock">Puts a block into the selected slot of a flying player.</param>
-public sealed record HotbarActions(Action<int> SelectSlot, Action<ushort> ChooseBlock);
+/// <param name="ShiftHeld">Whether a click sends a stack straight to the other side.</param>
+public sealed record HotbarActions(Action<int> SelectSlot, Action<ushort> ChooseBlock, Func<bool> ShiftHeld);
 
 /// <summary>Draws item slots the same way on the hotbar, in the inventory and in the block catalog.</summary>
 internal sealed class SlotPainter(BlockRegistry registry, HotbarIcons icons)

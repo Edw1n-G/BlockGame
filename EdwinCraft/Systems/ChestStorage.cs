@@ -28,6 +28,8 @@ public sealed class ChestStorage : IGameSystem
     // The chest whose first answer from the server is still on its way.
     private (int X, int Y, int Z)? _asked;
     private (int X, int Y, int Z) _cell;
+    // Where the player wants what they asked the server for.
+    private readonly Dictionary<ushort, int> _targets = new();
 
     /// <param name="saveDirectory">The world's folder; null keeps the contents in memory only.</param>
     /// <param name="structures">The world's buildings, whose chests are not empty; null without any.</param>
@@ -63,7 +65,11 @@ public sealed class ChestStorage : IGameSystem
     /// <summary>Raised when a chest is ready to be shown.</summary>
     public event Action? Opened;
 
-    public void Close() => Open = null;
+    public void Close()
+    {
+        Open = null;
+        _targets.Clear();
+    }
 
     private void OnUsed(int x, int y, int z)
     {
@@ -75,7 +81,7 @@ public sealed class ChestStorage : IGameSystem
         else Show(Cell(x, y, z), _chests.At(x, y, z), MoveLocal);
     }
 
-    private void Show((int X, int Y, int Z) cell, Inventory contents, Action<ushort, int> move)
+    private void Show((int X, int Y, int Z) cell, Inventory contents, ChestMove move)
     {
         _cell = cell;
         Open = new ChestView(contents, move);
@@ -83,31 +89,33 @@ public sealed class ChestStorage : IGameSystem
         Opened?.Invoke();
     }
 
-    private void MoveLocal(ushort block, int amount)
+    private void MoveLocal(ushort block, int amount, int? slot)
     {
         if (Open is not { Contents: var contents }) return;
-        if (amount > 0) Chests.Move(_player.Inventory, contents, block, amount);
-        else Chests.Move(contents, _player.Inventory, block, -amount);
+        if (amount > 0) Chests.Move(_player.Inventory, contents, block, amount, fromSlot: slot);
+        else Chests.Move(contents, _player.Inventory, block, -amount, toSlot: slot);
     }
 
     // The server has the last word on the chest; what it gives comes with its answer.
-    private void MoveOnServer(ushort block, int amount)
+    private void MoveOnServer(ushort block, int amount, int? slot)
     {
         if (amount < 0) amount = -Math.Min(-amount, Inventory.MaxCount - _player.Inventory.Count(block));
         else amount = Math.Min(amount, _player.Inventory.Count(block));
-        if (amount != 0 && _server!.SendChest(_cell.X, _cell.Y, _cell.Z, block, (short)amount) && amount > 0) _player.Inventory.TryTake(block, amount);
+        if (amount == 0 || !_server!.SendChest(_cell.X, _cell.Y, _cell.Z, block, (short)amount)) return;
+        if (amount > 0) _player.Inventory.TryTake(block, amount, slot);
+        else if (slot is { } target) _targets[block] = target;
     }
 
     private void OnAnswer(ChestContentsPacket answer)
     {
-        foreach (var (block, count) in answer.Given) _player.Inventory.Add(block, count);
+        foreach (var (block, count) in answer.Given)
+            _player.Inventory.Add(block, count, _targets.Remove(block, out int slot) ? slot : null);
         var cell = Cell(answer.X, answer.Y, answer.Z);
         bool first = _asked == cell;
         if (!first && (Open == null || cell != _cell)) return;
         _asked = null;
         var contents = first ? new Inventory() : Open!.Contents;
-        contents.Clear();
-        foreach (var (block, count) in answer.Contents) contents.Add(block, count);
+        contents.SetCounts(answer.Contents);
         if (first) Show(cell, contents, MoveOnServer);
     }
 

@@ -15,7 +15,7 @@ internal sealed class HotbarView(HudState hud, SlotPainter slots) : IUiElement
                     foreach (var (key, id, label) in hud.Hotbar)
                     {
                         bool selected = key - 1 == hud.SelectedSlot;
-                        var rect = slots.Draw(ctx, row, id, hud.CarriedCount(id), Sense.Hover, key, selected).Rect;
+                        var rect = slots.Draw(ctx, row, id, hud.CountOnBar(key - 1), Sense.Hover, key, selected).Rect;
                         // The selected block's name floats above its slot (painted, so it never wraps or resizes the bar).
                         if (selected)
                             row.Painter.Text(new EPos2((rect.Min.X + rect.Max.X) / 2, rect.Min.Y - 10), Align2.CenterBottom, label,

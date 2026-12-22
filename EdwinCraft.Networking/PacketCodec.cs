@@ -105,6 +105,15 @@ public static class PacketCodec
                 writer.Int(p.TargetId);
                 writer.Float(p.Damage);
                 break;
+            case WorldClockPacket p:
+                writer.UInt(p.ConnectionGeneration);
+                writer.Float(p.TimeOfDay);
+                writer.Double(p.WeatherSeconds);
+                writer.Float(p.DayLengthSeconds);
+                break;
+            case SleepPacket p:
+                writer.UInt(p.ConnectionGeneration);
+                break;
             default:
                 throw new ArgumentException($"no encoding for {packet.GetType().Name}");
         }
@@ -133,6 +142,8 @@ public static class PacketCodec
             PacketId.Hit => reader.UInt(out uint hg) && reader.Int(out int target) ? new HitPacket(hg, target) : null,
             PacketId.PlayerHit => reader.UInt(out uint pg) && reader.Int(out int attacker) && reader.Int(out int hitTarget) && reader.Float(out float damage)
                 ? new PlayerHitPacket(pg, attacker, hitTarget, damage) : null,
+            PacketId.WorldClock => ReadWorldClock(ref reader),
+            PacketId.Sleep => reader.UInt(out uint sg) ? new SleepPacket(sg) : null,
             _ => null,
         };
         if (packet == null)
@@ -266,6 +277,13 @@ public static class PacketCodec
         return events;
     }
 
+    private static WorldClockPacket? ReadWorldClock(ref PacketReader r)
+    {
+        if (!(r.UInt(out uint generation) && r.Float(out float time) && r.Double(out double weather) && r.Float(out float dayLength))) return null;
+        if (time is < 0 or >= 1 || weather < 0 || dayLength <= 0) { r.Fail("clock out of range"); return null; }
+        return new WorldClockPacket(generation, time, weather, dayLength);
+    }
+
     private static sbyte QuantizeAxis(float value) =>
         float.IsFinite(value) ? (sbyte)Math.Round(Math.Clamp(value, -1f, 1f) * 127f) : (sbyte)0;
 }
@@ -295,6 +313,12 @@ internal sealed class PacketWriter
     {
         if (!float.IsFinite(v)) throw new ArgumentException("floats on the wire must be finite");
         BinaryPrimitives.WriteSingleLittleEndian(Take(4), v);
+    }
+
+    public void Double(double v)
+    {
+        if (!double.IsFinite(v)) throw new ArgumentException("floats on the wire must be finite");
+        BinaryPrimitives.WriteDoubleLittleEndian(Take(8), v);
     }
 
     public void String(string value, int maxChars)
@@ -352,6 +376,14 @@ internal ref struct PacketReader(ReadOnlySpan<byte> data)
         if (!Take(4, out var s)) return false;
         v = BinaryPrimitives.ReadSingleLittleEndian(s);
         return float.IsFinite(v) || Fail("non-finite float");
+    }
+
+    public bool Double(out double v)
+    {
+        v = 0;
+        if (!Take(8, out var s)) return false;
+        v = BinaryPrimitives.ReadDoubleLittleEndian(s);
+        return double.IsFinite(v) || Fail("non-finite float");
     }
 
     public bool String(int maxChars, out string v)

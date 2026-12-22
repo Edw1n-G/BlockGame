@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Numerics;
 using EdwinCraft.Core.Blocks;
+using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Engine;
 using EdwinCraft.Core.Player;
 using EdwinCraft.Core.Settings;
@@ -61,6 +62,9 @@ public sealed class DedicatedServer : IDisposable
             _ => new PlayerSimState(spawnFeet, 0, false, 0, 0, true));
         Replication.EnableBlocks(_terrain.GetBlock, _terrain.SetBlock, registry.BlockCount);
         _registry = registry;
+        var saved = options.EditsFile is { } edits ? ClockStore.Load(ClockStore.PathFor(edits)) : null;
+        _worldClock = new WorldClock(settings, saved?.TimeOfDay ?? DayCycle.StartTime, saved?.WeatherSeconds ?? 0);
+        Replication.EnableClock(_worldClock, settings.DayLengthSeconds);
         Replication.Network.PlayerJoined += p => _log($"[Server] {p.Name} joined as player {p.PlayerId}.");
         Replication.Network.JoinRejected += why => _log($"[Server] Join rejected: {why}");
         Replication.Network.PlayerLeft += (p, cause) => _log($"[Server] {p.Name} left ({cause}).");
@@ -105,6 +109,7 @@ public sealed class DedicatedServer : IDisposable
         return true;
     }
 
+    private readonly WorldClock _worldClock;
     private double _clock;
 
     /// <summary>Runs <paramref name="seconds"/> of real time: bots, network and simulation ticks.</summary>
@@ -122,7 +127,7 @@ public sealed class DedicatedServer : IDisposable
         if (Options.SaveSeconds > 0 && _sinceSave >= Options.SaveSeconds) SaveEdits();
     }
 
-    /// <summary>Writes the edits to <see cref="ServerOptions.EditsFile"/> (if set); logs instead of throwing.</summary>
+    /// <summary>Writes the edits and the clocks to <see cref="ServerOptions.EditsFile"/> (if set); logs instead of throwing.</summary>
     public void SaveEdits()
     {
         _sinceSave = 0;
@@ -130,6 +135,7 @@ public sealed class DedicatedServer : IDisposable
         try
         {
             EditStore.Save(file, blocks.Edits, id => _registry.GetBlockName(id));
+            ClockStore.Save(ClockStore.PathFor(file), _worldClock.TimeOfDay, _worldClock.WeatherSeconds);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

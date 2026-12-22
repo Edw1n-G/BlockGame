@@ -28,6 +28,7 @@ public sealed class PlayerReplicationServer : IDisposable
             if (Blocks != null)
                 foreach (var backlog in Blocks.Backlog(player)) network.Send(player, backlog);
             foreach (var backlog in Trees.Backlog(player)) network.Send(player, backlog);
+            if (Clock != null) network.Send(player, Clock.PacketFor(player));
         };
         network.PlayerLeft += (player, _) =>
         {
@@ -35,6 +36,7 @@ public sealed class PlayerReplicationServer : IDisposable
             Blocks?.Remove(player.PlayerId);
             Combat.Remove(player.PlayerId);
             Trees.Remove(player.PlayerId);
+            Clock?.Remove(player.PlayerId);
         };
         network.PacketReceived += (player, packet) =>
         {
@@ -42,6 +44,7 @@ public sealed class PlayerReplicationServer : IDisposable
             else if (packet is BlockEditsPacket edits) Blocks?.Admit(player, edits);
             else if (packet is HitPacket hit) Combat.Admit(player, hit);
             else if (packet is TreeEditsPacket trees) Trees.Admit(player, trees);
+            else if (packet is SleepPacket sleep) Clock?.Sleep(player, sleep);
         };
     }
 
@@ -58,6 +61,12 @@ public sealed class PlayerReplicationServer : IDisposable
     public void EnableBlocks(Func<int, int, int, ushort> getBlock, Action<int, int, int, ushort> setBlock, int blockCount) =>
         Blocks = new ServerBlocks(getBlock, setBlock, blockCount, Players.StateOf);
 
+    /// <summary>The time of day and weather everyone follows; null until <see cref="EnableClock"/> (then every player keeps an own time).</summary>
+    public ServerClock? Clock { get; private set; }
+
+    /// <summary>Makes this server's <paramref name="clock"/> the one of every player.</summary>
+    public void EnableClock(WorldClock clock, float dayLengthSeconds) => Clock = new ServerClock(clock, dayLengthSeconds);
+
     public NetworkServer Network { get; }
     public ServerPlayers Players { get; }
 
@@ -72,6 +81,8 @@ public sealed class PlayerReplicationServer : IDisposable
             Blocks?.Advance(_tick.StepSeconds);
             Combat.Advance(_tick.StepSeconds);
             Trees.Advance(_tick.StepSeconds);
+            if (Clock?.Advance(_tick.StepSeconds, Network.Players) == true)
+                foreach (var player in Network.Players) Network.Send(player, Clock.PacketFor(player));
             if (Players.Tick % SnapshotEveryTicks == 0)
                 foreach (var player in Network.Players) Network.Send(player, Players.SnapshotFor(player));
         }

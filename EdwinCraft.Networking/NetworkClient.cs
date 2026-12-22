@@ -148,6 +148,9 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
             case (ClientState.Synchronizing or ClientState.Playing, PlayerHitPacket hit):
                 if (hit.ConnectionGeneration == Welcome!.ConnectionGeneration) PacketReceived?.Invoke(hit);
                 break;
+            case (ClientState.Synchronizing or ClientState.Playing, WorldClockPacket clock):
+                if (clock.ConnectionGeneration == Welcome!.ConnectionGeneration) PacketReceived?.Invoke(clock);
+                break;
             case (ClientState.Disconnecting, _):
                 break;
             default:

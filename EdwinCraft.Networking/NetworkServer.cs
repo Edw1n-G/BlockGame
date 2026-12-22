@@ -146,7 +146,10 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
             case (Stage.Joined, TreeEditsPacket trees) when trees.ConnectionGeneration == state.Player!.ConnectionGeneration:
                 PacketReceived?.Invoke(state.Player, trees);
                 break;
-            case (Stage.Joined, InputBatchPacket or BlockEditsPacket or HitPacket or TreeEditsPacket):
+            case (Stage.Joined, SleepPacket sleep) when sleep.ConnectionGeneration == state.Player!.ConnectionGeneration:
+                PacketReceived?.Invoke(state.Player, sleep);
+                break;
+            case (Stage.Joined, InputBatchPacket or BlockEditsPacket or HitPacket or TreeEditsPacket or SleepPacket):
                 break; // Left over from an earlier connection generation: ignore.
             default:
                 Reject(state, RejectReason.ProtocolViolation, $"unexpected {packet!.Id} during {state.Stage}");

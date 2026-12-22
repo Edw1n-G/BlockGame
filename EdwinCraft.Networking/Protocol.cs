@@ -66,4 +66,6 @@ public enum PacketId : byte
     TreeChanges = 35,
     Hit = 48,
     PlayerHit = 49,
+    WorldClock = 64,
+    Sleep = 65,
 }

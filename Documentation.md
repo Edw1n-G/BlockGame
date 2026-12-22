@@ -101,7 +101,7 @@ EdwinCraft/                         main project (Exe)
 ├─ native/{win-x64,linux-x64}/     NodeEditorIpc native builds
 ├─ States/                        StateManager, IStates, Menu, Game
 ├─ Systems/                       IGameSystem features: CameraRig (F1, F5), Weather, Ambience, GrassRegrowth, Screenshots, DensityProbe, NodeEditorSession
-├─ Diagnostics/                   FrameBenchmarkCommand, FrameBenchmarkOptions, FrameBenchmarkRun, GpuFrameTimer
+├─ Diagnostics/                   FrameBenchmarkCommand, FrameBenchmarkOptions, FrameBenchmarkRun, GpuFrameTimer, GpuPartTimer
 ├─ Window/WindowSetup.cs           window creation, fullscreen/borderless, fps/vsync hooks
 ├─ Graphics/                       Renderer, ShaderManager, Frustum, Vulkan/ (5.0),
 │                                  Chunks/, UI/, Shader/
@@ -340,6 +340,8 @@ Everything that touches Vulkan is in `Graphics/Vulkan`; the renderers see only i
 - On a card with ray queries (`VulkanDevice.HasRayQueries`; optional, the game must work without) `RayShape` turns triangles into something rays can meet, and `Gpu.Rays` (`RayScene`) is the one scene all shaders send rays at. Every shader is then compiled with `RAY_QUERY` defined. `EDWINCRAFT_RAY_TRACING=off` does without, to compare on one build.
 - `EDWINCRAFT_VULKAN_VALIDATION=1` turns on the validation layer (from the Vulkan SDK, or the package `vulkan-validationlayers`) with its check of barriers. Messages go to the error output as `[Vulkan error]`; there should be none.
 - Without a graphics card, Mesa's lavapipe (package `mesa-vulkan-drivers`) runs the whole game on the processor.
+
+**GPU times.** The Player Information window (F3) shows how long the graphics card works on a frame, averaged over a second: the whole picture with its UI, the terrain (choosing, culling, drawing), the shadow setup and the grass (`GpuPartTimer`, time stamps of `TimeStamps`). What is missing from the sum is sky, trees, characters, effects and the UI. "Shadow setup" is only the building of what the shadow rays can meet (5.6). The rays are sent while things are shaded, so their cost is in the terrain and the grass: to see it, set "Sun Shadows" to 0 and compare. A part that is not drawn shows "-". The rows are missing on a card without time stamps, and nothing is measured while F3 hides the window. Compare these times instead of the FPS, which stop at the frame cap.
 
 ### 5.1 Vertex format and shaders
 

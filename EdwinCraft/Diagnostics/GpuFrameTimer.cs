@@ -1,5 +1,4 @@
 using EdwinCraft.Graphics.Vulkan;
-using Silk.NET.Vulkan;
 
 namespace EdwinCraft.Diagnostics;
 
@@ -81,33 +80,13 @@ internal sealed class GpuFrameTimer : IDisposable
 }
 
 /// <summary>Two time stamps per query: one before and one after what is measured.</summary>
-internal sealed unsafe class TimerQueries : IGpuTimerQueries
+internal sealed class TimerQueries(Gpu gpu) : IGpuTimerQueries
 {
     private const int Most = 64;
-    private readonly Gpu _gpu;
-    private readonly QueryPool _pool;
-    private readonly double _nanosecondsPerTick;
-    private readonly ulong _mask;
-    private readonly long[] _frames = new long[Most];
+    private readonly TimeStamps _stamps = new(gpu, Most * 2);
     private uint _created, _deleted, _active;
 
-    public bool Supported { get; }
-
-    public TimerQueries(Gpu gpu)
-    {
-        _gpu = gpu;
-        var device = gpu.Device;
-        uint count = device.QueueFamily + 1;
-        var families = new QueueFamilyProperties[count];
-        fixed (QueueFamilyProperties* data = families) device.Vk.GetPhysicalDeviceQueueFamilyProperties(device.PhysicalDevice, &count, data);
-        int bits = (int)families[device.QueueFamily].TimestampValidBits;
-        if (bits == 0) return;
-        _mask = ulong.MaxValue >> (64 - bits);
-        _nanosecondsPerTick = device.Properties.Limits.TimestampPeriod;
-        var info = new QueryPoolCreateInfo { SType = StructureType.QueryPoolCreateInfo, QueryType = QueryType.Timestamp, QueryCount = Most * 2 };
-        VulkanDevice.Check(device.Vk.CreateQueryPool(device.Device, &info, null, out _pool));
-        Supported = true;
-    }
+    public bool Supported => _stamps.Supported;
 
     // Numbers start at 1; 0 means none.
     public uint Create() => _created < Most ? ++_created : throw new InvalidOperationException("Too many timers.");
@@ -115,34 +94,17 @@ internal sealed unsafe class TimerQueries : IGpuTimerQueries
     public void Begin(uint query)
     {
         _active = query;
-        var commands = _gpu.BeginCopy();
-        _gpu.Device.Vk.CmdResetQueryPool(commands, _pool, First(query), 2);
-        Stamp(commands, First(query));
+        _stamps.Reset(First(query), 2);
+        _stamps.Stamp(First(query));
     }
 
-    public void End()
-    {
-        Stamp(_gpu.Record(), First(_active) + 1);
-        _frames[_active - 1] = _gpu.Frame;
-    }
-
-    private void Stamp(CommandBuffer commands, uint slot) => _gpu.Device.Vk.CmdWriteTimestamp2(commands, PipelineStageFlags2.AllCommandsBit, _pool, slot);
-
-    // Asking the pool itself would find the times of an earlier use until the card has reached the reset.
-    public bool Available(uint query) => _gpu.FinishedFrame >= _frames[query - 1];
-
-    public ulong ReadNanoseconds(uint query)
-    {
-        ulong* times = stackalloc ulong[2];
-        var device = _gpu.Device;
-        VulkanDevice.Check(device.Vk.GetQueryPoolResults(device.Device, _pool, First(query), 2, 2 * sizeof(ulong), times, sizeof(ulong), QueryResultFlags.Result64Bit | QueryResultFlags.ResultWaitBit));
-        return (ulong)(((times[1] - times[0]) & _mask) * _nanosecondsPerTick);
-    }
+    public void End() => _stamps.Stamp(First(_active) + 1);
+    public bool Available(uint query) => _stamps.Finished(First(query) + 1);
+    public ulong ReadNanoseconds(uint query) => _stamps.Nanoseconds(First(query));
 
     public void Delete(uint query)
     {
-        if (++_deleted < _created) return;
-        _gpu.AfterFrame(() => _gpu.Device.Vk.DestroyQueryPool(_gpu.Device.Device, _pool, null));
+        if (++_deleted >= _created) _stamps.Dispose();
     }
 
     private static uint First(uint query) => (query - 1) * 2;

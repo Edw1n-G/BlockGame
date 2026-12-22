@@ -1,5 +1,6 @@
 using EdwinCraft.Core.Player;
 using EdwinCraft.Core.Common;
+using EdwinCraft.Diagnostics;
 using System.Numerics;
 
 namespace EdwinCraft.Graphics.UI;
@@ -17,6 +18,8 @@ public sealed class HudState
     public double FrameMilliseconds { get; set; }
     /// <summary>Longest gap between two frames in the last second: shows hitches that the average hides.</summary>
     public double WorstFrameMilliseconds { get; set; }
+    /// <summary>Time the graphics card works on a frame; null when it is not measured.</summary>
+    public GpuTimes? GpuTimes { get; set; }
 
     // Player.
     /// <summary>Whether a player exists (false in frame benchmarks before the first frame).</summary>

@@ -101,6 +101,7 @@ public class Game : IStates
     private float _fps;
     private double _frameMilliseconds;
     private double _worstFrameMilliseconds;
+    private EdwinCraft.Diagnostics.GpuPartTimer? _partTimer; // Null in frame benchmarks, which measure their own way.
 
     /// <summary>The free debug camera (F1) while it is on.</summary>
     private Camera? DebugCamera => _cameras?.Debug;
@@ -174,7 +175,11 @@ public class Game : IStates
             _inputManager.SetActionBindings(Actions.Fullscreen, () => { });
             _inputManager.SetActionBindings(Actions.Borderless, () => { });
         }
-        else _playerMovement = new PlayerMovement(_player, _inputManager, settings);
+        else
+        {
+            _playerMovement = new PlayerMovement(_player, _inputManager, settings);
+            _playerRenderer.PartTimer = _partTimer = new(new TimeStamps(gpu, EdwinCraft.Diagnostics.GpuPartTimer.Slots), () => System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency);
+        }
 
         //Egui.NET
         _uiContext = new Context();
@@ -322,6 +327,7 @@ public class Game : IStates
             _fpsFrames = 0; _fpsStart = renderStart;
         }
         _benchmark?.BeginGpuFrame();
+        _partTimer?.BeginFrame(wanted: UIManager.ShowDebugUi);
         try
         {
             _playerRenderer.TimeOfDay = _context.Settings.DayNight ? _clock.TimeOfDay : null;
@@ -370,6 +376,7 @@ public class Game : IStates
         {
             UpdateHud();
             _uiIntegration.Run(ctx => _uiManager.Draw(ctx));
+            _partTimer?.Stop(EdwinCraft.Diagnostics.GpuPart.Frame);
         }
         _screenshots?.AfterFrame();
         _benchmark?.DrawWork(_playerRenderer.Coverage!.Commands, _playerRenderer.Coverage.Faces);
@@ -387,6 +394,7 @@ public class Game : IStates
         hud.Fps = _fps;
         hud.FrameMilliseconds = _frameMilliseconds;
         hud.WorstFrameMilliseconds = _worstFrameMilliseconds;
+        hud.GpuTimes = _partTimer?.Latest;
         hud.HasPlayer = true;
         hud.PlayerPosition = _playerCamera.Position;
         hud.PlayerFront = _playerCamera.Front;
@@ -576,6 +584,8 @@ public class Game : IStates
             _inputManager?.SetActionBindings(Actions.Close, () => WindowSetup.Window.Close());
             _benchmark?.Abort(_chunkProvider);
             _benchmark?.DisposeGpuTimer();
+            _partTimer?.Dispose();
+            _partTimer = null;
             _uiIntegration?.Dispose();
             _playerMovement?.Dispose();
             SavePlayer();

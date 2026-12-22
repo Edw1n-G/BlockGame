@@ -116,4 +116,12 @@ public class NoiseCalculator : IDisposable
             seed);
 
     }
+
+    /// <summary>Samples the density at single positions (block coordinates), for callers that need few scattered values.</summary>
+    internal void FillNoiseValues(Span<float> noiseOutput, ReadOnlySpan<float> x, ReadOnlySpan<float> y, ReadOnlySpan<float> z, float offsetX = 0, float offsetZ = 0)
+    {
+        if (x.Length == 0) return;
+        if (_Node == null) SetNoiseParameters();
+        _Node!.GenPositionArray3D(noiseOutput, x, y, z, offsetX, 0, offsetZ, _customSeed ?? _settings?.Seed ?? 1);
+    }
 }

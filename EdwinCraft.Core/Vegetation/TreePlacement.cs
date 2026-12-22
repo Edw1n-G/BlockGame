@@ -25,11 +25,12 @@ public static class TreePlacement
         int span = CellSize - 2 * CellMargin;
         int x = cellX * CellSize + CellMargin + (int)(hash % (ulong)span);
         int z = cellZ * CellSize + CellMargin + (int)((hash >> 8) % (ulong)span);
+        float roll = ((hash >> 16) & 0xFFFF) / 65536f;
+        if (roll >= DensestTotal(species)) return null; // In no biome: skip the biome lookup.
         Biome biome = biomeAt(x, z);
         float total = 0;
         foreach (var s in species) total += s.DensityIn(biome);
         if (total <= 0) return null;
-        float roll = ((hash >> 16) & 0xFFFF) / 65536f;
         if (roll >= Math.Min(0.95f, total)) return null;
         float pick = ((hash >> 32) & 0xFFFF) / 65536f * total;
         TreeSpecies chosen = species[^1];
@@ -39,6 +40,19 @@ public static class TreePlacement
             if (pick < 0 && s.DensityIn(biome) > 0) { chosen = s; break; }
         }
         return new TreeCandidate(x, z, chosen, (uint)(hash >> 24) ^ (uint)hash, StartMaturity(hash >> 48));
+    }
+
+    /// <summary>The highest chance per cell any biome gives these species together.</summary>
+    private static float DensestTotal(IReadOnlyList<TreeSpecies> species)
+    {
+        float most = 0;
+        for (var biome = Biome.Meadow; biome <= Biome.Snowy; biome++)
+        {
+            float total = 0;
+            for (int i = 0; i < species.Count; i++) total += species[i].DensityIn(biome);
+            most = Math.Max(most, total);
+        }
+        return most;
     }
 
     /// <summary>Shrub grid: <see cref="ShrubCellSize"/>×<see cref="ShrubCellSize"/> cells, aligned with the tree cells.</summary>
@@ -57,11 +71,12 @@ public static class TreePlacement
         ulong hash = TerrainGenerator.TreeHash(worldSeed ^ 0x5B2B5, cellX, cellZ);
         int x = cellX * ShrubCellSize + (int)(hash % ShrubCellSize);
         int z = cellZ * ShrubCellSize + (int)((hash >> 8) % ShrubCellSize);
+        float roll = ((hash >> 16) & 0xFFFF) / 65536f;
+        if (roll >= DensestTotal(shrubs)) return null;
         Biome biome = biomeAt(x, z);
         float total = 0;
         foreach (var s in shrubs) total += s.DensityIn(biome);
         if (total <= 0) return null;
-        float roll = ((hash >> 16) & 0xFFFF) / 65536f;
         if (roll >= Math.Min(0.95f, total)) return null;
         int treeCellX = (int)MathF.Floor((float)x / CellSize), treeCellZ = (int)MathF.Floor((float)z / CellSize);
         for (int dx = -1; dx <= 1; dx++)

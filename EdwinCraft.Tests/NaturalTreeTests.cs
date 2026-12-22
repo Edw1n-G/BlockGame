@@ -190,22 +190,47 @@ public class NaturalTreeTests
         public bool IsFluid(ushort block) => block == 3;
     }
 
+    private static Forest FlatForest(IReadOnlyList<TreeSpecies> species, Biome biome, FlatTerrain terrain) =>
+        new(species, (_, _) => biome, terrain, tile => FlatPlants(species, biome, tile));
+
+    /// <summary>What the generator would find on <see cref="FlatTerrain"/>.</summary>
+    private static List<GeneratedPlant> FlatPlants(IReadOnlyList<TreeSpecies> species, Biome biome, VegetationTile tile)
+    {
+        var plants = new List<GeneratedPlant>();
+        if (tile.Y != 0) return plants;
+        var trees = species.Where(s => s.Layer == TreeLayer.Tree).ToList();
+        var shrubs = species.Where(s => s.Layer == TreeLayer.Shrub).ToList();
+        for (int x = -16; x < 16; x++)
+        for (int z = -16; z < 16; z++)
+        {
+            if (x is >= -8 and < 8 && z is >= -8 and < 8) Add(TreePlacement.InCell(1, x, z, (_, _) => biome, trees));
+            Add(TreePlacement.ShrubInCell(1, x, z, (_, _) => biome, shrubs, trees));
+        }
+        return plants;
+
+        void Add(TreeCandidate? candidate)
+        {
+            if (candidate is { } c && VegetationTile.Of(c.X, 9, c.Z) == tile)
+                plants.Add(new GeneratedPlant(c.X, 10, c.Z, c.Species, c.Seed, c.Maturity));
+        }
+    }
+
     [Fact]
     public void ForestPlacesTreesOnTheGroundGrowsThemAndFellsThem()
     {
         var terrain = new FlatTerrain();
-        var forest = new Forest(Species, 1, (_, _) => Biome.Forest, terrain);
-        forest.Update(new Vector3(0, 20, 0), 40, 0.01f, placementBudget: 10_000);
+        var forest = FlatForest(Species, Biome.Forest, terrain);
+        forest.Update(new Vector3(0, 20, 0), 40, 64, 0.01f);
         Assert.True(forest.TreeCount > 20);
-        Assert.Contains(forest.Nearby(0, 0, 40), t => t.Species.Layer == TreeLayer.Shrub);
-        var tree = forest.Nearby(0, 0, 40).First();
+        Assert.Contains(forest.Nearby(0, 10, 0, 40), t => t.Species.Layer == TreeLayer.Shrub);
+        var tree = forest.Nearby(0, 10, 0, 40).First();
         Assert.Equal(10, tree.Y);
 
         // Growth: a sapling planted on grass grows over its species' time.
         Assert.True(forest.Plant(30, 10, 30, 1) || forest.Plant(31, 10, 33, 2));
-        var sapling = forest.Nearby(30, 30, 3).First(t => t.Maturity == 0);
+        var sapling = forest.Nearby(30, 10, 30, 3).First(t => t.Maturity == 0);
         forest.GrowthRate = 1000;
-        forest.Update(new Vector3(0, 20, 0), 40, 1);
+        forest.Update(new Vector3(0, 20, 0), 40, 64, 1);
         Assert.True(sapling.Maturity > 0.3f);
 
         // Felling: a ray at the trunk removes the whole tree.
@@ -217,19 +242,19 @@ public class NaturalTreeTests
         if (cut.Felled) Assert.Equal(before - 1, forest.TreeCount);
 
         // Taking the ground away fells a tree as well.
-        var other = forest.Nearby(0, 0, 40).First();
+        var other = forest.Nearby(0, 10, 0, 40).First();
         terrain.Edits[(other.X, other.Y - 1, other.Z)] = 0;
         int count = forest.TreeCount;
-        forest.Update(new Vector3(0, 20, 0), 40, 1.1f);
+        forest.Update(new Vector3(0, 20, 0), 40, 64, 1.1f);
         Assert.Equal(count - 1, forest.TreeCount);
     }
 
     [Fact]
     public void ThickTrunksBlockMovementNearThePlayer()
     {
-        var forest = new Forest(Species, 1, (_, _) => Biome.Forest, new FlatTerrain());
-        forest.Update(new Vector3(0, 20, 0), 40, 0.01f, placementBudget: 10_000);
-        var grown = forest.Nearby(0, 0, 20).FirstOrDefault(t => t.Maturity >= 1);
+        var forest = FlatForest(Species, Biome.Forest, new FlatTerrain());
+        forest.Update(new Vector3(0, 20, 0), 40, 64, 0.01f);
+        var grown = forest.Nearby(0, 10, 0, 20).FirstOrDefault(t => t.Maturity >= 1);
         Assert.NotNull(grown);
         Assert.True(forest.IsTrunkCell(grown!.X, grown.Y, grown.Z));
         Assert.False(forest.IsTrunkCell(grown.X, grown.Y + 40, grown.Z));
@@ -241,21 +266,21 @@ public class NaturalTreeTests
         string dir = Path.Combine(Path.GetTempPath(), "ec-forest-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var forest = new Forest(Species, 1, (_, _) => Biome.Forest, new FlatTerrain());
-            forest.Update(new Vector3(0, 20, 0), 40, 0.01f, placementBudget: 10_000);
-            var felled = forest.Nearby(0, 0, 40).First();
-            var trimmed = forest.Nearby(0, 0, 40).First(t => t != felled && t.Skeleton.Branches.Count > 2);
+            var forest = FlatForest(Species, Biome.Forest, new FlatTerrain());
+            forest.Update(new Vector3(0, 20, 0), 40, 64, 0.01f);
+            var felled = forest.Nearby(0, 10, 0, 40).First();
+            var trimmed = forest.Nearby(0, 10, 0, 40).First(t => t != felled && t.Skeleton.Branches.Count > 2);
             forest.Cut(new TreeHit(felled, 0, 1));
             forest.Cut(new TreeHit(trimmed, 1, 1));
             int count = forest.TreeCount;
             ForestStore.Save(forest, dir);
 
-            var loaded = new Forest(Species, 1, (_, _) => Biome.Forest, new FlatTerrain());
+            var loaded = FlatForest(Species, Biome.Forest, new FlatTerrain());
             Assert.True(ForestStore.TryLoad(loaded, dir));
-            loaded.Update(new Vector3(0, 20, 0), 40, 0.01f, placementBudget: 10_000);
+            loaded.Update(new Vector3(0, 20, 0), 40, 64, 0.01f);
             Assert.Equal(count, loaded.TreeCount);
-            Assert.DoesNotContain(loaded.Nearby(0, 0, 40), t => t.X == felled.X && t.Z == felled.Z);
-            var back = loaded.Nearby(0, 0, 40).Single(t => t.X == trimmed.X && t.Z == trimmed.Z);
+            Assert.DoesNotContain(loaded.Nearby(0, 10, 0, 40), t => t.X == felled.X && t.Z == felled.Z);
+            var back = loaded.Nearby(0, 10, 0, 40).Single(t => t.X == trimmed.X && t.Z == trimmed.Z);
             Assert.Equal(trimmed.Removed, back.Removed);
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
@@ -265,32 +290,32 @@ public class NaturalTreeTests
     public void RemoteCutsAndPlantsApplyOnceAndWaitForTreesNotPlacedYet()
     {
         var terrain = new FlatTerrain();
-        var forest = new Forest(Species, 1, (_, _) => Biome.Forest, terrain);
-        forest.Update(new Vector3(0, 20, 0), 40, 0.01f, placementBudget: 10_000);
-        var tree = forest.Nearby(0, 0, 40).First(t => t.Skeleton.Branches.Count > 3);
+        var forest = FlatForest(Species, Biome.Forest, terrain);
+        forest.Update(new Vector3(0, 20, 0), 40, 64, 0.01f);
+        var tree = forest.Nearby(0, 10, 0, 40).First(t => t.Skeleton.Branches.Count > 3);
         uint branch = tree.Skeleton.Branches[2].Key;
-        Assert.Null(forest.ApplyCut(tree.X, tree.Z, branch));
+        Assert.Null(forest.ApplyCut(tree.X, tree.Y, tree.Z, branch));
         Assert.Contains(branch, tree.Removed);
-        Assert.Null(forest.ApplyCut(tree.X, tree.Z, branch)); // Twice: no change.
+        Assert.Null(forest.ApplyCut(tree.X, tree.Y, tree.Z, branch)); // Twice: no change.
         int count = forest.TreeCount;
-        Assert.Same(tree, forest.ApplyCut(tree.X, tree.Z, 0));
+        Assert.Same(tree, forest.ApplyCut(tree.X, tree.Y, tree.Z, 0));
         Assert.Equal(count - 1, forest.TreeCount);
 
         // A tree outside the placed area gets its cut when it is placed: a felled one never appears.
-        var other = new Forest(Species, 1, (_, _) => Biome.Forest, terrain);
-        var far = forest.Nearby(0, 0, 40).OrderByDescending(t => Math.Abs(t.X) + Math.Abs(t.Z)).First();
-        other.ApplyCut(far.X, far.Z, 0);
-        other.Update(new Vector3(0, 20, 0), 40, 0.01f, placementBudget: 10_000);
-        Assert.DoesNotContain(other.Nearby(far.X, far.Z, 0), t => t.X == far.X && t.Z == far.Z);
+        var other = FlatForest(Species, Biome.Forest, terrain);
+        var far = forest.Nearby(0, 10, 0, 40).OrderByDescending(t => Math.Abs(t.X) + Math.Abs(t.Z)).First();
+        other.ApplyCut(far.X, far.Y, far.Z, 0);
+        other.Update(new Vector3(0, 20, 0), 40, 64, 0.01f);
+        Assert.DoesNotContain(other.Nearby(far.X, 10, far.Z, 0), t => t.X == far.X && t.Z == far.Z);
 
         // A planted sapling appears once, also when the ground loads later.
         var free = (X: 50, Z: 50);
-        while (forest.Nearby(free.X, free.Z, 2).Any()) free.X++;
+        while (forest.Nearby(free.X, 10, free.Z, 2).Any()) free.X++;
         forest.ApplyPlant(free.X, 10, free.Z, 7);
         forest.ApplyPlant(free.X, 10, free.Z, 7);
-        Assert.Single(forest.Nearby(free.X, free.Z, 0));
+        Assert.Single(forest.Nearby(free.X, 10, free.Z, 0));
         forest.ApplyPlant(100, 10, 0, 7); // Not loaded: waits.
-        Assert.Empty(forest.Nearby(100, 0, 0));
+        Assert.Empty(forest.Nearby(100, 10, 0, 0));
     }
 
     [Fact]
@@ -304,9 +329,9 @@ public class NaturalTreeTests
             Assert.Equal(full.Trunk.Points, trunk.Trunk.Points);
             Assert.Single(trunk.Branches);
 
-            var forest = new Forest([species], 1, (_, _) => Biome.Forest, new FlatTerrain());
+            var forest = FlatForest([species], Biome.Forest, new FlatTerrain());
             Assert.True(forest.Plant(0, 10, 0, 3, maturity));
-            var tree = forest.Nearby(0, 0, 0).Single();
+            var tree = forest.Nearby(0, 10, 0, 0).Single();
             var (height, reach) = tree.RoughBounds();
             foreach (var leaf in tree.Skeleton.Leaves)
             {
@@ -339,9 +364,9 @@ public class NaturalTreeTests
         // Saplings always grow into trees.
         for (uint roll = 0; roll < 200; roll++)
         {
-            var forest = new Forest(Species, 1, (_, _) => Biome.Forest, new FlatTerrain());
+            var forest = FlatForest(Species, Biome.Forest, new FlatTerrain());
             Assert.True(forest.Plant(0, 10, 0, roll * 7919));
-            Assert.Equal(TreeLayer.Tree, forest.Nearby(0, 0, 0).Single().Species.Layer);
+            Assert.Equal(TreeLayer.Tree, forest.Nearby(0, 10, 0, 0).Single().Species.Layer);
         }
     }
 
@@ -349,20 +374,20 @@ public class NaturalTreeTests
     public void ATreeStopsGrowingUnderARoof()
     {
         var terrain = new FlatTerrain();
-        var forest = new Forest(Species.Where(s => s.Name == "oak").ToList(), 1, (_, _) => Biome.Meadow, terrain);
+        var forest = FlatForest(Species.Where(s => s.Name == "oak").ToList(), Biome.Meadow, terrain);
         Assert.True(forest.Plant(0, 10, 0, 1, 0.3f));
-        var tree = forest.Nearby(0, 0, 0).Single();
+        var tree = forest.Nearby(0, 10, 0, 0).Single();
         for (int y = 11; y < 40; y++) terrain.Edits[(0, y, 0)] = 0;
         terrain.Edits[(0, 10 + (int)tree.Skeleton.Height + 1, 0)] = 1; // A roof just above the tip.
-        forest.Update(Vector3.Zero, 20, 1.1f);
+        forest.Update(Vector3.Zero, 20, 64, 1.1f);
         Assert.True(tree.Stunted);
         float before = tree.Maturity;
-        forest.Update(Vector3.Zero, 20, 600);
+        forest.Update(Vector3.Zero, 20, 64, 600);
         Assert.Equal(before, tree.Maturity);
         terrain.Edits.Clear();
-        forest.Update(Vector3.Zero, 20, 1.1f);
+        forest.Update(Vector3.Zero, 20, 64, 1.1f);
         Assert.False(tree.Stunted);
-        forest.Update(Vector3.Zero, 20, 600);
+        forest.Update(Vector3.Zero, 20, 64, 600);
         Assert.True(tree.Maturity > before);
     }
 }

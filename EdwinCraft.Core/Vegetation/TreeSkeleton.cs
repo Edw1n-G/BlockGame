@@ -132,6 +132,13 @@ public sealed class TreeSkeleton
         return tree;
     }
 
+    /// <summary>Height of the tree <see cref="Grow"/> would build, without building it.</summary>
+    public static float HeightOf(TreeSpecies species, uint seed, float maturity)
+    {
+        var rng = new TreeRandom(seed);
+        return species.Height * (1 + rng.Signed() * species.SizeVariation) * TreeGrowth.HeightFactor(maturity);
+    }
+
     private void Build(uint seed, IReadOnlySet<uint>? removed, bool trunkOnly = false)
     {
         var s = Species;

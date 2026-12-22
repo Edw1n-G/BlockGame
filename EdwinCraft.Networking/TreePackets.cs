@@ -3,13 +3,13 @@ namespace EdwinCraft.Networking;
 /// <summary>What happened to a tree: a cut branch (or the whole tree) or a planted sapling.</summary>
 public enum TreeEventKind : byte
 {
-    /// <summary>The branch with key <see cref="TreeEvent.Value"/> of the tree on column (X, Z) was cut; key 0 fells the tree.</summary>
+    /// <summary>The branch with key <see cref="TreeEvent.Value"/> of the tree standing in cell (X, Y, Z) was cut; key 0 fells the tree.</summary>
     Cut = 0,
     /// <summary>A sapling was planted in cell (X, Y, Z); <see cref="TreeEvent.Value"/> is the roll that picks species and shape.</summary>
     Plant = 1,
 }
 
-/// <summary>One tree change. Trees are identified by their base column, which is unique (trees never stand closer).</summary>
+/// <summary>One tree change. Trees are identified by the cell their trunk base stands in.</summary>
 public readonly record struct TreeEvent(TreeEventKind Kind, int X, int Y, int Z, uint Value);
 
 /// <summary>Client → server: tree changes the sender made.</summary>

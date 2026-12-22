@@ -45,20 +45,51 @@ for testing. A tree whose ground is gone topples; one whose tip reaches a solid 
 `TreeMesher.Build(trees, detail, ...)` turns skeletons into one vertex/index list (36-byte `TreeVertex`). Detail 0
 is the close mesh (8-sided trunk, 3 crossed leaf cards per leaf); 1-3 drop sides, twigs and every second or fourth
 leaf (made larger to keep the crown's volume). A full-grown oak is about 4-7k triangles at detail 0 and under 700
-at detail 3. The mesher is CPU-only, so the far terrain can later use detail 3 for vegetation in LOD chunks.
-`Trees` batches every 16×16-column region into one mesh per detail level, built on worker threads; detail
-switches at 40, 96 and 180 blocks. `tree.vert/frag` add wind sway and leaf flutter and alpha-test the leaf
+at detail 3. `Trees` batches every `ForestRegion` (16×16 columns, 128 blocks high) into one mesh per detail level,
+built on worker threads; detail switches at 40, 96 and 180 blocks. `tree.vert/frag` add wind sway and leaf flutter and alpha-test the leaf
 textures (procedural `TreeTextures`, 32×32 per layer).
 
 `EdwinCraft --tree-shot out.png [--detail n] [--seed n]` renders every species at six growth stages next to a
 player figure; `--trees` is a live view.
 
-## Placement and saving
+## Placement: the same trees at every distance
 
-`TreePlacement.InCell` decides per 8×8-column cell and species from the world seed and biome, so the same world
-always gets the same forest. Placement waits until the ground column is loaded and open to the sky. Regions,
-decided cells, every tree's maturity and its cut branches are saved in `trees.bin` in the world folder
-(`ForestStore`).
+`VegetationGenerator.Generate(tile)` lists every plant of a `VegetationTile` (256³ blocks) without loading a chunk:
+
+1. `TreePlacement.InCell`/`ShrubInCell` pick at most one plant per 8×8 (trees) or 4×4 (shrubs) cell from the world
+   seed and biome.
+2. The ground under each candidate comes from the terrain density itself: a 16-block grid finds where a surface can be,
+   samples 8 blocks apart find solid below air, and halving finds the exact block. Rock or air layers thinner than
+   8 blocks can go unnoticed, but then on every level alike.
+3. The plant stands on every such surface in its column (the terrain has floating islands at all heights) that is grass
+   or snow and has 20 air blocks above.
+
+It is a pure function, and it is the only source of trees: `Forest` plants the tiles around the player from it, and
+`FarVegetation` shows the tiles in the distance from it. So a tree at (100, 100, 100) up close is at (100, 100, 100)
+on every LOD level. Once a tile is planted, the forest is right (trees grow, get cut, are planted), and the distance
+shows the forest's trees. The generator knows nothing of block edits: when the chunk under a new tree loads and its
+ground is gone or built over, the tree is removed quietly.
+
+Planted tiles, every tree's maturity and its cut branches are saved in `trees.bin` in the world folder (`ForestStore`).
+Version 1 files (one tree per cell and column) load: their trees and felled cells stay as they are.
+
+## Distant plants
+
+Beyond the tree meshes, `FarPlantRenderer` draws each plant as one upright picture facing the camera, 8 bytes per plant
+(`FarPlant`: block in its tile, picture, height, tile slot) and one indirect draw for all tiles in the player's view.
+The pictures (`PlantSprites`: species × 5 growth stages × 3 shapes, 128×128 with mipmaps) are taken from the real tree
+meshes when the world starts. So position, species, size and age are the tree's own; the exact branches are those of
+one of three sample trees until the mesh takes over.
+
+- Range: from the LOD0 render distance (horizontally and vertically) to the end of LOD4, 5,120 blocks with the default
+  far terrain detail (`FarPlantSelection.Radius`). Off when far terrain is off.
+- Handover: `tree.frag` and `fartree.frag` share one screen pattern over the last 40 blocks, so each pixel shows
+  exactly one of the two.
+- Coarse ground: far terrain cells are 2 to 16 blocks, so the ground drawn there can lie above or below the real one.
+  Plants keep their real position; `fartree.vert` moves only their depth two cells towards the camera, so such ground
+  does not hide them. Where the coarse ground is lower, a plant can seem to float by less than a cell.
+- Loading: tiles are generated nearest first as `Background` jobs.
+- F1 (debug camera) keeps the player's choice of tiles, detail and handover.
 
 ## Felling and saplings
 
@@ -87,5 +118,5 @@ fits the biome. Crafting makes one from 4 tree leaves and 1 dirt. Digging out th
 ## Overlay and wind
 
 The Player Information window's "Aimed block" line names an aimed tree instead (species, trunk/branch/twig,
-height, growth), and the block outline behind it is hidden. Trees sway harder while it rains. The forest ends at the
-terrain render distance; trees dither out over the last 40 blocks (`TreeRenderer.FadeEnd`) instead of popping.
+height, growth), and the block outline behind it is hidden. Trees sway harder while it rains. The
+tree meshes end at the terrain render distance, where the distant pictures take over (`TreeRenderer.FadeEnd`).

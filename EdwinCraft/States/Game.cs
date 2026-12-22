@@ -73,6 +73,7 @@ public class Game : IStates
     private BlockParticles? _particles;
     private CharacterCast? _characters;
     private Multiplayer? _multiplayer;
+    private Chat? _chat;
     private Trees? _trees;
     private ChestStorage? _chests;
     private EdwinCraft.Graphics.Passes.CharacterPass? _characterPass;
@@ -222,6 +223,7 @@ public class Game : IStates
         _inputManager.SetActionBindings(Actions.ToggleLodColors, () => _playerRenderer.LodColors = !_playerRenderer.LodColors);
         _inputManager.SetActionBindings(Actions.ToggleMinimap, () => Minimap.Visible = !Minimap.Visible);
         _inputManager.SetActionBindings(Actions.ToggleCrafting, ToggleCrafting);
+        _inputManager.SetActionBindings(Actions.OpenChat, OpenChat);
         // Escape pauses instead of closing the window; TryExit restores the close binding.
         _inputManager.SetActionBindings(Actions.Close, TogglePause);
         _inputManager.SetActionBindings(Actions.ToggleDebugUi, () => UIManager.ShowDebugUi = !UIManager.ShowDebugUi);
@@ -251,6 +253,11 @@ public class Game : IStates
             _multiplayer = new Multiplayer(join, _player, _playerMovement, world, _context.Rules, _characters);
             _multiplayer.ClockReceived += c => _clock.Follow(c.TimeOfDay, c.WeatherSeconds, c.DayLengthSeconds);
             _systems.Add(_multiplayer);
+            _chat = new Chat(_inputManager, _multiplayer.SendChat);
+            _chat.Done += () => { if (_paused) TogglePause(); };
+            _multiplayer.ChatReceived += _chat.OnLine;
+            _multiplayer.PlayersChanged += _chat.OnPlayers;
+            _systems.Add(_chat);
         }
 
         if (settings.Trees && settings.NaturalTrees)
@@ -422,6 +429,7 @@ public class Game : IStates
         hud.NodeEditorStatus = NodeEditorSession.Active?.Status;
         hud.LiveTree = NodeEditorSession.LiveTree;
         hud.ShowingWorldGraph = NodeEditorSession.Active?.ShowingWorldGraph == true;
+        hud.Chat = _chat;
         hud.ServerStatus = _multiplayer?.Status;
     }
 
@@ -533,6 +541,13 @@ public class Game : IStates
         TogglePause();
     }
 
+    private void OpenChat()
+    {
+        if (_paused || _chat is not { } chat) return;
+        chat.Open();
+        TogglePause();
+    }
+
     private void TogglePause()
     {
         _paused = !_paused;
@@ -540,6 +555,7 @@ public class Game : IStates
         {
             _craftingOpen = false;
             _chests?.Close();
+            _chat?.Close();
         }
         _player.InteractionEnabled = !_paused;
         if (_paused) _inputManager.UnlockMouse();
@@ -596,6 +612,7 @@ public class Game : IStates
             _systems.Clear();
             _cameras = null;
             _multiplayer = null;
+            _chat = null;
             _trees = null;
             _chests = null;
             _weather = null;

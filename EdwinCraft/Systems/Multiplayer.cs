@@ -157,6 +157,14 @@ public sealed class Multiplayer : IGameSystem
         !_ended && _replication.Network.Welcome is { } welcome &&
         _replication.Network.Send(new ChestMovePacket(welcome.ConnectionGeneration, x, y, z, block, amount)) == SendResult.Sent;
 
+    /// <summary>Raised for every chat line, this player's own included, and whenever someone joins or leaves.</summary>
+    public event Action<ChatLinePacket>? ChatReceived;
+    public event Action<PlayerListPacket>? PlayersChanged;
+
+    /// <summary>Says something to everyone; false once the connection ended.</summary>
+    public bool SendChat(string text) => !_ended && _replication.Network.Welcome is { } welcome &&
+        _replication.Network.Send(new ChatSayPacket(welcome.ConnectionGeneration, text)) == SendResult.Sent;
+
     /// <summary>Whether the server still runs the world, also while this player has a menu open.</summary>
     public bool Connected => !_ended;
 
@@ -189,6 +197,16 @@ public sealed class Multiplayer : IGameSystem
         if (packet is WorldClockPacket clock)
         {
             ClockReceived?.Invoke(clock);
+            return;
+        }
+        if (packet is ChatLinePacket line)
+        {
+            ChatReceived?.Invoke(line);
+            return;
+        }
+        if (packet is PlayerListPacket list)
+        {
+            PlayersChanged?.Invoke(list);
             return;
         }
         if (packet is ChestContentsPacket chest)

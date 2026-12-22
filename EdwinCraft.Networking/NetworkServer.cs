@@ -173,7 +173,10 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
             case (Stage.Joined, RespawnPacket respawn) when respawn.ConnectionGeneration == state.Player!.ConnectionGeneration:
                 PacketReceived?.Invoke(state.Player, respawn);
                 break;
-            case (Stage.Joined, InputBatchPacket or BlockEditsPacket or HitPacket or NpcHitPacket or TreeEditsPacket or ChestMovePacket or SleepPacket or RespawnPacket):
+            case (Stage.Joined, ChatSayPacket say) when say.ConnectionGeneration == state.Player!.ConnectionGeneration:
+                PacketReceived?.Invoke(state.Player, say);
+                break;
+            case (Stage.Joined, InputBatchPacket or BlockEditsPacket or HitPacket or NpcHitPacket or TreeEditsPacket or ChestMovePacket or SleepPacket or RespawnPacket or ChatSayPacket):
                 break; // Left over from an earlier connection generation: ignore.
             default:
                 Reject(state, RejectReason.ProtocolViolation, $"unexpected {packet!.Id} during {state.Stage}");

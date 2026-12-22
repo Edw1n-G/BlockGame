@@ -49,6 +49,7 @@ public static class ActionCatalog
         new(Actions.ToggleThirdPerson, Key.F5, null, "action.third_person", ActionCategory.View),
         new(Actions.Screenshot, Key.F2, null, "action.screenshot", ActionCategory.View),
         new(Actions.ToggleDebugUi, Key.F3, null, "action.debug_ui", ActionCategory.View),
+        new(Actions.OpenChat, Key.T, null, "action.chat", ActionCategory.Window),
         new(Actions.ToggleMouseLock, Key.F, null, "action.mouse_lock", ActionCategory.Window),
         new(Actions.Close, Key.Escape, null, "action.pause", ActionCategory.Window),
         new(Actions.Fullscreen, Key.F11, null, "action.fullscreen", ActionCategory.Window),

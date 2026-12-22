@@ -99,6 +99,7 @@ public sealed class DedicatedServer : IDisposable
         Replication.Network.PlayerJoined += p => _log($"[Server] {p.Name} joined as player {p.PlayerId}.");
         Replication.Network.JoinRejected += why => _log($"[Server] Join rejected: {why}");
         Replication.Network.PlayerLeft += (p, cause) => _log($"[Server] {p.Name} left ({cause}).");
+        Replication.Chat.Said += (name, text) => _log($"[Chat] {name}: {text}");
         Replication.StartOf = StartOf;
         Replication.PlayerLeaving += Remember;
         Replication.Network.MayUseName = (name, key) => key == _botIdentity.Id || _players.MayUse(name, key);

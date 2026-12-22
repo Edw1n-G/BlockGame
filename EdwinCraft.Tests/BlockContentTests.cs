@@ -134,11 +134,20 @@ public sealed class BlockContentTests : IDisposable
         had.UnionWith(EdwinCraft.Core.Vegetation.TreeSpecies.LoadAll().Select(tree => tree.Fruit).Where(fruit => fruit != ""));
         had.UnionWith(EdwinCraft.Core.Terrain.Caverns.CavernDefinition.Shipped.SelectMany(c => c.Growths.SelectMany(g => new[] { g.Block, g.Stem })
             .Append(c.Floor).Append(c.Wall).Append(c.Light)).Where(block => block != ""));
-        // A furnace melts what fits into it, as soon as one can be made.
+        // What blocks give, what grows out of seeds, what a furnace melts and what is made of all that, until nothing new comes.
         var made = Crafting.Definitions.Select(d => (d.Output, Inputs: d.Inputs.Select(i => i.Block).Concat(d.Station is { } station ? [station] : Array.Empty<string>()).ToArray())).Concat(Smelting.Load(registry).Recipes
             .Select(r => (Output: registry.GetBlockName(r.Output)!, Inputs: new[] { registry.GetBlockName(r.Input)!, "core:furnace" }))).ToList();
-        while (made.FirstOrDefault(d => !had.Contains(d.Output) && d.Inputs.All(had.Contains)) is { Output: not null } next)
-            had.Add(next.Output);
+        for (int before = 0; before != had.Count;)
+        {
+            before = had.Count;
+            foreach (ushort id in had.Select(registry.GetBlockId).ToList())
+            {
+                foreach (var drop in registry.DropsOf(id) ?? []) had.Add(registry.GetBlockName(drop.Block)!);
+                if (registry.PlantOf(id) is var plant and not 0) had.Add(registry.GetBlockName(plant)!);
+                if (registry.SlowChangeOf(id) is { } next) had.Add(registry.GetBlockName(next.Into)!);
+            }
+            had.UnionWith(made.Where(d => d.Inputs.All(had.Contains)).Select(d => d.Output).ToList());
+        }
         if (had.Contains("core:furnace")) had.Add("core:furnace_lit");
         had.UnionWith(had.Select(registry.GetBlockId).Where(registry.IsDoor).Select(id => registry.GetBlockName(registry.OtherDoor(id))!).ToList());
         had.UnionWith(had.Select(registry.GetBlockId).Where(id => registry.SlabOf(id) != null).Select(id => registry.GetBlockName(registry.SlabOf(id)!.Value.Top)!).ToList());

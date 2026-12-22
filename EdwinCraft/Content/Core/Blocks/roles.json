@@ -17,5 +17,7 @@
   "furnace_lit": "core:furnace_lit",
   "sapling": "core:tree_sapling",
   "path": "core:path",
+  "field": "core:field",
+  "wet_field": "core:wet_field",
   "starting_block": "core:dirt"
 }

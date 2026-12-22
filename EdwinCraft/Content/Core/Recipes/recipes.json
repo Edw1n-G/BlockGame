@@ -28,6 +28,9 @@
   { "output": "core:workbench", "count": 1, "inputs": { "core:wood_planks": 4 } },
   { "output": "core:furnace", "count": 1, "inputs": { "core:stone": 8 } },
   { "output": "core:chest", "count": 1, "inputs": { "core:wood_planks": 8 } },
+  { "output": "core:stove", "count": 1, "station": "core:workbench", "inputs": { "core:bricks": 4, "core:stone": 4 } },
+  // Bakes to bread on a stove.
+  { "output": "core:dough", "count": 1, "inputs": { "core:wheat": 2 } },
   { "output": "core:door", "count": 1, "station": "core:workbench", "inputs": { "core:wood_planks": 6 } },
   // Tools: the player works with the best one carried, see "tool" in the block files.
   { "output": "core:wooden_pickaxe", "count": 1, "inputs": { "core:wood_planks": 4 } },

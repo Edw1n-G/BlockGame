@@ -51,6 +51,17 @@ public sealed class ServerBlocks
     /// <summary>Raised with the player just before an accepted edit changes the world.</summary>
     public event Action<int, BlockChange>? Changing;
 
+    /// <summary>Raised after a player's accepted or a restored edit changed the world.</summary>
+    public event Action<BlockChange>? Changed;
+
+    /// <summary>A change the server makes by itself: kept and sent to everyone like an edit.</summary>
+    public void Change(BlockChange change)
+    {
+        _setBlock(change.X, change.Y, change.Z, change.Block);
+        _edits[(change.X, change.Y, change.Z)] = change.Block;
+        _accepted.Add(change);
+    }
+
     public void Admit(ConnectedPlayer sender, BlockEditsPacket packet)
     {
         if (_stateOf(sender.PlayerId) is not { } state) return;
@@ -68,6 +79,7 @@ public sealed class ServerBlocks
                 _setBlock(change.X, change.Y, change.Z, change.Block);
                 _edits[(change.X, change.Y, change.Z)] = change.Block;
                 _accepted.Add(change);
+                Changed?.Invoke(change);
             }
             else
             {
@@ -77,14 +89,6 @@ public sealed class ServerBlocks
             }
         }
         _buckets[sender.PlayerId] = (tokens, _now);
-    }
-
-    /// <summary>The server itself changes a block (a furnace catches fire): kept and sent to everyone like a player's edit.</summary>
-    public void Change(BlockChange change)
-    {
-        _setBlock(change.X, change.Y, change.Z, change.Block);
-        _edits[(change.X, change.Y, change.Z)] = change.Block;
-        _accepted.Add(change);
     }
 
     private static bool InReach(Vector3 cell, Vector3 eye, bool canFall)
@@ -111,6 +115,7 @@ public sealed class ServerBlocks
             if (e.Block >= _blockCount) continue;
             _setBlock(e.X, e.Y, e.Z, e.Block);
             _edits[(e.X, e.Y, e.Z)] = e.Block;
+            Changed?.Invoke(e);
         }
     }
 

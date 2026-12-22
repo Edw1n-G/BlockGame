@@ -302,6 +302,7 @@ public class Game : IStates
         _conversations = new Conversations(registry, () => DayCycle.Nightness(_clock.Daylight) > 0.5f, () => _clock.RainIntensity > 0.1f);
         _conversations.Opened += () => { if (!_paused) TogglePause(); };
         _systems.Add(_conversations);
+        _systems.Add(new CookingEffects(_player, world, registry, _particles, (position, sound) => _ambience?.PlayEffect(position, sound)));
         _systems.Add(new Combat(_player, _characters, () => _multiplayer, (position, sound) => _ambience?.PlayEffect(position, sound)) { UseOf = _conversations.UseOf });
 
         _systems.Add(new Hand(_gpu, _player, _inputManager, _characters.Models.GetValueOrDefault(CharacterModel.PlayerName), _playerRenderer, registry));
@@ -322,6 +323,9 @@ public class Game : IStates
             _systems.Add(_ambience);
         }
         _systems.Add(new WorldRulesTick(_context.Rules, _playerCamera, () => NodeEditorSession.Active?.LiveTreeApplied == true));
+        // On a server the fields are the server's.
+        if (_multiplayer == null)
+            _systems.Add(new Growing(world, registry, _context.Rules, _context.ChunkStore?.Directory, () => NodeEditorSession.Active?.LiveTreeApplied == true));
         _screenshots = new Screenshots(_gpu, _inputManager);
         _systems.Add(_screenshots);
         if (_ambience is { } ambience)

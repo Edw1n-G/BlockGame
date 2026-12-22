@@ -11,7 +11,12 @@
     "isSolid": true,
     "isTransparent": false,
     "lightEmission": 0,
-    "tint": "grass"
+    "tint": "grass",
+    "drops": [
+      { "block": "core:grass" },
+      { "block": "core:wheat_seeds", "chance": 0.15 },
+      { "block": "core:potato", "chance": 0.04 }
+    ]
   },
   "textures": {
     "top": "core:grass",

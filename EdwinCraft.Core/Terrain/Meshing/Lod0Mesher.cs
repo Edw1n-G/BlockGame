@@ -64,6 +64,7 @@ public class Lod0Mesher : BaseMesher
             any = any || ContainsSeeThrough(neighborhood[slot], registry.SeeThroughIdArray);
         // Slabs and stairs are see-through blocks drawn as their boxes.
         var shapes = registry.ShapeTable;
+        bool[] layered = registry.LayeredTable;
         bool anyShaped = false;
         Span<uint> see = any ? stackalloc uint[RowMasks.Length] : default, shaped = any ? stackalloc uint[RowMasks.Length] : default;
         Span<uint> occluders = stackalloc uint[RowMasks.Length];
@@ -110,11 +111,12 @@ public class Lod0Mesher : BaseMesher
                 int blockRow = x * 256 + y * 16;
                 if (any)
                 {
-                    // Toward a see-through block only when it is of another kind (no faces inside a glass pane).
+                    // Toward a see-through block only when it is of another kind (no faces inside a glass pane) or stalks.
                     for (uint rest = self & RowMasks.Toward(see, x, y, direction); rest != 0; rest &= rest - 1)
                     {
                         int z = BitOperations.TrailingZeroCount(rest) - 1;
-                        if (BlockAt(neighborhood, x + direction.X, y + direction.Y, z + direction.Z) != blocks[blockRow + z])
+                        ushort own = blocks[blockRow + z];
+                        if (layered[own] || BlockAt(neighborhood, x + direction.X, y + direction.Y, z + direction.Z) != own)
                             visible |= 1u << (z + 1);
                     }
                 }
@@ -152,9 +154,11 @@ public class Lod0Mesher : BaseMesher
             {
                 ox += dx; oy += dy; oz += dz;
                 if (((occluders[RowMasks.Index(ox, oy)] >> (oz + 1)) & 1) != 0) continue;
-                var next = shapes[BlockAt(neighborhood, ox, oy, oz)];
+                ushort nextBlock = BlockAt(neighborhood, ox, oy, oz);
+                var next = shapes[nextBlock];
                 // Opposite faces are 0 and 1, 2 and 3, 4 and 5.
-                if (next != BlockShape.Whole && (side & ~BlockShapes.ShapeSide(next, face ^ 1)) == 0) continue;
+                // Stalks hide nothing.
+                if (next != BlockShape.Whole && !_blockRegistry.LayeredTable[nextBlock] && (side & ~BlockShapes.ShapeSide(next, face ^ 1)) == 0) continue;
             }
             uint around = 0;
             for (int u = 0; u < 3; u++)

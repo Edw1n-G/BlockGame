@@ -82,6 +82,7 @@ public sealed class DedicatedServer : IDisposable
             new PlayerSimulation(_terrain.IsSolid, _terrain.IsFluid, settings.PlayerMoveSpeed, _terrain.ShapeAt),
             _ => new PlayerSimState(spawnFeet, 0, false, 0, 0, true));
         Replication.EnableBlocks(_terrain.GetBlock, _terrain.SetBlock, registry.BlockCount, registry.CanStand);
+        Replication.EnableSlowChanges(registry, _terrain.GetBlock);
         ushort bed = registry.GetRoleBlock(BlockRoles.Bed);
         Replication.IsBed = (x, y, z) => bed != 0 && _terrain.GetBlock(x, y, z) == bed;
         if (registry.GetRoleBlock(BlockRoles.Chest) is var chest and not 0)
@@ -137,6 +138,7 @@ public sealed class DedicatedServer : IDisposable
             {
                 var edits = EditStore.Load(file, name => _registry.TryGetBlockId(name, out ushort id) ? id : null);
                 Replication.Blocks!.Restore(edits);
+                SlowChangeStore.Load(GrowingPathFor(file), Replication.SlowChanges!);
                 var (treeEvents, picked, ages) = TreeStore.Load(TreeStore.PathFor(file));
                 Replication.Trees.Restore(treeEvents);
                 Replication.Trees.RestorePicked(picked);
@@ -252,6 +254,9 @@ public sealed class DedicatedServer : IDisposable
     /// <summary>The file with the fires of the furnaces that belongs to an edits file.</summary>
     public static string FurnacesPathFor(string editsFile) => editsFile + "." + FurnaceStore.FileName;
 
+    /// <summary>The file with what grows and cooks that belongs to an edits file.</summary>
+    public static string GrowingPathFor(string editsFile) => editsFile + "." + SlowChangeStore.FileName;
+
     /// <summary>Everything kept in files beside <paramref name="editsFile"/>.</summary>
     private void SaveTreesAndPlayers(string editsFile)
     {
@@ -262,6 +267,7 @@ public sealed class DedicatedServer : IDisposable
             ChestStore.Save(ChestsPathFor(editsFile), chests.Chests, _registry);
             if (chests.Furnaces is { } furnaces) FurnaceStore.Save(FurnacesPathFor(editsFile), furnaces, _registry);
         }
+        if (Replication.SlowChanges is { } growing) SlowChangeStore.Save(GrowingPathFor(editsFile), growing);
         RememberPlayers();
         _players.Save(PlayerStore.PathFor(editsFile));
     }

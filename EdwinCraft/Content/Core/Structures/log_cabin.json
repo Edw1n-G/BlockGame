@@ -25,7 +25,8 @@
     { "block": "core:berries", "count": 8, "chance": 0.7 },
     { "block": "core:coal_ore", "count": 4, "chance": 0.5 },
     { "block": "core:lantern", "count": 2, "chance": 0.4 },
-    { "block": "core:iron_ore", "count": 3, "chance": 0.25 }
+    { "block": "core:iron_ore", "count": 3, "chance": 0.25 },
+    { "block": "core:potato", "count": 4, "chance": 0.6 }
   ],
   "layers": [
     [

@@ -14,6 +14,7 @@
     "falls": true,
     // Half hearts it gives back when eaten.
     "food": 4,
+    "becomes": { "block": "core:baked_apple", "seconds": 15, "over": "tag:heat" },
     "sound": "leaves"
   },
   "textures": {

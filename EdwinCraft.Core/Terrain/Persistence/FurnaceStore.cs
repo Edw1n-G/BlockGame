@@ -6,7 +6,7 @@ namespace EdwinCraft.Core.Terrain.Persistence;
 
 /// <summary>
 /// The fires of <see cref="Furnaces"/> on disk, beside the <see cref="ChestStore"/> file that holds what is in them.
-/// Written to a temporary file and moved into place, so a crash never leaves half a file.
+/// Written with <see cref="SafeFile"/>, so a crash costs at most the last autosave.
 /// </summary>
 public static class FurnaceStore
 {
@@ -21,18 +21,13 @@ public static class FurnaceStore
         var saved = furnaces.Working.Select(w => new Saved(w.Cell.X, w.Cell.Y, w.Cell.Z, w.Fire.BurnSeconds,
             w.Fire.Smelting == 0 ? null : registry.GetBlockName(w.Fire.Smelting), w.Fire.Progress)).ToList();
         if (saved.Count == 0 && !File.Exists(path)) return;
-        string temp = path + ".tmp";
-        File.WriteAllText(temp, JsonSerializer.Serialize(saved));
-        File.Move(temp, path, overwrite: true);
+        SafeFile.Write(path, stream => JsonSerializer.Serialize(stream, saved));
     }
 
     /// <summary>Reads a file into <paramref name="furnaces"/>; an absent file is none. Throws <see cref="InvalidDataException"/> for a broken one.</summary>
     public static void Load(string path, Furnaces furnaces, BlockRegistry registry)
     {
-        if (!File.Exists(path)) return;
-        List<Saved?>? saved;
-        try { saved = JsonSerializer.Deserialize<List<Saved?>>(File.ReadAllText(path)); }
-        catch (JsonException e) { throw new InvalidDataException($"{path} is not a furnace file: {e.Message}"); }
+        var saved = SafeFile.Read(path, stream => JsonSerializer.Deserialize<List<Saved?>>(stream));
         foreach (var furnace in saved ?? [])
         {
             if (furnace == null) continue;

@@ -50,6 +50,9 @@ public class Renderer : IDisposable
     public float RainIntensity { get; set; }
     /// <summary>How much full rain darkens sky and light.</summary>
     public const float RainDarkening = 0.35f;
+    /// <summary>Light of a lightning flash in [0, 1]; brightens the sky and the terrain light.</summary>
+    public float Lightning { get; set; }
+    private static readonly System.Numerics.Vector3 LightningSky = new(0.72f, 0.77f, 0.95f);
     /// <summary>Block-break debris to draw after the terrain; null draws none.</summary>
     private readonly List<EdwinCraft.Graphics.Passes.IRenderPass> _passes = [];
 
@@ -266,7 +269,7 @@ public class Renderer : IDisposable
             float cover = settings.Clouds ? Clouds.Cover(RainIntensity) : 0;
             var cloudColor = System.Numerics.Vector3.Lerp(_activeShader.FogColor, System.Numerics.Vector3.One * _activeShader.Daylight, 0.7f);
             _sky.Draw(_activeShader.View, _activeShader.Projection, _activeShader.FogColor,
-                DayCycle.ZenithColor(time) * (1 - RainDarkening * Math.Clamp(RainIntensity, 0, 1)), DayCycle.SunDirection(time), DayCycle.Night(time),
+                System.Numerics.Vector3.Lerp(DayCycle.ZenithColor(time) * (1 - RainDarkening * Math.Clamp(RainIntensity, 0, 1)), LightningSky, 0.5f * Lightning), DayCycle.SunDirection(time), DayCycle.Night(time),
                 cover, Clouds.Offset(_cloudClock.Elapsed.TotalSeconds), cloudColor);
             _activeShader.Use(_gl, _camera, ViewCamera);
         }
@@ -467,6 +470,11 @@ public class Renderer : IDisposable
         if (CameraInLava) sky = InLavaColor;
         sky *= overcast;
         daylight *= overcast;
+        if (Lightning > 0 && !CameraInLava && !CameraInWater)
+        {
+            sky = System.Numerics.Vector3.Lerp(sky, LightningSky, 0.6f * Lightning);
+            daylight += (1 - daylight) * 0.75f * Lightning;
+        }
         _gl.ClearColor(sky.X, sky.Y, sky.Z, 1f);
         foreach (var shader in new[] { _terrainshader, _fluidShader })
             if (shader != null) { shader.FogColor = sky; shader.Daylight = daylight; }

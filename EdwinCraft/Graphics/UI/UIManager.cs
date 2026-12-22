@@ -20,6 +20,7 @@ public sealed class UIManager
     private readonly IUiElement _pauseMenu;
     private readonly IUiElement _craftingMenu;
     private readonly IUiElement _chestMenu;
+    private readonly FurnaceMenu _furnaceMenu;
     private readonly IUiElement[] _always;
     private readonly IUiElement[] _debug;
 
@@ -42,6 +43,7 @@ public sealed class UIManager
         var icons = new HotbarIcons();
         _craftingMenu = new CraftingMenu(hud, engine.BlockRegistry, icons, bindings);
         _chestMenu = new ChestMenu(hud, engine.BlockRegistry, icons, bindings);
+        _furnaceMenu = new FurnaceMenu(hud, engine.BlockRegistry, icons, bindings);
         _always = [new HotbarView(hud, engine.BlockRegistry, icons), new ToolsView(hud, engine.BlockRegistry, icons), new SurvivalView(hud)];
         _debug =
         [
@@ -58,7 +60,8 @@ public sealed class UIManager
         UiTheme.RemoveShadows(ctx);
         if (_pages.Draw(ctx)) return;
 
-        if (_hud.Chest != null) _chestMenu.Draw(ctx);
+        if (_hud.Chest?.Furnace != null) _furnaceMenu.Draw(ctx);
+        else if (_hud.Chest != null) _chestMenu.Draw(ctx);
         else if (_hud.CraftingOpen) _craftingMenu.Draw(ctx);
         else if (_hud.Paused) _pauseMenu.Draw(ctx);
 

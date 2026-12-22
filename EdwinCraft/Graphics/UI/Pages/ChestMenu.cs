@@ -8,7 +8,8 @@ namespace EdwinCraft.Graphics.UI.Pages;
 
 /// <summary>An open chest as the menu shows it.</summary>
 /// <param name="Move">Moves an amount of a block: positive into the chest, negative into the inventory.</param>
-public sealed record ChestView(Inventory Contents, Action<ushort, int> Move);
+/// <param name="Furnace">Set when it is a furnace.</param>
+public sealed record ChestView(Inventory Contents, Action<ushort, int> Move, FurnaceView? Furnace = null);
 
 /// <summary>An open chest beside the player's inventory; each row has buttons that move one or all of a block to the other side.</summary>
 internal sealed class ChestMenu(HudState hud, BlockRegistry registry, HotbarIcons icons, KeyBindings bindings) : IUiElement

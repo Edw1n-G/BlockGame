@@ -20,6 +20,8 @@ public class BlockRegistry : IDisposable
         public float Food { get; init; }
         public float Smoothness { get; init; }
         public float Metal { get; init; }
+        public float Fuel { get; init; }
+        public string? Gives { get; init; }
         public bool Falls { get; init; }
         public int FlowRange { get; init; }
         public float FlowSeconds { get; init; }
@@ -33,6 +35,7 @@ public class BlockRegistry : IDisposable
         public Slab? Slab { get; init; }
         public Stairs? Stairs { get; init; }
         public Tool? Tool { get; init; }
+        public bool CarriedOnly { get; init; }
     }
 
     private readonly Dictionary<string, ushort> _blockIdByName = new(StringComparer.OrdinalIgnoreCase);
@@ -235,11 +238,11 @@ public class BlockRegistry : IDisposable
         }
     }
 
-    /// <summary>Whether an ID can stand in the world: it is known and not a <see cref="Tool"/>. Air can, since that is how a block is broken.</summary>
+    /// <summary>Whether an ID can stand in the world: it is known and neither a <see cref="Tool"/> nor a material like an ingot (<c>properties.carriedOnly</c>). Air can, since that is how a block is broken.</summary>
     public bool CanStand(ushort blockId)
     {
         if (!_initialized) InitializeHeadless();
-        return blockId < _definitions.Count && _definitions[blockId].Tool == null;
+        return blockId < _definitions.Count && !_definitions[blockId].CarriedOnly;
     }
 
     private ushort[]? _seeThroughBlocks;
@@ -345,6 +348,20 @@ public class BlockRegistry : IDisposable
     {
         if (!_initialized) InitializeHeadless();
         return blockId < _definitions.Count ? _definitions[blockId].Food : 0;
+    }
+
+    /// <summary>Seconds one of the block keeps a furnace burning (<c>properties.fuel</c>); 0 when it does not burn.</summary>
+    public float GetFuel(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].Fuel : 0;
+    }
+
+    /// <summary>The block a player gets for breaking this one (<c>properties.gives</c>); the block itself when its file names none.</summary>
+    public ushort GetGiven(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count && _definitions[blockId].Gives is { } name && _blockIdByName.TryGetValue(name, out ushort id) ? id : blockId;
     }
 
     /// <summary>Largest <c>properties.flow</c>: a spill must stay smaller than a body that counts as endless.</summary>
@@ -523,6 +540,8 @@ public class BlockRegistry : IDisposable
                 Food = Math.Max(0, block.Properties?.Food ?? 0),
                 Smoothness = Math.Clamp(block.Properties?.Smoothness ?? 0, 0, 1),
                 Metal = Math.Clamp(block.Properties?.Metal ?? 0, 0, 1),
+                Fuel = Math.Max(0, block.Properties?.Fuel ?? 0),
+                Gives = NormalizeOptional(block.Properties?.Gives),
                 Shape = block.Properties?.Small == true ? BlockShape.Small : BlockShape.Whole,
                 Falls = block.Properties?.Falls ?? false,
                 FlowRange = Math.Clamp(block.Properties?.Flow ?? 0, 0, MaxFlowRange),
@@ -532,7 +551,8 @@ public class BlockRegistry : IDisposable
                 Scroll = ReadScroll(block.Properties?.Scroll, fullPath),
                 Wobble = Math.Clamp(block.Properties?.Wobble ?? 0, 0, MaxWobble),
                 Ore = block.Ore == null ? null : OreVein.From(id, block.Ore, fullPath),
-                Tool = block.Properties?.Tool is { } tool ? Tool.From(id, tool, fullPath) : null
+                Tool = block.Properties?.Tool is { } tool ? Tool.From(id, tool, fullPath) : null,
+                CarriedOnly = block.Properties?.CarriedOnly == true || block.Properties?.Tool != null
             });
 
             _blockIdByName[blockId] = id;
@@ -588,6 +608,9 @@ public class BlockRegistry : IDisposable
             SeeThrough = true,
             IsTransparent = shape == BlockShape.UpperHalf || whole.IsTransparent,
             Ore = null,
+            // Two slabs from one block must not burn twice as long.
+            Fuel = 0,
+            Gives = null,
             Shape = shape
         }));
     }

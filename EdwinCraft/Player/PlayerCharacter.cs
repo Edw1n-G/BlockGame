@@ -146,7 +146,7 @@ public class PlayerCharacter : IDisposable
         var eye = Body?.EyePosition ?? Camera.Position;
         return new(eye.X, eye.Y, eye.Z, Camera.Yaw, Camera.Pitch, IsWalking, SelectedBlockName, Health: Health.Health,
             Inventory: Inventory.ToNames(Registry.GetBlockName), Hotbar: Hotbar.ToNames(Registry.GetBlockName),
-            Bed: Bed is { } bed ? [bed.X, bed.Y, bed.Z] : null);
+            Bed: Bed is { } bed ? [bed.X, bed.Y, bed.Z] : null, ToolWear: ToolWear.ToNames(Registry));
     }
 
     /// <summary>Turns the view to a direction in degrees.</summary>
@@ -162,6 +162,7 @@ public class PlayerCharacter : IDisposable
         if (save.SelectedBlock != null) SelectBlock(save.SelectedBlock);
         Health.Restore(save.Health);
         Inventory.LoadNames(save.Inventory, name => Registry.TryGetBlockId(name, out ushort id) ? id : null);
+        ToolWear.LoadNames(save.ToolWear, Registry);
         Bed = save.Bed is [int bx, int by, int bz] ? (bx, by, bz) : null;
     }
 
@@ -314,10 +315,18 @@ public class PlayerCharacter : IDisposable
         return damage;
     }
 
-    private ushort ChestId => Registry.GetRoleBlock(BlockRoles.Chest);
+    // Blocks with something in them, which a walking player opens.
+    private bool Opens(ushort block) => block != 0 && (block == Registry.GetRoleBlock(BlockRoles.Chest)
+        || block == Registry.GetRoleBlock(BlockRoles.Furnace) || block == Registry.GetRoleBlock(BlockRoles.FurnaceLit));
 
-    /// <summary>Raised when a walking player uses the chest at a block.</summary>
+    /// <summary>Raised when a walking player uses the chest or furnace at a block.</summary>
     public event Action<int, int, int>? ChestUsed;
+
+    /// <summary>Blocks at which a walking player crafts (<see cref="Recipe.Station"/>).</summary>
+    public IReadOnlySet<ushort> CraftingStations { get; set; } = new HashSet<ushort>();
+
+    /// <summary>Raised when a walking player uses one of the <see cref="CraftingStations"/>.</summary>
+    public event Action? StationUsed;
 
     private ushort BedId => Registry.GetRoleBlock(BlockRoles.Bed);
 
@@ -476,6 +485,7 @@ public class PlayerCharacter : IDisposable
             TargetProgress = 0;
             _targetKey = null;
             hit.Act(true);
+            WearDown(hit.Tool);
         }
         return true;
     }
@@ -543,6 +553,17 @@ public class PlayerCharacter : IDisposable
     /// <summary>Breaking takes time while walking (by block hardness); flying breaks instantly.</summary>
     public BlockMining Mining { get; } = new();
 
+    /// <summary>How worn the carried tools are.</summary>
+    public ToolWear ToolWear { get; } = new();
+
+    /// <summary>Raised when a tool is worn out and gone.</summary>
+    public event Action<Tool>? ToolBroke;
+
+    private void WearDown(Tool? tool)
+    {
+        if (tool != null && ToolWear.Use(tool, Inventory)) ToolBroke?.Invoke(tool);
+    }
+
     /// <summary>The tool the walking player is working with right now; null for bare hands or while doing nothing.</summary>
     public Tool? ToolInUse { get; private set; }
 
@@ -554,7 +575,11 @@ public class PlayerCharacter : IDisposable
         (int, int, int)? target = hit.Hit ? (hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z) : null;
         ushort block = hit.Hit ? GetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z) : (ushort)0;
         ToolInUse = block == 0 ? null : Toolbox.For(block, Inventory, Registry);
-        if (Mining.Update((float)seconds, target, Registry.GetHardness(block), held, ToolInUse?.Speed ?? 1)) BreakBlock(hit);
+        if (Mining.Update((float)seconds, target, Registry.GetHardness(block), held, ToolInUse?.Speed ?? 1))
+        {
+            BreakBlock(hit);
+            WearDown(ToolInUse);
+        }
     }
 
     private void DestroyBlock()
@@ -628,9 +653,14 @@ public class PlayerCharacter : IDisposable
                 SleepIn(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z);
                 return;
             }
-            if (IsWalking && ChestId != 0 && GetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z) == ChestId)
+            if (IsWalking && Opens(GetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z)))
             {
                 if (!repeated && AimedTarget() == null) ChestUsed?.Invoke(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z);
+                return;
+            }
+            if (IsWalking && CraftingStations.Contains(GetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z)))
+            {
+                if (!repeated && AimedTarget() == null) StationUsed?.Invoke();
                 return;
             }
             if (Rules.DoorAt(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z) is { } door)

@@ -5,6 +5,8 @@
     "tag:leaves"
   ],
   "properties": {
+    // Seconds one keeps a furnace burning.
+    "fuel": 2,
     "hardness": 0.2,
     "isSolid": true,
     "isTransparent": true,

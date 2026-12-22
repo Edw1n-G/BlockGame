@@ -5,8 +5,8 @@
         "tag:not_on_starting_hotbar"
     ],
     "properties": {
-        // Breaks blocks tagged "tag:mineable_axe" this many times faster while a walking player carries it.
-        "tool": { "kind": "axe", "speed": 1.5 }
+        // Breaks blocks tagged "tag:mineable_axe" this many times faster while a walking player carries it; worn out after "uses" blocks.
+        "tool": { "kind": "axe", "speed": 1.5, "uses": 60 }
     },
     "textures": {
         "sides": "core:wooden_axe"

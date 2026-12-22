@@ -28,6 +28,8 @@ public static class BlockDefinitionLoader
     {
         public string? Kind { get; set; }
         public float Speed { get; set; }
+        /// <summary>Blocks it breaks before it is worn out; 0 (the default) for a tool that lasts.</summary>
+        public int Uses { get; set; }
     }
 
     internal sealed class BlockProperties
@@ -35,6 +37,8 @@ public static class BlockDefinitionLoader
         public float Hardness { get; set; } = 1;
         /// <summary>Makes this a tool, which is carried but never placed (see <see cref="Blocks.Tool"/>).</summary>
         public ToolFile? Tool { get; set; }
+        /// <summary>Makes this a material (an ingot): carried, crafted with and stored, but never placed.</summary>
+        public bool CarriedOnly { get; set; }
         public float LightEmission { get; set; }
         /// <summary>Whether bodies collide with the block; fluids are never solid.</summary>
         public bool? IsSolid { get; set; }
@@ -72,6 +76,10 @@ public static class BlockDefinitionLoader
         public float Smoothness { get; set; }
         /// <summary>1 for metal, which mirrors in its own color; 0 (the default) for everything else.</summary>
         public float Metal { get; set; }
+        /// <summary>Seconds one of the block keeps a furnace burning; 0 (the default) for what does not burn in one.</summary>
+        public float Fuel { get; set; }
+        /// <summary>The block a player gets for breaking this one, when it is not the block itself (a burning furnace gives a cold one).</summary>
+        public string? Gives { get; set; }
         /// <summary>How many blocks a fluid spreads over a floor when it runs into a gap; 0 (the default) keeps it still.</summary>
         public int Flow { get; set; }
         /// <summary>Seconds a fluid with <see cref="Flow"/> takes for each block.</summary>

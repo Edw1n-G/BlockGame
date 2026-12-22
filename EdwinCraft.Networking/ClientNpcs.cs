@@ -5,7 +5,7 @@ namespace EdwinCraft.Networking;
 
 /// <summary>
 /// The server's NPCs on a client. Snapshots are kept per NPC and <see cref="States"/> shows them
-/// <see cref="InterpolationDelayTicks"/> behind the server, blended between two snapshots and held at the newest when
+/// at least <see cref="InterpolationDelayTicks"/> behind the server (see <see cref="PlaybackDelay"/>), blended between two snapshots and held at the newest when
 /// one is late. Owner-thread only.
 /// </summary>
 public sealed class ClientNpcs
@@ -13,13 +13,15 @@ public sealed class ClientNpcs
     /// <summary>One snapshot interval and some room for late packets.</summary>
     public const double InterpolationDelayTicks = ServerNpcs.SnapshotEveryTicks + 4;
     /// <summary>Snapshots kept per NPC.</summary>
-    private const int History = 6;
+    private const int History = 9;
     /// <summary>A longer way between two snapshots is a jump, not a walk.</summary>
     private const float MaxStep = 8;
 
     private readonly Dictionary<int, List<(uint Tick, WireNpc State)>> _npcs = [];
     private IReadOnlyList<string>? _kinds;
     private uint? _newest;
+    private readonly PlaybackDelay _delay = new(InterpolationDelayTicks);
+    private (uint Tick, double Since)? _last;
 
     /// <summary>Whether the server has said that it moves the NPCs; then the client must not have its own.</summary>
     public bool Active => _kinds != null;
@@ -61,7 +63,10 @@ public sealed class ClientNpcs
     public IEnumerable<NpcState> States(uint tick, double ticksSince)
     {
         if (_kinds == null) yield break;
-        double shown = ticksSince - InterpolationDelayTicks;
+        if (_newest is { } newest && _last is { } last)
+            _delay.Update(ticksSince - Sequence.Distance(newest, tick), Sequence.Distance(tick, last.Tick) + ticksSince - last.Since);
+        _last = (tick, ticksSince);
+        double shown = ticksSince - _delay.Ticks;
         foreach (var history in _npcs.Values)
         {
             var npc = Sample(history, tick, shown);

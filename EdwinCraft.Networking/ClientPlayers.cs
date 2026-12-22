@@ -14,7 +14,7 @@ namespace EdwinCraft.Networking;
 /// </para>
 /// <para>
 /// Other players: snapshots are kept per player and <see cref="RemotePlayers"/> interpolates between them at a render
-/// time <see cref="InterpolationDelayTicks"/> behind the newest snapshot, holding the last state instead of guessing
+/// time <see cref="InterpolationDelay"/> ticks behind the server, holding the last state instead of guessing
 /// further. A new <see cref="PlayerState.Epoch"/> (teleport) drops a player's history so it does not slide.
 /// </para>
 /// Owner-thread only.
@@ -25,7 +25,7 @@ public sealed class ClientPlayers
     public const int HistoryLimit = 128;
     /// <summary>Commands repeated in every input batch.</summary>
     public const int RedundantCommands = 8;
-    /// <summary>Remote players are shown this many ticks behind the newest snapshot (two snapshot intervals at 20 Hz).</summary>
+    /// <summary>Remote players are shown at least this many ticks behind the server (two snapshot intervals at 20 Hz).</summary>
     public const double InterpolationDelayTicks = 6;
     /// <summary>Snapshots kept per remote player.</summary>
     public const int RemoteHistory = 32;
@@ -38,6 +38,12 @@ public sealed class ClientPlayers
     private byte _epoch;
     // Estimated server time minus the newest snapshot's tick, in ticks: relative, so tick wraparound does not matter.
     private double _lead;
+    // What the newest snapshot says the clock is wrong by; taken off little by little, or everyone would twitch with every
+    // early or late packet.
+    private double _error;
+    /// <summary>Correction of the clock per tick.</summary>
+    private const double ClockRate = 0.1;
+    private readonly PlaybackDelay _delay = new(InterpolationDelayTicks);
 
     public ClientPlayers(PlayerSimulation simulation, int localPlayerId, uint connectionGeneration, uint firstSequence = 1)
     {
@@ -70,6 +76,8 @@ public sealed class ClientPlayers
     /// pulled back toward each new snapshot.
     /// </summary>
     public double TicksSinceNewest => _lead;
+    /// <summary>How many ticks behind the server remote players are shown now; see <see cref="PlaybackDelay"/>.</summary>
+    public double InterpolationDelay => _delay.Ticks;
 
     /// <summary>
     /// Numbers and predicts one tick of input and returns the batch to send (null before the first snapshot).
@@ -99,7 +107,12 @@ public sealed class ClientPlayers
     /// <summary>Advances the estimated server clock by real time between snapshots.</summary>
     public void AdvanceClock(double seconds)
     {
-        if (seconds > 0 && _newestTick != null) _lead += seconds * PlayerSimulation.TickRate;
+        if (seconds <= 0 || _newestTick == null) return;
+        double ticks = seconds * PlayerSimulation.TickRate;
+        double pull = Math.Clamp(_error, -ticks * ClockRate, ticks * ClockRate);
+        _error -= pull;
+        _lead += ticks - pull;
+        _delay.Update(_lead, ticks);
     }
 
     /// <summary>Applies a snapshot of this connection; older or duplicate snapshots are ignored.</summary>
@@ -109,9 +122,10 @@ public sealed class ClientPlayers
         if (_newestTick is { } newest)
         {
             if (!Sequence.After(snapshot.ServerTick, newest)) return;
-            // Re-base the clock on the new snapshot; jump when far off, otherwise ease so remote motion stays smooth.
+            // Re-base the clock on the new snapshot; jump when far off.
             _lead -= Sequence.Distance(snapshot.ServerTick, newest);
-            _lead = Math.Abs(_lead) > 30 ? 0 : _lead * 0.9;
+            if (Math.Abs(_lead) > 30) _lead = 0;
+            _error = _lead * 0.3; // A single packet says little: it may just have been quick or slow.
         }
         else _lead = 0;
         _newestTick = snapshot.ServerTick;
@@ -164,7 +178,7 @@ public sealed class ClientPlayers
     public IReadOnlyList<PlayerState> RemotePlayers()
     {
         if (_newestTick is not { } newest) return [];
-        double renderTick = _lead - InterpolationDelayTicks; // relative to the newest snapshot tick
+        double renderTick = _lead - _delay.Ticks; // relative to the newest snapshot tick
         var result = new List<PlayerState>(_remote.Count);
         foreach (var history in _remote.Values)
         {

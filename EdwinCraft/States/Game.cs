@@ -254,6 +254,8 @@ public class Game : IStates
         _weather = new Weather(world, registry, _playerRenderer, _player,
             () => (DebugCamera ?? _playerCamera).Position, _clock, () => DebugCamera != null);
         _systems.Add(_weather);
+        _systems.Add(new Thunderstorm(_playerRenderer, _clock, world, () => (DebugCamera ?? _playerCamera).Position,
+            (position, sound) => _ambience?.PlayEffect(position, sound)));
         if (EdwinCraft.Audio.SoundPlayer.TryCreate() is { } sound)
         {
             _ambience = new Ambience(sound, settings, world, registry, _player, _clock);

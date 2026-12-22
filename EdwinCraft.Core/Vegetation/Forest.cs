@@ -82,6 +82,9 @@ public sealed class Tree
         return (height, height * 0.65f + 1);
     }
 
+    /// <summary>Whether the block under the trunk was seen in loaded terrain; before that, missing ground removes the tree quietly.</summary>
+    internal bool Grounded { get; set; }
+
     /// <summary>Solid blocks above the trunk stop it growing (checked about once a second).</summary>
     public bool Stunted { get; internal set; }
 
@@ -112,26 +115,27 @@ public interface IForestTerrain
     bool IsFluid(ushort block);
 }
 
+/// <summary>A cube-like part of the forest: 16×16 columns, <see cref="Forest.LayerHeight"/> blocks high.</summary>
+public readonly record struct ForestRegion(int X, int Layer, int Z);
+
 /// <summary>
-/// The trees of one world. They are placed by <see cref="TreePlacement"/> (cells of 8×8 blocks) once the terrain under
-/// a cell is loaded, standing on the highest soil block with air above; then they live in regions of 16×16 columns
-/// (a chunk column). Trees in regions near the player grow on the simulation tick, from sapling to full grown in their
-/// species' <see cref="TreeSpecies.GrowMinutes"/>, and fall over when the block under them is removed. Cutting a branch
-/// removes it and everything on it; cutting the trunk fells the tree. Regions remember which cells were decided, so a
-/// felled tree stays felled after saving (<see cref="ForestStore"/>). Main thread only.
+/// The trees of one world. A <see cref="VegetationTile"/> near the player gets the plants the world starts with
+/// (<see cref="VegetationGenerator"/>) once; from then on its trees live here, grouped in <see cref="ForestRegion"/>s:
+/// those near the player grow on the simulation tick, from sapling to full grown in their species'
+/// <see cref="TreeSpecies.GrowMinutes"/>, and fall over when the block under them is removed. Cutting a branch
+/// removes it and everything on it; cutting the trunk fells the tree. A felled tree stays felled after saving
+/// (<see cref="ForestStore"/>), because its tile is not planted again. Main thread only.
 /// </summary>
 public sealed class Forest
 {
     public const int RegionSize = 16;
-    private const int CellsPerRegion = RegionSize / TreePlacement.CellSize;
+    /// <summary>Height of a region; a <see cref="VegetationTile"/> is a whole number of regions high.</summary>
+    public const int LayerHeight = 128;
 
-    internal sealed class Region(int x, int z)
+    internal sealed class Region(ForestRegion key)
     {
-        public int X { get; } = x;
-        public int Z { get; } = z;
+        public ForestRegion Key { get; } = key;
         public List<Tree> Trees { get; } = [];
-        /// <summary>Bit per placement cell (row-major, CellsPerRegion²) already decided (tree placed, or none possible).</summary>
-        public int Decided { get; set; }
         /// <summary>Changes whenever a tree of this region changes shape, appears or goes.</summary>
         public int Version { get; set; }
         /// <summary>Changes when a tree appears, goes or loses a branch (not when trees only grow a step).</summary>
@@ -140,20 +144,20 @@ public sealed class Forest
         public bool CellsStale { get; set; } = true;
     }
 
-    private readonly Dictionary<(int X, int Z), Region> _regions = new();
+    private readonly Dictionary<ForestRegion, Region> _regions = new();
+    private readonly HashSet<VegetationTile> _planted = new();
+    // Regions within the radius of the last update, nearest first; rebuilt when the player or the set of regions changes.
+    private readonly List<Region> _active = [];
+    private (ForestRegion Home, float Radius, float Height, int Regions) _activeFor;
+    private readonly Func<VegetationTile, IReadOnlyList<GeneratedPlant>?>? _plants;
     private readonly Dictionary<(int X, int Y, int Z), int> _trunkCells = new();
     private readonly IForestTerrain _terrain;
     private readonly Func<int, int, Biome> _biomeAt;
-    private readonly int _seed;
     private int _nextId = 1;
     private float _sinceGroundCheck;
 
     public IReadOnlyList<TreeSpecies> Species { get; }
-    private readonly TreeSpecies[] _trees, _shrubs;
-    private const int ShrubCellsPerRegion = RegionSize / TreePlacement.ShrubCellSize;
-    private const int TreeBits = CellsPerRegion * CellsPerRegion;
-    // Decided bits: tree cells first, then the shrub cells.
-    private const int AllDecided = (1 << TreeBits + ShrubCellsPerRegion * ShrubCellsPerRegion) - 1;
+    private readonly TreeSpecies[] _trees;
 
     /// <summary>Growth speed multiplier (1 = species' GrowMinutes); tests and debugging raise it.</summary>
     public float GrowthRate { get; set; } = 1;
@@ -161,177 +165,163 @@ public sealed class Forest
     /// <summary>Trunks thicker than this stop walking bodies (their block cells count as solid).</summary>
     public bool Collision { get; set; } = true;
 
-    public Forest(IReadOnlyList<TreeSpecies> species, int seed, Func<int, int, Biome> biomeAt, IForestTerrain terrain)
+    /// <param name="plants">The plants a tile starts with, or null while they are still being worked out; without it the forest starts empty.</param>
+    public Forest(IReadOnlyList<TreeSpecies> species, Func<int, int, Biome> biomeAt, IForestTerrain terrain,
+        Func<VegetationTile, IReadOnlyList<GeneratedPlant>?>? plants = null)
     {
         Species = species;
         _trees = species.Where(s => s.Layer == TreeLayer.Tree).ToArray();
-        _shrubs = species.Where(s => s.Layer == TreeLayer.Shrub).ToArray();
-        _seed = seed;
         _biomeAt = biomeAt;
         _terrain = terrain;
+        _plants = plants;
     }
 
     /// <summary>Raised with a region key when its trees changed (for remeshing).</summary>
-    public event Action<(int X, int Z)>? RegionChanged;
+    public event Action<ForestRegion>? RegionChanged;
     /// <summary>A tree lost the ground under it (dug out) and was removed; the app lets it fall over.</summary>
     public event Action<Tree>? TreeToppled;
 
     public int TreeCount => _regions.Values.Sum(r => r.Trees.Count);
 
-    /// <summary>Region key holding a block column.</summary>
-    public static (int X, int Z) RegionOf(int x, int z) =>
-        ((int)MathF.Floor(WorldWrap.Block(x) / (float)RegionSize), (int)MathF.Floor(WorldWrap.Block(z) / (float)RegionSize));
+    /// <summary>Region of a tree whose trunk base stands in cell (x, y, z).</summary>
+    public static ForestRegion RegionOf(int x, int y, int z) =>
+        new(WorldWrap.Block(x) >> 4, LayerOf(y), WorldWrap.Block(z) >> 4);
+
+    // By the ground block, like vegetation tiles.
+    private static int LayerOf(int y) => (y - 1) >> 7;
 
     /// <summary>The trees of a region (empty when unknown) and its version.</summary>
-    public (IReadOnlyList<Tree> Trees, int Version) RegionTrees((int X, int Z) key) =>
+    public (IReadOnlyList<Tree> Trees, int Version) RegionTrees(ForestRegion key) =>
         _regions.TryGetValue(key, out var r) ? (r.Trees, r.Version) : ([], 0);
 
     /// <summary>Counts changes of a region other than growth steps (trees placed, felled, cut, planted).</summary>
-    public int RegionShape((int X, int Z) key) => _regions.TryGetValue(key, out var r) ? r.Shape : 0;
+    public int RegionShape(ForestRegion key) => _regions.TryGetValue(key, out var r) ? r.Shape : 0;
 
-    /// <summary>Every known region key.</summary>
-    public IEnumerable<(int X, int Z)> RegionKeys => _regions.Keys;
+    /// <summary>Regions with trees within the radius of the last <see cref="Update"/>, nearest first.</summary>
+    public IEnumerable<ForestRegion> ActiveRegions => _active.Select(r => r.Key);
+
+    /// <summary>Whether a tile's trees live here; the generated ones no longer count then.</summary>
+    public bool IsPlanted(VegetationTile tile) => _planted.Contains(tile);
+
+    /// <summary>The trees of a planted tile as they are now.</summary>
+    public IEnumerable<Tree> TreesIn(VegetationTile tile)
+    {
+        const int regions = VegetationTile.Size / RegionSize, layers = VegetationTile.Size / LayerHeight;
+        for (int x = 0; x < regions; x++)
+        for (int z = 0; z < regions; z++)
+        for (int l = 0; l < layers; l++)
+            if (_regions.TryGetValue(new(tile.X * regions + x, tile.Y * layers + l, tile.Z * regions + z), out var region))
+                foreach (var tree in region.Trees) yield return tree;
+    }
+
+    /// <summary>Whether other players changed trees this forest has not planted yet.</summary>
+    public bool HasPendingCuts => _pendingCuts.Count > 0;
+
+    /// <summary>Whether another player already felled the plant at this place, which this forest has not planted yet.</summary>
+    public bool IsFelledElsewhere(int x, int y, int z) => _pendingCuts.TryGetValue((x, y, z), out var cuts) && cuts.Contains(0);
 
     /// <summary>
-    /// Places trees in loaded cells around <paramref name="center"/> (within <paramref name="radius"/> blocks), grows
-    /// the trees there by <paramref name="seconds"/> and removes trees that lost their ground. Call on the tick.
+    /// Plants the tiles around <paramref name="center"/> (within <paramref name="radius"/> blocks horizontally and
+    /// <paramref name="height"/> up and down), grows the trees there by <paramref name="seconds"/> and removes trees
+    /// that lost their ground. Call on the tick.
     /// </summary>
-    public void Update(Vector3 center, float radius, float seconds, int placementBudget = 96)
+    public void Update(Vector3 center, float radius, float height, float seconds)
     {
         int cx = (int)MathF.Floor(center.X), cy = (int)MathF.Floor(center.Y), cz = (int)MathF.Floor(center.Z);
-        int regions = (int)MathF.Ceiling(radius / RegionSize);
-        var home = RegionOf(cx, cz);
         _sinceGroundCheck += seconds;
         bool checkGround = _sinceGroundCheck >= 1f;
         if (checkGround) _sinceGroundCheck = 0;
         RetryPlants(seconds);
-        // Nearest regions first, so trees appear around the player before far away.
-        for (int ring = 0; ring <= regions; ring++)
-        for (int dz = -ring; dz <= ring; dz++)
-        for (int dx = -ring; dx <= ring; dx++)
+        PlantAround(cx, cy, cz, (int)radius, (int)height);
+        RefreshActive(RegionOf(cx, cy, cz), radius, height);
+        foreach (var region in _active)
         {
-            if (Math.Max(Math.Abs(dx), Math.Abs(dz)) != ring) continue;
-            var key = Canonical(home.X + dx, home.Z + dz);
-            if (!_regions.TryGetValue(key, out var region)) _regions[key] = region = new Region(key.X, key.Z);
-            if (region.Decided != AllDecided && placementBudget > 0)
-                placementBudget -= Place(region, cy);
             Grow(region, seconds);
             if (checkGround) CheckGround(region);
-            // Trunk collision only matters near the player; it needs the skeletons, so far regions wait.
-            if (region.CellsStale && ring <= 2) RefreshTrunkCells(region);
+        }
+        // Trunk collision only matters near the player; it needs the skeletons, so far regions wait.
+        foreach (var region in _active)
+        {
+            if (Math.Max(Delta(region.Key.X, _activeFor.Home.X), Delta(region.Key.Z, _activeFor.Home.Z)) > 2) continue;
+            if (region.CellsStale) RefreshTrunkCells(region);
         }
     }
 
-    private static (int X, int Z) Canonical(int rx, int rz)
+    private void PlantAround(int cx, int cy, int cz, int radius, int height)
     {
-        if (!WorldWrap.Enabled) return (rx, rz);
-        return RegionOf(rx * RegionSize, rz * RegionSize);
+        if (_plants is null) return;
+        const int size = VegetationTile.Size;
+        int bottom = VegetationTile.Of(0, cy - height, 0).Y, top = VegetationTile.Of(0, cy + height, 0).Y;
+        for (int dx = -radius; dx < radius + size; dx += size)
+        for (int dz = -radius; dz < radius + size; dz += size)
+        for (int y = bottom; y <= top; y++)
+        {
+            var tile = VegetationTile.Of(cx + Math.Min(dx, radius), 0, cz + Math.Min(dz, radius)) with { Y = y };
+            if (_planted.Contains(tile) || _plants(tile) is not { } plants) continue;
+            _planted.Add(tile);
+            foreach (var p in plants) Place(p);
+        }
     }
 
-    // Decides the cells of a region whose ground is loaded; returns how many it looked at.
-    private int Place(Region region, int aroundY)
+    private void Place(in GeneratedPlant p)
     {
-        int looked = 0;
-        for (int i = 0; i < CellsPerRegion * CellsPerRegion; i++)
-        {
-            if ((region.Decided & 1 << i) != 0) continue;
-            int cellX = region.X * CellsPerRegion + i % CellsPerRegion;
-            int cellZ = region.Z * CellsPerRegion + i / CellsPerRegion;
-            looked++;
-            TryPlace(region, i, TreePlacement.InCell(_seed, cellX, cellZ, _biomeAt, _trees), aroundY);
-        }
-        for (int i = 0; i < ShrubCellsPerRegion * ShrubCellsPerRegion; i++)
-        {
-            int bit = TreeBits + i;
-            if ((region.Decided & 1 << bit) != 0) continue;
-            int cellX = region.X * ShrubCellsPerRegion + i % ShrubCellsPerRegion;
-            int cellZ = region.Z * ShrubCellsPerRegion + i / ShrubCellsPerRegion;
-            looked++;
-            TryPlace(region, bit, TreePlacement.ShrubInCell(_seed, cellX, cellZ, _biomeAt, _shrubs, _trees), aroundY);
-        }
-        return looked;
+        // A sapling set there before the tile was planted, or a tree of a world saved before tiles existed.
+        foreach (var near in Nearby(p.X, p.Y, p.Z, 0)) return;
+        if (_oldDecided.Count > 0 && WasDecided(p)) return;
+        AddTree(new Tree(_nextId++, p.X, p.Y, p.Z, p.Species, p.Seed, p.Maturity));
     }
 
-    private void TryPlace(Region region, int bit, TreeCandidate? found, int aroundY)
+    private void RefreshActive(ForestRegion home, float radius, float height)
     {
-        if (found is not { } candidate)
-        {
-            region.Decided |= 1 << bit;
-            return;
-        }
-        switch (FindGround(candidate.X, candidate.Z, aroundY, out int groundY))
-        {
-            case Ground.Unknown: return;
-            case Ground.None: region.Decided |= 1 << bit; return;
-        }
-        region.Decided |= 1 << bit;
-        AddTree(region, new Tree(_nextId++, candidate.X, groundY + 1, candidate.Z, candidate.Species, candidate.Seed, candidate.Maturity));
+        var now = (home, radius, height, _regions.Count);
+        if (_activeFor == now) return;
+        _activeFor = now;
+        _active.Clear();
+        int regions = (int)MathF.Ceiling(radius / RegionSize), layers = (int)MathF.Ceiling(height / LayerHeight);
+        foreach (var region in _regions.Values)
+            if (Delta(region.Key.X, home.X) <= regions && Delta(region.Key.Z, home.Z) <= regions && Math.Abs(region.Key.Layer - home.Layer) <= layers)
+                _active.Add(region);
+        _active.Sort((a, b) => Distance(a).CompareTo(Distance(b)));
+
+        int Distance(Region r) => Math.Max(Delta(r.Key.X, home.X), Delta(r.Key.Z, home.Z));
     }
 
-    internal enum Ground { Unknown, None, Found }
+    // Distance in regions, around the world where it wraps.
+    private static int Delta(int a, int b) => Math.Abs(WorldWrap.Block((a - b) * RegionSize)) / RegionSize;
 
-    /// <summary>Looks for the highest soil block with three air blocks above in the loaded terrain of a column.</summary>
-    internal Ground FindGround(int x, int z, int aroundY, out int groundY, int range = 96)
+    private void AddTree(Tree tree)
     {
-        groundY = 0;
-        int air = 0;
-        bool loadedAbove = false, gapAbove = false;
-        for (int y = aroundY + range; y >= aroundY - range; y--)
-        {
-            ushort? block = _terrain.BlockIfLoaded(x, y, z);
-            if (block is not { } b)
-            {
-                // Unloaded: what is above the next loaded block is unknown, skip down to the next chunk.
-                air = 0;
-                loadedAbove = false;
-                gapAbove = true;
-                y = (int)MathF.Floor(y / 16f) * 16;
-                continue;
-            }
-            if (b == 0) { air++; loadedAbove = true; continue; }
-            if (!loadedAbove || air < 1) return Ground.Unknown;
-            if (_terrain.IsFluid(b) || !_terrain.IsSoil(b) || air < 3) return Ground.None;
-            // Unloaded terrain above could be an overhang or a cave ceiling: only a long open stretch counts as sky.
-            if (gapAbove && air < MinOpenAir) return Ground.Unknown;
-            groundY = y;
-            return Ground.Found;
-        }
-        return Ground.Unknown;
-    }
-
-    /// <summary>Air a soil block needs above it, below unloaded terrain, before it counts as open ground and not a cave floor.</summary>
-    public const int MinOpenAir = 20;
-
-    private void AddTree(Region region, Tree tree)
-    {
-        if (_pendingCuts.Remove((tree.X, tree.Z), out var cuts))
+        if (_pendingCuts.Remove((tree.X, tree.Y, tree.Z), out var cuts))
         {
             if (cuts.Contains(0)) return; // Felled elsewhere before this world placed it.
             foreach (uint key in cuts) tree.Removed.Add(key);
         }
+        var place = RegionOf(tree.X, tree.Y, tree.Z);
+        if (!_regions.TryGetValue(place, out var region)) _regions[place] = region = new Region(place);
         region.Trees.Add(tree);
         Changed(region);
     }
 
-    // Cuts made by other players on trees this forest has not placed yet, by base column.
-    private readonly Dictionary<(int X, int Z), HashSet<uint>> _pendingCuts = new();
+    // Cuts made by other players on trees this forest has not placed yet, by base cell.
+    private readonly Dictionary<(int X, int Y, int Z), HashSet<uint>> _pendingCuts = new();
     // Saplings other players planted where the terrain was not loaded yet.
     private readonly List<(int X, int Y, int Z, uint Roll)> _pendingPlants = new();
     private float _sincePlantRetry;
 
     /// <summary>
     /// Applies a cut another player made (multiplayer): the branch with <paramref name="branchKey"/> of the tree
-    /// standing on column (x, z), or the whole tree for key 0. Returns the felled tree (for its falling animation) or
+    /// standing in cell (x, y, z), or the whole tree for key 0. Returns the felled tree (for its falling animation) or
     /// null. A tree this world has not placed yet gets the cut when it is placed. Cutting twice changes nothing.
     /// </summary>
-    public Tree? ApplyCut(int x, int z, uint branchKey)
+    public Tree? ApplyCut(int x, int y, int z, uint branchKey)
     {
         x = WorldWrap.Block(x); z = WorldWrap.Block(z);
-        var tree = Nearby(x, z, 0).FirstOrDefault(t => t.X == x && t.Z == z);
+        var tree = Nearby(x, y, z, 0).FirstOrDefault();
         if (tree == null)
         {
-            if (!_pendingCuts.TryGetValue((x, z), out var set)) _pendingCuts[(x, z)] = set = new();
+            if (!_pendingCuts.TryGetValue((x, y, z), out var set)) _pendingCuts[(x, y, z)] = set = new();
             set.Add(branchKey);
+            RegionChanged?.Invoke(RegionOf(x, y, z)); // Distant copies of the tree go too.
             return null;
         }
         var region = RegionOfTree(tree);
@@ -354,7 +344,7 @@ public sealed class Forest
     public void ApplyPlant(int x, int y, int z, uint roll)
     {
         x = WorldWrap.Block(x); z = WorldWrap.Block(z);
-        if (Nearby(x, z, 0).Any(t => t.X == x && t.Z == z)) return;
+        if (Nearby(x, y, z, 0).Any()) return;
         if (_terrain.BlockIfLoaded(x, y - 1, z) == null) { _pendingPlants.Add((x, y, z, roll)); return; }
         Plant(x, y, z, roll);
     }
@@ -368,7 +358,7 @@ public sealed class Forest
             var (x, y, z, roll) = _pendingPlants[i];
             if (_terrain.BlockIfLoaded(x, y - 1, z) == null) continue;
             _pendingPlants.RemoveAt(i);
-            if (!Nearby(x, z, 0).Any(t => t.X == x && t.Z == z)) Plant(x, y, z, roll);
+            if (!Nearby(x, y, z, 0).Any()) Plant(x, y, z, roll);
         }
     }
 
@@ -377,7 +367,7 @@ public sealed class Forest
         region.Version++;
         if (!growthOnly) region.Shape++;
         region.CellsStale = true;
-        RegionChanged?.Invoke((region.X, region.Z));
+        RegionChanged?.Invoke(region.Key);
     }
 
     private void Grow(Region region, float seconds)
@@ -402,12 +392,19 @@ public sealed class Forest
         for (int i = region.Trees.Count - 1; i >= 0; i--)
         {
             var tree = region.Trees[i];
-            if (_terrain.BlockIfLoaded(tree.X, tree.Y - 1, tree.Z) is { } below && !_terrain.IsSolid(below))
+            if (_terrain.BlockIfLoaded(tree.X, tree.Y - 1, tree.Z) is { } below)
             {
-                region.Trees.RemoveAt(i);
-                Changed(region);
-                TreeToppled?.Invoke(tree);
-                continue;
+                // The generated plants know nothing of edits: where the ground was dug away or built over before the
+                // tree was planted, there never was one, so nothing falls.
+                bool buried = !tree.Grounded && _terrain.BlockIfLoaded(tree.X, tree.Y, tree.Z) is { } at && _terrain.IsSolid(at);
+                if (buried || !_terrain.IsSolid(below))
+                {
+                    region.Trees.RemoveAt(i);
+                    Changed(region);
+                    if (tree.Grounded) TreeToppled?.Invoke(tree);
+                    continue;
+                }
+                tree.Grounded = true;
             }
             // A tree whose tip reaches a solid block (a roof, an overhang) stops growing until it is cleared.
             if (tree.Maturity < TreeGrowth.MaxMaturity)
@@ -452,11 +449,15 @@ public sealed class Forest
         int maxX = (int)MathF.Floor(MathF.Max(origin.X, origin.X + direction.X * maxDistance)) + 12;
         int minZ = (int)MathF.Floor(MathF.Min(origin.Z, origin.Z + direction.Z * maxDistance)) - 12;
         int maxZ = (int)MathF.Floor(MathF.Max(origin.Z, origin.Z + direction.Z * maxDistance)) + 12;
-        var seen = new HashSet<(int, int)>();
+        // A tree reaches up from its base, never down.
+        int minLayer = LayerOf((int)MathF.Floor(MathF.Min(origin.Y, origin.Y + direction.Y * maxDistance)) - 60);
+        int maxLayer = LayerOf((int)MathF.Floor(MathF.Max(origin.Y, origin.Y + direction.Y * maxDistance)) + 2);
+        var seen = new HashSet<ForestRegion>();
         for (int x = minX; x <= maxX + RegionSize; x += RegionSize)
         for (int z = minZ; z <= maxZ + RegionSize; z += RegionSize)
+        for (int layer = minLayer; layer <= maxLayer; layer++)
         {
-            var key = RegionOf(Math.Min(x, maxX), Math.Min(z, maxZ));
+            var key = RegionOf(Math.Min(x, maxX), 0, Math.Min(z, maxZ)) with { Layer = layer };
             if (!seen.Add(key) || !_regions.TryGetValue(key, out var region)) continue;
             foreach (var tree in region.Trees)
             {
@@ -503,7 +504,7 @@ public sealed class Forest
         return new TreeCut(volume, leaves, false, tree.Maturity);
     }
 
-    private Region? RegionOfTree(Tree tree) => _regions.GetValueOrDefault(RegionOf(tree.X, tree.Z));
+    private Region? RegionOfTree(Tree tree) => _regions.GetValueOrDefault(RegionOf(tree.X, tree.Y, tree.Z));
 
     /// <summary>
     /// Plants a sapling standing in cell (x, y, z) on the block below; the species follows the biome. False when the
@@ -513,48 +514,77 @@ public sealed class Forest
     {
         if (_terrain.BlockIfLoaded(x, y - 1, z) is not { } below || !_terrain.IsSoil(below)) return false;
         if (TreePlacement.ForPlanting(_biomeAt(x, z), _trees.Length > 0 ? _trees : Species, roll) is not { } species) return false;
-        var key = RegionOf(x, z);
-        if (!_regions.TryGetValue(key, out var region)) _regions[key] = region = new Region(key.X, key.Z);
-        foreach (var nearby in Nearby(x, z, 2))
-            if (Math.Abs(nearby.X - x) <= 1 && Math.Abs(nearby.Z - z) <= 1) return false;
-        _pendingCuts.Remove((WorldWrap.Block(x), WorldWrap.Block(z))); // A new tree, not the one cut there before.
-        AddTree(region, new Tree(_nextId++, WorldWrap.Block(x), y, WorldWrap.Block(z), species, roll * 2654435761u ^ 0x9E37u, maturity));
+        foreach (var nearby in Nearby(x, y, z, 1)) return false;
+        _pendingCuts.Remove((WorldWrap.Block(x), y, WorldWrap.Block(z))); // A new tree, not the one cut there before.
+        AddTree(new Tree(_nextId++, WorldWrap.Block(x), y, WorldWrap.Block(z), species, roll * 2654435761u ^ 0x9E37u, maturity) { Grounded = true });
         return true;
     }
 
-    /// <summary>Trees whose base is within <paramref name="blocks"/> columns of (x, z).</summary>
-    public IEnumerable<Tree> Nearby(int x, int z, int blocks)
+    /// <summary>Trees whose base is within <paramref name="blocks"/> columns of (x, z) and stands at <paramref name="y"/>, give or take a few blocks of slope.</summary>
+    public IEnumerable<Tree> Nearby(int x, int y, int z, int blocks)
     {
-        var seen = new HashSet<(int, int)>();
-        for (int dx = -blocks; dx <= blocks + RegionSize; dx += RegionSize)
-        for (int dz = -blocks; dz <= blocks + RegionSize; dz += RegionSize)
+        const int slope = 4;
+        var seen = new HashSet<ForestRegion>();
+        for (int dx = -blocks; dx < blocks + RegionSize; dx += RegionSize)
+        for (int dz = -blocks; dz < blocks + RegionSize; dz += RegionSize)
+        for (int layer = LayerOf(y - slope); layer <= LayerOf(y + slope); layer++)
         {
-            var key = RegionOf(x + Math.Min(dx, blocks), z + Math.Min(dz, blocks));
+            var key = RegionOf(x + Math.Min(dx, blocks), 0, z + Math.Min(dz, blocks)) with { Layer = layer };
             if (!seen.Add(key) || !_regions.TryGetValue(key, out var region)) continue;
             foreach (var tree in region.Trees)
-                if (Math.Abs(tree.X - x) <= blocks && Math.Abs(tree.Z - z) <= blocks) yield return tree;
+                if (Math.Abs(WorldWrap.Block(tree.X - x)) <= blocks && Math.Abs(WorldWrap.Block(tree.Z - z)) <= blocks && Math.Abs(tree.Y - y) <= slope)
+                    yield return tree;
         }
+    }
+
+    /// <summary>Forgets every tree, so the forest is planted again (the terrain itself was replaced).</summary>
+    public void Clear()
+    {
+        _regions.Clear();
+        _planted.Clear();
+        _oldDecided.Clear();
+        _trunkCells.Clear();
+        _active.Clear();
+        _activeFor = default;
     }
 
     // ---- saving ----
 
-    /// <summary>Every region with something decided: its key, decided cells and trees (for <see cref="ForestStore"/>).</summary>
-    internal IEnumerable<Region> RegionsToSave => _regions.Values.Where(r => r.Decided != 0 || r.Trees.Count > 0);
+    internal IEnumerable<Region> RegionsToSave => _regions.Values.Where(r => r.Trees.Count > 0);
+    internal IReadOnlyCollection<VegetationTile> PlantedTiles => _planted;
+    internal IReadOnlyDictionary<(int X, int Z), int> OldDecided => _oldDecided;
 
-    internal void Restore(int rx, int rz, int decided, IEnumerable<(int X, int Y, int Z, string Species, uint Seed, float Maturity, uint[] Removed)> trees)
+    internal void Restore(IEnumerable<VegetationTile> planted, IEnumerable<((int X, int Z) Region, int Cells)> oldDecided,
+        IEnumerable<(int X, int Y, int Z, string Species, uint Seed, float Maturity, uint[] Removed)> trees)
     {
-        var region = new Region(rx, rz) { Decided = decided };
+        _planted.UnionWith(planted);
+        foreach (var (region, cells) in oldDecided) _oldDecided[region] = cells;
         foreach (var t in trees)
         {
             var species = Species.FirstOrDefault(s => s.Name == t.Species);
             if (species == null) continue;
             var tree = new Tree(_nextId++, t.X, t.Y, t.Z, species, t.Seed, t.Maturity);
             foreach (uint key in t.Removed) tree.Removed.Add(key);
-            region.Trees.Add(tree);
+            AddTree(tree);
         }
-        _regions[(rx, rz)] = region;
-        Changed(region);
     }
 
-    internal Region? RegionAt((int X, int Z) key) => _regions.GetValueOrDefault(key);
+    // Placement cells decided by saves from before vegetation tiles, one bit per cell of a 16×16 column: 2×2 tree cells,
+    // then 4×4 shrub cells. Such a cell had its tree at one height only, and a missing one was felled (or never grew).
+    private readonly Dictionary<(int X, int Z), int> _oldDecided = new();
+
+    private bool WasDecided(in GeneratedPlant p)
+    {
+        if (!_oldDecided.TryGetValue((p.X >> 4, p.Z >> 4), out int cells)) return false;
+        bool shrub = p.Species.Layer == TreeLayer.Shrub;
+        int size = shrub ? TreePlacement.ShrubCellSize : TreePlacement.CellSize, perRegion = RegionSize / size;
+        int cellX = (p.X & 15) / size, cellZ = (p.Z & 15) / size;
+        if ((cells >> ((shrub ? 4 : 0) + cellZ * perRegion + cellX) & 1) == 0) return false;
+        // The old tree of this cell stands on another island: this one was never decided.
+        for (int layer = -8; layer <= 32; layer++)
+            if (_regions.TryGetValue(new(p.X >> 4, layer, p.Z >> 4), out var region))
+                foreach (var tree in region.Trees)
+                    if (tree.X == p.X && tree.Z == p.Z) return false;
+        return true;
+    }
 }

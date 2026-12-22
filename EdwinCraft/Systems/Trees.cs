@@ -4,6 +4,7 @@ using System.Numerics;
 using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Engine;
+using EdwinCraft.Core.Jobs;
 using EdwinCraft.Core.Terrain.Generation;
 using EdwinCraft.Core.Vegetation;
 using EdwinCraft.Graphics;
@@ -15,9 +16,9 @@ namespace EdwinCraft.Systems;
 
 /// <summary>
 /// Natural trees in a running world. The <see cref="Forest"/> (Core) places, grows and cuts them on the tick; this system
-/// meshes each region of 16×16 columns on worker threads at a detail level chosen by distance, uploads the batches on
+/// meshes each <see cref="ForestRegion"/> on worker threads at a detail level chosen by distance, uploads the batches on
 /// the main thread, draws them in a render pass, lets the player cut branches and fell trees (an
-/// <see cref="IAimTarget"/>), turns placed saplings into young trees, lets felled trees tip over, and saves the forest.
+/// <see cref="IAimTarget"/>), hands over to <see cref="FarVegetation"/> where the meshes end, turns placed saplings into young trees, lets felled trees tip over, and saves the forest.
 /// </summary>
 public sealed class Trees : IGameSystem, IAimTarget
 {
@@ -39,7 +40,7 @@ public sealed class Trees : IGameSystem, IAimTarget
         public List<int> TreeIds = [];
     }
 
-    private sealed record Built((int X, int Z) Region, int Version, int Shape, int Detail, Vector3 Origin, List<TreeVertex> Vertices, List<uint> Indices, List<int> TreeIds);
+    private sealed record Built(ForestRegion Region, int Version, int Shape, int Detail, Vector3 Origin, List<TreeVertex> Vertices, List<uint> Indices, List<int> TreeIds);
 
     private sealed class Falling
     {
@@ -57,7 +58,7 @@ public sealed class Trees : IGameSystem, IAimTarget
     private readonly BlockParticles? _particles;
     private readonly TreeRenderer _renderer;
     private readonly TreePass _pass;
-    private readonly Dictionary<(int X, int Z), Batch> _batches = new();
+    private readonly Dictionary<ForestRegion, Batch> _batches = new();
     private readonly ConcurrentQueue<Built> _built = new();
     private readonly List<Falling> _falling = [];
     private readonly List<(TreeBatchMesh, Matrix4x4)> _draws = [];
@@ -65,7 +66,11 @@ public sealed class Trees : IGameSystem, IAimTarget
     private readonly float _logHardness;
     private float _time;
     private int _inFlight;
-    private Vector3 _viewer;
+    // The player's eyes: what is near is chosen from there, also while another camera shows the world.
+    private Vector3 _eye;
+    private readonly VegetationLoader<List<GeneratedPlant>> _loader;
+    private readonly FarVegetation _far;
+    private string _terrain;
 
     public Forest Forest { get; }
 
@@ -82,7 +87,11 @@ public sealed class Trees : IGameSystem, IAimTarget
         _sapling = registry.GetRoleBlock(BlockRoles.Sapling);
         _logHardness = _log != 0 ? registry.GetHardness(_log) : 2;
         Func<int, int, Biome> biomeAt = settings.Biomes ? (x, z) => Biomes.At(settings.Seed, x, z) : (_, _) => Biome.Meadow;
-        Forest = new Forest(TreeSpecies.LoadAll(), settings.Seed, biomeAt, new ChunkForestTerrain(context.ChunkProvider, registry))
+        var species = TreeSpecies.LoadAll();
+        var generator = new VegetationGenerator(context.TerrainGenerator, species);
+        _terrain = context.NoiseCalculator.CurrentNodeTree;
+        _loader = new(context.JobScheduler, JobPriority.Streaming, generator.Generate);
+        Forest = new Forest(species, biomeAt, new ChunkForestTerrain(context.ChunkProvider, registry), _loader.Take)
         {
             // The server does not know the trees, so trunks must not block a client's predicted movement there.
             Collision = !multiplayer
@@ -92,6 +101,7 @@ public sealed class Trees : IGameSystem, IAimTarget
             Console.WriteLine($"[Trees] Loaded {Forest.TreeCount} trees");
         context.World.ExtraSolid = Forest.IsTrunkCell;
         _renderer = new TreeRenderer(gl);
+        _far = new FarVegetation(gl, context, Forest, _renderer, generator);
         _pass = new TreePass(this);
         renderer.AddPass(_pass);
         player.AimTargets.Add(this);
@@ -134,7 +144,7 @@ public sealed class Trees : IGameSystem, IAimTarget
             Forest.ApplyPlant(change.X, change.Y, change.Z, change.Value);
             return;
         }
-        if (Forest.ApplyCut(change.X, change.Z, change.Value) is { } felled)
+        if (Forest.ApplyCut(change.X, change.Y, change.Z, change.Value) is { } felled)
         {
             var eye = _player.Camera.Position;
             var basePos = WorldWrap.NearestImage(felled.Base, eye);
@@ -146,12 +156,23 @@ public sealed class Trees : IGameSystem, IAimTarget
     /// <summary>Rain strength (0..1); trees sway harder in the rain.</summary>
     public Func<float>? RainIntensity { get; set; }
 
+    // The meshes reach as far as the loaded LOD0 chunks, horizontally and vertically.
     private float Radius => _context.Settings.RenderDistance * 16f;
+    private float VerticalRadius => _context.Settings.VerticalRenderDistance * 16f;
+    /// <summary>How many blocks of distance a block of height difference counts as, so both ends fall together.</summary>
+    private float VerticalScale => Radius / VerticalRadius;
 
     public void Tick(double seconds)
     {
-        var feet = _player.Camera.Position;
-        Forest.Update(feet, Radius, (float)seconds);
+        // The Node Editor replaced the terrain: other ground, other trees.
+        if (_context.NoiseCalculator.CurrentNodeTree is var terrain && terrain != _terrain)
+        {
+            _terrain = terrain;
+            _loader.Clear();
+            Forest.Clear();
+            _far.Clear();
+        }
+        Forest.Update(_player.Camera.Position, Radius, VerticalRadius, (float)seconds);
     }
 
     public void Update(float seconds)
@@ -183,27 +204,32 @@ public sealed class Trees : IGameSystem, IAimTarget
 
     public void BeforeRender(Camera viewer, bool paused)
     {
-        _viewer = viewer.Position;
+        _eye = _player.Camera.Position;
+        _far.Update(_eye, _time - _lastFarUpdate);
+        _lastFarUpdate = _time;
         UploadFinished();
         ScheduleBuilds();
     }
+
+    private float _lastFarUpdate;
 
     private void ScheduleBuilds()
     {
         float radius = Radius + 16;
         // Drop batches of regions that left the view distance.
-        List<(int, int)>? gone = null;
+        List<ForestRegion>? gone = null;
         foreach (var (key, batch) in _batches)
         {
-            if (Distance(key) <= radius + 32) continue;
+            if (Distance(key) <= radius + 32 && (batch.Mesh == null || Forest.RegionTrees(key).Trees.Count > 0)) continue;
+            if (batch.Building) continue;
             if (batch.Mesh != null) _renderer.Delete(batch.Mesh);
             (gone ??= []).Add(key);
         }
         if (gone != null) foreach (var key in gone) _batches.Remove(key);
 
         // Nearest first: what changed or needs another detail level.
-        var wanted = new List<((int X, int Z) Key, float Distance)>();
-        foreach (var key in Forest.RegionKeys)
+        var wanted = new List<(ForestRegion Key, float Distance)>();
+        foreach (var key in Forest.ActiveRegions)
         {
             float distance = Distance(key);
             if (distance > radius) continue;
@@ -224,11 +250,15 @@ public sealed class Trees : IGameSystem, IAimTarget
         }
     }
 
-    private float Distance((int X, int Z) key)
+    // Blocks from the player to the region's centre line, height differences scaled like the end of the meshes.
+    private float Distance(ForestRegion key)
     {
-        var center = new Vector3((key.X + 0.5f) * Forest.RegionSize, _viewer.Y, (key.Z + 0.5f) * Forest.RegionSize);
-        center = WorldWrap.NearestImage(center, _viewer);
-        return new Vector2(center.X - _viewer.X, center.Z - _viewer.Z).Length();
+        var center = new Vector3((key.X + 0.5f) * Forest.RegionSize, 0, (key.Z + 0.5f) * Forest.RegionSize);
+        center = WorldWrap.NearestImage(center, _eye);
+        float flat = new Vector2(center.X - _eye.X, center.Z - _eye.Z).Length();
+        float bottom = key.Layer * Forest.LayerHeight, top = bottom + Forest.LayerHeight;
+        float vertical = MathF.Max(0, MathF.Max(bottom - _eye.Y, _eye.Y - top));
+        return MathF.Max(flat, vertical * VerticalScale);
     }
 
     private static int DetailFor(float distance)
@@ -238,14 +268,14 @@ public sealed class Trees : IGameSystem, IAimTarget
         return DetailDistances.Length;
     }
 
-    private void StartBuild((int X, int Z) key, int detail)
+    private void StartBuild(ForestRegion key, int detail)
     {
         var (trees, version) = Forest.RegionTrees(key);
         int shape = Forest.RegionShape(key);
         if (!_batches.TryGetValue(key, out var batch)) _batches[key] = batch = new Batch();
         batch.Building = true;
         _inFlight++;
-        var origin = new Vector3(key.X * Forest.RegionSize, 0, key.Z * Forest.RegionSize);
+        var origin = new Vector3(key.X * Forest.RegionSize, key.Layer * Forest.LayerHeight, key.Z * Forest.RegionSize);
         // Snapshot what the worker needs; skeletons are grown there, so the main thread never waits on them.
         var jobs = trees.Select(t => (t.Id, t.Species, t.Seed, Step: Tree.Step(t.Maturity), Removed: t.Removed.ToHashSet(), Offset: t.Base - origin)).ToList();
         Task.Run(() =>
@@ -413,7 +443,7 @@ public sealed class Trees : IGameSystem, IAimTarget
     private TreeHighlight? Highlight()
     {
         if (_player.AimedTarget() is not { } aimed || _aimed is not { } hit || aimed.Key != KeyOf(hit)) return null;
-        if (!_batches.TryGetValue(Forest.RegionOf(hit.Tree.X, hit.Tree.Z), out var batch) || batch.Mesh == null) return null;
+        if (!_batches.TryGetValue(Forest.RegionOf(hit.Tree.X, hit.Tree.Y, hit.Tree.Z), out var batch) || batch.Mesh == null) return null;
         int index = batch.TreeIds.IndexOf(hit.Tree.Id);
         if (index < 0) return null;
         var skeleton = hit.Tree.Skeleton;
@@ -433,9 +463,12 @@ public sealed class Trees : IGameSystem, IAimTarget
             if (f.Mesh.IsVisibleTurned(frame.CullingFrustum, frame.CullingPosition))
                 _draws.Add((f.Mesh, Matrix4x4.CreateFromAxisAngle(f.Axis, FallAngle(f.Time))));
         _renderer.FadeEnd = Radius;
+        _renderer.FadeCenter = _eye;
+        _renderer.FadeVertical = VerticalScale;
         float wind = 1 + 1.6f * Math.Clamp(RainIntensity?.Invoke() ?? 0, 0, 1);
         _renderer.Draw(_draws, frame.ViewerPosition, frame.View, frame.Projection, frame.Daylight, frame.FogColor, frame.FogStart, frame.FogEnd,
             (float)(_time % 3600), wind, Highlight());
+        _far.Draw(frame, _eye, Radius, VerticalScale);
     }
 
     public void Save()
@@ -464,6 +497,10 @@ public sealed class Trees : IGameSystem, IAimTarget
     {
         public int Order => 350;
         public void Draw(in FrameContext frame) => owner.Draw(frame);
-        public void Dispose() => owner._renderer.Dispose();
+        public void Dispose()
+        {
+            owner._far.Dispose();
+            owner._renderer.Dispose();
+        }
     }
 }

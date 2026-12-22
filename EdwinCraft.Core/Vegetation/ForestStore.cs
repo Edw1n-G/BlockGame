@@ -1,15 +1,17 @@
 namespace EdwinCraft.Core.Vegetation;
 
 /// <summary>
-/// Saves a <see cref="Forest"/> as <c>trees.bin</c> in a world's save folder: per region the decided placement cells
-/// and every tree (cell, species name, seed, maturity, cut branch keys). Little-endian binary with a version number;
+/// Saves a <see cref="Forest"/> as <c>trees.bin</c> in a world's save folder: the vegetation tiles already planted
+/// and every tree in them (cell, species name, seed, maturity, cut branch keys). Little-endian binary with a version number;
 /// a missing or broken file just means the trees are placed again from the seed.
 /// </summary>
 public static class ForestStore
 {
     public const string FileName = "trees.bin";
     private const uint Magic = 0x52544345; // "ECTR"
-    private const int Version = 1;
+    private const int Version = 2;
+    // Version 1 kept the decided placement cells per 16×16 column instead of planted tiles.
+    private const int ColumnVersion = 1;
 
     public static void Save(Forest forest, string directory)
     {
@@ -25,12 +27,23 @@ public static class ForestStore
             writer.Write(Version);
             writer.Write(names.Count);
             foreach (string name in names) writer.Write(name);
+            writer.Write(forest.PlantedTiles.Count);
+            foreach (var tile in forest.PlantedTiles)
+            {
+                writer.Write(tile.X);
+                writer.Write(tile.Y);
+                writer.Write(tile.Z);
+            }
+            writer.Write(forest.OldDecided.Count);
+            foreach (var (column, cells) in forest.OldDecided)
+            {
+                writer.Write(column.X);
+                writer.Write(column.Z);
+                writer.Write(cells);
+            }
             writer.Write(regions.Count);
             foreach (var region in regions)
             {
-                writer.Write(region.X);
-                writer.Write(region.Z);
-                writer.Write(region.Decided);
                 writer.Write(region.Trees.Count);
                 foreach (var tree in region.Trees)
                 {
@@ -56,15 +69,26 @@ public static class ForestStore
         try
         {
             using var reader = new BinaryReader(File.OpenRead(path));
-            if (reader.ReadUInt32() != Magic || reader.ReadInt32() != Version) return false;
+            if (reader.ReadUInt32() != Magic) return false;
+            int version = reader.ReadInt32();
+            if (version is not (Version or ColumnVersion)) return false;
             var names = new string[reader.ReadInt32()];
             for (int i = 0; i < names.Length; i++) names[i] = reader.ReadString();
+            var planted = new List<VegetationTile>();
+            var oldDecided = new List<((int, int), int)>();
+            if (version == Version)
+            {
+                for (int n = reader.ReadInt32(); n > 0; n--)
+                    planted.Add(new VegetationTile(reader.ReadInt32(), reader.ReadInt32(), reader.ReadInt32()));
+                for (int n = reader.ReadInt32(); n > 0; n--)
+                    oldDecided.Add(((reader.ReadInt32(), reader.ReadInt32()), reader.ReadInt32()));
+            }
+            var trees = new List<(int, int, int, string, uint, float, uint[])>();
             int regions = reader.ReadInt32();
             for (int r = 0; r < regions; r++)
             {
-                int rx = reader.ReadInt32(), rz = reader.ReadInt32(), decided = reader.ReadInt32();
+                if (version == ColumnVersion) oldDecided.Add(((reader.ReadInt32(), reader.ReadInt32()), reader.ReadInt32()));
                 int count = reader.ReadInt32();
-                var trees = new List<(int, int, int, string, uint, float, uint[])>(count);
                 for (int t = 0; t < count; t++)
                 {
                     int x = reader.ReadInt32(), y = reader.ReadInt32(), z = reader.ReadInt32();
@@ -75,8 +99,8 @@ public static class ForestStore
                     for (int k = 0; k < removed.Length; k++) removed[k] = reader.ReadUInt32();
                     trees.Add((x, y, z, species, seed, maturity, removed));
                 }
-                forest.Restore(rx, rz, decided, trees);
             }
+            forest.Restore(planted, oldDecided, trees);
             return true;
         }
         catch (Exception e) when (e is IOException or EndOfStreamException or IndexOutOfRangeException)

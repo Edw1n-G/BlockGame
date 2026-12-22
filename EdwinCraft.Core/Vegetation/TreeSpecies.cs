@@ -79,7 +79,12 @@ public sealed class TreeSpecies
     private static Vector3 Rgb(float[] c) => c is [var r, var g, var b] ? new Vector3(r, g, b) : Vector3.One;
 
     /// <summary>Chance per placement cell in <paramref name="biome"/>.</summary>
-    public float DensityIn(Biome biome) => Biomes.TryGetValue(biome.ToString().ToLowerInvariant(), out float d) ? Math.Clamp(d, 0, 1) : 0;
+    public float DensityIn(Biome biome) => (_densities ??= ReadDensities())[(int)biome];
+
+    // Per biome, looked up once: placement asks millions of times for the far terrain.
+    private float[]? _densities;
+    private float[] ReadDensities() => Enum.GetValues<Biome>()
+        .Select(b => Biomes.TryGetValue(b.ToString().ToLowerInvariant(), out float d) ? Math.Clamp(d, 0, 1) : 0).ToArray();
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {

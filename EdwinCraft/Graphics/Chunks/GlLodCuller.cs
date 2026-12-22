@@ -405,6 +405,8 @@ internal sealed unsafe class GlLodCuller : IDisposable
             _gl.MultiDrawArraysIndirectCount(PrimitiveType.Triangles, (void*)((long)i * CommandsPerSlab * 16),
                 TotalsBytes + i * sizeof(uint), (uint)CommandsPerSlab, 0);
         }
+        // Mesa takes the draw count of later indirect draws without a count from this buffer while it is bound.
+        _gl.BindBuffer(BufferTargetARB.ParameterBuffer, 0);
     }
 
     // The results are read without waiting: the GPU copies them into mapped memory and a fence tells when they arrived.

@@ -3,13 +3,15 @@
 in vec3 fragColor;
 in vec3 fragUv;
 in float fragHorizontalDistance;
+in float fragFadeDistance;
 
 uniform sampler2DArray uTexture; // TreeTextures: barks and leaf cards, nearest texels
 uniform float uDaylight;
 uniform vec3 uFogColor;
 uniform float uFogStart;
 uniform float uFogEnd;
-uniform float uFadeEnd; // Trees end here (the forest is only placed this far): dither them out instead of popping.
+// The tree meshes end here and fartree.vert takes over; the two share the pixels in between. 0 draws all.
+uniform float uFadeEnd;
 
 out vec4 outColor;
 
@@ -17,7 +19,7 @@ void main()
 {
     if (uFadeEnd > 0.0)
     {
-        float fade = smoothstep(uFadeEnd - 40.0, uFadeEnd, fragHorizontalDistance);
+        float fade = smoothstep(uFadeEnd - 40.0, uFadeEnd, fragFadeDistance);
         // 4x4 ordered dither, stable on screen.
         ivec2 p = ivec2(gl_FragCoord.xy) & 3;
         int bayer[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);

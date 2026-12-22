@@ -75,6 +75,16 @@ public class TerrainGenerator
     /// <summary>Whether a top block at this height is beach sand rather than grass or sea-floor dirt.</summary>
     public static bool IsBeach(int globalY) => globalY >= SeaLevel - BeachDepth && globalY <= SeaLevel + BeachHeight;
 
+    /// <summary>Lowest top block that is grass or snow instead of beach sand or sea floor.</summary>
+    internal int LowestSoilY => _waterId == 0 ? int.MinValue : _sandId != 0 ? SeaLevel + BeachHeight + 1 : SeaLevel;
+
+    /// <summary>Whether a block column lies on the map (always on a wrap-around world, for canonical coordinates).</summary>
+    internal bool IsOnMap(int x, int z) => WorldWrap.Enabled
+        ? WorldWrap.Block(x) == x && WorldWrap.Block(z) == z
+        : Math.Abs(x >> 4) <= _settings.MapSize && Math.Abs(z >> 4) <= _settings.MapSize;
+
+    internal IWorldSettings Settings => _settings;
+
     /// <summary>Whether a chunk lies completely outside a map that ends (a wrap-around world has no outside).</summary>
     private bool IsOutsideMap(ChunkCoord coord)
     {
@@ -250,7 +260,7 @@ public class TerrainGenerator
     /// samples: at twice the largest step, a crossing cannot hide between them unless the terrain is far rougher than
     /// anything sampled here. Never true where the sea surface passes through.
     /// </summary>
-    private bool IsUniform(ReadOnlySpan<float> field, int sizeX, int sizeY, int sizeZ, int startY, int step)
+    internal bool IsUniform(ReadOnlySpan<float> field, int sizeX, int sizeY, int sizeZ, int startY, int step)
     {
         bool solid = IsSolid(field[0]);
         float nearest = float.MaxValue;
@@ -275,7 +285,7 @@ public class TerrainGenerator
     /// Generates a smooth far-terrain chunk: samples the density on the chunk's grid points -1..16 (one point beyond
     /// each face, see <see cref="SurfaceNets"/>) and builds its surface, plus a flat water surface at sea level in the
     /// chunk just below it. Surface materials follow the block rules by height, biome and slope: steep faces are stone,
-    /// slopes dirt, and tops grass, sand or snow like the blocky terrain. No caves or trees (they are too small to see).
+    /// slopes dirt, and tops grass, sand or snow like the blocky terrain. No caves (they are too small to see); trees are drawn separately (Vegetation).
     /// Edited LOD0 chunks (<paramref name="edits"/>) replace the density by their share of solid blocks up to
     /// <see cref="LodMipper.MaxEditLevel"/>.
     /// </summary>
@@ -403,6 +413,36 @@ public class TerrainGenerator
         finally
         {
             ArrayPool<float>.Shared.Return(other);
+        }
+    }
+
+    /// <summary>
+    /// The density at single block positions (canonical X and Z), with the same seam blending as
+    /// <see cref="FillDensity"/>. Tells where the ground is without generating chunks.
+    /// </summary>
+    internal void SampleDensity(Span<float> result, ReadOnlySpan<float> x, ReadOnlySpan<float> y, ReadOnlySpan<float> z)
+    {
+        _noiseCalculator.FillNoiseValues(result, x, y, z);
+        if (!WorldWrap.Enabled) return;
+        bool blendX = false, blendZ = false;
+        for (int i = 0; i < x.Length; i++)
+        {
+            blendX |= WorldWrap.BlendWeight((int)x[i]) != 0;
+            blendZ |= WorldWrap.BlendWeight((int)z[i]) != 0;
+        }
+        if (!blendX && !blendZ) return;
+        int count = x.Length, period = WorldWrap.PeriodBlocks;
+        var other = new float[count * 3];
+        Span<float> shiftedX = other.AsSpan(0, count), shiftedZ = other.AsSpan(count, count), shiftedXz = other.AsSpan(2 * count, count);
+        if (blendX) _noiseCalculator.FillNoiseValues(shiftedX, x, y, z, -period);
+        if (blendZ) _noiseCalculator.FillNoiseValues(shiftedZ, x, y, z, 0, -period);
+        if (blendX && blendZ) _noiseCalculator.FillNoiseValues(shiftedXz, x, y, z, -period, -period);
+        for (int i = 0; i < count; i++)
+        {
+            float wx = WorldWrap.BlendWeight((int)x[i]), wz = WorldWrap.BlendWeight((int)z[i]);
+            if (wx == 0 && wz == 0) continue;
+            result[i] = (1 - wx) * (1 - wz) * result[i] + wx * (1 - wz) * shiftedX[i]
+                + (1 - wx) * wz * shiftedZ[i] + wx * wz * shiftedXz[i];
         }
     }
 

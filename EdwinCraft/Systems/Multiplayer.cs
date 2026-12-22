@@ -77,7 +77,7 @@ public sealed class Multiplayer : IGameSystem
     private readonly Core.Rules.BlockRules _rules;
     private readonly List<BlockChange> _outgoing = new();
     // Server changes for cells whose chunk is not loaded yet, applied once it is.
-    private readonly Dictionary<(int X, int Y, int Z), ushort> _waiting = new();
+    private readonly WaitingBlocks _waiting = new();
     private readonly ClientNpcs _npcs = new();
     private bool _synced;
     private bool _ended;
@@ -210,23 +210,18 @@ public sealed class Multiplayer : IGameSystem
             return;
         }
         if (packet is not BlockChangesPacket changes) return;
-        foreach (var change in changes.Changes) _waiting[(change.X, change.Y, change.Z)] = change.Block;
-        ApplyWaiting();
+        foreach (var change in changes.Changes) _waiting.Add(change);
+        _applyWaiting = true;
     }
 
     // Applies server changes whose chunk is loaded; straight to the world, so they are not sent back.
     private void ApplyWaiting()
     {
-        if (_waiting.Count == 0) return;
-        List<(int, int, int)>? done = null;
-        foreach (var ((x, y, z), block) in _waiting)
+        _waiting.Take(_world.Provider.IsChunkLoaded, (x, y, z, block) =>
         {
-            if (!_world.Provider.IsChunkLoaded(ChunkData.WorldToChunkCoord(x, y, z))) continue;
             if (_world.GetBlockAt(x, y, z) != block) _world.SetBlock(x, y, z, block);
-            (done ??= new()).Add((x, y, z));
             BlocksApplied++;
-        }
-        if (done != null) foreach (var cell in done) _waiting.Remove(cell);
+        });
     }
 
     /// <summary>One line for the overlay: server, players and corrections, or why the connection ended.</summary>
@@ -253,9 +248,9 @@ public sealed class Multiplayer : IGameSystem
                 _replication.Network.Send(new BlockEditsPacket(welcome.ConnectionGeneration, chunk));
             _outgoing.Clear();
         }
-        // Chunks load over time: about four times a second, apply what was waiting for them.
+        // Once for all packets of this frame (joining brings hundreds), and as chunks load over time, about four times a second.
         _sinceWaitingCheck += seconds;
-        if (_sinceWaitingCheck >= 0.25f) { _sinceWaitingCheck = 0; ApplyWaiting(); }
+        if (_applyWaiting || _sinceWaitingCheck >= 0.25f) { _sinceWaitingCheck = 0; _applyWaiting = false; ApplyWaiting(); }
         if (_join.Client.State is ClientState.Failed or ClientState.Disconnected)
         {
             // The server is gone: play on locally.
@@ -275,6 +270,7 @@ public sealed class Multiplayer : IGameSystem
     }
 
     private float _sinceWaitingCheck;
+    private bool _applyWaiting;
     private byte _epoch;
 
     private PlayerReplicationClient.TickInput Sample()

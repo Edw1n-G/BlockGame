@@ -81,7 +81,7 @@ public sealed class DedicatedServer : IDisposable
         Replication = new PlayerReplicationServer(new NetworkServer(new LiteNetTransport(network, _log), network, Fingerprint, world),
             new PlayerSimulation(_terrain.IsSolid, _terrain.IsFluid, settings.PlayerMoveSpeed, _terrain.ShapeAt),
             _ => new PlayerSimState(spawnFeet, 0, false, 0, 0, true));
-        Replication.EnableBlocks(_terrain.GetBlock, _terrain.SetBlock, registry.BlockCount);
+        Replication.EnableBlocks(_terrain.GetBlock, _terrain.SetBlock, registry.BlockCount, registry.CanStand);
         ushort bed = registry.GetRoleBlock(BlockRoles.Bed);
         Replication.IsBed = (x, y, z) => bed != 0 && _terrain.GetBlock(x, y, z) == bed;
         if (registry.GetRoleBlock(BlockRoles.Chest) is var chest and not 0)
@@ -101,6 +101,7 @@ public sealed class DedicatedServer : IDisposable
         Replication.Network.PlayerLeft += (p, cause) => _log($"[Server] {p.Name} left ({cause}).");
         Replication.Chat.Said += (name, text) => _log($"[Chat] {name}: {text}");
         Replication.StartOf = StartOf;
+        Replication.Belongings = player => _players.BelongingsOf(player.Name)?.ToWire(name => _registry.TryGetBlockId(name, out ushort id) ? id : null);
         Replication.PlayerLeaving += Remember;
         Replication.Network.MayUseName = (name, key) => key == _botIdentity.Id || _players.MayUse(name, key);
     }
@@ -231,7 +232,8 @@ public sealed class DedicatedServer : IDisposable
 
     // Bots own no names: their key is a new one every time.
     private void Remember(ConnectedPlayer player, PlayerSimState state) =>
-        _players.Remember(player.Name, state, player.KeyId == _botIdentity.Id ? null : player.KeyId);
+        _players.Remember(player.Name, state, player.KeyId == _botIdentity.Id ? null : player.KeyId,
+            Replication.BelongingsOf(player.PlayerId) is { } has ? SavedBelongings.From(has.Checked(_registry.BlockCount), _registry.GetBlockName) : null);
 
     private void RememberPlayers()
     {

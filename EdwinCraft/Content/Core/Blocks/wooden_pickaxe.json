@@ -1,0 +1,14 @@
+{
+    "name": "Wooden Pickaxe",
+    "tags": [
+        "tag:tool",
+        "tag:not_on_starting_hotbar"
+    ],
+    "properties": {
+        // Breaks blocks tagged "tag:mineable_pickaxe" this many times faster while a walking player carries it.
+        "tool": { "kind": "pickaxe", "speed": 1.5 }
+    },
+    "textures": {
+        "sides": "core:wooden_pickaxe"
+    }
+}

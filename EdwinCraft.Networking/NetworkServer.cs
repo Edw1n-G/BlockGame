@@ -28,6 +28,10 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
         public bool Left { get; set; }
         /// <summary>When a closing peer is disconnected even if it did not hang up itself.</summary>
         public double CloseAt { get; set; }
+
+        /// <summary>Reliable messages the transport had no room for yet, per channel in their order.</summary>
+        public Dictionary<byte, Queue<(Delivery Delivery, byte[] Payload)>> Waiting { get; } = new();
+        public long WaitingBytes { get; set; }
     }
 
     /// <summary>
@@ -35,6 +39,12 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
     /// queued reliable message. The client hangs up itself when it reads the reason, usually much sooner.
     /// </summary>
     public const double LingerSeconds = 2;
+
+    /// <summary>
+    /// Most bytes that may wait for one player. A player who joins gets every change of the world at once (13 bytes for a
+    /// block), far more than the transport takes; a connection that falls behind by more than this will not catch up.
+    /// </summary>
+    public const long MaxWaitingBytes = 64 * 1024 * 1024;
 
     private readonly INetworkTransport _transport;
     private readonly NetworkOptions _options;
@@ -93,6 +103,7 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
         double now = _clock();
         foreach (var state in _peers.Values.ToList())
         {
+            SendWaiting(state);
             if (state.Closing)
             {
                 if (now > state.CloseAt) _transport.Disconnect(state.Peer);
@@ -102,11 +113,41 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
         }
     }
 
-    /// <summary>Sends a packet to a joined player on its protocol channel.</summary>
+    /// <summary>
+    /// Sends a packet to a joined player on its protocol channel. Reliable packets the transport has no room for wait here
+    /// and count as sent: nothing after them on the same channel overtakes them, and nothing is lost.
+    /// </summary>
     public SendResult Send(ConnectedPlayer player, Packet packet)
     {
         var (channel, delivery) = Protocol.Route(packet.Id);
-        return _transport.TrySend(player.Peer, channel, delivery, PacketCodec.Encode(packet));
+        byte[] payload = PacketCodec.Encode(packet);
+        if (delivery != Delivery.Sequenced && _peers.TryGetValue(player.Peer, out var state) && !state.Closing)
+        {
+            bool behind = state.Waiting.TryGetValue(channel, out var queue) && queue.Count > 0;
+            var result = behind ? SendResult.Backpressure : _transport.TrySend(player.Peer, channel, delivery, payload);
+            if (result != SendResult.Backpressure) return result;
+            if (state.WaitingBytes + payload.Length > MaxWaitingBytes)
+            {
+                Kick(player, "the connection is too slow");
+                return SendResult.Backpressure;
+            }
+            if (queue == null) state.Waiting[channel] = queue = new();
+            queue.Enqueue((delivery, payload));
+            state.WaitingBytes += payload.Length;
+            return SendResult.Sent;
+        }
+        return _transport.TrySend(player.Peer, channel, delivery, payload);
+    }
+
+    private void SendWaiting(PeerState state)
+    {
+        if (state.WaitingBytes == 0) return;
+        foreach (var (channel, queue) in state.Waiting)
+            while (queue.TryPeek(out var next) && _transport.TrySend(state.Peer, channel, next.Delivery, next.Payload) != SendResult.Backpressure)
+            {
+                queue.Dequeue();
+                state.WaitingBytes -= next.Payload.Length;
+            }
     }
 
     /// <summary>Says goodbye to a joined player and closes the connection.</summary>
@@ -176,7 +217,10 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
             case (Stage.Joined, ChatSayPacket say) when say.ConnectionGeneration == state.Player!.ConnectionGeneration:
                 PacketReceived?.Invoke(state.Player, say);
                 break;
-            case (Stage.Joined, InputBatchPacket or BlockEditsPacket or HitPacket or NpcHitPacket or TreeEditsPacket or ChestMovePacket or SleepPacket or RespawnPacket or ChatSayPacket):
+            case (Stage.Joined, BelongingsPacket belongings) when belongings.ConnectionGeneration == state.Player!.ConnectionGeneration:
+                PacketReceived?.Invoke(state.Player, belongings);
+                break;
+            case (Stage.Joined, InputBatchPacket or BlockEditsPacket or HitPacket or NpcHitPacket or TreeEditsPacket or ChestMovePacket or SleepPacket or RespawnPacket or ChatSayPacket or BelongingsPacket):
                 break; // Left over from an earlier connection generation: ignore.
             default:
                 Reject(state, RejectReason.ProtocolViolation, $"unexpected {packet!.Id} during {state.Stage}");

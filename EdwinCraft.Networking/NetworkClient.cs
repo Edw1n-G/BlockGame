@@ -169,6 +169,9 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
             case (ClientState.Synchronizing or ClientState.Playing, PlayerListPacket list):
                 if (list.ConnectionGeneration == Welcome!.ConnectionGeneration) PacketReceived?.Invoke(list);
                 break;
+            case (ClientState.Synchronizing or ClientState.Playing, BelongingsPacket belongings):
+                if (belongings.ConnectionGeneration == Welcome!.ConnectionGeneration) PacketReceived?.Invoke(belongings);
+                break;
             case (ClientState.Synchronizing or ClientState.Playing, NpcKindsPacket or NpcSnapshotPacket or NpcHurtPacket):
                 uint generation = packet switch
                 {

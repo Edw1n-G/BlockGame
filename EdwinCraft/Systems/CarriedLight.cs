@@ -43,7 +43,7 @@ public sealed class CarriedLight(PlayerCharacter player, World world, BlockRegis
 
     public void Update(float seconds)
     {
-        _strength = Fade(_strength, Emission(player.HeldBlockId), seconds);
+        _strength = Fade(_strength, Emission(player.SelectedBlockId), seconds);
         var gone = _others.Keys.ToHashSet();
         foreach (var (id, feet, held) in others())
         {

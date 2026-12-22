@@ -198,6 +198,25 @@ public static class PacketCodec
                     writer.String(name, Protocol.MaxNameLength);
                 }
                 break;
+            case BelongingsPacket p:
+                writer.UInt(p.ConnectionGeneration);
+                writer.Byte((byte)(p.Belongings == null ? 0 : p.Belongings.Bed.HasValue ? 2 : 1));
+                if (p.Belongings is not { } b) break;
+                if (b.Stacks.Count > Protocol.MaxStacks) throw new ArgumentException($"at most {Protocol.MaxStacks} stacks");
+                writer.UShort((ushort)b.Stacks.Count);
+                foreach (var stack in b.Stacks)
+                {
+                    writer.UShort(stack.Slot);
+                    writer.UShort(stack.Item);
+                    writer.UShort(stack.Count);
+                }
+                writer.Byte(b.Slot);
+                writer.Float(b.Health);
+                if (b.Bed is not { } bed) break;
+                writer.Int(bed.X);
+                writer.Int(bed.Y);
+                writer.Int(bed.Z);
+                break;
             default:
                 throw new ArgumentException($"no encoding for {packet.GetType().Name}");
         }
@@ -244,6 +263,7 @@ public static class PacketCodec
             PacketId.ChatLine => reader.UInt(out uint lg) && reader.String(Protocol.MaxNameLength, out string speaker) && reader.String(Protocol.MaxChatLength, out string line)
                 ? new ChatLinePacket(lg, speaker, line) : null,
             PacketId.PlayerList => ReadPlayerList(ref reader),
+            PacketId.Belongings => ReadBelongings(ref reader),
             _ => null,
         };
         if (packet == null)
@@ -399,6 +419,30 @@ public static class PacketCodec
             items[i] = (block, number);
         }
         return items;
+    }
+
+    private static BelongingsPacket? ReadBelongings(ref PacketReader r)
+    {
+        // 0: nothing, 1: without a bed, 2: with one.
+        if (!(r.UInt(out uint generation) && r.Byte(out byte kind))) return null;
+        if (kind > 2) { r.Fail("bad belongings"); return null; }
+        if (kind == 0) return new BelongingsPacket(generation, null);
+        if (!r.UShort(out ushort count)) return null;
+        if (count > Protocol.MaxStacks) { r.Fail($"{count} stacks, at most {Protocol.MaxStacks}"); return null; }
+        var stacks = new WireStack[count];
+        for (int i = 0; i < count; i++)
+        {
+            if (!(r.UShort(out ushort slot) && r.UShort(out ushort item) && r.UShort(out ushort number))) return null;
+            stacks[i] = new WireStack(slot, item, number);
+        }
+        if (!(r.Byte(out byte selected) && r.Float(out float health))) return null;
+        (int, int, int)? bed = null;
+        if (kind == 2)
+        {
+            if (!(r.Int(out int x) && r.Int(out int y) && r.Int(out int z))) return null;
+            bed = (x, y, z);
+        }
+        return new BelongingsPacket(generation, new Belongings(stacks, selected, health, bed));
     }
 
     private static PlayerListPacket? ReadPlayerList(ref PacketReader r)

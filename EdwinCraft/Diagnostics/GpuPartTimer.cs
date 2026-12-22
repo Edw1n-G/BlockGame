@@ -11,11 +11,13 @@ public enum GpuPart
     Shadows,
     /// <summary>Choosing, culling and drawing the terrain.</summary>
     Terrain,
-    Grass
+    Grass,
+    /// <summary>Everything that stands or moves in the world: trees, far plants, characters, doors, particles, rain.</summary>
+    Objects
 }
 
 /// <summary>Average milliseconds of the graphics card per frame; null for a part that was not drawn.</summary>
-public readonly record struct GpuTimes(double? Frame, double? Shadows, double? Terrain, double? Grass);
+public readonly record struct GpuTimes(double? Frame, double? Shadows, double? Terrain, double? Grass, double? Objects);
 
 /// <summary>
 /// Measures how long the graphics card takes for the parts of a frame, for the debug overlay. The times of a frame are
@@ -24,7 +26,7 @@ public readonly record struct GpuTimes(double? Frame, double? Shadows, double? T
 /// <param name="now">Clock in seconds.</param>
 internal sealed class GpuPartTimer(ITimeStamps stamps, Func<double> now) : IDisposable
 {
-    private const int Parts = (int)GpuPart.Grass + 1;
+    private const int Parts = (int)GpuPart.Objects + 1;
     /// <summary>Stamps it needs: before and after each part.</summary>
     public const uint Slots = Parts * 2;
     private readonly double[] _sums = new double[Parts];
@@ -50,7 +52,7 @@ internal sealed class GpuPartTimer(ITimeStamps stamps, Func<double> now) : IDisp
         }
         if (now() - _since >= 1)
         {
-            Latest = new(Average(GpuPart.Frame), Average(GpuPart.Shadows), Average(GpuPart.Terrain), Average(GpuPart.Grass));
+            Latest = new(Average(GpuPart.Frame), Average(GpuPart.Shadows), Average(GpuPart.Terrain), Average(GpuPart.Grass), Average(GpuPart.Objects));
             Clear();
         }
         stamps.Reset(0, Slots);

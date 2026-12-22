@@ -62,6 +62,7 @@ internal sealed class PlayerInformationView(HudState hud, GameSettings settings,
                                 Milliseconds(gridUi, T("info.gpu_terrain"), gpu.Terrain);
                                 Milliseconds(gridUi, T("info.gpu_shadows"), gpu.Shadows);
                                 Milliseconds(gridUi, T("info.gpu_grass"), gpu.Grass);
+                                Milliseconds(gridUi, T("info.gpu_objects"), gpu.Objects);
                             }
 
                             gridUi.Label(T("info.block"));

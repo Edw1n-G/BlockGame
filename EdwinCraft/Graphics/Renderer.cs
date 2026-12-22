@@ -309,7 +309,9 @@ public class Renderer : IDisposable
                 _activeShader.FogEnd * ShaderManager.FogStartFraction, _activeShader.FogEnd, (int)target.Height,
                 (int)_gpu.Screen.Height, CameraInWater, _terrainTexture, frustum, _camera.Position,
                 culler.Objects);
+            PartTimer?.Start(GpuPart.Objects);
             foreach (var pass in _passes) pass.Draw(frame);
+            PartTimer?.Stop(GpuPart.Objects);
         }
 
         if (ViewCamera is { } debugCamera)

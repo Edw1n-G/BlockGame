@@ -10,10 +10,10 @@ namespace EdwinCraft.Graphics;
 
 /// <summary>
 /// Draws grass blades on the grass blocks near the player. Blades exist only on the GPU: <see cref="GrassCollector"/>
-/// lists the visible grass block tops and <c>grass.vert</c> places, shapes and moves a fixed number of blades on each
-/// from hashes of the block position. Follows Acerola's grass (github.com/GarrettGunnell/Grass): instanced blade
-/// geometry, culling in a compute shader, a simpler blade far away, scrolling noise as wind, and a dark root to bright
-/// tip gradient instead of shadows. Graphics thread only.
+/// lists the grass block tops in view, without those hidden behind terrain, and <c>grass.vert</c> places, shapes and
+/// moves a fixed number of blades on each from hashes of the block position. Follows Acerola's grass
+/// (github.com/GarrettGunnell/Grass): instanced blade geometry, culling in a compute shader, a simpler blade far away,
+/// scrolling noise as wind, and a dark root to bright tip gradient instead of shadows. Graphics thread only.
 /// </summary>
 internal sealed unsafe class GrassRenderer : IDisposable
 {
@@ -46,10 +46,10 @@ internal sealed unsafe class GrassRenderer : IDisposable
     /// <paramref name="terrain"/> supplies the view, fog and light of this frame.
     /// </summary>
     internal void Draw(ChunkProvider provider, in Frustum frustum, Vector3 camera, ShaderManager terrain, TextureArray texture,
-        float radius, int viewportHeight, float rain)
+        float radius, int viewportHeight, float rain, ObjectOcclusion? occlusion)
     {
         if (!_collector.Collect(provider, frustum, camera, _grassLayer, radius, NearRadius, Margin,
-            NearBlades * NearBladeVertices, FarBlades * FarBladeVertices)) return;
+            NearBlades * NearBladeVertices, FarBlades * FarBladeVertices, occlusion)) return;
         _shader.Use();
         _shader.SetUniform("uView", terrain.View);
         _shader.SetUniform("uProjection", terrain.Projection);

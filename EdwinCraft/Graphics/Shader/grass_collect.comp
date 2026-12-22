@@ -5,6 +5,8 @@
 // grass. One work group reads one job of up to 64 records (see GrassCollector).
 layout(local_size_x = 64) in;
 
+#include "occlusion.glsl"
+
 layout(std430, binding = 0) readonly buffer FaceBuffer { uint faceWords[]; }; // see shader.vert
 // xyz: chunk origin in whole blocks, already the copy nearest the camera; w: first record (24 bits), record count - 1.
 layout(std430, binding = 1) readonly buffer JobBuffer { ivec4 jobs[]; };
@@ -24,6 +26,7 @@ uniform vec3 uCameraFraction;
 uniform float uRadius;   // horizontal, in blocks
 uniform float uNearRadius;
 uniform float uMargin;   // how far grass may reach out of its block top's center
+uniform bool uOcclusion; // whether the depth pyramid holds this frame's terrain
 
 void main()
 {
@@ -39,6 +42,9 @@ void main()
     if (distance2 > uRadius * uRadius) return;
     for (int i = 0; i < 6; i++)
         if (dot(uPlanes[i].xyz, center) + uPlanes[i].w < -uMargin) return;
+    // Blades reach far sideways, leaning in the wind, but no higher than 0.65 blocks. A flat box finds much more grass
+    // hidden behind hills than a cube would.
+    if (uOcclusion && !isUnoccluded(center - vec3(uMargin, 0.25, uMargin), center + vec3(uMargin, 0.7, uMargin), 0.0)) return;
     int list = distance2 < uNearRadius * uNearRadius ? 0 : 1;
     uint slot = atomicAdd(draws[list].instanceCount, 1u);
     // A full list gives the count back, so the draw never reads past it.

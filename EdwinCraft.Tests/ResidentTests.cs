@@ -115,6 +115,33 @@ public class ResidentTests
     }
 
     [Fact]
+    public void ItFindsItsDoor_FromBehindTheHouseAndPastAFence()
+    {
+        // A fence with one gap runs across the front garden.
+        bool Fenced(int x, int y, int z) => Solid(x, y, z) || z == -4 && y < 2 && x is > -12 and < 12 && x != 9;
+        foreach (var start in new Vector3[] { new(0.5f, 0, 12.5f), new(-7.5f, 0, 3.5f), new(-6.5f, 0, -8.5f) })
+        {
+            var resident = new Npc(Person, start, Fenced, (_, _, _) => false, new Random(1)) { House = House, SeeksShelter = true };
+            for (int tick = 0; tick < 60 * 45 && !resident.Indoors; tick++) resident.Update(1 / 60f);
+            Assert.True(resident.Indoors && IsInside(resident), $"from {start}: at {resident.Body.Position}");
+        }
+    }
+
+    [Fact]
+    public void ItGoesAroundWhatIsBuiltOnItsWay()
+    {
+        bool built = false;
+        // The doorway stays free, but a long wall comes up in front of it.
+        bool Walled(int x, int y, int z) => Solid(x, y, z) || built && z == -5 && y < 3 && x is > -8 and < 5;
+        var resident = new Npc(Person, new(0.5f, 0, -12.5f), Walled, (_, _, _) => false, new Random(1)) { House = House, SeeksShelter = true };
+        for (int tick = 0; tick < 60 * 2; tick++) resident.Update(1 / 60f);
+        Assert.True(resident.Body.Position.Z is > -12 and < -6, $"at {resident.Body.Position}");
+        built = true;
+        for (int tick = 0; tick < 60 * 30 && !resident.Indoors; tick++) resident.Update(1 / 60f);
+        Assert.True(resident.Indoors, $"at {resident.Body.Position}");
+    }
+
+    [Fact]
     public void ShippedHousesGetFittingPeople_AlwaysTheSame()
     {
         var kinds = CharacterModel.LoadDirectory(Path.Combine(AppContext.BaseDirectory, "Content", "Core", "Characters")).Values.OrderBy(k => k.Name).ToArray();

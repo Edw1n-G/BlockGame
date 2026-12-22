@@ -181,7 +181,8 @@ Every model needs at least `idle`; missing clips fall back as listed.
 
 Deliberately simple, like older games: an NPC stands for 1.5-5 s, then picks a direction and strolls for 1.5-4.5 s,
 turning smoothly. Ledges of one block are climbed, higher walls make it hop and then pick another direction, it turns
-back before stepping into water, and beyond its `homeRadius` (default 10 blocks) from where it appeared it heads home. Up to six people and ten animals are kept
+back before stepping into water, and beyond its `homeRadius` (default 10 blocks) from where it appeared it heads home. Whoever lives in a house
+searches for a real way home (`WaySearch`) instead. Up to six people and ten animals are kept
 12-36 blocks around the player on dry, loaded ground (not on leaves); those farther than 72 blocks are removed. NPCs are
 not saved. The "NPCs" checkbox in the settings switches them off.
 

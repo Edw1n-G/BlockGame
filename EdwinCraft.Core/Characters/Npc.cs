@@ -87,9 +87,19 @@ public sealed class Npc : Entity
     public bool SeeksShelter { get; internal set; }
     /// <summary>Whether it has arrived behind its door.</summary>
     public bool Indoors { get; internal set; }
-    // On its way in or out it first goes to the spot before the door, so that the straight way leads through it.
+    // Without a known way in or out it first goes to the spot before the door, so that the straight line leads through it.
     private bool _atDoor;
     private float _detour;
+
+    // On the way to a place: the points still to walk to, or the search for them.
+    private Vector3 _goal;
+    private WaySearch? _search;
+    private IReadOnlyList<Vector3>? _way;
+    private int _wayAt;
+    private float _nearest;
+    private int _stops;
+    // Seconds it heads straight for the place because no way was found.
+    private float _noWay;
 
     /// <summary>What it strolls around: where it appeared, or its herd's first member did.</summary>
     public Vector3 Home { get; internal set; }
@@ -142,6 +152,7 @@ public sealed class Npc : Entity
         }
         Lying = Math.Max(0, Lying - seconds * 3);
         _flee = Math.Max(0, _flee - seconds);
+        _noWay = Math.Max(0, _noWay - seconds);
         _stateLeft -= seconds;
         if (_stateLeft <= 0)
         {
@@ -150,6 +161,7 @@ public sealed class Npc : Entity
             if (Walking) _heading = PickHeading();
         }
 
+        _walksWay = false;
         if (House is { } house && _flee <= 0) FollowHouse(house, seconds);
 
         Yaw = AngleDifference(0, TurnToward(Yaw, _heading, TurnRate * seconds));
@@ -159,8 +171,8 @@ public sealed class Npc : Entity
         {
             var feet = Body.Position;
             var ahead = feet + new Vector3(forward.X, 0, forward.Y) * 0.8f;
-            // Stay on land: turn around before stepping into water (unless already swimming).
-            bool facingHeading = MathF.Abs(AngleDifference(Yaw, _heading)) < 1.2f;
+            // Stay on land: turn around before stepping into water (unless already swimming). A way that was searched for is dry.
+            bool facingHeading = !_walksWay && MathF.Abs(AngleDifference(Yaw, _heading)) < 1.2f;
             if (facingHeading && !Body.InFluid && (_isFluid(Floor(ahead.X), Floor(feet.Y), Floor(ahead.Z)) || _isFluid(Floor(ahead.X), Floor(feet.Y) - 1, Floor(ahead.Z))))
                 _heading = AngleDifference(0, Yaw + MathF.PI);
             // Someone with a house stays where it finds the way back.
@@ -188,7 +200,13 @@ public sealed class Npc : Entity
         // Walls that the step-up cannot climb: hop, and give up on this direction if that fails too.
         if (speed > 0 && Speed < speed * 0.3f) _blockedSeconds += seconds;
         else _blockedSeconds = 0;
-        if (_blockedSeconds > 1f) { _heading = PickHeading(); _blockedSeconds = 0; _detour = DetourSeconds; }
+        if (_blockedSeconds > 1f)
+        {
+            _blockedSeconds = 0;
+            // Something was built on the way: look for another one, but not again and again.
+            if (_walksWay) DropWay(++_stops >= 3);
+            else (_heading, _detour) = (PickHeading(), DetourSeconds);
+        }
 
         _airSeconds = Body.OnGround || Body.InFluid ? 0 : _airSeconds + seconds;
         Action = Body.InFluid ? NpcAction.Swim : _airSeconds > 0.15f ? NpcAction.Fall
@@ -244,7 +262,12 @@ public sealed class Npc : Entity
                 }
                 Indoors = _atDoor = false;
             }
-            if (!_atDoor) _atDoor = WalkTo(house.Door);
+            if (_noWay <= 0)
+            {
+                _atDoor = false;
+                Indoors = WalkTo(house.Inside);
+            }
+            else if (!_atDoor) _atDoor = WalkTo(house.Door);
             else if (WalkTo(house.Inside)) Indoors = true;
         }
         else if (Indoors)
@@ -255,16 +278,78 @@ public sealed class Npc : Entity
         else _atDoor = false;
     }
 
-    /// <summary>Heads straight for a place; true once it is there.</summary>
+    /// <summary>Places a search looks at per tick, seconds until the next search after one that failed, and the most blocks it climbs down at once.</summary>
+    private const int SearchPlacesPerTick = 80;
+    private const float NoWaySeconds = 8f;
+    private const int MaxDrop = 3;
+    // Whether this step follows a way that was searched for.
+    private bool _walksWay;
+
+    /// <summary>
+    /// Goes to a place, around whatever is in between (<see cref="WaySearch"/>); true once it is there. When there is
+    /// no way it heads straight for the place for a while.
+    /// </summary>
     private bool WalkTo(Vector3 place)
     {
-        if (FlatDistance(place) < 0.4f) return true;
-        Walking = true;
+        if (_goal != place)
+        {
+            DropWay(false);
+            (_goal, _stops) = (place, 0);
+        }
+        if (FlatDistance(place) < 0.4f && (_noWay > 0 || MathF.Abs(place.Y - Body.Position.Y) < 1.5f))
+        {
+            DropWay(false);
+            return true;
+        }
         // The stroll must not end on the way.
         _stateLeft = Math.Max(_stateLeft, 0.5f);
-        if (_detour <= 0) _heading = CharacterAnimator.YawOf(place.X - Body.Position.X, place.Z - Body.Position.Z);
+        Walking = true;
+        if (_noWay > 0)
+        {
+            if (_detour <= 0) Face(place);
+            return false;
+        }
+        if (_way == null)
+        {
+            // In the air or in water there is no place to start from yet.
+            if (_search == null && !Body.OnGround)
+            {
+                if (_detour <= 0) Face(place);
+                return false;
+            }
+            _search ??= new WaySearch(Body.Position, place, _isSolid, _isFluid, Animator.Model.Body.Width / 2, MaxDrop);
+            _search.Advance(SearchPlacesPerTick);
+            Walking = false;
+            if (!_search.Done) return false;
+            if (_search.Way is not { } found)
+            {
+                DropWay(true);
+                return false;
+            }
+            (_way, _wayAt, _nearest, _search) = (found, 0, float.MaxValue, null);
+            Walking = true;
+        }
+        while (_wayAt < _way.Count - 1 && FlatDistance(_way[_wayAt]) < 0.2f) (_wayAt, _nearest) = (_wayAt + 1, float.MaxValue);
+        float left = FlatDistance(_way[_wayAt]);
+        _nearest = MathF.Min(_nearest, left);
+        // Knocked or chased off the way.
+        if (left > _nearest + 1.5f)
+        {
+            DropWay(false);
+            return false;
+        }
+        _walksWay = true;
+        Face(_way[_wayAt]);
         return false;
     }
+
+    private void DropWay(bool giveUp)
+    {
+        (_way, _search) = (null, null);
+        if (giveUp) (_noWay, _stops) = (NoWaySeconds, 0);
+    }
+
+    private void Face(Vector3 place) => _heading = CharacterAnimator.YawOf(place.X - Body.Position.X, place.Z - Body.Position.Z);
 
     private float FlatDistance(Vector3 place) => new Vector2(place.X - Body.Position.X, place.Z - Body.Position.Z).Length();
 

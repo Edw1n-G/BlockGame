@@ -35,7 +35,8 @@ public enum Actions
     ToggleChunkBorders,
     ToggleLodColors,
     ToggleMinimap,
-    ToggleCrafting
+    ToggleCrafting,
+    ToggleInventory
 }
 
 /// <summary>Maps keyboard and mouse input to semantic actions and registered callbacks.</summary>

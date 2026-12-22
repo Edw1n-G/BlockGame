@@ -94,6 +94,7 @@ public class Game : IStates
     private System.Diagnostics.Stopwatch? _sinceNotice;
     private bool _paused;
     private bool _craftingOpen;
+    private bool _inventoryOpen;
     private IReadOnlyList<Recipe> _recipes = [];
     private Camera _playerCamera = null!;
     private string? _aimedBlock;
@@ -114,6 +115,7 @@ public class Game : IStates
         _manager = manager;
         _paused = false;
         _craftingOpen = false;
+        _inventoryOpen = false;
         bool benchmark = EdwinCraft.Diagnostics.FrameBenchmarkRun.Options != null;
 
         // Frame benchmarks must not read or write saved worlds.
@@ -204,7 +206,8 @@ public class Game : IStates
             Teleport = Teleport,
             Quit = () => WindowSetup.Window.Close()
         };
-        _uiManager = new UIManager(_context, _chunkRequestor, _hud, _inputManager.Bindings, _pages, pauseMenu, time => _clock.TimeOfDay = time);
+        _uiManager = new UIManager(_context, _chunkRequestor, _hud, _inputManager.Bindings, _pages, pauseMenu,
+            new HotbarActions(_player.SelectSlot, block => _player.Choose(block)), time => _clock.TimeOfDay = time);
 
         // Request the initial chunk selection around the player.
         _player.ForceChunkUpdate();
@@ -222,6 +225,7 @@ public class Game : IStates
         _inputManager.SetActionBindings(Actions.ToggleLodColors, () => _playerRenderer.LodColors = !_playerRenderer.LodColors);
         _inputManager.SetActionBindings(Actions.ToggleMinimap, () => Minimap.Visible = !Minimap.Visible);
         _inputManager.SetActionBindings(Actions.ToggleCrafting, ToggleCrafting);
+        _inputManager.SetActionBindings(Actions.ToggleInventory, ToggleInventory);
         // Escape pauses instead of closing the window; TryExit restores the close binding.
         _inputManager.SetActionBindings(Actions.Close, TogglePause);
         _inputManager.SetActionBindings(Actions.ToggleDebugUi, () => UIManager.ShowDebugUi = !UIManager.ShowDebugUi);
@@ -242,7 +246,7 @@ public class Game : IStates
                 biomeAt?.Invoke((int)MathF.Floor(place.X), (int)MathF.Floor(place.Z)) ?? EdwinCraft.Core.Terrain.Generation.Biome.Meadow,
                 place.Y) != EdwinCraft.Core.Common.PrecipitationKind.None);
 
-        _characters.PlayerHolds = () => _player.HeldBlockId;
+        _characters.PlayerHolds = () => _player.SelectedBlockId;
 
         // Joined a server from the menu: the server moves the player (first, so the cameras follow this frame's position).
         if (PendingJoin.Next is { } join)
@@ -409,12 +413,15 @@ public class Game : IStates
         hud.Inventory = _player.IsWalking ? _player.Inventory : null;
         hud.SelectedBlockName = _player.SelectedBlockName;
         hud.SelectedBlockId = _player.SelectedBlockId;
+        hud.SelectedSlot = _player.SelectedSlot;
         hud.Hotbar = _player.HotbarLabels;
         hud.Tools = _player.IsWalking ? Toolbox.Best(_player.Inventory, _context.BlockRegistry) : [];
         hud.ToolInUse = _player.ToolInUse;
         hud.Recipes = _recipes;
         hud.Paused = _paused;
         hud.CraftingOpen = _craftingOpen;
+        hud.InventoryOpen = _inventoryOpen;
+        hud.Choices = _player.Choices;
         hud.Chest = _chests?.Open;
         hud.TimeOfDay = _clock.TimeOfDay;
         hud.RainIntensity = _clock.RainIntensity;
@@ -512,7 +519,6 @@ public class Game : IStates
         return true;
     }
 
-    /// <summary>E opens the crafting menu while walking (flying has every block) and closes it again.</summary>
     /// <summary>
     /// A bed was used: the respawn point is already set; at night (with the day-night cycle on) the clock skips to the
     /// next morning (<see cref="EdwinCraft.Core.Rules.Sleep"/>).
@@ -527,12 +533,24 @@ public class Game : IStates
         _sinceNotice = System.Diagnostics.Stopwatch.StartNew();
     }
 
+    /// <summary>E opens the crafting menu while walking (flying has every block) and closes it again.</summary>
     private void ToggleCrafting()
     {
-        if (_paused) { if (_craftingOpen || _chests?.Open != null) TogglePause(); return; }
-        if (_benchmark != null || !_player.IsWalking) return;
+        if (_craftingOpen || _chests?.Open != null) { TogglePause(); return; }
+        if (_benchmark != null || !_player.IsWalking || _paused && !_inventoryOpen) return;
         _craftingOpen = true;
-        TogglePause();
+        _inventoryOpen = false;
+        if (!_paused) TogglePause();
+    }
+
+    /// <summary>I opens the inventory, from the game or from the crafting menu, and closes it again.</summary>
+    private void ToggleInventory()
+    {
+        if (_inventoryOpen) { TogglePause(); return; }
+        if (_benchmark != null || _paused && !_craftingOpen) return;
+        _inventoryOpen = true;
+        _craftingOpen = false;
+        if (!_paused) TogglePause();
     }
 
     private void TogglePause()
@@ -541,6 +559,7 @@ public class Game : IStates
         if (!_paused)
         {
             _craftingOpen = false;
+            _inventoryOpen = false;
             _chests?.Close();
         }
         _player.InteractionEnabled = !_paused;
@@ -584,6 +603,7 @@ public class Game : IStates
             _exitStarted = true;
             _paused = false;
             _craftingOpen = false;
+            _inventoryOpen = false;
             _pages?.CloseAll();
             _inputManager?.SetActionBindings(Actions.Close, () => WindowSetup.Window.Close());
             _benchmark?.Abort(_chunkProvider);

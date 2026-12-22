@@ -149,11 +149,14 @@ public class PlayerCharacter : IDisposable
             Bed: Bed is { } bed ? [bed.X, bed.Y, bed.Z] : null);
     }
 
+    /// <summary>Turns the view to a direction in degrees.</summary>
+    public void Look(float yaw, float pitch) => Camera.Rotate(yaw - Camera.Yaw, Camera.Pitch - pitch);
+
     /// <summary>Restores a saved state: position, view direction, walking mode and selected block.</summary>
     public void Restore(PlayerSave save)
     {
         SetPosition(new Vector3(save.X, save.Y, save.Z));
-        Camera.Rotate(save.Yaw - Camera.Yaw, Camera.Pitch - save.Pitch);
+        Look(save.Yaw, save.Pitch);
         if (save.Walking != IsWalking) ToggleWalkMode();
         Hotbar.LoadNames(save.Hotbar, name => Registry.TryGetBlockId(name, out ushort id) ? id : null);
         if (save.SelectedBlock != null) SelectBlock(save.SelectedBlock);

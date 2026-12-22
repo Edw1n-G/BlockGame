@@ -91,6 +91,14 @@ public class PlayerReplicationTests
     }
 
     [Fact]
+    public void TheFirstSnapshotTellsWhereThePlayerLookedWhenTheyLeft()
+    {
+        var client = new ClientPlayers(Simulation(), 1, 1);
+        client.OnSnapshot(new PlayerSnapshotPacket(1, 10, null, [new PlayerState(1, Vector3.One, 123, -35, true, 0, true, 0)]));
+        Assert.Equal((123f, -35f), (client.Predicted.YawDegrees, client.Predicted.PitchDegrees));
+    }
+
+    [Fact]
     public void SequenceNumbersWrapAround()
     {
         Assert.True(Sequence.After(0, uint.MaxValue));

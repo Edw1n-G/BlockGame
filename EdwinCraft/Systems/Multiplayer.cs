@@ -264,8 +264,9 @@ public sealed class Multiplayer : IGameSystem
     {
         if (!_synced && _replication.Players is { HasState: true } players)
         {
-            // Before the first command: start in the mode the server has the player in.
+            // Before the first command: start in the mode the server has the player in, looking where they looked when they left.
             _synced = true;
+            _player.Look(players.Predicted.YawDegrees, players.Predicted.PitchDegrees);
             if (players.Predicted.Walking != _player.IsWalking) _player.ToggleWalkMode();
         }
         var command = _movement.LastCommand;

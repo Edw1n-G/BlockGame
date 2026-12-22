@@ -1,0 +1,21 @@
+{
+  "name": "Baked Potato",
+  "tags": [
+    "tag:block",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.1,
+    "isSolid": false,
+    "isTransparent": true,
+    "small": true,
+    "falls": true,
+    "food": 8,
+    "sound": "dirt"
+  },
+  "textures": {
+    "top": "core:baked_potato_top",
+    "bottom": "core:baked_potato",
+    "sides": "core:baked_potato"
+  }
+}

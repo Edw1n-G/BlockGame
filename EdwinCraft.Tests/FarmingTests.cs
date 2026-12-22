@@ -170,13 +170,18 @@ public sealed class FarmingTests : IDisposable
     [Theory]
     [InlineData("dough", "bread")]
     [InlineData("apple", "baked_apple")]
+    [InlineData("potato", "baked_potato")]
     public void FoodGetsDoneOnAStove_NotBesideIt(string raw, string done)
     {
         var rules = new BlockRules(World, Registry);
         var changes = Changes();
         rules.Changed += changes.Notice;
         World.SetBlock(4, 1, 4, Id("stove"));
+        // From the side it goes on top, too.
+        var side = _session.Raycaster.CastBlockRay(new(1.5f, 1.5f, 4.5f), new Vector3D<float>(1, 0, 0), 6);
+        Assert.Equal((4, 2, 4, Id(raw)), rules.PlacementAt(side, Id(raw)));
         rules.Place(4, 2, 4, Id(raw));
+        Assert.Null(rules.PlacementAt(side, Id(raw)));
         rules.Place(6, 1, 6, Id(raw));
         Run(changes, 30);
         Assert.Equal((Id(done), Id(raw)), (World.GetBlockAt(4, 2, 4), World.GetBlockAt(6, 1, 6)));
@@ -203,6 +208,21 @@ public sealed class FarmingTests : IDisposable
         World.SetBlock(aim.X, aim.Y, aim.Z, Id("dirt"));
         input.OnMouseClick(mouse, MouseButton.Right, Vector2.Zero);
         Assert.Equal(14f, player.Health.Health);
+    }
+
+    [Fact]
+    public void APotatoIsItsOwnSeed()
+    {
+        var rules = new BlockRules(World, Registry);
+        var changes = Changes();
+        rules.Changed += changes.Notice;
+        Sow(rules, 4, 4, "potato");
+        Assert.Equal(Id("potato_sprouts"), World.GetBlockAt(4, 1, 4));
+        Run(changes, 650);
+        Assert.Equal(Id("potato_ripe"), World.GetBlockAt(4, 1, 4));
+        var found = Enumerable.Range(0, 100).Select(_ => Assert.Single(rules.Yield(4, 1, 4))).ToList();
+        Assert.All(found, f => Assert.Equal(Id("potato"), f.Block));
+        Assert.Equal((1, 4), (found.Min(f => f.Count), found.Max(f => f.Count)));
     }
 
     [Fact]

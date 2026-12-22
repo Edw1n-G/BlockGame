@@ -14,7 +14,8 @@
     "tint": "grass",
     "drops": [
       { "block": "core:grass" },
-      { "block": "core:wheat_seeds", "chance": 0.15 }
+      { "block": "core:wheat_seeds", "chance": 0.15 },
+      { "block": "core:potato", "chance": 0.04 }
     ]
   },
   "textures": {

@@ -92,17 +92,18 @@ public sealed class BlockRules
     }
 
     /// <summary>
-    /// Whether <paramref name="item"/> put on top of the aimed block starts something there: a plant on a field, or cooking on
+    /// Whether <paramref name="item"/> used on the aimed block starts something there: a plant on top of a field, or cooking on
     /// a stove. Then it is not eaten.
     /// </summary>
-    public bool StartsOn(in BlockResult hit, ushort item)
-    {
-        if (!hit.Hit || hit.HitNormal.Y <= 0) return false;
-        ushort ground = _world.GetBlockAt(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z);
-        return Starts(item) || Starts(_registry.PlantOf(item));
+    public bool StartsOn(in BlockResult hit, ushort item) =>
+        hit.Hit && (Cooks(hit, item) || hit.HitNormal.Y > 0 && ChangesOn(hit, _registry.PlantOf(item)));
 
-        bool Starts(ushort block) => _registry.SlowChangeOf(block) is { } change && _registry.HasTag(ground, change.Over);
-    }
+    // Whichever side of a stove one aims at, food goes on top of it.
+    private bool Cooks(in BlockResult hit, ushort item) =>
+        ChangesOn(hit, item) && _world.GetBlockAt(hit.HitPosition.X, hit.HitPosition.Y + 1, hit.HitPosition.Z) == 0;
+
+    private bool ChangesOn(in BlockResult hit, ushort item) => _registry.SlowChangeOf(item) is { } change
+        && _registry.HasTag(_world.GetBlockAt(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z), change.Over);
 
     // Seeds grow on tilled soil and on what becomes that when they are sown.
     private bool IsSoil(ushort block) => _field != 0 && block != 0 && (block == _dirt || block == _grass || _registry.HasTag(block, FieldTag));
@@ -134,6 +135,8 @@ public sealed class BlockRules
     public (int X, int Y, int Z, ushort Block)? PlacementAt(in BlockResult hit, ushort block, Vector3 facing = default)
     {
         int x = hit.HitPosition.X, y = hit.HitPosition.Y, z = hit.HitPosition.Z;
+        // With something on the stove already, holding on must not put the next piece on the floor before it.
+        if (ChangesOn(hit, block)) return Cooks(hit, block) ? (x, y + 1, z, block) : null;
         var slab = _registry.SlabOf(block);
         // On the inner side of a slab the gap is in the same cell.
         if (slab is { } on && hit.HitNormal.Y != 0 && _world.GetBlockAt(x, y, z) == (hit.HitNormal.Y > 0 ? on.Bottom : on.Top))

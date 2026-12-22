@@ -89,7 +89,7 @@ def wheat_ripe(rng):
 
 
 def wheat_ripe_top(rng):
-    return tufts(rng, 62, [(232, 190, 88), (214, 170, 72), (244, 208, 112)], 4)
+    return tufts(rng, 95, [(232, 190, 88), (214, 170, 72), (244, 208, 112)], 2)
 
 
 def furrows(rng, colour):
@@ -143,7 +143,9 @@ def wheat_top(rng):
 
 
 def stove_side(rng):
-    img = masonry(rng, (118, 114, 112), (54, 50, 50), 4, 16)
+    img = masonry(rng, (150, 80, 62), (92, 66, 58), 4, 16, spread=0.14)
+    img[:3] = surface(rng, (74, 74, 80), 0.08)[:3]  # edge of the iron plate
+    img[3] *= 0.6
     for y in range(10, 29):  # the arch of the fire hole
         half = 9 if y > 14 else (4, 6, 7, 8, 8)[y - 10]
         img[y, 16 - half - 1:16 + half + 1] = (50, 46, 46)
@@ -217,9 +219,100 @@ def baked_apple_top(rng):
     return img
 
 
+def bush_row(rng, count, low, high, flowers=0):
+    """Leafy plants side by side: round heaps of leaves on short stems."""
+    img = empty()
+    for x in np.linspace(0, SIZE, count, endpoint=False).astype(int):
+        height, half = int(rng.integers(low, high + 1)), SIZE // count // 2 + 1
+        for i in range(height):
+            for dx in range(-half, half + 1):
+                if abs(dx) > half * np.sin(np.pi * (i + 1.5) / (height + 2)) + 0.5 or rng.random() < 0.16:
+                    continue
+                leaf = np.array((74, 122, 48), float) * (0.62 + 0.55 * i / height) * rng.uniform(0.82, 1.2)
+                dot(img, SIZE - 1 - i, x + dx, leaf)
+        for _ in range(flowers):
+            y, px = SIZE - height + rng.integers(0, 4), x + rng.integers(-half + 1, half)
+            dot(img, y, px, (240, 236, 246))
+            dot(img, y, px + 1, (222, 210, 236))
+            dot(img, y + 1, px, (236, 196, 84))
+    return img
+
+
+def bushes_top(rng, count, radius, flowers=0):
+    img = empty()
+    for cy in range(count):
+        for cx in range(count):
+            step = SIZE // count
+            y0, x0 = cy * step + step // 2, cx * step + step // 2
+            for _ in range(radius * radius * 2):
+                angle, r = rng.uniform(0, 2 * np.pi), radius * np.sqrt(rng.random())
+                leaf = np.array((84, 136, 54), float) * rng.uniform(0.72, 1.18)
+                dot(img, round(y0 + np.sin(angle) * r), round(x0 + np.cos(angle) * r), leaf)
+            for _ in range(flowers):
+                y, x = y0 + rng.integers(-3, 4), x0 + rng.integers(-3, 4)
+                for dy, dx in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+                    dot(img, y + dy, x + dx, (240, 236, 246))
+                dot(img, y, x, (236, 196, 84))
+    return img
+
+
+def potato_sprouts(rng):
+    return bush_row(rng, 4, 3, 6)
+
+
+def potato_sprouts_top(rng):
+    return empty()
+
+
+def potato_young(rng):
+    return bush_row(rng, 3, 10, 14)
+
+
+def potato_young_top(rng):
+    return bushes_top(rng, 2, 6)
+
+
+def potato_ripe(rng):
+    return bush_row(rng, 3, 13, 16, flowers=3)
+
+
+def potato_ripe_top(rng):
+    return bushes_top(rng, 2, 8, flowers=1)
+
+
+def potato(rng):
+    img = surface(rng, (176, 134, 82), 0.12)
+    for y, x in ((20, 12), (23, 19), (27, 14), (29, 21), (21, 22)):  # eyes
+        img[y, x:x + 2] *= 0.62
+        img[y - 1, x:x + 2] *= 1.14
+    return img
+
+
+def potato_top(rng):
+    img = surface(rng, (186, 144, 90), 0.12)
+    for y, x in ((11, 12), (14, 19), (19, 13), (21, 20)):
+        img[y, x:x + 2] *= 0.64
+    return img
+
+
+def baked_potato(rng):
+    img = surface(rng, (142, 92, 48), 0.16)
+    img[19:21] *= 1.18
+    return img
+
+
+def baked_potato_top(rng):
+    img = surface(rng, (150, 98, 52), 0.14)
+    img[14:18, 11:21] = np.array((246, 220, 130), float)  # split open
+    img[15:17, 14:18] = (255, 240, 176)
+    img[13, 11:21] *= 0.7
+    return img
+
+
 PICTURES = [wheat_sprouts, wheat_sprouts_top, wheat_young, wheat_young_top, wheat_green, wheat_green_top, wheat_ripe, wheat_ripe_top,
             field, wet_field, wheat_seeds, wheat, wheat_top, stove_side, stove_top, dough, dough_top,
-            bread, bread_top, baked_apple, baked_apple_top]
+            bread, bread_top, baked_apple, baked_apple_top, potato_sprouts, potato_sprouts_top, potato_young,
+            potato_young_top, potato_ripe, potato_ripe_top, potato, potato_top, baked_potato, baked_potato_top]
 
 
 def main():

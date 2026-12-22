@@ -16,7 +16,7 @@
   },
   "textures": {
     "top": "core:stove_top",
-    "bottom": "core:stone_bricks",
+    "bottom": "core:bricks",
     "sides": "core:stove_side"
   }
 }

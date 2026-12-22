@@ -11,7 +11,10 @@
     "w": "core:plaster",
     "p": "core:tree_log",
     "g": "core:glass",
-    "r": "core:thatch",
+    // The roof: up to the back, up to the front, the ridge.
+    "n": "core:thatch_stairs_plus_z",
+    "u": "core:thatch_stairs",
+    "r": "core:thatch_slab",
     "b": "core:bed",
     "l": "core:lantern"
   },
@@ -61,7 +64,7 @@
       "..........."
     ],
     [
-      "rrrrrrrrrrr",
+      "nnnnnnnnnnn",
       ".pwwwwwwwp.",
       ".w.......w.",
       ".w.......w.",
@@ -69,27 +72,27 @@
       ".w.......w.",
       ".w.......w.",
       ".pwwwwwwwp.",
-      "rrrrrrrrrrr"
+      "uuuuuuuuuuu"
     ],
     [
       "...........",
-      "rrrrrrrrrrr",
+      "nnnnnnnnnnn",
       ".w.......w.",
       ".w.......w.",
       ".w.......w.",
       ".w.......w.",
       ".w.......w.",
-      "rrrrrrrrrrr",
+      "uuuuuuuuuuu",
       "..........."
     ],
     [
       "...........",
       "...........",
-      "rrrrrrrrrrr",
+      "nnnnnnnnnnn",
       ".w.......w.",
       ".w.......w.",
       ".w.......w.",
-      "rrrrrrrrrrr",
+      "uuuuuuuuuuu",
       "...........",
       "..........."
     ],
@@ -97,9 +100,9 @@
       "...........",
       "...........",
       "...........",
-      "rrrrrrrrrrr",
+      "nnnnnnnnnnn",
       ".w.......w.",
-      "rrrrrrrrrrr",
+      "uuuuuuuuuuu",
       "...........",
       "...........",
       "..........."

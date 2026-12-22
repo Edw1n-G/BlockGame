@@ -11,7 +11,10 @@
     "w": "core:wood_planks",
     "p": "core:tree_log",
     "g": "core:glass",
-    "r": "core:charred_planks",
+    // The roof: up to the back, up to the front, the ridge.
+    "n": "core:charred_planks_stairs_plus_z",
+    "u": "core:charred_planks_stairs",
+    "r": "core:charred_planks_slab",
     "b": "core:bed",
     "l": "core:lantern"
   },
@@ -61,7 +64,7 @@
       "..........."
     ],
     [
-      "rrrrrrrrrrr",
+      "nnnnnnnnnnn",
       ".pwwwwwwwp.",
       ".w.......w.",
       ".w.......w.",
@@ -69,27 +72,27 @@
       ".w.......w.",
       ".w.......w.",
       ".pwwwwwwwp.",
-      "rrrrrrrrrrr"
+      "uuuuuuuuuuu"
     ],
     [
       "...........",
-      "rrrrrrrrrrr",
+      "nnnnnnnnnnn",
       ".w.......w.",
       ".w.......w.",
       ".w.......w.",
       ".w.......w.",
       ".w.......w.",
-      "rrrrrrrrrrr",
+      "uuuuuuuuuuu",
       "..........."
     ],
     [
       "...........",
       "...........",
-      "rrrrrrrrrrr",
+      "nnnnnnnnnnn",
       ".w.......w.",
       ".w.......w.",
       ".w.......w.",
-      "rrrrrrrrrrr",
+      "uuuuuuuuuuu",
       "...........",
       "..........."
     ],
@@ -97,9 +100,9 @@
       "...........",
       "...........",
       "...........",
-      "rrrrrrrrrrr",
+      "nnnnnnnnnnn",
       ".w.......w.",
-      "rrrrrrrrrrr",
+      "uuuuuuuuuuu",
       "...........",
       "...........",
       "..........."

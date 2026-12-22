@@ -64,10 +64,10 @@ public sealed record StructureSite(Structure Structure, int X, int FloorY, int Z
         var d = Structure.Definition;
         return Turns switch
         {
-            0 => Structure.At(x, y, z),
-            1 => Structure.At(z, y, d.SizeZ - 1 - x),
-            2 => Structure.At(d.SizeX - 1 - x, y, d.SizeZ - 1 - z),
-            _ => Structure.At(d.SizeX - 1 - z, y, x)
+            0 => Structure.At(x, y, z, 0),
+            1 => Structure.At(z, y, d.SizeZ - 1 - x, 1),
+            2 => Structure.At(d.SizeX - 1 - x, y, d.SizeZ - 1 - z, 2),
+            _ => Structure.At(d.SizeX - 1 - z, y, x, 3)
         };
     }
 
@@ -170,15 +170,16 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
         for (int x = Math.Max(cx, site.X); x < Math.Min(cx + 16, site.X + site.SizeX); x++)
         for (int z = Math.Max(cz, site.Z); z < Math.Min(cz + 16, site.Z + site.SizeZ); z++)
         {
-            if (site.At(x - site.X, 0, z - site.Z) < 0) continue;
+            // Beside the floor only an overhanging roof is put up; the ground is neither filled nor cut there.
+            bool floor = site.At(x - site.X, 0, z - site.Z) >= 0;
             for (int y = Math.Max(cy, site.MinY); y <= Math.Min(cy + 15, site.MaxY); y++)
             {
                 ref ushort block = ref blocks[ChunkData.ToIndex(x - cx, y - cy, z - cz)];
                 if (y < site.FloorY)
                 {
-                    if (block == 0) block = site.Structure.Foundation;
+                    if (floor && block == 0) block = site.Structure.Foundation;
                 }
-                else if (site.At(x - site.X, y - site.FloorY, z - site.Z) is >= 0 and var id) block = (ushort)id;
+                else if (site.At(x - site.X, y - site.FloorY, z - site.Z) is >= 0 and var id && (floor || id > 0)) block = (ushort)id;
             }
         }
     }

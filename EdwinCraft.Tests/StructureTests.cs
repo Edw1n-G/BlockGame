@@ -55,15 +55,45 @@ public class StructureTests
         using var session = new EngineSession(new GameSettings());
         foreach (var structure in Structure.Resolve(StructureDefinition.Shipped, session.BlockRegistry).Where(s => s.Definition.Decay == 0))
         {
-            var expected = structure.Cells.Order().ToArray();
+            // Stairs turn with the building, so only their kind stays.
+            int Kind(int id) => id > 0 && session.BlockRegistry.StairsOf((ushort)id) is { } stairs ? stairs.Item : id;
+            var expected = structure.Cells.Select(Kind).Order().ToArray();
             for (int turns = 0; turns < 4; turns++)
             {
                 var site = new StructureSite(structure, 0, 0, 0, turns, 1);
                 var cells = new List<int>();
                 for (int x = 0; x < site.SizeX; x++) for (int z = 0; z < site.SizeZ; z++) for (int y = 0; y <= site.MaxY; y++)
-                    cells.Add(site.At(x, y, z));
+                    cells.Add(Kind(site.At(x, y, z)));
                 Assert.Equal(expected, cells.Order());
             }
+        }
+    }
+
+    [Fact]
+    public void StairsTurnWithTheBuilding()
+    {
+        using var session = new EngineSession(new GameSettings());
+        var registry = session.BlockRegistry;
+        // A step leading up to a block behind it, in all four turns.
+        var definition = StructureDefinition.Parse("steps", """
+            { "foundation": "core:stone", "blocks": { "s": "core:stone_stairs_plus_z", "#": "core:stone" }, "layers": [["s.", "#."]] }
+            """);
+        var structure = Assert.Single(Structure.Resolve([definition], registry));
+        for (int turns = 0; turns < 4; turns++)
+        {
+            var site = new StructureSite(structure, 0, 0, 0, turns, 1);
+            (int X, int Z) Find(Func<ushort, bool> what)
+            {
+                for (int x = 0; x < 2; x++) for (int z = 0; z < 2; z++) if (what((ushort)site.At(x, 0, z))) return (x, z);
+                throw new InvalidOperationException("not found");
+            }
+            var step = Find(id => registry.StairsOf(id) != null);
+            var block = Find(id => id != 0 && registry.StairsOf(id) == null);
+            var expected = (block.X - step.X, block.Z - step.Z) switch
+            {
+                (1, 0) => BlockShape.StairsPlusX, (-1, 0) => BlockShape.StairsMinusX, (0, 1) => BlockShape.StairsPlusZ, _ => BlockShape.StairsMinusZ
+            };
+            Assert.Equal(expected, registry.ShapeOf((ushort)site.At(step.X, 0, step.Z)));
         }
     }
 
@@ -83,10 +113,10 @@ public class StructureTests
             // The blocks in the world are the ones of the building, across all chunks it touches, with ground below.
             for (int x = 0; x < site.SizeX; x++) for (int z = 0; z < site.SizeZ; z++)
             {
-                if (site.At(x, 0, z) < 0) continue;
-                Assert.NotEqual(0, Block(generator, site.X + x, site.FloorY - 1, site.Z + z));
+                bool floor = site.At(x, 0, z) >= 0; // Beside it stands only an overhanging roof.
+                if (floor) Assert.NotEqual(0, Block(generator, site.X + x, site.FloorY - 1, site.Z + z));
                 for (int y = 0; y <= site.MaxY - site.FloorY; y++)
-                    if (site.At(x, y, z) >= 0) Assert.Equal(site.At(x, y, z), Block(generator, site.X + x, site.FloorY + y, site.Z + z));
+                    if (site.At(x, y, z) is var id && (id > 0 || floor && id == 0)) Assert.Equal(site.At(x, y, z), Block(generator, site.X + x, site.FloorY + y, site.Z + z));
             }
         }
 

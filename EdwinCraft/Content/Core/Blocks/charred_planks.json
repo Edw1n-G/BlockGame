@@ -10,6 +10,8 @@
     "isSolid": true,
     "isTransparent": false,
     "lightEmission": 0,
+    "slab": "Charred Slab",
+    "stairs": "Charred Stairs",
     "sound": "wood"
   },
   "textures": {

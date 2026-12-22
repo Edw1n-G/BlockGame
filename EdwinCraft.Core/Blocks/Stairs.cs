@@ -16,4 +16,14 @@ public readonly record struct Stairs(ushort First)
     public ushort LeadingTo(Vector3 direction) => (ushort)(First + (MathF.Abs(direction.X) > MathF.Abs(direction.Z)
         ? direction.X > 0 ? 0 : 1
         : direction.Z > 0 ? 2 : 3));
+
+    /// <summary>
+    /// The stairs <paramref name="block"/> (one of these) becomes when what it is part of makes quarter turns that take +X to +Z.
+    /// </summary>
+    public ushort Turned(ushort block, int turns)
+    {
+        var step = (block - First) switch { 0 => Vector3.UnitX, 1 => -Vector3.UnitX, 2 => Vector3.UnitZ, _ => -Vector3.UnitZ };
+        for (int i = 0; i < turns; i++) step = new Vector3(-step.Z, 0, step.X);
+        return LeadingTo(step);
+    }
 }

@@ -8,7 +8,11 @@
     "s": "core:stone_bricks",
     "w": "core:water",
     "p": "core:tree_log",
-    "r": "core:roof_tiles"
+    // The roof: up to the back, up to the front, its middle and the ridge.
+    "n": "core:roof_tiles_stairs_plus_z",
+    "u": "core:roof_tiles_stairs",
+    "r": "core:roof_tiles",
+    "t": "core:roof_tiles_slab"
   },
   "layers": [
     [
@@ -41,15 +45,15 @@
     ],
     [
       ".....",
+      "nnnnn",
       "rrrrr",
-      "rrrrr",
-      "rrrrr",
+      "uuuuu",
       "....."
     ],
     [
       ".....",
       ".....",
-      "rrrrr",
+      "ttttt",
       ".....",
       "....."
     ]

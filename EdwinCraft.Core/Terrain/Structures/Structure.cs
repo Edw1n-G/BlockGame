@@ -106,9 +106,11 @@ public sealed record StructureDefinition(string Name, float Weight, float Decay,
 
 /// <summary>A <see cref="StructureDefinition"/> with block IDs.</summary>
 /// <param name="Cells">In order x, y, z; -1 leaves the terrain as it is.</param>
-public sealed record Structure(StructureDefinition Definition, ushort Foundation, int[] Cells)
+/// <param name="Turned">The same cells for a building turned by 0 to 3 quarters: stairs turn with it.</param>
+public sealed record Structure(StructureDefinition Definition, ushort Foundation, int[] Cells, int[][] Turned)
 {
-    public int At(int x, int y, int z) => Cells[(x * Definition.SizeY + y) * Definition.SizeZ + z];
+    /// <summary>The block at a place counted as in the file, as it stands in a building with these quarter turns.</summary>
+    public int At(int x, int y, int z, int turns) => Turned[turns][(x * Definition.SizeY + y) * Definition.SizeZ + z];
 
     /// <summary>The structures whose blocks all exist; others are left out, like recipes.</summary>
     public static IReadOnlyList<Structure> Resolve(IEnumerable<StructureDefinition> definitions, BlockRegistry registry)
@@ -119,7 +121,11 @@ public sealed record Structure(StructureDefinition Definition, ushort Foundation
             if (!registry.TryGetBlockId(definition.Foundation, out ushort foundation)) continue;
             var ids = definition.Cells.Select(name => name is null ? -1 : name == "" ? 0
                 : registry.TryGetBlockId(name, out ushort id) ? id : -2).ToArray();
-            if (!ids.Contains(-2)) result.Add(new Structure(definition, foundation, ids));
+            if (ids.Contains(-2)) continue;
+            var turned = new int[4][];
+            for (int turns = 0; turns < 4; turns++)
+                turned[turns] = Array.ConvertAll(ids, id => id > 0 && registry.StairsOf((ushort)id) is { } stairs ? stairs.Turned((ushort)id, turns) : id);
+            result.Add(new Structure(definition, foundation, ids, turned));
         }
         return result;
     }

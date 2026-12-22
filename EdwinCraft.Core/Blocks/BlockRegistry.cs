@@ -18,6 +18,8 @@ public class BlockRegistry : IDisposable
         public bool IsFluid { get; init; }
         public float ContactDamage { get; init; }
         public bool Falls { get; init; }
+        public int FlowRange { get; init; }
+        public float FlowSeconds { get; init; }
         public string? Sound { get; init; }
         public string? Tint { get; init; }
         public System.Numerics.Vector2 Scroll { get; init; }
@@ -235,6 +237,23 @@ public class BlockRegistry : IDisposable
         return blockId < _definitions.Count ? _definitions[blockId].ContactDamage : 0;
     }
 
+    /// <summary>Largest <c>properties.flow</c>: a spill must stay smaller than a body that counts as endless.</summary>
+    public const int MaxFlowRange = 7;
+
+    /// <summary>How many blocks a fluid spreads over a floor (<c>properties.flow</c>); 0 when it does not flow.</summary>
+    public int GetFlowRange(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].FlowRange : 0;
+    }
+
+    /// <summary>Seconds a flowing fluid takes for each block (<c>properties.flowSeconds</c>).</summary>
+    public float GetFlowSeconds(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].FlowSeconds : 0;
+    }
+
     /// <summary>Whether a block is see-through (see <see cref="SeeThroughBlocks"/>).</summary>
     public bool IsSeeThrough(ushort blockId)
     {
@@ -390,6 +409,8 @@ public class BlockRegistry : IDisposable
                 IsFluid = tags.Contains("tag:fluid"),
                 ContactDamage = Math.Max(0, block.Properties?.ContactDamage ?? 0),
                 Falls = block.Properties?.Falls ?? false,
+                FlowRange = Math.Clamp(block.Properties?.Flow ?? 0, 0, MaxFlowRange),
+                FlowSeconds = Math.Max(0.05f, block.Properties?.FlowSeconds ?? 0),
                 Sound = NormalizeOptional(block.Properties?.Sound),
                 Tint = NormalizeOptional(block.Properties?.Tint),
                 Scroll = ReadScroll(block.Properties?.Scroll, fullPath),

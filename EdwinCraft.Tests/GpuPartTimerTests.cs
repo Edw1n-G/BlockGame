@@ -18,14 +18,14 @@ public sealed class GpuPartTimerTests
         Draw(timer, terrain: 4, grass: null);
         _now = 1;
         timer.BeginFrame(wanted: true);
-        Assert.Equal(new GpuTimes(3.5, null, 3, 1), timer.Latest);
+        Assert.Equal(new GpuTimes(3.5, null, 3, 1, null), timer.Latest);
 
         // The next second starts from nothing.
         timer.Stop(GpuPart.Frame);
         Draw(timer, terrain: 8, grass: null);
         _now = 2;
         timer.BeginFrame(wanted: true);
-        Assert.Equal(new GpuTimes(4, null, 8, null), timer.Latest);
+        Assert.Equal(new GpuTimes(4, null, 8, null, null), timer.Latest);
     }
 
     [Fact]

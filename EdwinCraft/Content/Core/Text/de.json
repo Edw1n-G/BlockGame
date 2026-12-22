@@ -127,6 +127,7 @@
   "info.frame_ms": "Frame ms (1s):",
   "info.gpu_grass": "  Grass:",
   "info.gpu_ms": "GPU ms (1s):",
+  "info.gpu_objects": "  Trees, characters:",
   "info.gpu_shadows": "  Shadow setup:",
   "info.gpu_terrain": "  Terrain:",
   "info.mode": "Mode ({0}):",

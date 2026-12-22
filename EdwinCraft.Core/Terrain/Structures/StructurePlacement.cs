@@ -32,7 +32,7 @@ public sealed record StructureSite(Structure Structure, int X, int FloorY, int Z
         _ => (-away, along)
     };
 
-    /// <summary>Where the one who lives here goes; null for a building without a resident.</summary>
+    /// <summary>Where the one who lives here goes; null for a building without a resident. <see cref="StructureRegion.Residences"/> also knows the village.</summary>
     public Residence? Residence
     {
         get
@@ -148,8 +148,8 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
         int x = (int)MathF.Floor(place.X), z = (int)MathF.Floor(place.Z), reach = (int)distance + StructureDefinition.MaxWidth;
         for (int rx = Region(x - reach); rx <= Region(x + reach); rx++)
         for (int rz = Region(z - reach); rz <= Region(z + reach); rz++)
-            foreach (var site in InRegion(rx, rz).Sites)
-                if (site.Residence is { } home && Vector3.Distance(home.Door, place) <= distance) yield return home;
+            foreach (var home in InRegion(rx, rz).Residences)
+                if (Vector3.Distance(home.Door, place) <= distance) yield return home;
     }
 
     /// <summary>What an untouched chest at this block (canonical coordinates) holds; null when no building has a <paramref name="chest"/> there.</summary>

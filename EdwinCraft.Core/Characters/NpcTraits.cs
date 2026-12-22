@@ -30,6 +30,9 @@ public sealed record NpcTraits
     /// <summary>Most members that appear together; they share a home and run away together.</summary>
     public int Herd { get; init; } = 1;
 
+    /// <summary>What it gives and wants for it, as block names like in a crafting recipe.</summary>
+    public IReadOnlyList<Player.RecipeDefinition> Trades { get; init; } = [];
+
     public bool SpawnsIn(Biome biome) => Biomes.Count == 0 || Biomes.Contains(biome);
 
     public bool SpawnsAt(bool night) => Time switch

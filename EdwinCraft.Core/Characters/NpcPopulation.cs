@@ -35,6 +35,8 @@ public sealed class NpcPopulation
     private readonly Func<Vector3, bool>? _badWeather;
     private readonly Func<int, int, int, bool> _isSolidForPeople;
     private readonly Func<int, int, int, Blocks.BlockShape>? _shapeAt;
+    private readonly Func<float>? _timeOfDay;
+    private readonly VillageLife _village;
     private float _untilSpawn;
 
     /// <summary>Most people around the player.</summary>
@@ -53,13 +55,16 @@ public sealed class NpcPopulation
     /// <param name="shapeAt">What shape the block in a solid cell has, see <see cref="PhysicsSystem.PlayerBody"/>.</param>
     /// <param name="housesNear">Inhabited houses around a place; each gets one person, who is not counted in <see cref="MaxCount"/>.</param>
     /// <param name="badWeather">Whether it rains or snows on a place: then those people stay inside also by day.</param>
+    /// <param name="timeOfDay">The time in [0, 1), which people in villages plan their day by; without it they stay in front of their houses.</param>
     /// <param name="isGround">Whether a cell is loaded, solid and not fluid (a place to stand on).</param>
     public NpcPopulation(IReadOnlyList<CharacterModel> kinds, Func<int, int, int, bool> isSolid, Func<int, int, int, bool> isFluid,
         Func<int, int, int, bool> isGround, Random? random = null, EntityWorld? entities = null,
         Func<int, int, Terrain.Generation.Biome>? biomeAt = null, Func<bool>? isNight = null,
         Func<Vector3, float, IEnumerable<Residence>>? housesNear = null, Func<Vector3, bool>? badWeather = null,
-        Func<int, int, int, bool>? isSolidForPeople = null, Func<int, int, int, Blocks.BlockShape>? shapeAt = null)
+        Func<int, int, int, bool>? isSolidForPeople = null, Func<int, int, int, Blocks.BlockShape>? shapeAt = null,
+        Func<float>? timeOfDay = null)
     {
+        _timeOfDay = timeOfDay;
         _shapeAt = shapeAt;
         _isSolidForPeople = isSolidForPeople ?? isSolid;
         _housesNear = housesNear;
@@ -72,6 +77,7 @@ public sealed class NpcPopulation
         _isFluid = isFluid;
         _isGround = isGround;
         _random = random ?? new Random();
+        _village = new VillageLife(GroundAt, _random);
     }
 
     public void Update(float seconds, Vector3 playerFeet) => Update(seconds, [playerFeet]);
@@ -88,6 +94,11 @@ public sealed class NpcPopulation
         Crowding.Update(_npcs, players);
         foreach (var npc in _npcs)
             if (npc.House is { } home) npc.SeeksShelter = IsShelterTime(home);
+        foreach (var npc in _npcs)
+            if (!npc.Animator.Model.Npc.Animal)
+                foreach (var player in players)
+                    if (Vector3.Distance(npc.Body.Position, player) <= Npc.GreetDistance) npc.Notice(player);
+        if (_timeOfDay != null) _village.Update(seconds, _npcs, _timeOfDay());
         _untilSpawn -= seconds;
         if (_untilSpawn > 0 || _kinds.Count == 0) return;
         foreach (var player in players) SpawnAround(player);

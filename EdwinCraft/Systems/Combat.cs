@@ -43,6 +43,9 @@ public sealed class Combat : IAimTarget, IGameSystem
         mp.NpcHit += OnNpcHit;
     }
 
+    /// <summary>What the place button does with a character under the crosshair; null for nothing.</summary>
+    public Func<Entity, Action<bool>?>? UseOf { get; init; }
+
     /// <summary>Punches thrown and landed this session (for the overlay and tests).</summary>
     public int Landed { get; private set; }
 
@@ -51,6 +54,7 @@ public sealed class Combat : IAimTarget, IGameSystem
         float limit = MathF.Min(maxDistance, Reach);
         float best = float.MaxValue;
         Action<bool>? act = null;
+        Entity? aimed = null;
         long key = 0;
         string? label = null;
         foreach (var entity in _cast.Entities.All)
@@ -59,6 +63,7 @@ public sealed class Combat : IAimTarget, IGameSystem
             if (entity.Animator.Model.Body.Raycast(eye, direction, entity.Body.Position, entity.Yaw, limit, HitMargin) is { } t && t < best)
             {
                 best = t;
+                aimed = entity;
                 key = 1L << 40 | (uint)entity.Id;
                 label = $"NPC, {entity.Health}/{Npc.MaxHealth} health";
                 act = _ => PunchNpc(entity, eye);
@@ -70,13 +75,14 @@ public sealed class Combat : IAimTarget, IGameSystem
                 if (CharacterBody.Person.Raycast(eye, direction, feet, 0, limit, HitMargin) is { } t && t < best)
                 {
                     best = t;
+                    aimed = null;
                     key = 2L << 40 | (uint)id;
                     label = $"player {id}";
                     int target = id;
                     act = _ => PunchPlayer(mp, target, feet);
                 }
             }
-        return act == null ? null : new AimHit(best, key, 0, act, Cooldown, label);
+        return act == null ? null : new AimHit(best, key, 0, act, Cooldown, label, Use: aimed == null ? null : UseOf?.Invoke(aimed));
     }
 
     private void PunchNpc(Entity npc, Vector3 eye)

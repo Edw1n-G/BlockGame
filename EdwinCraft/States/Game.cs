@@ -77,6 +77,7 @@ public class Game : IStates
     private OtherPlayers? _otherPlayers;
     private Trees? _trees;
     private ChestStorage? _chests;
+    private Conversations? _conversations;
     private EdwinCraft.Graphics.Passes.CharacterPass? _characterPass;
 
     // The frame-rate independent simulation tick (GameSettings.UpdateRate, 60 Hz). Camera, input and visuals
@@ -256,7 +257,8 @@ public class Game : IStates
             _context.TerrainGenerator.Structures is { } structures ? structures.ResidencesNear : null,
             place => _clock.RainIntensity > 0.1f && EdwinCraft.Core.Common.Precipitation.At(
                 biomeAt?.Invoke((int)MathF.Floor(place.X), (int)MathF.Floor(place.Z)) ?? EdwinCraft.Core.Terrain.Generation.Biome.Meadow,
-                place.Y) != EdwinCraft.Core.Common.PrecipitationKind.None);
+                place.Y) != EdwinCraft.Core.Common.PrecipitationKind.None,
+            () => _clock.TimeOfDay);
 
         _characters.PlayerHolds = () => _player.SelectedBlockId;
 
@@ -297,7 +299,10 @@ public class Game : IStates
         _systems.Add(_chests);
         _systems.Add(new ImpactEffects(_player, world, registry, _particles));
         _systems.Add(new EatingEffects(_player, registry, _particles));
-        _systems.Add(new Combat(_player, _characters, () => _multiplayer, (position, sound) => _ambience?.PlayEffect(position, sound)));
+        _conversations = new Conversations(registry, () => DayCycle.Nightness(_clock.Daylight) > 0.5f, () => _clock.RainIntensity > 0.1f);
+        _conversations.Opened += () => { if (!_paused) TogglePause(); };
+        _systems.Add(_conversations);
+        _systems.Add(new Combat(_player, _characters, () => _multiplayer, (position, sound) => _ambience?.PlayEffect(position, sound)) { UseOf = _conversations.UseOf });
 
         _systems.Add(new Hand(_gpu, _player, _inputManager, _characters.Models.GetValueOrDefault(CharacterModel.PlayerName), _playerRenderer, registry));
         _systems.Add(new CarriedLight(_player, world, registry, _playerRenderer, () => _characters?.RemoteHands ?? []));
@@ -445,6 +450,7 @@ public class Game : IStates
         hud.InventoryOpen = _inventoryOpen;
         hud.Choices = _player.Choices;
         hud.Chest = _chests?.Open;
+        hud.Conversation = _conversations?.Open;
         hud.TimeOfDay = _clock.TimeOfDay;
         hud.RainIntensity = _clock.RainIntensity;
         hud.AimedBlock = _aimedBlock;
@@ -579,7 +585,7 @@ public class Game : IStates
     /// <summary>E opens the crafting menu while walking (flying has every block) and closes it again.</summary>
     private void ToggleCrafting()
     {
-        if (_craftingOpen || _chests?.Open != null) { TogglePause(); return; }
+        if (_craftingOpen || _chests?.Open != null || _conversations?.Open != null) { TogglePause(); return; }
         if (_benchmark != null || !_player.IsWalking || _paused && !_inventoryOpen) return;
         _craftingOpen = true;
         var eye = _playerCamera.Position;
@@ -591,7 +597,7 @@ public class Game : IStates
     /// <summary>I opens the inventory, from the game or from the crafting menu, and closes it or an open chest.</summary>
     private void ToggleInventory()
     {
-        if (_inventoryOpen || _chests?.Open != null) { TogglePause(); return; }
+        if (_inventoryOpen || _chests?.Open != null || _conversations?.Open != null) { TogglePause(); return; }
         if (_benchmark != null || _paused && !_craftingOpen) return;
         _inventoryOpen = true;
         _craftingOpen = false;
@@ -614,6 +620,7 @@ public class Game : IStates
             _inventoryOpen = false;
             _chests?.Close();
             _chat?.Close();
+            _conversations?.Close();
         }
         _player.InteractionEnabled = !_paused;
         if (_paused) _inputManager.UnlockMouse();
@@ -677,6 +684,7 @@ public class Game : IStates
             _otherPlayers = null;
             _trees = null;
             _chests = null;
+            _conversations = null;
             _weather = null;
             _density = null;
             _ambience = null;

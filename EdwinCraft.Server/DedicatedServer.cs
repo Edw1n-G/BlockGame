@@ -120,7 +120,7 @@ public sealed class DedicatedServer : IDisposable
             badWeather: place => _worldClock.RainIntensity > 0.1f && Precipitation.At(
                 settings.Biomes ? BiomeAt((int)MathF.Floor(place.X), (int)MathF.Floor(place.Z)) : Biome.Meadow, place.Y) != PrecipitationKind.None,
             isSolidForPeople: (x, y, z) => _terrain.IsSolid(x, y, z) && !_registry.IsDoor(_terrain.GetBlock(x, y, z)),
-            shapeAt: _terrain.ShapeAt);
+            shapeAt: _terrain.ShapeAt, timeOfDay: () => _worldClock.TimeOfDay);
     }
 
     public ServerOptions Options { get; }

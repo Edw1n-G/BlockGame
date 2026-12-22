@@ -227,7 +227,15 @@ public sealed class CharacterModel
         {
             Weight = npc.Weight ?? 1, Biomes = biomes, Time = time,
             HomeRadius = npc.HomeRadius ?? NpcTraits.Default.HomeRadius, Voice = npc.Voice, Animal = npc.Animal ?? false, Resident = npc.Resident ?? false, Herd = npc.Herd ?? 1,
+            Trades = [.. (npc.Trades ?? []).Select(Trade)],
         };
+    }
+
+    private static Player.RecipeDefinition Trade(TradeFile trade)
+    {
+        if (string.IsNullOrWhiteSpace(trade.Gives) || trade.Count < 1 || trade.Wants is not { Count: > 0 } wants || wants.Values.Any(w => w < 1))
+            throw new FormatException("an npc trade needs gives, a count above 0 and wants");
+        return new(trade.Gives.Trim().ToLowerInvariant(), trade.Count, wants.Select(w => (w.Key.Trim().ToLowerInvariant(), w.Value)).ToArray());
     }
 
     private static float[] ToArray(Vector3 v) => [v.X, v.Y, v.Z];
@@ -349,6 +357,14 @@ public sealed class CharacterModel
         public bool? Resident { get; set; }
         public int? Herd { get; set; }
         public string? Voice { get; set; }
+        public List<TradeFile>? Trades { get; set; }
+    }
+
+    private sealed class TradeFile
+    {
+        public string? Gives { get; set; }
+        public int Count { get; set; } = 1;
+        public Dictionary<string, int>? Wants { get; set; }
     }
 
     private sealed class PartFile

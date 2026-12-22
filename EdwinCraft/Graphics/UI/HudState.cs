@@ -70,6 +70,8 @@ public sealed class HudState
     public IReadOnlyList<ushort> Choices { get; set; } = [];
     /// <summary>The chest shown instead of the pause menu; null for none.</summary>
     public Pages.ChestView? Chest { get; set; }
+    /// <summary>The conversation shown instead of the pause menu; null for none.</summary>
+    public Pages.ConversationView? Conversation { get; set; }
 
     /// <summary>The chat while playing on a server; null in single player.</summary>
     public Systems.Chat? Chat { get; set; }

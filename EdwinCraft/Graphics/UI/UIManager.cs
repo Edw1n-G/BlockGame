@@ -24,6 +24,7 @@ public sealed class UIManager
     private readonly IUiElement _inventoryMenu;
     private readonly IUiElement _blockCatalog;
     private readonly IUiElement[] _bar;
+    private readonly IUiElement _conversationMenu;
     private readonly IUiElement[] _always;
     private readonly IUiElement[] _debug;
 
@@ -49,6 +50,7 @@ public sealed class UIManager
         var slots = new SlotPainter(engine.BlockRegistry, icons);
         _chestMenu = new ChestMenu(hud, slots, bindings, hotbar);
         _furnaceMenu = new FurnaceMenu(hud, engine.BlockRegistry, icons, bindings);
+        _conversationMenu = new ConversationMenu(hud, engine.BlockRegistry, icons, bindings);
         _inventoryMenu = new InventoryMenu(hud, slots, bindings, hotbar);
         _blockCatalog = new BlockCatalog(hud, slots, bindings, hotbar);
         _bar = [new HotbarView(hud, slots), new ToolsView(hud, engine.BlockRegistry, icons)];
@@ -70,6 +72,7 @@ public sealed class UIManager
 
         if (_hud.Chest?.Furnace != null) _furnaceMenu.Draw(ctx);
         else if (_hud.Chest != null) _chestMenu.Draw(ctx);
+        else if (_hud.Conversation != null) _conversationMenu.Draw(ctx);
         else if (_hud.CraftingOpen) _craftingMenu.Draw(ctx);
         else if (_hud.InventoryOpen) (_hud.IsWalking ? _inventoryMenu : _blockCatalog).Draw(ctx);
         else if (_hud is { Paused: true, Chat: not { IsOpen: true } }) _pauseMenu.Draw(ctx);

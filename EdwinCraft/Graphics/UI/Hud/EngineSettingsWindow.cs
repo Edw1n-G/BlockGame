@@ -49,6 +49,9 @@ internal sealed class EngineSettingsWindow(HudState hud, GameSettings settings, 
                 int grass = settings.GrassDistance;
                 if (ui.Add(new Egui.Widgets.Slider<int>(ref grass, 0, GameSettings.MaxGrassDistance).Text(T("settings.grass_distance"))).Changed)
                     settings.SetGrassDistance(grass);
+                int shadows = settings.ShadowDistance;
+                if (ui.Add(new Egui.Widgets.Slider<int>(ref shadows, 0, GameSettings.MaxShadowDistance).Text(T("settings.shadow_distance"))).Changed)
+                    settings.SetShadowDistance(shadows);
                 bool retro = settings.RetroLook;
                 if (ui.Checkbox(ref retro, T("settings.retro_look")).Changed) settings.RetroLook = retro;
                 bool sound = settings.Sound;

@@ -179,7 +179,7 @@ public sealed class CharacterPreview : IStates
         var eye = new Vector3(0, 1.3f, distance);
         var view = Matrix4x4.CreateLookAt(eye, new Vector3(0, 0.9f, 0), Vector3.UnitY);
         var projection = DepthConvention.Reverse(Matrix4x4.CreatePerspectiveFieldOfView(MathF.PI / 4, (float)size.X / Math.Max(1, size.Y), 0.05f, 100f));
-        _renderer.Draw(draws, eye, view, projection, 1, Vector3.Zero, 0, 0);
+        _renderer.Draw(draws, eye, view, projection, SceneLight.Day, Vector3.Zero, 0, 0);
     }
 
     private void DrawOne(CharacterAnimator animator, float yaw, float distance, float lookY, float aspect)
@@ -187,7 +187,7 @@ public sealed class CharacterPreview : IStates
         var eye = new Vector3(0, lookY + distance * 0.07f, distance);
         var view = Matrix4x4.CreateLookAt(eye, new Vector3(0, lookY, 0), Vector3.UnitY);
         var projection = DepthConvention.Reverse(Matrix4x4.CreatePerspectiveFieldOfView(MathF.PI / 4.5f, aspect, 0.05f, 100f));
-        _renderer!.Draw([new CharacterDraw(animator.Model, Vector3.Zero, yaw, animator.Pose)], eye, view, projection, 1, Vector3.Zero, 0, 0);
+        _renderer!.Draw([new CharacterDraw(animator.Model, Vector3.Zero, yaw, animator.Pose)], eye, view, projection, SceneLight.Day, Vector3.Zero, 0, 0);
     }
 
     private void Save(string path)

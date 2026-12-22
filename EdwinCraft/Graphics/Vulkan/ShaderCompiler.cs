@@ -33,8 +33,8 @@ public static unsafe class ShaderCompiler
         try
         {
             Api.CompileOptionsSetTargetEnv(options, TargetEnv.Vulkan, (uint)EnvVersion.Vulkan13);
-            // Later versions replace "discard" by instructions that need further device features.
-            Api.CompileOptionsSetTargetSpirv(options, SpirvVersion.Shaderc13);
+            // The lowest version that knows rays. Later ones replace "discard" by instructions that need further device features.
+            Api.CompileOptionsSetTargetSpirv(options, SpirvVersion.Shaderc14);
             Api.CompileOptionsSetOptimizationLevel(options, OptimizationLevel.Zero);
             Api.CompileOptionsSetVulkanRulesRelaxed(options, 1);
             Api.CompileOptionsSetAutoBindUniforms(options, 1);

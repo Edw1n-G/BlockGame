@@ -51,7 +51,7 @@ public sealed class FireflyPass(Gpu gpu, Fireflies fireflies) : IRenderPass
 }
 
 /// <summary>Skinned low-poly characters: NPCs and the player's figure. The owner refills <see cref="Draws"/> every frame.</summary>
-public sealed class CharacterPass(Gpu gpu) : IRenderPass
+public sealed class CharacterPass(Gpu gpu) : IRenderPass, IShadowCaster
 {
     private readonly CharacterRenderer _renderer = new(gpu);
     public int Order => PassOrder.Characters;
@@ -60,9 +60,11 @@ public sealed class CharacterPass(Gpu gpu) : IRenderPass
     public void Draw(in FrameContext frame)
     {
         if (Draws.Count == 0) return;
-        _renderer.Draw(Draws, frame.ViewerPosition, frame.View, frame.Projection, frame.Daylight, frame.FogColor, frame.FogStart, frame.FogEnd,
-            frame.CullingFrustum, frame.CullingPosition, frame.Occlusion, frame.CarriedLights);
+        _renderer.Draw(Draws, frame.ViewerPosition, frame.View, frame.Projection, frame.Light, frame.FogColor, frame.FogStart, frame.FogEnd,
+            frame.CullingFrustum, frame.CullingPosition, frame.Occlusion);
     }
+
+    public void CastShadows(SunShadows shadows) => _renderer.CastShadows(shadows, Draws);
 
     public void Dispose() => _renderer.Dispose();
 }

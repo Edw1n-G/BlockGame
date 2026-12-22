@@ -47,6 +47,9 @@ public sealed unsafe class Gpu : IDisposable
     /// <summary>Textures by the sampler's name for shaders that were not given one of their own.</summary>
     public Dictionary<string, GpuTexture> SharedTextures { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>What shaders can send rays at; null on a card without ray tracing.</summary>
+    public RayScene? Rays { get; }
+
     public bool VSync
     {
         get => _swapchain?.VSync ?? false;
@@ -71,6 +74,7 @@ public sealed unsafe class Gpu : IDisposable
         VulkanDevice.Check(Vk.CreateFence(Device.Device, &fenceInfo, null, out _fence));
         _uploads = new UploadArena(this);
         if (window != null) _swapchain = new Swapchain(Device);
+        if (Device.HasRayQueries) Rays = new RayScene(this);
     }
 
     // ---- Frames ----
@@ -181,7 +185,7 @@ public sealed unsafe class Gpu : IDisposable
         return slice;
     }
 
-    /// <summary>The command buffer, ready for a copy that sees everything done before.</summary>
+    /// <summary>The command buffer, ready for a copy or the build of an acceleration structure that sees everything done before.</summary>
     internal CommandBuffer BeginCopy()
     {
         var commands = Record();
@@ -476,6 +480,7 @@ public sealed unsafe class Gpu : IDisposable
         Vk.DeviceWaitIdle(Device.Device);
         _target = null;
         Screen?.DisposeTextures();
+        Rays?.Dispose();
         _uploads.Dispose();
         while (_afterFrame.Count > 0)
         {

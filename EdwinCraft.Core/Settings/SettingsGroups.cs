@@ -70,6 +70,7 @@ public interface IClientSettings
     bool SkyGradient { get; }
     bool Clouds { get; }
     int GrassDistance { get; }
+    int ShadowDistance { get; }
     bool RetroLook { get; }
     bool Sound { get; }
     bool Music { get; }

@@ -27,7 +27,7 @@ public sealed class HandPass(Gpu gpu, CharacterModel? player, HandMotion motion,
     private readonly Shader _shader = new(gpu, Shader.PathOf("held.vert"), Shader.PathOf("held.frag"));
     private readonly FirstPersonArm? _arm = player != null ? FirstPersonArm.Of(player) : null;
     private readonly float[] _layers = new float[6];
-    private readonly Vector4[] _light = CarriedLights.Create();
+    private readonly SceneLight _light = new() { Carried = CarriedLights.Create() };
     private readonly CharacterDraw[] _draw = new CharacterDraw[1];
 
     /// <summary>Whether the picture is taken from the player's eyes.</summary>
@@ -50,13 +50,13 @@ public sealed class HandPass(Gpu gpu, CharacterModel? player, HandMotion motion,
         gpu.SetArea(0, 0, width, height, farDepth: 0.95f);
         var hand = motion.Block != 0 ? HandWithBlock : EmptyHand;
         // The hand has its own space, so all lights together become one in the hand, as bright as they are at the eyes.
-        _light[0] = new Vector4(hand, CarriedLight);
+        _light.Carried[0] = new Vector4(hand, CarriedLight);
+        _light.SetSun(frame.Light);
         if (_arm != null)
         {
             _arm.Update(Shoulder, hand, ElbowSide, move);
             _draw[0] = new CharacterDraw(player!, Vector3.Zero, 0, _arm.Pose);
-            _renderer.Draw(_draw, Vector3.Zero, Matrix4x4.Identity, projection, frame.Daylight, frame.FogColor, 0, 0,
-                carriedLights: _light);
+            _renderer.Draw(_draw, Vector3.Zero, Matrix4x4.Identity, projection, _light, frame.FogColor, 0, 0, held: true);
         }
         if (motion.Block != 0) DrawBlock(frame, projection, hand, move);
         gpu.SetArea(0, 0, width, height);
@@ -71,9 +71,8 @@ public sealed class HandPass(Gpu gpu, CharacterModel? player, HandMotion motion,
         _shader.SetUniform("uModel", place * move);
         _shader.SetUniform("uProjection", projection);
         _shader.SetUniform("uLayers", _layers);
-        _shader.SetUniform("uDaylight", frame.Daylight);
         _shader.SetUniform("uGlow", blocks.GetLightEmission(motion.Block) > 0 ? 1f : 0f);
-        CarriedLights.SetOn(_shader, _light);
+        _light.SetOn(_shader);
         _shader.SetTexture("uTexture", frame.TerrainTexture.Texture);
         foreach (byte box in BlockShapes.BoxCodes(shape))
         {

@@ -4,7 +4,10 @@ in vec3 fragTexture;
 in float fragLight;
 in float fragHorizontalDistance;
 in vec3 fragCarriedLight;
+in vec3 fragPlace;
+flat in vec3 fragNormal;
 #include "add_light.glsl"
+#include "sun_shadow.glsl"
 uniform sampler2DArray uTexture;
 uniform float uDaylight;
 uniform vec3 uFogColor;
@@ -16,7 +19,8 @@ void main()
 {
     vec4 texel = texture(uTexture, fragTexture);
     if (texel.a < 0.5) discard;
-    vec3 color = texel.rgb * fragLight * addLight(vec3(uDaylight), fragCarriedLight);
+    float daylight = uDaylight * sunOn(fragPlace, fragNormal, SHADOW_OF_WORLD | SHADOW_OF_CHARACTERS);
+    vec3 color = texel.rgb * fragLight * addLight(vec3(daylight), fragCarriedLight);
     if (uFogEnd > 0.0)
         color = mix(color, uFogColor, smoothstep(uFogStart, uFogEnd, fragHorizontalDistance));
     outColor = vec4(color, 1.0);

@@ -38,11 +38,13 @@ public class MultiplayerClientTests : EngineTestBase
         var draws = new List<CharacterDraw>();
         cast.UpdateRemotePlayers(0.1f, [(7, new Vector3(1, 2, 3), 90, true, 0), (8, new Vector3(5, 2, 3), 0, false, 4)]);
         cast.FillDraws(draws, showPlayer: false, Vector3.Zero, Vector3.UnitZ);
-        Assert.Equal(2, draws.Count);
+        // The own figure is there for its shadow only.
+        Assert.Single(draws, d => d.Hidden);
+        Assert.Equal(2, draws.Count(d => !d.Hidden));
         Assert.Contains(draws, d => d.Feet == new Vector3(1, 2, 3));
         cast.UpdateRemotePlayers(0.1f, [(8, new Vector3(5.5f, 2, 3), 0, true, 0)]);
         cast.FillDraws(draws, showPlayer: false, Vector3.Zero, Vector3.UnitZ);
-        Assert.Equal(new Vector3(5.5f, 2, 3), Assert.Single(draws).Feet);
+        Assert.Equal(new Vector3(5.5f, 2, 3), Assert.Single(draws, d => !d.Hidden).Feet);
     }
 
     [Fact]

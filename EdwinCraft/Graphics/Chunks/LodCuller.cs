@@ -85,6 +85,8 @@ internal sealed unsafe class LodCuller : IDisposable
     /// when that frame had no depth pyramid.
     /// </summary>
     internal ObjectOcclusion? Objects { get; private set; }
+    /// <summary>Chunks the last <see cref="Sync"/> brought up to date.</summary>
+    internal IReadOnlyList<ChunkCoord> Changes => _changes;
     /// <summary>Nodes missing in the last finished frame.</summary>
     internal ReadOnlySpan<LodRequest> Requests => CollectionsMarshal.AsSpan(_requests);
     /// <summary>Frames whose requests arrived; stands still while nothing new is known.</summary>

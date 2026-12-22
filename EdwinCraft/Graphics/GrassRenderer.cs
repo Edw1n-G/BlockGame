@@ -40,9 +40,9 @@ internal sealed class GrassRenderer : IDisposable
 
     /// <summary>
     /// Culls for and draws around <paramref name="camera"/> (the player's, also while the debug camera is on);
-    /// <paramref name="terrain"/> supplies the view, fog and light of this frame.
+    /// <paramref name="terrain"/> supplies the view and fog of this frame.
     /// </summary>
-    internal void Draw(ChunkProvider provider, in Frustum frustum, Vector3 camera, ShaderManager terrain, TextureArray texture,
+    internal void Draw(ChunkProvider provider, in Frustum frustum, Vector3 camera, ShaderManager terrain, SceneLight sceneLight, TextureArray texture,
         float radius, int viewportHeight, float rain, ObjectOcclusion? occlusion)
     {
         if (!_collector.Collect(provider, frustum, camera, _grassLayer, radius, NearRadius, Margin,
@@ -61,8 +61,7 @@ internal sealed class GrassRenderer : IDisposable
         _shader.SetUniform("uTime", (float)(_clock.Elapsed.TotalSeconds % 3600));
         _shader.SetUniform("uWind", 1 + 0.8f * Math.Clamp(rain, 0, 1));
         _shader.SetUniform("uGrassLayer", (float)_grassLayer);
-        _shader.SetUniform("uDaylight", terrain.Daylight);
-        CarriedLights.SetOn(_shader, terrain.RelativeCarriedLights);
+        sceneLight.SetOn(_shader);
         _shader.SetUniform("uFogColor", terrain.FogColor);
         _shader.SetUniform("uFogStart", terrain.FogEnd * ShaderManager.FogStartFraction);
         _shader.SetUniform("uFogEnd", terrain.FogEnd);

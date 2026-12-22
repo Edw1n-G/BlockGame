@@ -43,12 +43,14 @@ centroid out float fragTiled;
 // Debug view (F4): LOD level of the chunk, and 1 for smooth-terrain skirts.
 flat out int fragLevel;
 flat out int fragSkirt;
+flat out vec3 fragNormal;
 
 #include "block_box.glsl"
 
 const float aoLookup[4] = float[4](1.0, 0.8, 0.6, 0.4);
 // Fixed light per face direction (top, bottom, +Z, -Z, -X, +X) so block edges stay readable.
 const float faceShade[6] = float[6](1.0, 0.55, 0.85, 0.85, 0.7, 0.7);
+const vec3 normals[6] = vec3[6](vec3(0,1,0), vec3(0,-1,0), vec3(0,0,1), vec3(0,0,-1), vec3(-1,0,0), vec3(1,0,0));
 const vec2 quadUVs[4] = vec2[4](vec2(0,0), vec2(1,0), vec2(1,1), vec2(0,1));
 const int defaultCorners[6] = int[6](0,1,2,0,2,3);
 const int flippedCorners[6] = int[6](1,2,3,1,3,0);
@@ -65,7 +67,7 @@ const vec3 corners[24] = vec3[24](
 void hide()
 {
     gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
-    fragLevel = 0; fragSkirt = 0;
+    fragLevel = 0; fragSkirt = 0; fragNormal = vec3(0.0);
     fragTexCoords = vec3(0.0); fragHorizontalDistance = 0.0; fragbrightness = 0.0; fragWorld = vec3(0.0); fragBlockLight = 0.0; fragTiled = 0.0;
 }
 
@@ -127,6 +129,7 @@ void main()
         vec3 position = cornerIndex == 0 ? a : cornerIndex == 1 ? b : c;
         // Flat normal per triangle: a faceted low-poly look, lit like the block faces (top 1, sides 0.85/0.7, bottom 0.55).
         vec3 n = normalize(cross(b - a, c - a));
+        fragNormal = n;
         vec3 n2 = n * n;
         fragbrightness = n2.x * faceShade[4] + n2.z * faceShade[2] + n2.y * (n.y > 0.0 ? faceShade[0] : faceShade[1]);
         // One texture repeat per cell, projected along the main axis of the normal.
@@ -162,4 +165,5 @@ void main()
     fragbrightness = aoLookup[(ao >> (2 * corner)) & 3u] * faceShade[face];
     fragBlockLight = float((ao >> 8) & 15u) / 15.0;
     fragTiled = 0.0;
+    fragNormal = normals[face];
 }

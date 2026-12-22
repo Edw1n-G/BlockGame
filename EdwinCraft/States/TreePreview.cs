@@ -151,14 +151,14 @@ public sealed class TreePreview : IStates
             var eye = center + new Vector3(0, fitHeight * 0.05f, distance);
             var view = Matrix4x4.CreateLookAt(eye, center, Vector3.UnitY);
             var projection = DepthConvention.Reverse(Matrix4x4.CreatePerspectiveFieldOfView(fov, aspect, 0.5f, distance * 3));
-            _trees.Draw([(_rows[row].Mesh, Matrix4x4.Identity)], eye, view, projection, 1, Vector3.Zero, 0, 0,
+            _trees.Draw([(_rows[row].Mesh, Matrix4x4.Identity)], eye, view, projection, SceneLight.Day, Vector3.Zero, 0, 0,
                 Options?.ShotPath != null ? 0 : _time, 1, null);
             if (_player != null && _characters != null)
             {
                 var draws = new List<CharacterDraw>();
                 for (int i = 0; i < Stages.Length; i++)
                     draws.Add(new CharacterDraw(_player.Model, new Vector3(i * Spacing + 3f, 0, 1.5f), -0.4f, _player.Pose));
-                _characters.Draw(draws, eye, view, projection, 1, Vector3.Zero, 0, 0);
+                _characters.Draw(draws, eye, view, projection, SceneLight.Day, Vector3.Zero, 0, 0);
             }
         }
         if (Options?.ShotPath is { } path && ++_frames >= 2)

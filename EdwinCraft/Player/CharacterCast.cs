@@ -186,11 +186,12 @@ public sealed class CharacterCast
     }
 
     /// <summary>Replaces <paramref name="draws"/> with this frame's characters; NPCs are drawn <paramref name="tickAlpha"/> of the way to their next tick.</summary>
+    /// <param name="showPlayer">Whether the player's own figure is seen; in first person only its shadow is.</param>
     public void FillDraws(List<CharacterDraw> draws, bool showPlayer, Vector3 playerFeet, Vector3 look, float tickAlpha = 1)
     {
         draws.Clear();
-        if (showPlayer && _player != null)
-            draws.Add(new CharacterDraw(_player.Model, playerFeet, CharacterAnimator.YawOf(look.X, look.Z), _player.Pose, Held: PlayerHolds?.Invoke() ?? 0));
+        if (_player != null)
+            draws.Add(new CharacterDraw(_player.Model, playerFeet, CharacterAnimator.YawOf(look.X, look.Z), _player.Pose, Held: PlayerHolds?.Invoke() ?? 0, Hidden: !showPlayer));
         foreach (var (id, remote) in _remote)
             draws.Add(new CharacterDraw(remote.Animator.Model, remote.Feet, remote.Yaw, remote.Animator.Pose, _remoteFlash.GetValueOrDefault(id), Held: _remoteHeld.GetValueOrDefault(id)));
         Entities.Snapshot(_snapshots, tickAlpha);

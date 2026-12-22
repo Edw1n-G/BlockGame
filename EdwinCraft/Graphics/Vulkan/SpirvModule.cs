@@ -4,7 +4,7 @@ using System.Text;
 namespace EdwinCraft.Graphics.Vulkan;
 
 /// <summary>What a shader binding holds.</summary>
-public enum BindingKind { Uniforms, Texture, StorageImage, StorageBuffer }
+public enum BindingKind { Uniforms, Texture, StorageImage, StorageBuffer, AccelerationStructure }
 
 /// <summary>A resource of a shader: its name, kind and where its binding number stands in the code.</summary>
 /// <param name="BindingWord">Index of the word to change to renumber the binding.</param>
@@ -29,7 +29,8 @@ public sealed class SpirvModule
     // Opcodes, decorations and storage classes from the SPIR-V specification.
     private const int OpName = 5, OpMemberName = 6, OpTypeBool = 20, OpTypeInt = 21, OpTypeFloat = 22, OpTypeVector = 23,
         OpTypeMatrix = 24, OpTypeImage = 25, OpTypeSampledImage = 27, OpTypeArray = 28, OpTypeRuntimeArray = 29, OpTypeStruct = 30,
-        OpTypePointer = 32, OpConstant = 43, OpVariable = 59, OpDecorate = 71, OpMemberDecorate = 72;
+        OpTypePointer = 32, OpConstant = 43, OpVariable = 59, OpDecorate = 71, OpMemberDecorate = 72,
+        OpTypeAccelerationStructure = 5341;
     private const int ArrayStride = 6, MatrixStride = 7, Location = 30, Binding = 33, Offset = 35;
     private const int InputClass = 1, UniformClass = 2, OutputClass = 3;
 
@@ -67,7 +68,7 @@ public sealed class SpirvModule
                 case OpMemberDecorate when length > 4: _memberDecorations[(w[1], (int)w[2], (int)w[3])] = at + 4; break;
                 case OpConstant: _constants[w[2]] = w[3]; break;
                 case OpVariable: variables.Add((w[1], w[2], w[3])); break;
-                case >= OpTypeBool and <= OpTypePointer: _types[w[1]] = [(uint)code16, .. w[2..]]; break;
+                case >= OpTypeBool and <= OpTypePointer or OpTypeAccelerationStructure: _types[w[1]] = [(uint)code16, .. w[2..]]; break;
             }
             at += length;
         }
@@ -76,14 +77,15 @@ public sealed class SpirvModule
         var varyings = new List<SpirvVarying>();
         foreach (var (type, id, storage) in variables)
         {
-            uint[] target = _types[_types[type][2]];
             uint targetId = _types[type][2];
+            if (!_types.TryGetValue(targetId, out uint[]? target)) continue; // A shader's own variable, such as a ray.
             if (_decorations.TryGetValue((id, Binding), out int bindingWord))
             {
                 var kind = target[0] switch
                 {
                     OpTypeSampledImage => BindingKind.Texture,
                     OpTypeImage => BindingKind.StorageImage,
+                    OpTypeAccelerationStructure => BindingKind.AccelerationStructure,
                     _ => storage == UniformClass ? BindingKind.Uniforms : BindingKind.StorageBuffer
                 };
                 // Blocks without an instance name leave the variable's name empty; the type carries it.

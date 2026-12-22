@@ -124,6 +124,13 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     public int GrassDistance { get; set; } = DefaultGrassDistance;
     public const int DefaultGrassDistance = 64;
     public const int MaxGrassDistance = 128;
+    /// <summary>
+    /// How far around the player the sun casts shadows, in blocks; 0 casts none. Needs a graphics card that can trace
+    /// rays; on others the setting does nothing.
+    /// </summary>
+    public int ShadowDistance { get; set; } = DefaultShadowDistance;
+    public const int DefaultShadowDistance = 96;
+    public const int MaxShadowDistance = 256;
     /// <summary>PS1-style look: the world is drawn at 240 lines and shown with 15-bit color and ordered dithering.</summary>
     public bool RetroLook { get; set; }
     /// <summary>Short sounds when blocks are broken or placed (silent when no audio device exists).</summary>
@@ -207,6 +214,7 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
                 SkyGradient = this.SkyGradient,
                 Clouds = this.Clouds,
                 GrassDistance = this.GrassDistance,
+                ShadowDistance = this.ShadowDistance,
                 RetroLook = this.RetroLook,
                 Sound = this.Sound,
                 Music = this.Music,
@@ -251,6 +259,14 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
         lock (_lock)
         {
             GrassDistance = Math.Clamp(blocks, 0, MaxGrassDistance);
+        }
+    }
+
+    public void SetShadowDistance(int blocks)
+    {
+        lock (_lock)
+        {
+            ShadowDistance = Math.Clamp(blocks, 0, MaxShadowDistance);
         }
     }
 

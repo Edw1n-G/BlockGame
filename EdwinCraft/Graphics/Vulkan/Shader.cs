@@ -17,6 +17,9 @@ public sealed unsafe class Shader : IDisposable
     /// </summary>
     internal const uint FirstFreeBinding = 16;
 
+    /// <summary>Defined in every program on a card that can trace rays; <c>sun_shadow.glsl</c> asks for it.</summary>
+    internal const string RayQueryDefine = "RAY_QUERY";
+
     private sealed class Stage
     {
         public required SpirvModule Code;
@@ -51,10 +54,13 @@ public sealed unsafe class Shader : IDisposable
 
     /// <param name="defines">Preprocessor symbols defined after each source's #version line.</param>
     public Shader(Gpu gpu, string vertexPath, string fragmentPath, IReadOnlyList<string>? defines = null)
-        : this(gpu, Path.GetFileName(vertexPath), CompileProgram(vertexPath, fragmentPath, defines)) { }
+        : this(gpu, Path.GetFileName(vertexPath), CompileProgram(vertexPath, fragmentPath, DefinesFor(gpu, defines))) { }
 
     /// <summary>A compute program.</summary>
     public Shader(Gpu gpu, string computePath) : this(gpu, Path.GetFileName(computePath), CompileProgram(computePath)) { }
+
+    private static IReadOnlyList<string> DefinesFor(Gpu gpu, IReadOnlyList<string>? defines) =>
+        gpu.Device.HasRayQueries ? [.. defines ?? [], RayQueryDefine] : defines ?? [];
 
     /// <summary>The path of a shader file that comes with the game.</summary>
     public static string PathOf(string file) => Path.Combine(AppContext.BaseDirectory, "Graphics", "Shader", file);
@@ -301,6 +307,11 @@ public sealed unsafe class Shader : IDisposable
         var writes = stackalloc WriteDescriptorSet[count];
         var buffers = stackalloc DescriptorBufferInfo[count];
         var images = stackalloc DescriptorImageInfo[count];
+        var scene = _gpu.Rays?.Handle ?? default;
+        var structure = new WriteDescriptorSetAccelerationStructureKHR
+        {
+            SType = StructureType.WriteDescriptorSetAccelerationStructureKhr, AccelerationStructureCount = 1, PAccelerationStructures = &scene
+        };
         for (int i = 0; i < count; i++)
         {
             ref var slot = ref _slots[i];
@@ -309,7 +320,9 @@ public sealed unsafe class Shader : IDisposable
                 SType = StructureType.WriteDescriptorSet, DstBinding = slot.Binding, DescriptorCount = 1, DescriptorType = TypeOf(slot.Kind),
                 PBufferInfo = buffers + i, PImageInfo = images + i
             };
-            if (slot.Kind is BindingKind.Texture or BindingKind.StorageImage)
+            // There is one scene for all rays.
+            if (slot.Kind == BindingKind.AccelerationStructure) writes[i].PNext = &structure;
+            else if (slot.Kind is BindingKind.Texture or BindingKind.StorageImage)
             {
                 var texture = slot.Texture ?? _gpu.SharedTextures.GetValueOrDefault(slot.Name)
                     ?? throw new InvalidOperationException($"{_name}: no texture set for {slot.Name}.");
@@ -330,6 +343,7 @@ public sealed unsafe class Shader : IDisposable
         BindingKind.Uniforms => DescriptorType.UniformBuffer,
         BindingKind.Texture => DescriptorType.CombinedImageSampler,
         BindingKind.StorageImage => DescriptorType.StorageImage,
+        BindingKind.AccelerationStructure => DescriptorType.AccelerationStructureKhr,
         _ => DescriptorType.StorageBuffer
     };
 

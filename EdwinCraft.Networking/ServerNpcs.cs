@@ -21,10 +21,13 @@ public sealed class ServerNpcs
     private readonly Dictionary<CharacterModel, byte> _kinds = [];
     private readonly string[] _names;
     private readonly List<Vector3> _feet = [];
+    private readonly List<bool> _food = [];
+    private readonly Func<ushort, bool>? _isFood;
     private readonly List<(int Attacker, int Npc)> _hits = [];
 
-    public ServerNpcs(NpcPopulation population, ServerPlayers players, ServerCombat combat)
+    public ServerNpcs(NpcPopulation population, ServerPlayers players, ServerCombat combat, Func<ushort, bool>? isFood = null)
     {
+        _isFood = isFood;
         _population = population;
         _players = players;
         _combat = combat;
@@ -38,9 +41,14 @@ public sealed class ServerNpcs
     public void Advance(double seconds, IEnumerable<ConnectedPlayer> players)
     {
         _feet.Clear();
+        _food.Clear();
         foreach (var player in players)
-            if (_players.StateOf(player.PlayerId) is { } state) _feet.Add(state.Feet);
-        _population.Update((float)seconds, _feet);
+            if (_players.StateOf(player.PlayerId) is { } state)
+            {
+                _feet.Add(state.Feet);
+                _food.Add(_isFood?.Invoke(_players.HeldBy(player.PlayerId)) ?? false);
+            }
+        _population.Update((float)seconds, _feet, _food);
         _population.Entities.Tick((float)seconds);
     }
 

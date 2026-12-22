@@ -173,7 +173,7 @@ clips it does not define itself). Add a clip there once and every humanoid NPC g
 | Character | Clips (first one the model has is used) |
 | --- | --- |
 | Player | `idle`; `walk`; `run` (sprinting, faster than 6.5 blocks/s); `fall`/`jump` (in the air); `swim`; `fly` (fly mode); `punch` (one-shot when the player punches, from the shared `humanoid` clips; also shown on remote players) |
-| NPC | `idle`; `walk`; `fall`/`jump`; `swim` (falls back to `walk`); `talk` (villagers who meet; falls back to `idle`) |
+| NPC | `idle`; `walk`; `fall`/`jump`; `swim` (falls back to `walk`); `talk` (villagers who meet; falls back to `idle`); `sleep` (animals at night; falls back to `idle`) |
 
 Every model needs at least `idle`; missing clips fall back as listed.
 

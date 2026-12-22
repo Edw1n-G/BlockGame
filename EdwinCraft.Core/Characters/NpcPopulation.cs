@@ -83,7 +83,8 @@ public sealed class NpcPopulation
     public void Update(float seconds, Vector3 playerFeet) => Update(seconds, [playerFeet]);
 
     /// <param name="players">Feet of all players; those who stand together share the NPCs around them.</param>
-    public void Update(float seconds, IReadOnlyList<Vector3> players)
+    /// <param name="offerFood">Which of them hold food, that animals come to; nobody when missing.</param>
+    public void Update(float seconds, IReadOnlyList<Vector3> players, IReadOnlyList<bool>? offerFood = null)
     {
         _npcs.RemoveAll(n =>
         {
@@ -94,14 +95,27 @@ public sealed class NpcPopulation
         Crowding.Update(_npcs, players);
         foreach (var npc in _npcs)
             if (npc.House is { } home) npc.SeeksShelter = IsShelterTime(home);
-        foreach (var npc in _npcs)
-            if (!npc.Animator.Model.Npc.Animal)
-                foreach (var player in players)
-                    if (Vector3.Distance(npc.Body.Position, player) <= Npc.GreetDistance) npc.Notice(player);
+        bool night = _isNight?.Invoke() ?? false;
+        foreach (var npc in _npcs) LookAround(npc, night, players, offerFood);
         if (_timeOfDay != null) _village.Update(seconds, _npcs, _timeOfDay());
         _untilSpawn -= seconds;
         if (_untilSpawn > 0 || _kinds.Count == 0) return;
         foreach (var player in players) SpawnAround(player);
+    }
+
+    // What it does about the players around it, and about the night.
+    private static void LookAround(Npc npc, bool night, IReadOnlyList<Vector3> players, IReadOnlyList<bool>? offerFood)
+    {
+        bool animal = npc.Animator.Model.Npc.Animal, disturbed = false;
+        for (int i = 0; i < players.Count; i++)
+        {
+            float distance = Vector3.Distance(npc.Body.Position, players[i]);
+            if (!animal && distance <= Npc.GreetDistance) npc.Notice(players[i]);
+            if (!animal) continue;
+            disturbed |= distance <= Npc.WakeDistance;
+            if ((offerFood?[i] == true || npc.IsFed) && distance <= Npc.FoodDistance) npc.Lure(players[i]);
+        }
+        npc.Rests = animal && night && !disturbed;
     }
 
     private void SpawnAround(Vector3 playerFeet)

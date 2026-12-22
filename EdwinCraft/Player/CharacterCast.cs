@@ -47,6 +47,8 @@ public sealed class CharacterCast
     public Func<ushort>? PlayerHolds { get; set; }
     private readonly Dictionary<int, ushort> _remoteHeld = new();
 
+    private readonly Func<ushort, bool> _isFood;
+
     public NpcPopulation? Npcs { get; }
     /// <summary>Every moving character but the local player (NPCs now, remote players later).</summary>
     public EntityWorld Entities { get; } = new();
@@ -76,6 +78,7 @@ public sealed class CharacterCast
         Func<Vector3, float, IEnumerable<Residence>>? housesNear = null, Func<Vector3, bool>? badWeather = null, Func<float>? timeOfDay = null)
     {
         Models = models;
+        _isFood = block => registry.GetFood(block) > 0;
         if (models.TryGetValue(CharacterModel.PlayerName, out var playerModel)) _player = new CharacterAnimator(playerModel);
         var kinds = CharacterModel.NpcKinds(models);
         if (kinds.Count == 0) return;
@@ -99,7 +102,7 @@ public sealed class CharacterCast
         FollowServer(shared ?? []);
         if (Npcs != null)
         {
-            if (npcsEnabled && shared == null) Npcs.Update(seconds, playerFeet);
+            if (npcsEnabled && shared == null) Npcs.Update(seconds, [playerFeet], [_isFood(PlayerHolds?.Invoke() ?? 0)]);
             else Npcs.Clear();
         }
         Entities.Tick(seconds);

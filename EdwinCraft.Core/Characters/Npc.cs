@@ -5,7 +5,7 @@ using EdwinCraft.Core.PhysicsSystem;
 namespace EdwinCraft.Core.Characters;
 
 /// <summary>What an NPC is doing, as shown by its animation. The numbers go over the network.</summary>
-public enum NpcAction : byte { Idle = 0, Walk = 1, Run = 2, Fall = 3, Swim = 4, Talk = 5 }
+public enum NpcAction : byte { Idle = 0, Walk = 1, Run = 2, Fall = 3, Swim = 4, Talk = 5, Sleep = 6 }
 
 /// <summary>
 /// A non-player character with retro-game behaviour: stand around, pick a direction, stroll for a few seconds,
@@ -52,6 +52,8 @@ public sealed class Npc : Entity
         Body.Launch(KnockbackLift);
         HurtFlash = 1;
         (_greets, _greetsAgain, _recovers) = (0, GreetAgainSeconds, RecoverSeconds);
+        (_lured, _fed) = (0, 0);
+        WakeUp();
         _health -= Math.Max(1, (int)MathF.Round(damage));
         if (Health <= 0)
         {
@@ -70,6 +72,7 @@ public sealed class Npc : Entity
     {
         var away = new Vector2(Body.Position.X - threat.X, Body.Position.Z - threat.Z);
         _flee = _stateLeft = FleeSeconds;
+        WakeUp();
         Walking = true;
         if (away.LengthSquared() > 1e-4f) _heading = CharacterAnimator.YawOf(away.X, away.Y);
     }
@@ -117,6 +120,67 @@ public sealed class Npc : Entity
             (_greets, _greetsAgain, _greeted) = (GreetSeconds, GreetAgainSeconds, player);
     }
 
+    /// <summary>Animals see food in a player's hand this far off and come this near to it.</summary>
+    public const float FoodDistance = 9f, BegDistance = 1.8f;
+    /// <summary>A player this near wakes an animal.</summary>
+    public const float WakeDistance = 2.5f;
+    /// <summary>How long an animal goes on following whoever fed it.</summary>
+    public const float FedSeconds = 60f;
+    private const float MinDrowsySeconds = 2f, MaxDrowsySeconds = 25f;
+    private float _lured, _fed, _drowsy;
+    private Vector3 _food;
+
+    /// <summary>Whether it is time to sleep and nobody disturbs it.</summary>
+    internal bool Rests { get; set; }
+    /// <summary>Whether it lies asleep.</summary>
+    public bool IsAsleep { get; private set; }
+
+    // It takes a while until it falls asleep, and the others of its herd do so at other times.
+    private void WakeUp() => (IsAsleep, _drowsy) = (false, Between(MinDrowsySeconds, MaxDrowsySeconds));
+
+    /// <summary>Shows it food at a player's feet; it comes while this goes on, and after being fed also without.</summary>
+    internal void Lure(Vector3 player) => (_lured, _food) = (0.25f, player);
+
+    /// <summary>Whether it was fed not long ago and follows also without food.</summary>
+    public bool IsFed => _fed > 0;
+
+    /// <summary>Gives it food: it is well again and stays with the player for a while. False when it cannot eat now.</summary>
+    public bool Feed()
+    {
+        if (!Animator.Model.Npc.Animal || KnockedOut || _flee > 0) return false;
+        WakeUp();
+        _health = MaxHealth;
+        _fed = FedSeconds;
+        return true;
+    }
+
+    // Overrides the stroll of an animal that sleeps or smells food.
+    private void FollowNeeds(float seconds)
+    {
+        _lured = Math.Max(0, _lured - seconds);
+        _fed = Math.Max(0, _fed - seconds);
+        if (_lured > 0 && _flee <= 0)
+        {
+            WakeUp();
+            _detour = Math.Max(0, _detour - seconds);
+            Walking = FlatDistance(_food) > BegDistance;
+            _stateLeft = Math.Max(_stateLeft, 0.5f);
+            if (_detour <= 0 || !Walking) Face(_food);
+            return;
+        }
+        if (!Rests || _flee > 0 || !Body.OnGround)
+        {
+            if (IsAsleep || _flee > 0) WakeUp();
+            return;
+        }
+        _drowsy = Math.Max(0, _drowsy - seconds);
+        IsAsleep = _drowsy <= 0;
+        if (!IsAsleep) return;
+        Walking = false;
+        _heading = Yaw;
+        _stateLeft = Math.Max(_stateLeft, 0.5f);
+    }
+
     /// <summary>Its place among people who meet, by day (<see cref="VillageLife"/>); null while it is at home.</summary>
     public Meeting? Meeting { get; internal set; }
     /// <summary>Whether it stands at that place.</summary>
@@ -146,9 +210,10 @@ public sealed class Npc : Entity
         Yaw = _heading = (float)(random.NextDouble() * MathF.Tau);
         _stateLeft = Between(MinIdleSeconds, MaxIdleSeconds);
         _voice = new VoiceTimer(random);
+        WakeUp();
     }
 
-    public override bool TakeVoiceCue(float seconds, Vector3 listener) => _voice.Take(seconds, Body.Position, listener);
+    public override bool TakeVoiceCue(float seconds, Vector3 listener) => !IsAsleep && _voice.Take(seconds, Body.Position, listener);
 
     /// <summary>Advances the NPC by one step (same as <see cref="Entity.Tick"/>).</summary>
     public void Update(float seconds) => Tick(seconds);
@@ -193,6 +258,7 @@ public sealed class Npc : Entity
         _walksWay = false;
         if (Meeting == null || SeeksShelter || _flee > 0) IsMeeting = false;
         if (House is { } house && _flee <= 0) FollowHouse(house, seconds);
+        if (Animator.Model.Npc.Animal) FollowNeeds(seconds);
         if (_greets > 0)
         {
             Walking = _walksWay = false;
@@ -245,7 +311,7 @@ public sealed class Npc : Entity
 
         _airSeconds = Body.OnGround || Body.InFluid ? 0 : _airSeconds + seconds;
         Action = Body.InFluid ? NpcAction.Swim : _airSeconds > 0.15f ? NpcAction.Fall
-            : Speed <= 0.3f ? _greets > 1.5f || Talks && IsMeeting ? NpcAction.Talk : NpcAction.Idle : _flee > 0 ? NpcAction.Run : NpcAction.Walk;
+            : Speed <= 0.3f ? IsAsleep ? NpcAction.Sleep : _greets > 1.5f || Talks && IsMeeting ? NpcAction.Talk : NpcAction.Idle : _flee > 0 ? NpcAction.Run : NpcAction.Walk;
         Play(Animator, Action);
         Animator.Update(seconds, Speed);
     }
@@ -260,6 +326,7 @@ public sealed class Npc : Entity
             case NpcAction.Swim: animator.Play("swim", "walk", "idle"); break;
             case NpcAction.Fall: animator.Play("fall", "jump", "idle"); break;
             case NpcAction.Run: animator.Play("run", "walk", "idle"); break;
+            case NpcAction.Sleep: animator.Play("sleep", "idle"); break;
             case NpcAction.Talk: animator.Play("talk", "idle"); break;
             case NpcAction.Walk: animator.Play("walk", "idle"); break;
             default: animator.Play("idle"); break;

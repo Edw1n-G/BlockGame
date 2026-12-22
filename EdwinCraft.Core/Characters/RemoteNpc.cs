@@ -33,7 +33,7 @@ public sealed class RemoteNpc : Entity
     /// <summary>Flashes red: the server counted a hit on it.</summary>
     public void Hurt() => HurtFlash = 1;
 
-    public override bool TakeVoiceCue(float seconds, Vector3 listener) => _voice.Take(seconds, Body.Position, listener);
+    public override bool TakeVoiceCue(float seconds, Vector3 listener) => _state.Action != NpcAction.Sleep && _voice.Take(seconds, Body.Position, listener);
 
     protected override void Simulate(float seconds)
     {

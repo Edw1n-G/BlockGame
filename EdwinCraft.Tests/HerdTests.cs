@@ -158,4 +158,71 @@ public class HerdTests
             Assert.True(File.Exists(Path.Combine(AppContext.BaseDirectory, "Content", "Core", "Sounds", $"npc_{name}_0.wav")), name);
         }
     }
+
+    // One cow that has been alive for a while, and time to let pass.
+    private static (NpcPopulation Population, Npc Cow) Cow(Func<bool>? night = null)
+    {
+        var population = new NpcPopulation([Kind("cow", """{ "animal": true }""")], Ground, Nowhere, Ground, new Random(4), isNight: night) { MaxAnimals = 1 };
+        while (population.Npcs.Count == 0) population.Update(1, Vector3.Zero);
+        return (population, population.Npcs[0]);
+    }
+
+    private static void Pass(NpcPopulation population, float seconds, Vector3 player, bool food = false)
+    {
+        for (float t = 0; t < seconds; t += 1 / 60f)
+        {
+            population.Update(1 / 60f, [player], [food]);
+            population.Entities.Tick(1 / 60f);
+        }
+    }
+
+    [Fact]
+    public void AnimalsSleepAtNight_AndWakeWhenDisturbedOrInTheMorning()
+    {
+        bool night = false;
+        var (population, cow) = Cow(() => night);
+        Pass(population, 40, Vector3.Zero);
+        Assert.False(cow.IsAsleep);
+        night = true;
+        Pass(population, 30, Vector3.Zero);
+        Assert.True(cow.IsAsleep);
+        Assert.Equal(NpcAction.Sleep, cow.Action);
+        var bed = cow.Body.Position;
+        Pass(population, 30, Vector3.Zero);
+        Assert.Equal(bed, cow.Body.Position);
+
+        Pass(population, 0.5f, bed + new Vector3(2, 0, 0));
+        Assert.False(cow.IsAsleep);
+        Pass(population, 30, Vector3.Zero);
+        Assert.True(cow.IsAsleep);
+        cow.Hit(bed + new Vector3(3, 0, 0), 1);
+        Pass(population, 1, Vector3.Zero);
+        Assert.Equal(NpcAction.Run, cow.Action);
+        Pass(population, 40, Vector3.Zero);
+        Assert.True(cow.IsAsleep);
+        night = false;
+        Pass(population, 0.5f, Vector3.Zero);
+        Assert.False(cow.IsAsleep);
+    }
+
+    [Fact]
+    public void AnimalsComeToFood_AndFollowWhoeverFedThem()
+    {
+        var (population, cow) = Cow();
+        var player = cow.Body.Position + new Vector3(8, 0, 0);
+        float Distance() => Vector3.Distance(cow.Body.Position, player);
+        Pass(population, 8, player, food: true);
+        Assert.InRange(Distance(), Npc.BegDistance - 0.5f, Npc.BegDistance + 0.2f);
+
+        cow.Hit(player + new Vector3(0, 0, 20), 1);
+        Assert.False(cow.Feed()); // It runs away first.
+        Pass(population, Npc.FleeSeconds + 0.5f, player);
+        Assert.True(cow.Feed());
+        Assert.Equal(Npc.MaxHealth, cow.Health);
+        player = cow.Body.Position + new Vector3(0, 0, 8);
+        Pass(population, 8, player);
+        Assert.InRange(Distance(), Npc.BegDistance - 0.5f, Npc.BegDistance + 0.2f);
+        Pass(population, Npc.FedSeconds, player);
+        Assert.False(cow.IsFed);
+    }
 }

@@ -92,7 +92,7 @@ public sealed class DedicatedServer : IDisposable
         var saved = options.EditsFile is { } edits ? ClockStore.Load(ClockStore.PathFor(edits)) : null;
         _worldClock = new WorldClock(settings, saved?.TimeOfDay ?? DayCycle.StartTime, saved?.WeatherSeconds ?? 0);
         Replication.EnableClock(_worldClock, settings.DayLengthSeconds);
-        if (options.Npcs) Replication.EnableNpcs(_npcs = CreateNpcs(settings));
+        if (options.Npcs) Replication.EnableNpcs(_npcs = CreateNpcs(settings), block => _registry.GetFood(block) > 0);
         if (_trunks is { } trunks)
             Replication.Trees.Kept += trunks.Apply;
         Replication.Network.PlayerJoined += p => _log($"[Server] {p.Name} joined as player {p.PlayerId}.");

@@ -98,7 +98,8 @@ public sealed class PlayerReplicationServer : IDisposable
     public ServerNpcs? Npcs { get; private set; }
 
     /// <summary>Runs <paramref name="population"/> on this server for all players.</summary>
-    public void EnableNpcs(Core.Characters.NpcPopulation population) => Npcs = new ServerNpcs(population, Players, Combat);
+    /// <param name="isFood">Whether a block in the hand of a player lures animals.</param>
+    public void EnableNpcs(Core.Characters.NpcPopulation population, Func<ushort, bool>? isFood = null) => Npcs = new ServerNpcs(population, Players, Combat, isFood);
 
     public NetworkServer Network { get; }
     public ServerPlayers Players { get; }

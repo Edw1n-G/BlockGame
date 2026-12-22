@@ -226,8 +226,9 @@ public class Game : IStates
         _characterPass = new EdwinCraft.Graphics.Passes.CharacterPass(_gl);
         _playerRenderer.AddPass(_characterPass);
         _player.Wrapped += offset => _particles.Shift(offset);
-        _characters = new CharacterCast(CharacterCast.LoadModels(), world, registry,
-            settings.Biomes ? (x, z) => EdwinCraft.Core.Terrain.Generation.Biomes.At(settings.Seed, x, z) : null,
+        Func<int, int, EdwinCraft.Core.Terrain.Generation.Biome>? biomeAt = settings.Biomes
+            ? (x, z) => EdwinCraft.Core.Terrain.Generation.Biomes.At(settings.Seed, x, z) : null;
+        _characters = new CharacterCast(CharacterCast.LoadModels(), world, registry, biomeAt,
             () => DayCycle.Nightness(_clock.Daylight) > 0.5f);
 
         // Joined a server from the menu: the server moves the player (first, so the cameras follow this frame's position).
@@ -252,11 +253,11 @@ public class Game : IStates
         _cameras = new CameraRig(_playerCamera, _playerRenderer, _playerMovement, world, _inputManager);
         _systems.Add(_cameras);
         _weather = new Weather(world, registry, _playerRenderer, _player,
-            () => (DebugCamera ?? _playerCamera).Position, _clock, () => DebugCamera != null);
+            () => (DebugCamera ?? _playerCamera).Position, _clock, () => DebugCamera != null, biomeAt);
         _systems.Add(_weather);
         if (EdwinCraft.Audio.SoundPlayer.TryCreate() is { } sound)
         {
-            _ambience = new Ambience(sound, settings, world, registry, _player, _clock);
+            _ambience = new Ambience(sound, settings, world, registry, _player, _clock, biomeAt);
             _systems.Add(_ambience);
         }
         _systems.Add(new WorldRulesTick(_context.Rules, _playerCamera, () => NodeEditorSession.Active?.LiveTreeApplied == true));

@@ -22,12 +22,16 @@ public sealed class Ambience : IGameSystem
     private readonly BlockRegistry _registry;
     private readonly PlayerCharacter _player;
     private readonly WorldClock _clock;
+    private readonly Func<int, int, Biome>? _biomeAt;
     private readonly Footsteps _footsteps = new();
     private long _lastInWater = System.Diagnostics.Stopwatch.GetTimestamp(); // no splash when a world starts in the water
     private bool _paused;
 
-    public Ambience(SoundPlayer sound, GameSettings settings, World world, BlockRegistry registry, PlayerCharacter player, WorldClock clock)
+    /// <param name="biomeAt">Biome of a column, which decides whether a shower is rain, snow or neither; null without biomes.</param>
+    public Ambience(SoundPlayer sound, GameSettings settings, World world, BlockRegistry registry, PlayerCharacter player, WorldClock clock,
+        Func<int, int, Biome>? biomeAt)
     {
+        _biomeAt = biomeAt;
         _sound = sound;
         _settings = settings;
         _world = world;
@@ -64,17 +68,17 @@ public sealed class Ambience : IGameSystem
         var eye = viewer.Position;
         _sound.SetCrickets(CricketLoudness(daylight, rain, on, eye.Y < TerrainGenerator.SeaLevel));
         _sound.SetBirds(BirdLoudness(daylight, rain, on, eye.Y < TerrainGenerator.SeaLevel || eye.Y > Rain.SnowLine));
-        _sound.SetRain(RainLoudness(rain, eye, on,
+        _sound.SetRain(RainLoudness(rain, Precipitation.At(_biomeAt?.Invoke((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Z)) ?? Biome.Meadow, eye.Y), on,
             _world.IsFluid((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z))));
         PlayFootsteps();
     }
 
     /// <summary>
-    /// How loud the rain loop plays: the rain intensity, much quieter for snow above the snow line, and
-    /// silent under water, while paused or with sounds off.
+    /// How loud the rain loop plays: the rain intensity, much quieter for snow, and
+    /// silent where nothing falls, under water, while paused or with sounds off.
     /// </summary>
-    internal static float RainLoudness(float intensity, Vector3 eye, bool soundOn, bool underWater) =>
-        !soundOn || underWater ? 0 : eye.Y > Rain.SnowLine ? intensity * 0.25f : intensity;
+    internal static float RainLoudness(float intensity, PrecipitationKind kind, bool soundOn, bool underWater) =>
+        !soundOn || underWater || kind == PrecipitationKind.None ? 0 : kind == PrecipitationKind.Snow ? intensity * 0.25f : intensity;
 
     /// <summary>
     /// How loud the night crickets play: rising as the light fades below about half daylight, hushed by

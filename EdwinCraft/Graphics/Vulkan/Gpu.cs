@@ -312,12 +312,12 @@ public sealed unsafe class Gpu : IDisposable
         Vk.CmdDrawIndexed(commands, (uint)count, 1, (uint)first, 0, 0);
     }
 
-    /// <summary>Draws indexed triangles by commands (<see cref="DrawIndexedIndirectCommand"/>) in a buffer.</summary>
-    public void DrawIndexedIndirect(Shader shader, in DrawState state, BufferSlice vertices, BufferSlice indices, BufferSlice draws, int count = 1)
+    /// <summary>Draws indexed triangles by commands (<see cref="DrawIndexedIndirectCommand"/>) in a buffer; without vertices, the shader makes them.</summary>
+    public void DrawIndexedIndirect(Shader shader, in DrawState state, BufferSlice? vertices, BufferSlice indices, BufferSlice draws, int count = 1)
     {
         CheckAge(draws);
         var commands = BeginDraw(shader, state);
-        BindVertices(commands, vertices);
+        if (vertices is { } corners) BindVertices(commands, corners);
         BindIndices(commands, indices);
         DrawIndirectCount(commands, draws, Upload<uint>([(uint)count]), count, indexed: true);
     }

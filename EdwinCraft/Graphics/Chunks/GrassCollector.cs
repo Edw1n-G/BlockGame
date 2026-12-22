@@ -33,6 +33,8 @@ internal sealed unsafe class GrassCollector : IDisposable
     internal GpuBuffer Blocks { get; }
     /// <summary>Two indirect draws (near, then far) with one instance per listed block; <c>baseInstance</c> is the list's start.</summary>
     internal GpuBuffer DrawArguments { get; }
+    /// <summary>The command that draws the far list.</summary>
+    internal BufferSlice FarDraw => DrawArguments.Slice((ulong)sizeof(DrawIndexedIndirectCommand), (ulong)sizeof(DrawIndexedIndirectCommand));
 
     internal GrassCollector(Gpu gpu, ChunkMeshFactory meshes)
     {
@@ -40,7 +42,7 @@ internal sealed unsafe class GrassCollector : IDisposable
         _meshes = meshes;
         _program = new Shader(gpu, Shader.PathOf("grass_collect.comp"));
         Blocks = new(gpu, 2 * Capacity * 16);
-        DrawArguments = new(gpu, 2 * (ulong)sizeof(DrawIndirectCommand));
+        DrawArguments = new(gpu, 2 * (ulong)sizeof(DrawIndexedIndirectCommand));
     }
 
     /// <summary>
@@ -66,11 +68,11 @@ internal sealed unsafe class GrassCollector : IDisposable
     /// </summary>
     /// <param name="margin">How far grass may reach out of its block top's center, so none is culled too early.</param>
     /// <param name="nearRadius">Blocks nearer than this go to the near list, the others to the far list.</param>
-    /// <param name="nearVertices">Vertices per block of the near draw.</param>
-    /// <param name="farVertices">Vertices per block of the far draw.</param>
+    /// <param name="nearIndices">Indices per block of the near draw.</param>
+    /// <param name="farIndices">Indices per block of the far draw; they follow those of the near one.</param>
     /// <param name="occlusion">Leaves out blocks whose grass this frame's terrain hides; null keeps them.</param>
     /// <returns>Whether there may be anything to draw.</returns>
-    internal bool Collect(ChunkProvider provider, in Frustum frustum, Vector3 camera, int grassLayer, float radius, float nearRadius, float margin, uint nearVertices, uint farVertices,
+    internal bool Collect(ChunkProvider provider, in Frustum frustum, Vector3 camera, int grassLayer, float radius, float nearRadius, float margin, uint nearIndices, uint farIndices,
         ObjectOcclusion? occlusion)
     {
         foreach (var list in _jobs.Values) list.Clear();
@@ -97,7 +99,7 @@ internal sealed unsafe class GrassCollector : IDisposable
         int total = 0;
         foreach (var list in _jobs.Values) total += list.Count;
         if (total == 0) return false;
-        DrawArguments.Write<DrawIndirectCommand>([new(nearVertices, 0, 0, 0), new(farVertices, 0, 0, Capacity)]);
+        DrawArguments.Write<DrawIndexedIndirectCommand>([new(nearIndices, 0, 0, 0, 0), new(farIndices, 0, nearIndices, 0, Capacity)]);
 
         _program.SetUniform("uPlanes", planes);
         _program.SetUniform("uCameraBlock", origin.X, origin.Y, origin.Z);

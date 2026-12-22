@@ -1,0 +1,20 @@
+{
+  "name": "Wheat",
+  "tags": [
+    "tag:block",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.1,
+    "isSolid": false,
+    "isTransparent": true,
+    "small": true,
+    "falls": true,
+    "sound": "leaves"
+  },
+  "textures": {
+    "top": "core:wheat_top",
+    "bottom": "core:wheat",
+    "sides": "core:wheat"
+  }
+}

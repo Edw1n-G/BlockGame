@@ -25,7 +25,8 @@
     { "block": "core:berries", "count": 6, "chance": 0.6 },
     { "block": "core:wood_planks", "count": 12, "chance": 0.6 },
     { "block": "core:tree_sapling", "count": 2, "chance": 0.4 },
-    { "block": "core:lantern", "count": 2, "chance": 0.3 }
+    { "block": "core:lantern", "count": 2, "chance": 0.3 },
+    { "block": "core:wheat_seeds", "count": 6, "chance": 0.7 }
   ],
   "layers": [
     [

@@ -288,6 +288,9 @@ public class Game : IStates
             _systems.Add(_ambience);
         }
         _systems.Add(new WorldRulesTick(_context.Rules, _playerCamera, () => NodeEditorSession.Active?.LiveTreeApplied == true));
+        // On a server the fields are the server's.
+        if (_multiplayer == null)
+            _systems.Add(new Growing(world, registry, _context.Rules, _context.ChunkStore?.Directory, () => NodeEditorSession.Active?.LiveTreeApplied == true));
         _screenshots = new Screenshots(_gl, _inputManager);
         _systems.Add(_screenshots);
         if (_ambience is { } ambience)

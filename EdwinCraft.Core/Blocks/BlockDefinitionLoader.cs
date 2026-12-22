@@ -24,6 +24,20 @@ public static class BlockDefinitionLoader
         public int MaxY { get; set; } = int.MaxValue;
     }
 
+    internal sealed class SlowChangeFile
+    {
+        public string? Block { get; set; }
+        public float Seconds { get; set; }
+        public string? Over { get; set; }
+    }
+
+    internal sealed class DropFile
+    {
+        public string? Block { get; set; }
+        public int Count { get; set; } = 1;
+        public float Chance { get; set; } = 1;
+    }
+
     internal sealed class BlockProperties
     {
         public float Hardness { get; set; } = 1;
@@ -58,6 +72,18 @@ public static class BlockDefinitionLoader
         public string? Stairs { get; set; }
         /// <summary>Makes the block a small box on the floor of its cell (<see cref="BlockShape.Small"/>), with the middle of its textures.</summary>
         public bool Small { get; set; }
+        /// <summary>Fills only the lower half of the cell, like a slab (young plants).</summary>
+        public bool Low { get; set; }
+        /// <summary>For see-through blocks that stand close together, like stalks: faces between two of the same kind are kept, too.</summary>
+        public bool Layered { get; set; }
+        /// <summary>Seeds: the plant that grows when this is placed on dirt, grass or a field.</summary>
+        public string? Sows { get; set; }
+        /// <summary>What the block turns into by itself, in how many seconds and over which tag (see <see cref="SlowChange"/>).</summary>
+        public SlowChangeFile? Becomes { get; set; }
+        /// <summary>How fast the block on top of this one changes (<see cref="Becomes"/>): 2 is twice as fast.</summary>
+        public float Pace { get; set; } = 1;
+        /// <summary>What a walking player gets for breaking the block, instead of the block itself.</summary>
+        public List<DropFile>? Drops { get; set; }
         /// <summary>Half hearts a hurt player gets back for eating the block; 0 (the default) for what is not food.</summary>
         public float Food { get; set; }
         /// <summary>How many blocks a fluid spreads over a floor when it runs into a gap; 0 (the default) keeps it still.</summary>

@@ -132,8 +132,18 @@ public sealed class BlockContentTests : IDisposable
             .Select(role => registry.GetBlockName(registry.GetRoleBlock(role))!).ToHashSet();
         had.UnionWith(registry.Ores.Select(ore => registry.GetBlockName(ore.BlockId)!));
         had.UnionWith(EdwinCraft.Core.Vegetation.TreeSpecies.LoadAll().Select(tree => tree.Fruit).Where(fruit => fruit != ""));
-        while (Crafting.Definitions.FirstOrDefault(d => !had.Contains(d.Output) && d.Inputs.All(input => had.Contains(input.Block))) is { Output: not null } next)
-            had.Add(next.Output);
+        // What blocks give, what grows out of seeds and what is made of all that, until nothing new comes.
+        for (int before = 0; before != had.Count;)
+        {
+            before = had.Count;
+            foreach (ushort id in had.Select(registry.GetBlockId).ToList())
+            {
+                foreach (var drop in registry.DropsOf(id) ?? []) had.Add(registry.GetBlockName(drop.Block)!);
+                if (registry.PlantOf(id) is var plant and not 0) had.Add(registry.GetBlockName(plant)!);
+                if (registry.SlowChangeOf(id) is { } next) had.Add(registry.GetBlockName(next.Into)!);
+            }
+            had.UnionWith(Crafting.Definitions.Where(d => d.Inputs.All(input => had.Contains(input.Block))).Select(d => d.Output).ToList());
+        }
         had.UnionWith(had.Select(registry.GetBlockId).Where(registry.IsDoor).Select(id => registry.GetBlockName(registry.OtherDoor(id))!).ToList());
         had.UnionWith(had.Select(registry.GetBlockId).Where(id => registry.SlabOf(id) != null).Select(id => registry.GetBlockName(registry.SlabOf(id)!.Value.Top)!).ToList());
         had.UnionWith(Enumerable.Range(1, registry.BlockCount - 1).Where(id => registry.StairsOf((ushort)id) is { } stairs && had.Contains(registry.GetBlockName(stairs.Item)!)).Select(id => registry.GetBlockName((ushort)id)!).ToList());

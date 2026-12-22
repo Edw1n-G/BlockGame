@@ -16,7 +16,8 @@ public sealed class BlockRules
 {
     private readonly World _world;
     private readonly BlockRegistry _registry;
-    private readonly ushort _dirt, _grass;
+    private readonly ushort _dirt, _grass, _field;
+    private readonly Random _random = new();
     private readonly GrassSpread _grassSpread = new();
     private readonly FluidFlow _flow;
 
@@ -26,6 +27,7 @@ public sealed class BlockRules
         _registry = registry;
         _dirt = registry.GetRoleBlock(BlockRoles.Dirt);
         _grass = registry.GetRoleBlock(BlockRoles.Grass);
+        _field = registry.GetRoleBlock(BlockRoles.Field);
         _flow = new FluidFlow(registry, LoadedBlock, Set, registry.GetRoleBlock(BlockRoles.Stone));
     }
 
@@ -60,6 +62,8 @@ public sealed class BlockRules
             return broken;
         }
         Set(x, y, z, 0);
+        // A plant goes with its field.
+        if (_registry.SeedOf(_world.GetBlockAt(x, y + 1, z)) != 0) Set(x, y + 1, z, 0);
         Settle(x, y + 1, z);
         return broken;
     }
@@ -67,8 +71,46 @@ public sealed class BlockRules
     /// <summary>Whether a broken block goes into a walking player's inventory (everything but fluids).</summary>
     public bool IsCollectable(ushort block) => block != 0 && !_registry.IsFluid(block);
 
-    /// <summary>The block a player gets for breaking or picking one: for an open door the closed one, for a hanging slab the lying one, for stairs those with the plain name.</summary>
-    public ushort ItemOf(ushort block) => _registry.SlabOf(block) is { } slab ? slab.Bottom : _registry.StairsOf(block) is { } stairs ? stairs.Item : _registry.IsDoor(block) && !_registry.IsSolid(block) ? _registry.OtherDoor(block) : block;
+    /// <summary>
+    /// What a walking player gets for breaking the block at (x, y, z), to be asked before <see cref="Break"/>: what its file's
+    /// <c>drops</c> say or the block itself (<see cref="ItemOf"/>), and the same for a plant that stands on it.
+    /// </summary>
+    public IReadOnlyList<(ushort Block, int Count)> Yield(int x, int y, int z)
+    {
+        var gained = new List<(ushort, int)>();
+        Collect(_world.GetBlockAt(x, y, z));
+        if (_world.GetBlockAt(x, y + 1, z) is var above && _registry.SeedOf(above) != 0) Collect(above);
+        return gained;
+
+        void Collect(ushort block)
+        {
+            if (!IsCollectable(block)) return;
+            if (_registry.DropsOf(block) is not { } drops) { gained.Add((ItemOf(block), 1)); return; }
+            foreach (var drop in drops)
+                if (_random.NextSingle() < drop.Chance) gained.Add((drop.Block, _random.Next(drop.Count) + 1));
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="item"/> put on top of the aimed block starts something there: a plant on a field, or cooking on
+    /// a stove. Then it is not eaten.
+    /// </summary>
+    public bool StartsOn(in BlockResult hit, ushort item)
+    {
+        if (!hit.Hit || hit.HitNormal.Y <= 0) return false;
+        ushort ground = _world.GetBlockAt(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z);
+        ushort started = _registry.PlantOf(item) is var plant and not 0 ? plant : item;
+        return _registry.SlowChangeOf(started) is { } change && _registry.HasTag(ground, change.Over);
+    }
+
+    // Seeds grow on tilled soil and on what becomes that when they are sown.
+    private bool IsSoil(ushort block) => _field != 0 && block != 0 && (block == _dirt || block == _grass || _registry.HasTag(block, FieldTag));
+
+    /// <summary>Tag of the blocks one can sow on without tilling them.</summary>
+    public const string FieldTag = "tag:field";
+
+    /// <summary>The block a player gets for breaking or picking one: for an open door the closed one, for a hanging slab the lying one, for stairs those with the plain name, for a plant its seeds.</summary>
+    public ushort ItemOf(ushort block) => _registry.SeedOf(block) is var seed and not 0 ? seed : _registry.SlabOf(block) is { } slab ? slab.Bottom : _registry.StairsOf(block) is { } stairs ? stairs.Item : _registry.IsDoor(block) && !_registry.IsSolid(block) ? _registry.OtherDoor(block) : block;
 
     /// <summary>The door a block is part of, or null.</summary>
     public Door? DoorAt(int x, int y, int z) => Door.At(x, y, z, _world.GetBlockAt, _registry);
@@ -98,6 +140,8 @@ public sealed class BlockRules
         x += hit.HitNormal.X; y += hit.HitNormal.Y; z += hit.HitNormal.Z;
         ushort there = _world.GetBlockAt(x, y, z);
         bool free = there == 0 || _registry.IsFluid(there);
+        // Seeds become a plant on soil; anywhere else they are a small heap.
+        if (_registry.PlantOf(block) is var plant and not 0 && hit.HitNormal.Y > 0 && there == 0 && IsSoil(_world.GetBlockAt(x, y - 1, z))) return (x, y, z, plant);
         if (slab is not { } own) return free ? (x, y, z, _registry.StairsOf(block)?.LeadingTo(facing) ?? block) : null;
         bool top = hit.HitNormal.Y < 0 || hit.HitNormal.Y == 0 && hit.HitHeight >= 0.5f;
         if (there == (top ? own.Bottom : own.Top)) return (x, y, z, own.Full);
@@ -116,6 +160,8 @@ public sealed class BlockRules
     {
         Set(x, y, z, block);
         if (_registry.IsDoor(block)) Set(x, y + 1, z, block);
+        if (_registry.SeedOf(block) != 0 && _world.GetBlockAt(x, y - 1, z) is var soil && (soil == _dirt || soil == _grass) && _field != 0)
+            Set(x, y - 1, z, _field);
         if (!_registry.IsTransparent(block) && _grass != 0 && _dirt != 0 && _world.GetBlockAt(x, y - 1, z) == _grass)
             Set(x, y - 1, z, _dirt);
         Settle(x, y, z);

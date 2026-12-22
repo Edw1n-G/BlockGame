@@ -30,6 +30,14 @@ public class BlockRegistry : IDisposable
         public BlockShape Shape { get; init; }
         public Slab? Slab { get; init; }
         public Stairs? Stairs { get; init; }
+        public bool Layered { get; init; }
+        public float Pace { get; init; } = 1;
+        public string? Sows { get; init; }
+        // Set once all blocks have their IDs.
+        public SlowChange? Becomes { get; set; }
+        public IReadOnlyList<BlockDrop>? Drops { get; set; }
+        public ushort Plant { get; set; }
+        public ushort Seed { get; set; }
     }
 
     private readonly Dictionary<string, ushort> _blockIdByName = new(StringComparer.OrdinalIgnoreCase);
@@ -140,6 +148,7 @@ public class BlockRegistry : IDisposable
         _ores = null;
         _doorTable = null;
         _shapeTable = null;
+        _layeredTable = null;
     }
 
     /// <summary>Returns the texture layer for a block face; face indices must be in 0..5.</summary>
@@ -235,6 +244,52 @@ public class BlockRegistry : IDisposable
 
     /// <summary>What a door turns into when it is used (<c>properties.door</c>); 0 for other blocks.</summary>
     public ushort OtherDoor(ushort blockId) => DoorTable is var table && blockId < table.Length ? table[blockId] : (ushort)0;
+
+    private bool[]? _layeredTable;
+    /// <summary>By ID: whether faces between two blocks of this kind are kept (<c>properties.layered</c>).</summary>
+    internal bool[] LayeredTable
+    {
+        get
+        {
+            if (!_initialized) InitializeHeadless();
+            return _layeredTable ??= _definitions.Select(d => d.Layered).ToArray();
+        }
+    }
+
+    /// <summary>What a block turns into by itself, or null.</summary>
+    public SlowChange? SlowChangeOf(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].Becomes : null;
+    }
+
+    /// <summary>How fast the block on top of this one changes by itself (<c>properties.pace</c>).</summary>
+    public float GetPace(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].Pace : 1;
+    }
+
+    /// <summary>What a broken block gives instead of itself, or null.</summary>
+    public IReadOnlyList<BlockDrop>? DropsOf(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].Drops : null;
+    }
+
+    /// <summary>The plant that seeds grow into (<c>properties.sows</c>), in its first stage; 0 for what is no seed.</summary>
+    public ushort PlantOf(ushort seed)
+    {
+        if (!_initialized) InitializeHeadless();
+        return seed < _definitions.Count ? _definitions[seed].Plant : (ushort)0;
+    }
+
+    /// <summary>What a plant on a field, in any stage, was sown with; 0 for other blocks.</summary>
+    public ushort SeedOf(ushort plant)
+    {
+        if (!_initialized) InitializeHeadless();
+        return plant < _definitions.Count ? _definitions[plant].Seed : (ushort)0;
+    }
 
     private BlockShape[]? _shapeTable;
     /// <summary>By ID: the part of its cell a block fills.</summary>
@@ -465,12 +520,15 @@ public class BlockRegistry : IDisposable
                 IsSolid = (block.Properties?.IsSolid ?? true) && !tags.Contains("tag:fluid"),
                 IsTransparent = block.Properties?.IsTransparent ?? block.Properties?.Door != null,
                 // Around a door leaf and a small block one sees the floor and the walls.
-                SeeThrough = block.Properties?.Door != null || block.Properties?.Small == true || (block.Properties?.SeeThrough ?? tags.Contains("tag:fluid")),
+                SeeThrough = block.Properties?.Door != null || block.Properties?.Small == true || block.Properties?.Low == true || (block.Properties?.SeeThrough ?? tags.Contains("tag:fluid")),
                 Door = NormalizeOptional(block.Properties?.Door),
                 IsFluid = tags.Contains("tag:fluid"),
                 ContactDamage = Math.Max(0, block.Properties?.ContactDamage ?? 0),
                 Food = Math.Max(0, block.Properties?.Food ?? 0),
-                Shape = block.Properties?.Small == true ? BlockShape.Small : BlockShape.Whole,
+                Shape = block.Properties?.Small == true ? BlockShape.Small : block.Properties?.Low == true ? BlockShape.LowerHalf : BlockShape.Whole,
+                Layered = block.Properties?.Layered ?? false,
+                Pace = Math.Max(0, block.Properties?.Pace ?? 1),
+                Sows = NormalizeOptional(block.Properties?.Sows),
                 Falls = block.Properties?.Falls ?? false,
                 FlowRange = Math.Clamp(block.Properties?.Flow ?? 0, 0, MaxFlowRange),
                 FlowSeconds = Math.Max(0.05f, block.Properties?.FlowSeconds ?? 0),
@@ -489,6 +547,29 @@ public class BlockRegistry : IDisposable
             if (NormalizeDisplayName(block.Properties?.Slab) is { } name) RegisterSlab(_blockIdByName[blockId], name, fullPath);
         foreach (var (blockId, fullPath, block) in blocks)
             if (NormalizeDisplayName(block.Properties?.Stairs) is { } name) RegisterStairs(_blockIdByName[blockId], name, fullPath);
+        foreach (var (blockId, fullPath, block) in blocks)
+            if (block.Properties is { } properties) ResolveLinks(_definitions[_blockIdByName[blockId]], properties, fullPath);
+        for (int id = 1; id < _definitions.Count; id++)
+            for (ushort stage = _definitions[id].Plant; stage != 0 && _definitions[stage].Seed == 0; stage = _definitions[stage].Becomes?.Into ?? 0)
+                _definitions[stage].Seed = (ushort)id;
+    }
+
+    // Other blocks a block file names.
+    private void ResolveLinks(BlockDefinition definition, BlockDefinitionLoader.BlockProperties properties, string sourcePath)
+    {
+        ushort Named(string? name, string property) => name != null && _blockIdByName.TryGetValue(NormalizeId(name), out ushort id) && id != 0 ? id
+            : throw new InvalidDataException($"{sourcePath}: \"{property}\" names the unknown block '{name}'.");
+        if (definition.Sows is { } plant) definition.Plant = Named(plant, "sows");
+        if (properties.Becomes is { } next)
+        {
+            if (!(next.Seconds > 0) || string.IsNullOrWhiteSpace(next.Over))
+                throw new InvalidDataException($"{sourcePath}: \"becomes\" needs \"seconds\" above 0 and a tag \"over\".");
+            definition.Becomes = new SlowChange(Named(next.Block, "becomes"), next.Seconds, NormalizeId(next.Over));
+        }
+        if (properties.Drops is { } drops)
+            definition.Drops = drops.Select(d => d.Count is >= 1 and <= Player.Inventory.MaxCount
+                ? new BlockDrop(Named(d.Block, "drops"), d.Count, Math.Clamp(d.Chance, 0, 1))
+                : throw new InvalidDataException($"{sourcePath}: \"drops\" needs counts of 1 to {Player.Inventory.MaxCount}.")).ToArray();
     }
 
     private void RegisterSlab(ushort full, string displayName, string sourcePath)
@@ -534,6 +615,10 @@ public class BlockRegistry : IDisposable
             SeeThrough = true,
             IsTransparent = shape == BlockShape.UpperHalf || whole.IsTransparent,
             Ore = null,
+            // The whole block's drops would make two of it out of two halves.
+            Drops = null,
+            Becomes = null,
+            Sows = null,
             Shape = shape
         }));
     }

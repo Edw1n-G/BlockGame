@@ -88,6 +88,17 @@ public sealed class PlayerReplicationServer : IDisposable
         };
     }
 
+    /// <summary>Plants and food that change over time; null until <see cref="EnableSlowChanges"/>.</summary>
+    public Core.Rules.SlowChanges? SlowChanges { get; private set; }
+
+    /// <summary>Lets plants grow and food cook in this server's world. Call it after <see cref="EnableBlocks"/>.</summary>
+    public void EnableSlowChanges(Core.Blocks.BlockRegistry registry, Func<int, int, int, ushort> getBlock)
+    {
+        var blocks = Blocks!;
+        var changes = SlowChanges = new Core.Rules.SlowChanges(registry, (x, y, z) => getBlock(x, y, z), (x, y, z, block) => blocks.Change(new BlockChange(x, y, z, block)));
+        blocks.Changed += e => changes.Notice(e.X, e.Y, e.Z, e.Block);
+    }
+
     /// <summary>The time of day and weather everyone follows; null until <see cref="EnableClock"/> (then every player keeps an own time).</summary>
     public ServerClock? Clock { get; private set; }
 
@@ -127,6 +138,7 @@ public sealed class PlayerReplicationServer : IDisposable
         {
             Players.Step();
             Blocks?.Advance(_tick.StepSeconds);
+            SlowChanges?.Tick(_tick.StepSeconds);
             Chests?.Advance(_tick.StepSeconds);
             Combat.Advance(_tick.StepSeconds);
             Trees.Advance(_tick.StepSeconds);

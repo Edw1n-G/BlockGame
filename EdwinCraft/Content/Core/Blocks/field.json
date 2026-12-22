@@ -1,0 +1,23 @@
+{
+  "name": "Field",
+  "tags": [
+    "tag:block",
+    "tag:mineable_shovel",
+    "tag:dirt",
+    "tag:field",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.8,
+    "isSolid": true,
+    "isTransparent": false,
+    "drops": [
+      { "block": "core:dirt" }
+    ]
+  },
+  "textures": {
+    "top": "core:field",
+    "bottom": "core:dirt",
+    "sides": "core:dirt"
+  }
+}

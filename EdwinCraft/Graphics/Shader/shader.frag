@@ -110,7 +110,13 @@ void main()
     // Lanterns light their surroundings with a warm colour; whichever is brighter, daylight or lantern light, wins.
     float blockLight = clamp(fragBlockLight, 0.0, 1.0);
     vec3 light = max(vec3(uDaylight), blockLight * blockLight * vec3(1.0, 0.82, 0.55) * 1.1);
-    light = addLight(light, carriedLight(fragWorld - vec3(uCameraBlock) - uCameraFraction));
+    if (uCarriedLights[0].w > 0.0)
+    {
+        vec3 relative = fragWorld - vec3(uCameraBlock) - uCameraFraction;
+        // Half a block out of the face, towards the viewer: the middle of the cell the light comes through.
+        vec3 normal = normalize(cross(dFdx(relative), dFdy(relative)));
+        light = addLight(light, carriedLight(relative, dot(normal, relative) > 0.0 ? -0.5 * normal : 0.5 * normal));
+    }
     // Corner values lie in 0..1; clamp in case a driver still evaluates slightly outside the face.
     vec3 color = texColor.rgb * clamp(fragbrightness, 0.0, 1.0) * light;
     if (uFogEnd > 0.0)

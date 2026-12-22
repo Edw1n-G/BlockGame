@@ -38,5 +38,5 @@ void main()
     fragColor = aColor * light;
     fragUv = aUv;
     fragHorizontalDistance = length(relative.xz);
-    fragCarriedLight = carriedLight(relative.xyz);
+    fragCarriedLight = carriedLight(relative.xyz, vec3(0.0));
 }

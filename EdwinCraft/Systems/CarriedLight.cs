@@ -9,7 +9,7 @@ namespace EdwinCraft.Systems;
 
 /// <summary>
 /// Glowing blocks (lanterns) in the hands of the player and of other players on a server light the surroundings (see
-/// carried_light.glsl). Another player's light goes out while terrain hides them, or it would shine through walls.
+/// carried_light.glsl). For the others' lanterns it works out where walls stop the light (<see cref="LightWays"/>).
 /// </summary>
 /// <param name="others">Feet and held blocks of the other players, by id.</param>
 public sealed class CarriedLight(PlayerCharacter player, World world, BlockRegistry blocks, Renderer renderer,
@@ -21,27 +21,29 @@ public sealed class CarriedLight(PlayerCharacter player, World world, BlockRegis
     private const float FadeSpeed = 4;
     /// <summary>Beyond this distance another player's light is only a few pixels.</summary>
     private const float MaxDistance = 96;
-    /// <summary>Seconds between two looks for walls in between.</summary>
-    private const float SightSeconds = 0.15f;
+    /// <summary>A light that stays in its cell looks for changed blocks this often, in seconds.</summary>
+    private const float RefreshSeconds = 0.5f;
     // Hands are below the eyes, and above the feet.
-    private static readonly Vector3 FromEyes = new(0, -0.4f, 0), FromFeet = new(0, 1.1f, 0), AboveHead = new(0, 2.2f, 0);
+    private static readonly Vector3 FromEyes = new(0, -0.4f, 0), FromFeet = new(0, 1.1f, 0);
 
     private sealed class Other
     {
         public Vector3 Place;
         public float Strength;
-        public bool Seen;
+        /// <summary>Its cube in the texture, or -1, and what that holds.</summary>
+        public int Cube = -1;
+        public (int X, int Y, int Z) Origin;
+        public float Age;
     }
 
-    private float _strength, _sinceSight = SightSeconds;
+    private float _strength;
     private readonly Dictionary<int, Other> _others = [];
+    private readonly LightWays[] _ways = [.. Enumerable.Range(0, LightWaysTexture.Cubes).Select(_ => new LightWays())];
     private Vector3 _eye = player.Camera.Position;
 
     public void Update(float seconds)
     {
         _strength = Fade(_strength, Emission(player.HeldBlockId), seconds);
-        bool look = (_sinceSight += seconds) >= SightSeconds;
-        if (look) _sinceSight = 0;
         var gone = _others.Keys.ToHashSet();
         foreach (var (id, feet, held) in others())
         {
@@ -51,12 +53,9 @@ public sealed class CarriedLight(PlayerCharacter player, World world, BlockRegis
                 if (target == 0) continue;
                 _others[id] = other = new Other();
             }
-            var near = WorldWrap.NearestImage(feet, _eye);
-            // A new light is looked at at once.
-            if (look || other.Strength == 0)
-                other.Seen = Vector3.Distance(near, _eye) < MaxDistance && (Sees(_eye, near + FromFeet) || Sees(_eye, near + AboveHead));
-            other.Place = near + FromFeet;
-            other.Strength = Fade(other.Strength, other.Seen ? target : 0, seconds);
+            other.Place = WorldWrap.NearestImage(feet, _eye) + FromFeet;
+            other.Strength = Fade(other.Strength, Vector3.Distance(other.Place, _eye) < MaxDistance ? target : 0, seconds);
+            other.Age += seconds;
             gone.Remove(id);
         }
         foreach (int id in gone) _others.Remove(id);
@@ -66,38 +65,60 @@ public sealed class CarriedLight(PlayerCharacter player, World world, BlockRegis
     {
         // With the debug camera the lights stay as the player sees them.
         _eye = player.Camera.Position;
-        Choose(renderer.CarriedLights, new Vector4(player.Camera.Position + FromEyes, _strength),
-            _others.Values.Select(o => new Vector4(o.Place, o.Strength)), _eye);
+        var shown = Nearest(_others.Values, o => new Vector4(o.Place, o.Strength), _eye);
+        foreach (var other in _others.Values)
+            if (!shown.Contains(other)) other.Cube = -1;
+        var lights = renderer.CarriedLights;
+        Array.Clear(lights);
+        int n = 0;
+        float atEyes = _strength;
+        if (_strength > 0) lights[n++] = new Vector4(_eye + FromEyes, _strength);
+        foreach (var other in shown)
+        {
+            var origin = LightWays.OriginOf(other.Place);
+            if (other.Cube < 0 || origin != other.Origin || other.Age > RefreshSeconds)
+            {
+                if (other.Cube < 0) other.Cube = Enumerable.Range(0, LightWaysTexture.Cubes).First(c => shown.All(o => o.Cube != c));
+                FindChunks(origin);
+                _ways[other.Cube].Compute(other.Place, IsOpen);
+                renderer.LightWays.Upload(other.Cube, _ways[other.Cube]);
+                other.Origin = origin;
+                other.Age = 0;
+            }
+            lights[CarriedLights.Max + n] = new Vector4(origin.X, origin.Y, origin.Z, other.Cube + 1);
+            var light = lights[n++] = new Vector4(other.Place, other.Strength);
+            atEyes = MathF.Max(atEyes, CarriedLights.LevelAt(light, _eye) * _ways[other.Cube].At(_eye));
+        }
+        renderer.CarriedLightAtEyes = atEyes;
+    }
+
+    // The chunks a cube lies in, looked up once: it has over ten thousand cells.
+    private readonly ChunkData?[] _chunks = new ChunkData?[27];
+    private (int X, int Y, int Z) _corner;
+
+    private void FindChunks((int X, int Y, int Z) origin)
+    {
+        const int size = ChunkData.ChunkSize;
+        _corner = (origin.X & -size, origin.Y & -size, origin.Z & -size);
+        for (int i = 0; i < _chunks.Length; i++)
+            _chunks[i] = world.Provider.GetChunkData(ChunkData.WorldToChunkCoord(
+                _corner.X + i / 9 * size, _corner.Y + i / 3 % 3 * size, _corner.Z + i % 3 * size));
+    }
+
+    // As for the light of placed lanterns (Lod0Mesher).
+    private bool IsOpen(int x, int y, int z)
+    {
+        const int last = ChunkData.ChunkSize - 1;
+        (x, y, z) = (x - _corner.X, y - _corner.Y, z - _corner.Z);
+        ushort block = _chunks[(x >> 4) * 9 + (y >> 4) * 3 + (z >> 4)]?.GetBlock(x & last, y & last, z & last) ?? 0;
+        return block == 0 || blocks.IsSeeThrough(block);
     }
 
     private float Emission(ushort block) => block < blocks.BlockCount ? blocks.GetLightEmission(block) / MaxEmission : 0;
 
-    /// <summary>Fills <paramref name="lights"/> with the burning lights, the own one first and then the nearest others.</summary>
-    internal static void Choose(Vector4[] lights, Vector4 own, IEnumerable<Vector4> others, Vector3 eye)
-    {
-        Array.Clear(lights);
-        int n = 0;
-        if (own.W > 0) lights[n++] = own;
-        foreach (var light in others.Where(o => o.W > 0).OrderBy(o => Vector3.DistanceSquared(o.AsVector3(), eye)))
-        {
-            if (n == lights.Length) break;
-            lights[n++] = light;
-        }
-    }
-
-    /// <summary>Whether no opaque block lies between two places.</summary>
-    private bool Sees(Vector3 from, Vector3 to)
-    {
-        const float step = 0.4f;
-        int steps = (int)(Vector3.Distance(from, to) / step);
-        for (int i = 1; i <= steps; i++)
-        {
-            var p = Vector3.Lerp(from, to, (float)i / (steps + 1));
-            ushort block = world.GetBlockAt((int)MathF.Floor(p.X), (int)MathF.Floor(p.Y), (int)MathF.Floor(p.Z));
-            if (block != 0 && !blocks.IsTransparent(block)) return false;
-        }
-        return true;
-    }
+    /// <summary>The burning lights nearest to <paramref name="eye"/>, as many as there are cubes for.</summary>
+    internal static List<T> Nearest<T>(IEnumerable<T> lights, Func<T, Vector4> place, Vector3 eye) =>
+        lights.Where(l => place(l).W > 0).OrderBy(l => Vector3.DistanceSquared(place(l).AsVector3(), eye)).Take(LightWaysTexture.Cubes).ToList();
 
     internal static float Fade(float strength, float target, float seconds)
     {

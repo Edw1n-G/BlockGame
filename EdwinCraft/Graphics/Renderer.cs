@@ -98,6 +98,7 @@ public class Renderer : IDisposable
         _camera = camera;
         // GPU culling reads chunk origins from the node array instead of the transform buffer.
         string[] source = _pagedMeshes?.Culler != null ? ["NODE_TABLE"] : [];
+        _lightWays = new LightWaysTexture(_gl);
         _terrainshader = new ShaderManager(_gl, "shader.vert", "shader.frag", source);
         _activeShader = _terrainshader;
         var registry = EngineContext.Current?.BlockRegistry ?? BlockDefinitionLoader.Current;
@@ -270,6 +271,7 @@ public class Renderer : IDisposable
         _activeShader.AnimationTime = (float)(_cloudClock.Elapsed.TotalSeconds % 3600);
         _activeShader.FieldOfView = settings.FieldOfView * (Zoomed ? ZoomFactor : 1 + SprintFovBoost * SprintFovBlend);
         _activeShader.CarriedLights = CarriedLights;
+        _lightWays.Bind();
         Frustum frustum = _activeShader.Use(_gl, _camera, ViewCamera);
         if (settings.SkyGradient && _sky != null && !CameraInWater && !CameraInLava)
         {
@@ -453,8 +455,13 @@ public class Renderer : IDisposable
     public bool Zoomed { get; set; }
     /// <summary>0 = normal field of view, 1 = fully widened for sprinting; eased by <see cref="EaseSprintFov"/>.</summary>
     public float SprintFovBlend { get; set; }
-    /// <summary>Lights in players' hands: world position and brightness in [0, 1], the burning ones first; see <see cref="Graphics.CarriedLights"/>.</summary>
-    public System.Numerics.Vector4[] CarriedLights { get; } = new System.Numerics.Vector4[Graphics.CarriedLights.Max];
+    /// <summary>Lights in players' hands in world positions; see <see cref="Graphics.CarriedLights"/>.</summary>
+    public System.Numerics.Vector4[] CarriedLights { get; } = Graphics.CarriedLights.Create();
+    /// <summary>Brightness of the strongest of them at the player's eyes, for the hand.</summary>
+    public float CarriedLightAtEyes { get; set; }
+    /// <summary>Where the light of other players' lanterns gets to.</summary>
+    public LightWaysTexture LightWays => _lightWays;
+    private LightWaysTexture _lightWays = null!; // Set in Setup.
     /// <summary>Extra field of view at full sprint (0.12 = 12 % wider).</summary>
     public const float SprintFovBoost = 0.12f;
     /// <summary>How fast the sprint field of view follows the sprint key, per second.</summary>
@@ -506,6 +513,7 @@ public class Renderer : IDisposable
         if (_disposed) return;
         // Game owns the texture, EngineContext owns chunks, and StateManager owns GL.
         _terrainshader.Dispose();
+        _lightWays.Dispose();
         _fluidShader?.Dispose();
         _sky?.Dispose();
         _highlight?.Dispose();

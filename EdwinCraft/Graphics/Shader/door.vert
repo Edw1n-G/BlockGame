@@ -28,6 +28,6 @@ void main()
     fragLight = n.y > 0.5 ? 1.0 : n.y < -0.5 ? 0.5 : mix(0.65, 0.8, n.z * n.z);
     vec4 relative = uModel * vec4(corner - 0.5, 1.0);
     fragHorizontalDistance = length(relative.xz);
-    fragCarriedLight = carriedLight(relative.xyz);
+    fragCarriedLight = carriedLight(relative.xyz, vec3(0.0));
     gl_Position = uProjection * uView * relative;
 }

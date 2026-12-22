@@ -13,5 +13,5 @@ void main()
 {
     vec4 texel = texture(uTexture, fragTexture);
     if (texel.a < 0.5) discard; // Glass and leaves: holes instead of blending.
-    outColor = vec4(texel.rgb * max(addLight(vec3(fragLight * uDaylight), carriedLight(uCarriedLights[0].xyz) * fragLight), vec3(uGlow)), 1.0);
+    outColor = vec4(texel.rgb * max(addLight(vec3(fragLight * uDaylight), carriedLight(uCarriedLights[0].xyz, vec3(0.0)) * fragLight), vec3(uGlow)), 1.0);
 }

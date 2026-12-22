@@ -29,6 +29,6 @@ void main()
     fragLight = mix(mix(0.65, 0.8, n.z * n.z), n.y > 0.0 ? 1.0 : 0.5, n.y * n.y);
     vec4 relative = uModel * vec4(position - 0.5, 1.0);
     fragHorizontalDistance = length(relative.xz);
-    fragCarriedLight = carriedLight(relative.xyz);
+    fragCarriedLight = carriedLight(relative.xyz, vec3(0.0));
     gl_Position = uProjection * uView * relative;
 }

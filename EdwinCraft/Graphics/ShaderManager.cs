@@ -33,7 +33,7 @@ public class ShaderManager : IDisposable
     /// <summary>Lights in players' hands: world position and brightness in [0, 1]; see <see cref="Graphics.CarriedLights"/>.</summary>
     public Vector4[] CarriedLights { get; set; } = Graphics.CarriedLights.None;
     /// <summary><see cref="CarriedLights"/> relative to the viewing camera of the last <see cref="Use"/> call, as the shaders take it.</summary>
-    public Vector4[] RelativeCarriedLights { get; } = new Vector4[Graphics.CarriedLights.Max];
+    public Vector4[] RelativeCarriedLights { get; } = Graphics.CarriedLights.Create();
     /// <summary>Vertical field of view in degrees, used for both the player and debug cameras.</summary>
     public float FieldOfView { get; set; } = 45f;
     /// <summary>Texture layer drawn see-through (water) by a program built with FLUID_DITHER; -1 for none.</summary>

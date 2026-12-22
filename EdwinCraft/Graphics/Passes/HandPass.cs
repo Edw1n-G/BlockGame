@@ -28,7 +28,7 @@ public sealed class HandPass(GL gl, CharacterModel? player, HandMotion motion, B
     private readonly uint _vao = gl.GenVertexArray(); // The core profile needs one bound even without attributes.
     private readonly FirstPersonArm? _arm = player != null ? FirstPersonArm.Of(player) : null;
     private readonly float[] _layers = new float[6];
-    private readonly Vector4[] _light = new Vector4[CarriedLights.Max];
+    private readonly Vector4[] _light = CarriedLights.Create();
     private readonly CharacterDraw[] _draw = new CharacterDraw[1];
 
     private static string ShaderFile(string name) => Path.Combine(AppContext.BaseDirectory, "Graphics", "Shader", name);
@@ -37,6 +37,9 @@ public sealed class HandPass(GL gl, CharacterModel? player, HandMotion motion, B
     public bool Visible { get; set; }
     /// <summary>Width of the picture divided by its height.</summary>
     public float AspectRatio { get; set; } = 16f / 9;
+
+    /// <summary>Brightness of the lanterns of all players at the eyes.</summary>
+    public float CarriedLight { get; set; }
 
     public int Order => PassOrder.Hand;
 
@@ -49,7 +52,7 @@ public sealed class HandPass(GL gl, CharacterModel? player, HandMotion motion, B
         gl.DepthRange(0.95, 1);
         var hand = motion.Block != 0 ? HandWithBlock : EmptyHand;
         // The hand has its own space, so all lights together become one in the hand, as bright as they are at the eyes.
-        _light[0] = new Vector4(hand, CarriedLights.LevelAtViewer(frame.CarriedLights));
+        _light[0] = new Vector4(hand, CarriedLight);
         if (_arm != null)
         {
             _arm.Update(Shoulder, hand, ElbowSide, move);

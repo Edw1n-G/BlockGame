@@ -56,5 +56,5 @@ void main()
     fragHorizontalDistance = length(relative.xz);
     vec3 away = relative - uFadeCenter;
     fragFadeDistance = max(length(away.xz), abs(away.y) * uFadeVertical);
-    fragCarriedLight = carriedLight(relative.xyz);
+    fragCarriedLight = carriedLight(relative.xyz, vec3(0.0));
 }

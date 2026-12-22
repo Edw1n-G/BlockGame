@@ -20,12 +20,14 @@ public sealed class Hand : IGameSystem
     private readonly InputManager _input;
     private readonly HandMotion _motion = new();
     private readonly HandPass _pass;
+    private readonly Renderer _renderer;
     private Vector3? _lastEye;
 
     public Hand(GL gl, PlayerCharacter player, InputManager input, CharacterModel? figure, Renderer renderer, BlockRegistry blocks)
     {
         _player = player;
         _input = input;
+        _renderer = renderer;
         _pass = new HandPass(gl, figure, _motion, blocks);
         renderer.AddPass(_pass);
         player.BlockPlaced += OnPlaced;
@@ -51,6 +53,7 @@ public sealed class Hand : IGameSystem
     {
         _pass.Visible = ReferenceEquals(viewer, _player.Camera);
         _pass.AspectRatio = viewer.AspectRatio;
+        _pass.CarriedLight = _renderer.CarriedLightAtEyes;
     }
 
     public void Exit()

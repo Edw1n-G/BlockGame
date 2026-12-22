@@ -136,6 +136,6 @@ void main()
     color *= mix(mix(ao.w, ao.z, spot.x), mix(ao.x, ao.y, spot.x), spot.y);
     float blockLight = float((light >> 8) & 15u) / 15.0;
     vec3 lit = max(vec3(uDaylight), blockLight * blockLight * vec3(1.0, 0.82, 0.55) * 1.1);
-    fragColor = color * addLight(lit, carriedLight(root));
+    fragColor = color * addLight(lit, carriedLight(root, vec3(0.0, 0.5, 0.0)));
     fragHorizontalDistance = length(position.xz);
 }

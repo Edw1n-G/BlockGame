@@ -615,3 +615,19 @@ gate pending.
 Visible back faces (1920x1080 pixels with culling off, a measure of cracks) at heights 60 / 150 / 400 / 900 / 2,500:
 1,025 / 2,172 / 146 / 183 / 446 before, 1,036 / 2,114 / 742 / 1,432 / 1,076 after. The increase from height 400 up fits
 the new blocky borders between LOD1, LOD2, LOD3 and the smooth LOD4; it stays below 0.07 % of the picture.
+
+## 2026-12-22: Less work per generated chunk
+
+Terrain generation without the noise library: biomes are looked up only for columns that show a surface in the chunk, the
+second cave field only at corners of grid cells the first one leaves over, and a chunk that is stone throughout is filled
+at once. Blocks are identical. Cloud container (4 shared cores), default world, seed 1, 128 chunks per row, best of 14 per
+chunk, old and new build run alternately, mean of 2 runs. No Tier A workload covers generation, so these are not gated
+timings; the noise time swings by 10 % or more between runs, so compare "own" rather than the total.
+
+| Chunks | Noise (µs) | Own before (µs) | Own after (µs) |
+|---|---:|---:|---:|
+| Deep underground, LOD0 | 390-425 | 177 | 88 |
+| Around sea level, LOD0 | 385-420 | 47 | 33 |
+| Sky, LOD0 | 390-405 | 45 | 32 |
+| LOD1 | 550-815 | 324 | 179 |
+| LOD3 | 590-715 | 250 | 179 |

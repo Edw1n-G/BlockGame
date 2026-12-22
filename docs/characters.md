@@ -165,8 +165,8 @@ named clips in the same format as `clips`. A character lists the libraries it us
 library clip it does not define itself. Library keys for parts the character does not have are skipped (the robed
 witch has no `legL`, the jester has `thighL` instead), while its own clips must only name its parts.
 
-Shipped: `Clips/humanoid.json` with `fall`, `swim`, `talk` and `punch`, used by every human NPC (the villager and the official take
-both, the others only `swim`). Add a clip there once and every humanoid NPC gets it.
+Shipped: `Clips/humanoid.json` with `fall`, `swim`, `talk` and `punch`, used by every human NPC (for the
+clips it does not define itself). Add a clip there once and every humanoid NPC gets it.
 
 ### Clip names the game plays
 
@@ -214,6 +214,7 @@ Each NPC kind's `npc` block says where and when it appears; a kind without one s
 | `herd` | Most members that appear together, 1 to 8 (default 1). They stroll around one shared home, and a hit scares all of them. |
 | `voice` | Sound name of its call; default `npc_<name>`. |
 | `resident` | `true` when it may live in a house; default `false`. Every inhabited house gets one of these. |
+| `trades` | What it gives and wants for it, e.g. `[ { "gives": "core:apple", "count": 6, "wants": { "core:coal_ore": 2 } } ]`. |
 
 Shipped: villagers (most common) and the jester and official by day in open land, the witch in forests, meadows and snow,
 the vampire only at night, cows in meadows and plains, chickens there and in forests, critters everywhere. A spot that no kind fits stays empty.
@@ -227,7 +228,8 @@ the vampire only at night, cows in meadows and plains, chickens there and in for
    `tools/characters/common.py`, the mesh/rig/paint/export steps in `tools/characters/pipeline.py`. Keep the feet at
    y = 0 and the figure about 1.8 high. Build it with `blender -b --python tools/characters/build_characters.py -- <name>`
    and point `mesh` at the new `.glb`. List `"sharedClips": ["humanoid"]` to get the shared `fall` and `swim`.
-3. Give it an `npc` block (above) so it spawns where it fits.
+3. Give it an `npc` block (above) so it spawns where it fits. People also need the texts `npc.<name>.name` and
+   `npc.<name>.0`, `.1`, ... (what they say) in `Text/de.json`.
 4. Run `EdwinCraft --characters` and keep it open while you edit; it reloads on save. In the game the new kind
    spawns alongside the others. `CharacterTests` checks that every shipped file loads, stands on its feet, fits the body
    and follows the PS1 rules.

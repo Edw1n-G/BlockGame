@@ -51,6 +51,7 @@ public sealed class Npc : Entity
         _push = away * KnockbackSpeed;
         Body.Launch(KnockbackLift);
         HurtFlash = 1;
+        (_greets, _greetsAgain, _recovers) = (0, GreetAgainSeconds, RecoverSeconds);
         _health -= Math.Max(1, (int)MathF.Round(damage));
         if (Health <= 0)
         {
@@ -100,6 +101,21 @@ public sealed class Npc : Entity
     private int _stops;
     // Seconds it heads straight for the place because no way was found.
     private float _noWay;
+
+    /// <summary>People stop for a player this near and look at them, for a moment and not again right away.</summary>
+    public const float GreetDistance = 3f, GreetSeconds = 4f, GreetAgainSeconds = 25f;
+    /// <summary>Seconds until one of the hits it took is forgotten.</summary>
+    public const float RecoverSeconds = 20f;
+    private float _greets, _greetsAgain, _recovers;
+    private Vector3 _greeted;
+
+    /// <summary>Tells it that a player is near: it greets them when it has the time.</summary>
+    internal void Notice(Vector3 player)
+    {
+        if (_greets > 0) _greeted = player;
+        else if (_greetsAgain <= 0 && _flee <= 0 && !KnockedOut && Health == MaxHealth && Body.OnGround && (!SeeksShelter || Indoors))
+            (_greets, _greetsAgain, _greeted) = (GreetSeconds, GreetAgainSeconds, player);
+    }
 
     /// <summary>Its place among people who meet, by day (<see cref="VillageLife"/>); null while it is at home.</summary>
     public Meeting? Meeting { get; internal set; }
@@ -163,6 +179,9 @@ public sealed class Npc : Entity
         Lying = Math.Max(0, Lying - seconds * 3);
         _flee = Math.Max(0, _flee - seconds);
         _noWay = Math.Max(0, _noWay - seconds);
+        _greets = Math.Max(0, _greets - seconds);
+        _greetsAgain = Math.Max(0, _greetsAgain - seconds);
+        if (_health < MaxHealth && (_recovers -= seconds) <= 0) (_health, _recovers) = (_health + 1, RecoverSeconds);
         _stateLeft -= seconds;
         if (_stateLeft <= 0)
         {
@@ -174,6 +193,11 @@ public sealed class Npc : Entity
         _walksWay = false;
         if (Meeting == null || SeeksShelter || _flee > 0) IsMeeting = false;
         if (House is { } house && _flee <= 0) FollowHouse(house, seconds);
+        if (_greets > 0)
+        {
+            Walking = _walksWay = false;
+            Face(_greeted);
+        }
 
         Yaw = AngleDifference(0, TurnToward(Yaw, _heading, TurnRate * seconds));
         var forward = new Vector2(MathF.Sin(Yaw), MathF.Cos(Yaw));
@@ -221,7 +245,7 @@ public sealed class Npc : Entity
 
         _airSeconds = Body.OnGround || Body.InFluid ? 0 : _airSeconds + seconds;
         Action = Body.InFluid ? NpcAction.Swim : _airSeconds > 0.15f ? NpcAction.Fall
-            : Speed <= 0.3f ? Talks && IsMeeting ? NpcAction.Talk : NpcAction.Idle : _flee > 0 ? NpcAction.Run : NpcAction.Walk;
+            : Speed <= 0.3f ? _greets > 1.5f || Talks && IsMeeting ? NpcAction.Talk : NpcAction.Idle : _flee > 0 ? NpcAction.Run : NpcAction.Walk;
         Play(Animator, Action);
         Animator.Update(seconds, Speed);
     }

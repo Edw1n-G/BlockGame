@@ -94,6 +94,10 @@ public sealed class NpcPopulation
         Crowding.Update(_npcs, players);
         foreach (var npc in _npcs)
             if (npc.House is { } home) npc.SeeksShelter = IsShelterTime(home);
+        foreach (var npc in _npcs)
+            if (!npc.Animator.Model.Npc.Animal)
+                foreach (var player in players)
+                    if (Vector3.Distance(npc.Body.Position, player) <= Npc.GreetDistance) npc.Notice(player);
         if (_timeOfDay != null) _village.Update(seconds, _npcs, _timeOfDay());
         _untilSpawn -= seconds;
         if (_untilSpawn > 0 || _kinds.Count == 0) return;

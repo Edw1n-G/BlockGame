@@ -2,7 +2,13 @@
 // crooked limp, 10 poses per second. Mesh: witch.glb from tools/characters/build_characters.py.
 {
   // Spawning (see docs/characters.md): chance among the kinds that fit, biomes, day/night, stroll distance.
-  "npc": { "weight": 1, "biomes": ["forest", "meadow", "snowy"], "resident": true },
+  "npc": { "weight": 1, "biomes": ["forest", "meadow", "snowy"], "resident": true, "trades": [
+    // What it gives and wants for it.
+    { "gives": "core:coal_ore", "count": 2, "wants": { "core:berries": 6 } },
+    { "gives": "core:berries", "count": 4, "wants": { "core:thorny_cactus": 1 } },
+    { "gives": "core:iron_lamp", "count": 1, "wants": { "core:lantern": 4 } },
+    { "gives": "core:glass", "count": 4, "wants": { "core:snow": 4, "core:berries": 2 } }
+  ] },
   "walkSpeed": 0.9,
   "mesh": "witch.glb",
   // swim comes from Clips/humanoid.json.

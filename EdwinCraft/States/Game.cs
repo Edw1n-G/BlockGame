@@ -75,6 +75,7 @@ public class Game : IStates
     private Multiplayer? _multiplayer;
     private Trees? _trees;
     private ChestStorage? _chests;
+    private Conversations? _conversations;
     private EdwinCraft.Graphics.Passes.CharacterPass? _characterPass;
 
     // The frame-rate independent simulation tick (GameSettings.UpdateRate, 60 Hz). Camera, input and visuals
@@ -269,7 +270,10 @@ public class Game : IStates
         _systems.Add(_chests);
         _systems.Add(new ImpactEffects(_player, world, registry, _particles));
         _systems.Add(new EatingEffects(_player, registry, _particles));
-        _systems.Add(new Combat(_player, _characters, () => _multiplayer, (position, sound) => _ambience?.PlayEffect(position, sound)));
+        _conversations = new Conversations(registry, () => DayCycle.Nightness(_clock.Daylight) > 0.5f, () => _clock.RainIntensity > 0.1f);
+        _conversations.Opened += () => { if (!_paused) TogglePause(); };
+        _systems.Add(_conversations);
+        _systems.Add(new Combat(_player, _characters, () => _multiplayer, (position, sound) => _ambience?.PlayEffect(position, sound)) { UseOf = _conversations.UseOf });
 
         _systems.Add(new Hand(_gl, _player, _inputManager, _characters.Models.GetValueOrDefault(CharacterModel.PlayerName), _playerRenderer, registry));
         _systems.Add(new CarriedLight(_player, world, registry, _playerRenderer, () => _characters?.RemoteHands ?? []));
@@ -415,6 +419,7 @@ public class Game : IStates
         hud.Paused = _paused;
         hud.CraftingOpen = _craftingOpen;
         hud.Chest = _chests?.Open;
+        hud.Conversation = _conversations?.Open;
         hud.TimeOfDay = _clock.TimeOfDay;
         hud.RainIntensity = _clock.RainIntensity;
         hud.AimedBlock = _aimedBlock;
@@ -528,7 +533,7 @@ public class Game : IStates
 
     private void ToggleCrafting()
     {
-        if (_paused) { if (_craftingOpen || _chests?.Open != null) TogglePause(); return; }
+        if (_paused) { if (_craftingOpen || _chests?.Open != null || _conversations?.Open != null) TogglePause(); return; }
         if (_benchmark != null || !_player.IsWalking) return;
         _craftingOpen = true;
         TogglePause();
@@ -541,6 +546,7 @@ public class Game : IStates
         {
             _craftingOpen = false;
             _chests?.Close();
+            _conversations?.Close();
         }
         _player.InteractionEnabled = !_paused;
         if (_paused) _inputManager.UnlockMouse();
@@ -599,6 +605,7 @@ public class Game : IStates
             _multiplayer = null;
             _trees = null;
             _chests = null;
+            _conversations = null;
             _weather = null;
             _density = null;
             _ambience = null;

@@ -47,6 +47,8 @@ public sealed class HudState
     public IReadOnlyList<Tool> Tools { get; set; } = [];
     /// <summary>The one of <see cref="Tools"/> the player is working with right now; null for none.</summary>
     public Tool? ToolInUse { get; set; }
+    /// <summary>How worn the tools are; null before a world is open.</summary>
+    public ToolWear? ToolWear { get; set; }
     public IReadOnlyList<Recipe> Recipes { get; set; } = [];
     /// <summary>Workbenches and the like that stood near the player when the crafting menu was opened.</summary>
     public IReadOnlySet<ushort> Stations { get; set; } = new HashSet<ushort>();

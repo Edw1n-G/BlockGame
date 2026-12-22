@@ -5,10 +5,11 @@ namespace EdwinCraft.Core.Terrain.Persistence;
 /// <summary>
 /// The player's state in one world (and the world's time of day), stored as <c>player.json</c> next to the world's chunk files.
 /// Resetting the world deletes it together with the chunks. <c>Bed</c> is the block (x, y, z) of the bed the player
-/// last slept in, their respawn point; null for none.
+/// last slept in, their respawn point; null for none. <c>ToolWear</c> counts the uses of worn tools by name.
 /// </summary>
 public sealed record PlayerSave(float X, float Y, float Z, float Yaw, float Pitch, bool Walking, string? SelectedBlock, float? TimeOfDay = null, float? Health = null,
-    Dictionary<string, int>? Inventory = null, string?[]? Hotbar = null, int[]? Bed = null)
+    Dictionary<string, int>? Inventory = null, string?[]? Hotbar = null, int[]? Bed = null,
+    Dictionary<string, int>? ToolWear = null)
 {
     public const string FileName = "player.json";
 

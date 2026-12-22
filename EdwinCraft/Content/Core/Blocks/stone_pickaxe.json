@@ -5,8 +5,8 @@
         "tag:not_on_starting_hotbar"
     ],
     "properties": {
-        // Breaks blocks tagged "tag:mineable_pickaxe" this many times faster while a walking player carries it.
-        "tool": { "kind": "pickaxe", "speed": 2.5 }
+        // Breaks blocks tagged "tag:mineable_pickaxe" this many times faster while a walking player carries it; worn out after "uses" blocks.
+        "tool": { "kind": "pickaxe", "speed": 2.5, "uses": 150 }
     },
     "textures": {
         "sides": "core:stone_pickaxe"

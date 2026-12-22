@@ -24,6 +24,16 @@
   { "output": "core:path", "count": 4, "inputs": { "core:dirt": 3, "core:stone": 1 } },
   { "output": "core:chest", "count": 1, "inputs": { "core:wood_planks": 8 } },
   { "output": "core:door", "count": 1, "inputs": { "core:wood_planks": 6 } },
+  // Tools: the player works with the best one carried, see "tool" in the block files.
+  { "output": "core:wooden_pickaxe", "count": 1, "inputs": { "core:wood_planks": 4 } },
+  { "output": "core:wooden_axe", "count": 1, "inputs": { "core:wood_planks": 4 } },
+  { "output": "core:wooden_shovel", "count": 1, "inputs": { "core:wood_planks": 3 } },
+  { "output": "core:stone_pickaxe", "count": 1, "inputs": { "core:stone": 6, "core:wood_planks": 2 } },
+  { "output": "core:stone_axe", "count": 1, "inputs": { "core:stone": 6, "core:wood_planks": 2 } },
+  { "output": "core:stone_shovel", "count": 1, "inputs": { "core:stone": 3, "core:wood_planks": 2 } },
+  { "output": "core:iron_pickaxe", "count": 1, "inputs": { "core:iron_block": 2, "core:wood_planks": 2 } },
+  { "output": "core:iron_axe", "count": 1, "inputs": { "core:iron_block": 2, "core:wood_planks": 2 } },
+  { "output": "core:iron_shovel", "count": 1, "inputs": { "core:iron_block": 1, "core:wood_planks": 2 } },
   // Two halves on each other make the whole block again, so nothing is won or lost.
   { "output": "core:wood_planks_slab", "count": 2, "inputs": { "core:wood_planks": 1 } },
   { "output": "core:stone_slab", "count": 2, "inputs": { "core:stone": 1 } },

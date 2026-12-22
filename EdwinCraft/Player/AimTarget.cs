@@ -21,4 +21,4 @@ public interface IAimTarget
 /// mines it (every <see cref="PlayerCharacter.StrikeSeconds"/>, first at once), for chop sounds and chips.
 /// <paramref name="Use"/> is what a click of the place button does with it (picking a fruit), when it does something.
 /// </summary>
-public sealed record AimHit(float Distance, long Key, float BreakSeconds, Action<bool> Act, float Cooldown = 0, string? Label = null, Action? Strike = null, Action<bool>? Use = null);
+public sealed record AimHit(float Distance, long Key, float BreakSeconds, Action<bool> Act, float Cooldown = 0, string? Label = null, Action? Strike = null, Action<bool>? Use = null, Core.Blocks.Tool? Tool = null);

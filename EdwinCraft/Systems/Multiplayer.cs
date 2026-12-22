@@ -267,7 +267,7 @@ public sealed class Multiplayer : IGameSystem
     public void Update(float seconds)
     {
         if (_ended) return;
-        _replication.Held = _player.HeldBlockId;
+        _replication.Held = _player.SelectedBlockId;
         _replication.Update(seconds, Sample);
         if (_outgoing.Count > 0 && _replication.Network.Welcome is { } welcome)
         {

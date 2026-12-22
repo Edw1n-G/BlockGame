@@ -86,10 +86,11 @@ public sealed class BlockRules
     /// Where a player who aims at <paramref name="hit"/> puts <paramref name="block"/>, and what stands there then: outside
     /// the aimed face. A slab lies in the lower half or hangs in the upper one, whichever is aimed at, and makes a whole
     /// block with a half that is already there. Stairs lead up in the direction of <paramref name="facing"/>. Null when something else fills that cell: the ray to the aimed face can
-    /// come past a slab or a door leaf.
+    /// come past a slab or a door leaf, and for a tool, which stands nowhere.
     /// </summary>
     public (int X, int Y, int Z, ushort Block)? PlacementAt(in BlockResult hit, ushort block, Vector3 facing = default)
     {
+        if (!_registry.CanStand(block)) return null;
         int x = hit.HitPosition.X, y = hit.HitPosition.Y, z = hit.HitPosition.Z;
         var slab = _registry.SlabOf(block);
         // On the inner side of a slab the gap is in the same cell.

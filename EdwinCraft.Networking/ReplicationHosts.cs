@@ -84,8 +84,8 @@ public sealed class PlayerReplicationServer : IDisposable
     public ServerBlocks? Blocks { get; private set; }
 
     /// <summary>Accepts block edits from players, changing the server's world through <paramref name="setBlock"/>.</summary>
-    public void EnableBlocks(Func<int, int, int, ushort> getBlock, Action<int, int, int, ushort> setBlock, int blockCount) =>
-        Blocks = new ServerBlocks(getBlock, setBlock, blockCount, Players.StateOf);
+    public void EnableBlocks(Func<int, int, int, ushort> getBlock, Action<int, int, int, ushort> setBlock, int blockCount, Func<ushort, bool>? canStand = null) =>
+        Blocks = new ServerBlocks(getBlock, setBlock, blockCount, Players.StateOf, canStand);
 
     /// <summary>What is in the chests; null until <see cref="EnableChests"/>.</summary>
     public ServerChests? Chests { get; private set; }

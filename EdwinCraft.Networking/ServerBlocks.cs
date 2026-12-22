@@ -79,6 +79,14 @@ public sealed class ServerBlocks
         _buckets[sender.PlayerId] = (tokens, _now);
     }
 
+    /// <summary>The server itself changes a block (a furnace catches fire): kept and sent to everyone like a player's edit.</summary>
+    public void Change(BlockChange change)
+    {
+        _setBlock(change.X, change.Y, change.Z, change.Block);
+        _edits[(change.X, change.Y, change.Z)] = change.Block;
+        _accepted.Add(change);
+    }
+
     private static bool InReach(Vector3 cell, Vector3 eye, bool canFall)
     {
         var offset = cell - eye;

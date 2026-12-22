@@ -6,6 +6,8 @@
     "tag:wood"
   ],
   "properties": {
+    // Seconds one keeps a furnace burning.
+    "fuel": 6,
     "hardness": 2,
     "isSolid": true,
     "isTransparent": false,

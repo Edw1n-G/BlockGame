@@ -20,6 +20,7 @@ public sealed class UIManager
     private readonly IUiElement _pauseMenu;
     private readonly IUiElement _craftingMenu;
     private readonly IUiElement _chestMenu;
+    private readonly FurnaceMenu _furnaceMenu;
     private readonly IUiElement _inventoryMenu;
     private readonly IUiElement _blockCatalog;
     private readonly IUiElement[] _bar;
@@ -45,6 +46,7 @@ public sealed class UIManager
         var settings = engine.Settings;
         var icons = new HotbarIcons();
         _craftingMenu = new CraftingMenu(hud, engine.BlockRegistry, icons, bindings);
+        _furnaceMenu = new FurnaceMenu(hud, engine.BlockRegistry, icons, bindings);
         var slots = new SlotPainter(engine.BlockRegistry, icons);
         _chestMenu = new ChestMenu(hud, slots, bindings, hotbar);
         _inventoryMenu = new InventoryMenu(hud, slots, bindings, hotbar);
@@ -66,7 +68,8 @@ public sealed class UIManager
         UiTheme.RemoveShadows(ctx);
         if (_pages.Draw(ctx)) return;
 
-        if (_hud.Chest != null) _chestMenu.Draw(ctx);
+        if (_hud.Chest?.Furnace != null) _furnaceMenu.Draw(ctx);
+        else if (_hud.Chest != null) _chestMenu.Draw(ctx);
         else if (_hud.CraftingOpen) _craftingMenu.Draw(ctx);
         else if (_hud.InventoryOpen) (_hud.IsWalking ? _inventoryMenu : _blockCatalog).Draw(ctx);
         else if (_hud.Paused) _pauseMenu.Draw(ctx);

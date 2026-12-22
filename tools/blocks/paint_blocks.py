@@ -271,7 +271,87 @@ def berry(img, y, x, rng):
             img[y + dy, x + dx] = np.array((74, 66, 176), float) * tone * (1.5 if (dy, dx) == (1, 1) else 1.1 - 0.12 * dy)
 
 
-PICTURES = [apple_side, apple_top, berries_side, berries_top, stone_bricks, polished_stone, bricks, snow_bricks, sandstone_side, sandstone_top, charred_planks, plaster,
+def furnace(lit):
+    """Rough stones with an arched mouth and bars in front of it; the same stones cold and burning."""
+    rng = np.random.default_rng(23)
+    img = masonry(rng, (118, 116, 114), (58, 56, 56), 4, 16)
+    for y in range(12, 29):
+        half = 8 if y > 14 else 5 + (y - 12)
+        for x in range(16 - half - 2, 16 + half + 2):
+            rim = y < 13 or y > 27 or not 16 - half <= x < 16 + half
+            if rim:
+                img[y, x] = np.array((86, 84, 84), float) * (1.25 if y < 15 else 0.9)
+                continue
+            depth = (y - 13) / 15
+            if lit:
+                flame = depth * 1.5 - 0.35 * abs(x - 15.5) / 8 + rng.uniform(-0.25, 0.25)
+                img[y, x] = np.array((255, 214, 110) if flame > 0.85 else (250, 140, 40) if flame > 0.45 else (150, 52, 20), float)
+            else:
+                img[y, x] = np.array((30, 27, 27), float) * (1 + depth * 0.5)
+    img[25:28, 9:23:4] = img[25:28, 10:23:4] = (44, 42, 44)
+    img[24, 8:24] = (64, 62, 64)
+    return img
+
+
+def furnace_side(rng):
+    return furnace(False)
+
+
+def furnace_side_lit(rng):
+    return furnace(True)
+
+
+def furnace_top(rng):
+    img = framed(surface(rng, (112, 110, 108), 0.10), 2, 1.15, 0.72)
+    y, x = np.mgrid[0:SIZE, 0:SIZE] - 15.5
+    distance = np.hypot(x, y)
+    img[distance < 8] *= 0.62  # the flue
+    img[distance < 6] = (32, 29, 29)
+    return img
+
+
+def boards(rng, colour, width):
+    """Boards beside each other, running from top to bottom."""
+    img = surface(rng, colour, 0.10)
+    for col in range(SIZE // width):
+        img[:, col * width:(col + 1) * width] *= 1 + rng.uniform(-0.09, 0.09)
+        img[:, col * width] *= 1.14
+        img[:, (col + 1) * width - 1] *= 0.66
+    return img
+
+
+def workbench_top(rng):
+    img = framed(boards(rng, (176, 132, 82), 8), 2, 1.12, 0.70)
+    for line in (9, 16, 23):  # cuts of the saw
+        img[line, 5:27] *= 0.74
+    img[6:8, 6:20] = (150, 154, 162)  # saw blade and its handle
+    img[8, 6:20:2] = (96, 98, 106)
+    img[5:9, 20:25] = (104, 66, 38)
+    img[19:26, 21:23] = (120, 80, 46)  # hammer
+    img[18:21, 18:26] = (128, 130, 138)
+    img[18, 18:26] = (176, 178, 186)
+    return img
+
+
+def workbench_side(rng):
+    img = boards(rng, (150, 108, 66), 8)
+    img[:6] = surface(rng, (182, 138, 88), 0.08)[:6]
+    img[0] *= 1.15
+    img[5] *= 0.6
+    for x in (0, 28):  # legs
+        img[6:, x:x + 4] = surface(rng, (118, 82, 48), 0.10)[6:, x:x + 4]
+    img[6:, 4] *= 0.6
+    img[6:, 27] *= 0.8
+    for row in range(3):  # square
+        img[10:23, 8 + row] = np.array((150, 154, 162), float) * (1.15 - 0.2 * row)
+        img[20 + row, 8:18] = np.array((150, 154, 162), float) * (1.15 - 0.2 * row)
+    img[10:14, 20:26] = np.array((140, 142, 150), float)  # hammer on a nail
+    img[10, 20:26] *= 1.25
+    img[14:26, 22:24] = np.array((96, 60, 34), float)
+    return img
+
+
+PICTURES = [workbench_side, workbench_top, furnace_side, furnace_side_lit, furnace_top, apple_side, apple_top, berries_side, berries_top, stone_bricks, polished_stone, bricks, snow_bricks, sandstone_side, sandstone_top, charred_planks, plaster,
             roof_tiles, thatch, iron_lamp, iron_grate, path, door_top, door_bottom, door]
 
 

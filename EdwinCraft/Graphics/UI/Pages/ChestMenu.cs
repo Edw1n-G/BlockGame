@@ -6,7 +6,8 @@ using static EdwinCraft.Core.Content.UiText;
 namespace EdwinCraft.Graphics.UI.Pages;
 
 /// <summary>An open chest as the menu shows it.</summary>
-public sealed record ChestView(Inventory Contents, ChestMove Move);
+/// <param name="Furnace">Set when it is a furnace.</param>
+public sealed record ChestView(Inventory Contents, ChestMove Move, FurnaceView? Furnace = null);
 
 /// <summary>An open chest above the player's backpack and bar; stacks move between them like inside the inventory.</summary>
 internal sealed class ChestMenu(HudState hud, SlotPainter slots, KeyBindings bindings, HotbarActions hotbar) : IUiElement

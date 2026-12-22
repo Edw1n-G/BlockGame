@@ -86,7 +86,8 @@ public sealed class DedicatedServer : IDisposable
         if (registry.GetRoleBlock(BlockRoles.Chest) is var chest and not 0)
         {
             var structures = _session.TerrainGenerator.Structures;
-            Replication.EnableChests(new Chests((x, y, z) => structures?.LootAt(x, y, z, chest)), _terrain.GetBlock, chest, registry.BlockCount);
+            Replication.EnableChests(new Chests((x, y, z) => structures?.LootAt(x, y, z, chest)), _terrain.GetBlock, chest, registry.BlockCount,
+                (registry.GetRoleBlock(BlockRoles.Furnace), registry.GetRoleBlock(BlockRoles.FurnaceLit)), Smelting.Load(registry));
         }
         _registry = registry;
         var saved = options.EditsFile is { } edits ? ClockStore.Load(ClockStore.PathFor(edits)) : null;
@@ -136,7 +137,11 @@ public sealed class DedicatedServer : IDisposable
                 Replication.Trees.Restore(treeEvents);
                 Replication.Trees.RestorePicked(picked);
                 Replication.Trees.RestoreAges(ages);
-                if (Replication.Chests is { } chests) ChestStore.Load(ChestsPathFor(file), chests.Chests, _registry);
+                if (Replication.Chests is { } chests) 
+                {
+                    ChestStore.Load(ChestsPathFor(file), chests.Chests, _registry);
+                    if (chests.Furnaces is { } furnaces) FurnaceStore.Load(FurnacesPathFor(file), furnaces, _registry);
+                }
                 _players = PlayerStore.Load(PlayerStore.PathFor(file));
                 _log($"[Server] Loaded {edits.Count} edited blocks from {file}, {Replication.Trees.Count} tree changes and {_players.Count} players.");
             }
@@ -238,12 +243,19 @@ public sealed class DedicatedServer : IDisposable
     /// <summary>The chest file that belongs to an edits file.</summary>
     public static string ChestsPathFor(string editsFile) => editsFile + "." + ChestStore.FileName;
 
+    /// <summary>The file with the fires of the furnaces that belongs to an edits file.</summary>
+    public static string FurnacesPathFor(string editsFile) => editsFile + "." + FurnaceStore.FileName;
+
     /// <summary>Everything kept in files beside <paramref name="editsFile"/>.</summary>
     private void SaveTreesAndPlayers(string editsFile)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(editsFile))!);
         TreeStore.Save(TreeStore.PathFor(editsFile), Replication.Trees.History, Replication.Trees.Picked, Replication.Trees.Ages);
-        if (Replication.Chests is { } chests) ChestStore.Save(ChestsPathFor(editsFile), chests.Chests, _registry);
+        if (Replication.Chests is { } chests)
+        {
+            ChestStore.Save(ChestsPathFor(editsFile), chests.Chests, _registry);
+            if (chests.Furnaces is { } furnaces) FurnaceStore.Save(FurnacesPathFor(editsFile), furnaces, _registry);
+        }
         RememberPlayers();
         _players.Save(PlayerStore.PathFor(editsFile));
     }

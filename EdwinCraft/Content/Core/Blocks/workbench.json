@@ -1,0 +1,19 @@
+{
+  "name": "Workbench",
+  "tags": [
+    "tag:block",
+    "tag:mineable_axe",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 1.2,
+    "isSolid": true,
+    "sound": "wood"
+  },
+  // Recipes name it as their "station": they work near it, and right-clicking it while walking opens the crafting menu.
+  "textures": {
+    "top": "core:workbench_top",
+    "bottom": "core:wood_planks",
+    "sides": "core:workbench_side"
+  }
+}

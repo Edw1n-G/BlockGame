@@ -156,10 +156,14 @@ public class Game : IStates
         _clock = new WorldClock(settings, startTime, savedWorld?.WeatherSeconds ?? 0);
         if (benchmark) _playerCamera.Rotate(0, -EdwinCraft.Diagnostics.FrameBenchmarkRun.Options!.PitchDegrees);
 
+        _player.CraftingStations = _recipes.Where(r => r.Station != 0).Select(r => r.Station).ToHashSet();
+        _player.StationUsed += ToggleCrafting;
+
         _sinceDeath = null;
         _player.Respawned += () => _sinceDeath = System.Diagnostics.Stopwatch.StartNew();
         _notice = null;
         _player.Slept += OnSlept;
+        _player.ToolBroke += OnToolBroke;
         _playerRenderer = new Renderer(_chunkProvider);
         _playerRenderer.Setup(_playerCamera, _gl, _terrainTexture);
 
@@ -266,7 +270,7 @@ public class Game : IStates
             _systems.Add(_trees);
         }
 
-        _chests = new ChestStorage(_player, registry, _context.ChunkStore?.Directory, _context.TerrainGenerator.Structures, _multiplayer,
+        _chests = new ChestStorage(_player, world, registry, _context.ChunkStore?.Directory, _context.TerrainGenerator.Structures, _multiplayer,
             (position, sound) => _ambience?.PlayEffect(position, sound));
         _chests.Opened += () => { if (!_paused) TogglePause(); };
         _systems.Add(_chests);
@@ -417,6 +421,7 @@ public class Game : IStates
         hud.Hotbar = _player.HotbarLabels;
         hud.Tools = _player.IsWalking ? Toolbox.Best(_player.Inventory, _context.BlockRegistry) : [];
         hud.ToolInUse = _player.ToolInUse;
+        hud.ToolWear = _player.ToolWear;
         hud.Recipes = _recipes;
         hud.Paused = _paused;
         hud.CraftingOpen = _craftingOpen;
@@ -455,7 +460,7 @@ public class Game : IStates
         if (_benchmark?.MeasurementComplete == true) return;
         // A server does not wait for someone with a menu open: the player stands still and the world goes on.
         bool held = _paused && _multiplayer is { Connected: true };
-        if (_benchmark == null && _paused && !held) { _playerRenderer.UpdateFarTerrain(); _chunkProvider.RequestMeshes(); return; }
+        if (_benchmark == null && _paused && !held) { _chests?.WhilePaused(deltaTime); _playerRenderer.UpdateFarTerrain(); _chunkProvider.RequestMeshes(); return; }
         if (_benchmark == null)
         {
             float seconds = (float)deltaTime;
@@ -533,12 +538,21 @@ public class Game : IStates
         _sinceNotice = System.Diagnostics.Stopwatch.StartNew();
     }
 
+    private void OnToolBroke(Tool tool)
+    {
+        _ambience?.PlayEffect(_player.Camera.Position + _player.Camera.Front, "branch_snap");
+        _notice = EdwinCraft.Core.Content.UiText.T("hud.tool_broke", _context.BlockRegistry.GetDisplayName(tool.Id));
+        _sinceNotice = System.Diagnostics.Stopwatch.StartNew();
+    }
+
     /// <summary>E opens the crafting menu while walking (flying has every block) and closes it again.</summary>
     private void ToggleCrafting()
     {
         if (_craftingOpen || _chests?.Open != null) { TogglePause(); return; }
         if (_benchmark != null || !_player.IsWalking || _paused && !_inventoryOpen) return;
         _craftingOpen = true;
+        var eye = _playerCamera.Position;
+        _hud.Stations = Crafting.StationsNear((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z), _recipes, _context.World.GetBlockAt);
         _inventoryOpen = false;
         if (!_paused) TogglePause();
     }

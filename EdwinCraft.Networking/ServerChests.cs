@@ -6,9 +6,11 @@ namespace EdwinCraft.Networking;
 /// <summary>
 /// The server's authority over what is in the chests, so two players never take the same thing. It answers every
 /// request, also a refused one, with the contents and gives back what it did not take, since the sender's inventory is
-/// kept by the sender. Everyone who last looked into the same chest hears of a change. Owner-thread only.
+/// kept by the sender. Everyone who last looked into the same chest hears of a change. Furnaces are chests that take
+/// only what they can use and change what is in them. Owner-thread only.
 /// </summary>
-public sealed class ServerChests(Chests chests, Func<int, int, int, bool> isChest, int blockCount, Func<int, PlayerSimState?> stateOf)
+public sealed class ServerChests(Chests chests, Func<int, int, int, ushort> getBlock, ushort chest, int blockCount, Func<int, PlayerSimState?> stateOf,
+    Furnaces? furnaces = null)
 {
     /// <summary>Furthest a chest may be from the player's eyes.</summary>
     public const float MaxReach = 12f;
@@ -21,10 +23,21 @@ public sealed class ServerChests(Chests chests, Func<int, int, int, bool> isChes
     private double _now;
 
     public Chests Chests => chests;
+    public Furnaces? Furnaces => furnaces;
     public long Rejected { get; private set; }
 
     /// <summary>Advances the clock the rate limit uses.</summary>
-    public void Advance(double seconds) => _now += Math.Max(0, seconds);
+    public void Advance(double seconds)
+    {
+        _now += Math.Max(0, seconds);
+        furnaces?.Step((float)Math.Max(0, seconds));
+    }
+
+    /// <summary>Whether players can put things into the block.</summary>
+    public bool Holds(ushort block) => block != 0 && (block == chest || furnaces?.IsFurnace(block) == true);
+
+    /// <summary>Something else changed what is in a chest: tells everyone who looks into it.</summary>
+    public void Refresh(int x, int y, int z) => TellOthers(-1, x, y, z, chests.At(x, y, z).Items);
 
     public void Admit(ConnectedPlayer sender, ChestMovePacket move)
     {
@@ -33,7 +46,8 @@ public sealed class ServerChests(Chests chests, Func<int, int, int, bool> isChes
         var bucket = _buckets.TryGetValue(sender.PlayerId, out var b) ? b : (Burst, _now);
         float tokens = Math.Min(Burst, bucket.Item1 + (float)(_now - bucket.Item2) * MovesPerSecond);
         // The distance comes first: looking up a block can generate terrain.
-        bool ok = tokens >= 1 && move.Block < blockCount && Vector3.Distance(new Vector3(x + 0.5f, y + 0.5f, z + 0.5f), state.Eye) <= MaxReach && isChest(x, y, z);
+        ushort container = 0;
+        bool ok = tokens >= 1 && move.Block < blockCount && Vector3.Distance(new Vector3(x + 0.5f, y + 0.5f, z + 0.5f), state.Eye) <= MaxReach && Holds(container = getBlock(x, y, z));
         _buckets[sender.PlayerId] = (ok ? tokens - 1 : tokens, _now);
         if (!ok)
         {
@@ -42,7 +56,10 @@ public sealed class ServerChests(Chests chests, Func<int, int, int, bool> isChes
             return;
         }
         _viewing[sender.PlayerId] = (x, y, z);
-        int given = move.Amount > 0 ? move.Amount - chests.Put(x, y, z, move.Block, move.Amount) : chests.Take(x, y, z, move.Block, -move.Amount);
+        bool furnace = furnaces?.IsFurnace(container) == true;
+        bool refused = furnace && move.Amount > 0 && !furnaces!.Smelting.Accepts(move.Block);
+        int given = refused ? move.Amount : move.Amount > 0 ? move.Amount - chests.Put(x, y, z, move.Block, move.Amount) : chests.Take(x, y, z, move.Block, -move.Amount);
+        if (furnace) furnaces!.Wake(x, y, z);
         var contents = chests.At(x, y, z).Items;
         Answer(sender.PlayerId, x, y, z, contents, given > 0 ? [(move.Block, given)] : []);
         if (move.Amount != 0) TellOthers(sender.PlayerId, x, y, z, contents);
@@ -51,6 +68,7 @@ public sealed class ServerChests(Chests chests, Func<int, int, int, bool> isChes
     /// <summary>A player is about to break the chest at a block: they get what is in it.</summary>
     public void Break(int playerId, int x, int y, int z)
     {
+        furnaces?.Remove(x, y, z);
         var all = chests.Empty(x, y, z);
         if (all.Count > 0) Answer(playerId, x, y, z, [], all);
         TellOthers(playerId, x, y, z, []);

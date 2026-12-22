@@ -3,7 +3,7 @@ using Egui;
 
 namespace EdwinCraft.Graphics.UI.Hud;
 
-/// <summary>The carried tools to the right of the hotbar; the one the player is working with is framed.</summary>
+/// <summary>The carried tools to the right of the hotbar; the one the player is working with is framed, and a bar shows how much is left of a worn one.</summary>
 internal sealed class ToolsView(HudState hud, BlockRegistry registry, HotbarIcons icons) : IUiElement
 {
     private const float Slot = HotbarIcons.Size + 8;
@@ -24,7 +24,20 @@ internal sealed class ToolsView(HudState hud, BlockRegistry registry, HotbarIcon
             if (icons.Get(ctx, registry, tool.Id) is { } icon)
                 painter.Image(icon, Rect.FromMinSize(at + new EVec2(4, 4), new EVec2(HotbarIcons.Size, HotbarIcons.Size)),
                     Rect.FromTwoPos(new EPos2(0, 0), new EPos2(1, 1)), Color32.White);
+            DrawWear(painter, at, hud.ToolWear?.Left(tool) ?? 1);
             at += new EVec2(Slot, 0);
         }
+    }
+
+    // A bar under a tool that is not new, from green to red.
+    private static void DrawWear(Painter painter, EPos2 at, float left)
+    {
+        if (left >= 1) return;
+        const float width = HotbarIcons.Size, height = 4;
+        var corner = at + new EVec2(4, Slot - 7);
+        var none = new Stroke(0, Color32.Transparent);
+        painter.Rect(Rect.FromMinSize(corner, new EVec2(width, height)), CornerRadius.Same(0), Color32.FromBlackAlpha(220), none, StrokeKind.Inside);
+        var colour = Color32.FromRgb((byte)(255 * Math.Min(1, 2 - 2 * left)), (byte)(220 * Math.Min(1, 2 * left)), 60);
+        painter.Rect(Rect.FromMinSize(corner, new EVec2(MathF.Max(1, MathF.Round(width * left)), height)), CornerRadius.Same(0), colour, none, StrokeKind.Inside);
     }
 }

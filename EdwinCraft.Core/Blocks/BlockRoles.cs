@@ -32,6 +32,10 @@ public static class BlockRoles
     public const string Bed = "bed";
     /// <summary>Using it while walking opens it; blocks can be stored in it (see <c>Player.Chests</c>).</summary>
     public const string Chest = "chest";
+    /// <summary>Using it while walking opens it; it melts and burns what is put in while it has fuel (see <c>Player.Furnaces</c>).</summary>
+    public const string Furnace = "furnace";
+    /// <summary>What a <see cref="Furnace"/> is while its fire burns; needs that role, too.</summary>
+    public const string FurnaceLit = "furnace_lit";
     /// <summary>Placed on soil it becomes a young tree that grows (see <c>Vegetation.Forest</c>); felled trees give some back.</summary>
     public const string Sapling = "sapling";
     /// <summary>Ways between the houses of a village.</summary>
@@ -40,5 +44,5 @@ public static class BlockRoles
     public const string StartingBlock = "starting_block";
 
     /// <summary>Every role the engine reads, for checks and documentation.</summary>
-    public static IReadOnlyList<string> All { get; } = [Dirt, Grass, Stone, Snow, Sand, Log, Leaves, Cactus, Water, Lava, Bed, Chest, Sapling, Path, StartingBlock];
+    public static IReadOnlyList<string> All { get; } = [Dirt, Grass, Stone, Snow, Sand, Log, Leaves, Cactus, Water, Lava, Bed, Chest, Furnace, FurnaceLit, Sapling, Path, StartingBlock];
 }

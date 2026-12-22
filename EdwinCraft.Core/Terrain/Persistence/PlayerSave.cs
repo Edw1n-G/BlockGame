@@ -8,10 +8,12 @@ namespace EdwinCraft.Core.Terrain.Persistence;
 /// last slept in, their respawn point; null for none. <c>Stacks</c> is what the player carries and in which slot, and
 /// <c>Slot</c> the selected bar slot while walking; saves from before the inventory had slots hold the counts by name in
 /// <c>Inventory</c> instead. <c>Hotbar</c> and <c>SelectedBlock</c> are the bar and the block of the flying player.
+/// <c>ToolWear</c> counts the uses of worn tools by name.
 /// </summary>
 public sealed record PlayerSave(float X, float Y, float Z, float Yaw, float Pitch, bool Walking, string? SelectedBlock, float? TimeOfDay = null, float? Health = null,
     Dictionary<string, int>? Inventory = null, string?[]? Hotbar = null, int[]? Bed = null,
-    List<Player.SavedStack>? Stacks = null, int? Slot = null)
+    List<Player.SavedStack>? Stacks = null, int? Slot = null,
+    Dictionary<string, int>? ToolWear = null)
 {
     public const string FileName = "player.json";
 

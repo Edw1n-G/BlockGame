@@ -136,7 +136,7 @@ public class Renderer : IDisposable
                 chunk.Dispose();
                 continue;
             }
-            if (_pagedMeshes != null && !_pagedMeshes.CanUpload(checked((int)chunk.FaceCount)))
+            if (_pagedMeshes != null && !_pagedMeshes.CanUpload(checked((int)chunk.FaceCount), MeshUse.Edit))
             {
                 queue.Enqueue(chunk);
                 return false;
@@ -153,7 +153,7 @@ public class Renderer : IDisposable
     /// <summary>
     /// Uploads queued meshes until the queue is empty (true) or the deadline passes or the GPU budget is full (false).
     /// </summary>
-    private bool UploadWithin(System.Collections.Concurrent.ConcurrentQueue<BaseMesher> queue, long deadline)
+    private bool UploadWithin(System.Collections.Concurrent.ConcurrentQueue<BaseMesher> queue, long deadline, MeshUse use)
     {
         while (queue.TryDequeue(out BaseMesher? chunk))
         {
@@ -162,7 +162,7 @@ public class Renderer : IDisposable
                 chunk.Dispose();
                 continue;
             }
-            if (_pagedMeshes != null && !_pagedMeshes.CanUpload(checked((int)chunk.FaceCount)))
+            if (_pagedMeshes != null && !_pagedMeshes.CanUpload(checked((int)chunk.FaceCount), use))
             {
                 // Keep CPU ownership and the previous resident mesh; retry after retirement, budget recovery
                 // or once the GPU has consumed earlier staged copies.
@@ -279,8 +279,8 @@ public class Renderer : IDisposable
         long uploadsStart = Stopwatch.GetTimestamp();
         long deadline = uploadsStart + (long)(UploadBudgetMilliseconds / 1000.0 * Stopwatch.Frequency);
         // Nearby terrain first; far terrain gets what is left of the budget.
-        if (!uploadsBlocked && UploadWithin(ChunkProvider.UploadQueue, deadline))
-            UploadWithin(ChunkProvider.FarUploadQueue, deadline);
+        if (!uploadsBlocked && UploadWithin(ChunkProvider.UploadQueue, deadline, MeshUse.Near))
+            UploadWithin(ChunkProvider.FarUploadQueue, deadline, MeshUse.Far);
 
         var coverage = Coverage;
         if (_pagedMeshes?.Culler is { } culler)

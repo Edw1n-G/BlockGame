@@ -5,6 +5,8 @@ using EdwinCraft.Core.Terrain.Generation;
 using EdwinCraft.Graphics;
 using EdwinCraft.Graphics.Chunks;
 using EdwinCraft.Graphics.UI;
+using EdwinCraft.Graphics.UI.Controls;
+using EdwinCraft.Graphics.UI.Pages;
 using EdwinCraft.Input;
 using EdwinCraft.Core.Jobs;
 using EdwinCraft.Core.Player;
@@ -56,6 +58,7 @@ public class Game : IStates
     private static readonly Vector3 PlayerStartPosition = new Vector3(0, 100, 0);
 
     private UIManager _uiManager = null!;
+    private PageStack? _pages; // Pages opened from the pause menu.
     private Context _uiContext = null!;
     private GameEguiIntegration _uiIntegration = null!; // Connect Egui to the Silk.NET window and input events.
 
@@ -188,17 +191,18 @@ public class Game : IStates
 
         if (!benchmark) CreateSystems(savedWorld);
 
-        _uiManager = new UIManager(_chunkRequestor, _hud)
+        _pages = new PageStack(_inputManager);
+        var pauseMenu = new PauseMenu(_hud, settings)
         {
-            Controls = _inputManager.ControlRows(a => !ActionCatalog.IsNodeEditorAction(a.Action) || _context.Settings.NodeEditorLink),
+            OpenControls = () => _pages.Open(new ControlsPage(_inputManager.Bindings, settings)),
             KeepLiveTreeAsWorldGraph = () => NodeEditorSession.KeepLiveTreeAsWorldGraph(_context.Settings),
-            SetTimeOfDay = time => _clock.TimeOfDay = time,
             Resume = TogglePause,
             ReturnToMenu = ReturnToMenu,
             ShowWorldGraph = () => NodeEditorSession.Active?.ShowWorldGraph(),
             Teleport = Teleport,
             Quit = () => WindowSetup.Window.Close()
         };
+        _uiManager = new UIManager(_context, _chunkRequestor, _hud, _inputManager.Bindings, _pages, pauseMenu, time => _clock.TimeOfDay = time);
 
         // Request the initial chunk selection around the player.
         _player.ForceChunkUpdate();
@@ -535,6 +539,7 @@ public class Game : IStates
             _exitStarted = true;
             _paused = false;
             _craftingOpen = false;
+            _pages?.CloseAll();
             _inputManager?.SetActionBindings(Actions.Close, () => WindowSetup.Window.Close());
             _benchmark?.Abort(_chunkProvider);
             _benchmark?.DisposeGpuTimer();

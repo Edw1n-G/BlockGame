@@ -133,8 +133,15 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     /// development and debugging tool, so off by default; switched on in the start menu before a world starts.
     /// </summary>
     public bool NodeEditorLink { get; set; }
-    /// <summary>The player's own key bindings: action name to key or mouse button name; empty uses the defaults.</summary>
+    /// <summary>
+    /// The player's own key bindings: action name to comma-separated keys or mouse buttons, each optionally with a held
+    /// key ("AltLeft+F, MouseButton4"); an empty text means no key. Actions not listed use their default.
+    /// </summary>
     public IReadOnlyDictionary<string, string> KeyBindings { get; set; } = new Dictionary<string, string>();
+    /// <summary>Size of the keyboard drawn on the controls page.</summary>
+    public KeyboardFormat KeyboardFormat { get; set; }
+    /// <summary>Draws an ISO keyboard (Europe: tall Enter, a key left of Y/Z) instead of an ANSI one (US).</summary>
+    public bool KeyboardIso { get; set; } = true;
     /// <summary>UI language: the name of a file in Content/&lt;namespace&gt;/Text (see <see cref="Content.UiText"/>).</summary>
     public string Language { get; set; } = Content.UiText.DefaultLanguage;
     /// <summary>Rain showers on a fixed schedule (see Rain).</summary>
@@ -200,6 +207,8 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
                 SoundVolume = this.SoundVolume,
                 NodeEditorLink = this.NodeEditorLink,
                 KeyBindings = new Dictionary<string, string>(this.KeyBindings),
+                KeyboardFormat = this.KeyboardFormat,
+                KeyboardIso = this.KeyboardIso,
                 Language = this.Language,
                 Weather = this.Weather,
                 Npcs = this.Npcs,

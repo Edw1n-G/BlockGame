@@ -46,6 +46,10 @@ public class InputManager
     internal bool Enabled { get; set; } = true;
     private IKeyboard? _keyboard;
     private IMouse? _mouse;
+    // One delegate for all polls: movement asks several times per frame.
+    private readonly Func<InputButton, bool> _isDown;
+
+    public InputManager() => _isDown = IsDown;
     
     private Boolean _isMouseLocked = false;
     public bool IsMouseLocked => _isMouseLocked;
@@ -86,83 +90,25 @@ public class InputManager
             _mouse.Click += OnMouseClick;
         }
 
-        DefaultKeyBindings();
-        DefaultMouseBindings();
         SetActionBindings(Actions.ToggleMouseLock, ToggleMouseLock);
     }
     
-    // ==========================================================
-    private Dictionary<Actions, Key> _keyBindings = new Dictionary<Actions, Key>();
-    
-    /// <summary>Default keys come from <see cref="ActionCatalog"/>, the same table the control lists show.</summary>
-    private void DefaultKeyBindings()
-    {
-        foreach (var info in ActionCatalog.All)
-            if (info.Key is { } key) _keyBindings[info.Action] = key;
-    }
+    /// <summary>Which keys and mouse buttons trigger which action; edited by the controls page.</summary>
+    public KeyBindings Bindings { get; } = new();
 
-    /// <summary>The key an action is bound to, if any.</summary>
-    public Key? KeyFor(Actions action) => _keyBindings.TryGetValue(action, out var key) ? key : null;
-
-    /// <summary>The mouse button an action is bound to, if any.</summary>
-    public MouseButton? MouseButtonFor(Actions action) => _mouseBindings.TryGetValue(action, out var button) ? button : null;
+    /// <summary>
+    /// While set, every key and mouse button goes only to this callback and no action triggers. Pages that read raw
+    /// input (binding a key, typing a search) use it so that their keys do not also open the map or close the window.
+    /// </summary>
+    public Action<InputButton>? RawInput { get; set; }
 
     /// <summary>Control-list rows with the current bindings (see <see cref="ActionCatalog.Rows"/>).</summary>
     public IReadOnlyList<(string Keys, string Label)> ControlRows(Func<ActionInfo, bool>? include = null) =>
-        ActionCatalog.Rows(KeyFor, MouseButtonFor, include);
+        ActionCatalog.Rows(Bindings, include);
 
-    /// <summary>
-    /// Applies a player's own bindings (settings.json "KeyBindings": action name to key or mouse button name, e.g.
-    /// "ToggleWalkMode": "H" or "PlaceBlock": "Right"). Unknown names are reported and skipped. Returns how many applied.
-    /// </summary>
-    public int ApplyBindings(IReadOnlyDictionary<string, string> bindings)
-    {
-        int applied = 0;
-        foreach (var (actionName, inputName) in bindings)
-        {
-            if (!Enum.TryParse<Actions>(actionName, ignoreCase: true, out var action))
-            {
-                Console.Error.WriteLine($"[Input] Unknown action '{actionName}' in KeyBindings.");
-                continue;
-            }
-            if (Enum.TryParse<Key>(inputName, ignoreCase: true, out var key) && key != Key.Unknown)
-            {
-                _mouseBindings.Remove(action);
-                _keyBindings[action] = key;
-                applied++;
-            }
-            else if (Enum.TryParse<MouseButton>(inputName, ignoreCase: true, out var button) && button != MouseButton.Unknown)
-            {
-                _keyBindings.Remove(action);
-                _mouseBindings[action] = button;
-                applied++;
-            }
-            else Console.Error.WriteLine($"[Input] Unknown key '{inputName}' for {action} in KeyBindings.");
-        }
-        return applied;
-    }
+    /// <summary>Makes a key the only binding of an action.</summary>
+    public void SetkeyBindings(Actions action, Key key) => Bindings.Set(action, key);
 
-    public void SetkeyBindings(Actions action, Key key)
-    {
-        if (_keyBindings.ContainsKey(action))
-        {
-            _keyBindings[action] = key;
-        }
-        else
-        {
-            _keyBindings.Add(action, key);
-        }
-    }
-    
-    private Dictionary<Actions, MouseButton> _mouseBindings = new Dictionary<Actions, MouseButton>();
-    
-    private void DefaultMouseBindings()
-    {
-        foreach (var info in ActionCatalog.All)
-            if (info.Mouse is { } button) _mouseBindings[info.Action] = button;
-    }
-    // ==========================================================
-    
     // Action-to-callback bindings
     // ==========================================================
     private Dictionary<Actions, Action> _actionBindings = new Dictionary<Actions, Action>();
@@ -181,43 +127,30 @@ public class InputManager
     // ==========================================================
     
     // ==========================================================
-    public bool IsKeyPressed(IKeyboard keyboard, Key key)
-    {
-        if (_keyboard == null) return false;
-        return _keyboard.IsKeyPressed(key);
-    }
-    
-    public bool IsActionPressed(Actions action)
-    {
-        if (!Enabled) return false;
-        if (_keyboard == null) return false;
-        if (_keyBindings.TryGetValue(action, out Key key))
-        {
-            return _keyboard.IsKeyPressed(key);
-        }
-        
-        if (_mouse != null && _mouseBindings.TryGetValue(action, out MouseButton button))
-        {
-            if (_mouse.IsButtonPressed(button)) return true;
-        }
-        
-        return false;
-    }
+    /// <summary>Whether a key or mouse button bound to the action is held (with its modifier, if it has one).</summary>
+    public bool IsActionPressed(Actions action) => Enabled && RawInput == null && Bindings.IsHeld(action, _isDown);
+
+    private bool IsDown(InputButton button) =>
+        button.Key is { } key ? _keyboard?.IsKeyPressed(key) == true
+        : button.Mouse is { } mouseButton && _mouse?.IsButtonPressed(mouseButton) == true;
     // ==========================================================
 
-    internal void KeyDown(IKeyboard keyboard, Key key, int arg3)
+    internal void KeyDown(IKeyboard keyboard, Key key, int arg3) => Press(key);
+
+    /// <summary>Invokes the callbacks of every action bound to the button; several actions may share it.</summary>
+    private void Press(InputButton button)
     {
-        // Resolve every action bound to this key; multiple actions may share a binding.
-        foreach (var binding in _keyBindings)
+        if (!Enabled) return;
+        if (RawInput is { } raw)
         {
+            raw(button);
+            return;
+        }
+        foreach (var action in Bindings.TriggeredBy(button, _isDown))
+        {
+            // A callback can start a state change, which disables input for the rest.
             if (!Enabled) return;
-            if (binding.Value == key) 
-            {
-                if (_actionBindings.TryGetValue(binding.Key, out var callback))
-                {
-                    callback?.Invoke();
-                }
-            }
+            if (_actionBindings.TryGetValue(action, out var callback)) callback?.Invoke();
         }
     }
 
@@ -241,23 +174,8 @@ public class InputManager
     /// <summary>Vertical wheel movement; positive values scroll up.</summary>
     public event Action<float>? MouseScrolled;
     
-    internal void OnMouseClick(IMouse mouse, MouseButton button, Vector2 pos)
-    {
-        // Check if the clicked button is bound to an action
-        foreach (var binding in _mouseBindings)
-        {
-            if (!Enabled) return;
-            if (binding.Value == button)
-            {
-                // If yes, invoke the corresponding logic
-                if (_actionBindings.TryGetValue(binding.Key, out var callback))
-                {
-                    callback?.Invoke();
-                }
-            }
-        }
-    }
-    
+    internal void OnMouseClick(IMouse mouse, MouseButton button, Vector2 pos) => Press(button);
+
     public void LockMouse()
     {
         if (_mouse == null) return;

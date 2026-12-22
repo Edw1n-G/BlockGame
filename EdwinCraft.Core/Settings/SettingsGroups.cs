@@ -44,6 +44,9 @@ public interface ISessionRules
     string? SaveDirectory { get; }
 }
 
+/// <summary>Which blocks of keys a keyboard has: everything, no number pad, or only the main block.</summary>
+public enum KeyboardFormat { Full, Tenkeyless, Sixty }
+
 /// <summary>
 /// One player's own choices: view distances, graphics, sound, input and developer tools. They never change the
 /// simulation, so each client keeps its own (settings.json) and a server never needs them.
@@ -73,8 +76,12 @@ public interface IClientSettings
     bool VSync { get; }
     /// <summary>Live link to the FastNoise2 Node Editor (development tool, off by default).</summary>
     bool NodeEditorLink { get; }
-    /// <summary>Own key bindings (action name to key or mouse button name).</summary>
+    /// <summary>Own key bindings (action name to keys or mouse buttons).</summary>
     IReadOnlyDictionary<string, string> KeyBindings { get; }
+    /// <summary>Size of the keyboard drawn on the controls page.</summary>
+    KeyboardFormat KeyboardFormat { get; }
+    /// <summary>ISO keyboard (Europe) instead of ANSI (US) on the controls page.</summary>
+    bool KeyboardIso { get; }
     /// <summary>UI language (a file name in Content/&lt;namespace&gt;/Text).</summary>
     string Language { get; }
 }

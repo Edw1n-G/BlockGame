@@ -38,19 +38,28 @@ public class ActionCatalogTests
     }
 
     [Fact]
+    public void EveryActionHasItsOwnNameForTheControlsPage()
+    {
+        var names = ActionCatalog.All.Select(ActionCatalog.NameOf).ToList();
+        Assert.Equal(names.Count, names.Distinct().Count());
+        Assert.Contains("Vorwärts", names);
+        Assert.Contains("Block wählen 3", names);
+        Assert.DoesNotContain(names, name => name.StartsWith("action."));
+    }
+
+    [Fact]
     public void SavedBindingsReplaceDefaultsAndShowInTheList()
     {
         var input = new InputManager();
         input.InitializeDevices(new FakeKeyboard(), new FakeMouse());
-        int applied = input.ApplyBindings(new Dictionary<string, string>
+        int applied = input.Bindings.Apply(new Dictionary<string, string>
         {
             ["ToggleWalkMode"] = "H", ["PickBlock"] = "Q", ["NoSuchAction"] = "X", ["Zoom"] = "NoSuchKey",
         });
         Assert.Equal(2, applied);
-        Assert.Equal(Key.H, input.KeyFor(Actions.ToggleWalkMode));
-        Assert.Equal(Key.Q, input.KeyFor(Actions.PickBlock));
-        Assert.Null(input.MouseButtonFor(Actions.PickBlock));
-        Assert.Equal(Key.C, input.KeyFor(Actions.Zoom));
+        Assert.Equal([Key.H], input.Bindings.For(Actions.ToggleWalkMode));
+        Assert.Equal([Key.Q], input.Bindings.For(Actions.PickBlock));
+        Assert.Equal([Key.C], input.Bindings.For(Actions.Zoom));
         Assert.Contains(("H", "Laufen oder Fliegen"), input.ControlRows());
     }
 

@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using Silk.NET.Core.Contexts;
 using Silk.NET.Core.Native;
 using Silk.NET.Shaderc;
 
@@ -12,7 +14,15 @@ public enum ShaderStage { Vertex, Fragment, Compute }
 /// </summary>
 public static unsafe class ShaderCompiler
 {
-    private static readonly Shaderc Api = Shaderc.GetApi();
+    private static readonly Shaderc Api = Load();
+
+    // Found by .NET itself: Silk's own search does not know every Linux distribution and misses the file that comes with
+    // the game there.
+    private static Shaderc Load()
+    {
+        nint library = NativeLibrary.Load("shaderc_shared", typeof(ShaderCompiler).Assembly, null);
+        return new Shaderc(new LamdaNativeContext(name => NativeLibrary.TryGetExport(library, name, out nint function) ? function : 0));
+    }
 
     /// <param name="name">Named in error messages.</param>
     public static SpirvModule Compile(string source, ShaderStage stage, string name)

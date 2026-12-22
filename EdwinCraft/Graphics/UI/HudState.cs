@@ -36,12 +36,15 @@ public sealed class HudState
     public double? SecondsSinceNotice { get; set; }
     /// <summary>The walking player's inventory; null while flying (unlimited blocks).</summary>
     public Inventory? Inventory { get; set; }
-    /// <summary>How many of a block the walking player carries; null while flying.</summary>
-    public int? CarriedCount(ushort blockId) => Inventory?.Count(blockId);
+    /// <summary>How many lie in a slot of the walking player's bar; null for an empty slot and while flying.</summary>
+    public int? CountOnBar(int slot) => Inventory?.Slots[slot] is { IsEmpty: false } stack ? stack.Count : null;
 
     // Hotbar.
     public string SelectedBlockName { get; set; } = "";
     public ushort SelectedBlockId { get; set; }
+    /// <summary>The selected hotbar slot, 0-based.</summary>
+    public int SelectedSlot { get; set; }
+    /// <summary>All nine slots; block ID 0 for an empty one.</summary>
     public IReadOnlyList<(int Key, ushort BlockId, string Label)> Hotbar { get; set; } = [];
     /// <summary>The best carried tool of each kind while walking.</summary>
     public IReadOnlyList<Tool> Tools { get; set; } = [];
@@ -58,6 +61,10 @@ public sealed class HudState
     public bool Paused { get; set; }
     /// <summary>Whether the open pause screen is the crafting menu (E) instead of the pause menu.</summary>
     public bool CraftingOpen { get; set; }
+    /// <summary>Whether the open pause screen is the inventory (I).</summary>
+    public bool InventoryOpen { get; set; }
+    /// <summary>The blocks a flying player can choose from.</summary>
+    public IReadOnlyList<ushort> Choices { get; set; } = [];
     /// <summary>The chest shown instead of the pause menu; null for none.</summary>
     public Pages.ChestView? Chest { get; set; }
 

@@ -72,5 +72,5 @@ public class FakeMouse : IMouse
     public int Index => 0;
     public bool IsConnected => true;
     
-    public void RaiseClick(MouseButton button, Vector2 pos) => Click?.Invoke(this, button, pos);
+    public void RaiseDown(MouseButton button) => MouseDown?.Invoke(this, button);
 }

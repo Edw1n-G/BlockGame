@@ -220,6 +220,76 @@ def door(rng):
     return whole_door(np.random.default_rng(7)).reshape(32, 2, 32, 3).mean(1)
 
 
+def dripstone(rng):
+    img = surface(rng, (158, 132, 112), 0.12)
+    for x in range(SIZE):  # runs of water, one lime layer over the other
+        img[:, x] *= 1 + 0.12 * np.sin(x * 2 * np.pi / 8) + rng.uniform(-0.05, 0.05)
+    for y in (3, 12, 18, 27):
+        for x in range(SIZE):
+            img[(y + round(1.4 * np.sin((x / SIZE + y * 0.21) * 2 * np.pi))) % SIZE, x] *= 0.87
+    return img
+
+
+def crystal(rng, colour):
+    """Facets: bright edges between flat panes that each catch the light differently."""
+    corners = rng.uniform(0, SIZE, (9, 2))
+    tones = rng.uniform(0.62, 1.12, 9)
+    img = np.zeros((SIZE, SIZE, 3))
+    for y in range(SIZE):
+        for x in range(SIZE):
+            off = np.abs(corners - (y, x))
+            far = np.sort(np.hypot(*np.minimum(off, SIZE - off).T))
+            pane = np.argmin(np.hypot(*np.minimum(off, SIZE - off).T))
+            tone = 1.3 if far[1] - far[0] < 0.6 else tones[pane] * (1.06 - 0.012 * far[0])
+            img[y, x] = np.array(colour, float) * tone
+    return img
+
+
+def violet_crystal(rng):
+    return crystal(rng, (176, 104, 232))
+
+
+def teal_crystal(rng):
+    return crystal(rng, (78, 206, 214))
+
+
+def ice(rng):
+    img = surface(rng, (164, 204, 236), 0.05)
+    for _ in range(5):  # cracks
+        y, x, dy, dx = rng.uniform(0, SIZE), rng.uniform(0, SIZE), rng.uniform(-1, 1), rng.choice((-1, 1))
+        for _ in range(rng.integers(8, 20)):
+            img[int(y) % SIZE, int(x) % SIZE] *= 1.18
+            y, x = y + dy + rng.uniform(-0.5, 0.5), x + dx
+    return img
+
+
+def moss(rng):
+    img = surface(rng, (86, 122, 52), 0.16)
+    for _ in range(90):  # little tufts
+        y, x = rng.integers(SIZE), rng.integers(SIZE)
+        img[y, x] *= 1.28
+        img[(y + 1) % SIZE, x] *= 0.74
+    return img
+
+
+def mushroom_stem(rng):
+    img = surface(rng, (214, 202, 178), 0.06)
+    for x in range(SIZE):
+        img[:, x] *= rng.uniform(0.88, 1.05)
+    return img
+
+
+def glowing_mushroom(rng):
+    img = surface(rng, (52, 128, 156), 0.10)
+    for _ in range(7):  # spots that shine
+        y, x, size = rng.integers(SIZE), rng.integers(SIZE), rng.uniform(1.5, 3.4)
+        for dy in range(-4, 5):
+            for dx in range(-4, 5):
+                if np.hypot(dy, dx) <= size:
+                    img[(y + dy) % SIZE, (x + dx) % SIZE] = np.array((158, 246, 232), float) * (1.05 - 0.08 * np.hypot(dy, dx))
+    return img
+
+
 # Fruits show only the middle of their pictures: rows and columns 9 to 22, on the sides the lower rows 19 to 31.
 def round_side(rng, colour, shine):
     img = surface(rng, colour, 0.10)
@@ -272,7 +342,8 @@ def berry(img, y, x, rng):
 
 
 PICTURES = [apple_side, apple_top, berries_side, berries_top, stone_bricks, polished_stone, bricks, snow_bricks, sandstone_side, sandstone_top, charred_planks, plaster,
-            roof_tiles, thatch, iron_lamp, iron_grate, path, door_top, door_bottom, door]
+            roof_tiles, thatch, iron_lamp, iron_grate, path, door_top, door_bottom, door,
+            dripstone, violet_crystal, teal_crystal, ice, moss, mushroom_stem, glowing_mushroom]
 
 
 def main():

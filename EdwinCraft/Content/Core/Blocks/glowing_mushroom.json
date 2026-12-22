@@ -1,0 +1,22 @@
+{
+  "name": "Glowing Mushroom",
+  "tags": [
+    "tag:block",
+    "tag:mineable_axe",
+    "tag:plant",
+    "tag:light",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.4,
+    "isSolid": true,
+    "isTransparent": false,
+    "lightEmission": 13,
+    "sound": "leaves"
+  },
+  "textures": {
+    "top": "core:glowing_mushroom",
+    "bottom": "core:glowing_mushroom",
+    "sides": "core:glowing_mushroom"
+  }
+}

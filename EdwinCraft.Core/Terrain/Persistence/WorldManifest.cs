@@ -32,6 +32,8 @@ public sealed record WorldManifest
     public bool? Lava { get; init; }
     /// <summary>Houses and ruins; null in worlds made before they existed, which stay without them.</summary>
     public bool? Structures { get; init; }
+    /// <summary>Large caverns; null in worlds made before them, which stay without them.</summary>
+    public bool? Caverns { get; init; }
     public bool Biomes { get; init; }
     public bool Water { get; init; }
     /// <summary>World time of day (see DayCycle), shared by everyone in the world.</summary>
@@ -53,6 +55,7 @@ public sealed record WorldManifest
         Ores = settings.Ores,
         Lava = settings.Lava,
         Structures = settings.Structures,
+        Caverns = settings.Caverns,
         Biomes = settings.Biomes,
         Water = settings.Water,
         TimeOfDay = timeOfDay,
@@ -74,6 +77,7 @@ public sealed record WorldManifest
         settings.Ores = Ores ?? false;
         settings.Lava = Lava ?? false;
         settings.Structures = Structures ?? false;
+        settings.Caverns = Caverns ?? false;
         settings.Biomes = Biomes;
         settings.Water = Water;
     }

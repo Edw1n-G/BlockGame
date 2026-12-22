@@ -11,6 +11,10 @@ namespace EdwinCraft.Core.Characters;
 public sealed class NpcPopulation
 {
     public const int DefaultMaxCount = 6;
+    /// <summary>Animals (<see cref="NpcTraits.Animal"/>) are counted apart from people.</summary>
+    public const int DefaultMaxAnimals = 10;
+    /// <summary>Largest <see cref="NpcTraits.Herd"/>, and how far from its first member the others appear.</summary>
+    public const int MaxHerd = 8, HerdSpread = 4;
     public const float MinSpawnDistance = 12f, MaxSpawnDistance = 36f;
     /// <summary>NPCs farther than this from the player are removed.</summary>
     public const float DespawnDistance = 72f;
@@ -29,7 +33,10 @@ public sealed class NpcPopulation
     private readonly Func<bool>? _isNight;
     private float _untilSpawn;
 
+    /// <summary>Most people around the player.</summary>
     public int MaxCount { get; set; } = DefaultMaxCount;
+    /// <summary>Most animals around the player.</summary>
+    public int MaxAnimals { get; set; } = DefaultMaxAnimals;
     public IReadOnlyList<Npc> Npcs => _npcs;
     /// <summary>Where spawned NPCs live (and are ticked).</summary>
     public EntityWorld Entities { get; }
@@ -60,36 +67,60 @@ public sealed class NpcPopulation
             return true;
         });
         _untilSpawn -= seconds;
-        if (_untilSpawn > 0 || _npcs.Count >= MaxCount || _kinds.Count == 0) return;
+        if (_untilSpawn > 0 || _kinds.Count == 0) return;
+        int animalRoom = MaxAnimals - _npcs.Count(n => n.Animator.Model.Npc.Animal);
+        int peopleRoom = MaxCount - _npcs.Count(n => !n.Animator.Model.Npc.Animal);
+        if (animalRoom <= 0 && peopleRoom <= 0) return;
         _untilSpawn = SpawnInterval;
-        if (FindSpawn(playerFeet) is { } feet && PickKind(feet) is { } kind)
-            _npcs.Add(Entities.Add(new Npc(kind, feet, _isSolid, _isFluid, _random)));
+        if (FindSpawn(playerFeet) is { } feet && PickKind(feet, peopleRoom > 0, animalRoom > 0) is { } kind)
+            SpawnHerd(kind, feet, Math.Min(kind.Npc.Herd, kind.Npc.Animal ? animalRoom : peopleRoom));
+    }
+
+    // Usually fewer than the most: the herd size is random, and a member whose spot does not fit is left out.
+    private void SpawnHerd(CharacterModel kind, Vector3 feet, int most)
+    {
+        var herd = new List<Npc> { Spawn(kind, feet) };
+        for (int others = _random.Next(most / 2, most); others > 0; others--)
+        {
+            int x = (int)MathF.Floor(feet.X) + _random.Next(-HerdSpread, HerdSpread + 1), z = (int)MathF.Floor(feet.Z) + _random.Next(-HerdSpread, HerdSpread + 1);
+            if (GroundAt(x, z, (int)MathF.Floor(feet.Y) + HerdSpread, 2 * HerdSpread) is { } spot && !herd.Any(n => n.Body.Position == spot))
+                herd.Add(Spawn(kind, spot));
+        }
+        if (herd.Count == 1) return;
+        foreach (var member in herd) (member.Herd, member.Home) = (herd, feet);
+    }
+
+    private Npc Spawn(CharacterModel kind, Vector3 feet)
+    {
+        var npc = Entities.Add(new Npc(kind, feet, _isSolid, _isFluid, _random));
+        _npcs.Add(npc);
+        return npc;
     }
 
     /// <summary>
     /// A kind that may spawn at <paramref name="feet"/> now (its biomes and time of day, see <see cref="NpcTraits"/>),
-    /// picked by weight; null when none fits.
+    /// picked by weight; null when none fits. People or animals can be left out.
     /// </summary>
-    internal CharacterModel? PickKind(Vector3 feet)
+    internal CharacterModel? PickKind(Vector3 feet, bool people = true, bool animals = true)
     {
         var biome = _biomeAt?.Invoke((int)MathF.Floor(feet.X), (int)MathF.Floor(feet.Z));
         bool night = _isNight?.Invoke() ?? false;
         float total = 0;
         foreach (var kind in _kinds)
-            if (Fits(kind, biome, night)) total += kind.Npc.Weight;
+            if (Fits(kind)) total += kind.Npc.Weight;
         if (total <= 0) return null;
         float pick = (float)_random.NextDouble() * total;
         foreach (var kind in _kinds)
         {
-            if (!Fits(kind, biome, night)) continue;
+            if (!Fits(kind)) continue;
             pick -= kind.Npc.Weight;
             if (pick < 0) return kind;
         }
-        return _kinds.Last(k => Fits(k, biome, night));
-    }
+        return _kinds.Last(Fits);
 
-    private static bool Fits(CharacterModel kind, Terrain.Generation.Biome? biome, bool night) =>
-        (biome is not { } b || kind.Npc.SpawnsIn(b)) && kind.Npc.SpawnsAt(night);
+        bool Fits(CharacterModel kind) => (kind.Npc.Animal ? animals : people)
+            && (biome is not { } b || kind.Npc.SpawnsIn(b)) && kind.Npc.SpawnsAt(night);
+    }
 
     public void Clear()
     {
@@ -104,8 +135,13 @@ public sealed class NpcPopulation
         float distance = MinSpawnDistance + (float)_random.NextDouble() * (MaxSpawnDistance - MinSpawnDistance);
         int x = (int)MathF.Floor(playerFeet.X + MathF.Sin(angle) * distance);
         int z = (int)MathF.Floor(playerFeet.Z + MathF.Cos(angle) * distance);
-        int top = (int)MathF.Floor(playerFeet.Y) + SpawnSearchHeight;
-        for (int y = top; y >= top - 2 * SpawnSearchHeight; y--)
+        return GroundAt(x, z, (int)MathF.Floor(playerFeet.Y) + SpawnSearchHeight, 2 * SpawnSearchHeight);
+    }
+
+    // On the first ground in a column from top down, when two free, dry cells are above it.
+    private Vector3? GroundAt(int x, int z, int top, int depth)
+    {
+        for (int y = top; y >= top - depth; y--)
         {
             if (!_isGround(x, y, z)) continue;
             bool free = !_isSolid(x, y + 1, z) && !_isSolid(x, y + 2, z) && !_isFluid(x, y + 1, z) && !_isFluid(x, y + 2, z);

@@ -23,6 +23,10 @@ public sealed record NpcTraits
     public float HomeRadius { get; init; } = 10;
     /// <summary>Sound name of its call (variants <c>name_0.wav</c>, ...); null uses <c>npc_&lt;kind&gt;</c>.</summary>
     public string? Voice { get; init; }
+    /// <summary>Animals have their own limit in the population, so they never keep people from appearing.</summary>
+    public bool Animal { get; init; }
+    /// <summary>Most members that appear together; they share a home and run away together.</summary>
+    public int Herd { get; init; } = 1;
 
     public bool SpawnsIn(Biome biome) => Biomes.Count == 0 || Biomes.Contains(biome);
 

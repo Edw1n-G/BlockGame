@@ -3,7 +3,7 @@ using System.Numerics;
 namespace EdwinCraft.Core.PhysicsSystem;
 
 /// <summary>
-/// Axis-aligned player body with gravity, jumping and voxel collision. Position is the
+/// Axis-aligned body (the player's size unless told otherwise) with gravity, jumping and voxel collision. Position is the
 /// center of the feet. Collision resolves one axis at a time (Y, then X, then Z) and
 /// ignores cells the body already overlaps, so a body inside a freshly placed block or an
 /// unloaded chunk can still move out instead of getting stuck.
@@ -25,21 +25,25 @@ public sealed class PlayerBody
 
     private readonly Func<int, int, int, bool> _isSolid;
     private readonly Func<int, int, int, bool>? _isFluid;
+    private readonly float _halfWidth, _height;
 
     /// <summary>Whether the body's lower half is in fluid.</summary>
     public bool InFluid => _isFluid != null &&
-        _isFluid((int)MathF.Floor(Position.X), (int)MathF.Floor(Position.Y + 0.4f), (int)MathF.Floor(Position.Z));
+        _isFluid((int)MathF.Floor(Position.X), (int)MathF.Floor(Position.Y + MathF.Min(0.4f, _height / 2)), (int)MathF.Floor(Position.Z));
 
     public Vector3 Position { get; set; }
     public float VerticalVelocity { get; private set; }
     public bool OnGround { get; private set; }
 
     /// <param name="isSolid">Returns whether the block cell blocks movement; treat unloaded cells as solid.</param>
-    public PlayerBody(Vector3 feetPosition, Func<int, int, int, bool> isSolid, Func<int, int, int, bool>? isFluid = null)
+    public PlayerBody(Vector3 feetPosition, Func<int, int, int, bool> isSolid, Func<int, int, int, bool>? isFluid = null,
+        float halfWidth = HalfWidth, float height = Height)
     {
         Position = feetPosition;
         _isSolid = isSolid;
         _isFluid = isFluid;
+        _halfWidth = halfWidth;
+        _height = height;
     }
 
     public Vector3 EyePosition => Position + new Vector3(0, EyeHeight, 0);
@@ -60,13 +64,13 @@ public sealed class PlayerBody
     /// <summary>Slowest catch-up, in blocks per second, so the ease ends instead of creeping.</summary>
     public const float StepLagMinSpeed = 1.5f;
 
-    public AABB Bounds => BoundsAt(Position);
+    public AABB Bounds => BoundsAt(Position, _halfWidth, _height);
 
-    public static AABB BoundsAt(Vector3 feet) => new()
+    public static AABB BoundsAt(Vector3 feet, float halfWidth = HalfWidth, float height = Height) => new()
     {
-        MinX = feet.X - HalfWidth, MaxX = feet.X + HalfWidth,
-        MinY = feet.Y, MaxY = feet.Y + Height,
-        MinZ = feet.Z - HalfWidth, MaxZ = feet.Z + HalfWidth
+        MinX = feet.X - halfWidth, MaxX = feet.X + halfWidth,
+        MinY = feet.Y, MaxY = feet.Y + height,
+        MinZ = feet.Z - halfWidth, MaxZ = feet.Z + halfWidth
     };
 
     /// <summary>Whether the body overlaps the given block cell.</summary>

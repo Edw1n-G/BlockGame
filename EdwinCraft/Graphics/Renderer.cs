@@ -265,9 +265,10 @@ public class Renderer : IDisposable
             float time = TimeOfDay ?? 0.5f;
             float cover = settings.Clouds ? Clouds.Cover(RainIntensity) : 0;
             var cloudColor = System.Numerics.Vector3.Lerp(_activeShader.FogColor, System.Numerics.Vector3.One * _activeShader.Daylight, 0.7f);
+            _sky.Angle = DayCycle.SkyAngle(time);
+            _sky.MoonPhase = MoonPhase;
             _sky.Draw(_activeShader.View, _activeShader.Projection, _activeShader.FogColor,
                 DayCycle.ZenithColor(time) * (1 - RainDarkening * Math.Clamp(RainIntensity, 0, 1)), DayCycle.SunDirection(time), DayCycle.Night(time),
-                DayCycle.SkyAngle(time), MoonPhase,
                 cover, Clouds.Offset(_cloudClock.Elapsed.TotalSeconds), cloudColor);
             _activeShader.Use(_gl, _camera, ViewCamera);
         }

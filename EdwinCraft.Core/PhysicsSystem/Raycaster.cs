@@ -9,11 +9,13 @@ public class Raycaster
     private readonly ChunkProvider _chunkProvider;
     // Rays pass through fluids (water, lava) so blocks under them can be edited. Without a registry nothing is skipped.
     private readonly bool[] _fluid;
+    private readonly EdwinCraft.Core.Blocks.BlockRegistry? _registry;
 
     public Raycaster(ChunkProvider chunkProvider, EdwinCraft.Core.Blocks.BlockRegistry? registry = null)
     {
         _chunkProvider = chunkProvider;
         _fluid = registry?.FluidTable ?? [];
+        _registry = registry;
     }
 
     /// <summary>Casts an Amanatides-Woo voxel ray from world coordinates, up to the requested distance.</summary>
@@ -48,7 +50,7 @@ public class Raycaster
             ushort blockId = _chunkProvider.GetBlockAt(x, y, z);
 
             // Every nonzero block ID except fluids is treated as solid.
-            if (blockId != 0 && (blockId >= _fluid.Length || !_fluid[blockId]))
+            if (blockId != 0 && (blockId >= _fluid.Length || !_fluid[blockId]) && !PassesDoor(x, y, z, blockId, start, direction, maxDistance))
             {
                 return new BlockResult
                 {
@@ -94,6 +96,11 @@ public class Raycaster
 
         return new BlockResult { Hit = false };
     }
+    // Through an open door and beside a leaf the ray goes on.
+    private bool PassesDoor(int x, int y, int z, ushort block, Vector3D<float> start, Vector3D<float> direction, float distance) =>
+        _registry?.IsDoor(block) == true && EdwinCraft.Core.Blocks.Door.At(x, y, z, _chunkProvider.GetBlockAt, _registry) is { } door
+        && !EdwinCraft.Core.Blocks.Door.Hits(door.Box, new(start.X, start.Y, start.Z), new(direction.X, direction.Y, direction.Z), distance);
+
     /// <summary>Computes the ray distance to the first voxel boundary on one axis.</summary>
     float ComputeTMax(float startCoord, int step, float tDelta)
     {

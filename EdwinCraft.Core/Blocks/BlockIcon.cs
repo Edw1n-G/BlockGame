@@ -22,6 +22,22 @@ public static class BlockIcon
     /// <summary>Brightness of the visible faces, close to the terrain's per-face shading (top, front, right).</summary>
     public const float TopShade = 1.0f, LeftShade = 0.85f, RightShade = 0.7f;
 
+    /// <summary>A picture seen from the front in the middle of the icon, <paramref name="width"/> times as wide as high: a door.</summary>
+    public static RgbaImage RenderFlat(int size, RgbaImage picture, float width)
+    {
+        if (size <= 0) throw new ArgumentOutOfRangeException(nameof(size));
+        var pixels = new byte[size * size * 4];
+        int columns = Math.Clamp((int)(size * width), 1, size), left = (size - columns) / 2;
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < columns; x++)
+        {
+            var c = picture.At((x * 2 + 1) * picture.Width / (2 * columns), (y * 2 + 1) * picture.Height / (2 * size));
+            int i = (y * size + left + x) * 4;
+            (pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]) = c;
+        }
+        return new RgbaImage(size, size, pixels);
+    }
+
     /// <summary>
     /// Renders a <paramref name="size"/> x <paramref name="size"/> icon: top face as a rhombus in the upper half,
     /// the front face lower left and the right face lower right. Textures are sampled nearest-neighbour (PSX look);

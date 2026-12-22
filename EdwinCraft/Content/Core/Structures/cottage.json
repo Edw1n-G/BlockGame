@@ -5,6 +5,7 @@
   "biomes": ["meadow", "plains"],
   "foundation": "core:stone_bricks",
   "blocks": {
+    "d": "core:door",
     "s": "core:stone_bricks",
     "f": "core:wood_planks",
     "w": "core:plaster",
@@ -28,7 +29,7 @@
     ],
     [
       "...........",
-      ".pwww.wwwp.",
+      ".pwwwdwwwp.",
       ".w.......w.",
       ".w.......w.",
       ".w.......w.",
@@ -39,7 +40,7 @@
     ],
     [
       "...........",
-      ".pwgw.wgwp.",
+      ".pwgwdwgwp.",
       ".w.......w.",
       ".w.......w.",
       ".g.......g.",

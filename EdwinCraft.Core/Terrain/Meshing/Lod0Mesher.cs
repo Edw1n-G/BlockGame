@@ -109,6 +109,13 @@ public class Lod0Mesher : BaseMesher
                             visible |= 1u << (z + 1);
                     }
                 }
+                if (any)
+                    // Doors are drawn as leaves, not as cubes.
+                    for (uint rest = visible & see[RowMasks.Index(x, y)]; rest != 0; rest &= rest - 1)
+                    {
+                        int bit = BitOperations.TrailingZeroCount(rest);
+                        if (registry.IsDoor(blocks[blockRow + bit - 1])) visible &= ~(1u << bit);
+                    }
                 if (visible != 0) AddRow(blocks, occluders, light, x, y, face, visible);
             }
         }

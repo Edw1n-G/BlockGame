@@ -168,6 +168,9 @@ public class PlayerCharacter : IDisposable
         int placeable = Registry.BlockCount - 1;
         if (placeable <= 0) return;
         int index = ((SelectedBlockId - 1 + steps) % placeable + placeable) % placeable;
+        // Not a choice of its own: an open door is a closed one that was used.
+        for (int skipped = 0; skipped < placeable && Rules.ItemOf((ushort)(index + 1)) != index + 1; skipped++)
+            index = ((index + Math.Sign(steps)) % placeable + placeable) % placeable;
         Choose((ushort)(index + 1));
     }
 
@@ -495,14 +498,14 @@ public class PlayerCharacter : IDisposable
         bool destroyHeld = _input.IsActionPressed(Actions.DestroyBlock);
         _targetCooldown = Math.Max(0, _targetCooldown - seconds);
         if (!destroyHeld) { _targetKey = null; TargetProgress = 0; }
-        if (InteractionEnabled && destroyHeld && UpdateTarget(seconds, true, false)) { _heldPlace.Update(_input.IsActionPressed(Actions.PlaceBlock), seconds, PlaceBlock); return; }
+        if (InteractionEnabled && destroyHeld && UpdateTarget(seconds, true, false)) { _heldPlace.Update(_input.IsActionPressed(Actions.PlaceBlock), seconds, RepeatPlace); return; }
         if (IsWalking) UpdateMining(seconds, destroyHeld);
         else
         {
             Mining.Cancel();
             _heldDestroy.Update(destroyHeld, seconds, DestroyBlock);
         }
-        _heldPlace.Update(_input.IsActionPressed(Actions.PlaceBlock), seconds, PlaceBlock);
+        _heldPlace.Update(_input.IsActionPressed(Actions.PlaceBlock), seconds, RepeatPlace);
     }
 
     /// <summary>Reach of block interaction, in blocks.</summary>
@@ -523,7 +526,7 @@ public class PlayerCharacter : IDisposable
             ? _world.GetBlockAt(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z)
             : World.GetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z);
         if (id == 0) return false;
-        Choose(id);
+        Choose(Rules.ItemOf(id));
         return true;
     }
 
@@ -558,10 +561,16 @@ public class PlayerCharacter : IDisposable
         if (block == 0) return;
         BlockBroken?.Invoke(new Vector3(x, y, z), block);
         Rules.Break(x, y, z);
-        if (IsWalking && Rules.IsCollectable(block)) Inventory.Add(block);
+        if (IsWalking && Rules.IsCollectable(block)) Inventory.Add(Rules.ItemOf(block));
     }
 
-    private void PlaceBlock()
+    /// <summary>Raised after the player opened or closed a door, with its lowest block.</summary>
+    public event Action<Vector3>? DoorUsed;
+
+    private void PlaceBlock() => PlaceBlock(repeated: false);
+    private void RepeatPlace() => PlaceBlock(repeated: true);
+
+    private void PlaceBlock(bool repeated)
     {
         if (!InteractionEnabled) return;
         BlockResult hit = AimRay();
@@ -574,6 +583,15 @@ public class PlayerCharacter : IDisposable
                 SleepIn(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z);
                 return;
             }
+            if (Rules.DoorAt(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z) is { } door)
+            {
+                // Holding the button does not flap it, and nobody shuts themselves into a leaf.
+                if (repeated || AimedTarget() != null) return;
+                if (door.Open && (Body?.Overlaps(door.X, door.Y, door.Z) == true || Body?.Overlaps(door.X, door.Y + 1, door.Z) == true)) return;
+                Rules.UseDoor(door.X, door.Y, door.Z);
+                DoorUsed?.Invoke(new Vector3(door.X, door.Y, door.Z));
+                return;
+            }
             // Place the block on the outside of the entered face.
             int placeX = hit.HitPosition.X + hit.HitNormal.X;
             int placeY = hit.HitPosition.Y + hit.HitNormal.Y;
@@ -581,6 +599,7 @@ public class PlayerCharacter : IDisposable
             // Walking players cannot place a block inside themselves, and nobody into a tree trunk.
             if (Body?.Overlaps(placeX, placeY, placeZ) == true) return;
             if (_world?.ExtraSolid?.Invoke(placeX, placeY, placeZ) == true) return;
+            if (!Rules.Fits(placeX, placeY, placeZ, SelectedBlockId)) return;
             // A tree or character in front of the block hides it: nothing to build on there.
             if (AimedTarget() != null) return;
             // Walking players build from what they collected; flying is unlimited.

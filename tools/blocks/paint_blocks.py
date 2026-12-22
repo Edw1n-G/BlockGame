@@ -186,8 +186,42 @@ def path(rng):
     return img
 
 
+def whole_door(rng):
+    """Both halves above each other, 32x64: upright planks between two rails, a small window and a handle."""
+    img = np.vstack([surface(rng, (134, 96, 58), 0.10), surface(rng, (134, 96, 58), 0.10)])
+    for col in range(4):
+        img[:, col * 8:col * 8 + 8] *= 1 + rng.uniform(-0.10, 0.10)
+        img[:, col * 8] *= 1.14
+        img[:, col * 8 + 7] *= 0.62
+    for y in (5, 33, 54):
+        rail = np.vstack([surface(rng, (104, 72, 42), 0.08)] * 2)
+        img[y:y + 6, 1:31] = rail[y:y + 6, 1:31]
+        img[y, 1:31] *= 1.25
+        img[y + 5, 1:31] *= 0.65
+    img[14:28, 9:23] = np.array((74, 50, 30), float)
+    img[15:27, 10:22] = surface(rng, (150, 184, 196), 0.06)[15:27, 10:22]
+    img[20:22, 10:22] = img[15:27, 15:17] = np.array((86, 60, 36), float)
+    img[41:45, 26:29] = np.array((70, 70, 76), float)
+    img[41, 26:29] = np.array((150, 150, 158), float)
+    img[:, (0, 31)] *= 0.72
+    img[(0, 63), :] *= 0.72
+    return img
+
+
+def door_top(rng):
+    return whole_door(np.random.default_rng(7))[:32]
+
+
+def door_bottom(rng):
+    return whole_door(np.random.default_rng(7))[32:]
+
+
+def door(rng):
+    return whole_door(np.random.default_rng(7)).reshape(32, 2, 32, 3).mean(1)
+
+
 PICTURES = [stone_bricks, polished_stone, bricks, snow_bricks, sandstone_side, sandstone_top, charred_planks, plaster,
-            roof_tiles, thatch, iron_lamp, iron_grate, path]
+            roof_tiles, thatch, iron_lamp, iron_grate, path, door_top, door_bottom, door]
 
 
 def main():

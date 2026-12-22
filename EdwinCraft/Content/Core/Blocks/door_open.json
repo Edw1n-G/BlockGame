@@ -1,0 +1,20 @@
+{
+  "name": "Door",
+  "tags": [
+    "tag:block",
+    "tag:mineable_axe",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 1.2,
+    "isSolid": false,
+    "door": "core:door",
+    "sound": "wood"
+  },
+  // The leaf shows "top" and "bottom" on its two halves; the hand, the hotbar and far terrain show the whole door.
+  "textures": {
+    "top": "core:door_top",
+    "bottom": "core:door_bottom",
+    "sides": "core:door"
+  }
+}

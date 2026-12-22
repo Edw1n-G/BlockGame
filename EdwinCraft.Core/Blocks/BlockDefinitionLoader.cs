@@ -41,6 +41,11 @@ public static class BlockDefinitionLoader
         public float ContactDamage { get; set; }
         /// <summary>Whether the block drops down while there is air under it (sand).</summary>
         public bool Falls { get; set; }
+        /// <summary>
+        /// Makes the block a door and names the block it turns into when used: the closed one (solid) names the open one
+        /// (not solid) and the other way round. A door is two blocks high and drawn as a leaf (see <see cref="Door"/>).
+        /// </summary>
+        public string? Door { get; set; }
         /// <summary>How many blocks a fluid spreads over a floor when it runs into a gap; 0 (the default) keeps it still.</summary>
         public int Flow { get; set; }
         /// <summary>Seconds a fluid with <see cref="Flow"/> takes for each block.</summary>

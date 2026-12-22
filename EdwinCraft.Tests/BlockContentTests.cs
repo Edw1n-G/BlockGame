@@ -133,6 +133,7 @@ public sealed class BlockContentTests : IDisposable
         had.UnionWith(registry.Ores.Select(ore => registry.GetBlockName(ore.BlockId)!));
         while (Crafting.Definitions.FirstOrDefault(d => !had.Contains(d.Output) && d.Inputs.All(input => had.Contains(input.Block))) is { Output: not null } next)
             had.Add(next.Output);
+        had.UnionWith(had.Select(registry.GetBlockId).Where(registry.IsDoor).Select(id => registry.GetBlockName(registry.OtherDoor(id))!).ToList());
         var missing = Enumerable.Range(1, registry.BlockCount - 1).Select(id => registry.GetBlockName((ushort)id)!).Except(had);
         Assert.Equal(["core:lava"], missing);
     }

@@ -25,6 +25,7 @@ public class BlockRegistry : IDisposable
         public System.Numerics.Vector2 Scroll { get; init; }
         public float Wobble { get; init; }
         public OreVein? Ore { get; init; }
+        public string? Door { get; init; }
     }
 
     private readonly Dictionary<string, ushort> _blockIdByName = new(StringComparer.OrdinalIgnoreCase);
@@ -133,6 +134,7 @@ public class BlockRegistry : IDisposable
         _seeThroughTable = null;
         _fluidTable = null;
         _ores = null;
+        _doorTable = null;
     }
 
     /// <summary>Returns the texture layer for a block face; face indices must be in 0..5.</summary>
@@ -211,6 +213,23 @@ public class BlockRegistry : IDisposable
             return _seeThroughTable ??= _definitions.Select(d => d.SeeThrough).ToArray();
         }
     }
+
+    private ushort[]? _doorTable;
+    // By ID: the block a door turns into when used, 0 for everything that is no door.
+    private ushort[] DoorTable
+    {
+        get
+        {
+            if (!_initialized) InitializeHeadless();
+            return _doorTable ??= _definitions.Select(d => d.Door is { } other && _blockIdByName.TryGetValue(other, out ushort id) ? id : (ushort)0).ToArray();
+        }
+    }
+
+    /// <summary>Whether a block is half a door (see <see cref="Door"/>): the closed one is solid, the open one is not.</summary>
+    public bool IsDoor(ushort blockId) => OtherDoor(blockId) != 0;
+
+    /// <summary>What a door turns into when it is used (<c>properties.door</c>); 0 for other blocks.</summary>
+    public ushort OtherDoor(ushort blockId) => DoorTable is var table && blockId < table.Length ? table[blockId] : (ushort)0;
 
     private bool[]? _fluidTable;
     /// <summary>Which block IDs are fluids (tagged <c>tag:fluid</c>): bodies swim in them, the crosshair looks through them.</summary>
@@ -404,8 +423,10 @@ public class BlockRegistry : IDisposable
                 DisplayName = string.IsNullOrWhiteSpace(block.Name) ? DefaultDisplayName(blockId) : block.Name.Trim(),
                 // Fluids never stop bodies, whatever the file says.
                 IsSolid = (block.Properties?.IsSolid ?? true) && !tags.Contains("tag:fluid"),
-                IsTransparent = block.Properties?.IsTransparent ?? false,
-                SeeThrough = block.Properties?.SeeThrough ?? tags.Contains("tag:fluid"),
+                IsTransparent = block.Properties?.IsTransparent ?? block.Properties?.Door != null,
+                // Around a door leaf one sees the floor and the walls.
+                SeeThrough = block.Properties?.Door != null || (block.Properties?.SeeThrough ?? tags.Contains("tag:fluid")),
+                Door = NormalizeOptional(block.Properties?.Door),
                 IsFluid = tags.Contains("tag:fluid"),
                 ContactDamage = Math.Max(0, block.Properties?.ContactDamage ?? 0),
                 Falls = block.Properties?.Falls ?? false,

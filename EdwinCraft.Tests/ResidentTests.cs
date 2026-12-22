@@ -93,7 +93,7 @@ public class ResidentTests
             return blocks.GetBlock(x & 15, y & 15, z & 15);
         }
         bool IsFluid(int x, int y, int z) => session.BlockRegistry.IsFluid(At(x, y, z));
-        bool IsSolid(int x, int y, int z) => At(x, y, z) != 0 && !IsFluid(x, y, z);
+        bool IsSolid(int x, int y, int z) => At(x, y, z) != 0 && !IsFluid(x, y, z) && !session.BlockRegistry.IsDoor(At(x, y, z));
 
         var lost = new List<string>();
         int houses = 0;
@@ -146,7 +146,7 @@ public class ResidentTests
                     int bx = (int)MathF.Floor(at.X) - site.X, bz = (int)MathF.Floor(at.Z) - site.Z;
                     if (bx < 0 || bz < 0 || bx >= site.SizeX || bz >= site.SizeZ) continue;
                     for (int y = 1; y <= 2; y++)
-                        Assert.True(site.At(bx, y, bz) == 0, $"{site.Structure.Definition.Name} turned {site.Turns}: block in the way at {bx} {y} {bz}");
+                        Assert.True(site.At(bx, y, bz) is var block && (block == 0 || session.BlockRegistry.IsDoor((ushort)block)), $"{site.Structure.Definition.Name} turned {site.Turns}: block in the way at {bx} {y} {bz}");
                 }
             }
         Assert.Equal(["brick_house", "cottage", "desert_house", "igloo", "log_cabin"], seen.Order());

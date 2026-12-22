@@ -66,7 +66,9 @@ public sealed class CharacterCast
         Npcs = new NpcPopulation(kinds, world.IsSolidForMovement, world.IsFluid,
             (x, y, z) => world.Provider.GetChunkData(EdwinCraft.Core.Terrain.ChunkData.WorldToChunkCoord(x, y, z)) != null
                 && world.IsSolidForMovement(x, y, z) && (leaves == 0 || world.GetBlockAt(x, y, z) != leaves),
-            entities: Entities, biomeAt: biomeAt, isNight: isNight, housesNear: housesNear, badWeather: badWeather);
+            entities: Entities,
+            // People open doors (DoorSwings shows it); animals stay out.
+            isSolidForPeople: (x, y, z) => world.IsSolidForMovement(x, y, z) && !registry.IsDoor(world.GetBlockAt(x, y, z)), biomeAt: biomeAt, isNight: isNight, housesNear: housesNear, badWeather: badWeather);
     }
 
     /// <summary>

@@ -51,6 +51,13 @@ public sealed class BlockRules
     {
         ushort broken = _world.GetBlockAt(x, y, z);
         if (broken == 0) return 0;
+        if (DoorAt(x, y, z) is { } door)
+        {
+            // Both halves go.
+            for (int h = door.Height - 1; h >= 0; h--) Set(x, door.Y + h, z, 0);
+            Settle(x, door.Y + door.Height, z);
+            return broken;
+        }
         Set(x, y, z, 0);
         Settle(x, y + 1, z);
         return broken;
@@ -59,6 +66,25 @@ public sealed class BlockRules
     /// <summary>Whether a broken block goes into a walking player's inventory (everything but fluids).</summary>
     public bool IsCollectable(ushort block) => block != 0 && !_registry.IsFluid(block);
 
+    /// <summary>The block a player gets for breaking or picking one: for an open door the closed one.</summary>
+    public ushort ItemOf(ushort block) => _registry.IsDoor(block) && !_registry.IsSolid(block) ? _registry.OtherDoor(block) : block;
+
+    /// <summary>The door a block is part of, or null.</summary>
+    public Door? DoorAt(int x, int y, int z) => Door.At(x, y, z, _world.GetBlockAt, _registry);
+
+    /// <summary>Opens or closes the door a block is part of. Returns whether there was one.</summary>
+    public bool UseDoor(int x, int y, int z)
+    {
+        if (DoorAt(x, y, z) is not { } door) return false;
+        ushort other = _registry.OtherDoor(_world.GetBlockAt(x, door.Y, z));
+        for (int h = 0; h < door.Height; h++) Set(x, door.Y + h, z, other);
+        return true;
+    }
+
+    /// <summary>Whether <paramref name="block"/> fits at (x, y, z), which is free: a door needs the block above, too.</summary>
+    public bool Fits(int x, int y, int z, ushort block) =>
+        !_registry.IsDoor(block) || LoadedBlock(x, y + 1, z) is { } above && (above == 0 || _registry.IsFluid(above));
+
     /// <summary>
     /// Places <paramref name="block"/> at (x, y, z). Grass under an opaque block turns into dirt (transparent blocks such
     /// as water and leaves let it stay), and a falling block drops until something is under it. A fluid falls too, over the next ticks.
@@ -66,6 +92,7 @@ public sealed class BlockRules
     public void Place(int x, int y, int z, ushort block)
     {
         Set(x, y, z, block);
+        if (_registry.IsDoor(block)) Set(x, y + 1, z, block);
         if (!_registry.IsTransparent(block) && _grass != 0 && _dirt != 0 && _world.GetBlockAt(x, y - 1, z) == _grass)
             Set(x, y - 1, z, _dirt);
         Settle(x, y, z);

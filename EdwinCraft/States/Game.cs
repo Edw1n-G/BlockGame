@@ -264,6 +264,8 @@ public class Game : IStates
         _systems.Add(new CarriedLight(_player, registry, _playerRenderer));
         _cameras = new CameraRig(_playerCamera, _playerRenderer, _playerMovement, world, _inputManager);
         _systems.Add(_cameras);
+        _systems.Add(new DoorLeaves(world, registry, _playerRenderer, _player, () => (DebugCamera ?? _playerCamera).Position,
+            () => _characters?.Npcs?.Npcs ?? [], (position, sound) => _ambience?.PlayEffect(position, sound)));
         _systems.Add(new Fishes(world, registry, _playerRenderer, _player, () => (DebugCamera ?? _playerCamera).Position));
         _weather = new Weather(world, registry, _playerRenderer, _player,
             () => (DebugCamera ?? _playerCamera).Position, _clock, () => DebugCamera != null, biomeAt);

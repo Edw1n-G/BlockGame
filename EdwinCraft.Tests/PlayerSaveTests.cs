@@ -32,7 +32,11 @@ public class PlayerSaveTests : IDisposable
         Assert.True(save.TrySave(_root));
         Assert.Null(PlayerSave.TryLoad(_root)!.TimeOfDay);
 
-        File.WriteAllText(Path.Combine(_root, PlayerSave.FileName), "{ not json");
+        // After a power failure a file can be full of zeros: the version before it counts then.
+        string path = Path.Combine(_root, PlayerSave.FileName);
+        File.WriteAllBytes(path, new byte[200]);
+        Assert.Equal(0.75f, PlayerSave.TryLoad(_root)!.TimeOfDay);
+        File.WriteAllText(path + SafeFile.BackupSuffix, "{ not json");
         Assert.Null(PlayerSave.TryLoad(_root));
     }
 

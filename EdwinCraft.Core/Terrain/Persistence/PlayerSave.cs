@@ -18,34 +18,34 @@ public sealed record PlayerSave(float X, float Y, float Z, float Yaw, float Pitc
 
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
-    /// <summary>Loads the saved state, or returns null when it is missing, unreadable or not finite.</summary>
+    /// <summary>Loads the saved state, or returns null when it and the version before it are missing, unreadable or not finite.</summary>
     public static PlayerSave? TryLoad(string worldDirectory)
     {
         try
         {
-            string path = Path.Combine(worldDirectory, FileName);
-            if (!File.Exists(path)) return null;
-            var save = JsonSerializer.Deserialize<PlayerSave>(File.ReadAllText(path), Options);
+            return SafeFile.Read(Path.Combine(worldDirectory, FileName), Read);
+        }
+        catch (InvalidDataException)
+        {
+            return null;
+        }
+
+        static PlayerSave? Read(Stream stream)
+        {
+            var save = JsonSerializer.Deserialize<PlayerSave>(stream, Options);
             return save != null && float.IsFinite(save.X) && float.IsFinite(save.Y) && float.IsFinite(save.Z)
                 && float.IsFinite(save.Yaw) && float.IsFinite(save.Pitch)
                 ? save with { TimeOfDay = save.TimeOfDay is { } t && float.IsFinite(t) ? t - MathF.Floor(t) : null } : null;
         }
-        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
-        {
-            return null;
-        }
     }
 
-    /// <summary>Writes the state atomically (temporary file, then move). Returns false on I/O failure.</summary>
+    /// <summary>Writes the state safely (see <see cref="SafeFile"/>). Returns false on I/O failure.</summary>
     public bool TrySave(string worldDirectory)
     {
         try
         {
             Directory.CreateDirectory(worldDirectory);
-            string path = Path.Combine(worldDirectory, FileName);
-            string temp = path + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(this, Options));
-            File.Move(temp, path, overwrite: true);
+            SafeFile.Write(Path.Combine(worldDirectory, FileName), stream => JsonSerializer.Serialize(stream, this, Options));
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

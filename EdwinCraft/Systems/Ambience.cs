@@ -3,6 +3,7 @@ using EdwinCraft.Audio;
 using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Characters;
 using EdwinCraft.Core.Common;
+using EdwinCraft.Core.PhysicsSystem;
 using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain;
 using EdwinCraft.Core.Terrain.Generation;
@@ -25,6 +26,7 @@ public sealed class Ambience : IGameSystem
     private readonly WorldClock _clock;
     private readonly Func<int, int, Biome>? _biomeAt;
     private readonly Footsteps _footsteps = new();
+    private readonly JumpSounds _jumps = new();
     private readonly Surroundings _surroundings = new();
     private long _lastInWater = System.Diagnostics.Stopwatch.GetTimestamp(); // no splash when a world starts in the water
     private bool _paused;
@@ -75,6 +77,7 @@ public sealed class Ambience : IGameSystem
             _world.IsFluid((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z))));
         HearRoom(eye);
         PlayFootsteps();
+        PlayJumps();
     }
 
     private void HearRoom(Vector3 ear)
@@ -132,9 +135,33 @@ public sealed class Ambience : IGameSystem
         if (inWater || body == null) _lastInWater = now;
         bool walking = body is { OnGround: true, InFluid: false } && !_paused;
         if (!_footsteps.Advance(body?.Position ?? default, walking) || !_settings.Sound) return;
-        var feet = body!.Position;
-        ushort below = _world.GetBlockAt((int)MathF.Floor(feet.X), (int)MathF.Floor(feet.Y - 0.05f), (int)MathF.Floor(feet.Z));
-        _sound.PlayStep(feet, _registry.GetSoundMaterial(below));
+        _sound.PlayStep(body!.Position, _registry.GetSoundMaterial(GroundUnder(body.Position)));
+    }
+
+    /// <summary>Jumping off and landing sound like the ground, and a deep fall ends with a thud.</summary>
+    private void PlayJumps()
+    {
+        if (_jumps.Update(_player.Body) is not { } heard || !_settings.Sound || _paused) return;
+        var feet = _player.Body!.Position;
+        _sound.PlayStep(feet, _registry.GetSoundMaterial(GroundUnder(feet)), heard.Feet);
+        if (heard.Thud > 0) _sound.PlayLanding(feet, heard.Thud);
+    }
+
+    /// <summary>
+    /// The block a player stands on, or just jumped off. At the edge of a block the cell below the middle of the feet is
+    /// air, so the corners count too.
+    /// </summary>
+    private ushort GroundUnder(Vector3 feet)
+    {
+        // A look after a jump comes when the feet are already up to a tick or two above the ground.
+        foreach (float depth in (ReadOnlySpan<float>)[0.05f, 0.6f])
+        foreach (var (x, z) in (ReadOnlySpan<(int, int)>)[(0, 0), (-1, -1), (-1, 1), (1, -1), (1, 1)])
+        {
+            ushort block = _world.GetBlockAt((int)MathF.Floor(feet.X + x * PlayerBody.HalfWidth), (int)MathF.Floor(feet.Y - depth),
+                (int)MathF.Floor(feet.Z + z * PlayerBody.HalfWidth));
+            if (block != 0 && _registry.IsSolid(block)) return block;
+        }
+        return 0;
     }
 
     public void Exit() => _sound.Dispose();

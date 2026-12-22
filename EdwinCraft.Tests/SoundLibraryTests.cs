@@ -8,7 +8,7 @@ public class SoundLibraryTests
 {
     private static readonly string[] OneShots =
         [.. Enum.GetValues<SoundMaterial>().SelectMany(m => new[] { SoundLibrary.BreakSound(m), SoundLibrary.StepSound(m) }).Distinct(),
-         SoundLibrary.Place, SoundLibrary.Splash];
+         SoundLibrary.Place, SoundLibrary.Splash, SoundLibrary.Land];
 
     private static int Peak(short[] s) => s.Max(v => Math.Abs((int)v));
 

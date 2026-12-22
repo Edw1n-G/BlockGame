@@ -179,8 +179,11 @@ public sealed unsafe class SoundPlayer : IDisposable
         Play(AnyVariant(SoundLibrary.BreakSound(SoundLibrary.MaterialFor(material))), blockCorner + new Vector3(0.5f), 0.7f);
 
     /// <summary>A footstep on <paramref name="blockName"/>, heard at the walker's feet.</summary>
-    public void PlayStep(Vector3 feet, string? material) =>
-        Play(AnyVariant(SoundLibrary.StepSound(SoundLibrary.MaterialFor(material))), feet, 0.35f);
+    public void PlayStep(Vector3 feet, string? material, float gain = 0.35f) =>
+        Play(AnyVariant(SoundLibrary.StepSound(SoundLibrary.MaterialFor(material))), feet, gain);
+
+    /// <summary>The thud of a body that fell deep, on top of the step sound of the ground.</summary>
+    public void PlayLanding(Vector3 feet, float gain) => Play(AnyVariant(SoundLibrary.Land), feet, gain);
 
     /// <summary>A splash where the player entered the water.</summary>
     public void PlaySplash(Vector3 position) =>

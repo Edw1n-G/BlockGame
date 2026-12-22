@@ -128,7 +128,7 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
             if (result != SendResult.Backpressure) return result;
             if (state.WaitingBytes + payload.Length > MaxWaitingBytes)
             {
-                Kick(player, "the connection is too slow");
+                Kick(player, GoodbyeReason.TooSlow, "the connection is too slow");
                 return SendResult.Backpressure;
             }
             if (queue == null) state.Waiting[channel] = queue = new();
@@ -151,10 +151,10 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
     }
 
     /// <summary>Says goodbye to a joined player and closes the connection.</summary>
-    public void Kick(ConnectedPlayer player, string detail)
+    public void Kick(ConnectedPlayer player, GoodbyeReason reason, string detail)
     {
         if (!_peers.TryGetValue(player.Peer, out var state)) return;
-        SendRaw(state, new GoodbyePacket(player.ConnectionGeneration, detail));
+        SendRaw(state, new GoodbyePacket(player.ConnectionGeneration, reason, detail));
         Linger(state);
     }
 
@@ -286,7 +286,7 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
     // server remembers of them is there for the new connection.
     private void Replace(PeerState state)
     {
-        SendRaw(state, new GoodbyePacket(state.Player!.ConnectionGeneration, "you joined again from another game"));
+        SendRaw(state, new GoodbyePacket(state.Player!.ConnectionGeneration, GoodbyeReason.JoinedElsewhere, "you joined again from another game"));
         Linger(state);
         state.Left = true;
         if (state.Stage == Stage.Joined) PlayerLeft?.Invoke(state.Player, DisconnectCause.Local);

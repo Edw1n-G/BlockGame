@@ -19,7 +19,7 @@ public class NetworkProtocolTests
         new WelcomePacket(7, ulong.MaxValue, 3, World),
         new RejectPacket(RejectReason.ServerFull, "full"),
         new ReadyPacket(7),
-        new GoodbyePacket(7, "bye"),
+        new GoodbyePacket(7, GoodbyeReason.TooSlow, "bye"),
         new InputBatchPacket(7, 99, [new WireCommand(1, new Vector3(1, 0, -1), 90, -10, true), new WireCommand(2, Vector3.Zero, 0, 0, false, Walk: true)], 300),
         new PlayerSnapshotPacket(7, 1234, 2, [new PlayerState(3, new Vector3(1.5f, 70, -2.25f), 45, 10, true, -3.5f, true, 4, 12)]),
         new PlayerSnapshotPacket(7, 1235, null, [new PlayerState(3, new Vector3(1.5f, 70, -2.25f), 45, 10, false)]),

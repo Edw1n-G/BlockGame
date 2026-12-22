@@ -67,8 +67,23 @@ public sealed record ReadyPacket(uint ConnectionGeneration) : Packet
     public override PacketId Id => PacketId.Ready;
 }
 
+/// <summary>Why a connection is ended on purpose; the game decides by it whether to join again by itself.</summary>
+public enum GoodbyeReason : byte
+{
+    /// <summary>The player left.</summary>
+    Leaving = 0,
+    /// <summary>The server ends or restarts.</summary>
+    Stopping = 1,
+    /// <summary>Whoever runs the server ended this player's connection.</summary>
+    SentAway = 2,
+    /// <summary>The same player joined again on another connection.</summary>
+    JoinedElsewhere = 3,
+    /// <summary>More waited for the player than the server keeps.</summary>
+    TooSlow = 4,
+}
+
 /// <summary>Either side, before a clean disconnect.</summary>
-public sealed record GoodbyePacket(uint ConnectionGeneration, string Detail) : Packet
+public sealed record GoodbyePacket(uint ConnectionGeneration, GoodbyeReason Reason, string Detail) : Packet
 {
     public override PacketId Id => PacketId.Goodbye;
 }

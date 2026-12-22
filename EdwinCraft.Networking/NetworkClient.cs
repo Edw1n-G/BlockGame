@@ -37,6 +37,8 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
     public string? FailureReason { get; private set; }
     /// <summary>The server's reject reason when it turned this client away.</summary>
     public RejectReason? Rejection { get; private set; }
+    /// <summary>What the server said when it ended the connection; null when it did not (cut off, or still connected).</summary>
+    public GoodbyeReason? Goodbye { get; private set; }
 
     /// <summary>A gameplay packet of the current connection arrived (player snapshots, later world data).</summary>
     public event Action<Packet>? PacketReceived;
@@ -61,6 +63,7 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
         Welcome = null;
         FailureReason = null;
         Rejection = null;
+        Goodbye = null;
         _proved = false;
         State = ClientState.Connecting;
         _deadline = _clock() + _options.ConnectTimeoutSeconds;
@@ -87,7 +90,7 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
     public void Disconnect()
     {
         if (State is ClientState.Disconnected or ClientState.Failed or ClientState.Disconnecting) return;
-        if (Welcome != null) SendRaw(new GoodbyePacket(Welcome.ConnectionGeneration, "leaving"));
+        if (Welcome != null) SendRaw(new GoodbyePacket(Welcome.ConnectionGeneration, GoodbyeReason.Leaving, "leaving"));
         State = ClientState.Disconnecting;
         _transport.Disconnect(_server);
     }
@@ -140,6 +143,7 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
                 break;
             case (ClientState.Synchronizing or ClientState.Playing, GoodbyePacket bye) when bye.ConnectionGeneration == Welcome!.ConnectionGeneration:
                 FailureReason = $"the server said goodbye: {bye.Detail}";
+                Goodbye = bye.Reason;
                 State = ClientState.Disconnecting;
                 _transport.Disconnect(_server);
                 break;

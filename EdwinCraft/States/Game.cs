@@ -257,6 +257,11 @@ public class Game : IStates
             PendingJoin.Next = null;
             _multiplayer = new Multiplayer(join, _player, _playerMovement, world, _context.Rules, _characters);
             _multiplayer.ClockReceived += c => _clock.Follow(c.TimeOfDay, c.WeatherSeconds, c.DayLengthSeconds);
+            _multiplayer.Lost += lost =>
+            {
+                LostConnection.Last = lost;
+                ReturnToMenu();
+            };
             _systems.Add(_multiplayer);
             var belongings = new BelongingsSync(_player.CaptureBelongings, _player.RestoreBelongings, _multiplayer.SendBelongings);
             _multiplayer.BelongingsReceived += belongings.OnAnswer;

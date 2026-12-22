@@ -8,7 +8,10 @@ using static EdwinCraft.Core.Content.UiText;
 
 namespace EdwinCraft.Graphics.UI.MainMenu;
 
-/// <summary>Bottom-left panel: join a server by address. Owns the connection until the game takes it over.</summary>
+/// <summary>
+/// Bottom-left panel: join a server by address. Owns the connection until the game takes it over. After a game lost its
+/// connection it says so and joins again by itself where that makes sense (<see cref="Rejoin"/>).
+/// </summary>
 /// <param name="play">Starts the game that picks up <see cref="PendingJoin.Next"/>.</param>
 internal sealed class JoinPanel(GameSettings settings, Action play) : IUiElement, IDisposable
 {
@@ -19,10 +22,40 @@ internal sealed class JoinPanel(GameSettings settings, Action play) : IUiElement
     // Not disposed with the panel: a connection that goes on in the game still holds it.
     private ClientIdentity? _identity;
     private string? _joinMessage;
+    private Rejoin? _rejoin;
+
+    private static double Now => System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
+
+    /// <summary>Says why the last game ended, if it lost its connection, and starts trying again; call once when the menu opens.</summary>
+    public void TakeLost()
+    {
+        if (LostConnection.Last is not { } lost) return;
+        LostConnection.Last = null;
+        _serverText = lost.Server;
+        _joinMessage = T(lost.Goodbye switch
+        {
+            GoodbyeReason.SentAway => "menu.join.sent_away",
+            GoodbyeReason.JoinedElsewhere => "menu.join.joined_elsewhere",
+            GoodbyeReason.Stopping => "menu.join.stopped",
+            _ => "menu.join.lost",
+        });
+        if (lost.MayRejoin) _rejoin = new Rejoin(Now);
+    }
 
     /// <summary>Drives a connection being made; call every update.</summary>
     public void Update()
     {
+        if (_rejoin is { } rejoin && _joining == null)
+        {
+            if (rejoin.GivenUp(Now)) _rejoin = null;
+            else if (rejoin.Due(Now))
+            {
+                string? message = _joinMessage;
+                Join();
+                if (_joining == null) _rejoin = null; // The address or the key does not work at all; the message says why.
+                else _joinMessage = message;
+            }
+        }
         if (_joining is not { } client) return;
         client.Update();
         switch (client.State)
@@ -36,7 +69,13 @@ internal sealed class JoinPanel(GameSettings settings, Action play) : IUiElement
                 play();
                 break;
             case ClientState.Failed or ClientState.Disconnected:
-                _joinMessage = Explain(client);
+                // While trying again the reason of the loss stays; a server that says no is an answer.
+                if (_rejoin != null && client.Rejection == null) _rejoin.Failed(Now);
+                else
+                {
+                    _joinMessage = Explain(client);
+                    _rejoin = null;
+                }
                 client.Dispose();
                 _joining = null;
                 break;
@@ -120,13 +159,14 @@ internal sealed class JoinPanel(GameSettings settings, Action play) : IUiElement
                     panel.TextEditSingleline(ref _serverText);
                     panel.Label(T("menu.join.name"));
                     panel.TextEditSingleline(ref _playerName);
-                    if (_joining != null)
+                    if (_joining != null || _rejoin != null)
                     {
-                        panel.Label(T("menu.join.connecting", _serverText.Trim()));
+                        panel.Label(T(_rejoin != null ? "menu.join.again" : "menu.join.connecting", _serverText.Trim()));
                         if (panel.Button(T("menu.join.cancel")).Clicked)
                         {
-                            _joining.Dispose();
+                            _joining?.Dispose();
                             _joining = null;
+                            _rejoin = null;
                         }
                     }
                     else if (panel.Button(T("menu.join.button")).Clicked) Join();

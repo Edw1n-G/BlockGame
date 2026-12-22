@@ -178,9 +178,10 @@ public class NetworkHandshakeTests
         var client = s.Client();
         client.Connect("localhost", 1, "A");
         s.Pump(client);
-        s.Server.Kick(Assert.Single(s.Joined), "server stopping");
+        s.Server.Kick(Assert.Single(s.Joined), GoodbyeReason.Stopping, "server stopping");
         s.Pump(client);
         Assert.Contains("server stopping", client.FailureReason);
+        Assert.Equal(GoodbyeReason.Stopping, client.Goodbye);
         Assert.Equal(ClientState.Disconnected, client.State);
         Assert.Single(s.Left);
     }

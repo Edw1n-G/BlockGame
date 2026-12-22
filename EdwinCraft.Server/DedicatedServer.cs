@@ -244,7 +244,7 @@ public sealed class DedicatedServer : IDisposable
     public bool Kick(string name)
     {
         if (Replication.Network.Players.FirstOrDefault(p => PlayerNames.Same(p.Name, name)) is not { } player) return false;
-        Replication.Network.Kick(player, "the server sent you away");
+        Replication.Network.Kick(player, GoodbyeReason.SentAway, "the server sent you away");
         return true;
     }
 
@@ -318,7 +318,7 @@ public sealed class DedicatedServer : IDisposable
     {
         foreach (var bot in _bots) bot.Network.Disconnect();
         RememberPlayers(); // Kicked players no longer count as joined, but may not have left yet either.
-        foreach (var player in Replication.Network.Players.ToList()) Replication.Network.Kick(player, "the server is shutting down");
+        foreach (var player in Replication.Network.Players.ToList()) Replication.Network.Kick(player, GoodbyeReason.Stopping, "the server is shutting down");
         var watch = Stopwatch.StartNew();
         while (watch.Elapsed.TotalSeconds < 0.3)
         {

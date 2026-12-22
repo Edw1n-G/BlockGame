@@ -44,7 +44,7 @@ public sealed class FoodTests : IDisposable
         player.ToggleWalkMode();
         player.SelectBlock("core:apple");
         player.Inventory.Add(_apple, 3);
-        return (player, () => input.OnMouseClick(mouse, MouseButton.Right, Vector2.Zero));
+        return (player, () => input.OnMouseDown(mouse, MouseButton.Right));
     }
 
     [Theory]

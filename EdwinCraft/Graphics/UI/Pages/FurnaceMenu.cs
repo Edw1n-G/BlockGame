@@ -42,7 +42,7 @@ internal sealed class FurnaceMenu(HudState hud, BlockRegistry registry, HotbarIc
                         Group(ctx, left, T("furnace.done"), items.Where(i => !smelting.Accepts(i.Block)), (block, n) => view.Move(block, -n));
 
                         var right = sides[1];
-                        right.Heading(T("chest.inventory"));
+                        right.Heading(T("inventory.title"));
                         var fitting = inventory.Items.Where(i => smelting.Accepts(i.Block)).ToList();
                         if (fitting.Count == 0) right.ColoredLabel(Faint, T("furnace.nothing_to_put"));
                         Egui.Containers.ScrollArea.Vertical.MaxHeight(ctx.ContentRect.Height * 0.4f).Show(right, list =>

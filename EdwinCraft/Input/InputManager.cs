@@ -88,7 +88,9 @@ public class InputManager
             _isMouseLocked = true;
             _mouse.MouseMove += OnMouseMove;
             _mouse.Scroll += OnMouseWheel;
-            _mouse.Click += OnMouseClick;
+            // Not Click: that comes when the button is let go, one more action after holding it, and not at all for the
+            // second of two quick clicks.
+            _mouse.MouseDown += OnMouseDown;
         }
 
         SetActionBindings(Actions.ToggleMouseLock, ToggleMouseLock);
@@ -178,7 +180,7 @@ public class InputManager
     /// <summary>Vertical wheel movement; positive values scroll up.</summary>
     public event Action<float>? MouseScrolled;
     
-    internal void OnMouseClick(IMouse mouse, MouseButton button, Vector2 pos) => Press(button);
+    internal void OnMouseDown(IMouse mouse, MouseButton button) => Press(button);
 
     public void LockMouse()
     {

@@ -33,6 +33,42 @@ public static class CharacterMesh
         return data.ToArray();
     }
 
+    /// <summary>How much larger <see cref="BoundingSphere"/> is than the rest pose, so it also holds stretched limbs, jumps and leans.</summary>
+    public const float PoseMargin = 1.7f;
+
+    /// <summary>
+    /// A sphere in model space (before <see cref="CharacterModel.Scale"/>) that holds the model in every clip, for culling.
+    /// <paramref name="data"/> is the model's <see cref="Build"/> result.
+    /// </summary>
+    public static (Vector3 Center, float Radius) BoundingSphere(CharacterModel model, ReadOnlySpan<float> data)
+    {
+        if (data.Length == 0) return (Vector3.Zero, 0);
+        var pose = new CharacterAnimator(model).Pose;
+        Vector3 min = new(float.MaxValue), max = new(float.MinValue);
+        for (int v = 0; v < data.Length; v += Stride)
+        {
+            var p = Posed(model, pose, data.Slice(v, Stride));
+            min = Vector3.Min(min, p);
+            max = Vector3.Max(max, p);
+        }
+        return ((min + max) / 2, (max - min).Length() / 2 * PoseMargin);
+    }
+
+    /// <summary>Model-space position of one <see cref="Build"/> vertex in <paramref name="pose"/>, as character.vert computes it.</summary>
+    public static Vector3 Posed(CharacterModel model, Matrix4x4[] pose, ReadOnlySpan<float> vertex)
+    {
+        var position = new Vector3(vertex[0], vertex[1], vertex[2]);
+        var sum = Vector3.Zero;
+        for (int i = 0; i < 4; i++)
+        {
+            float weight = vertex[15 + i];
+            if (weight == 0) continue;
+            int part = (int)vertex[11 + i];
+            sum += Vector3.Transform(position, model.InverseRest[part] * pose[part]) * weight;
+        }
+        return sum;
+    }
+
     /// <summary>Number of triangles the model draws.</summary>
     public static int TriangleCount(CharacterModel model) => Build(model).Length / (Stride * 3);
 

@@ -40,6 +40,23 @@ public struct Frustum
                IsOnOrForwardPlane(in TopFace, center, scale);
     }
 
+    /// <summary>Tests a world-space axis-aligned box; false only when it lies completely outside one plane.</summary>
+    public readonly bool IntersectsBox(Vector3 center, Vector3 halfExtents)
+    {
+        return Reaches(in NearFace, center, halfExtents) && Reaches(in LeftFace, center, halfExtents) &&
+               Reaches(in RightFace, center, halfExtents) && Reaches(in FarFace, center, halfExtents) &&
+               Reaches(in BottomFace, center, halfExtents) && Reaches(in TopFace, center, halfExtents);
+
+        static bool Reaches(in Plane plane, Vector3 center, Vector3 halfExtents) =>
+            plane.GetDistanceToPoint(center) >= -Vector3.Dot(plane.AbsNormal, halfExtents);
+    }
+
+    /// <summary>Tests a world-space sphere; false only when it lies completely outside one plane.</summary>
+    public readonly bool IntersectsSphere(Vector3 center, float radius) =>
+        NearFace.GetDistanceToPoint(center) >= -radius && LeftFace.GetDistanceToPoint(center) >= -radius &&
+        RightFace.GetDistanceToPoint(center) >= -radius && FarFace.GetDistanceToPoint(center) >= -radius &&
+        BottomFace.GetDistanceToPoint(center) >= -radius && TopFace.GetDistanceToPoint(center) >= -radius;
+
     /// <summary>The six planes (normal, distance) relative to <paramref name="origin"/>, for culling on the GPU.</summary>
     internal readonly void RelativeTo(Vector3 origin, Span<Vector4> planes)
     {

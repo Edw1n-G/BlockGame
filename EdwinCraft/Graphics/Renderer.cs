@@ -310,7 +310,7 @@ public class Renderer : IDisposable
             var frame = new EdwinCraft.Graphics.Passes.FrameContext(_activeShader.View, _activeShader.Projection, origin,
                 (ViewCamera ?? _camera).Position, _activeShader.Daylight, _activeShader.FogColor,
                 _activeShader.FogEnd * ShaderManager.FogStartFraction, _activeShader.FogEnd, ViewportHeight,
-                EdwinCraft.Window.WindowSetup.Window.FramebufferSize.Y, CameraInWater, _terrainTexture);
+                EdwinCraft.Window.WindowSetup.Window.FramebufferSize.Y, CameraInWater, _terrainTexture, frustum, _camera.Position);
             foreach (var pass in _passes) pass.Draw(frame);
         }
 

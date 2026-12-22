@@ -18,6 +18,9 @@ public interface IStates
     
     void FramebufferResize(Vector2D<int> newSize);
     
+    /// <summary>Saves what the player would lose: an error ends the program right after this, without <see cref="TryExit"/>.</summary>
+    void SaveAfterError() { }
+
     /// <summary>Attempts to release state resources. Retry while false; do not update or render after the first attempt.</summary>
     bool TryExit();
 }

@@ -445,6 +445,7 @@ public class Game : IStates
     public void Update(double deltaTime)
     {
         if (_benchmark?.MeasurementComplete == true) return;
+        _played = true;
         // A server does not wait for someone with a menu open: the player stands still and the world goes on.
         bool held = _paused && _multiplayer is { Connected: true };
         if (_benchmark == null && _paused && !held) { _playerRenderer.UpdateFarTerrain(); _chunkProvider.RequestMeshes(); return; }
@@ -494,12 +495,22 @@ public class Game : IStates
         }
     }
 
+    public void SaveAfterError()
+    {
+        // While the world was still opening, the player could stand in the wrong place; while it closed, all was saved.
+        if (!_played || _exitStarted) return;
+        SavePlayer();
+        _chunkProvider.SaveEditedChunks();
+        _context.ChunkStore?.Flush();
+    }
+
     public void FramebufferResize(Vector2D<int> newSize)
     {
         _playerRenderer.FramebufferResize(newSize);
     }
 
     private double _sinceAutosave;
+    private bool _played;
     private StateManager? _manager;
 
     /// <summary>Teleports to typed coordinates and resumes; false (staying paused) when the text is not "x z" or "x y z".</summary>

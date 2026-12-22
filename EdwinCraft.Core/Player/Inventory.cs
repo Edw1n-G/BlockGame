@@ -42,6 +42,9 @@ public sealed class Inventory
         return true;
     }
 
+    /// <summary>Everything carried, in the order of the block IDs; a copy.</summary>
+    public IReadOnlyList<(ushort Block, int Count)> Items => [.. _counts.OrderBy(c => c.Key).Select(c => (c.Key, c.Value))];
+
     public void Clear() => _counts.Clear();
 
     /// <summary>Counts by block name for saving; names survive block ID changes between versions.</summary>

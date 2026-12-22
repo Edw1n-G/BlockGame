@@ -74,6 +74,7 @@ public class Game : IStates
     private CharacterCast? _characters;
     private Multiplayer? _multiplayer;
     private Trees? _trees;
+    private ChestStorage? _chests;
     private EdwinCraft.Graphics.Passes.CharacterPass? _characterPass;
 
     // The frame-rate independent simulation tick (GameSettings.UpdateRate, 60 Hz). Camera, input and visuals
@@ -258,6 +259,10 @@ public class Game : IStates
             _systems.Add(_trees);
         }
 
+        _chests = new ChestStorage(_player, registry, _context.ChunkStore?.Directory, _context.TerrainGenerator.Structures, _multiplayer,
+            (position, sound) => _ambience?.PlayEffect(position, sound));
+        _chests.Opened += () => { if (!_paused) TogglePause(); };
+        _systems.Add(_chests);
         _systems.Add(new ImpactEffects(_player, world, registry, _particles));
         _systems.Add(new Combat(_player, _characters, () => _multiplayer, (position, sound) => _ambience?.PlayEffect(position, sound)));
 
@@ -404,6 +409,7 @@ public class Game : IStates
         hud.Recipes = _recipes;
         hud.Paused = _paused;
         hud.CraftingOpen = _craftingOpen;
+        hud.Chest = _chests?.Open;
         hud.TimeOfDay = _clock.TimeOfDay;
         hud.RainIntensity = _clock.RainIntensity;
         hud.AimedBlock = _aimedBlock;
@@ -434,12 +440,18 @@ public class Game : IStates
     public void Update(double deltaTime)
     {
         if (_benchmark?.MeasurementComplete == true) return;
-        if (_benchmark == null && _paused) { _playerRenderer.UpdateFarTerrain(); _chunkProvider.RequestMeshes(); return; }
+        // A server does not wait for someone with a menu open: the player stands still and the world goes on.
+        bool held = _paused && _multiplayer is { Connected: true };
+        if (_benchmark == null && _paused && !held) { _playerRenderer.UpdateFarTerrain(); _chunkProvider.RequestMeshes(); return; }
         if (_benchmark == null)
         {
             float seconds = (float)deltaTime;
-            _playerMovement.MovementUpdate(deltaTime);
-            _player.UpdateHeldActions(deltaTime);
+            if (held) _playerMovement.Hold();
+            else
+            {
+                _playerMovement.MovementUpdate(deltaTime);
+                _player.UpdateHeldActions(deltaTime);
+            }
             _particles?.Update(seconds, _context.World.IsSolidForMovement, _context.World.IsFluid);
             _characters?.Update(seconds, PlayerFeet, _playerCamera.Front, _player.Body);
             foreach (var system in _systems) system.Update(seconds);
@@ -511,7 +523,7 @@ public class Game : IStates
 
     private void ToggleCrafting()
     {
-        if (_paused) { if (_craftingOpen) TogglePause(); return; }
+        if (_paused) { if (_craftingOpen || _chests?.Open != null) TogglePause(); return; }
         if (_benchmark != null || !_player.IsWalking) return;
         _craftingOpen = true;
         TogglePause();
@@ -520,7 +532,11 @@ public class Game : IStates
     private void TogglePause()
     {
         _paused = !_paused;
-        if (!_paused) _craftingOpen = false;
+        if (!_paused)
+        {
+            _craftingOpen = false;
+            _chests?.Close();
+        }
         _player.InteractionEnabled = !_paused;
         if (_paused) _inputManager.UnlockMouse();
         else
@@ -577,6 +593,7 @@ public class Game : IStates
             _cameras = null;
             _multiplayer = null;
             _trees = null;
+            _chests = null;
             _weather = null;
             _density = null;
             _ambience = null;

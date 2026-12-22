@@ -38,6 +38,7 @@ public sealed class PlayerReplicationServer : IDisposable
             Blocks?.Remove(player.PlayerId);
             Combat.Remove(player.PlayerId);
             Trees.Remove(player.PlayerId);
+            Chests?.Remove(player.PlayerId);
             Clock?.Remove(player.PlayerId);
             _respawnedAt.Remove(player.PlayerId);
         };
@@ -48,6 +49,7 @@ public sealed class PlayerReplicationServer : IDisposable
             else if (packet is HitPacket hit) Combat.Admit(player, hit);
             else if (packet is NpcHitPacket npcHit) Npcs?.Admit(player, npcHit);
             else if (packet is TreeEditsPacket trees) Trees.Admit(player, trees);
+            else if (packet is ChestMovePacket chest) Chests?.Admit(player, chest);
             else if (packet is SleepPacket sleep) Clock?.Sleep(player, sleep);
             else if (packet is RespawnPacket respawn) Respawn(player, respawn);
         };
@@ -71,6 +73,20 @@ public sealed class PlayerReplicationServer : IDisposable
     /// <summary>Accepts block edits from players, changing the server's world through <paramref name="setBlock"/>.</summary>
     public void EnableBlocks(Func<int, int, int, ushort> getBlock, Action<int, int, int, ushort> setBlock, int blockCount) =>
         Blocks = new ServerBlocks(getBlock, setBlock, blockCount, Players.StateOf);
+
+    /// <summary>What is in the chests; null until <see cref="EnableChests"/>.</summary>
+    public ServerChests? Chests { get; private set; }
+
+    /// <summary>Lets players use the chests of this server's world. Call it after <see cref="EnableBlocks"/>.</summary>
+    /// <param name="chest">The chest block.</param>
+    public void EnableChests(Core.Player.Chests chests, Func<int, int, int, ushort> getBlock, ushort chest, int blockCount)
+    {
+        var server = Chests = new ServerChests(chests, (x, y, z) => getBlock(x, y, z) == chest, blockCount, Players.StateOf);
+        Blocks!.Changing += (player, change) =>
+        {
+            if (change.Block != chest && getBlock(change.X, change.Y, change.Z) == chest) server.Break(player, change.X, change.Y, change.Z);
+        };
+    }
 
     /// <summary>The time of day and weather everyone follows; null until <see cref="EnableClock"/> (then every player keeps an own time).</summary>
     public ServerClock? Clock { get; private set; }
@@ -111,6 +127,7 @@ public sealed class PlayerReplicationServer : IDisposable
         {
             Players.Step();
             Blocks?.Advance(_tick.StepSeconds);
+            Chests?.Advance(_tick.StepSeconds);
             Combat.Advance(_tick.StepSeconds);
             Trees.Advance(_tick.StepSeconds);
             if (Clock?.Advance(_tick.StepSeconds, Network.Players) == true)
@@ -136,6 +153,9 @@ public sealed class PlayerReplicationServer : IDisposable
             foreach (var player in Network.Players)
             foreach (var (attacker, npc) in npcHits)
                 Network.Send(player, new NpcHurtPacket(player.ConnectionGeneration, attacker, npc));
+        foreach (var (id, answer) in Chests?.Drain() ?? [])
+            if (Network.Players.FirstOrDefault(p => p.PlayerId == id) is { } receiver)
+                Network.Send(receiver, answer with { ConnectionGeneration = receiver.ConnectionGeneration });
         if (Blocks == null) return;
         var (accepted, corrections) = Blocks.Drain();
         foreach (var player in Network.Players)

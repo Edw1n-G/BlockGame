@@ -10,8 +10,17 @@
     "p": "core:polished_stone",
     "i": "core:iron_grate",
     "b": "core:bed",
+    "t": "core:chest",
     "l": "core:lantern"
   },
+  // What the chest may hold when it is found.
+  "loot": [
+    { "block": "core:sandstone", "count": 12, "chance": 0.7 },
+    { "block": "core:glass", "count": 6, "chance": 0.6 },
+    { "block": "core:water", "count": 2, "chance": 0.5 },
+    { "block": "core:iron_ore", "count": 5, "chance": 0.4 },
+    { "block": "core:apple", "count": 3, "chance": 0.4 }
+  ],
   "layers": [
     [
       "sssssssss",
@@ -30,7 +39,7 @@
       "s.......s",
       "s.......s",
       "s.......s",
-      "sb......s",
+      "sbt.....s",
       "sssssssss"
     ],
     [

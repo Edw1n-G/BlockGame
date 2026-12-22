@@ -16,8 +16,17 @@
     "u": "core:thatch_stairs",
     "r": "core:thatch_slab",
     "b": "core:bed",
+    "t": "core:chest",
     "l": "core:lantern"
   },
+  // What the chest may hold when it is found.
+  "loot": [
+    { "block": "core:apple", "count": 6, "chance": 0.9 },
+    { "block": "core:berries", "count": 6, "chance": 0.6 },
+    { "block": "core:wood_planks", "count": 12, "chance": 0.6 },
+    { "block": "core:tree_sapling", "count": 2, "chance": 0.4 },
+    { "block": "core:lantern", "count": 2, "chance": 0.3 }
+  ],
   "layers": [
     [
       "     s     ",
@@ -37,7 +46,7 @@
       ".w.......w.",
       ".w.......w.",
       ".w.......w.",
-      ".wb.....pw.",
+      ".wbt....pw.",
       ".pwwwwwwwp.",
       "..........."
     ],

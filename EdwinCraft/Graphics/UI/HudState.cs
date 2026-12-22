@@ -49,6 +49,8 @@ public sealed class HudState
     public bool Paused { get; set; }
     /// <summary>Whether the open pause screen is the crafting menu (E) instead of the pause menu.</summary>
     public bool CraftingOpen { get; set; }
+    /// <summary>The chest shown instead of the pause menu; null for none.</summary>
+    public Pages.ChestView? Chest { get; set; }
 
     // World.
     /// <summary>Time of day (see <see cref="EdwinCraft.Core.Common.DayCycle"/>).</summary>

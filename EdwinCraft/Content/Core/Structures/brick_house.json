@@ -16,8 +16,17 @@
     "u": "core:roof_tiles_stairs",
     "r": "core:roof_tiles_slab",
     "b": "core:bed",
+    "t": "core:chest",
     "l": "core:lantern"
   },
+  // What the chest may hold when it is found.
+  "loot": [
+    { "block": "core:apple", "count": 5, "chance": 0.7 },
+    { "block": "core:bricks", "count": 16, "chance": 0.7 },
+    { "block": "core:glass", "count": 6, "chance": 0.5 },
+    { "block": "core:iron_ore", "count": 4, "chance": 0.4 },
+    { "block": "core:iron_lamp", "count": 1, "chance": 0.25 }
+  ],
   "layers": [
     [
       "     s     ",
@@ -37,7 +46,7 @@
       ".w.......w.",
       ".w.......w.",
       ".w.......w.",
-      ".wb.....pw.",
+      ".wbt....pw.",
       ".pwwwwwwwp.",
       "..........."
     ],

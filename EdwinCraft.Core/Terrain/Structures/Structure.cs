@@ -6,15 +6,19 @@ using EdwinCraft.Core.Terrain.Generation;
 
 namespace EdwinCraft.Core.Terrain.Structures;
 
+/// <summary>Something a chest in a building may hold: with this chance, 1 to <paramref name="Count"/> of a block.</summary>
+public sealed record LootEntry(string Block, int Count = 1, float Chance = 1);
+
 /// <summary>A building the world generator can put up, as written in its file: blocks by name.</summary>
 /// <param name="Weight">How often it is picked compared to the others of a biome.</param>
 /// <param name="Decay">0 for an intact building; up to this share of a wall's height is missing in a ruin.</param>
 /// <param name="Foundation">Block that fills the gap below the floor on uneven ground.</param>
 /// <param name="Inhabited">Whether someone lives in it: needs a door in the middle of the front and room behind it.</param>
 /// <param name="Square">Whether it stands in the middle of a village, in every biome.</param>
+/// <param name="Loot">What its chests may hold when they are found; a server decides that alone.</param>
 /// <param name="Cells">Block names in order x, y, z; "" is air and null leaves the terrain as it is.</param>
 public sealed record StructureDefinition(string Name, float Weight, float Decay, IReadOnlySet<Biome> Biomes, string Foundation,
-    int SizeX, int SizeY, int SizeZ, string?[] Cells, bool Inhabited = false, bool Square = false)
+    int SizeX, int SizeY, int SizeZ, string?[] Cells, bool Inhabited = false, bool Square = false, IReadOnlyList<LootEntry>? Loot = null)
 {
     /// <summary>Structure files: <c>Content/&lt;Namespace&gt;/Structures/*.json</c>, one building each.</summary>
     public const string Folder = "Structures";
@@ -35,6 +39,7 @@ public sealed record StructureDefinition(string Name, float Weight, float Decay,
         public string[]? Biomes { get; set; }
         public string? Foundation { get; set; }
         public Dictionary<string, string>? Blocks { get; set; }
+        public LootEntry[]? Loot { get; set; }
         public string[][]? Layers { get; set; }
     }
 
@@ -87,10 +92,12 @@ public sealed record StructureDefinition(string Name, float Weight, float Decay,
                 };
             }
         }
+        if (file.Loot?.Any(l => string.IsNullOrWhiteSpace(l?.Block) || l.Count is < 1 or > Player.Inventory.MaxCount) == true) throw Bad($"loot needs a block and a count of 1 to {Player.Inventory.MaxCount}");
         var biomes = (file.Biomes ?? Enum.GetNames<Biome>())
             .Select(b => Enum.TryParse(b, true, out Biome biome) ? biome : throw Bad($"unknown biome {b}")).ToHashSet();
         return new StructureDefinition(name, Math.Max(0, file.Weight), Math.Clamp(file.Decay, 0, 1), biomes,
-            file.Foundation.Trim().ToLowerInvariant(), sizeX, sizeY, sizeZ, cells, file.Inhabited, file.Square);
+            file.Foundation.Trim().ToLowerInvariant(), sizeX, sizeY, sizeZ, cells, file.Inhabited, file.Square,
+            [.. (file.Loot ?? []).Select(l => l with { Block = l.Block.Trim().ToLowerInvariant() })]);
     }
 
     /// <summary>Everything that decides what is built, for comparing the content of a server and its clients.</summary>
@@ -106,8 +113,9 @@ public sealed record StructureDefinition(string Name, float Weight, float Decay,
 
 /// <summary>A <see cref="StructureDefinition"/> with block IDs.</summary>
 /// <param name="Cells">In order x, y, z; -1 leaves the terrain as it is.</param>
+/// <param name="Loot">The definition's loot, without blocks that do not exist.</param>
 /// <param name="Turned">The same cells for a building turned by 0 to 3 quarters: stairs turn with it.</param>
-public sealed record Structure(StructureDefinition Definition, ushort Foundation, int[] Cells, int[][] Turned)
+public sealed record Structure(StructureDefinition Definition, ushort Foundation, int[] Cells, int[][] Turned, IReadOnlyList<(ushort Block, int Count, float Chance)> Loot)
 {
     /// <summary>The block at a place counted as in the file, as it stands in a building with these quarter turns.</summary>
     public int At(int x, int y, int z, int turns) => Turned[turns][(x * Definition.SizeY + y) * Definition.SizeZ + z];
@@ -125,7 +133,8 @@ public sealed record Structure(StructureDefinition Definition, ushort Foundation
             var turned = new int[4][];
             for (int turns = 0; turns < 4; turns++)
                 turned[turns] = Array.ConvertAll(ids, id => id > 0 && registry.StairsOf((ushort)id) is { } stairs ? stairs.Turned((ushort)id, turns) : id);
-            result.Add(new Structure(definition, foundation, ids, turned));
+            var loot = (definition.Loot ?? []).Where(l => registry.TryGetBlockId(l.Block, out _)).Select(l => (registry.GetBlockId(l.Block), l.Count, l.Chance)).ToArray();
+            result.Add(new Structure(definition, foundation, ids, turned, loot));
         }
         return result;
     }

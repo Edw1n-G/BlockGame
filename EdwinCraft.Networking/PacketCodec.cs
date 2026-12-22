@@ -96,6 +96,22 @@ public static class PacketCodec
             case TreeChangesPacket p:
                 WriteTreeEvents(writer, p.ConnectionGeneration, p.Events);
                 break;
+            case ChestMovePacket p:
+                writer.UInt(p.ConnectionGeneration);
+                writer.Int(p.X);
+                writer.Int(p.Y);
+                writer.Int(p.Z);
+                writer.UShort(p.Block);
+                writer.UShort(unchecked((ushort)p.Amount));
+                break;
+            case ChestContentsPacket p:
+                writer.UInt(p.ConnectionGeneration);
+                writer.Int(p.X);
+                writer.Int(p.Y);
+                writer.Int(p.Z);
+                WriteItems(writer, p.Contents);
+                WriteItems(writer, p.Given);
+                break;
             case HitPacket p:
                 writer.UInt(p.ConnectionGeneration);
                 writer.Int(p.TargetId);
@@ -180,6 +196,10 @@ public static class PacketCodec
             PacketId.BlockChanges => ReadChanges(ref reader, out uint cg) is { } changes ? new BlockChangesPacket(cg, changes) : null,
             PacketId.TreeEdits => ReadTreeEvents(ref reader, out uint tg) is { } tree ? new TreeEditsPacket(tg, tree) : null,
             PacketId.TreeChanges => ReadTreeEvents(ref reader, out uint ug) is { } trees ? new TreeChangesPacket(ug, trees) : null,
+            PacketId.ChestMove => reader.UInt(out uint mg) && reader.Int(out int mx) && reader.Int(out int my) && reader.Int(out int mz)
+                && reader.UShort(out ushort block) && reader.UShort(out ushort amount) ? new ChestMovePacket(mg, mx, my, mz, block, unchecked((short)amount)) : null,
+            PacketId.ChestContents => reader.UInt(out uint kg) && reader.Int(out int kx) && reader.Int(out int ky) && reader.Int(out int kz)
+                && ReadItems(ref reader) is { } contents && ReadItems(ref reader) is { } given ? new ChestContentsPacket(kg, kx, ky, kz, contents, given) : null,
             PacketId.Hit => reader.UInt(out uint hg) && reader.Int(out int target) ? new HitPacket(hg, target) : null,
             PacketId.PlayerHit => reader.UInt(out uint pg) && reader.Int(out int attacker) && reader.Int(out int hitTarget) && reader.Float(out float damage)
                 ? new PlayerHitPacket(pg, attacker, hitTarget, damage) : null,
@@ -321,6 +341,30 @@ public static class PacketCodec
             events[i] = new TreeEvent((TreeEventKind)kind, x, y, z, value);
         }
         return events;
+    }
+
+    private static void WriteItems(PacketWriter writer, IReadOnlyList<(ushort Block, int Count)> items)
+    {
+        if (items.Count > Protocol.MaxChestItems) throw new ArgumentException($"at most {Protocol.MaxChestItems} kinds of blocks in a chest");
+        writer.UShort((ushort)items.Count);
+        foreach (var (block, count) in items)
+        {
+            writer.UShort(block);
+            writer.UShort(checked((ushort)count));
+        }
+    }
+
+    private static (ushort Block, int Count)[]? ReadItems(ref PacketReader r)
+    {
+        if (!r.UShort(out ushort count)) return null;
+        if (count > Protocol.MaxChestItems) { r.Fail($"{count} kinds of blocks, at most {Protocol.MaxChestItems}"); return null; }
+        var items = new (ushort, int)[count];
+        for (int i = 0; i < count; i++)
+        {
+            if (!(r.UShort(out ushort block) && r.UShort(out ushort number))) return null;
+            items[i] = (block, number);
+        }
+        return items;
     }
 
     private static NpcKindsPacket? ReadNpcKinds(ref PacketReader r)

@@ -314,6 +314,11 @@ public class PlayerCharacter : IDisposable
         return damage;
     }
 
+    private ushort ChestId => Registry.GetRoleBlock(BlockRoles.Chest);
+
+    /// <summary>Raised when a walking player uses the chest at a block.</summary>
+    public event Action<int, int, int>? ChestUsed;
+
     private ushort BedId => Registry.GetRoleBlock(BlockRoles.Bed);
 
     /// <summary>Sleeps in the bed at a block: it becomes the respawn point (see <see cref="Slept"/>).</summary>
@@ -615,6 +620,11 @@ public class PlayerCharacter : IDisposable
             if (IsWalking && BedId != 0 && GetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z) == BedId)
             {
                 SleepIn(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z);
+                return;
+            }
+            if (IsWalking && ChestId != 0 && GetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z) == ChestId)
+            {
+                if (!repeated && AimedTarget() == null) ChestUsed?.Invoke(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z);
                 return;
             }
             if (Rules.DoorAt(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z) is { } door)

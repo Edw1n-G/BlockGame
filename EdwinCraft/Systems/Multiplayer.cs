@@ -149,6 +149,17 @@ public sealed class Multiplayer : IGameSystem
         if (!_ended && _replication.Network.Welcome is { } welcome) _replication.Network.Send(new TreeEditsPacket(welcome.ConnectionGeneration, [change]));
     }
 
+    /// <summary>Raised when the server says what is in a chest and what this player gets from it.</summary>
+    public event Action<ChestContentsPacket>? ChestAnswered;
+
+    /// <summary>Asks the server to move blocks into (positive) or out of a chest, or only what is in it; false once the connection ended.</summary>
+    public bool SendChest(int x, int y, int z, ushort block, short amount) =>
+        !_ended && _replication.Network.Welcome is { } welcome &&
+        _replication.Network.Send(new ChestMovePacket(welcome.ConnectionGeneration, x, y, z, block, amount)) == SendResult.Sent;
+
+    /// <summary>Whether the server still runs the world, also while this player has a menu open.</summary>
+    public bool Connected => !_ended;
+
     /// <summary>Raised when the server sends its clocks: time of day, weather seconds and the length of a day.</summary>
     public event Action<WorldClockPacket>? ClockReceived;
 
@@ -178,6 +189,11 @@ public sealed class Multiplayer : IGameSystem
         if (packet is WorldClockPacket clock)
         {
             ClockReceived?.Invoke(clock);
+            return;
+        }
+        if (packet is ChestContentsPacket chest)
+        {
+            ChestAnswered?.Invoke(chest);
             return;
         }
         if (packet is TreeChangesPacket trees)

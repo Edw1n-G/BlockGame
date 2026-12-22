@@ -7,7 +7,7 @@ namespace EdwinCraft.Networking;
 public static class Protocol
 {
     /// <summary>Raised whenever a packet layout or meaning changes.</summary>
-    public const ushort Version = 7;
+    public const ushort Version = 8;
 
     /// <summary>Transport connection key: filters out stray traffic before the handshake. Not a password.</summary>
     public const string ConnectionKey = "EdwinCraft";
@@ -29,6 +29,9 @@ public static class Protocol
     public const int MaxBlockChangesPerPacket = 1024;
     /// <summary>Most tree events in one packet.</summary>
     public const int MaxTreeEventsPerPacket = 512;
+
+    /// <summary>Most kinds of blocks in one list of a chest packet.</summary>
+    public const int MaxChestItems = 4096;
 
     /// <summary>Most NPCs in one snapshot: a sequenced message is never split, so it has to fit one datagram.</summary>
     public const int MaxNpcsPerSnapshot = 44;
@@ -53,7 +56,8 @@ public static class Protocol
     {
         PacketId.InputBatch or PacketId.PlayerSnapshot => (PlayerChannel, Delivery.Sequenced),
         PacketId.NpcSnapshot => (NpcChannel, Delivery.Sequenced),
-        PacketId.BlockEdits or PacketId.BlockChanges or PacketId.TreeEdits or PacketId.TreeChanges => (WorldChannel, Delivery.ReliableOrdered),
+        PacketId.BlockEdits or PacketId.BlockChanges or PacketId.TreeEdits or PacketId.TreeChanges
+            or PacketId.ChestMove or PacketId.ChestContents => (WorldChannel, Delivery.ReliableOrdered),
         _ => (ControlChannel, Delivery.ReliableOrdered),
     };
 }
@@ -72,6 +76,8 @@ public enum PacketId : byte
     BlockChanges = 33,
     TreeEdits = 34,
     TreeChanges = 35,
+    ChestMove = 36,
+    ChestContents = 37,
     Hit = 48,
     PlayerHit = 49,
     NpcHit = 50,

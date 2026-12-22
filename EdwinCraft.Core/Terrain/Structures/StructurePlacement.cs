@@ -59,6 +59,19 @@ public sealed record StructureSite(Structure Structure, int X, int FloorY, int Z
         return id;
     }
 
+    /// <summary>What is in a chest at a position inside the footprint, counted from the lowest corner, when it is found.</summary>
+    public IReadOnlyList<(ushort Block, int Count)> LootAt(int x, int y, int z)
+    {
+        var loot = new List<(ushort, int)>();
+        foreach (var (block, count, chance) in Structure.Loot)
+        {
+            // One roll per entry and place: its upper half decides whether, its lower half how many.
+            ulong roll = TerrainGenerator.TreeHash((int)Seed ^ loot.Count * 7919 ^ block * 31, x * 64 + y, z);
+            if ((roll >> 40) / (float)(1 << 24) < chance) loot.Add((block, 1 + (int)(roll % (ulong)count)));
+        }
+        return loot;
+    }
+
     private int Whole(int x, int y, int z)
     {
         var d = Structure.Definition;
@@ -134,6 +147,15 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
         for (int rz = Region(z - reach); rz <= Region(z + reach); rz++)
             foreach (var site in InRegion(rx, rz).Sites)
                 if (site.Residence is { } home && Vector3.Distance(home.Door, place) <= distance) yield return home;
+    }
+
+    /// <summary>What an untouched chest at this block (canonical coordinates) holds; null when no building has a <paramref name="chest"/> there.</summary>
+    public IReadOnlyList<(ushort Block, int Count)>? LootAt(int x, int y, int z, ushort chest)
+    {
+        foreach (var site in InRegion(Region(x), Region(z)).Sites)
+            if (y >= site.FloorY && site.Meets(x, y, z, x, y, z) && site.At(x - site.X, y - site.FloorY, z - site.Z) == chest)
+                return site.LootAt(x - site.X, y - site.FloorY, z - site.Z);
+        return null;
     }
 
     /// <summary>Whether a plant at this block (canonical coordinates) would grow into a building or on a path.</summary>

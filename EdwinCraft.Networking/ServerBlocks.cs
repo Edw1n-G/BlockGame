@@ -46,6 +46,9 @@ public sealed class ServerBlocks
     /// <summary>Advances the clock the rate limit uses.</summary>
     public void Advance(double seconds) => _now += Math.Max(0, seconds);
 
+    /// <summary>Raised with the player just before an accepted edit changes the world.</summary>
+    public event Action<int, BlockChange>? Changing;
+
     public void Admit(ConnectedPlayer sender, BlockEditsPacket packet)
     {
         if (_stateOf(sender.PlayerId) is not { } state) return;
@@ -59,6 +62,7 @@ public sealed class ServerBlocks
             if (ok)
             {
                 tokens -= 1;
+                Changing?.Invoke(sender.PlayerId, change);
                 _setBlock(change.X, change.Y, change.Z, change.Block);
                 _edits[(change.X, change.Y, change.Z)] = change.Block;
                 _accepted.Add(change);

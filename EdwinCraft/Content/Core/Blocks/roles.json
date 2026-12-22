@@ -12,6 +12,7 @@
   "water": "core:water",
   "lava": "core:lava",
   "bed": "core:bed",
+  "chest": "core:chest",
   "sapling": "core:tree_sapling",
   "path": "core:path",
   "starting_block": "core:dirt"

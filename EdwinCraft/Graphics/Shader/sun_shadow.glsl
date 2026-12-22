@@ -47,7 +47,9 @@ float sunAt(vec3 from, uint casters)
 float sunOn(vec3 at, vec3 normal, uint casters)
 {
     if (uSunShadow <= 0.0) return 1.0;
-    float turned = 1.0 - uSunShadow * (1.0 - smoothstep(0.0, 0.12, dot(normal, uSunDirection)));
+    float towards = dot(normal, uSunDirection);
+    if (towards <= 0.0) return 1.0 - uSunShadow; // As dark as it gets: no ray has to look.
+    float turned = 1.0 - uSunShadow * (1.0 - smoothstep(0.0, 0.12, towards));
     // A little off the surface, so it does not shade itself.
     return min(turned, sunAt(at + normal * 0.01, casters));
 }

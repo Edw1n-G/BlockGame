@@ -99,6 +99,13 @@ namespace EdwinCraft.Graphics
                 _gl.UniformMatrix4(location, (uint)values.Length, false, (float*)data);
         }
 
+        /// <summary>Sets a four-component vector; ignores uniforms the program does not have.</summary>
+        public void SetUniform(string name, Vector4 value)
+        {
+            int location = GetUniformLocation(name);
+            if (location != -1) _gl.Uniform4(location, value.X, value.Y, value.Z, value.W);
+        }
+
         /// <summary>Sets a vec4 array uniform from its first element; ignored when the shader has no such uniform.</summary>
         public unsafe void SetUniform(string name, ReadOnlySpan<Vector4> values)
         {

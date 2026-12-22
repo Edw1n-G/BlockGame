@@ -35,7 +35,8 @@ public static class PassOrder
 /// <c>CullingPosition</c> belong to the player's camera also while the debug camera is on: passes cull with these, never
 /// with View and Projection, so the debug camera shows what the player's view keeps. In a wrap-around world test the copy
 /// nearest <c>CullingPosition</c>. <c>Occlusion</c> hides what lies behind the terrain; it is null when the frame has no
-/// occlusion culling, and set only while the viewer is the culling camera.
+/// occlusion culling, and set only while the viewer is the culling camera. <c>CarriedLight</c> is the light in the
+/// player's hand: position relative to the viewer and brightness (see carried_light.glsl).
 /// </summary>
 public readonly record struct FrameContext(
     Matrix4x4 View,
@@ -52,4 +53,5 @@ public readonly record struct FrameContext(
     TextureArray TerrainTexture,
     Frustum CullingFrustum,
     Vector3 CullingPosition,
-    ObjectOcclusion? Occlusion);
+    ObjectOcclusion? Occlusion,
+    Vector4 CarriedLight);

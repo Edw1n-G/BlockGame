@@ -51,7 +51,8 @@ public sealed class HandPass(GL gl, CharacterModel? player, HandMotion motion, B
         {
             _arm.Update(Shoulder, hand, ElbowSide, move);
             _draw[0] = new CharacterDraw(player!, Vector3.Zero, 0, _arm.Pose);
-            _renderer.Draw(_draw, Vector3.Zero, Matrix4x4.Identity, projection, frame.Daylight, frame.FogColor, 0, 0);
+            _renderer.Draw(_draw, Vector3.Zero, Matrix4x4.Identity, projection, frame.Daylight, frame.FogColor, 0, 0,
+                carriedLight: new Vector4(hand, frame.CarriedLight.W));
         }
         if (motion.Block != 0) DrawBlock(frame, projection, hand, move);
         gl.DepthRange(0, 1);
@@ -68,6 +69,7 @@ public sealed class HandPass(GL gl, CharacterModel? player, HandMotion motion, B
         _shader.SetUniform("uLayers[0]", _layers);
         _shader.SetUniform("uTexture", 0);
         _shader.SetUniform("uDaylight", frame.Daylight);
+        _shader.SetUniform("uGlow", blocks.GetLightEmission(motion.Block) > 0 ? 1f : 0f);
         frame.TerrainTexture.Bind(TextureUnit.Texture0);
         gl.BindVertexArray(_vao);
         gl.DrawArrays(PrimitiveType.Triangles, 0, 36);

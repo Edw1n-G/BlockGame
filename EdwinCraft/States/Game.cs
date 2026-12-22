@@ -257,6 +257,7 @@ public class Game : IStates
         _systems.Add(new Combat(_player, _characters, () => _multiplayer, (position, sound) => _ambience?.PlayEffect(position, sound)));
 
         _systems.Add(new Hand(_gl, _player, _inputManager, _characters.Models.GetValueOrDefault(CharacterCast.PlayerModelName), _playerRenderer, registry));
+        _systems.Add(new CarriedLight(_player, registry, _playerRenderer));
         _cameras = new CameraRig(_playerCamera, _playerRenderer, _playerMovement, world, _inputManager);
         _systems.Add(_cameras);
         _weather = new Weather(world, registry, _playerRenderer, _player,

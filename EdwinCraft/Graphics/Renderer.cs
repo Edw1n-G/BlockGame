@@ -267,6 +267,7 @@ public class Renderer : IDisposable
         // Wrapped hourly so the float keeps its precision in long sessions (moving textures jump once an hour).
         _activeShader.AnimationTime = (float)(_cloudClock.Elapsed.TotalSeconds % 3600);
         _activeShader.FieldOfView = settings.FieldOfView * (Zoomed ? ZoomFactor : 1 + SprintFovBoost * SprintFovBlend);
+        _activeShader.CarriedLight = CarriedLight;
         Frustum frustum = _activeShader.Use(_gl, _camera, ViewCamera);
         if (settings.SkyGradient && _sky != null && !CameraInWater && !CameraInLava)
         {
@@ -325,7 +326,7 @@ public class Renderer : IDisposable
                 (ViewCamera ?? _camera).Position, _activeShader.Daylight, _activeShader.FogColor,
                 _activeShader.FogEnd * ShaderManager.FogStartFraction, _activeShader.FogEnd, ViewportHeight,
                 EdwinCraft.Window.WindowSetup.Window.FramebufferSize.Y, CameraInWater, _terrainTexture, frustum, _camera.Position,
-                _pagedMeshes?.Culler?.Objects);
+                _pagedMeshes?.Culler?.Objects, _activeShader.RelativeCarriedLight);
             foreach (var pass in _passes) pass.Draw(frame);
         }
 
@@ -450,6 +451,8 @@ public class Renderer : IDisposable
     public bool Zoomed { get; set; }
     /// <summary>0 = normal field of view, 1 = fully widened for sprinting; eased by <see cref="EaseSprintFov"/>.</summary>
     public float SprintFovBlend { get; set; }
+    /// <summary>Light in the player's hand: world position and brightness in [0, 1].</summary>
+    public System.Numerics.Vector4 CarriedLight { get; set; }
     /// <summary>Extra field of view at full sprint (0.12 = 12 % wider).</summary>
     public const float SprintFovBoost = 0.12f;
     /// <summary>How fast the sprint field of view follows the sprint key, per second.</summary>

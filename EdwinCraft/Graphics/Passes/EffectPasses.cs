@@ -61,7 +61,7 @@ public sealed class CharacterPass(GL gl) : IRenderPass
     {
         if (Draws.Count == 0) return;
         _renderer.Draw(Draws, frame.ViewerPosition, frame.View, frame.Projection, frame.Daylight, frame.FogColor, frame.FogStart, frame.FogEnd,
-            frame.CullingFrustum, frame.CullingPosition, frame.Occlusion);
+            frame.CullingFrustum, frame.CullingPosition, frame.Occlusion, frame.CarriedLight);
     }
 
     public void Dispose() => _renderer.Dispose();

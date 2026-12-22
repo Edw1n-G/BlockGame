@@ -41,10 +41,8 @@ public sealed class Hand : IGameSystem
         float speed = seconds > 0 && _player.Body is { OnGround: true } ? new Vector2(moved.X, moved.Z).Length() / seconds : 0;
         // A jump of the position (respawn, world wrap) is no step.
         if (speed > 20) speed = 0;
-        ushort selected = _player.SelectedBlockId;
-        ushort held = _player.IsWalking && _player.Inventory.Count(selected) == 0 ? (ushort)0 : selected;
         bool hitting = _player.InteractionEnabled && _input.IsActionPressed(Actions.DestroyBlock);
-        _motion.Update(seconds, held, speed, new Vector2(_player.Camera.Yaw, _player.Camera.Pitch), hitting);
+        _motion.Update(seconds, _player.HeldBlockId, speed, new Vector2(_player.Camera.Yaw, _player.Camera.Pitch), hitting);
     }
 
     public void BeforeRender(Camera viewer, bool paused)

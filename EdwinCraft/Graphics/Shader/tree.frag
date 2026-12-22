@@ -3,6 +3,8 @@
 in vec3 fragColor;
 in vec3 fragUv;
 in float fragHorizontalDistance;
+in vec3 fragCarriedLight;
+#include "add_light.glsl"
 in float fragFadeDistance;
 
 uniform sampler2DArray uTexture; // TreeTextures: barks and leaf cards, nearest texels
@@ -27,7 +29,7 @@ void main()
     }
     vec4 texel = texture(uTexture, fragUv);
     if (texel.a < 0.5) discard; // Leaf cards are cut out, no sorting needed.
-    vec3 color = texel.rgb * fragColor * uDaylight;
+    vec3 color = texel.rgb * fragColor * addLight(vec3(uDaylight), fragCarriedLight);
     if (uFogEnd > 0.0)
         color = mix(color, uFogColor, smoothstep(uFogStart, uFogEnd, fragHorizontalDistance));
     outColor = vec4(color, 1.0);

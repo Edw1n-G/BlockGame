@@ -23,6 +23,8 @@ uniform bool uDetailed;
 uniform sampler2DArray uTexture;
 uniform float uGrassLayer;
 uniform float uDaylight;
+#include "carried_light.glsl"
+#include "add_light.glsl"
 
 out vec3 fragColor;
 out float fragHorizontalDistance;
@@ -133,6 +135,7 @@ void main()
     vec4 ao = vec4(aoLookup[light & 3u], aoLookup[(light >> 2) & 3u], aoLookup[(light >> 4) & 3u], aoLookup[(light >> 6) & 3u]);
     color *= mix(mix(ao.w, ao.z, spot.x), mix(ao.x, ao.y, spot.x), spot.y);
     float blockLight = float((light >> 8) & 15u) / 15.0;
-    fragColor = color * max(vec3(uDaylight), blockLight * blockLight * vec3(1.0, 0.82, 0.55) * 1.1);
+    vec3 lit = max(vec3(uDaylight), blockLight * blockLight * vec3(1.0, 0.82, 0.55) * 1.1);
+    fragColor = color * addLight(lit, carriedLight(root));
     fragHorizontalDistance = length(position.xz);
 }

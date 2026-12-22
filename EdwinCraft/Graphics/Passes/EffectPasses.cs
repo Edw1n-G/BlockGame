@@ -29,7 +29,7 @@ public sealed class ParticlePass(Gpu gpu, BlockParticles particles) : IRenderPas
     public void Draw(in FrameContext frame)
     {
         if (particles.Count == 0) return;
-        _renderer.Draw(particles, frame.Origin, frame.View, frame.Projection, frame.TerrainTexture, frame.ViewportHeight, frame.Daylight);
+        _renderer.Draw(particles, frame.Origin, frame.View, frame.Projection, frame.TerrainTexture, frame.ViewportHeight, frame.Light);
     }
 
     public void Dispose() => _renderer.Dispose();

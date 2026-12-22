@@ -51,7 +51,7 @@ public sealed class HandPass(Gpu gpu, CharacterModel? player, HandMotion motion,
         var hand = motion.Block != 0 ? HandWithBlock : EmptyHand;
         // The hand has its own space, so all lights together become one in the hand, as bright as they are at the eyes.
         _light.Carried[0] = new Vector4(hand, CarriedLight);
-        _light.SetSun(frame.Light);
+        _light.SetWorld(frame.Light);
         if (_arm != null)
         {
             _arm.Update(Shoulder, hand, ElbowSide, move);

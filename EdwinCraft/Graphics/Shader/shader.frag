@@ -25,6 +25,7 @@ uniform float uDaylight;
 #include "carried_light.glsl"
 #include "add_light.glsl"
 #include "sun_shadow.glsl"
+#include "light_grid.glsl"
 uniform ivec3 uCameraBlock;
 uniform vec3 uCameraFraction;
 // Texture layers of grass tops and leaves, tinted by region so large meadows and forests are not one flat green; -1 for none.
@@ -109,13 +110,15 @@ void main()
 #endif
     if (abs(fragTexCoords.z - uGrassLayer) < 0.5 || abs(fragTexCoords.z - uLeavesLayer) < 0.5)
         texColor.rgb *= foliageTint(fragWorld.xz);
-    // Lanterns light their surroundings with a warm colour; whichever is brighter, daylight or lantern light, wins.
     float blockLight = clamp(fragBlockLight, 0.0, 1.0);
     vec3 relative = fragWorld - vec3(uCameraBlock) - uCameraFraction;
-    float daylight = uDaylight * sunOn(relative, fragNormal, SHADOW_OF_WORLD | SHADOW_OF_CHARACTERS);
-    vec3 light = max(vec3(daylight), blockLight * blockLight * vec3(1.0, 0.82, 0.55) * 1.1);
+    // Half a block out of the face: the middle of the cell the light comes through.
+    vec2 grid = gridLight(relative + 0.5 * fragNormal);
+    // Where the sky does not reach, no ray has to look for the sun.
+    float daylight = grid.x > 0.0 ? uDaylight * sunOn(relative, fragNormal, SHADOW_OF_WORLD | SHADOW_OF_CHARACTERS) : uDaylight;
+    // Lantern light comes with the mesh here, so it also shows beyond the grid.
+    vec3 light = max(vec3(daylightAt(daylight, grid)), lanternLight(blockLight));
     if (uCarriedLights[0].w > 0.0)
-        // Half a block out of the face: the middle of the cell the light comes through.
         light = addLight(light, carriedLight(relative, 0.5 * fragNormal));
     // Corner values lie in 0..1; clamp in case a driver still evaluates slightly outside the face.
     vec3 color = texColor.rgb * clamp(fragbrightness, 0.0, 1.0) * light;

@@ -29,7 +29,9 @@ public sealed class TreePreview : IStates
     private const float Spacing = 15f;
 
     private Gpu _gpu = null!;
-    private LightWaysTexture? _lightWays; // Empty here, but the shaders read it.
+    // Empty here, but the shaders read them.
+    private LightWaysTexture? _lightWays;
+    private LightGridTexture? _lightGrid;
     private TreeRenderer? _trees;
     private CharacterRenderer? _characters;
     private CharacterAnimator? _player;
@@ -63,6 +65,7 @@ public sealed class TreePreview : IStates
     {
         _gpu = gpu;
         _lightWays = new LightWaysTexture(gpu);
+        _lightGrid = new LightGridTexture(gpu);
         _trees = new TreeRenderer(gpu);
         _characters = new CharacterRenderer(gpu);
         inputManager.UnlockMouse();
@@ -185,6 +188,8 @@ public sealed class TreePreview : IStates
     {
         _lightWays?.Dispose();
         _lightWays = null;
+        _lightGrid?.Dispose();
+        _lightGrid = null;
         foreach (var (mesh, _) in _rows) _trees?.Delete(mesh);
         _rows.Clear();
         _trees?.Dispose();

@@ -9,6 +9,7 @@ out vec4 outColor;
 #include "carried_light.glsl"
 #include "add_light.glsl"
 #include "sun_shadow.glsl"
+#include "light_grid.glsl"
 
 void main()
 {
@@ -16,5 +17,7 @@ void main()
     if (texel.a < 0.5) discard; // Glass and leaves: holes instead of blending.
     // The hand has a space of its own: the light at the eyes counts.
     float daylight = uDaylight * sunAt(vec3(0.0), SHADOW_OF_WORLD);
-    outColor = vec4(texel.rgb * max(addLight(vec3(fragLight * daylight), carriedLight(uCarriedLights[0].xyz, vec3(0.0)) * fragLight), vec3(uGlow)), 1.0);
+    vec2 grid = gridLight(vec3(0.0));
+    vec3 light = max(vec3(daylightAt(daylight, grid)), lanternLight(grid.y));
+    outColor = vec4(texel.rgb * max(addLight(fragLight * light, carriedLight(uCarriedLights[0].xyz, vec3(0.0)) * fragLight), vec3(uGlow)), 1.0);
 }

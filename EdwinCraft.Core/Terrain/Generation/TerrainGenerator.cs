@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Common;
@@ -175,12 +176,18 @@ public class TerrainGenerator
                     if (startY + y * stepSize < SeaLevel) blocks.AsSpan((x * size + y) * size, size).Fill(_waterId);
                 return blocks;
             }
+            if (IsAllStone(field, size, stepSize))
+            {
+                blocks.AsSpan().Fill(_stoneId);
+                return blocks;
+            }
 
             for (int x = 0; x < size; x++)
             {
                 for (int z = 0; z < size; z++)
                 {
-                    Biome biome = _settings.Biomes ? Biomes.At(_settings.Seed, startX + x * stepSize, startZ + z * stepSize) : Biome.Meadow;
+                    // Only cells at the surface ask for it, and most columns have none.
+                    Biome? columnBiome = null;
                     for (int y = 0; y < size; y++)
                     {
                         int globalY = startY + y * stepSize;
@@ -197,6 +204,13 @@ public class TerrainGenerator
                         {
                             bool isTopSolidBlock = !IsSolid(densityAbove);
                             bool isNearSurface = isTopSolidBlock || IsNearSurface(density, densityAbove, stepSize);
+                            if (!isNearSurface)
+                            {
+                                blocks[blockIndex] = _stoneId;
+                                continue;
+                            }
+                            Biome biome = columnBiome ??= _settings.Biomes
+                                ? Biomes.At(_settings.Seed, startX + x * stepSize, startZ + z * stepSize) : Biome.Meadow;
 
                             if (isTopSolidBlock && biome == Biome.Snowy && globalY >= SeaLevel)
                             {
@@ -219,13 +233,9 @@ public class TerrainGenerator
                             {
                                 blocks[blockIndex] = biome == Biome.Desert && _sandId != 0 ? _sandId : _grassId;
                             }
-                            else if (isNearSurface)
-                            {
-                                blocks[blockIndex] = biome == Biome.Desert && _sandId != 0 ? _sandId : _dirtId;
-                            }
                             else
                             {
-                                blocks[blockIndex] = _stoneId;
+                                blocks[blockIndex] = biome == Biome.Desert && _sandId != 0 ? _sandId : _dirtId;
                             }
                         }
                         else if (belowSea && globalY < SeaLevel)
@@ -626,5 +636,32 @@ public class TerrainGenerator
     }
 
     private const float SurfaceDepthBlocks = 4;
+
+    /// <summary>
+    /// Whether no cell of the field is air, a top block or near the surface: most chunks underground. The same tests as
+    /// <see cref="IsSolid"/> and <see cref="IsNearSurface"/>, several cells at a time.
+    /// </summary>
+    internal static bool IsAllStone(ReadOnlySpan<float> field, int size, int stepSize)
+    {
+        int plane = size * (size + 1);
+        for (int z = 0; z < size; z++)
+        {
+            var cells = field.Slice(z * plane, size * size);
+            var above = field.Slice(z * plane + size, size * size);
+            int i = 0;
+            for (; i <= cells.Length - Vector<float>.Count; i += Vector<float>.Count)
+            {
+                var d = new Vector<float>(cells[i..]);
+                var up = new Vector<float>(above[i..]);
+                if (!Vector.LessThanAll(d, Vector<float>.Zero) || !Vector.LessThanAll(up, Vector<float>.Zero)) return false;
+                var gradient = up - d;
+                var near = Vector.GreaterThan(gradient, Vector<float>.Zero) & Vector.LessThanOrEqual(-d * stepSize, SurfaceDepthBlocks * gradient);
+                if (near != Vector<int>.Zero) return false;
+            }
+            for (; i < cells.Length; i++)
+                if (!IsSolid(cells[i]) || !IsSolid(above[i]) || IsNearSurface(cells[i], above[i], stepSize)) return false;
+        }
+        return true;
+    }
     
 }

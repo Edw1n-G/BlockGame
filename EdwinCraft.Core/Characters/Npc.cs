@@ -56,15 +56,29 @@ public sealed class Npc : Entity
             Walking = false;
             return true;
         }
-        // Run away from the attacker.
-        _flee = FleeSeconds;
-        Walking = true;
-        _heading = CharacterAnimator.YawOf(away.X, away.Y);
-        _stateLeft = FleeSeconds;
+        RunFrom(attacker);
+        foreach (var mate in Herd)
+            if (mate != this && !mate.KnockedOut && Vector3.Distance(mate.Body.Position, Body.Position) < AlarmDistance) mate.RunFrom(attacker);
         return true;
     }
 
-    public Vector3 Home { get; }
+    /// <summary>Runs away from <paramref name="threat"/> for <see cref="FleeSeconds"/>.</summary>
+    private void RunFrom(Vector3 threat)
+    {
+        var away = new Vector2(Body.Position.X - threat.X, Body.Position.Z - threat.Z);
+        _flee = _stateLeft = FleeSeconds;
+        Walking = true;
+        if (away.LengthSquared() > 1e-4f) _heading = CharacterAnimator.YawOf(away.X, away.Y);
+    }
+
+    /// <summary>A hit scares the herd members this near to the one that was hit.</summary>
+    public const float AlarmDistance = 12f;
+
+    /// <summary>The animals it appeared with, itself included; empty for loners.</summary>
+    public IReadOnlyList<Npc> Herd { get; internal set; } = [];
+
+    /// <summary>What it strolls around: where it appeared, or its herd's first member did.</summary>
+    public Vector3 Home { get; internal set; }
     public bool Walking { get; private set; }
     /// <summary>Horizontal speed reached in the last update, in blocks per second.</summary>
     public float Speed { get; private set; }

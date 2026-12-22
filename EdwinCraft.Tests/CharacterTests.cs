@@ -322,7 +322,7 @@ public sealed class CharacterTests
         var models = CharacterModel.LoadDirectory(CharacterFolder);
         var kinds = models.Where(m => m.Key != "player").Select(m => m.Value).ToList();
         bool Ground(int x, int y, int z) => y < 10;
-        var population = new NpcPopulation(kinds, Ground, (_, _, _) => false, Ground, new Random(1)) { MaxCount = 3 };
+        var population = new NpcPopulation(kinds, Ground, (_, _, _) => false, Ground, new Random(1)) { MaxCount = 3, MaxAnimals = 0 };
         var player = new Vector3(0, 10, 0);
         for (int i = 0; i < 10 * 20; i++) population.Update(0.05f, player);
         Assert.Equal(3, population.Npcs.Count);

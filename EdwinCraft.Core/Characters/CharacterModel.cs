@@ -176,6 +176,7 @@ public sealed class CharacterModel
         if (npc == null) return NpcTraits.Default;
         if (npc.Weight is <= 0) throw new FormatException("npc weight must be above 0");
         if (npc.HomeRadius is <= 0) throw new FormatException("npc homeRadius must be above 0");
+        if (npc.Herd is < 1 or > NpcPopulation.MaxHerd) throw new FormatException($"npc herd must be 1 to {NpcPopulation.MaxHerd}");
         var biomes = (npc.Biomes ?? []).Select(b => Enum.TryParse<Terrain.Generation.Biome>(b, ignoreCase: true, out var biome)
             ? biome : throw new FormatException($"unknown npc biome '{b}' (one of {string.Join(", ", Enum.GetNames<Terrain.Generation.Biome>())})")).ToArray();
         var time = npc.Time == null ? NpcTime.Any : Enum.TryParse<NpcTime>(npc.Time, ignoreCase: true, out var t)
@@ -183,7 +184,7 @@ public sealed class CharacterModel
         return new NpcTraits
         {
             Weight = npc.Weight ?? 1, Biomes = biomes, Time = time,
-            HomeRadius = npc.HomeRadius ?? NpcTraits.Default.HomeRadius, Voice = npc.Voice,
+            HomeRadius = npc.HomeRadius ?? NpcTraits.Default.HomeRadius, Voice = npc.Voice, Animal = npc.Animal ?? false, Herd = npc.Herd ?? 1,
         };
     }
 
@@ -293,6 +294,8 @@ public sealed class CharacterModel
         public List<string>? Biomes { get; set; }
         public string? Time { get; set; }
         public float? HomeRadius { get; set; }
+        public bool? Animal { get; set; }
+        public int? Herd { get; set; }
         public string? Voice { get; set; }
     }
 

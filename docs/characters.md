@@ -29,7 +29,7 @@ The shipped `player`, `villager` and `critter` follow these rules:
 The meshes are generated with Blender (4.x, headless) by `tools/characters/build_characters.py`:
 
 ```
-blender -b --python tools/characters/build_characters.py -- [player] [villager] [critter] [witch] ...
+blender -b --python tools/characters/build_characters.py -- [player] [villager] [critter] [cow] ...
 ```
 
 The script is split into `common.py` (coordinates, paint helpers, joint graphs), `pipeline.py` (skin mesh, rig, UVs,
@@ -166,18 +166,19 @@ Every model needs at least `idle`; missing clips fall back as listed.
 
 Deliberately simple, like older games: an NPC stands for 1.5-5 s, then picks a direction and strolls for 1.5-4.5 s,
 turning smoothly. Ledges of one block are climbed, higher walls make it hop and then pick another direction, it turns
-back before stepping into water, and beyond its `homeRadius` (default 10 blocks) from where it appeared it heads home. Up to six NPCs are kept
+back before stepping into water, and beyond its `homeRadius` (default 10 blocks) from where it appeared it heads home. Up to six people and ten animals are kept
 12-36 blocks around the player on dry, loaded ground (not on leaves); those farther than 72 blocks are removed. NPCs are
 not saved. The "NPCs" checkbox in the settings switches them off.
 
 NPCs call out now and then (every 8-25 s, only within 20 blocks of the player): the game plays
 `Content/Core/Sounds/npc_<name>.wav` (or its variants `npc_<name>_0.wav`, `_1.wav`, ...) at the NPC's head.
 Kinds without such a file stay silent. The shipped voices (witch cackle, jester bells and giggle, vampire hiss,
-official clearing his throat) are ElevenLabs sound effects.
+official clearing his throat, and the calls of cow, chicken and pig) are ElevenLabs sound effects.
 
 Shipped NPC kinds: `villager`, `critter`, `witch` (hunched over a staff, limps), `jester` (prances with high knees and
-raised hands, dances when idle), `vampire` (stiff glide, only the head turns) and `official` (brisk walk, checks his
-watch).
+raised hands, dances when idle), `vampire` (stiff glide, only the head turns), `official` (brisk walk, checks his
+watch) and two farm animals: `cow` (grazes, swishes its tail) and `chicken` (pecks, flaps when it runs or falls). The
+`critter` is a spotted pig.
 
 ### Spawning
 
@@ -193,10 +194,12 @@ Each NPC kind's `npc` block says where and when it appears; a kind without one s
 | `biomes` | Biomes it spawns in: `meadow`, `forest`, `plains`, `desert`, `snowy`; empty or missing means all. With biomes off in the settings, every biome fits. |
 | `time` | `any` (default), `day` or `night` (night is when the day-night light is mostly dark). |
 | `homeRadius` | How far it strolls from where it appeared, in blocks (default 10). |
+| `animal` | Animals have their own limit (ten around the player), so they never take the place of people (default false). |
+| `herd` | Most members that appear together, 1 to 8 (default 1). They stroll around one shared home, and a hit scares all of them. |
 | `voice` | Sound name of its call; default `npc_<name>`. |
 
 Shipped: villagers (most common) and the jester and official by day in open land, the witch in forests, meadows and snow,
-the vampire only at night, critters everywhere. A spot that no kind fits stays empty.
+the vampire only at night, cows in meadows and plains, chickens there and in forests, critters everywhere. A spot that no kind fits stays empty.
 
 ## Making a new NPC
 

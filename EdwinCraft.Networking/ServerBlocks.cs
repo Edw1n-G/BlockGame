@@ -5,7 +5,7 @@ using EdwinCraft.Core.Player;
 namespace EdwinCraft.Networking;
 
 /// <summary>
-/// The server's authority over block edits. A player's edits are accepted when every block id exists, each cell is
+/// The server's authority over block edits. A player's edits are accepted when every block id exists and can stand in the world (tools cannot), each cell is
 /// within <see cref="MaxEditReach"/> of the player's eyes on the server, and the player stays under
 /// <see cref="EditsPerSecond"/> (a token bucket); accepted edits change the server's world, are kept for players who
 /// join later and go out to everyone. A rejected edit is answered with the server's block for that cell, so the
@@ -25,18 +25,20 @@ public sealed class ServerBlocks
     private readonly Action<int, int, int, ushort> _setBlock;
     private readonly int _blockCount;
     private readonly Func<int, PlayerSimState?> _stateOf;
+    private readonly Func<ushort, bool> _canStand;
     private readonly Dictionary<(int X, int Y, int Z), ushort> _edits = new();
     private readonly List<BlockChange> _accepted = new();
     private readonly Dictionary<int, List<BlockChange>> _corrections = new();
     private readonly Dictionary<int, (float Tokens, double At)> _buckets = new();
     private double _now;
 
-    public ServerBlocks(Func<int, int, int, ushort> getBlock, Action<int, int, int, ushort> setBlock, int blockCount, Func<int, PlayerSimState?> stateOf)
+    public ServerBlocks(Func<int, int, int, ushort> getBlock, Action<int, int, int, ushort> setBlock, int blockCount, Func<int, PlayerSimState?> stateOf, Func<ushort, bool>? canStand = null)
     {
         _getBlock = getBlock;
         _setBlock = setBlock;
         _blockCount = blockCount;
         _stateOf = stateOf;
+        _canStand = canStand ?? (_ => true);
     }
 
     /// <summary>Cells changed since the server started.</summary>
@@ -58,7 +60,7 @@ public sealed class ServerBlocks
         foreach (var change in packet.Changes)
         {
             var center = new Vector3(change.X + 0.5f, change.Y + 0.5f, change.Z + 0.5f);
-            bool ok = change.Block < _blockCount && InReach(center, eye, change.Block != 0) && tokens >= 1;
+            bool ok = change.Block < _blockCount && _canStand(change.Block) && InReach(center, eye, change.Block != 0) && tokens >= 1;
             if (ok)
             {
                 tokens -= 1;

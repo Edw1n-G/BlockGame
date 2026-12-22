@@ -1,3 +1,4 @@
+using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Player;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Diagnostics;
@@ -45,6 +46,10 @@ public sealed class HudState
     public string SelectedBlockName { get; set; } = "";
     public ushort SelectedBlockId { get; set; }
     public IReadOnlyList<(int Key, ushort BlockId, string Label)> Hotbar { get; set; } = [];
+    /// <summary>The best carried tool of each kind while walking.</summary>
+    public IReadOnlyList<Tool> Tools { get; set; } = [];
+    /// <summary>The one of <see cref="Tools"/> the player is working with right now; null for none.</summary>
+    public Tool? ToolInUse { get; set; }
     public IReadOnlyList<Recipe> Recipes { get; set; } = [];
 
     // Menus.

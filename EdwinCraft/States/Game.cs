@@ -411,6 +411,8 @@ public class Game : IStates
         hud.SelectedBlockName = _player.SelectedBlockName;
         hud.SelectedBlockId = _player.SelectedBlockId;
         hud.Hotbar = _player.HotbarLabels;
+        hud.Tools = _player.IsWalking ? Toolbox.Best(_player.Inventory, _context.BlockRegistry) : [];
+        hud.ToolInUse = _player.ToolInUse;
         hud.Recipes = _recipes;
         hud.Paused = _paused;
         hud.CraftingOpen = _craftingOpen;

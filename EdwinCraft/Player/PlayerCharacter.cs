@@ -136,7 +136,7 @@ public class PlayerCharacter : IDisposable
     /// <summary>Selects a block by name; unknown names and air are ignored.</summary>
     public void SelectBlock(string name)
     {
-        if (Registry.TryGetBlockId(name, out ushort id) && id != 0) Choose(id);
+        if (Registry.TryGetBlockId(name, out ushort id) && id != 0 && Registry.CanStand(id)) Choose(id);
     }
 
     /// <summary>Captures position, view direction, mode and selected block for saving.</summary>
@@ -171,8 +171,8 @@ public class PlayerCharacter : IDisposable
         int placeable = Registry.BlockCount - 1;
         if (placeable <= 0) return;
         int index = ((SelectedBlockId - 1 + steps) % placeable + placeable) % placeable;
-        // Not a choice of its own: an open door is a closed one that was used.
-        for (int skipped = 0; skipped < placeable && Rules.ItemOf((ushort)(index + 1)) != index + 1; skipped++)
+        // Not a choice of its own: an open door is a closed one that was used, and tools work without being held.
+        for (int skipped = 0; skipped < placeable && (Rules.ItemOf((ushort)(index + 1)) != index + 1 || !Registry.CanStand((ushort)(index + 1))); skipped++)
             index = ((index + Math.Sign(steps)) % placeable + placeable) % placeable;
         Choose((ushort)(index + 1));
     }
@@ -453,6 +453,7 @@ public class PlayerCharacter : IDisposable
         if (AimedTarget() is not { } hit) { _targetKey = null; TargetProgress = 0; return false; }
         if (hit.Key != _targetKey) { _targetKey = hit.Key; TargetProgress = 0; }
         Mining.Cancel();
+        ToolInUse = IsWalking && held ? hit.Tool : null;
         if (hit.BreakSeconds <= 0 || !IsWalking)
         {
             if (_targetCooldown > 0) return true;
@@ -511,6 +512,7 @@ public class PlayerCharacter : IDisposable
         else
         {
             Mining.Cancel();
+            ToolInUse = null;
             _heldDestroy.Update(destroyHeld, seconds, DestroyBlock);
         }
         _heldPlace.Update(_input.IsActionPressed(Actions.PlaceBlock), seconds, RepeatPlace);
@@ -541,14 +543,18 @@ public class PlayerCharacter : IDisposable
     /// <summary>Breaking takes time while walking (by block hardness); flying breaks instantly.</summary>
     public BlockMining Mining { get; } = new();
 
+    /// <summary>The tool the walking player is working with right now; null for bare hands or while doing nothing.</summary>
+    public Tool? ToolInUse { get; private set; }
+
     /// <summary>Mines the aimed block while the break button is held; breaks it when the progress is full.</summary>
     public void UpdateMining(double seconds, bool held)
     {
-        if (!InteractionEnabled) { Mining.Cancel(); return; }
+        if (!InteractionEnabled) { Mining.Cancel(); ToolInUse = null; return; }
         BlockResult hit = held ? AimRay() : default;
         (int, int, int)? target = hit.Hit ? (hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z) : null;
-        float hardness = hit.Hit ? Registry.GetHardness(GetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z)) : 0;
-        if (Mining.Update((float)seconds, target, hardness, held)) BreakBlock(hit);
+        ushort block = hit.Hit ? GetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z) : (ushort)0;
+        ToolInUse = block == 0 ? null : Toolbox.For(block, Inventory, Registry);
+        if (Mining.Update((float)seconds, target, Registry.GetHardness(block), held, ToolInUse?.Speed ?? 1)) BreakBlock(hit);
     }
 
     private void DestroyBlock()

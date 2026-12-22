@@ -37,6 +37,8 @@ public class Renderer : IDisposable
     private long _nextMemoryQuery;
     private BlockHighlight? _highlight;
     private GrassRenderer? _grass;
+    private SunShadows? _shadows; // Null without a card that can trace rays.
+    private readonly SceneLight _light = new() { Carried = Graphics.CarriedLights.Create() };
     /// <summary>Debug view (F9): terrain is drawn as triangle edges, so face and chunk structure show.</summary>
     public bool Wireframe { get; set; }
     /// <summary>Debug view: outlines the chunk the camera is in.</summary>
@@ -111,6 +113,7 @@ public class Renderer : IDisposable
         _highlight = new BlockHighlight(gpu);
         if (grassId != 0) _grass = new GrassRenderer(gpu, _meshes, (int)grass);
         _sky = new Sky(gpu);
+        if (gpu.Rays != null) _shadows = new SunShadows(gpu, _meshes, registry);
         _terrainTexture = terrainTexture;
     }
 
@@ -236,13 +239,12 @@ public class Renderer : IDisposable
         // Wrapped hourly so the float keeps its precision in long sessions (moving textures jump once an hour).
         _activeShader.AnimationTime = (float)(_cloudClock.Elapsed.TotalSeconds % 3600);
         _activeShader.FieldOfView = settings.FieldOfView * (Zoomed ? ZoomFactor : 1 + SprintFovBoost * SprintFovBlend);
-        _activeShader.CarriedLights = CarriedLights;
         Frustum frustum = _activeShader.Use(_camera, ViewCamera);
         if (settings.SkyGradient && _sky != null && !CameraInWater && !CameraInLava)
         {
             float time = TimeOfDay ?? 0.5f;
             float cover = settings.Clouds ? Clouds.Cover(RainIntensity) : 0;
-            var cloudColor = System.Numerics.Vector3.Lerp(_activeShader.FogColor, System.Numerics.Vector3.One * _activeShader.Daylight, 0.7f);
+            var cloudColor = System.Numerics.Vector3.Lerp(_activeShader.FogColor, System.Numerics.Vector3.One * _light.Daylight, 0.7f);
             _sky.Angle = DayCycle.SkyAngle(time);
             _sky.MoonPhase = MoonPhase;
             _sky.Draw(_activeShader.View, _activeShader.Projection, _activeShader.FogColor,
@@ -264,6 +266,11 @@ public class Renderer : IDisposable
         var target = _gpu.Target;
         var culler = _meshes.Culler;
         culler.Sync(ChunkProvider, FarTerrain?.Tree ?? (_nearTree ??= new LodTree(settings)), _camera.GetChunkCoord(_camera.Position));
+        var origin = _activeShader.Origin;
+        _light.SetCarried(CarriedLights, origin);
+        _shadows?.Update(ChunkProvider, culler.Changes, _camera.Position, Math.Min(settings.ShadowDistance, settings.RenderDistance * 16), origin,
+            _passes.OfType<IShadowCaster>(), _light, TimeOfDay ?? 0.5f, RainIntensity);
+        _light.SetOn(_activeShader.Shader);
         // What hides terrain is seen from the player, so the debug views draw without it.
         LodCuller.Target? occlusion = ViewCamera != null || Wireframe ? null
             : new(_activeShader.View * _activeShader.Projection, target.Width, target.Height, VertexSnapGrid);
@@ -272,17 +279,16 @@ public class Renderer : IDisposable
         coverage?.Work(culler.FrameCommands, culler.FrameFaces);
 
         if (settings.GrassDistance > 0 && !CameraInLava)
-            _grass?.Draw(ChunkProvider, frustum, _camera.Position, _activeShader, _terrainTexture,
+            _grass?.Draw(ChunkProvider, frustum, _camera.Position, _activeShader, _light, _terrainTexture,
                 GrassRadius(settings.GrassDistance, settings.RenderDistance), (int)target.Height, RainIntensity, culler.Objects);
 
-        var origin = _activeShader.Origin;
         if (_passes.Count > 0)
         {
             var frame = new EdwinCraft.Graphics.Passes.FrameContext(_activeShader.View, _activeShader.Projection, origin,
-                (ViewCamera ?? _camera).Position, _activeShader.Daylight, _activeShader.FogColor,
+                (ViewCamera ?? _camera).Position, _light, _activeShader.FogColor,
                 _activeShader.FogEnd * ShaderManager.FogStartFraction, _activeShader.FogEnd, (int)target.Height,
                 (int)_gpu.Screen.Height, CameraInWater, _terrainTexture, frustum, _camera.Position,
-                culler.Objects, _activeShader.RelativeCarriedLights);
+                culler.Objects);
             foreach (var pass in _passes) pass.Draw(frame);
         }
 
@@ -405,7 +411,8 @@ public class Renderer : IDisposable
             daylight += (1 - daylight) * 0.75f * Lightning;
         }
         foreach (var shader in new[] { _terrainshader, _fluidShader })
-            if (shader != null) { shader.FogColor = sky; shader.Daylight = daylight; }
+            if (shader != null) shader.FogColor = sky;
+        _light.Daylight = daylight;
         _gpu.Clear(new(sky, 1));
     }
     
@@ -419,6 +426,7 @@ public class Renderer : IDisposable
         _sky?.Dispose();
         _highlight?.Dispose();
         _grass?.Dispose();
+        _shadows?.Dispose();
         foreach (var pass in _passes) pass.Dispose();
         _passes.Clear();
         _disposed = true;

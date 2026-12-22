@@ -17,6 +17,9 @@ public sealed unsafe class VulkanDevice : IDisposable
     /// <summary>Set to 1 to run Vulkan's validation layer; its messages go to the error output.</summary>
     public const string ValidationVariable = "EDWINCRAFT_VULKAN_VALIDATION";
 
+    /// <summary>Set to off to do without ray tracing on a card that can, to compare cost and image on the same build.</summary>
+    public const string RayTracingVariable = "EDWINCRAFT_RAY_TRACING";
+
     private const string ValidationLayer = "VK_LAYER_KHRONOS_validation";
     private const string MemoryBudgetExtension = "VK_EXT_memory_budget";
 
@@ -31,6 +34,10 @@ public sealed unsafe class VulkanDevice : IDisposable
     public KhrSurface Surfaces { get; private set; } = null!;
     public KhrSwapchain Swapchains { get; private set; } = null!;
     public KhrPushDescriptor PushDescriptors { get; private set; } = null!;
+    /// <summary>Builds what rays are tested against; null when <see cref="HasRayQueries"/> is false.</summary>
+    public KhrAccelerationStructure? AccelerationStructures { get; private set; }
+    /// <summary>Whether shaders can send rays (<c>GL_EXT_ray_query</c>). The game must work without.</summary>
+    public bool HasRayQueries => AccelerationStructures != null;
     public PhysicalDeviceProperties Properties { get; private set; }
     public bool HasMemoryBudget { get; private set; }
     /// <summary>Name of the card and versions of Vulkan and the driver, for logs and benchmark evidence.</summary>
@@ -179,7 +186,13 @@ public sealed unsafe class VulkanDevice : IDisposable
         HasMemoryBudget = names.Contains(MemoryBudgetExtension);
         if (HasMemoryBudget) extensions.Add(MemoryBudgetExtension);
 
-        var features13 = new PhysicalDeviceVulkan13Features { SType = StructureType.PhysicalDeviceVulkan13Features };
+        string[] rayExtensions = [KhrAccelerationStructure.ExtensionName, "VK_KHR_ray_query", "VK_KHR_deferred_host_operations"];
+        bool rays = Array.TrueForAll(rayExtensions, names.Contains)
+            && !string.Equals(Environment.GetEnvironmentVariable(RayTracingVariable), "off", StringComparison.OrdinalIgnoreCase);
+        var rayQuery = new PhysicalDeviceRayQueryFeaturesKHR { SType = StructureType.PhysicalDeviceRayQueryFeaturesKhr };
+        var structures = new PhysicalDeviceAccelerationStructureFeaturesKHR { SType = StructureType.PhysicalDeviceAccelerationStructureFeaturesKhr, PNext = &rayQuery };
+
+        var features13 = new PhysicalDeviceVulkan13Features { SType = StructureType.PhysicalDeviceVulkan13Features, PNext = rays ? &structures : null };
         var features12 = new PhysicalDeviceVulkan12Features { SType = StructureType.PhysicalDeviceVulkan12Features, PNext = &features13 };
         var features11 = new PhysicalDeviceVulkan11Features { SType = StructureType.PhysicalDeviceVulkan11Features, PNext = &features12 };
         var supported = new PhysicalDeviceFeatures2 { SType = StructureType.PhysicalDeviceFeatures2, PNext = &features11 };
@@ -195,8 +208,13 @@ public sealed unsafe class VulkanDevice : IDisposable
         Require(supported.Features.LargePoints, "largePoints");
         Require(supported.Features.SamplerAnisotropy, "samplerAnisotropy");
 
-        features13 = new() { SType = StructureType.PhysicalDeviceVulkan13Features, DynamicRendering = true, Synchronization2 = true };
-        features12 = new() { SType = StructureType.PhysicalDeviceVulkan12Features, PNext = &features13, DrawIndirectCount = true };
+        rays = rays && rayQuery.RayQuery && structures.AccelerationStructure && features12.BufferDeviceAddress;
+        if (rays) extensions.AddRange(rayExtensions);
+
+        rayQuery = new() { SType = StructureType.PhysicalDeviceRayQueryFeaturesKhr, RayQuery = true };
+        structures = new() { SType = StructureType.PhysicalDeviceAccelerationStructureFeaturesKhr, PNext = &rayQuery, AccelerationStructure = true };
+        features13 = new() { SType = StructureType.PhysicalDeviceVulkan13Features, PNext = rays ? &structures : null, DynamicRendering = true, Synchronization2 = true };
+        features12 = new() { SType = StructureType.PhysicalDeviceVulkan12Features, PNext = &features13, DrawIndirectCount = true, BufferDeviceAddress = rays };
         features11 = new() { SType = StructureType.PhysicalDeviceVulkan11Features, PNext = &features12, ShaderDrawParameters = true };
         var enabled = new PhysicalDeviceFeatures2
         {
@@ -227,6 +245,7 @@ public sealed unsafe class VulkanDevice : IDisposable
         Queue = handle;
         Vk.TryGetDeviceExtension(Instance, Device, out KhrPushDescriptor pushDescriptors);
         PushDescriptors = pushDescriptors;
+        if (rays && Vk.TryGetDeviceExtension(Instance, Device, out KhrAccelerationStructure accelerationStructures)) AccelerationStructures = accelerationStructures;
         if (Surface.Handle != 0)
         {
             Vk.TryGetDeviceExtension(Instance, Device, out KhrSwapchain swapchains);

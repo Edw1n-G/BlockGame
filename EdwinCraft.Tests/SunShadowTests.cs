@@ -1,0 +1,65 @@
+using System.Numerics;
+using EdwinCraft.Core.Blocks;
+using EdwinCraft.Core.Characters;
+using EdwinCraft.Core.Common;
+using EdwinCraft.Core.Settings;
+using EdwinCraft.Graphics;
+using EdwinCraft.Graphics.Chunks;
+
+namespace EdwinCraft.Tests;
+
+/// <summary>What the sun's shadows are made of, as far as it needs no graphics card.</summary>
+public class SunShadowTests : EngineTestBase
+{
+    [Fact]
+    public void ShadeIsDeepestAtNoonAndGoneAtNightAndInTheRain()
+    {
+        Assert.Equal(SceneLight.DeepestShade, SceneLight.ShadeAt(0.5f, rain: 0));
+        Assert.Equal(0, SceneLight.ShadeAt(0.5f, rain: 1));
+        foreach (float time in new[] { 0f, 0.1f, 0.25f, 0.75f, 0.9f }) Assert.Equal(0, SceneLight.ShadeAt(time, rain: 0));
+        // It comes and goes without a jump.
+        for (float time = 0; time < 1; time += 0.001f)
+            Assert.True(MathF.Abs(SceneLight.ShadeAt(time + 0.001f, 0) - SceneLight.ShadeAt(time, 0)) < 0.02f);
+    }
+
+    [Fact]
+    public void OnlyWaterAndGlassLetLightThrough()
+    {
+        var blocks = new BlockRegistry();
+        blocks.InitializeHeadless();
+        uint[] clear = ChunkRayShapes.ClearLayers(blocks);
+        bool IsClear(string name)
+        {
+            Assert.True(blocks.TryGetBlockId(name, out ushort id));
+            int layer = blocks.Get(id, BlockRegistry.Top);
+            return (clear[layer >> 5] >> (layer & 31) & 1) != 0;
+        }
+        Assert.True(IsClear("core:water"));
+        Assert.True(IsClear("core:glass"));
+        foreach (string solid in new[] { "core:stone", "core:grass", "core:tree_leaves", "core:wood_planks" }) Assert.False(IsClear(solid));
+    }
+
+    [Fact]
+    public void EveryTriangleOfACharacterBelongsToOnePart()
+    {
+        foreach (var model in CharacterModel.LoadContent().Values)
+        {
+            float[] data = CharacterMesh.Build(model);
+            var parts = CharacterMesh.TrianglesByPart(data);
+            Assert.All(parts.Keys, part => Assert.InRange(part, 0, model.Parts.Count - 1));
+            Assert.Equal(Enumerable.Range(0, data.Length / CharacterMesh.Stride).Select(i => (uint)i), parts.Values.SelectMany(p => p).Order());
+        }
+    }
+
+    [Fact]
+    public void ReachIsKeptWithinItsLimitsAndSaved()
+    {
+        var settings = new GameSettings();
+        settings.SetShadowDistance(10_000);
+        Assert.Equal(GameSettings.MaxShadowDistance, settings.ShadowDistance);
+        settings.SetShadowDistance(48);
+        var loaded = new GameSettings();
+        UserSettings.From(settings).ApplyTo(loaded);
+        Assert.Equal(48, loaded.ShadowDistance);
+    }
+}

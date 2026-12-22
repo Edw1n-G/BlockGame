@@ -28,7 +28,7 @@ public sealed class CarriedBlockPass(Gpu gpu, IReadOnlyList<CharacterDraw> chara
         foreach (var c in characters)
         {
             // The number came from another player's game, which may be wrong.
-            if (c.Held == 0 || c.Held >= blocks.BlockCount) continue;
+            if (c.Hidden || c.Held == 0 || c.Held >= blocks.BlockCount) continue;
             if (!_palms.TryGetValue(c.Model, out var palm)) _palms[c.Model] = palm = FirstPersonArm.PalmOf(c.Model);
             if (palm is not { } hand) continue;
             if (!frame.CullingFrustum.IntersectsSphere(WorldWrap.NearestImage(c.Feet, frame.CullingPosition) + Vector3.UnitY, Reach)) continue;
@@ -84,8 +84,7 @@ public sealed class CarriedBlockPass(Gpu gpu, IReadOnlyList<CharacterDraw> chara
         viewRotation.M41 = viewRotation.M42 = viewRotation.M43 = 0;
         _shader.SetUniform("uView", viewRotation);
         _shader.SetUniform("uProjection", frame.Projection);
-        _shader.SetUniform("uDaylight", frame.Daylight);
-        CarriedLights.SetOn(_shader, frame.CarriedLights);
+        frame.Light.SetOn(_shader);
         _shader.SetUniform("uFogColor", frame.FogColor);
         _shader.SetUniform("uFogStart", frame.FogStart);
         _shader.SetUniform("uFogEnd", frame.FogEnd);

@@ -18,6 +18,8 @@ public class ShaderCompilerTests
     {
         string fragment = OtherFragments.GetValueOrDefault(vertex, Path.ChangeExtension(vertex, ".frag"));
         CheckProgram(Shader.CompileProgram(Shader.PathOf(vertex), Shader.PathOf(fragment)));
+        // As on a card that can trace rays.
+        CheckProgram(Shader.CompileProgram(Shader.PathOf(vertex), Shader.PathOf(fragment), [Shader.RayQueryDefine]));
     }
 
     [Fact]

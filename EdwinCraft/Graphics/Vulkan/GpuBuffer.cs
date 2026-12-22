@@ -21,6 +21,8 @@ public sealed unsafe class GpuBuffer : IDisposable
     private const BufferUsageFlags AllUsages = BufferUsageFlags.StorageBufferBit | BufferUsageFlags.UniformBufferBit |
         BufferUsageFlags.VertexBufferBit | BufferUsageFlags.IndexBufferBit | BufferUsageFlags.IndirectBufferBit |
         BufferUsageFlags.TransferSrcBit | BufferUsageFlags.TransferDstBit;
+    private const BufferUsageFlags RayUsages = BufferUsageFlags.ShaderDeviceAddressBit | BufferUsageFlags.AccelerationStructureStorageBitKhr |
+        BufferUsageFlags.AccelerationStructureBuildInputReadOnlyBitKhr;
 
     private readonly Gpu _gpu;
     private GpuAllocation _allocation;
@@ -34,7 +36,10 @@ public sealed unsafe class GpuBuffer : IDisposable
     {
         _gpu = gpu;
         Size = size;
-        var info = new BufferCreateInfo { SType = StructureType.BufferCreateInfo, Size = size, Usage = AllUsages };
+        var info = new BufferCreateInfo
+        {
+            SType = StructureType.BufferCreateInfo, Size = size, Usage = gpu.Device.HasRayQueries ? AllUsages | RayUsages : AllUsages
+        };
         var (vk, device) = (gpu.Device.Vk, gpu.Device.Device);
         Buffer handle;
         VulkanDevice.Check(vk.CreateBuffer(device, &info, null, &handle));

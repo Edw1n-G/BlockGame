@@ -29,10 +29,14 @@ out float fragHorizontalDistance;
 out vec3 fragCarriedLight;
 #include "carried_light.glsl"
 out float fragFadeDistance;
+// Where the vertex is without wind: the shape that casts the shadows does not sway.
+out vec3 fragStill;
+out vec3 fragNormal;
 
 void main()
 {
     vec3 p = (uModel * vec4(aPosition, 1.0)).xyz;
+    fragStill = uOrigin + p;
     float sway = float(aIds.w) / 65535.0;
     float phase = (aPosition.x * 0.7 + aPosition.z * 0.9) * 0.11;
     float gust = 0.6 + 0.4 * sin(uTime * 0.31 + phase * 0.5);
@@ -43,6 +47,7 @@ void main()
     gl_Position = uProjection * uViewRotation * vec4(relative, 1.0);
 
     vec3 n = normalize(mat3(uModel) * aNormal.xyz);
+    fragNormal = n;
     float direct = dot(n, uLightDirection);
     float light = aColor.a > 0.5
         ? 0.72 + 0.28 * clamp(direct * 0.5 + 0.5, 0.0, 1.0)

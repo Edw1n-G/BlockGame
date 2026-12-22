@@ -13,6 +13,8 @@ public sealed class TreeBatchMesh
     internal GpuBuffer? Vertices { get; init; }
     internal GpuBuffer? Indices { get; init; }
     public int IndexCount { get; internal set; }
+    /// <summary>What casts its shadow; null on a card that cannot trace rays.</summary>
+    internal RayShape? Shape { get; init; }
     /// <summary>World position the vertices are relative to.</summary>
     public Vector3 Origin { get; init; }
     /// <summary>Box around the vertices, relative to <see cref="Origin"/>, without wind.</summary>
@@ -110,17 +112,43 @@ public sealed class TreeRenderer : IDisposable
     {
         if (indices.Count == 0) return null;
         var (min, max) = TreeBatchMesh.BoundsOf(CollectionsMarshal.AsSpan(vertices));
+        var buffer = GpuBuffer.From<TreeVertex>(_gpu, CollectionsMarshal.AsSpan(vertices));
         return new TreeBatchMesh
         {
             Origin = origin, IndexCount = indices.Count, BoundsMin = min, BoundsMax = max,
-            Vertices = GpuBuffer.From<TreeVertex>(_gpu, CollectionsMarshal.AsSpan(vertices)), Indices = GpuBuffer.From<uint>(_gpu, CollectionsMarshal.AsSpan(indices))
+            Vertices = buffer, Indices = GpuBuffer.From<uint>(_gpu, CollectionsMarshal.AsSpan(indices)),
+            Shape = _gpu.Rays != null ? BuildShape(buffer, vertices, indices) : null
         };
+    }
+
+    // Leaves are cards with holes, so they are a part of their own where the shader looks at each hit.
+    private RayShape BuildShape(GpuBuffer buffer, List<TreeVertex> vertices, List<uint> indices)
+    {
+        List<uint> wood = [], leaves = [];
+        for (int i = 0; i < indices.Count; i += 3)
+        {
+            int layer = vertices[(int)indices[i]].Layer;
+            (TreeTextures.IsLeafLayer(layer) ? leaves : wood).AddRange([indices[i], indices[i + 1], indices[i + 2]]);
+        }
+        var parts = new List<RayTriangles>();
+        foreach (var part in new[] { wood, leaves })
+            if (part.Count > 0)
+                parts.Add(new(buffer, TreeVertex.SizeInBytes, (uint)vertices.Count, _gpu.Upload<uint>(CollectionsMarshal.AsSpan(part)), (uint)part.Count, Solid: part == wood));
+        return RayShape.Build(_gpu, CollectionsMarshal.AsSpan(parts));
+    }
+
+    /// <summary>Adds a batch to the frame's shadows, with the extra model transform it is drawn with.</summary>
+    public static void CastShadow(SunShadows shadows, TreeBatchMesh mesh, in Matrix4x4 model)
+    {
+        if (mesh.Shape != null && shadows.Reaches(mesh.Origin + (mesh.BoundsMin + mesh.BoundsMax) / 2, (mesh.BoundsMax - mesh.BoundsMin).Length() / 2))
+            shadows.Add(mesh.Shape, model, mesh.Origin, ShadowKind.World);
     }
 
     public void Delete(TreeBatchMesh mesh)
     {
         mesh.Vertices?.Dispose();
         mesh.Indices?.Dispose();
+        mesh.Shape?.Dispose();
         mesh.IndexCount = 0;
     }
 
@@ -137,8 +165,8 @@ public sealed class TreeRenderer : IDisposable
     /// With <paramref name="occlusion"/>, batches the terrain hides are not drawn.
     /// </summary>
     public unsafe void Draw(IReadOnlyList<(TreeBatchMesh Mesh, Matrix4x4 Model)> batches, Vector3 cameraPosition, Matrix4x4 view, Matrix4x4 projection,
-        float daylight, Vector3 fogColor, float fogStart, float fogEnd, float time, float wind, TreeHighlight? highlight,
-        ObjectOcclusion? occlusion = null, Vector4[]? carriedLights = null)
+        SceneLight light, Vector3 fogColor, float fogStart, float fogEnd, float time, float wind, TreeHighlight? highlight,
+        ObjectOcclusion? occlusion = null)
     {
         if (batches.Count == 0) return;
         BufferSlice? commands = occlusion != null ? CullOccluded(batches, cameraPosition, occlusion) : null;
@@ -148,8 +176,7 @@ public sealed class TreeRenderer : IDisposable
         _shader.SetUniform("uProjection", projection);
         _shader.SetUniform("uLightDirection", CharacterRenderer.LightDirection);
         _shader.SetUniform("uAmbient", 0.5f);
-        _shader.SetUniform("uDaylight", daylight);
-        CarriedLights.SetOn(_shader, carriedLights);
+        light.SetOn(_shader);
         _shader.SetUniform("uFogColor", fogColor);
         _shader.SetUniform("uFogStart", fogStart);
         _shader.SetUniform("uFogEnd", fogEnd);

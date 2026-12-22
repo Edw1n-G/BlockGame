@@ -9,6 +9,7 @@ centroid in float fragBlockLight;
 centroid in float fragTiled;
 flat in int fragLevel;
 flat in int fragSkirt;
+flat in vec3 fragNormal;
 // Debug view (F4): tint by LOD level, skirts magenta.
 uniform int uLodColors;
 const vec3 levelColors[9] = vec3[9](vec3(1.0), vec3(0.2, 0.9, 0.2), vec3(0.2, 0.5, 1.0), vec3(1.0, 0.85, 0.1),
@@ -23,6 +24,7 @@ uniform float uFogEnd;
 uniform float uDaylight;
 #include "carried_light.glsl"
 #include "add_light.glsl"
+#include "sun_shadow.glsl"
 uniform ivec3 uCameraBlock;
 uniform vec3 uCameraFraction;
 // Texture layers of grass tops and leaves, tinted by region so large meadows and forests are not one flat green; -1 for none.
@@ -109,14 +111,12 @@ void main()
         texColor.rgb *= foliageTint(fragWorld.xz);
     // Lanterns light their surroundings with a warm colour; whichever is brighter, daylight or lantern light, wins.
     float blockLight = clamp(fragBlockLight, 0.0, 1.0);
-    vec3 light = max(vec3(uDaylight), blockLight * blockLight * vec3(1.0, 0.82, 0.55) * 1.1);
+    vec3 relative = fragWorld - vec3(uCameraBlock) - uCameraFraction;
+    float daylight = uDaylight * sunOn(relative, fragNormal, SHADOW_OF_WORLD | SHADOW_OF_CHARACTERS);
+    vec3 light = max(vec3(daylight), blockLight * blockLight * vec3(1.0, 0.82, 0.55) * 1.1);
     if (uCarriedLights[0].w > 0.0)
-    {
-        vec3 relative = fragWorld - vec3(uCameraBlock) - uCameraFraction;
-        // Half a block out of the face, towards the viewer: the middle of the cell the light comes through.
-        vec3 normal = normalize(cross(dFdx(relative), dFdy(relative)));
-        light = addLight(light, carriedLight(relative, dot(normal, relative) > 0.0 ? -0.5 * normal : 0.5 * normal));
-    }
+        // Half a block out of the face: the middle of the cell the light comes through.
+        light = addLight(light, carriedLight(relative, 0.5 * fragNormal));
     // Corner values lie in 0..1; clamp in case a driver still evaluates slightly outside the face.
     vec3 color = texColor.rgb * clamp(fragbrightness, 0.0, 1.0) * light;
     if (uFogEnd > 0.0)

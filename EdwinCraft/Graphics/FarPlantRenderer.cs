@@ -91,7 +91,7 @@ public sealed unsafe class FarPlantRenderer : IDisposable
         var view = Matrix4x4.CreateLookAt(eye, Vector3.Zero, Vector3.UnitY);
         var projection = DepthConvention.Reverse(Matrix4x4.CreateOrthographicOffCenter(-half, half, bottom, top, 0.1f, 2 * deep + 2));
         trees.FadeEnd = 0;
-        trees.Draw([(mesh, Matrix4x4.Identity)], eye, view, projection, 1, Vector3.Zero, 0, 0, 0, 0, null);
+        trees.Draw([(mesh, Matrix4x4.Identity)], eye, view, projection, SceneLight.Day, Vector3.Zero, 0, 0, 0, 0, null);
         trees.Delete(mesh);
     }
 

@@ -494,6 +494,8 @@ public sealed class Trees : IGameSystem, IAimTarget
         return new TreeHighlight(batch.Mesh, index, hit.Branch, last, 0.35f - progress * 0.6f);
     }
 
+    private static Matrix4x4 Turned(Falling f) => Matrix4x4.CreateFromAxisAngle(f.Axis, FallAngle(f.Time));
+
     private void Draw(in FrameContext frame)
     {
         _draws.Clear();
@@ -503,13 +505,13 @@ public sealed class Trees : IGameSystem, IAimTarget
                 _draws.Add((mesh, Matrix4x4.Identity));
         foreach (var f in _falling)
             if (f.Mesh.IsVisibleTurned(frame.CullingFrustum, frame.CullingPosition))
-                _draws.Add((f.Mesh, Matrix4x4.CreateFromAxisAngle(f.Axis, FallAngle(f.Time))));
+                _draws.Add((f.Mesh, Turned(f)));
         _renderer.FadeEnd = Radius;
         _renderer.FadeCenter = _eye;
         _renderer.FadeVertical = VerticalScale;
         float wind = 1 + 1.6f * Math.Clamp(RainIntensity?.Invoke() ?? 0, 0, 1);
-        _renderer.Draw(_draws, frame.ViewerPosition, frame.View, frame.Projection, frame.Daylight, frame.FogColor, frame.FogStart, frame.FogEnd,
-            (float)(_time % 3600), wind, Highlight(), frame.Occlusion, frame.CarriedLights);
+        _renderer.Draw(_draws, frame.ViewerPosition, frame.View, frame.Projection, frame.Light, frame.FogColor, frame.FogStart, frame.FogEnd,
+            (float)(_time % 3600), wind, Highlight(), frame.Occlusion);
         _far.Draw(frame, _eye, Radius, VerticalScale);
     }
 
@@ -535,10 +537,16 @@ public sealed class Trees : IGameSystem, IAimTarget
     }
 
     /// <summary>Trees after the terrain and before the characters.</summary>
-    private sealed class TreePass(Trees owner) : IRenderPass
+    private sealed class TreePass(Trees owner) : IRenderPass, IShadowCaster
     {
         public int Order => 350;
         public void Draw(in FrameContext frame) => owner.Draw(frame);
+        public void CastShadows(SunShadows shadows)
+        {
+            foreach (var batch in owner._batches.Values)
+                if (batch.Mesh is { } mesh) TreeRenderer.CastShadow(shadows, mesh, Matrix4x4.Identity);
+            foreach (var f in owner._falling) TreeRenderer.CastShadow(shadows, f.Mesh, Turned(f));
+        }
         public void Dispose()
         {
             owner._far.Dispose();

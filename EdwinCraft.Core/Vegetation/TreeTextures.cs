@@ -14,6 +14,9 @@ public static class TreeTextures
     public static int BarkLayer(BarkKind bark) => (int)bark;
     public static int LeafLayer(LeafKind leaf) => 3 + (int)leaf;
 
+    /// <summary>Whether a layer is a leaf card, with holes between the leaves.</summary>
+    public static bool IsLeafLayer(int layer) => layer is >= 3 and < FruitLayer;
+
     /// <summary>All layers, each Size×Size RGBA, one after another.</summary>
     public static byte[] Generate()
     {

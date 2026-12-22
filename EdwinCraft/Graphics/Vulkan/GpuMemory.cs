@@ -99,7 +99,12 @@ public sealed unsafe class GpuMemory(VulkanDevice device) : IDisposable
 
     private (DeviceMemory, nint) Reserve(ulong size, uint type)
     {
-        var info = new MemoryAllocateInfo { SType = StructureType.MemoryAllocateInfo, AllocationSize = size, MemoryTypeIndex = type };
+        // Rays reach the triangles by the address of their buffer.
+        var addresses = new MemoryAllocateFlagsInfo { SType = StructureType.MemoryAllocateFlagsInfo, Flags = MemoryAllocateFlags.DeviceAddressBit };
+        var info = new MemoryAllocateInfo
+        {
+            SType = StructureType.MemoryAllocateInfo, PNext = device.HasRayQueries ? &addresses : null, AllocationSize = size, MemoryTypeIndex = type
+        };
         DeviceMemory memory;
         VulkanDevice.Check(device.Vk.AllocateMemory(device.Device, &info, null, &memory));
         ReservedBytes += size;

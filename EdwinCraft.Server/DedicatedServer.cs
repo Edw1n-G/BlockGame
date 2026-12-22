@@ -20,7 +20,7 @@ public sealed record ServerOptions
     public int Bots { get; init; }
     /// <summary>Stop after this many seconds (0 = run until Ctrl+C); for scripts and smoke tests.</summary>
     public double Seconds { get; init; }
-    /// <summary>File the block edits are kept in (loaded at start, saved every minute and at shutdown); null keeps them in memory only.</summary>
+    /// <summary>File the block edits are kept in, with files for trees and players beside it (loaded at start, saved every minute and at shutdown); null keeps them in memory only.</summary>
     public string? EditsFile { get; init; }
     /// <summary>Seconds between automatic saves of the edits.</summary>
     public double SaveSeconds { get; init; } = 60;
@@ -41,6 +41,7 @@ public sealed class DedicatedServer : IDisposable
     private readonly Action<string> _log;
     private readonly BlockRegistry _registry;
     private double _sinceSave;
+    private PlayerStore _players = new();
 
     public DedicatedServer(ServerOptions options, Action<string>? log = null)
     {
@@ -68,6 +69,8 @@ public sealed class DedicatedServer : IDisposable
         Replication.Network.PlayerJoined += p => _log($"[Server] {p.Name} joined as player {p.PlayerId}.");
         Replication.Network.JoinRejected += why => _log($"[Server] Join rejected: {why}");
         Replication.Network.PlayerLeft += (p, cause) => _log($"[Server] {p.Name} left ({cause}).");
+        Replication.StartOf = StartOf;
+        Replication.PlayerLeaving += (player, state) => _players.Remember(player.Name, state);
     }
 
     public ServerOptions Options { get; }
@@ -84,7 +87,9 @@ public sealed class DedicatedServer : IDisposable
             {
                 var edits = EditStore.Load(file, name => _registry.TryGetBlockId(name, out ushort id) ? id : null);
                 Replication.Blocks!.Restore(edits);
-                _log($"[Server] Loaded {edits.Count} edited blocks from {file}.");
+                Replication.Trees.Restore(TreeStore.Load(TreeStore.PathFor(file)));
+                _players = PlayerStore.Load(PlayerStore.PathFor(file));
+                _log($"[Server] Loaded {edits.Count} edited blocks from {file}, {Replication.Trees.Count} tree changes and {_players.Count} players.");
             }
             catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
             {
@@ -134,6 +139,7 @@ public sealed class DedicatedServer : IDisposable
         if (Options.EditsFile is not { } file || Replication.Blocks is not { } blocks) return;
         try
         {
+            SaveTreesAndPlayers(file);
             EditStore.Save(file, blocks.Edits, id => _registry.GetBlockName(id));
             ClockStore.Save(ClockStore.PathFor(file), _worldClock.TimeOfDay, _worldClock.WeatherSeconds);
         }
@@ -141,6 +147,41 @@ public sealed class DedicatedServer : IDisposable
         {
             _log($"[Server] Could not save {file}: {e.Message}");
         }
+    }
+
+    /// <summary>
+    /// A returning player goes on where they were. A second player under a name that is in use starts at the spawn.
+    /// </summary>
+    private PlayerSimState? StartOf(ConnectedPlayer player)
+    {
+        if (Replication.Network.Players.Any(p => p.PlayerId != player.PlayerId && p.Name == player.Name)) return null;
+        if (_players.Find(player.Name) is not { } state) return null;
+        if (!state.Walking) return state;
+        // Someone may have built there meanwhile: up to the next free place.
+        int x = (int)MathF.Floor(state.Feet.X), y = (int)MathF.Floor(state.Feet.Y + 0.01f), z = (int)MathF.Floor(state.Feet.Z);
+        for (int up = 0; up <= MaxLift; up++)
+        {
+            if (_terrain.IsSolid(x, y + up, z) || _terrain.IsSolid(x, y + up + 1, z)) continue;
+            return up == 0 ? state : state with { Feet = new Vector3(x + 0.5f, y + up + 0.01f, z + 0.5f) };
+        }
+        return null;
+    }
+
+    private const int MaxLift = 64;
+
+    private void RememberPlayers()
+    {
+        foreach (var player in Replication.Network.Players)
+            if (Replication.Players.StateOf(player.PlayerId) is { } state) _players.Remember(player.Name, state);
+    }
+
+    /// <summary>Everything kept in files beside <paramref name="editsFile"/>.</summary>
+    private void SaveTreesAndPlayers(string editsFile)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(editsFile))!);
+        TreeStore.Save(TreeStore.PathFor(editsFile), Replication.Trees.History);
+        RememberPlayers();
+        _players.Save(PlayerStore.PathFor(editsFile));
     }
 
     /// <summary>Runs until <paramref name="stop"/> is cancelled (or <see cref="ServerOptions.Seconds"/> passed).</summary>
@@ -168,6 +209,7 @@ public sealed class DedicatedServer : IDisposable
     public void Shutdown()
     {
         foreach (var bot in _bots) bot.Network.Disconnect();
+        RememberPlayers(); // Kicked players no longer count as joined, but may not have left yet either.
         foreach (var player in Replication.Network.Players.ToList()) Replication.Network.Kick(player, "the server is shutting down");
         var watch = Stopwatch.StartNew();
         while (watch.Elapsed.TotalSeconds < 0.3)

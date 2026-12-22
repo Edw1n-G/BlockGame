@@ -1,0 +1,147 @@
+using System.Diagnostics;
+using System.Numerics;
+using EdwinCraft.Core.Player;
+using EdwinCraft.Networking;
+using EdwinCraft.Server;
+
+namespace EdwinCraft.Tests;
+
+/// <summary>What a server keeps over a restart besides block edits: where players were and what happened to trees.</summary>
+public class ServerMemoryTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("server-memory-").FullName;
+    private string EditsFile => Path.Combine(_dir, "edits.bin");
+
+    public void Dispose() => Directory.Delete(_dir, recursive: true);
+
+    private static readonly ConnectedPlayer Sender = new(1, default, "A", 1);
+    private static readonly PlayerSimState At = new(new Vector3(0, 10, 0), 0, true, 0, 0, true);
+
+    private static TreeEvent Cut(int x, uint key = 0) => new(TreeEventKind.Cut, x, 5, 0, key);
+    private static TreeEvent Plant(int x, uint roll) => new(TreeEventKind.Plant, x, 5, 0, roll);
+
+    private static List<TreeEvent> Send(ServerTrees trees, params TreeEvent[] events)
+    {
+        trees.Admit(Sender, new TreeEditsPacket(1, events));
+        return trees.Drain();
+    }
+
+    [Fact]
+    public void ATreePlantedAgainCanBeFelledAgain()
+    {
+        var trees = new ServerTrees(_ => At);
+        Assert.Equal([Cut(3), Cut(4)], Send(trees, Cut(3), Cut(4)));
+        Assert.Empty(Send(trees, Cut(3))); // Two players felled the same tree.
+        Assert.Equal([Plant(3, 7)], Send(trees, Plant(3, 7), Plant(3, 7)));
+        Assert.Equal([Cut(3)], Send(trees, Cut(3), Cut(3)));
+        Assert.Empty(Send(trees, Cut(4))); // The neighbour was not planted again.
+        Assert.Equal([Cut(3), Cut(4), Plant(3, 7), Cut(3)], trees.History);
+    }
+
+    [Fact]
+    public void RestoredTreeChangesGoToJoinersOnly_AndStillCountAsKnown()
+    {
+        var trees = new ServerTrees(_ => At);
+        trees.Restore([Cut(3), Plant(3, 7)]);
+        Assert.Empty(trees.Drain());
+        Assert.Equal([Cut(3), Plant(3, 7)], trees.Backlog(Sender).SelectMany(p => p.Events));
+        Assert.Empty(Send(trees, Plant(3, 7)));
+        Assert.Equal([Cut(3)], Send(trees, Cut(3)));
+    }
+
+    [Fact]
+    public void TreeStoreRoundTrips_AndRefusesABrokenFile()
+    {
+        string path = TreeStore.PathFor(EditsFile);
+        Assert.Empty(TreeStore.Load(path));
+        TreeEvent[] events = [Cut(-3, uint.MaxValue), Plant(4, 9)];
+        TreeStore.Save(path, events);
+        Assert.Equal(events, TreeStore.Load(path));
+        File.WriteAllBytes(path, File.ReadAllBytes(path)[..^3]);
+        Assert.Throws<InvalidDataException>(() => TreeStore.Load(path));
+        // The server does not start and overwrite it.
+        using var server = new DedicatedServer(new ServerOptions { Port = 0, EditsFile = EditsFile }, _ => { });
+        Assert.False(server.Start());
+    }
+
+    [Fact]
+    public void PlayerStoreRoundTrips_ForgetsTheLongestAway_AndSurvivesABrokenFile()
+    {
+        string path = PlayerStore.PathFor(EditsFile);
+        var store = new PlayerStore();
+        store.Remember("Ä \"x\"", At with { Feet = new Vector3(1.5f, -2, 3), Walking = false, VerticalVelocity = -9 });
+        store.Remember("B", At);
+        store.Save(path);
+        var loaded = PlayerStore.Load(path);
+        Assert.Equal(new PlayerSimState(new Vector3(1.5f, -2, 3), 0, false, 0, 0, false), loaded.Find("Ä \"x\""));
+        Assert.Null(loaded.Find("b"));
+
+        loaded.Remember("Ä \"x\"", At); // Seen again, so B is away longest now.
+        for (int i = 0; i < PlayerStore.MaxPlayers - 1; i++) loaded.Remember($"P{i}", At);
+        Assert.Equal(PlayerStore.MaxPlayers, loaded.Count);
+        Assert.Null(loaded.Find("B"));
+        Assert.NotNull(loaded.Find("Ä \"x\""));
+
+        foreach (string broken in new[] { "[{", "null", "[null]", "{}", "[{\"Name\":\"B\",\"X\":1e30}]", "[{\"X\":1}]" })
+        {
+            File.WriteAllText(path, broken);
+            Assert.Equal(0, PlayerStore.Load(path).Count);
+        }
+    }
+
+    /// <summary>Runs a server with one bot until it has joined, then <paramref name="then"/>, then shuts it down.</summary>
+    private void WithBot(Action<DedicatedServer, ConnectedPlayer> then, Action<DedicatedServer>? before = null)
+    {
+        using var server = new DedicatedServer(new ServerOptions { Port = 0, Bots = 1, EditsFile = EditsFile }, _ => { });
+        Assert.True(server.Start());
+        before?.Invoke(server);
+        var watch = Stopwatch.StartNew();
+        while (watch.Elapsed.TotalSeconds < 10 && !server.Replication.Network.Players.Any())
+        {
+            server.Update(0.002);
+            Thread.Sleep(2);
+        }
+        then(server, Assert.Single(server.Replication.Network.Players));
+        server.Shutdown();
+    }
+
+    [Fact]
+    public void APlayerComesBackWhereTheyWere_AndTreesStayFelled()
+    {
+        Vector3 place = default;
+        WithBot((server, bot) =>
+        {
+            Assert.True(Vector3.Distance(server.Replication.Players.StateOf(bot.PlayerId)!.Value.Feet, server.SpawnFeet) < 2);
+            place = new Vector3(40.5f, server.Terrain.SurfaceY(40, 40)!.Value + 0.01f, 40.5f);
+            server.Replication.Players.Teleport(bot.PlayerId, place);
+            server.Replication.Trees.Restore([Cut(3)]);
+        });
+        WithBot((server, bot) =>
+        {
+            Assert.True(Vector3.Distance(server.Replication.Players.StateOf(bot.PlayerId)!.Value.Feet, place) < 2);
+            Assert.Equal([Cut(3)], server.Replication.Trees.History);
+        });
+    }
+
+    [Fact]
+    public void APlayerWhosePlaceWasBuiltOverStandsOnTop()
+    {
+        int top = 0;
+        WithBot((_, _) => { });
+        WithBot((server, bot) =>
+        {
+            var feet = server.Replication.Players.StateOf(bot.PlayerId)!.Value.Feet;
+            Assert.InRange(feet.Y, top - 1, top + 0.5f);
+            Assert.False(server.Terrain.IsSolid((int)MathF.Floor(feet.X), (int)MathF.Floor(feet.Y + 0.02f), (int)MathF.Floor(feet.Z)));
+        }, server =>
+        {
+            // A platform four blocks thick over the whole area the bot walks in.
+            int from = (int)MathF.Floor(server.SpawnFeet.Y);
+            ushort stone = server.Terrain.GetBlock(0, from - 1, 0);
+            top = from + 4;
+            for (int x = -8; x <= 8; x++)
+            for (int z = -8; z <= 8; z++)
+            for (int y = from - 3; y < top; y++) server.Terrain.SetBlock(x, y, z, stone);
+        });
+    }
+}

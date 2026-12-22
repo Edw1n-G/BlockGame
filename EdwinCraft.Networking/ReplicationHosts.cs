@@ -24,7 +24,7 @@ public sealed class PlayerReplicationServer : IDisposable
         Trees = new ServerTrees(Players.StateOf);
         network.PlayerJoined += player =>
         {
-            Players.Add(player);
+            Players.Add(player, StartOf?.Invoke(player));
             if (Blocks != null)
                 foreach (var backlog in Blocks.Backlog(player)) network.Send(player, backlog);
             foreach (var backlog in Trees.Backlog(player)) network.Send(player, backlog);
@@ -32,6 +32,7 @@ public sealed class PlayerReplicationServer : IDisposable
         };
         network.PlayerLeft += (player, _) =>
         {
+            if (Players.StateOf(player.PlayerId) is { } last) PlayerLeaving?.Invoke(player, last);
             Players.Remove(player.PlayerId);
             Blocks?.Remove(player.PlayerId);
             Combat.Remove(player.PlayerId);
@@ -47,6 +48,12 @@ public sealed class PlayerReplicationServer : IDisposable
             else if (packet is SleepPacket sleep) Clock?.Sleep(player, sleep);
         };
     }
+
+    /// <summary>Where a joining player starts; null, or null for a player, is the spawn.</summary>
+    public Func<ConnectedPlayer, PlayerSimState?>? StartOf { get; set; }
+
+    /// <summary>A joined player's connection ended; with where they were.</summary>
+    public event Action<ConnectedPlayer, PlayerSimState>? PlayerLeaving;
 
     /// <summary>Punches between players.</summary>
     public ServerCombat Combat { get; }

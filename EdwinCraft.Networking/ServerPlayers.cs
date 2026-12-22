@@ -53,7 +53,8 @@ public sealed class ServerPlayers
     /// <summary>Commands that counted as lost (never arrived in time), over all players.</summary>
     public long LostCommands { get; private set; }
 
-    public void Add(ConnectedPlayer player) => _players[player.PlayerId] = new Entry(player, _spawn(player.PlayerId));
+    /// <param name="start">Where the player starts; null is the spawn.</param>
+    public void Add(ConnectedPlayer player, PlayerSimState? start = null) => _players[player.PlayerId] = new Entry(player, start ?? _spawn(player.PlayerId));
 
     public void Remove(int playerId) => _players.Remove(playerId);
 

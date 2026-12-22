@@ -42,7 +42,7 @@ public sealed class UIManager
         var icons = new HotbarIcons();
         _craftingMenu = new CraftingMenu(hud, engine.BlockRegistry, icons, bindings);
         _chestMenu = new ChestMenu(hud, engine.BlockRegistry, icons, bindings);
-        _always = [new HotbarView(hud, engine.BlockRegistry, icons), new SurvivalView(hud), new ChatView(hud)];
+        _always = [new OtherPlayersView(hud), new HotbarView(hud, engine.BlockRegistry, icons), new SurvivalView(hud), new ChatView(hud)];
         _debug =
         [
             new ThroughputView(engine.ChunkProvider),

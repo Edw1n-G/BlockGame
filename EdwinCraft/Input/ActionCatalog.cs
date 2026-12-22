@@ -50,6 +50,7 @@ public static class ActionCatalog
         new(Actions.Screenshot, Key.F2, null, "action.screenshot", ActionCategory.View),
         new(Actions.ToggleDebugUi, Key.F3, null, "action.debug_ui", ActionCategory.View),
         new(Actions.OpenChat, Key.T, null, "action.chat", ActionCategory.Window),
+        new(Actions.ShowPlayers, Key.P, null, "action.players", ActionCategory.Window, "hint.hold"),
         new(Actions.ToggleMouseLock, Key.F, null, "action.mouse_lock", ActionCategory.Window),
         new(Actions.Close, Key.Escape, null, "action.pause", ActionCategory.Window),
         new(Actions.Fullscreen, Key.F11, null, "action.fullscreen", ActionCategory.Window),

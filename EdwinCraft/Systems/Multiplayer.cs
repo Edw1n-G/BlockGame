@@ -182,6 +182,10 @@ public sealed class Multiplayer : IGameSystem
         return true;
     }
 
+    /// <summary>The other players as they are shown now.</summary>
+    public IEnumerable<(int Id, Vector3 Feet)> Others => _ended ? [] : _others;
+    private IReadOnlyList<(int Id, Vector3 Feet)> _others = [];
+
     /// <summary>Whether someone else is on the server.</summary>
     public bool HasOthers => _replication.Players?.RemotePlayers().Count > 0;
 
@@ -289,7 +293,9 @@ public sealed class Multiplayer : IGameSystem
         var feet = Vector3.Lerp(players.PreviousPredicted.Feet, players.Predicted.Feet, alpha);
         _player.Follow(players.Predicted, feet, seconds, moved: players.Epoch != _epoch);
         _epoch = players.Epoch;
-        _cast?.UpdateRemotePlayers(seconds, players.RemotePlayers().Select(p => (p.PlayerId, p.Position, p.YawDegrees, p.Walking, p.Held)).ToList());
+        var others = players.RemotePlayers();
+        _others = [.. others.Select(p => (p.PlayerId, p.Position))];
+        _cast?.UpdateRemotePlayers(seconds, others.Select(p => (p.PlayerId, p.Position, p.YawDegrees, p.Walking, p.Held)).ToList());
     }
 
     private float _sinceWaitingCheck;

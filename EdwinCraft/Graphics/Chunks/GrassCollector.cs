@@ -4,7 +4,8 @@ using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Terrain;
 using EdwinCraft.Core.Terrain.Chunks;
 using EdwinCraft.Core.Terrain.Meshing;
-using Silk.NET.OpenGL;
+using EdwinCraft.Graphics.Vulkan;
+using Silk.NET.Vulkan;
 
 namespace EdwinCraft.Graphics.Chunks;
 
@@ -23,29 +24,23 @@ internal sealed unsafe class GrassCollector : IDisposable
     /// <summary>Most grass blocks each of the two lists can hold.</summary>
     internal const int Capacity = 1 << 16;
 
-    private readonly GL _gl;
-    private readonly GlChunkMeshFactory _meshes;
+    private readonly Gpu _gpu;
+    private readonly ChunkMeshFactory _meshes;
     private readonly Shader _program;
-    private readonly uint _jobBuffer;
     private readonly Dictionary<int, List<Job>> _jobs = new();
 
     /// <summary>The listed blocks (ivec4 each, see the shader): near ones from 0, far ones from <see cref="Capacity"/>.</summary>
-    internal uint Blocks { get; }
+    internal GpuBuffer Blocks { get; }
     /// <summary>Two indirect draws (near, then far) with one instance per listed block; <c>baseInstance</c> is the list's start.</summary>
-    internal uint DrawArguments { get; }
+    internal GpuBuffer DrawArguments { get; }
 
-    internal GrassCollector(GL gl, GlChunkMeshFactory meshes)
+    internal GrassCollector(Gpu gpu, ChunkMeshFactory meshes)
     {
-        _gl = gl;
+        _gpu = gpu;
         _meshes = meshes;
-        _program = new Shader(gl, Path.Combine(AppContext.BaseDirectory, "Graphics", "Shader", "grass_collect.comp"));
-        _jobBuffer = gl.GenBuffer();
-        Blocks = gl.GenBuffer();
-        DrawArguments = gl.GenBuffer();
-        gl.BindBuffer(BufferTargetARB.ShaderStorageBuffer, Blocks);
-        gl.BufferData(BufferTargetARB.ShaderStorageBuffer, 2 * Capacity * 16, null, BufferUsageARB.DynamicCopy);
-        gl.BindBuffer(BufferTargetARB.ShaderStorageBuffer, DrawArguments);
-        gl.BufferData(BufferTargetARB.ShaderStorageBuffer, 32, null, BufferUsageARB.DynamicCopy);
+        _program = new Shader(gpu, Shader.PathOf("grass_collect.comp"));
+        Blocks = new(gpu, 2 * Capacity * 16);
+        DrawArguments = new(gpu, 2 * (ulong)sizeof(DrawIndirectCommand));
     }
 
     /// <summary>
@@ -95,21 +90,15 @@ internal sealed unsafe class GrassCollector : IDisposable
             if (outsideX * outsideX + outsideZ * outsideZ > radius * radius) continue;
             if (!IsVisible(planes, center, size / 2f, margin)) continue;
             if (!loaded.TryGetValue(new ChunkCoord(x, y, z, 0), out var chunk)) continue;
-            if (chunk.GpuMesh is not GlChunkMesh { Smooth: false, Groups.IsGrouped: true } mesh) continue;
+            if (chunk.GpuMesh is not ChunkMesh { Smooth: false, Groups.IsGrouped: true } mesh) continue;
             AddJobs(mesh.Allocation.Runs, _meshes.Allocator.FacesPerPage, mesh.Groups.Start(1), x * size, y * size, z * size, _jobs);
         }
 
         int total = 0;
         foreach (var list in _jobs.Values) total += list.Count;
         if (total == 0) return false;
-        uint* arguments = stackalloc uint[8] { nearVertices, 0, 0, 0, farVertices, 0, 0, Capacity };
-        _gl.BindBuffer(BufferTargetARB.ShaderStorageBuffer, DrawArguments);
-        _gl.BufferSubData(BufferTargetARB.ShaderStorageBuffer, 0, 32, arguments);
+        DrawArguments.Write<DrawIndirectCommand>([new(nearVertices, 0, 0, 0), new(farVertices, 0, 0, Capacity)]);
 
-        // Orphaned every frame, so it never waits for the previous frame's dispatch.
-        _gl.BindBuffer(BufferTargetARB.ShaderStorageBuffer, _jobBuffer);
-        _gl.BufferData(BufferTargetARB.ShaderStorageBuffer, (nuint)(total * sizeof(Job)), null, BufferUsageARB.StreamDraw);
-        _program.Use();
         _program.SetUniform("uPlanes", planes);
         _program.SetUniform("uCameraBlock", origin.X, origin.Y, origin.Z);
         _program.SetUniform("uCameraFraction", origin.Fraction);
@@ -118,24 +107,19 @@ internal sealed unsafe class GrassCollector : IDisposable
         _program.SetUniform("uRadius", radius);
         _program.SetUniform("uNearRadius", nearRadius);
         _program.SetUniform("uMargin", margin);
-        _program.SetUniform("uOcclusion", occlusion?.Prepare(_program) == true);
-        _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 1, _jobBuffer);
-        _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 2, Blocks);
-        _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 3, DrawArguments);
-        int firstJob = 0;
+        bool occluded = occlusion?.Prepare(_program) == true;
+        _program.SetUniform("uOcclusion", occluded);
+        // Not looked at then, but Vulkan wants every texture of a shader set.
+        if (!occluded) _program.SetTexture("uDepthPyramid", _gpu.Target.Depth!);
+        _program.SetBuffer(2, Blocks);
+        _program.SetBuffer(3, DrawArguments);
         foreach (var (slab, list) in _jobs)
         {
             if (list.Count == 0) continue;
-            _gl.BindBuffer(BufferTargetARB.ShaderStorageBuffer, _jobBuffer);
-            fixed (Job* data = CollectionsMarshal.AsSpan(list))
-                _gl.BufferSubData(BufferTargetARB.ShaderStorageBuffer, firstJob * sizeof(Job), (nuint)(list.Count * sizeof(Job)), data);
-            _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 0, _meshes.FaceBuffer(slab));
-            _program.SetUniform("uFirstJob", firstJob);
-            // The dispatches share only the atomic count, so they need no barrier between them.
-            _gl.DispatchCompute((uint)list.Count, 1, 1);
-            firstJob += list.Count;
+            _program.SetBuffer(1, _gpu.Upload<Job>(CollectionsMarshal.AsSpan(list)));
+            _program.SetBuffer(0, _meshes.FaceBuffer(slab));
+            _gpu.Dispatch(_program, (uint)list.Count);
         }
-        _gl.MemoryBarrier(MemoryBarrierMask.CommandBarrierBit | MemoryBarrierMask.ShaderStorageBarrierBit);
         return true;
     }
 
@@ -153,9 +137,8 @@ internal sealed unsafe class GrassCollector : IDisposable
 
     public void Dispose()
     {
-        _gl.DeleteBuffer(_jobBuffer);
-        _gl.DeleteBuffer(Blocks);
-        _gl.DeleteBuffer(DrawArguments);
+        Blocks.Dispose();
+        DrawArguments.Dispose();
         _program.Dispose();
     }
 }

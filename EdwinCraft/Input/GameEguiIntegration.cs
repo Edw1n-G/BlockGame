@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
+using EdwinCraft.Graphics.UI;
+using EdwinCraft.Graphics.Vulkan;
 using Egui;
-using Egui.Silk.NET;
 using Silk.NET.Input;
 using Silk.NET.Windowing;
 
@@ -9,16 +10,17 @@ namespace EdwinCraft.Input;
 /// <summary>Wraps the package integration and suppresses Egui pointer movement while the game locks the mouse.</summary>
 public sealed class GameEguiIntegration : IDisposable
 {
-    private readonly SilkGlIntegration _integration;
+    private readonly EguiPainter _integration;
     private readonly InputManager _inputManager;
 
     public GameEguiIntegration(
+        Gpu gpu,
         Context context,
         IWindow window,
         IInputContext input,
         InputManager inputManager)
     {
-        _integration = new SilkGlIntegration(context, window, input);
+        _integration = new EguiPainter(gpu, context, window, input);
         _inputManager = inputManager;
     }
 

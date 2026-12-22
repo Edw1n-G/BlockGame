@@ -1,11 +1,11 @@
 using EdwinCraft.Core.Blocks;
-using Silk.NET.OpenGL;
+using EdwinCraft.Graphics.Vulkan;
 
 namespace EdwinCraft.Textures;
 
 internal static class BlockTextureLoader
 {
-    public static TextureArray Load(GL gl, BlockRegistry registry, string contentRoot = "Content")
+    public static TextureArray Load(Gpu gpu, BlockRegistry registry, string contentRoot = "Content")
     {
         string root = BlockRegistry.ResolveContentRoot(contentRoot);
         if (!Directory.Exists(root))
@@ -15,6 +15,6 @@ internal static class BlockTextureLoader
         if (registry.TexturePaths.Count == 0)
             throw new InvalidDataException($"No textures found under '{root}/<namespace>/Textures'.");
 
-        return new TextureArray(gl, registry.TexturePaths);
+        return new TextureArray(gpu, registry.TexturePaths);
     }
 }

@@ -1,6 +1,6 @@
 namespace EdwinCraft.States;
 
-/// <summary>Releases GL resources only after background work has stopped; failed shutdown can be retried.</summary>
+/// <summary>Releases graphics resources only after background work has stopped; failed shutdown can be retried.</summary>
 internal sealed class GameResources(Func<bool> stopRequestor, Func<bool> stopEngine,
     IDisposable renderer, IDisposable texture)
 {

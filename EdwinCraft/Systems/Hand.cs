@@ -6,7 +6,7 @@ using EdwinCraft.Graphics;
 using EdwinCraft.Graphics.Passes;
 using EdwinCraft.Input;
 using EdwinCraft.Player;
-using Silk.NET.OpenGL;
+using EdwinCraft.Graphics.Vulkan;
 
 namespace EdwinCraft.Systems;
 
@@ -23,12 +23,12 @@ public sealed class Hand : IGameSystem
     private readonly Renderer _renderer;
     private Vector3? _lastEye;
 
-    public Hand(GL gl, PlayerCharacter player, InputManager input, CharacterModel? figure, Renderer renderer, BlockRegistry blocks)
+    public Hand(Gpu gpu, PlayerCharacter player, InputManager input, CharacterModel? figure, Renderer renderer, BlockRegistry blocks)
     {
         _player = player;
         _input = input;
         _renderer = renderer;
-        _pass = new HandPass(gl, figure, _motion, blocks);
+        _pass = new HandPass(gpu, figure, _motion, blocks);
         renderer.AddPass(_pass);
         player.BlockPlaced += OnPlaced;
         player.Ate += OnAte;

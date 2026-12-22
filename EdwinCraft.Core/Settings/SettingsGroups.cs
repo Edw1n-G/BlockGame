@@ -65,7 +65,6 @@ public interface IClientSettings
     float MouseSensitivity { get; }
     bool InvertMouseY { get; }
     float FieldOfView { get; }
-    int Msaa { get; }
     bool Fog { get; }
     bool SeeThroughWater { get; }
     bool SkyGradient { get; }

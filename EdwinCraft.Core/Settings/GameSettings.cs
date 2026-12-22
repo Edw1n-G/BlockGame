@@ -110,7 +110,6 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EdwinCraft", "saves");
     
     // Graphics
-    public int Msaa { get; set; } = 2;
     /// <summary>Horizontal distance fog at the render distance edge.</summary>
     public bool Fog { get; set; } = true;
     /// <summary>Advance the time of day; when off, it stays at noon-like full daylight.</summary>
@@ -202,7 +201,6 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
                 Structures = this.Structures,
                 Biomes = this.Biomes,
                 Water = this.Water,
-                Msaa = this.Msaa,
                 Fog = this.Fog,
                 DayNight = this.DayNight,
                 SeeThroughWater = this.SeeThroughWater,
@@ -327,14 +325,6 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
         lock (_lock)
         {
             MapSize = Math.Max(10, size);
-        }
-    }
-
-    public void SetMsaa(int aa)
-    {
-        lock (_lock)
-        {
-            Msaa = aa;
         }
     }
 

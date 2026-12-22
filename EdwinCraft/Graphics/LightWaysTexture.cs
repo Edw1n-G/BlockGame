@@ -1,5 +1,6 @@
 using EdwinCraft.Core.Terrain;
-using Silk.NET.OpenGL;
+using EdwinCraft.Graphics.Vulkan;
+using Silk.NET.Vulkan;
 
 namespace EdwinCraft.Graphics;
 
@@ -8,32 +9,28 @@ public sealed class LightWaysTexture : IDisposable
 {
     /// <summary>All lights but the own one; must match carried_light.glsl.</summary>
     public const int Cubes = CarriedLights.Max - 1;
-    /// <summary>Texture unit of <c>uLightWays</c>; nothing else uses it.</summary>
-    private const uint Unit = 7;
+    // Every shader that includes carried_light.glsl reads it.
+    private const string ShaderName = "uLightWays";
 
-    private readonly GL _gl;
-    private readonly uint _texture;
+    private readonly Gpu _gpu;
+    private readonly GpuTexture _texture;
 
-    public LightWaysTexture(GL gl)
+    public LightWaysTexture(Gpu gpu)
     {
-        _gl = gl;
-        gl.CreateTextures(TextureTarget.Texture3D, 1, out _texture);
-        gl.TextureStorage3D(_texture, 1, SizedInternalFormat.RG8, LightWays.Size, LightWays.Size, LightWays.Size * Cubes);
-        gl.TextureParameter(_texture, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Linear);
-        gl.TextureParameter(_texture, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
-        gl.TextureParameter(_texture, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
-        gl.TextureParameter(_texture, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
-        gl.TextureParameter(_texture, TextureParameterName.TextureWrapR, (int)TextureWrapMode.ClampToEdge);
+        _gpu = gpu;
+        _texture = new(gpu, Format.R8G8Unorm, LightWays.Size, LightWays.Size, Sampling.Linear, depth: LightWays.Size * Cubes);
+        // Read before the first light comes near.
+        for (int cube = 0; cube < Cubes; cube++) Upload(cube, new byte[LightWays.Size * LightWays.Size * LightWays.Size * 2]);
+        gpu.SharedTextures[ShaderName] = _texture;
     }
 
-    public unsafe void Upload(int cube, LightWays ways)
+    public void Upload(int cube, LightWays ways) => Upload(cube, ways.Cells);
+
+    private void Upload(int cube, ReadOnlySpan<byte> cells) => _texture.WriteSlices(cells, cube * LightWays.Size, LightWays.Size);
+
+    public void Dispose()
     {
-        fixed (byte* cells = ways.Cells)
-            _gl.TextureSubImage3D(_texture, 0, 0, 0, cube * LightWays.Size, LightWays.Size, LightWays.Size, LightWays.Size,
-                PixelFormat.RG, PixelType.UnsignedByte, cells);
+        _gpu.SharedTextures.Remove(ShaderName);
+        _texture.Dispose();
     }
-
-    public void Bind() => _gl.BindTextureUnit(Unit, _texture);
-
-    public void Dispose() => _gl.DeleteTexture(_texture);
 }

@@ -3,7 +3,7 @@ using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Characters;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Player;
-using Silk.NET.OpenGL;
+using EdwinCraft.Graphics.Vulkan;
 
 namespace EdwinCraft.Graphics.Passes;
 
@@ -13,7 +13,7 @@ namespace EdwinCraft.Graphics.Passes;
 /// <see cref="Motion"/>'s state and <see cref="Visible"/> every frame.
 /// </summary>
 /// <param name="player">The player's model; null, or one without arm parts, shows the block alone.</param>
-public sealed class HandPass(GL gl, CharacterModel? player, HandMotion motion, BlockRegistry blocks) : IRenderPass
+public sealed class HandPass(Gpu gpu, CharacterModel? player, HandMotion motion, BlockRegistry blocks) : IRenderPass
 {
     /// <summary>Vertical field of view of the hand in degrees.</summary>
     public const float FieldOfView = 50;
@@ -23,15 +23,12 @@ public sealed class HandPass(GL gl, CharacterModel? player, HandMotion motion, B
     private const float BlockSize = 0.09f;
     private static readonly int[] Faces = [BlockRegistry.Top, BlockRegistry.Bottom, BlockRegistry.Front, BlockRegistry.Back, BlockRegistry.Left, BlockRegistry.Right];
 
-    private readonly CharacterRenderer _renderer = new(gl);
-    private readonly Shader _shader = new(gl, ShaderFile("held.vert"), ShaderFile("held.frag"));
-    private readonly uint _vao = gl.GenVertexArray(); // The core profile needs one bound even without attributes.
+    private readonly CharacterRenderer _renderer = new(gpu);
+    private readonly Shader _shader = new(gpu, Shader.PathOf("held.vert"), Shader.PathOf("held.frag"));
     private readonly FirstPersonArm? _arm = player != null ? FirstPersonArm.Of(player) : null;
     private readonly float[] _layers = new float[6];
     private readonly Vector4[] _light = CarriedLights.Create();
     private readonly CharacterDraw[] _draw = new CharacterDraw[1];
-
-    private static string ShaderFile(string name) => Path.Combine(AppContext.BaseDirectory, "Graphics", "Shader", name);
 
     /// <summary>Whether the picture is taken from the player's eyes.</summary>
     public bool Visible { get; set; }
@@ -49,7 +46,8 @@ public sealed class HandPass(GL gl, CharacterModel? player, HandMotion motion, B
         var projection = DepthConvention.Reverse(Matrix4x4.CreatePerspectiveFieldOfView(MathHelper.DegreesToRadians(FieldOfView), AspectRatio, 0.02f, 4));
         var move = Movement(motion);
         // The nearest slice of the depth range: nothing in the world covers the hand, also when standing at a wall.
-        gl.DepthRange(0.95, 1);
+        var (width, height) = (gpu.Target.Width, gpu.Target.Height);
+        gpu.SetArea(0, 0, width, height, farDepth: 0.95f);
         var hand = motion.Block != 0 ? HandWithBlock : EmptyHand;
         // The hand has its own space, so all lights together become one in the hand, as bright as they are at the eyes.
         _light[0] = new Vector4(hand, CarriedLight);
@@ -61,7 +59,7 @@ public sealed class HandPass(GL gl, CharacterModel? player, HandMotion motion, B
                 carriedLights: _light);
         }
         if (motion.Block != 0) DrawBlock(frame, projection, hand, move);
-        gl.DepthRange(0, 1);
+        gpu.SetArea(0, 0, width, height);
     }
 
     private void DrawBlock(in FrameContext frame, Matrix4x4 projection, Vector3 hand, Matrix4x4 move)
@@ -70,22 +68,18 @@ public sealed class HandPass(GL gl, CharacterModel? player, HandMotion motion, B
         var shape = blocks.ShapeOf(motion.Block);
         var place = CarriedBlockPass.Shaped(blocks, motion.Block) * Matrix4x4.CreateScale(BlockSize) * Matrix4x4.CreateRotationY(0.6f) * Matrix4x4.CreateRotationX(0.12f)
             * Matrix4x4.CreateTranslation(hand + new Vector3(-0.015f, 0.055f, -0.03f));
-        _shader.Use();
         _shader.SetUniform("uModel", place * move);
         _shader.SetUniform("uProjection", projection);
-        _shader.SetUniform("uLayers[0]", _layers);
-        _shader.SetUniform("uTexture", 0);
+        _shader.SetUniform("uLayers", _layers);
         _shader.SetUniform("uDaylight", frame.Daylight);
         _shader.SetUniform("uGlow", blocks.GetLightEmission(motion.Block) > 0 ? 1f : 0f);
         CarriedLights.SetOn(_shader, _light);
-        frame.TerrainTexture.Bind(TextureUnit.Texture0);
-        gl.BindVertexArray(_vao);
+        _shader.SetTexture("uTexture", frame.TerrainTexture.Texture);
         foreach (byte box in BlockShapes.BoxCodes(shape))
         {
             _shader.SetUniform("uBox", (int)box);
-            gl.DrawArrays(PrimitiveType.Triangles, 0, 36);
+            gpu.Draw(_shader, DrawState.World, 36);
         }
-        gl.BindVertexArray(0);
     }
 
     // Steps and turns shift the hand, a change of block lowers it, a swing turns it around the shoulder: up to the middle
@@ -104,6 +98,5 @@ public sealed class HandPass(GL gl, CharacterModel? player, HandMotion motion, B
     {
         _renderer.Dispose();
         _shader.Dispose();
-        gl.DeleteVertexArray(_vao);
     }
 }

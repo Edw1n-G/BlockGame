@@ -1,7 +1,7 @@
-// Occlusion test against the depth pyramid (GlDepthPyramid, hiz.comp), shared by cull.comp (chunks), occlusion.comp
+// Occlusion test against the depth pyramid (DepthPyramid, hiz.comp), shared by cull.comp (chunks), occlusion.comp
 // (trees, plants, characters) and grass_collect.comp (grass blocks).
-layout(binding = 1) uniform sampler2D uDepthPyramid;
-uniform mat4 uViewProjection; // relative to the culling camera, as in shader.vert
+uniform sampler2D uDepthPyramid;
+uniform mat4 uViewProjection; // relative to the culling camera, with y pointing down like the rows of the pyramid
 uniform vec2 uViewport;
 uniform vec2 uSnapMargin; // NDC distance the PS1 look may move a vertex
 

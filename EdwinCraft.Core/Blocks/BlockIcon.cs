@@ -15,7 +15,7 @@ public readonly record struct RgbaImage(int Width, int Height, byte[] Pixels)
 
 /// <summary>
 /// Draws a small isometric cube from a block's face textures, for the hotbar.
-/// Pure CPU rasterization so it needs no GL state and can be unit tested.
+/// Pure CPU rasterization so it needs no graphics card and can be unit tested.
 /// </summary>
 public static class BlockIcon
 {

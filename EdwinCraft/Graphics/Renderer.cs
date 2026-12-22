@@ -13,14 +13,14 @@ using EdwinCraft.Core.Terrain;
 using EdwinCraft.Textures;
 using System.Diagnostics;
 using Silk.NET.Maths;
-using Silk.NET.OpenGL;
+using EdwinCraft.Graphics.Vulkan;
 
 namespace EdwinCraft.Graphics;
 
 /// <summary>Uploads and draws chunk meshes. All GPU operations must run on the main thread.</summary>
 public class Renderer : IDisposable
 {
-    private GL _gl = null!;
+    private Gpu _gpu = null!;
 
     private ShaderManager _terrainshader = null!;
     // Same shaders built with FLUID_DITHER: water drawn see-through. Null when there is no fluid block.
@@ -30,12 +30,10 @@ public class Renderer : IDisposable
     private readonly System.Diagnostics.Stopwatch _cloudClock = System.Diagnostics.Stopwatch.StartNew();
     private TextureArray _terrainTexture = null!;
     private Camera _camera = null!;
-    private readonly ChunkDrawList _drawList = new();
     private bool _disposed;
     
     public ChunkProvider ChunkProvider { get; set; }
-    private GlGpuMemory? _gpuMemory;
-    private GlChunkMeshFactory? _pagedMeshes;
+    private ChunkMeshFactory _meshes = null!; // Set in Setup.
     private long _nextMemoryQuery;
     private BlockHighlight? _highlight;
     private GrassRenderer? _grass;
@@ -57,8 +55,8 @@ public class Renderer : IDisposable
     /// <summary>Block-break debris to draw after the terrain; null draws none.</summary>
     private readonly List<EdwinCraft.Graphics.Passes.IRenderPass> _passes = [];
 
-    /// <summary>The GL context, for features that create their own render passes.</summary>
-    public GL Gl => _gl;
+    /// <summary>The graphics card, for features that create their own render passes.</summary>
+    public Gpu Gpu => _gpu;
 
     /// <summary>
     /// Adds an effect drawn after the terrain every frame, in <see cref="EdwinCraft.Graphics.Passes.IRenderPass.Order"/>;
@@ -80,30 +78,24 @@ public class Renderer : IDisposable
         ChunkProvider = chunkProvider ?? EngineContext.Current?.ChunkProvider ?? ChunkProvider.Current;
     }
     
-    public unsafe void Setup(Camera camera, GL gl, TextureArray terrainTexture, ChunkProvider? chunkProvider = null)
+    public void Setup(Camera camera, Gpu gpu, TextureArray terrainTexture, ChunkProvider? chunkProvider = null)
     {
         if (chunkProvider != null)
         {
             ChunkProvider = chunkProvider;
         }
 
-        _gl = gl;
-        _gpuMemory = new GlGpuMemory(gl);
-        var available = _gpuMemory.AvailableBytes();
-        _pagedMeshes = ChunkProvider.GpuMeshFactory as GlChunkMeshFactory;
-        _pagedMeshes?.UpdateBudget(available);
+        _gpu = gpu;
+        _meshes = (ChunkMeshFactory)ChunkProvider.GpuMeshFactory!;
+        _meshes.UpdateBudget(gpu.Memory.AvailableBytes());
         _nextMemoryQuery = 0;
-        _gl.ClearColor(100f / 255f, 149f / 255f, 237f / 255f, 1f); // CornflowerBlue
-        
         _camera = camera;
-        // GPU culling reads chunk origins from the node array instead of the transform buffer.
-        string[] source = _pagedMeshes?.Culler != null ? ["NODE_TABLE"] : [];
-        _lightWays = new LightWaysTexture(_gl);
-        _terrainshader = new ShaderManager(_gl, "shader.vert", "shader.frag", source);
+        _lightWays = new LightWaysTexture(gpu);
+        _terrainshader = new ShaderManager(gpu, "shader.vert", "shader.frag");
         _activeShader = _terrainshader;
         var registry = EngineContext.Current?.BlockRegistry ?? BlockDefinitionLoader.Current;
         if (registry.FluidId != 0)
-            _fluidShader = new ShaderManager(_gl, "shader.vert", "shader.frag", [.. source, "FLUID_DITHER"])
+            _fluidShader = new ShaderManager(gpu, "shader.vert", "shader.frag", ["FLUID_DITHER"])
             {
                 FluidLayer = registry.Get(registry.FluidId, BlockDefinitionLoader.Top)
             };
@@ -116,12 +108,10 @@ public class Renderer : IDisposable
             .Select(a => new System.Numerics.Vector4(a.Layer, a.Scroll.X, a.Scroll.Y, a.Wobble)).ToArray();
         foreach (var shader in new[] { _terrainshader, _fluidShader })
             if (shader != null) { shader.GrassLayer = grass; shader.LeavesLayer = leaves; shader.TextureAnimations = animations; }
-        _highlight = new BlockHighlight(_gl);
-        if (_pagedMeshes != null && grassId != 0) _grass = new GrassRenderer(_gl, _pagedMeshes, (int)grass);
-        _sky = new Sky(_gl);
+        _highlight = new BlockHighlight(gpu);
+        if (grassId != 0) _grass = new GrassRenderer(gpu, _meshes, (int)grass);
+        _sky = new Sky(gpu);
         _terrainTexture = terrainTexture;
-        
-        _gl.Enable(EnableCap.Multisample);
     }
 
     /// <summary>Smallest far plane; the far terrain levels push it out to their fog end.</summary>
@@ -130,9 +120,6 @@ public class Renderer : IDisposable
     /// <summary>Far plane for a fog end: the fogged-out terrain behind it never needs depth.</summary>
     internal static float FarPlaneFor(float fogEnd) => Math.Max(MinFarPlane, fogEnd + 256f);
 
-    // Far chunks give way octant by octant: each child one level down with a published mesh (empty meshes count)
-    // hides its octant.
-    private byte ResidentChildren(ChunkCoord parent) => LodTree.ResidentChildMask(parent, ChunkProvider.LoadedChunks);
     /// <summary>Uploads every queued mesh without a time budget; false when the GPU page budget is full.</summary>
     private bool UploadAll(System.Collections.Concurrent.ConcurrentQueue<BaseMesher> queue)
     {
@@ -144,7 +131,7 @@ public class Renderer : IDisposable
                 chunk.Dispose();
                 continue;
             }
-            if (_pagedMeshes != null && !_pagedMeshes.CanUpload(checked((int)chunk.FaceCount), MeshUse.Edit))
+            if (!_meshes.CanUpload(checked((int)chunk.FaceCount), MeshUse.Edit))
             {
                 queue.Enqueue(chunk);
                 return false;
@@ -170,7 +157,7 @@ public class Renderer : IDisposable
                 chunk.Dispose();
                 continue;
             }
-            if (_pagedMeshes != null && !_pagedMeshes.CanUpload(checked((int)chunk.FaceCount), use))
+            if (!_meshes.CanUpload(checked((int)chunk.FaceCount), use))
             {
                 // Keep CPU ownership and the previous resident mesh; retry after retirement, budget recovery
                 // or once the GPU has consumed earlier staged copies.
@@ -208,35 +195,14 @@ public class Renderer : IDisposable
     /// <summary>Loads the far terrain this renderer asks for; <see cref="UpdateFarTerrain"/> hands it the requests.</summary>
     internal LodStreamer? FarTerrain { get; set; }
     /// <summary>Whether the latest known frame had all its far terrain.</summary>
-    internal bool FarTerrainSettled => FarTerrain is not { } streamer || streamer.Settled && (_pagedMeshes?.Culler is not { } culler || culler.ResultFrames > 0);
+    internal bool FarTerrainSettled => FarTerrain is not { } streamer || streamer.Settled && _meshes.Culler.ResultFrames > 0;
     private LodTree? _nearTree;
-    private readonly List<LodRequest> _cpuRequests = new();
-    private long _nextCpuWalk;
 
     /// <summary>
-    /// Loads and unloads far terrain by what the last drawn frames were missing. The GPU reports it; with GPU culling
-    /// off the tree's CPU twin walks it ten times per second.
+    /// Loads and unloads far terrain by what the last drawn frames were missing, as the GPU reported it.
     /// </summary>
-    internal void UpdateFarTerrain()
-    {
-        if (FarTerrain is not { } streamer) return;
-        if (_pagedMeshes?.Culler is { } culler)
-        {
-            streamer.Update(_camera.Position, culler.Requests);
-            return;
-        }
-        if (Environment.TickCount64 >= _nextCpuWalk)
-        {
-            _nextCpuWalk = Environment.TickCount64 + 100;
-            var loaded = ChunkProvider.LoadedChunks;
-            _cpuRequests.Clear();
-            streamer.RefreshTree();
-            streamer.Tree.CollectRequests(_camera.Position,
-                coord => loaded.TryGetValue(coord, out var mesh) ? mesh.SourceChunkData?.IsUniform != true : null, _cpuRequests);
-        }
-        streamer.Update(_camera.Position, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_cpuRequests));
-    }
-    
+    internal void UpdateFarTerrain() => FarTerrain?.Update(_camera.Position, _meshes.Culler.Requests);
+
     /// <summary>
     /// Main-thread time per frame for mesh uploads. Small enough that a burst of new chunks (crossing a
     /// chunk border, fast flight) cannot push a 144 Hz frame (6.9 ms) past its swap; the queue drains
@@ -245,12 +211,12 @@ public class Renderer : IDisposable
     public const double UploadBudgetMilliseconds = 2.0;
 
     /// <summary>Uploads meshes within <see cref="UploadBudgetMilliseconds"/>, draws visible chunks, and disposes retired meshes.</summary>
-    public unsafe void Render()
+    public void Render()
     {
         long startTimestamp = Stopwatch.GetTimestamp();
         if (startTimestamp >= _nextMemoryQuery)
         {
-            _pagedMeshes?.UpdateBudget(_gpuMemory?.AvailableBytes());
+            _meshes.UpdateBudget(_gpu.Memory.AvailableBytes());
             _nextMemoryQuery = startTimestamp + Stopwatch.Frequency;
         }
         
@@ -271,8 +237,7 @@ public class Renderer : IDisposable
         _activeShader.AnimationTime = (float)(_cloudClock.Elapsed.TotalSeconds % 3600);
         _activeShader.FieldOfView = settings.FieldOfView * (Zoomed ? ZoomFactor : 1 + SprintFovBoost * SprintFovBlend);
         _activeShader.CarriedLights = CarriedLights;
-        _lightWays.Bind();
-        Frustum frustum = _activeShader.Use(_gl, _camera, ViewCamera);
+        Frustum frustum = _activeShader.Use(_camera, ViewCamera);
         if (settings.SkyGradient && _sky != null && !CameraInWater && !CameraInLava)
         {
             float time = TimeOfDay ?? 0.5f;
@@ -283,11 +248,9 @@ public class Renderer : IDisposable
             _sky.Draw(_activeShader.View, _activeShader.Projection, _activeShader.FogColor,
                 System.Numerics.Vector3.Lerp(DayCycle.ZenithColor(time) * (1 - RainDarkening * Math.Clamp(RainIntensity, 0, 1)), LightningSky, 0.5f * Lightning), DayCycle.SunDirection(time), DayCycle.Night(time),
                 cover, Clouds.Offset(_cloudClock.Elapsed.TotalSeconds), cloudColor);
-            _activeShader.Use(_gl, _camera, ViewCamera);
         }
         _activeShader.BindTexture(_terrainTexture);
 
-        _pagedMeshes?.BeginUploads();
         // Edited chunks first and all of them, so a broken or placed block shows the frame its mesh is ready
         // and an edit on a chunk border updates both chunks together. The streaming budget starts after them.
         bool uploadsBlocked = !UploadAll(ChunkProvider.UrgentUploadQueue);
@@ -298,39 +261,28 @@ public class Renderer : IDisposable
             UploadWithin(ChunkProvider.FarUploadQueue, deadline, MeshUse.Far);
 
         var coverage = Coverage;
-        if (_pagedMeshes?.Culler is { } culler)
-        {
-            culler.Sync(ChunkProvider, FarTerrain?.Tree ?? (_nearTree ??= new LodTree(settings)), _camera.GetChunkCoord(_camera.Position));
-            _pagedMeshes.EndUploads();
-            GlLodCuller.Target? target = ViewCamera != null || Wireframe ? null
-                : new(_activeShader.View * _activeShader.Projection, Framebuffer, ViewportWidth, ViewportHeight, VertexSnapGrid);
-            SetWireframe(Wireframe);
-            _pagedMeshes.RenderCulled(frustum, _camera.Position, target, _activeShader.Bind);
-            SetWireframe(false);
-            if (coverage?.Due() == true) CountCoverage(coverage, frustum);
-        }
-        else
-        {
-            _pagedMeshes?.EndUploads();
-            BuildDrawList(frustum, coverage);
-            SetWireframe(Wireframe);
-            _pagedMeshes?.Draw();
-            SetWireframe(false);
-        }
-        if (_pagedMeshes != null) coverage?.Work(_pagedMeshes.FrameCommands, _pagedMeshes.FrameFaces);
+        var target = _gpu.Target;
+        var culler = _meshes.Culler;
+        culler.Sync(ChunkProvider, FarTerrain?.Tree ?? (_nearTree ??= new LodTree(settings)), _camera.GetChunkCoord(_camera.Position));
+        // What hides terrain is seen from the player, so the debug views draw without it.
+        LodCuller.Target? occlusion = ViewCamera != null || Wireframe ? null
+            : new(_activeShader.View * _activeShader.Projection, target.Width, target.Height, VertexSnapGrid);
+        _meshes.Render(frustum, _camera.Position, occlusion, _activeShader.Shader, DrawState.World with { Wireframe = Wireframe });
+        if (coverage?.Due() == true) CountCoverage(coverage, frustum);
+        coverage?.Work(culler.FrameCommands, culler.FrameFaces);
 
         if (settings.GrassDistance > 0 && !CameraInLava)
             _grass?.Draw(ChunkProvider, frustum, _camera.Position, _activeShader, _terrainTexture,
-                GrassRadius(settings.GrassDistance, settings.RenderDistance), ViewportHeight, RainIntensity, _pagedMeshes?.Culler?.Objects);
+                GrassRadius(settings.GrassDistance, settings.RenderDistance), (int)target.Height, RainIntensity, culler.Objects);
 
         var origin = _activeShader.Origin;
         if (_passes.Count > 0)
         {
             var frame = new EdwinCraft.Graphics.Passes.FrameContext(_activeShader.View, _activeShader.Projection, origin,
                 (ViewCamera ?? _camera).Position, _activeShader.Daylight, _activeShader.FogColor,
-                _activeShader.FogEnd * ShaderManager.FogStartFraction, _activeShader.FogEnd, ViewportHeight,
-                EdwinCraft.Window.WindowSetup.Window.FramebufferSize.Y, CameraInWater, _terrainTexture, frustum, _camera.Position,
-                _pagedMeshes?.Culler?.Objects, _activeShader.RelativeCarriedLights);
+                _activeShader.FogEnd * ShaderManager.FogStartFraction, _activeShader.FogEnd, (int)target.Height,
+                (int)_gpu.Screen.Height, CameraInWater, _terrainTexture, frustum, _camera.Position,
+                culler.Objects, _activeShader.RelativeCarriedLights);
             foreach (var pass in _passes) pass.Draw(frame);
         }
 
@@ -351,18 +303,9 @@ public class Renderer : IDisposable
         {
             chunk.Dispose();
         }
-        DepthConvention.EndWorld(_gl);
-    }
-    
-    private bool _wireframeSet;
-    private void SetWireframe(bool on)
-    {
-        if (on == _wireframeSet) return;
-        _wireframeSet = on;
-        _gl.PolygonMode(TriangleFace.FrontAndBack, on ? PolygonMode.Line : PolygonMode.Fill);
     }
 
-    /// <summary>Counts resident and visible chunks of the benchmark's target region, the job of the CPU path's loop.</summary>
+    /// <summary>Counts resident and visible chunks of the benchmark's target region.</summary>
     private void CountCoverage(EdwinCraft.Diagnostics.FrameCoverage coverage, in Frustum frustum)
     {
         coverage.Reset();
@@ -370,39 +313,6 @@ public class Renderer : IDisposable
         foreach (var chunk in ChunkProvider.GetRenderSnapshot())
             if (coverage.Visit(chunk.ChunkPosition) && !chunk.IsEmpty && frustum.IsInFrustum(chunk.ChunkPosition, wrapReference))
                 coverage.Submit(true);
-    }
-
-    /// <summary>CPU culling: collects, sorts front to back and turns the visible chunks into draw commands.</summary>
-    private void BuildDrawList(Frustum frustum, EdwinCraft.Diagnostics.FrameCoverage? coverage)
-    {
-        coverage?.Reset();
-        _drawList.Begin(_camera.Front);
-        // Wrap-around world: each chunk is culled, sorted and drawn at its copy nearest the player.
-        System.Numerics.Vector3? wrapReference = WorldWrap.Enabled ? _camera.Position : null;
-        foreach (var chunk in ChunkProvider.GetRenderSnapshot())
-        {
-            bool inTarget = coverage?.Visit(chunk.ChunkPosition) == true;
-            if (chunk.IsEmpty) continue;
-            if (!frustum.IsInFrustum(chunk.ChunkPosition, wrapReference)) continue;
-            if (chunk.ChunkPosition.LodLevel >= 1)
-            {
-                byte hidden = ResidentChildren(chunk.ChunkPosition);
-                if (hidden == 0xFF) continue;
-                if (chunk.GpuMesh is GlChunkMesh farMesh) _pagedMeshes?.SetHiddenOctants(farMesh, hidden);
-            }
-            _drawList.Add(chunk, inTarget, wrapReference);
-        }
-
-        _pagedMeshes?.BeginDraw(_camera.Position);
-        foreach (var entry in _drawList.Sort())
-        {
-            var chunk = entry.Chunk;
-            if (chunk.GpuMesh is GlChunkMesh mesh)
-            {
-                _pagedMeshes!.AddDraw(mesh);
-                coverage?.Submit(entry.InTarget);
-            }
-        }
     }
 
     /// <summary>Color of the player's view frustum seen from the debug camera.</summary>
@@ -433,12 +343,6 @@ public class Renderer : IDisposable
     /// <summary>Terrain vertex snapping grid for the PS1 look (cells per half screen); zero is off.</summary>
     public System.Numerics.Vector2 VertexSnapGrid { get; set; }
 
-    /// <summary>Height in pixels of the target being drawn (the window, or the PS1-look scene); sizes particles.</summary>
-    public int ViewportHeight { get; set; } = 720;
-    /// <summary>Width in pixels of the target being drawn.</summary>
-    public int ViewportWidth { get; set; } = 1280;
-    /// <summary>The framebuffer being drawn into: 0 for the window, or the PS1-look scene.</summary>
-    public uint Framebuffer { get; set; }
     /// <summary>How far the highlighted block has been mined (0..1); cracks are drawn on it while above 0.</summary>
     public float MiningProgress { get; set; }
 
@@ -500,18 +404,15 @@ public class Renderer : IDisposable
             sky = System.Numerics.Vector3.Lerp(sky, LightningSky, 0.6f * Lightning);
             daylight += (1 - daylight) * 0.75f * Lightning;
         }
-        _gl.ClearColor(sky.X, sky.Y, sky.Z, 1f);
         foreach (var shader in new[] { _terrainshader, _fluidShader })
             if (shader != null) { shader.FogColor = sky; shader.Daylight = daylight; }
-        // The world uses reversed depth until the end of Render.
-        DepthConvention.BeginWorld(_gl);
-        _gl.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
+        _gpu.Clear(new(sky, 1));
     }
     
     public void Dispose()
     {
         if (_disposed) return;
-        // Game owns the texture, EngineContext owns chunks, and StateManager owns GL.
+        // Game owns the texture, EngineContext owns chunks, and StateManager owns the graphics card.
         _terrainshader.Dispose();
         _lightWays.Dispose();
         _fluidShader?.Dispose();
@@ -525,7 +426,6 @@ public class Renderer : IDisposable
     
     public void FramebufferResize(Vector2D<int> size)
     {
-        _gl.Viewport(size);
         _camera.AspectRatio = (float)size.X / size.Y;
     }
 }

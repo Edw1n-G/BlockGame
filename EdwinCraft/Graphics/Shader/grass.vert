@@ -71,7 +71,7 @@ float density(float d)
 
 void main()
 {
-    ivec4 item = blocks[gl_BaseInstance + gl_InstanceID];
+    ivec4 item = blocks[gl_InstanceIndex];
     int bladeVertices = uDetailed ? 15 : 3;
     int blade = gl_VertexID / bladeVertices, corner = gl_VertexID % bladeVertices;
 

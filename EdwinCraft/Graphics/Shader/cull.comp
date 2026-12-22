@@ -9,7 +9,7 @@
 // frame and draws the nodes the first pass left out. Nothing visible is ever missing, also when the camera jumps.
 layout(local_size_x = 64) in;
 
-// Must match shader.vert and GlLodCuller.Node.
+// Must match shader.vert and LodCuller.Node.
 // keyXZ: chunk x, z (16 bits each). keyYL: chunk y (16), LOD level (4), bit 24 smooth, bit 25 grouped by direction,
 // bit 26 uniform (see lod.comp), bit 27 has skirts, bit 31 occupied. starts: first record of direction groups 1..5 and the total, 16 bits
 // each (see FaceGroups). reserved: with skirts, their first record (they come last; see SurfaceNets).

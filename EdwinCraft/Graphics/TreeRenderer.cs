@@ -1,13 +1,17 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using EdwinCraft.Core.Vegetation;
-using Silk.NET.OpenGL;
+using EdwinCraft.Graphics.Vulkan;
+using Silk.NET.Vulkan;
 
 namespace EdwinCraft.Graphics;
 
 /// <summary>An uploaded tree batch: one vertex and index buffer holding the trees of one region at one detail level.</summary>
 public sealed class TreeBatchMesh
 {
-    internal uint Vao, Vbo, Ebo;
+    // Set by TreeRenderer.Upload; null only in tests of the culling.
+    internal GpuBuffer? Vertices { get; init; }
+    internal GpuBuffer? Indices { get; init; }
     public int IndexCount { get; internal set; }
     /// <summary>World position the vertices are relative to.</summary>
     public Vector3 Origin { get; init; }
@@ -69,79 +73,54 @@ public readonly record struct TreeHighlight(TreeBatchMesh Batch, int Tree, int F
 /// </summary>
 public sealed class TreeRenderer : IDisposable
 {
-    private readonly GL _gl;
+    // Leaf cards are seen from both sides.
+    private static readonly DrawState State = DrawState.TwoSided with
+    {
+        Vertices = new(TreeVertex.SizeInBytes, new(0, Format.R32G32B32Sfloat, 0), new(1, Format.R8G8B8A8SNorm, 12), new(2, Format.R8G8B8A8Unorm, 16),
+            new(3, Format.R32G32Sfloat, 20), new(4, Format.R16G16B16A16Uint, 28))
+    };
+
+    private readonly Gpu _gpu;
     private readonly Shader _shader;
-    private readonly uint _texture;
-    private readonly uint _commandBuffer;
-    private readonly List<DrawElementsIndirectCommand> _commands = [];
+    private readonly GpuTexture _texture;
+    private readonly List<DrawIndexedIndirectCommand> _commands = [];
     private readonly List<OcclusionBox> _boxes = [];
 
-    public TreeRenderer(GL gl)
+    public TreeRenderer(Gpu gpu)
     {
-        _gl = gl;
-        string dir = Path.Combine(AppContext.BaseDirectory, "Graphics", "Shader");
-        _shader = new Shader(gl, Path.Combine(dir, "tree.vert"), Path.Combine(dir, "tree.frag"));
+        _gpu = gpu;
+        _shader = new Shader(gpu, Shader.PathOf("tree.vert"), Shader.PathOf("tree.frag"));
         _texture = CreateTextures();
-        _commandBuffer = gl.CreateBuffer();
     }
 
-    private unsafe uint CreateTextures()
+    private GpuTexture CreateTextures()
     {
-        byte[] data = TreeTextures.Generate();
-        uint texture = _gl.GenTexture();
-        _gl.BindTexture(TextureTarget.Texture2DArray, texture);
-        _gl.PixelStore(PixelStoreParameter.UnpackAlignment, 1);
-        fixed (byte* p = data)
-            _gl.TexImage3D(TextureTarget.Texture2DArray, 0, InternalFormat.Rgba8, TreeTextures.Size, TreeTextures.Size,
-                TreeTextures.LayerCount, 0, PixelFormat.Rgba, PixelType.UnsignedByte, p);
-        _gl.GenerateMipmap(TextureTarget.Texture2DArray);
         // Crisp texels up close; mipmaps keep distant crowns from shimmering.
-        _gl.TexParameter(TextureTarget.Texture2DArray, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.NearestMipmapLinear);
-        _gl.TexParameter(TextureTarget.Texture2DArray, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Nearest);
-        _gl.TexParameter(TextureTarget.Texture2DArray, TextureParameterName.TextureWrapS, (int)TextureWrapMode.Repeat);
-        _gl.TexParameter(TextureTarget.Texture2DArray, TextureParameterName.TextureWrapT, (int)TextureWrapMode.Repeat);
-        _gl.TexParameter(TextureTarget.Texture2DArray, TextureParameterName.TextureMaxLevel, 3);
+        var sampling = new Sampling(Filter.Nearest, Filter.Nearest, SamplerMipmapMode.Linear, SamplerAddressMode.Repeat);
+        var texture = new GpuTexture(_gpu, Format.R8G8B8A8Unorm, TreeTextures.Size, TreeTextures.Size, sampling, mips: 4, layers: TreeTextures.LayerCount);
+        ReadOnlySpan<byte> data = TreeTextures.Generate();
+        const int layerBytes = TreeTextures.Size * TreeTextures.Size * 4;
+        for (int layer = 0; layer < TreeTextures.LayerCount; layer++) texture.Write(data.Slice(layer * layerBytes, layerBytes), (uint)layer);
+        texture.GenerateMips();
         return texture;
     }
 
     /// <summary>Uploads a built batch; null when it has no triangles.</summary>
-    public unsafe TreeBatchMesh? Upload(Vector3 origin, List<TreeVertex> vertices, List<uint> indices)
+    public TreeBatchMesh? Upload(Vector3 origin, List<TreeVertex> vertices, List<uint> indices)
     {
         if (indices.Count == 0) return null;
-        var (min, max) = TreeBatchMesh.BoundsOf(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(vertices));
-        var mesh = new TreeBatchMesh { Origin = origin, IndexCount = indices.Count, BoundsMin = min, BoundsMax = max };
-        mesh.Vao = _gl.GenVertexArray();
-        mesh.Vbo = _gl.GenBuffer();
-        mesh.Ebo = _gl.GenBuffer();
-        _gl.BindVertexArray(mesh.Vao);
-        _gl.BindBuffer(BufferTargetARB.ArrayBuffer, mesh.Vbo);
-        var vertexSpan = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(vertices);
-        fixed (TreeVertex* p = vertexSpan)
-            _gl.BufferData(BufferTargetARB.ArrayBuffer, (nuint)(vertices.Count * TreeVertex.SizeInBytes), p, BufferUsageARB.StaticDraw);
-        _gl.BindBuffer(BufferTargetARB.ElementArrayBuffer, mesh.Ebo);
-        var indexSpan = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(indices);
-        fixed (uint* p = indexSpan)
-            _gl.BufferData(BufferTargetARB.ElementArrayBuffer, (nuint)(indices.Count * sizeof(uint)), p, BufferUsageARB.StaticDraw);
-        uint stride = TreeVertex.SizeInBytes;
-        _gl.EnableVertexAttribArray(0);
-        _gl.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, stride, (void*)0);
-        _gl.EnableVertexAttribArray(1);
-        _gl.VertexAttribPointer(1, 4, VertexAttribPointerType.Byte, true, stride, (void*)12);
-        _gl.EnableVertexAttribArray(2);
-        _gl.VertexAttribPointer(2, 4, VertexAttribPointerType.UnsignedByte, true, stride, (void*)16);
-        _gl.EnableVertexAttribArray(3);
-        _gl.VertexAttribPointer(3, 2, VertexAttribPointerType.Float, false, stride, (void*)20);
-        _gl.EnableVertexAttribArray(4);
-        _gl.VertexAttribIPointer(4, 4, VertexAttribIType.UnsignedShort, stride, (void*)28);
-        _gl.BindVertexArray(0);
-        return mesh;
+        var (min, max) = TreeBatchMesh.BoundsOf(CollectionsMarshal.AsSpan(vertices));
+        return new TreeBatchMesh
+        {
+            Origin = origin, IndexCount = indices.Count, BoundsMin = min, BoundsMax = max,
+            Vertices = GpuBuffer.From<TreeVertex>(_gpu, CollectionsMarshal.AsSpan(vertices)), Indices = GpuBuffer.From<uint>(_gpu, CollectionsMarshal.AsSpan(indices))
+        };
     }
 
     public void Delete(TreeBatchMesh mesh)
     {
-        _gl.DeleteBuffer(mesh.Vbo);
-        _gl.DeleteBuffer(mesh.Ebo);
-        _gl.DeleteVertexArray(mesh.Vao);
+        mesh.Vertices?.Dispose();
+        mesh.Indices?.Dispose();
         mesh.IndexCount = 0;
     }
 
@@ -157,20 +136,18 @@ public sealed class TreeRenderer : IDisposable
     /// at <paramref name="cameraPosition"/>. <paramref name="time"/> drives the wind.
     /// With <paramref name="occlusion"/>, batches the terrain hides are not drawn.
     /// </summary>
-    public void Draw(IReadOnlyList<(TreeBatchMesh Mesh, Matrix4x4 Model)> batches, Vector3 cameraPosition, Matrix4x4 view, Matrix4x4 projection,
+    public unsafe void Draw(IReadOnlyList<(TreeBatchMesh Mesh, Matrix4x4 Model)> batches, Vector3 cameraPosition, Matrix4x4 view, Matrix4x4 projection,
         float daylight, Vector3 fogColor, float fogStart, float fogEnd, float time, float wind, TreeHighlight? highlight,
         ObjectOcclusion? occlusion = null, Vector4[]? carriedLights = null)
     {
         if (batches.Count == 0) return;
-        if (occlusion != null) CullOccluded(batches, cameraPosition, occlusion);
+        BufferSlice? commands = occlusion != null ? CullOccluded(batches, cameraPosition, occlusion) : null;
         var viewRotation = view;
         viewRotation.M41 = viewRotation.M42 = viewRotation.M43 = 0;
-        _shader.Use();
         _shader.SetUniform("uViewRotation", viewRotation);
         _shader.SetUniform("uProjection", projection);
         _shader.SetUniform("uLightDirection", CharacterRenderer.LightDirection);
         _shader.SetUniform("uAmbient", 0.5f);
-        _shader.SetUniform("uTexture", 0);
         _shader.SetUniform("uDaylight", daylight);
         CarriedLights.SetOn(_shader, carriedLights);
         _shader.SetUniform("uFogColor", fogColor);
@@ -181,10 +158,7 @@ public sealed class TreeRenderer : IDisposable
         _shader.SetUniform("uFadeEnd", FadeEnd);
         _shader.SetUniform("uFadeCenter", EdwinCraft.Core.Common.WorldWrap.NearestImage(FadeCenter, cameraPosition) - cameraPosition);
         _shader.SetUniform("uFadeVertical", FadeVertical);
-        _gl.ActiveTexture(TextureUnit.Texture0);
-        _gl.BindTexture(TextureTarget.Texture2DArray, _texture);
-        bool cull = _gl.IsEnabled(EnableCap.CullFace);
-        _gl.Disable(EnableCap.CullFace); // Leaf cards are seen from both sides.
+        _shader.SetTexture("uTexture", _texture);
         // Only what changes between batches is set per draw (hundreds of region batches in a frame).
         bool? wasLit = null;
         Matrix4x4? lastModel = null;
@@ -206,38 +180,29 @@ public sealed class TreeRenderer : IDisposable
                 lastModel = model;
             }
             _shader.SetUniform("uOrigin", EdwinCraft.Core.Common.WorldWrap.NearestImage(mesh.Origin, cameraPosition) - cameraPosition);
-            _gl.BindVertexArray(mesh.Vao);
-            unsafe
-            {
-                if (occlusion != null) _gl.DrawElementsIndirect(PrimitiveType.Triangles, DrawElementsType.UnsignedInt, (void*)(i * sizeof(DrawElementsIndirectCommand)));
-                else _gl.DrawElements(PrimitiveType.Triangles, (uint)mesh.IndexCount, DrawElementsType.UnsignedInt, (void*)0);
-            }
+            if (commands is { } hidden) _gpu.DrawIndexedIndirect(_shader, State, mesh.Vertices!, mesh.Indices!, hidden.From((ulong)(i * sizeof(DrawIndexedIndirectCommand))));
+            else _gpu.DrawIndexed(_shader, State, mesh.Vertices!, mesh.Indices!, mesh.IndexCount);
         }
-        _gl.BindVertexArray(0);
-        _gl.BindBuffer(BufferTargetARB.DrawIndirectBuffer, 0);
-        if (cull) _gl.Enable(EnableCap.CullFace);
     }
 
-    // One command per batch, left bound for the draws; the GPU empties those of hidden batches.
-    private unsafe void CullOccluded(IReadOnlyList<(TreeBatchMesh Mesh, Matrix4x4 Model)> batches, Vector3 cameraPosition, ObjectOcclusion occlusion)
+    // One command per batch; the GPU empties those of hidden batches.
+    private unsafe BufferSlice CullOccluded(IReadOnlyList<(TreeBatchMesh Mesh, Matrix4x4 Model)> batches, Vector3 cameraPosition, ObjectOcclusion occlusion)
     {
         _commands.Clear();
         _boxes.Clear();
         foreach (var (mesh, model) in batches)
         {
-            _commands.Add(new() { Count = (uint)mesh.IndexCount, InstanceCount = 1 });
+            _commands.Add(new((uint)mesh.IndexCount, 1, 0, 0, 0));
             _boxes.Add(mesh.OcclusionBox(cameraPosition, turned: !model.IsIdentity));
         }
-        fixed (DrawElementsIndirectCommand* p = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_commands))
-            _gl.NamedBufferData(_commandBuffer, (nuint)(_commands.Count * sizeof(DrawElementsIndirectCommand)), p, GLEnum.StreamDraw);
-        occlusion.Cull(_commandBuffer, sizeof(DrawElementsIndirectCommand) / sizeof(uint), System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_boxes));
-        _gl.BindBuffer(BufferTargetARB.DrawIndirectBuffer, _commandBuffer);
+        var commands = _gpu.Upload<DrawIndexedIndirectCommand>(CollectionsMarshal.AsSpan(_commands));
+        occlusion.Cull(commands, sizeof(DrawIndexedIndirectCommand) / sizeof(uint), CollectionsMarshal.AsSpan(_boxes));
+        return commands;
     }
 
     public void Dispose()
     {
-        _gl.DeleteBuffer(_commandBuffer);
-        _gl.DeleteTexture(_texture);
+        _texture.Dispose();
         _shader.Dispose();
     }
 }

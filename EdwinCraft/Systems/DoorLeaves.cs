@@ -30,7 +30,7 @@ public sealed class DoorLeaves : IGameSystem
         ushort block = (ushort)Enumerable.Range(1, Math.Max(0, registry.BlockCount - 1)).FirstOrDefault(id => registry.IsDoor((ushort)id));
         if (block == 0) return;
         _swings = new DoorSwings(world, registry);
-        renderer.AddPass(new DoorPass(renderer.Gl, _swings, registry, block));
+        renderer.AddPass(new DoorPass(renderer.Gpu, _swings, registry, block));
         player.DoorUsed += OnUsed;
     }
 

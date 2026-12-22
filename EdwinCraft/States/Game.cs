@@ -25,7 +25,7 @@ using System.Numerics;
 using Egui;
 using Silk.NET.Input;
 using Silk.NET.Maths;
-using Silk.NET.OpenGL;
+using EdwinCraft.Graphics.Vulkan;
 
 namespace EdwinCraft.States;
 
@@ -47,12 +47,11 @@ public class Game : IStates
 
     private Renderer _playerRenderer = null!;
     private RetroPostProcess? _retro; // Created on first use of the PS1 look.
-    private SceneTarget? _scene; // Float depth and multisampling for the world drawn into the window.
     private ChunkProvider _chunkProvider = null!;
     private ChunkRequestor _chunkRequestor = null!;
     private LodStreamer _farTerrain = null!;
 
-    private GL _gl = null!;
+    private Gpu _gpu = null!;
     private InputManager _inputManager = null!;
     private PlayerCharacter _player = null!;
     private PlayerMovement _playerMovement = null!;
@@ -106,9 +105,9 @@ public class Game : IStates
     /// <summary>The free debug camera (F1) while it is on.</summary>
     private Camera? DebugCamera => _cameras?.Debug;
 
-    public unsafe void Enter(GL gl, IInputContext inputContext, InputManager inputManager, StateManager manager)
+    public void Enter(Gpu gpu, IInputContext inputContext, InputManager inputManager, StateManager manager)
     {
-        _gl = gl;
+        _gpu = gpu;
         _inputManager = inputManager;
         _inputManager.LockMouse();
         _manager = manager;
@@ -133,13 +132,13 @@ public class Game : IStates
         if (GameSettings.Current.WrapWorld && !benchmark) WorldWrap.Configure(GameSettings.Current.MapSize);
         else WorldWrap.Disable();
         Console.WriteLine($"[Content] {EdwinCraft.Core.Content.ContentFolders.Describe()}");
-        _context = new EngineContext(new GlChunkMeshFactory(gl), settings: GameSettings.Current);
+        _context = new EngineContext(new ChunkMeshFactory(gpu), settings: GameSettings.Current);
         EngineContext.SetGlobal(_context);
         var settings = _context.Settings;
         var registry = _context.BlockRegistry;
         _recipes = Crafting.Resolve(name => registry.TryGetBlockId(name, out ushort id) ? id : null);
 
-        _terrainTexture = BlockTextureLoader.Load(_gl, registry);
+        _terrainTexture = BlockTextureLoader.Load(_gpu, registry);
         _chunkProvider = _context.ChunkProvider;
 
         _player = new PlayerCharacter(benchmark ? ScriptedMovementInput.StartPosition : PlayerStartPosition, _inputManager, _context.World, _context.Physics, _context.Rules);
@@ -159,13 +158,13 @@ public class Game : IStates
         _notice = null;
         _player.Slept += OnSlept;
         _playerRenderer = new Renderer(_chunkProvider);
-        _playerRenderer.Setup(_playerCamera, _gl, _terrainTexture);
+        _playerRenderer.Setup(_playerCamera, _gpu, _terrainTexture);
 
         if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options is { } options)
         {
             _playerRenderer.Coverage = new();
-            _benchmark = new(options, settings, $"{gl.GetStringS(StringName.Vendor)} / {gl.GetStringS(StringName.Renderer)} / {gl.GetStringS(StringName.Version)}");
-            _benchmark.AttachGpuTimer(new(new EdwinCraft.Diagnostics.GlTimerQueries(gl)));
+            _benchmark = new(options, settings, gpu.Device.Description);
+            _benchmark.AttachGpuTimer(new(new EdwinCraft.Diagnostics.TimerQueries(gpu)));
             _playerMovement = new PlayerMovement(_player, _benchmark.Input, settings);
             _inputManager.SetActionBindings(Actions.DestroyBlock, () => { });
             _inputManager.SetActionBindings(Actions.PlaceBlock, () => { });
@@ -179,7 +178,7 @@ public class Game : IStates
 
         //Egui.NET
         _uiContext = new Context();
-        _uiIntegration = new GameEguiIntegration(_uiContext, WindowSetup.Window, inputContext, _inputManager);
+        _uiIntegration = new GameEguiIntegration(gpu, _uiContext, WindowSetup.Window, inputContext, _inputManager);
 
         // The requestor subscribes to player chunk changes and schedules terrain requests.
         _chunkRequestor = new ChunkRequestor(_player, _chunkProvider, settings);
@@ -228,10 +227,10 @@ public class Game : IStates
 
         _particles = new BlockParticles();
         _player.BlockBroken += (position, id) => _particles.Spawn(position, registry.Get(id, BlockDefinitionLoader.Top));
-        _playerRenderer.AddPass(new EdwinCraft.Graphics.Passes.ParticlePass(_gl, _particles));
-        _characterPass = new EdwinCraft.Graphics.Passes.CharacterPass(_gl);
+        _playerRenderer.AddPass(new EdwinCraft.Graphics.Passes.ParticlePass(_gpu, _particles));
+        _characterPass = new EdwinCraft.Graphics.Passes.CharacterPass(_gpu);
         _playerRenderer.AddPass(_characterPass);
-        _playerRenderer.AddPass(new EdwinCraft.Graphics.Passes.CarriedBlockPass(_gl, _characterPass.Draws, registry));
+        _playerRenderer.AddPass(new EdwinCraft.Graphics.Passes.CarriedBlockPass(_gpu, _characterPass.Draws, registry));
         _player.Wrapped += offset => _particles.Shift(offset);
         Func<int, int, EdwinCraft.Core.Terrain.Generation.Biome>? biomeAt = settings.Biomes
             ? (x, z) => EdwinCraft.Core.Terrain.Generation.Biomes.At(settings.Seed, x, z) : null;
@@ -255,7 +254,7 @@ public class Game : IStates
 
         if (settings.Trees && settings.NaturalTrees)
         {
-            _trees = new Trees(_gl, _context, _player, _playerRenderer, _particles, _multiplayer != null);
+            _trees = new Trees(_gpu, _context, _player, _playerRenderer, _particles, _multiplayer != null);
             _trees.RainIntensity = () => _clock.RainIntensity;
             _trees.PlaySound = (position, sound) => _ambience?.PlayEffect(position, sound);
             if (_multiplayer != null) _trees.Connect(_multiplayer);
@@ -270,7 +269,7 @@ public class Game : IStates
         _systems.Add(new EatingEffects(_player, registry, _particles));
         _systems.Add(new Combat(_player, _characters, () => _multiplayer, (position, sound) => _ambience?.PlayEffect(position, sound)));
 
-        _systems.Add(new Hand(_gl, _player, _inputManager, _characters.Models.GetValueOrDefault(CharacterModel.PlayerName), _playerRenderer, registry));
+        _systems.Add(new Hand(_gpu, _player, _inputManager, _characters.Models.GetValueOrDefault(CharacterModel.PlayerName), _playerRenderer, registry));
         _systems.Add(new CarriedLight(_player, world, registry, _playerRenderer, () => _characters?.RemoteHands ?? []));
         _cameras = new CameraRig(_playerCamera, _playerRenderer, _playerMovement, world, _inputManager);
         _systems.Add(_cameras);
@@ -288,7 +287,7 @@ public class Game : IStates
             _systems.Add(_ambience);
         }
         _systems.Add(new WorldRulesTick(_context.Rules, _playerCamera, () => NodeEditorSession.Active?.LiveTreeApplied == true));
-        _screenshots = new Screenshots(_gl, _inputManager);
+        _screenshots = new Screenshots(_gpu, _inputManager);
         _systems.Add(_screenshots);
         if (_ambience is { } ambience)
             _systems.Add(new DistantSounds(world, _clock, () => (DebugCamera ?? _playerCamera).Position,
@@ -346,13 +345,8 @@ public class Game : IStates
             }
             var window = WindowSetup.Window.FramebufferSize;
             bool retro = _context.Settings.RetroLook && _benchmark == null;
-            if (retro) (_retro ??= new RetroPostProcess(_gl)).Begin(window.X, window.Y);
-            bool floatDepth = !retro && (_scene ??= new SceneTarget(_gl)).Begin(window.X, window.Y, _context.Settings.Msaa);
-            var scene = RetroPostProcess.SceneSize(window.X, window.Y);
-            _playerRenderer.ViewportHeight = retro ? scene.Height : window.Y;
-            _playerRenderer.ViewportWidth = retro ? scene.Width : window.X;
-            _playerRenderer.Framebuffer = retro ? _retro!.Framebuffer : floatDepth ? _scene!.Framebuffer : 0;
-            _playerRenderer.VertexSnapGrid = retro ? RetroPostProcess.SnapGrid(scene) : System.Numerics.Vector2.Zero;
+            if (retro) (_retro ??= new RetroPostProcess(_gpu)).Begin(window.X, window.Y);
+            _playerRenderer.VertexSnapGrid = retro ? RetroPostProcess.SnapGrid(RetroPostProcess.SceneSize(window.X, window.Y)) : System.Numerics.Vector2.Zero;
             _playerRenderer.Clear();
             if (_benchmark == null)
             {
@@ -368,20 +362,16 @@ public class Game : IStates
                 _playerRenderer.MiningProgress = _player.Mining.Target == _aimBlock ? _player.Mining.Progress : 0;
             }
             _playerRenderer.Render();
-            if (retro) _retro!.End(window.X, window.Y);
-            if (floatDepth) _scene!.End();
+            if (retro) _retro!.End();
         }
         finally { _benchmark?.EndGpuFrame(); }
-
-        _gl.Disable(EnableCap.DepthTest);// Keep UI visible over the world; ShaderManager.Use restores depth testing next frame.
 
         if (_benchmark == null)
         {
             UpdateHud();
             _uiIntegration.Run(ctx => _uiManager.Draw(ctx));
         }
-        var size = WindowSetup.Window.FramebufferSize;
-        _screenshots?.AfterFrame(size.X, size.Y);
+        _screenshots?.AfterFrame();
         _benchmark?.DrawWork(_playerRenderer.Coverage!.Commands, _playerRenderer.Coverage.Faces);
         _benchmark?.EndFrame(deltaTime, System.Diagnostics.Stopwatch.GetElapsedTime(renderStart).TotalMilliseconds,
             _chunkProvider, _playerRenderer.Coverage?.Resident ?? 0, _playerRenderer.Coverage?.Drawn ?? 0, _chunkRequestor.LastUpdateFailure != null, !_chunkRequestor.IsUpdating && _playerRenderer.FarTerrainSettled);
@@ -604,8 +594,6 @@ public class Game : IStates
             _screenshots = null;
             _retro?.Dispose();
             _retro = null;
-            _scene?.Dispose();
-            _scene = null;
             _aimedBlock = null; _aimBlock = _describedAim = null; _describedAimId = 0;
         }
         _exited = _resources?.TryShutdown() ?? true;

@@ -1,6 +1,6 @@
 using System.Numerics;
 using EdwinCraft.Core.Common;
-using Silk.NET.OpenGL;
+using EdwinCraft.Graphics.Vulkan;
 
 namespace EdwinCraft.Graphics.Passes;
 
@@ -8,9 +8,9 @@ namespace EdwinCraft.Graphics.Passes;
 /// Draws <see cref="FishSchools"/>. From above the water they show through the gaps of its screen-door pattern, like
 /// the sea bed; with see-through water off they are hidden.
 /// </summary>
-public sealed class FishPass(GL gl, FishSchools schools) : IRenderPass
+public sealed class FishPass(Gpu gpu, FishSchools schools) : IRenderPass
 {
-    private readonly FlatTriangles _triangles = new(gl, FishSchools.MaxFish * FishShape.Vertices);
+    private readonly FlatTriangles _triangles = new(gpu, FishSchools.MaxFish * FishShape.Vertices);
     public int Order => PassOrder.Fish;
 
     public void Draw(in FrameContext frame)

@@ -75,5 +75,6 @@ public sealed class BlockRules
         _grassSpread.Update((float)seconds, near, _world.GetBlockAt, (x, y, z, id) => _world.SetBlock(x, y, z, id), _dirt, _grass);
 
     private void Settle(int x, int y, int z) =>
-        FallingBlocks.Settle(x, y, z, _world.GetBlockAt, Set, _registry.Falls);
+        FallingBlocks.Settle(x, y, z, (bx, by, bz) => _world.Provider.GetChunkData(ChunkData.WorldToChunkCoord(bx, by, bz)) == null ? null : _world.GetBlockAt(bx, by, bz),
+            Set, _registry.Falls, _registry.IsFluid);
 }

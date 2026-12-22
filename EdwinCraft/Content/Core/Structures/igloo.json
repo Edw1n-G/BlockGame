@@ -1,6 +1,7 @@
 // A round hut of snow bricks.
 {
   "weight": 3,
+  "inhabited": true,
   "biomes": ["snowy"],
   "foundation": "core:snow_bricks",
   "blocks": {

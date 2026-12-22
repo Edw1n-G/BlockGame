@@ -31,6 +31,8 @@ public sealed class NpcPopulation
     private readonly Random _random;
     private readonly Func<int, int, Terrain.Generation.Biome>? _biomeAt;
     private readonly Func<bool>? _isNight;
+    private readonly Func<Vector3, float, IEnumerable<Residence>>? _housesNear;
+    private readonly Func<Vector3, bool>? _badWeather;
     private float _untilSpawn;
 
     /// <summary>Most people around the player.</summary>
@@ -43,11 +45,16 @@ public sealed class NpcPopulation
 
     /// <param name="kinds">Models to pick from when spawning.</param>
     /// <param name="isSolid">Collision test that treats unloaded cells as solid.</param>
+    /// <param name="housesNear">Inhabited houses around a place; each gets one person, who is not counted in <see cref="MaxCount"/>.</param>
+    /// <param name="badWeather">Whether it rains or snows on a place: then those people stay inside also by day.</param>
     /// <param name="isGround">Whether a cell is loaded, solid and not fluid (a place to stand on).</param>
     public NpcPopulation(IReadOnlyList<CharacterModel> kinds, Func<int, int, int, bool> isSolid, Func<int, int, int, bool> isFluid,
         Func<int, int, int, bool> isGround, Random? random = null, EntityWorld? entities = null,
-        Func<int, int, Terrain.Generation.Biome>? biomeAt = null, Func<bool>? isNight = null)
+        Func<int, int, Terrain.Generation.Biome>? biomeAt = null, Func<bool>? isNight = null,
+        Func<Vector3, float, IEnumerable<Residence>>? housesNear = null, Func<Vector3, bool>? badWeather = null)
     {
+        _housesNear = housesNear;
+        _badWeather = badWeather;
         _biomeAt = biomeAt;
         _isNight = isNight;
         Entities = entities ?? new EntityWorld();
@@ -67,14 +74,55 @@ public sealed class NpcPopulation
             return true;
         });
         Crowding.Update(_npcs, playerFeet);
+        foreach (var npc in _npcs)
+            if (npc.House is { } home) npc.SeeksShelter = IsShelterTime(home);
         _untilSpawn -= seconds;
         if (_untilSpawn > 0 || _kinds.Count == 0) return;
+        if (_housesNear != null)
+        {
+            _untilSpawn = SpawnInterval;
+            foreach (var house in _housesNear(playerFeet, HouseDistance))
+                if (!_npcs.Any(n => n.House?.Seed == house.Seed)) MoveIn(house);
+        }
         int animalRoom = MaxAnimals - _npcs.Count(n => n.Animator.Model.Npc.Animal);
-        int peopleRoom = MaxCount - _npcs.Count(n => !n.Animator.Model.Npc.Animal);
+        int peopleRoom = MaxCount - _npcs.Count(n => !n.Animator.Model.Npc.Animal && n.House == null);
         if (animalRoom <= 0 && peopleRoom <= 0) return;
         _untilSpawn = SpawnInterval;
         if (FindSpawn(playerFeet) is { } feet && PickKind(feet, peopleRoom > 0, animalRoom > 0) is { } kind)
             SpawnHerd(kind, feet, Math.Min(kind.Npc.Herd, kind.Npc.Animal ? animalRoom : peopleRoom));
+    }
+
+    /// <summary>People move into houses this near to the player; not farther than the removal distance, or they would come and go.</summary>
+    public const float HouseDistance = 56f;
+    /// <summary>How far they stroll in front of their house.</summary>
+    private const float GardenRadius = 5f;
+
+    private bool IsShelterTime(Residence house) => (_isNight?.Invoke() ?? false) || (_badWeather?.Invoke(house.Door) ?? false);
+
+    private void MoveIn(Residence house)
+    {
+        bool shelter = IsShelterTime(house);
+        var at = shelter ? house.Inside : house.Door;
+        // Its chunk may not be loaded yet, or someone built on the spot.
+        if (GroundAt((int)MathF.Floor(at.X), (int)MathF.Floor(at.Z), (int)at.Y + 1, 3) is not { } feet) return;
+        if (PickResident(house) is not { } kind) return;
+        var resident = Spawn(kind, feet);
+        (resident.House, resident.Home, resident.HomeRadiusOverride) = (house, house.Garden, GardenRadius);
+        resident.SeeksShelter = resident.Indoors = shelter;
+    }
+
+    /// <summary>Who lives in a house: a kind of its biome, or any that lives in houses, by weight. Its time of day does not matter: at home it is inside at night.</summary>
+    internal CharacterModel? PickResident(Residence house)
+    {
+        var all = _kinds.Where(k => k.Npc.Resident).ToList();
+        var biome = _biomeAt?.Invoke((int)MathF.Floor(house.Door.X), (int)MathF.Floor(house.Door.Z));
+        var fitting = all.Where(k => biome is not { } b || k.Npc.SpawnsIn(b)).ToList();
+        if (fitting.Count == 0) fitting = all;
+        // The low bits decided the place of the house, the middle ones its kind and turn.
+        float pick = (house.Seed >> 48) / 65536f * fitting.Sum(k => k.Npc.Weight);
+        foreach (var kind in fitting)
+            if ((pick -= kind.Npc.Weight) < 0) return kind;
+        return fitting.LastOrDefault();
     }
 
     // Usually fewer than the most: the herd size is random, and a member whose spot does not fit is left out.

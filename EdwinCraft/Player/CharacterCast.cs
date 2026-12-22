@@ -51,8 +51,11 @@ public sealed class CharacterCast
 
     /// <param name="biomeAt">Biome of a column, for each kind's spawn biomes; null spawns every kind everywhere.</param>
     /// <param name="isNight">Whether it is night now, for day and night kinds; null counts as day.</param>
+    /// <param name="housesNear">Houses that get a person each; see <see cref="NpcPopulation"/>.</param>
+    /// <param name="badWeather">Whether it rains or snows on a place; see <see cref="NpcPopulation"/>.</param>
     public CharacterCast(IReadOnlyDictionary<string, CharacterModel> models, World world, BlockRegistry registry,
-        Func<int, int, EdwinCraft.Core.Terrain.Generation.Biome>? biomeAt = null, Func<bool>? isNight = null)
+        Func<int, int, EdwinCraft.Core.Terrain.Generation.Biome>? biomeAt = null, Func<bool>? isNight = null,
+        Func<Vector3, float, IEnumerable<Residence>>? housesNear = null, Func<Vector3, bool>? badWeather = null)
     {
         Models = models;
         if (models.TryGetValue(PlayerModelName, out var playerModel)) _player = new CharacterAnimator(playerModel);
@@ -63,7 +66,7 @@ public sealed class CharacterCast
         Npcs = new NpcPopulation(kinds, world.IsSolidForMovement, world.IsFluid,
             (x, y, z) => world.Provider.GetChunkData(EdwinCraft.Core.Terrain.ChunkData.WorldToChunkCoord(x, y, z)) != null
                 && world.IsSolidForMovement(x, y, z) && (leaves == 0 || world.GetBlockAt(x, y, z) != leaves),
-            entities: Entities, biomeAt: biomeAt, isNight: isNight);
+            entities: Entities, biomeAt: biomeAt, isNight: isNight, housesNear: housesNear, badWeather: badWeather);
     }
 
     /// <summary>

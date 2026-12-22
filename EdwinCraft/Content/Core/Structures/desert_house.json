@@ -1,6 +1,7 @@
 // A flat-roofed house of sandstone.
 {
   "weight": 3,
+  "inhabited": true,
   "biomes": ["desert"],
   "foundation": "core:sandstone",
   "blocks": {

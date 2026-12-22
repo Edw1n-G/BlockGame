@@ -10,9 +10,10 @@ namespace EdwinCraft.Core.Terrain.Structures;
 /// <param name="Weight">How often it is picked compared to the others of a biome.</param>
 /// <param name="Decay">0 for an intact building; up to this share of a wall's height is missing in a ruin.</param>
 /// <param name="Foundation">Block that fills the gap below the floor on uneven ground.</param>
+/// <param name="Inhabited">Whether someone lives in it: needs a door in the middle of the front and room behind it.</param>
 /// <param name="Cells">Block names in order x, y, z; "" is air and null leaves the terrain as it is.</param>
 public sealed record StructureDefinition(string Name, float Weight, float Decay, IReadOnlySet<Biome> Biomes, string Foundation,
-    int SizeX, int SizeY, int SizeZ, string?[] Cells)
+    int SizeX, int SizeY, int SizeZ, string?[] Cells, bool Inhabited = false)
 {
     /// <summary>Structure files: <c>Content/&lt;Namespace&gt;/Structures/*.json</c>, one building each.</summary>
     public const string Folder = "Structures";
@@ -28,6 +29,7 @@ public sealed record StructureDefinition(string Name, float Weight, float Decay,
     {
         public float Weight { get; set; } = 1;
         public float Decay { get; set; }
+        public bool Inhabited { get; set; }
         public string[]? Biomes { get; set; }
         public string? Foundation { get; set; }
         public Dictionary<string, string>? Blocks { get; set; }
@@ -86,7 +88,7 @@ public sealed record StructureDefinition(string Name, float Weight, float Decay,
         var biomes = (file.Biomes ?? Enum.GetNames<Biome>())
             .Select(b => Enum.TryParse(b, true, out Biome biome) ? biome : throw Bad($"unknown biome {b}")).ToHashSet();
         return new StructureDefinition(name, Math.Max(0, file.Weight), Math.Clamp(file.Decay, 0, 1), biomes,
-            file.Foundation.Trim().ToLowerInvariant(), sizeX, sizeY, sizeZ, cells);
+            file.Foundation.Trim().ToLowerInvariant(), sizeX, sizeY, sizeZ, cells, file.Inhabited);
     }
 
     /// <summary>Everything that decides what is built, for comparing the content of a server and its clients.</summary>

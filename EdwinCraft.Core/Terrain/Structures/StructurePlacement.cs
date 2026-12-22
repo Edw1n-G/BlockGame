@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Numerics;
+using EdwinCraft.Core.Characters;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Terrain.Generation;
 
@@ -17,6 +19,33 @@ public sealed record StructureSite(Structure Structure, int X, int FloorY, int Z
     /// <summary>Whether a box of blocks (last ones included) meets the building.</summary>
     public bool Meets(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) =>
         minX < X + SizeX && maxX >= X && minZ < Z + SizeZ && maxZ >= Z && minY <= MaxY && maxY >= MinY;
+
+    /// <summary>
+    /// A column seen from the front: <paramref name="along"/> it from its corner and <paramref name="away"/> from it
+    /// (1 is the first block outside, 0 the front row, negative numbers go inside). Counted from the site's corner.
+    /// </summary>
+    public (int X, int Z) Front(int along, int away) => Turns switch
+    {
+        0 => (along, -away),
+        1 => (SizeX - 1 + away, along),
+        2 => (along, SizeZ - 1 + away),
+        _ => (-away, along)
+    };
+
+    /// <summary>Where the one who lives here goes; null for a building without a resident.</summary>
+    public Residence? Residence
+    {
+        get
+        {
+            if (!Structure.Definition.Inhabited) return null;
+            Vector3 Feet(int away)
+            {
+                var (x, z) = Front(Structure.Definition.SizeX / 2, away);
+                return new Vector3(X + x + 0.5f, FloorY + 1, Z + z + 0.5f);
+            }
+            return new Residence(Seed, Feet(6), Feet(2), Feet(-3));
+        }
+    }
 
     /// <summary>Block at a position inside the footprint, counted from the lowest corner: -1 leaves the terrain.</summary>
     public int At(int x, int y, int z)
@@ -91,6 +120,15 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
         for (int rz = Region(z); rz <= Region(z + size - 1); rz++)
             if (InRegion(rx, rz) is { } site && site.Meets(x, y, z, x + size - 1, y + size - 1, z + size - 1)) return true;
         return false;
+    }
+
+    /// <summary>The inhabited houses whose door is at most <paramref name="distance"/> blocks from a place.</summary>
+    public IEnumerable<Residence> ResidencesNear(Vector3 place, float distance)
+    {
+        int x = (int)MathF.Floor(place.X), z = (int)MathF.Floor(place.Z), reach = (int)distance + StructureDefinition.MaxWidth;
+        for (int rx = Region(x - reach); rx <= Region(x + reach); rx++)
+        for (int rz = Region(z - reach); rz <= Region(z + reach); rz++)
+            if (InRegion(rx, rz)?.Residence is { } home && Vector3.Distance(home.Door, place) <= distance) yield return home;
     }
 
     /// <summary>Whether a plant at this block (canonical coordinates) would grow into a building.</summary>
@@ -201,21 +239,13 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
         {
             var turned = site with { Turns = (site.Turns + turn) % 4 };
             int width = turned.SizeX, depth = turned.SizeZ;
-            // A place in front of the building: blocks along the front and away from it.
-            (int X, int Z) Front(int along, int away) => turned.Turns switch
-            {
-                0 => (along, -away),
-                1 => (width - 1 + away, along),
-                2 => (along, depth - 1 + away),
-                _ => (-away, along)
-            };
             int front = site.Structure.Definition.SizeX;
             int? HeightAt((int X, int Z) place) => Height(place.X, place.Z);
-            if (HeightAt(Front(front / 2, 1)) is not { } floor) continue;
+            if (HeightAt(turned.Front(front / 2, 1)) is not { } floor) continue;
             bool fits = true;
             for (int along = 1; along < front - 1 && fits; along++)
                 for (int away = 1; away <= Yard && fits; away++)
-                    fits = HeightAt(Front(along, away)) is { } y && y <= floor + 1;
+                    fits = HeightAt(turned.Front(along, away)) is { } y && y <= floor + 1;
             for (int x = 0; x < width && fits; x++)
                 for (int z = 0; z < depth && fits; z++)
                     fits = Height(x, z) is { } y && y >= terrain.LowestSoilY && y >= floor - FoundationDepth && y <= floor + MaxCut;

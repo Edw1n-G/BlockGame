@@ -1,6 +1,7 @@
 // A wooden cabin with a dark roof.
 {
   "weight": 2,
+  "inhabited": true,
   "biomes": ["forest", "snowy"],
   "foundation": "core:stone_bricks",
   "blocks": {

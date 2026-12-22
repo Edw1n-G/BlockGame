@@ -1,6 +1,7 @@
 // A brick house with a tiled roof.
 {
   "weight": 2,
+  "inhabited": true,
   "biomes": ["meadow", "forest"],
   "foundation": "core:stone_bricks",
   "blocks": {

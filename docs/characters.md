@@ -212,6 +212,7 @@ Each NPC kind's `npc` block says where and when it appears; a kind without one s
 | `animal` | Animals have their own limit (ten around the player), so they never take the place of people (default false). |
 | `herd` | Most members that appear together, 1 to 8 (default 1). They stroll around one shared home, and a hit scares all of them. |
 | `voice` | Sound name of its call; default `npc_<name>`. |
+| `resident` | `true` when it may live in a house; default `false`. Every inhabited house gets one of these. |
 
 Shipped: villagers (most common) and the jester and official by day in open land, the witch in forests, meadows and snow,
 the vampire only at night, cows in meadows and plains, chickens there and in forests, critters everywhere. A spot that no kind fits stays empty.

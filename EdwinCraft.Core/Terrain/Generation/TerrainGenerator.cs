@@ -38,7 +38,7 @@ public class TerrainGenerator
     private readonly bool[] _carvable;
 
     // Null when houses are off for this world or the content has none that its blocks can build.
-    internal StructurePlacement? Structures { get; }
+    public StructurePlacement? Structures { get; }
 
     /// <summary>Air below this world Y fills with water (seas, lakes and flooded caves).</summary>
     public const int SeaLevel = 0;

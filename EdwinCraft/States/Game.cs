@@ -233,7 +233,11 @@ public class Game : IStates
         Func<int, int, EdwinCraft.Core.Terrain.Generation.Biome>? biomeAt = settings.Biomes
             ? (x, z) => EdwinCraft.Core.Terrain.Generation.Biomes.At(settings.Seed, x, z) : null;
         _characters = new CharacterCast(CharacterCast.LoadModels(), world, registry, biomeAt,
-            () => DayCycle.Nightness(_clock.Daylight) > 0.5f);
+            () => DayCycle.Nightness(_clock.Daylight) > 0.5f,
+            _context.TerrainGenerator.Structures is { } structures ? structures.ResidencesNear : null,
+            place => _clock.RainIntensity > 0.1f && EdwinCraft.Core.Common.Precipitation.At(
+                biomeAt?.Invoke((int)MathF.Floor(place.X), (int)MathF.Floor(place.Z)) ?? EdwinCraft.Core.Terrain.Generation.Biome.Meadow,
+                place.Y) != EdwinCraft.Core.Common.PrecipitationKind.None);
 
         // Joined a server from the menu: the server moves the player (first, so the cameras follow this frame's position).
         if (PendingJoin.Next is { } join)

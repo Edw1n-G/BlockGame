@@ -25,6 +25,8 @@ public sealed record NpcTraits
     public string? Voice { get; init; }
     /// <summary>Animals have their own limit in the population, so they never keep people from appearing.</summary>
     public bool Animal { get; init; }
+    /// <summary>Whether it may live in a house (<see cref="Residence"/>).</summary>
+    public bool Resident { get; init; }
     /// <summary>Most members that appear together; they share a home and run away together.</summary>
     public int Herd { get; init; } = 1;
 

@@ -2,7 +2,7 @@
 // for a choppy retro feel. Preview with: EdwinCraft --characters
 {
   // Spawning (see docs/characters.md): chance among the kinds that fit, biomes, day/night, stroll distance.
-  "npc": { "weight": 3, "biomes": ["meadow", "plains", "forest"], "time": "day" },
+  "npc": { "weight": 3, "biomes": ["meadow", "plains", "forest"], "time": "day", "resident": true },
   "walkSpeed": 1.6,
   "mesh": "villager.glb",
   // fall and swim come from Clips/humanoid.json unless defined below.

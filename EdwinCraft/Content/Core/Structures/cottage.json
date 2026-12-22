@@ -1,6 +1,7 @@
 // A farmhouse with a thatched roof.
 {
   "weight": 3,
+  "inhabited": true,
   "biomes": ["meadow", "plains"],
   "foundation": "core:stone_bricks",
   "blocks": {

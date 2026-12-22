@@ -198,7 +198,7 @@ public sealed class CharacterModel
         return new NpcTraits
         {
             Weight = npc.Weight ?? 1, Biomes = biomes, Time = time,
-            HomeRadius = npc.HomeRadius ?? NpcTraits.Default.HomeRadius, Voice = npc.Voice, Animal = npc.Animal ?? false, Herd = npc.Herd ?? 1,
+            HomeRadius = npc.HomeRadius ?? NpcTraits.Default.HomeRadius, Voice = npc.Voice, Animal = npc.Animal ?? false, Resident = npc.Resident ?? false, Herd = npc.Herd ?? 1,
         };
     }
 
@@ -318,6 +318,7 @@ public sealed class CharacterModel
         public string? Time { get; set; }
         public float? HomeRadius { get; set; }
         public bool? Animal { get; set; }
+        public bool? Resident { get; set; }
         public int? Herd { get; set; }
         public string? Voice { get; set; }
     }

@@ -77,6 +77,18 @@ public sealed class Npc : Entity
     /// <summary>The animals it appeared with, itself included; empty for loners.</summary>
     public IReadOnlyList<Npc> Herd { get; internal set; } = [];
 
+    /// <summary>The house it lives in; null for those who wander the land.</summary>
+    public Residence? House { get; internal set; }
+    /// <summary>Stroll distance instead of the kind's own.</summary>
+    internal float? HomeRadiusOverride { get; set; }
+    /// <summary>Whether someone with a house goes inside now (night, rain) instead of strolling in front of it.</summary>
+    public bool SeeksShelter { get; internal set; }
+    /// <summary>Whether it has arrived behind its door.</summary>
+    public bool Indoors { get; internal set; }
+    // On its way in or out it first goes to the spot before the door, so that the straight way leads through it.
+    private bool _atDoor;
+    private float _detour;
+
     /// <summary>What it strolls around: where it appeared, or its herd's first member did.</summary>
     public Vector3 Home { get; internal set; }
     public bool Walking { get; private set; }
@@ -144,6 +156,8 @@ public sealed class Npc : Entity
             if (Walking) _heading = PickHeading();
         }
 
+        if (House is { } house && _flee <= 0) FollowHouse(house, seconds);
+
         Yaw = AngleDifference(0, TurnToward(Yaw, _heading, TurnRate * seconds));
         var forward = new Vector2(MathF.Sin(Yaw), MathF.Cos(Yaw));
         bool jump = false;
@@ -155,6 +169,12 @@ public sealed class Npc : Entity
             bool facingHeading = MathF.Abs(AngleDifference(Yaw, _heading)) < 1.2f;
             if (facingHeading && !Body.InFluid && (_isFluid(Floor(ahead.X), Floor(feet.Y), Floor(ahead.Z)) || _isFluid(Floor(ahead.X), Floor(feet.Y) - 1, Floor(ahead.Z))))
                 _heading = AngleDifference(0, Yaw + MathF.PI);
+            // Someone with a house stays where it finds the way back.
+            else if (facingHeading && House is { } home && Body.OnGround && _flee <= 0 && LeadsAstray(home, Floor(ahead.X), Floor(feet.Y + 0.01f), Floor(ahead.Z)))
+            {
+                _heading = AngleDifference(0, Yaw + MathF.PI + Between(-0.8f, 0.8f));
+                _detour = DetourSeconds;
+            }
             // A neighbour in the way is no ledge to hop onto.
             jump = Body.InFluid || _blockedSeconds > 0.3f && Crowd == Vector2.Zero;
         }
@@ -174,7 +194,7 @@ public sealed class Npc : Entity
         // Walls that the step-up cannot climb: hop, and give up on this direction if that fails too.
         if (speed > 0 && Speed < speed * 0.3f) _blockedSeconds += seconds;
         else _blockedSeconds = 0;
-        if (_blockedSeconds > 1f) { _heading = PickHeading(); _blockedSeconds = 0; }
+        if (_blockedSeconds > 1f) { _heading = PickHeading(); _blockedSeconds = 0; _detour = DetourSeconds; }
 
         _airSeconds = Body.OnGround || Body.InFluid ? 0 : _airSeconds + seconds;
         if (Body.InFluid) Animator.Play("swim", "walk", "idle");
@@ -184,6 +204,62 @@ public sealed class Npc : Entity
         else Animator.Play("idle");
         Animator.Update(seconds, Speed);
     }
+
+    /// <summary>How far above or below its door someone with a house strolls.</summary>
+    private const int MaxClimb = 2;
+
+    // Whether a step to this column falls two blocks or more, or leads further up or down the hill than it may go.
+    private bool LeadsAstray(Residence house, int x, int feetY, int z)
+    {
+        int climbed = feetY - Floor(house.Door.Y);
+        if (_isSolid(x, feetY, z)) return climbed >= MaxClimb;
+        if (_isSolid(x, feetY - 1, z)) return false;
+        return climbed <= -MaxClimb || !_isSolid(x, feetY - 2, z);
+    }
+
+    /// <summary>How long someone on the way home walks elsewhere after running into a wall.</summary>
+    private const float DetourSeconds = 1.5f;
+
+    // Overrides the stroll while it is on its way in or out, and keeps it standing inside.
+    private void FollowHouse(Residence house, float seconds)
+    {
+        _detour = Math.Max(0, _detour - seconds);
+        if (SeeksShelter)
+        {
+            if (Indoors)
+            {
+                // Pushed around or chased out: start again at the door.
+                if (FlatDistance(house.Inside) < 2f)
+                {
+                    Walking = false;
+                    _heading = CharacterAnimator.YawOf(house.Door.X - Body.Position.X, house.Door.Z - Body.Position.Z);
+                    return;
+                }
+                Indoors = _atDoor = false;
+            }
+            if (!_atDoor) _atDoor = WalkTo(house.Door);
+            else if (WalkTo(house.Inside)) Indoors = true;
+        }
+        else if (Indoors)
+        {
+            _atDoor = false;
+            if (WalkTo(house.Door)) Indoors = false;
+        }
+        else _atDoor = false;
+    }
+
+    /// <summary>Heads straight for a place; true once it is there.</summary>
+    private bool WalkTo(Vector3 place)
+    {
+        if (FlatDistance(place) < 0.4f) return true;
+        Walking = true;
+        // The stroll must not end on the way.
+        _stateLeft = Math.Max(_stateLeft, 0.5f);
+        if (_detour <= 0) _heading = CharacterAnimator.YawOf(place.X - Body.Position.X, place.Z - Body.Position.Z);
+        return false;
+    }
+
+    private float FlatDistance(Vector3 place) => new Vector2(place.X - Body.Position.X, place.Z - Body.Position.Z).Length();
 
     /// <summary>How fast an NPC moves its nose or tail out of a wall, in blocks per second.</summary>
     public const float BackOffSpeed = 0.8f;
@@ -207,7 +283,7 @@ public sealed class Npc : Entity
     {
         var toHome = Home - Body.Position;
         float wander = (float)(_random.NextDouble() * MathF.Tau);
-        if (new Vector2(toHome.X, toHome.Z).Length() > Animator.Model.Npc.HomeRadius)
+        if (new Vector2(toHome.X, toHome.Z).Length() > (HomeRadiusOverride ?? Animator.Model.Npc.HomeRadius))
             return CharacterAnimator.YawOf(toHome.X, toHome.Z) + (float)(_random.NextDouble() - 0.5);
         return wander;
     }

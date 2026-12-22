@@ -6,7 +6,7 @@ namespace EdwinCraft.Core.Characters;
 /// <summary>
 /// Keeps a handful of wandering NPCs around the player: spawns them into the <see cref="EntityWorld"/> on dry, loaded
 /// ground a short walk away and removes them once the player is far off. It does not move them: the entity world
-/// ticks every entity. Nothing is saved; NPCs are scenery for now.
+/// ticks every entity (<see cref="Crowding"/> only sets how they give way). Nothing is saved; NPCs are scenery for now.
 /// </summary>
 public sealed class NpcPopulation
 {
@@ -66,6 +66,7 @@ public sealed class NpcPopulation
             Entities.Remove(n);
             return true;
         });
+        Crowding.Update(_npcs, playerFeet);
         _untilSpawn -= seconds;
         if (_untilSpawn > 0 || _kinds.Count == 0) return;
         int animalRoom = MaxAnimals - _npcs.Count(n => n.Animator.Model.Npc.Animal);

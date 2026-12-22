@@ -564,8 +564,8 @@ public class PlayerCharacter : IDisposable
         if (IsWalking && Rules.IsCollectable(block)) Inventory.Add(Rules.ItemOf(block));
     }
 
-    /// <summary>Raised after the player opened or closed a door, with its lowest block.</summary>
-    public event Action<Vector3>? DoorUsed;
+    /// <summary>Raised after the player opened or closed a door, with its lowest block and whether it is open now.</summary>
+    public event Action<Vector3, bool>? DoorUsed;
 
     private void PlaceBlock() => PlaceBlock(repeated: false);
     private void RepeatPlace() => PlaceBlock(repeated: true);
@@ -589,7 +589,7 @@ public class PlayerCharacter : IDisposable
                 if (repeated || AimedTarget() != null) return;
                 if (door.Open && (Body?.Overlaps(door.X, door.Y, door.Z) == true || Body?.Overlaps(door.X, door.Y + 1, door.Z) == true)) return;
                 Rules.UseDoor(door.X, door.Y, door.Z);
-                DoorUsed?.Invoke(new Vector3(door.X, door.Y, door.Z));
+                DoorUsed?.Invoke(new Vector3(door.X, door.Y, door.Z), !door.Open);
                 return;
             }
             // Place the block on the outside of the entered face.

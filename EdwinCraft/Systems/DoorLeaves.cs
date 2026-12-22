@@ -12,7 +12,8 @@ namespace EdwinCraft.Systems;
 /// <summary>Shows doors: their leaves (<see cref="DoorSwings"/>) and the sound when the player uses one.</summary>
 public sealed class DoorLeaves : IGameSystem
 {
-    private const string Sound = "step_wood";
+    // The leaf creaks open and falls shut with a knock.
+    private const string OpenSound = "door_open", CloseSound = "step_wood";
     private readonly PlayerCharacter _player;
     private readonly Func<Vector3> _viewer;
     private readonly Func<IEnumerable<Npc>> _people;
@@ -33,10 +34,10 @@ public sealed class DoorLeaves : IGameSystem
         player.DoorUsed += OnUsed;
     }
 
-    private void OnUsed(Vector3 position)
+    private void OnUsed(Vector3 position, bool open)
     {
         _swings?.Refresh();
-        _playSound(position, Sound);
+        _playSound(position, open ? OpenSound : CloseSound);
     }
 
     public void Update(float seconds) =>

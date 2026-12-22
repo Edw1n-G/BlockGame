@@ -270,7 +270,7 @@ public class Game : IStates
         _systems.Add(new Combat(_player, _characters, () => _multiplayer, (position, sound) => _ambience?.PlayEffect(position, sound)));
 
         _systems.Add(new Hand(_gl, _player, _inputManager, _characters.Models.GetValueOrDefault(CharacterModel.PlayerName), _playerRenderer, registry));
-        _systems.Add(new CarriedLight(_player, registry, _playerRenderer));
+        _systems.Add(new CarriedLight(_player, world, registry, _playerRenderer, () => _characters?.RemoteHands ?? []));
         _cameras = new CameraRig(_playerCamera, _playerRenderer, _playerMovement, world, _inputManager);
         _systems.Add(_cameras);
         _systems.Add(new DoorLeaves(world, registry, _playerRenderer, _player, () => (DebugCamera ?? _playerCamera).Position,

@@ -6,10 +6,12 @@ uniform sampler2DArray uTexture;
 uniform float uDaylight;
 uniform float uGlow; // Brightness of a block that gives light, which also shows its sides evenly; 0 for the others.
 out vec4 outColor;
+#include "carried_light.glsl"
+#include "add_light.glsl"
 
 void main()
 {
     vec4 texel = texture(uTexture, fragTexture);
     if (texel.a < 0.5) discard; // Glass and leaves: holes instead of blending.
-    outColor = vec4(texel.rgb * max(fragLight * uDaylight, uGlow), 1.0);
+    outColor = vec4(texel.rgb * max(addLight(vec3(fragLight * uDaylight), carriedLight(uCarriedLights[0].xyz) * fragLight), vec3(uGlow)), 1.0);
 }

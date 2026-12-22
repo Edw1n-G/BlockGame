@@ -28,6 +28,7 @@ public sealed class HandPass(GL gl, CharacterModel? player, HandMotion motion, B
     private readonly uint _vao = gl.GenVertexArray(); // The core profile needs one bound even without attributes.
     private readonly FirstPersonArm? _arm = player != null ? FirstPersonArm.Of(player) : null;
     private readonly float[] _layers = new float[6];
+    private readonly Vector4[] _light = new Vector4[CarriedLights.Max];
     private readonly CharacterDraw[] _draw = new CharacterDraw[1];
 
     private static string ShaderFile(string name) => Path.Combine(AppContext.BaseDirectory, "Graphics", "Shader", name);
@@ -47,12 +48,14 @@ public sealed class HandPass(GL gl, CharacterModel? player, HandMotion motion, B
         // The nearest slice of the depth range: nothing in the world covers the hand, also when standing at a wall.
         gl.DepthRange(0.95, 1);
         var hand = motion.Block != 0 ? HandWithBlock : EmptyHand;
+        // The hand has its own space, so all lights together become one in the hand, as bright as they are at the eyes.
+        _light[0] = new Vector4(hand, CarriedLights.LevelAtViewer(frame.CarriedLights));
         if (_arm != null)
         {
             _arm.Update(Shoulder, hand, ElbowSide, move);
             _draw[0] = new CharacterDraw(player!, Vector3.Zero, 0, _arm.Pose);
             _renderer.Draw(_draw, Vector3.Zero, Matrix4x4.Identity, projection, frame.Daylight, frame.FogColor, 0, 0,
-                carriedLight: new Vector4(hand, frame.CarriedLight.W));
+                carriedLights: _light);
         }
         if (motion.Block != 0) DrawBlock(frame, projection, hand, move);
         gl.DepthRange(0, 1);
@@ -77,6 +80,7 @@ public sealed class HandPass(GL gl, CharacterModel? player, HandMotion motion, B
         _shader.SetUniform("uTexture", 0);
         _shader.SetUniform("uDaylight", frame.Daylight);
         _shader.SetUniform("uGlow", blocks.GetLightEmission(motion.Block) > 0 ? 1f : 0f);
+        CarriedLights.SetOn(_shader, _light);
         frame.TerrainTexture.Bind(TextureUnit.Texture0);
         gl.BindVertexArray(_vao);
         foreach (byte box in BlockShapes.BoxCodes(shape))

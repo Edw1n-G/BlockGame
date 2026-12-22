@@ -24,6 +24,20 @@ public class CarriedLightTests
     }
 
     [Fact]
+    public void TheOwnLightAndTheNearestOthersAreShown_BurningOnesFirst()
+    {
+        var lights = new Vector4[EdwinCraft.Graphics.CarriedLights.Max];
+        Vector4 Light(float x, float strength = 1) => new(x, 0, 0, strength);
+        CarriedLight.Choose(lights, Light(0), [Light(50), Light(10), Light(30), Light(5, 0), Light(20)], Vector3.Zero);
+        Assert.Equal([Light(0), Light(10), Light(20), Light(30)], lights);
+        CarriedLight.Choose(lights, Light(0, 0), [Light(5, 0), Light(10, 0.5f)], Vector3.Zero); // The shader stops at the first dark one.
+        Assert.Equal([Light(10, 0.5f), default, default, default], lights);
+        Assert.Equal(1 - 6 / EdwinCraft.Graphics.CarriedLights.Reach, EdwinCraft.Graphics.CarriedLights.LevelAtViewer([Light(12), Light(6)]), 4);
+        string shader = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Graphics", "Shader", "carried_light.glsl"));
+        Assert.Contains($"CARRIED_LIGHTS = {EdwinCraft.Graphics.CarriedLights.Max};", shader);
+    }
+
+    [Fact]
     public void AWalkingPlayerHoldsOnlyBlocksTheyHave()
     {
         using var session = new EngineSession(new GameSettings { Seed = 1 });

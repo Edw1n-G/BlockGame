@@ -39,6 +39,8 @@ public sealed class CharacterCast
 
     /// <summary>Feet of every remote player figure, by id, for aiming punches.</summary>
     public IEnumerable<(int Id, Vector3 Feet)> RemoteFeet => _remote.Select(r => (r.Key, r.Value.Feet));
+    /// <summary>Feet and held block of every remote player, by id.</summary>
+    public IEnumerable<(int Id, Vector3 Feet, ushort Held)> RemoteHands => _remote.Select(r => (r.Key, r.Value.Feet, _remoteHeld.GetValueOrDefault(r.Key)));
     private float _airSeconds;
 
     /// <summary>The block in the player's hand, for the player's figure; null or 0 for none.</summary>

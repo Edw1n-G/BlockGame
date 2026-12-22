@@ -50,7 +50,7 @@ public sealed class DoorPass(GL gl, DoorSwings doors, BlockRegistry registry, us
         _shader.SetUniform("uDepth", Door.Thickness);
         _shader.SetUniform("uTexture", 0);
         _shader.SetUniform("uDaylight", frame.Daylight);
-        _shader.SetUniform("uCarriedLight", frame.CarriedLight);
+        CarriedLights.SetOn(_shader, frame.CarriedLights);
         _shader.SetUniform("uFogColor", frame.FogColor);
         _shader.SetUniform("uFogStart", frame.FogStart);
         _shader.SetUniform("uFogEnd", frame.FogEnd);

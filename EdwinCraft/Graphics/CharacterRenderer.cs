@@ -46,7 +46,7 @@ public sealed class CharacterRenderer : IDisposable
     /// </summary>
     public void Draw(IReadOnlyList<CharacterDraw> characters, Vector3 cameraPosition, Matrix4x4 view, Matrix4x4 projection,
         float daylight, Vector3 fogColor, float fogStart, float fogEnd, Frustum? culling = null, Vector3 cullingPosition = default,
-        ObjectOcclusion? occlusion = null, Vector4 carriedLight = default)
+        ObjectOcclusion? occlusion = null, Vector4[]? carriedLights = null)
     {
         SelectVisible(characters, culling, cullingPosition);
         if (_visible.Count == 0) return;
@@ -60,7 +60,7 @@ public sealed class CharacterRenderer : IDisposable
         _shader.SetUniform("uAmbient", Ambient);
         _shader.SetUniform("uTexture", 0);
         _shader.SetUniform("uDaylight", daylight);
-        _shader.SetUniform("uCarriedLight", carriedLight);
+        CarriedLights.SetOn(_shader, carriedLights);
         _shader.SetUniform("uFogColor", fogColor);
         _shader.SetUniform("uFogStart", fogStart);
         _shader.SetUniform("uFogEnd", fogEnd);

@@ -28,6 +28,7 @@ public sealed class Sky : IDisposable
 
     /// <summary>Draws the sky without touching depth; call after clearing and before the terrain.</summary>
     public void Draw(Matrix4x4 view, Matrix4x4 projection, Vector3 horizon, Vector3 zenith, Vector3 sunDirection, float night = 0,
+        float skyAngle = 0, float moonPhase = 0.5f,
         float cloudCover = 0, Vector2 cloudOffset = default, Vector3 cloudColor = default)
     {
         _gl.Disable(EnableCap.DepthTest);
@@ -39,6 +40,8 @@ public sealed class Sky : IDisposable
         _shader.SetUniform("uZenith", zenith);
         _shader.SetUniform("uSunDirection", sunDirection);
         _shader.SetUniform("uNight", night);
+        _shader.SetUniform("uSkyAngle", skyAngle);
+        _shader.SetUniform("uMoonPhase", moonPhase);
         _shader.SetUniform("uCloudCover", cloudCover);
         _shader.SetUniform("uCloudOffset", cloudOffset);
         _shader.SetUniform("uCloudColor", cloudColor);

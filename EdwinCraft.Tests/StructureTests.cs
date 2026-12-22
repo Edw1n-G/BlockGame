@@ -160,7 +160,7 @@ public class StructureTests
         for (int rx = -10; rx < 10; rx++) for (int rz = -10; rz < 10; rz++)
         {
             var region = generator.Structures!.InRegion(rx, rz);
-            if (region.Path.Count == 0) { Assert.True(region.Sites.Count <= 1); continue; }
+            if (region.Path.Count == 0) { Assert.True(region.Sites.Length <= 1); continue; }
             villages++;
             Assert.InRange(region.Sites.Count(s => s.Residence is not null), VillagePlanner.MinHouses, VillagePlanner.MaxHouses);
             foreach (var a in region.Sites)

@@ -124,9 +124,12 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
     private readonly ConcurrentDictionary<(int X, int Z), Lazy<StructureRegion>> _regions = new();
 
     /// <summary>What stands in a region (<see cref="RegionSize"/> blocks, canonical coordinates).</summary>
-    public StructureRegion InRegion(int x, int z) => _regions.GetOrAdd((x, z), region => new(() =>
+    public StructureRegion InRegion(int x, int z) => (_regions.TryGetValue((x, z), out var known) ? known : Plan(x, z)).Value;
+
+    // On its own: what the functions below hold on to would be made anew for every question, and each plant asks.
+    private Lazy<StructureRegion> Plan(int x, int z) => _regions.GetOrAdd((x, z), region => new(() =>
         Find(region.X, region.Z) is not { } site ? StructureRegion.Empty
-        : new VillagePlanner(this, terrain, structures).Plan(site) ?? new StructureRegion([site], StructureRegion.Empty.Path))).Value;
+        : new VillagePlanner(this, terrain, structures).Plan(site) ?? new StructureRegion([site], StructureRegion.Empty.Path)));
 
     /// <summary>Whether a chunk of any level holds part of a building.</summary>
     public bool AnyWithin(ChunkCoord node)

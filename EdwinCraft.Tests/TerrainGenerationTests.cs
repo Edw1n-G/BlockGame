@@ -147,4 +147,14 @@ public class TerrainGenerationTests
         start.Set();
         await Task.WhenAll(tasks);
     }
+
+    [Fact]
+    public void AFarChunkKeepsItsBlocksWhenTheSameThreadMakesTheNextOne()
+    {
+        using var session = new EngineSession(new GameSettings());
+        var first = session.TerrainGenerator.GenerateChunk(new ChunkCoord(0, 0, 0, 1));
+        var blocks = (ushort[])first.Blocks!.Clone();
+        for (int y = -3; y <= 3; y++) session.TerrainGenerator.GenerateChunk(new ChunkCoord(5, y, 5, 1));
+        Assert.Equal(blocks, first.Blocks);
+    }
 }

@@ -4,7 +4,7 @@ namespace EdwinCraft.Core.Terrain.Structures;
 
 /// <summary>What stands in one region of <see cref="StructurePlacement"/>.</summary>
 /// <param name="Path">Ground height of every column that is part of a path.</param>
-public sealed record StructureRegion(IReadOnlyList<StructureSite> Sites, IReadOnlyDictionary<(int X, int Z), int> Path)
+public sealed record StructureRegion(StructureSite[] Sites, Dictionary<(int X, int Z), int> Path)
 {
     public static readonly StructureRegion Empty = new([], new Dictionary<(int, int), int>());
 
@@ -69,7 +69,7 @@ internal sealed class VillagePlanner(StructurePlacement placement, TerrainGenera
         sites.RemoveAll(s => !ways.Reaches(s));
         if (Houses(sites) < MinHouses) return null;
         if (centre is not null && sites.Contains(centre)) ways = ground.From(centre);
-        return new StructureRegion(sites, ways.Paths(sites));
+        return new StructureRegion([.. sites], ways.Paths(sites));
     }
 
     private static int Houses(List<StructureSite> sites) => sites.Count(s => s.Structure.Definition.Inhabited);

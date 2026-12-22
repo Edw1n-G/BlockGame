@@ -1,0 +1,14 @@
+{
+    "name": "Stone Axe",
+    "tags": [
+        "tag:tool",
+        "tag:not_on_starting_hotbar"
+    ],
+    "properties": {
+        // Breaks blocks tagged "tag:mineable_axe" this many times faster while a walking player carries it.
+        "tool": { "kind": "axe", "speed": 2.5 }
+    },
+    "textures": {
+        "sides": "core:stone_axe"
+    }
+}

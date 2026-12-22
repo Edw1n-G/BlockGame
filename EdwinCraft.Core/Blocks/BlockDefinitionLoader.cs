@@ -24,9 +24,17 @@ public static class BlockDefinitionLoader
         public int MaxY { get; set; } = int.MaxValue;
     }
 
+    internal sealed class ToolFile
+    {
+        public string? Kind { get; set; }
+        public float Speed { get; set; }
+    }
+
     internal sealed class BlockProperties
     {
         public float Hardness { get; set; } = 1;
+        /// <summary>Makes this a tool, which is carried but never placed (see <see cref="Blocks.Tool"/>).</summary>
+        public ToolFile? Tool { get; set; }
         public float LightEmission { get; set; }
         /// <summary>Whether bodies collide with the block; fluids are never solid.</summary>
         public bool? IsSolid { get; set; }

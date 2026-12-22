@@ -355,10 +355,12 @@ public sealed class Trees : IGameSystem, IAimTarget
         var pickable = FruitAt(hit, eye, direction, maxDistance);
         // Thick wood takes longer: a full-grown trunk several seconds, a twig with leaves a moment.
         float diameter = branch.Radii[0] * 2;
-        float seconds = Core.Player.BlockMining.BreakSeconds(_logHardness) * Math.Clamp(diameter / 0.3f, 0.2f, MaxThickness);
+        var tool = Core.Player.Toolbox.For(_log, _player.Inventory, _context.BlockRegistry);
+        float seconds = Core.Player.BlockMining.BreakSeconds(_logHardness, tool?.Speed ?? 1) * Math.Clamp(diameter / 0.3f, 0.2f, MaxThickness);
         return new AimHit(hit.Distance, KeyOf(hit), seconds, walking => Cut(hit, walking, eye), Label: Describe(hit) + (pickable != null ? ", fruit to pick" : ""),
             Strike: () => Strike(hit, eye + direction * hit.Distance, direction),
-            Use: pickable is { } fruit ? walking => Pick(hit.Tree, fruit, walking, eye) : null);
+            Use: pickable is { } fruit ? walking => Pick(hit.Tree, fruit, walking, eye) : null,
+            Tool: tool);
     }
 
     /// <summary>How far behind the first leaf or twig a fruit may hang and still be picked.</summary>

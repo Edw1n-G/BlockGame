@@ -30,6 +30,7 @@ public class BlockRegistry : IDisposable
         public BlockShape Shape { get; init; }
         public Slab? Slab { get; init; }
         public Stairs? Stairs { get; init; }
+        public Tool? Tool { get; init; }
     }
 
     private readonly Dictionary<string, ushort> _blockIdByName = new(StringComparer.OrdinalIgnoreCase);
@@ -138,6 +139,7 @@ public class BlockRegistry : IDisposable
         _seeThroughTable = null;
         _fluidTable = null;
         _ores = null;
+        _tools = null;
         _doorTable = null;
         _shapeTable = null;
     }
@@ -189,6 +191,24 @@ public class BlockRegistry : IDisposable
             if (!_initialized) InitializeHeadless();
             return _ores ??= _definitions.Where(d => d.Ore != null).Select(d => d.Ore!).ToArray();
         }
+    }
+
+    private Tool[]? _tools;
+    /// <summary>All tools (block JSON <c>properties.tool</c>), in ID order.</summary>
+    public IReadOnlyList<Tool> Tools
+    {
+        get
+        {
+            if (!_initialized) InitializeHeadless();
+            return _tools ??= _definitions.Where(d => d.Tool != null).Select(d => d.Tool!).ToArray();
+        }
+    }
+
+    /// <summary>Whether an ID can stand in the world: it is known and not a <see cref="Tool"/>. Air can, since that is how a block is broken.</summary>
+    public bool CanStand(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count && _definitions[blockId].Tool == null;
     }
 
     private ushort[]? _seeThroughBlocks;
@@ -478,7 +498,8 @@ public class BlockRegistry : IDisposable
                 Tint = NormalizeOptional(block.Properties?.Tint),
                 Scroll = ReadScroll(block.Properties?.Scroll, fullPath),
                 Wobble = Math.Clamp(block.Properties?.Wobble ?? 0, 0, MaxWobble),
-                Ore = block.Ore == null ? null : OreVein.From(id, block.Ore, fullPath)
+                Ore = block.Ore == null ? null : OreVein.From(id, block.Ore, fullPath),
+                Tool = block.Properties?.Tool is { } tool ? Tool.From(id, tool, fullPath) : null
             });
 
             _blockIdByName[blockId] = id;

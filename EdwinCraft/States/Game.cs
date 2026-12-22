@@ -161,6 +161,7 @@ public class Game : IStates
         _player.Respawned += () => _sinceDeath = System.Diagnostics.Stopwatch.StartNew();
         _notice = null;
         _player.Slept += OnSlept;
+        _player.ToolBroke += OnToolBroke;
         _playerRenderer = new Renderer(_chunkProvider);
         _playerRenderer.Setup(_playerCamera, _gl, _terrainTexture);
 
@@ -415,6 +416,7 @@ public class Game : IStates
         hud.Hotbar = _player.HotbarLabels;
         hud.Tools = _player.IsWalking ? Toolbox.Best(_player.Inventory, _context.BlockRegistry) : [];
         hud.ToolInUse = _player.ToolInUse;
+        hud.ToolWear = _player.ToolWear;
         hud.Recipes = _recipes;
         hud.Paused = _paused;
         hud.CraftingOpen = _craftingOpen;
@@ -527,6 +529,13 @@ public class Game : IStates
         bool asked = night && _multiplayer?.Sleep() == true;
         if (night && !asked) _clock.TimeOfDay = EdwinCraft.Core.Rules.Sleep.TimeAfterSleeping(_clock.TimeOfDay);
         _notice = EdwinCraft.Core.Content.UiText.T(asked && _multiplayer!.HasOthers ? "hud.sleep_waiting" : night ? "hud.slept" : "hud.spawn_set");
+        _sinceNotice = System.Diagnostics.Stopwatch.StartNew();
+    }
+
+    private void OnToolBroke(Tool tool)
+    {
+        _ambience?.PlayEffect(_player.Camera.Position + _player.Camera.Front, "branch_snap");
+        _notice = EdwinCraft.Core.Content.UiText.T("hud.tool_broke", _context.BlockRegistry.GetDisplayName(tool.Id));
         _sinceNotice = System.Diagnostics.Stopwatch.StartNew();
     }
 

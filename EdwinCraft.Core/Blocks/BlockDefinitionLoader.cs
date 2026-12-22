@@ -28,6 +28,8 @@ public static class BlockDefinitionLoader
     {
         public string? Kind { get; set; }
         public float Speed { get; set; }
+        /// <summary>Blocks it breaks before it is worn out; 0 (the default) for a tool that lasts.</summary>
+        public int Uses { get; set; }
     }
 
     internal sealed class BlockProperties

@@ -124,6 +124,7 @@
   "hud.slept": "Guten Morgen! Hier wachst du nach dem Tod wieder auf.",
   "hud.sleep_waiting": "Du schläfst. Der Morgen kommt, sobald alle Spieler im Bett liegen.",
   "hud.spawn_set": "Schlafen geht nur nachts. Hier wachst du nach dem Tod wieder auf.",
+  "hud.tool_broke": "{0}: abgenutzt und zerbrochen",
   "info.aimed_block": "Aimed block:",
   "info.block": "Block (1-9, wheel):",
   "info.chunk": "Chunk:",

@@ -146,7 +146,7 @@ public class PlayerCharacter : IDisposable
         var eye = Body?.EyePosition ?? Camera.Position;
         return new(eye.X, eye.Y, eye.Z, Camera.Yaw, Camera.Pitch, IsWalking, SelectedBlockName, Health: Health.Health,
             Inventory: Inventory.ToNames(Registry.GetBlockName), Hotbar: Hotbar.ToNames(Registry.GetBlockName),
-            Bed: Bed is { } bed ? [bed.X, bed.Y, bed.Z] : null);
+            Bed: Bed is { } bed ? [bed.X, bed.Y, bed.Z] : null, ToolWear: ToolWear.ToNames(Registry));
     }
 
     /// <summary>Turns the view to a direction in degrees.</summary>
@@ -162,6 +162,7 @@ public class PlayerCharacter : IDisposable
         if (save.SelectedBlock != null) SelectBlock(save.SelectedBlock);
         Health.Restore(save.Health);
         Inventory.LoadNames(save.Inventory, name => Registry.TryGetBlockId(name, out ushort id) ? id : null);
+        ToolWear.LoadNames(save.ToolWear, Registry);
         Bed = save.Bed is [int bx, int by, int bz] ? (bx, by, bz) : null;
     }
 
@@ -484,6 +485,7 @@ public class PlayerCharacter : IDisposable
             TargetProgress = 0;
             _targetKey = null;
             hit.Act(true);
+            WearDown(hit.Tool);
         }
         return true;
     }
@@ -551,6 +553,17 @@ public class PlayerCharacter : IDisposable
     /// <summary>Breaking takes time while walking (by block hardness); flying breaks instantly.</summary>
     public BlockMining Mining { get; } = new();
 
+    /// <summary>How worn the carried tools are.</summary>
+    public ToolWear ToolWear { get; } = new();
+
+    /// <summary>Raised when a tool is worn out and gone.</summary>
+    public event Action<Tool>? ToolBroke;
+
+    private void WearDown(Tool? tool)
+    {
+        if (tool != null && ToolWear.Use(tool, Inventory)) ToolBroke?.Invoke(tool);
+    }
+
     /// <summary>The tool the walking player is working with right now; null for bare hands or while doing nothing.</summary>
     public Tool? ToolInUse { get; private set; }
 
@@ -562,7 +575,11 @@ public class PlayerCharacter : IDisposable
         (int, int, int)? target = hit.Hit ? (hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z) : null;
         ushort block = hit.Hit ? GetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z) : (ushort)0;
         ToolInUse = block == 0 ? null : Toolbox.For(block, Inventory, Registry);
-        if (Mining.Update((float)seconds, target, Registry.GetHardness(block), held, ToolInUse?.Speed ?? 1)) BreakBlock(hit);
+        if (Mining.Update((float)seconds, target, Registry.GetHardness(block), held, ToolInUse?.Speed ?? 1))
+        {
+            BreakBlock(hit);
+            WearDown(ToolInUse);
+        }
     }
 
     private void DestroyBlock()

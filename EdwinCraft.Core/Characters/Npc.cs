@@ -5,7 +5,7 @@ using EdwinCraft.Core.PhysicsSystem;
 namespace EdwinCraft.Core.Characters;
 
 /// <summary>What an NPC is doing, as shown by its animation. The numbers go over the network.</summary>
-public enum NpcAction : byte { Idle = 0, Walk = 1, Run = 2, Fall = 3, Swim = 4 }
+public enum NpcAction : byte { Idle = 0, Walk = 1, Run = 2, Fall = 3, Swim = 4, Talk = 5 }
 
 /// <summary>
 /// A non-player character with retro-game behaviour: stand around, pick a direction, stroll for a few seconds,
@@ -101,6 +101,16 @@ public sealed class Npc : Entity
     // Seconds it heads straight for the place because no way was found.
     private float _noWay;
 
+    /// <summary>Its place among people who meet, by day (<see cref="VillageLife"/>); null while it is at home.</summary>
+    public Meeting? Meeting { get; internal set; }
+    /// <summary>Whether it stands at that place.</summary>
+    public bool IsMeeting { get; private set; }
+    /// <summary>Whether it is its turn to talk there.</summary>
+    internal bool Talks { get; set; }
+    // A meeting there is no way to; it does not try again.
+    private Meeting? _missed;
+    private bool _goesHome;
+
     /// <summary>What it strolls around: where it appeared, or its herd's first member did.</summary>
     public Vector3 Home { get; internal set; }
     public bool Walking { get; private set; }
@@ -162,6 +172,7 @@ public sealed class Npc : Entity
         }
 
         _walksWay = false;
+        if (Meeting == null || SeeksShelter || _flee > 0) IsMeeting = false;
         if (House is { } house && _flee <= 0) FollowHouse(house, seconds);
 
         Yaw = AngleDifference(0, TurnToward(Yaw, _heading, TurnRate * seconds));
@@ -210,7 +221,7 @@ public sealed class Npc : Entity
 
         _airSeconds = Body.OnGround || Body.InFluid ? 0 : _airSeconds + seconds;
         Action = Body.InFluid ? NpcAction.Swim : _airSeconds > 0.15f ? NpcAction.Fall
-            : Speed <= 0.3f ? NpcAction.Idle : _flee > 0 ? NpcAction.Run : NpcAction.Walk;
+            : Speed <= 0.3f ? Talks && IsMeeting ? NpcAction.Talk : NpcAction.Idle : _flee > 0 ? NpcAction.Run : NpcAction.Walk;
         Play(Animator, Action);
         Animator.Update(seconds, Speed);
     }
@@ -225,6 +236,7 @@ public sealed class Npc : Entity
             case NpcAction.Swim: animator.Play("swim", "walk", "idle"); break;
             case NpcAction.Fall: animator.Play("fall", "jump", "idle"); break;
             case NpcAction.Run: animator.Play("run", "walk", "idle"); break;
+            case NpcAction.Talk: animator.Play("talk", "idle"); break;
             case NpcAction.Walk: animator.Play("walk", "idle"); break;
             default: animator.Play("idle"); break;
         }
@@ -275,7 +287,31 @@ public sealed class Npc : Entity
             _atDoor = false;
             if (WalkTo(house.Door)) Indoors = false;
         }
-        else _atDoor = false;
+        else
+        {
+            _atDoor = false;
+            if (Meeting is { } meeting && meeting != _missed) Attend(meeting);
+            else if (_goesHome || FlatDistance(house.Garden) > GardenDistance) _goesHome = !WalkTo(house.Garden);
+        }
+    }
+
+    /// <summary>Farther from its garden than this, a resident with nothing to do elsewhere goes back.</summary>
+    private const float GardenDistance = 12f;
+
+    // Goes to its place in the circle and stands there, facing the others.
+    private void Attend(Meeting meeting)
+    {
+        if (IsMeeting && FlatDistance(meeting.Spot) > 1) IsMeeting = false;
+        if (!IsMeeting)
+        {
+            if (_goal != meeting.Spot) _noWay = 0;
+            IsMeeting = WalkTo(meeting.Spot, comesBack: true);
+            // Heading there in a straight line could end anywhere: rather stay at home.
+            if (_noWay > 0) (_missed, _noWay) = (meeting, 0);
+        }
+        if (!IsMeeting) return;
+        Walking = false;
+        Face(meeting.Centre);
     }
 
     /// <summary>Places a search looks at per tick, seconds until the next search after one that failed, and the most blocks it climbs down at once.</summary>
@@ -289,7 +325,8 @@ public sealed class Npc : Entity
     /// Goes to a place, around whatever is in between (<see cref="WaySearch"/>); true once it is there. When there is
     /// no way it heads straight for the place for a while.
     /// </summary>
-    private bool WalkTo(Vector3 place)
+    /// <param name="comesBack">Only a way that can also be walked back.</param>
+    private bool WalkTo(Vector3 place, bool comesBack = false)
     {
         if (_goal != place)
         {
@@ -317,7 +354,7 @@ public sealed class Npc : Entity
                 if (_detour <= 0) Face(place);
                 return false;
             }
-            _search ??= new WaySearch(Body.Position, place, _isSolid, _isFluid, Animator.Model.Body.Width / 2, MaxDrop);
+            _search ??= new WaySearch(Body.Position, place, _isSolid, _isFluid, Animator.Model.Body.Width / 2, comesBack ? 1 : MaxDrop);
             _search.Advance(SearchPlacesPerTick);
             Walking = false;
             if (!_search.Done) return false;

@@ -388,7 +388,7 @@ public static class PacketCodec
             if (!(r.Int(out int id) && r.Byte(out byte kind) && r.Float(out float x) && r.Float(out float y) && r.Float(out float z)
                   && r.UShort(out ushort yaw) && r.Byte(out byte flags) && r.Byte(out byte health)))
                 return null;
-            if ((flags & 127) > (int)NpcAction.Swim) { r.Fail($"unknown NPC action {flags & 127}"); return null; }
+            if ((flags & 127) > (int)NpcAction.Talk) { r.Fail($"unknown NPC action {flags & 127}"); return null; }
             npcs[i] = new WireNpc(id, kind, new Vector3(x, y, z), yaw / 65536f * MathF.Tau, (NpcAction)(flags & 127), health, (flags & 128) != 0);
         }
         return new NpcSnapshotPacket(generation, tick, npcs);

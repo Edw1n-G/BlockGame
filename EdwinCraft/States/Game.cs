@@ -240,7 +240,8 @@ public class Game : IStates
             _context.TerrainGenerator.Structures is { } structures ? structures.ResidencesNear : null,
             place => _clock.RainIntensity > 0.1f && EdwinCraft.Core.Common.Precipitation.At(
                 biomeAt?.Invoke((int)MathF.Floor(place.X), (int)MathF.Floor(place.Z)) ?? EdwinCraft.Core.Terrain.Generation.Biome.Meadow,
-                place.Y) != EdwinCraft.Core.Common.PrecipitationKind.None);
+                place.Y) != EdwinCraft.Core.Common.PrecipitationKind.None,
+            () => _clock.TimeOfDay);
 
         _characters.PlayerHolds = () => _player.HeldBlockId;
 

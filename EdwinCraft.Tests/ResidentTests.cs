@@ -99,7 +99,7 @@ public class ResidentTests
         int houses = 0;
         for (int i = 0; i < 400 && houses < 40; i++)
         {
-            if (terrain.Structures!.InRegion(i % 20 - 10, i / 20 - 10).Sites.FirstOrDefault()?.Residence is not { } home) continue;
+            if (terrain.Structures!.InRegion(i % 20 - 10, i / 20 - 10).Residences.Cast<Residence?>().FirstOrDefault() is not { } home) continue;
             houses++;
             bool night = false;
             var population = new NpcPopulation([Person], IsSolid, IsFluid, IsSolid, new Random(i), isNight: () => night,
@@ -163,7 +163,7 @@ public class ResidentTests
         for (int x = -12; x < 12; x++)
             for (int z = -12; z < 12; z++)
             {
-                if (placement.InRegion(x, z).Sites is not [{ Residence: { } home } site, ..]) continue;
+                if (placement.InRegion(x, z) is not { Sites: [{ Residence: not null } site, ..], Residences: [var home, ..] }) continue;
                 seen.Add(site.Structure.Definition.Name);
                 Assert.Contains(home, placement.ResidencesNear(home.Garden, 10));
                 Assert.DoesNotContain(home, placement.ResidencesNear(home.Garden + new Vector3(60, 0, 0), 10));

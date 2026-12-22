@@ -317,7 +317,7 @@ public static class PacketCodec
         for (int i = 0; i < count; i++)
         {
             if (!(r.Byte(out byte kind) && r.Int(out int x) && r.Int(out int y) && r.Int(out int z) && r.UInt(out uint value))) return null;
-            if (kind > (byte)TreeEventKind.Plant) { r.Fail($"unknown tree event {kind}"); return null; }
+            if (kind > (byte)TreeEventKind.Regrow) { r.Fail($"unknown tree event {kind}"); return null; }
             events[i] = new TreeEvent((TreeEventKind)kind, x, y, z, value);
         }
         return events;

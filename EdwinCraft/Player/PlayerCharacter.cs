@@ -592,9 +592,21 @@ public class PlayerCharacter : IDisposable
         return true;
     }
 
+    private bool _placeUsedUp;
+
+    private bool Use(Action<bool> use)
+    {
+        use(IsWalking);
+        return true;
+    }
+
     private void PlaceBlock(bool repeated)
     {
         if (!InteractionEnabled) return;
+        // Holding on after picking a fruit must not build with what is in the hand.
+        if (repeated && _placeUsedUp) return;
+        _placeUsedUp = !repeated && AimedTarget() is { Use: { } use } && Use(use);
+        if (_placeUsedUp) return;
         BlockResult hit = AimRay();
 
         if (hit.Hit)

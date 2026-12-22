@@ -4,7 +4,7 @@ using EdwinCraft.Core.Terrain.Generation;
 
 namespace EdwinCraft.Core.Vegetation;
 
-/// <summary>One living tree: where it stands, what it is, how grown it is and which branches were cut off.</summary>
+/// <summary>One living tree: where it stands, what it is, how grown it is which branches were cut off and which fruit was picked.</summary>
 public sealed class Tree
 {
     internal Tree(int id, int x, int y, int z, TreeSpecies species, uint seed, float maturity)
@@ -23,6 +23,10 @@ public sealed class Tree
     public float Maturity { get; internal set; }
     /// <summary>Keys of branches cut off (see <see cref="TreeBranch.Key"/>).</summary>
     public HashSet<uint> Removed { get; } = [];
+    /// <summary>Picked fruits (see <see cref="TreeFruit.Hash"/>) and when they hang there again, on the forest's clock.</summary>
+    internal Dictionary<uint, double> Picked { get; } = [];
+    /// <summary>A copy of the picked fruits' names, for a mesh builder on another thread; null when nothing was picked.</summary>
+    public IReadOnlySet<uint>? PickedFruits() => Picked.Count == 0 ? null : Picked.Keys.ToHashSet();
     /// <summary>World position of the trunk base (centre of its cell, at the bottom).</summary>
     public Vector3 Base => new(X + 0.5f, Y, Z + 0.5f);
 
@@ -46,7 +50,7 @@ public sealed class Tree
             int step = Step(Maturity);
             if (_skeleton == null || step != _skeletonStep)
             {
-                _skeleton = TreeSkeleton.Grow(Species, Seed, StepMaturity(step), Removed);
+                _skeleton = TreeSkeleton.Grow(Species, Seed, StepMaturity(step), Removed, PickedFruits());
                 _skeletonStep = step;
             }
             return _skeleton;
@@ -162,6 +166,15 @@ public sealed class Forest
     /// <summary>Growth speed multiplier (1 = species' GrowMinutes); tests and debugging raise it.</summary>
     public float GrowthRate { get; set; } = 1;
 
+    /// <summary>Seconds until a picked fruit hangs there again.</summary>
+    public const float FruitSeconds = 600;
+
+    /// <summary>How long this forest waits for a picked fruit; longer than the server when that one says when it is back.</summary>
+    public float RegrowSeconds { get; set; } = FruitSeconds;
+
+    // Runs while the world runs, also for trees out of the player's reach.
+    private double _clock;
+
     /// <summary>Trunks thicker than this stop walking bodies (their block cells count as solid).</summary>
     public bool Collision { get; set; } = true;
 
@@ -229,6 +242,7 @@ public sealed class Forest
     {
         int cx = (int)MathF.Floor(center.X), cy = (int)MathF.Floor(center.Y), cz = (int)MathF.Floor(center.Z);
         _sinceGroundCheck += seconds;
+        _clock += seconds * GrowthRate;
         bool checkGround = _sinceGroundCheck >= 1f;
         if (checkGround) _sinceGroundCheck = 0;
         RetryPlants(seconds);
@@ -237,7 +251,9 @@ public sealed class Forest
         foreach (var region in _active)
         {
             Grow(region, seconds);
-            if (checkGround) CheckGround(region);
+            if (!checkGround) continue;
+            CheckGround(region);
+            RegrowFruit(region);
         }
         // Trunk collision only matters near the player; it needs the skeletons, so far regions wait.
         foreach (var region in _active)
@@ -296,6 +312,8 @@ public sealed class Forest
             if (cuts.Contains(0)) return; // Felled elsewhere before this world placed it.
             foreach (uint key in cuts) tree.Removed.Add(key);
         }
+        if (_pendingPicks.Remove((tree.X, tree.Y, tree.Z), out var picks))
+            foreach (uint fruit in picks) tree.Picked[fruit] = _clock + RegrowSeconds;
         var place = RegionOf(tree.X, tree.Y, tree.Z);
         if (!_regions.TryGetValue(place, out var region)) _regions[place] = region = new Region(place);
         region.Trees.Add(tree);
@@ -304,6 +322,8 @@ public sealed class Forest
 
     // Cuts made by other players on trees this forest has not placed yet, by base cell.
     private readonly Dictionary<(int X, int Y, int Z), HashSet<uint>> _pendingCuts = new();
+    // The same for fruit they picked.
+    private readonly Dictionary<(int X, int Y, int Z), HashSet<uint>> _pendingPicks = new();
     // Saplings other players planted where the terrain was not loaded yet.
     private readonly List<(int X, int Y, int Z, uint Roll)> _pendingPlants = new();
     private float _sincePlantRetry;
@@ -336,6 +356,58 @@ public sealed class Forest
         if (region != null) Changed(region);
         return null;
     }
+
+    /// <summary>
+    /// Takes the fruit named <paramref name="fruit"/> (<see cref="TreeFruit.Hash"/>) off a tree; it grows back after
+    /// <see cref="RegrowSeconds"/>. False when it was picked before.
+    /// </summary>
+    public bool Pick(Tree tree, uint fruit)
+    {
+        if (!tree.Picked.TryAdd(fruit, _clock + RegrowSeconds)) return false;
+        FruitChanged(tree);
+        return true;
+    }
+
+    /// <summary>
+    /// Applies fruit another player picked (multiplayer), or that hangs there again when <paramref name="back"/> is set,
+    /// on the tree in cell (x, y, z). A tree this world has not placed yet gets it when it is placed.
+    /// </summary>
+    public void ApplyPick(int x, int y, int z, uint fruit, bool back)
+    {
+        x = WorldWrap.Block(x); z = WorldWrap.Block(z);
+        if (Nearby(x, y, z, 0).FirstOrDefault() is { } tree)
+        {
+            if (!back) Pick(tree, fruit);
+            else if (tree.Picked.Remove(fruit)) FruitChanged(tree);
+            return;
+        }
+        if (_pendingPicks.TryGetValue((x, y, z), out var picks))
+        {
+            if (back) picks.Remove(fruit); else picks.Add(fruit);
+            if (picks.Count == 0) _pendingPicks.Remove((x, y, z));
+        }
+        else if (!back) _pendingPicks[(x, y, z)] = [fruit];
+    }
+
+    private void FruitChanged(Tree tree)
+    {
+        tree.Invalidate();
+        if (RegionOfTree(tree) is { } region) Changed(region);
+    }
+
+    private void RegrowFruit(Region region)
+    {
+        foreach (var tree in region.Trees)
+        {
+            if (tree.Picked.Count == 0) continue;
+            var ripe = tree.Picked.Where(p => p.Value <= _clock).Select(p => p.Key).ToList();
+            foreach (uint fruit in ripe) tree.Picked.Remove(fruit);
+            if (ripe.Count > 0) FruitChanged(tree);
+        }
+    }
+
+    /// <summary>Seconds until each picked fruit of a tree is back, for saving.</summary>
+    internal IEnumerable<(uint Fruit, float Seconds)> PickedToSave(Tree tree) => tree.Picked.Select(p => (p.Key, (float)Math.Max(0, p.Value - _clock)));
 
     /// <summary>
     /// Applies a sapling another player planted (multiplayer). Nothing happens when a tree already stands there (the
@@ -516,6 +588,7 @@ public sealed class Forest
         if (TreePlacement.ForPlanting(_biomeAt(x, z), _trees.Length > 0 ? _trees : Species, roll) is not { } species) return false;
         foreach (var nearby in Nearby(x, y, z, 1)) return false;
         _pendingCuts.Remove((WorldWrap.Block(x), y, WorldWrap.Block(z))); // A new tree, not the one cut there before.
+        _pendingPicks.Remove((WorldWrap.Block(x), y, WorldWrap.Block(z)));
         AddTree(new Tree(_nextId++, WorldWrap.Block(x), y, WorldWrap.Block(z), species, roll * 2654435761u ^ 0x9E37u, maturity) { Grounded = true });
         return true;
     }
@@ -555,7 +628,7 @@ public sealed class Forest
     internal IReadOnlyDictionary<(int X, int Z), int> OldDecided => _oldDecided;
 
     internal void Restore(IEnumerable<VegetationTile> planted, IEnumerable<((int X, int Z) Region, int Cells)> oldDecided,
-        IEnumerable<(int X, int Y, int Z, string Species, uint Seed, float Maturity, uint[] Removed)> trees)
+        IEnumerable<(int X, int Y, int Z, string Species, uint Seed, float Maturity, uint[] Removed, (uint Fruit, float Seconds)[] Picked)> trees)
     {
         _planted.UnionWith(planted);
         foreach (var (region, cells) in oldDecided) _oldDecided[region] = cells;
@@ -565,6 +638,7 @@ public sealed class Forest
             if (species == null) continue;
             var tree = new Tree(_nextId++, t.X, t.Y, t.Z, species, t.Seed, t.Maturity);
             foreach (uint key in t.Removed) tree.Removed.Add(key);
+            foreach (var (fruit, seconds) in t.Picked) tree.Picked[fruit] = _clock + seconds;
             AddTree(tree);
         }
     }

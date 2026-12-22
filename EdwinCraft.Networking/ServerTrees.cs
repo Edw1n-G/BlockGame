@@ -24,6 +24,9 @@ public sealed class ServerTrees
     private readonly List<TreeEvent> _accepted = new();
     private readonly Dictionary<int, (float Tokens, double At)> _buckets = new();
     private double _now;
+    // Fruit that is off its tree, in the order it was picked, with the time it is back; all wait equally long.
+    private readonly Dictionary<TreeEvent, double> _picked = new();
+    private readonly Queue<TreeEvent> _regrowing = new();
 
     public ServerTrees(Func<int, PlayerSimState?> stateOf) => _stateOf = stateOf;
 
@@ -35,7 +38,19 @@ public sealed class ServerTrees
     /// <summary>Raised for every change that is kept, restored ones included.</summary>
     public event Action<TreeEvent>? Kept;
 
-    public void Advance(double seconds) => _now += Math.Max(0, seconds);
+    /// <summary>Fruit that is off its tree and how many seconds it still needs, for saving.</summary>
+    public IReadOnlyList<(TreeEvent Pick, float Seconds)> Picked => _regrowing.Select(e => (e, (float)Math.Max(0, _picked[e] - _now))).ToList();
+
+    public void Advance(double seconds)
+    {
+        _now += Math.Max(0, seconds);
+        while (_regrowing.TryPeek(out var pick) && _picked[pick] <= _now)
+        {
+            _regrowing.Dequeue();
+            _picked.Remove(pick);
+            _accepted.Add(pick with { Kind = TreeEventKind.Regrow });
+        }
+    }
 
     public void Admit(ConnectedPlayer sender, TreeEditsPacket packet)
     {
@@ -45,9 +60,9 @@ public sealed class ServerTrees
         foreach (var e in packet.Events)
         {
             float distance = new Vector2(e.X + 0.5f - state.Eye.X, e.Z + 0.5f - state.Eye.Z).Length();
-            if (distance > MaxReach || tokens < 1) { Rejected++; continue; }
+            if (distance > MaxReach || tokens < 1 || e.Kind == TreeEventKind.Regrow) { Rejected++; continue; }
             tokens -= 1;
-            if (Keep(e)) _accepted.Add(e);
+            if (e.Kind == TreeEventKind.Pick ? Pick(e, Core.Vegetation.Forest.FruitSeconds) : Keep(e)) _accepted.Add(e);
         }
         _buckets[sender.PlayerId] = (tokens, _now);
     }
@@ -56,6 +71,20 @@ public sealed class ServerTrees
     public void Restore(IEnumerable<TreeEvent> events)
     {
         foreach (var e in events) Keep(e);
+    }
+
+    /// <summary>Takes back <see cref="Picked"/> from before a restart.</summary>
+    public void RestorePicked(IEnumerable<(TreeEvent Pick, float Seconds)> picked)
+    {
+        foreach (var (pick, seconds) in picked.OrderBy(p => p.Seconds)) Pick(pick, Math.Clamp(seconds, 0, Core.Vegetation.Forest.FruitSeconds));
+    }
+
+    // Not part of the history: fruit comes back, so it would only grow. False when it is already gone (two players picked it).
+    private bool Pick(TreeEvent e, float seconds)
+    {
+        if (!_picked.TryAdd(e, _now + seconds)) return false;
+        _regrowing.Enqueue(e);
+        return true;
     }
 
     /// <summary>False when it already happened (two players cut the same branch).</summary>
@@ -84,7 +113,7 @@ public sealed class ServerTrees
     public void Remove(int playerId) => _buckets.Remove(playerId);
 
     /// <summary>Every kept change, in packets, for a player who just joined.</summary>
-    public IEnumerable<TreeChangesPacket> Backlog(ConnectedPlayer player) => Packets(player.ConnectionGeneration, _history);
+    public IEnumerable<TreeChangesPacket> Backlog(ConnectedPlayer player) => Packets(player.ConnectionGeneration, _history.Concat(_regrowing));
 
     /// <summary>Changes accepted since the last call.</summary>
     public List<TreeEvent> Drain()

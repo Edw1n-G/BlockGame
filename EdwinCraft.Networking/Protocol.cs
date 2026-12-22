@@ -7,7 +7,7 @@ namespace EdwinCraft.Networking;
 public static class Protocol
 {
     /// <summary>Raised whenever a packet layout or meaning changes.</summary>
-    public const ushort Version = 5;
+    public const ushort Version = 6;
 
     /// <summary>Transport connection key: filters out stray traffic before the handshake. Not a password.</summary>
     public const string ConnectionKey = "EdwinCraft";

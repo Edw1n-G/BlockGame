@@ -2,14 +2,16 @@ namespace EdwinCraft.Core.Vegetation;
 
 /// <summary>
 /// Saves a <see cref="Forest"/> as <c>trees.bin</c> in a world's save folder: the vegetation tiles already planted
-/// and every tree in them (cell, species name, seed, maturity, cut branch keys). Little-endian binary with a version number;
+/// and every tree in them (cell, species name, seed, maturity, cut branch keys, picked fruit). Little-endian binary with a version number;
 /// a missing or broken file just means the trees are placed again from the seed.
 /// </summary>
 public static class ForestStore
 {
     public const string FileName = "trees.bin";
     private const uint Magic = 0x52544345; // "ECTR"
-    private const int Version = 2;
+    private const int Version = 3;
+    // Version 2 knew no picked fruit.
+    private const int FruitlessVersion = 2;
     // Version 1 kept the decided placement cells per 16×16 column instead of planted tiles.
     private const int ColumnVersion = 1;
 
@@ -55,6 +57,12 @@ public static class ForestStore
                     writer.Write(tree.Maturity);
                     writer.Write((ushort)tree.Removed.Count);
                     foreach (uint key in tree.Removed) writer.Write(key);
+                    writer.Write((ushort)tree.Picked.Count);
+                    foreach (var (fruit, seconds) in forest.PickedToSave(tree))
+                    {
+                        writer.Write(fruit);
+                        writer.Write(seconds);
+                    }
                 }
             }
         }
@@ -71,19 +79,19 @@ public static class ForestStore
             using var reader = new BinaryReader(File.OpenRead(path));
             if (reader.ReadUInt32() != Magic) return false;
             int version = reader.ReadInt32();
-            if (version is not (Version or ColumnVersion)) return false;
+            if (version is not (Version or FruitlessVersion or ColumnVersion)) return false;
             var names = new string[reader.ReadInt32()];
             for (int i = 0; i < names.Length; i++) names[i] = reader.ReadString();
             var planted = new List<VegetationTile>();
             var oldDecided = new List<((int, int), int)>();
-            if (version == Version)
+            if (version != ColumnVersion)
             {
                 for (int n = reader.ReadInt32(); n > 0; n--)
                     planted.Add(new VegetationTile(reader.ReadInt32(), reader.ReadInt32(), reader.ReadInt32()));
                 for (int n = reader.ReadInt32(); n > 0; n--)
                     oldDecided.Add(((reader.ReadInt32(), reader.ReadInt32()), reader.ReadInt32()));
             }
-            var trees = new List<(int, int, int, string, uint, float, uint[])>();
+            var trees = new List<(int, int, int, string, uint, float, uint[], (uint, float)[])>();
             int regions = reader.ReadInt32();
             for (int r = 0; r < regions; r++)
             {
@@ -97,7 +105,9 @@ public static class ForestStore
                     float maturity = reader.ReadSingle();
                     var removed = new uint[reader.ReadUInt16()];
                     for (int k = 0; k < removed.Length; k++) removed[k] = reader.ReadUInt32();
-                    trees.Add((x, y, z, species, seed, maturity, removed));
+                    var picked = new (uint, float)[version == Version ? reader.ReadUInt16() : 0];
+                    for (int k = 0; k < picked.Length; k++) picked[k] = (reader.ReadUInt32(), reader.ReadSingle());
+                    trees.Add((x, y, z, species, seed, maturity, removed, picked));
                 }
             }
             forest.Restore(planted, oldDecided, trees);

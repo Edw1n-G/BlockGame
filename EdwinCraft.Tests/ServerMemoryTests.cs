@@ -20,6 +20,8 @@ public class ServerMemoryTests : IDisposable
     private static TreeEvent Cut(int x, uint key = 0) => new(TreeEventKind.Cut, x, 5, 0, key);
     private static TreeEvent Plant(int x, uint roll) => new(TreeEventKind.Plant, x, 5, 0, roll);
 
+    private static TreeEvent Pick(int x, uint fruit) => new(TreeEventKind.Pick, x, 5, 0, fruit);
+
     private static List<TreeEvent> Send(ServerTrees trees, params TreeEvent[] events)
     {
         trees.Admit(Sender, new TreeEditsPacket(1, events));
@@ -50,13 +52,46 @@ public class ServerMemoryTests : IDisposable
     }
 
     [Fact]
+    public void PickedFruitIsBackForEveryoneAtTheSameTime_AndNeverFillsTheHistory()
+    {
+        var trees = new ServerTrees(_ => At);
+        trees.RestorePicked([(Pick(5, 1), 100)]);
+        Assert.Equal([Pick(3, 9)], Send(trees, Pick(3, 9), Pick(3, 9), Pick(5, 1)));
+        Assert.Equal([Pick(5, 1), Pick(3, 9)], trees.Backlog(Sender).SelectMany(p => p.Events));
+        Assert.Empty(Send(trees, Pick(3, 9) with { Kind = TreeEventKind.Regrow })); // Only the server says so.
+        trees.Advance(101);
+        Assert.Equal([Pick(5, 1) with { Kind = TreeEventKind.Regrow }], trees.Drain());
+        Assert.Equal([(Pick(3, 9), Core.Vegetation.Forest.FruitSeconds - 101)], trees.Picked);
+        trees.Advance(Core.Vegetation.Forest.FruitSeconds);
+        Assert.Equal([Pick(3, 9) with { Kind = TreeEventKind.Regrow }], trees.Drain());
+        Assert.Equal([Pick(3, 9)], Send(trees, Pick(3, 9)));
+        Assert.Empty(trees.History);
+    }
+
+    [Fact]
+    public void ATreeFileWithoutFruitIsStillRead()
+    {
+        string path = TreeStore.PathFor(EditsFile);
+        using (var w = new BinaryWriter(File.Create(path)))
+        {
+            w.Write(0x45455254u); w.Write(1); w.Write(1);
+            w.Write((byte)TreeEventKind.Cut); w.Write(3); w.Write(5); w.Write(0); w.Write(8u);
+        }
+        var (events, picked) = TreeStore.Load(path);
+        Assert.Equal([Cut(3, 8)], events);
+        Assert.Empty(picked);
+    }
+
+    [Fact]
     public void TreeStoreRoundTrips_AndRefusesABrokenFile()
     {
         string path = TreeStore.PathFor(EditsFile);
-        Assert.Empty(TreeStore.Load(path));
+        Assert.Empty(TreeStore.Load(path).Events);
         TreeEvent[] events = [Cut(-3, uint.MaxValue), Plant(4, 9)];
-        TreeStore.Save(path, events);
-        Assert.Equal(events, TreeStore.Load(path));
+        (TreeEvent, float)[] picked = [(Pick(4, 11), 12.5f)];
+        TreeStore.Save(path, events, picked);
+        Assert.Equal(events, TreeStore.Load(path).Events);
+        Assert.Equal(picked, TreeStore.Load(path).Picked);
         File.WriteAllBytes(path, File.ReadAllBytes(path)[..^3]);
         Assert.Throws<InvalidDataException>(() => TreeStore.Load(path));
         // The server does not start and overwrite it.

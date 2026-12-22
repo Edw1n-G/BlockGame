@@ -1,12 +1,16 @@
 namespace EdwinCraft.Networking;
 
-/// <summary>What happened to a tree: a cut branch (or the whole tree) or a planted sapling.</summary>
+/// <summary>What happened to a tree: a cut branch (or the whole tree), a planted sapling, or fruit picked and grown back.</summary>
 public enum TreeEventKind : byte
 {
     /// <summary>The branch with key <see cref="TreeEvent.Value"/> of the tree standing in cell (X, Y, Z) was cut; key 0 fells the tree.</summary>
     Cut = 0,
     /// <summary>A sapling was planted in cell (X, Y, Z); <see cref="TreeEvent.Value"/> is the roll that picks species and shape.</summary>
     Plant = 1,
+    /// <summary>The fruit named <see cref="TreeEvent.Value"/> of the tree standing in cell (X, Y, Z) was picked.</summary>
+    Pick = 2,
+    /// <summary>That fruit hangs there again. Only the server says so, so everyone sees the same fruit.</summary>
+    Regrow = 3,
 }
 
 /// <summary>One tree change. Trees are identified by the cell their trunk base stands in.</summary>

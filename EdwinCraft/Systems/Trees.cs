@@ -17,7 +17,7 @@ namespace EdwinCraft.Systems;
 /// <summary>
 /// Natural trees in a running world. The <see cref="Forest"/> (Core) places, grows and cuts them on the tick; this system
 /// meshes each <see cref="ForestRegion"/> on worker threads at a detail level chosen by distance, uploads the batches on
-/// the main thread, draws them in a render pass, lets the player cut branches and fell trees (an
+/// the main thread, draws them in a render pass, lets the player cut branches, pick fruit and fell trees (an
 /// <see cref="IAimTarget"/>), hands over to <see cref="FarVegetation"/> where the meshes end, turns placed saplings into young trees, lets felled trees tip over, and saves the forest.
 /// </summary>
 public sealed class Trees : IGameSystem, IAimTarget
@@ -96,6 +96,8 @@ public sealed class Trees : IGameSystem, IAimTarget
         {
             Collision = !multiplayer
         };
+        // The server says when fruit is back; the own clock only helps out when it never heard of the picking.
+        if (multiplayer) Forest.RegrowSeconds = 2 * Forest.FruitSeconds;
         if (EnvironmentGrowth() is { } rate) Forest.GrowthRate = rate;
         if (context.ChunkStore is { } store && ForestStore.TryLoad(Forest, store.Directory))
             Console.WriteLine($"[Trees] Loaded {Forest.TreeCount} trees");
@@ -151,6 +153,12 @@ public sealed class Trees : IGameSystem, IAimTarget
 
     private void OnRemoteChange(TreeEvent change)
     {
+        // Not asked for in _sent: the same fruit is picked again and again, and picking it twice changes nothing.
+        if (change.Kind is TreeEventKind.Pick or TreeEventKind.Regrow)
+        {
+            Forest.ApplyPick(change.X, change.Y, change.Z, change.Value, back: change.Kind == TreeEventKind.Regrow);
+            return;
+        }
         Fell(change);
         if (_sent.Remove(change)) return; // Our own change coming back.
         if (change.Kind == TreeEventKind.Plant)
@@ -292,7 +300,7 @@ public sealed class Trees : IGameSystem, IAimTarget
         _inFlight++;
         var origin = new Vector3(key.X * Forest.RegionSize, key.Layer * Forest.LayerHeight, key.Z * Forest.RegionSize);
         // Snapshot what the worker needs; skeletons are grown there, so the main thread never waits on them.
-        var jobs = trees.Select(t => (t.Id, t.Species, t.Seed, Step: Tree.Step(t.Maturity), Removed: t.Removed.ToHashSet(), Offset: t.Base - origin)).ToList();
+        var jobs = trees.Select(t => (t.Id, t.Species, t.Seed, Step: Tree.Step(t.Maturity), Removed: t.Removed.ToHashSet(), Picked: t.PickedFruits(), Offset: t.Base - origin)).ToList();
         Task.Run(() =>
         {
             var vertices = new List<TreeVertex>();
@@ -303,7 +311,7 @@ public sealed class Trees : IGameSystem, IAimTarget
                 var inputs = new List<TreeMeshInput>();
                 foreach (var job in jobs)
                 {
-                    var skeleton = TreeSkeleton.Grow(job.Species, job.Seed, Tree.StepMaturity(job.Step), job.Removed);
+                    var skeleton = TreeSkeleton.Grow(job.Species, job.Seed, Tree.StepMaturity(job.Step), job.Removed, job.Picked);
                     inputs.Add(new TreeMeshInput(skeleton, job.Offset, (ushort)ids.Count));
                     ids.Add(job.Id);
                 }
@@ -343,11 +351,28 @@ public sealed class Trees : IGameSystem, IAimTarget
         _aimed = Forest.Raycast(eye, direction, maxDistance);
         if (_aimed is not { } hit) return null;
         var branch = hit.Tree.Skeleton.Branches[hit.Branch];
+        var pickable = FruitAt(hit, eye, direction, maxDistance);
         // Thick wood takes longer: a full-grown trunk several seconds, a twig with leaves a moment.
         float diameter = branch.Radii[0] * 2;
         float seconds = Core.Player.BlockMining.BreakSeconds(_logHardness) * Math.Clamp(diameter / 0.3f, 0.2f, MaxThickness);
-        return new AimHit(hit.Distance, KeyOf(hit), seconds, walking => Cut(hit, walking, eye), Label: Describe(hit),
-            Strike: () => Strike(hit, eye + direction * hit.Distance, direction));
+        return new AimHit(hit.Distance, KeyOf(hit), seconds, walking => Cut(hit, walking, eye), Label: Describe(hit) + (pickable != null ? ", fruit to pick" : ""),
+            Strike: () => Strike(hit, eye + direction * hit.Distance, direction),
+            Use: pickable is { } fruit ? walking => Pick(hit.Tree, fruit, walking, eye) : null);
+    }
+
+    /// <summary>How far behind the first leaf or twig a fruit may hang and still be picked.</summary>
+    public const float FruitDepth = 1.2f;
+
+    private static TreeFruit? FruitAt(TreeHit hit, Vector3 eye, Vector3 direction, float maxDistance) =>
+        hit.Tree.Skeleton.FruitAlong(eye - WorldWrap.NearestImage(hit.Tree.Base, eye), direction, MathF.Min(maxDistance, hit.Distance + FruitDepth), out _);
+
+    private void Pick(Tree tree, TreeFruit fruit, bool walking, Vector3 eye)
+    {
+        if (!Forest.Pick(tree, fruit.Hash)) return;
+        _network?.SendTree(new TreeEvent(TreeEventKind.Pick, tree.X, tree.Y, tree.Z, fruit.Hash));
+        // Leaves rustle and a few come off.
+        _player.RaiseBlockBroken(WorldWrap.NearestImage(tree.Base, eye) + fruit.Center - new Vector3(0.5f), _leaves);
+        if (walking && _context.BlockRegistry.TryGetBlockId(tree.Species.Fruit, out ushort block)) _player.Inventory.Add(block);
     }
 
     /// <summary>Thickest wood counts as this many times a 0.3 block branch for mining time (a full-grown trunk ~3.75 s).</summary>

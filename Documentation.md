@@ -418,6 +418,17 @@ With a card that can trace rays, everything within `GameSettings.ShadowDistance`
 
 A render pass whose things should cast shadows implements `IShadowCaster`. A shader whose things should receive them includes `sun_shadow.glsl` and multiplies the daylight, not the lantern light, by `sunOn` (surfaces) or `sunAt` (points). Grass, far tree pictures, birds, fish and particles cast none.
 
+### 5.7 Light grid
+
+Around the player it is known how much light gets to every open cell, from the sky and from placed lanterns. That makes caves and rooms dark, and lets lanterns light trees, characters, doors, held blocks, particles and fish as they light the ground.
+
+- `LightGrid` (Core) is a cube of 8x8x8 chunks. Light of the sky falls straight down without loss and else loses one of 15 levels per block; lantern light always does. See-through blocks let both pass. Chunks above the cube still shade it; chunks that are not loaded count as open.
+- `LightGridTexture` lets a worker compute it anew (15 to 30 ms) when the player has moved half a chunk away from its middle or a mesh of it changed, and uploads it as one 3D texture (4 MB). Until then the last one stays.
+- `light_grid.glsl` reads it: `gridLight(place)`, then `daylightAt` for the daylight that is left and `lanternLight` for the lanterns. `DARKEST` is the brightness that every cave keeps, by day and by night. From 42 to 54 blocks around the player it fades out: beyond that every cave is as bright as the land.
+- Terrain takes only the sky from the grid. Its lantern light comes with the mesh (`BlockLight`) and so has no such limit.
+
+A new shader for things near the player includes `light_grid.glsl` next to the other lights; `SceneLight.SetOn` sets its uniforms.
+
 ## 6. Data-driven content
 
 ### 6.1 Blocks

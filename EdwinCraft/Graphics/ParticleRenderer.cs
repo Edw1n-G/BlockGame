@@ -33,7 +33,7 @@ public sealed class ParticleRenderer : IDisposable
 
     /// <summary>Draws the particles relative to <paramref name="origin"/>; <paramref name="view"/> is camera-relative.</summary>
     public void Draw(BlockParticles particles, CameraOrigin origin, Matrix4x4 view, Matrix4x4 projection, TextureArray texture,
-        float framebufferHeight, float daylight)
+        float framebufferHeight, SceneLight light)
     {
         var active = particles.Active;
         if (active.IsEmpty) return;
@@ -51,7 +51,7 @@ public sealed class ParticleRenderer : IDisposable
         _shader.SetUniform("uProjection", projection);
         // projection.M22 = 1 / tan(fov / 2): pixels per block at unit distance is height * M22 / 2.
         _shader.SetUniform("uPointScale", framebufferHeight * projection.M22 * 0.5f * PieceSize);
-        _shader.SetUniform("uDaylight", daylight);
+        light.SetOn(_shader);
         _shader.SetTexture("uTexture", texture.Texture);
         _gpu.Draw(_shader, State, _gpu.Upload<float>(_data.AsSpan(0, active.Length * FloatsPerParticle)), active.Length);
     }

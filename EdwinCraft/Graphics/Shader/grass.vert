@@ -26,6 +26,7 @@ uniform float uDaylight;
 #include "carried_light.glsl"
 #include "add_light.glsl"
 #include "sun_shadow.glsl"
+#include "light_grid.glsl"
 
 out vec3 fragColor;
 out float fragHorizontalDistance;
@@ -137,7 +138,8 @@ void main()
     color *= mix(mix(ao.w, ao.z, spot.x), mix(ao.x, ao.y, spot.x), spot.y);
     float blockLight = float((light >> 8) & 15u) / 15.0;
     float daylight = uDaylight * sunAt(root + vec3(0.0, 0.05, 0.0), SHADOW_OF_WORLD | SHADOW_OF_CHARACTERS);
-    vec3 lit = max(vec3(daylight), blockLight * blockLight * vec3(1.0, 0.82, 0.55) * 1.1);
+    vec2 grid = gridLight(root + vec3(0.0, 0.5, 0.0));
+    vec3 lit = max(vec3(daylightAt(daylight, grid)), lanternLight(blockLight));
     fragColor = color * addLight(lit, carriedLight(root, vec3(0.0, 0.5, 0.0)));
     fragHorizontalDistance = length(position.xz);
 }

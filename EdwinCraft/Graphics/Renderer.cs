@@ -93,6 +93,7 @@ public class Renderer : IDisposable
         _nextMemoryQuery = 0;
         _camera = camera;
         _lightWays = new LightWaysTexture(gpu);
+        _lightGrid = new LightGridTexture(gpu);
         _terrainshader = new ShaderManager(gpu, "shader.vert", "shader.frag");
         _activeShader = _terrainshader;
         var registry = EngineContext.Current?.BlockRegistry ?? BlockDefinitionLoader.Current;
@@ -268,6 +269,7 @@ public class Renderer : IDisposable
         culler.Sync(ChunkProvider, FarTerrain?.Tree ?? (_nearTree ??= new LodTree(settings)), _camera.GetChunkCoord(_camera.Position));
         var origin = _activeShader.Origin;
         _light.SetCarried(CarriedLights, origin);
+        _lightGrid.Update(ChunkProvider, culler.Changes, _camera.Position, origin, _light);
         _shadows?.Update(ChunkProvider, culler.Changes, _camera.Position, Math.Min(settings.ShadowDistance, settings.RenderDistance * 16), origin,
             _passes.OfType<IShadowCaster>(), _light, TimeOfDay ?? 0.5f, RainIntensity);
         _light.SetOn(_activeShader.Shader);
@@ -372,6 +374,7 @@ public class Renderer : IDisposable
     /// <summary>Where the light of other players' lanterns gets to.</summary>
     public LightWaysTexture LightWays => _lightWays;
     private LightWaysTexture _lightWays = null!; // Set in Setup.
+    private LightGridTexture _lightGrid = null!; // Set in Setup.
     /// <summary>Extra field of view at full sprint (0.12 = 12 % wider).</summary>
     public const float SprintFovBoost = 0.12f;
     /// <summary>How fast the sprint field of view follows the sprint key, per second.</summary>
@@ -422,6 +425,7 @@ public class Renderer : IDisposable
         // Game owns the texture, EngineContext owns chunks, and StateManager owns the graphics card.
         _terrainshader.Dispose();
         _lightWays.Dispose();
+        _lightGrid.Dispose();
         _fluidShader?.Dispose();
         _sky?.Dispose();
         _highlight?.Dispose();

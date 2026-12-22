@@ -6,7 +6,7 @@ using Silk.NET.Vulkan;
 namespace EdwinCraft.Graphics;
 
 /// <summary>
-/// Coloured triangles that are posed on the CPU every frame and drawn in one call with daylight and fog. For small
+/// Coloured triangles that are posed on the CPU every frame and drawn in one call with the light of the place and fog. For small
 /// moving things of a few dozen triangles, where a skinned model or instancing would cost more than it saves.
 /// </summary>
 public sealed class FlatTriangles : IDisposable
@@ -47,7 +47,7 @@ public sealed class FlatTriangles : IDisposable
         if (_length == 0) return;
         _shader.SetUniform("uView", frame.View);
         _shader.SetUniform("uProjection", frame.Projection);
-        _shader.SetUniform("uDaylight", frame.Daylight);
+        frame.Light.SetOn(_shader);
         _shader.SetUniform("uFogColor", frame.FogColor);
         _shader.SetUniform("uFogStart", frame.FogStart);
         _shader.SetUniform("uFogEnd", frame.FogEnd);

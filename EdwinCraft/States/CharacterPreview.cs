@@ -28,7 +28,9 @@ public sealed class CharacterPreview : IStates
     public static readonly string[] ClipOrder = ["idle", "walk", "run", "fall", "swim", "fly"];
 
     private Gpu _gpu = null!;
-    private LightWaysTexture? _lightWays; // Empty here, but the shaders read it.
+    // Empty here, but the shaders read them.
+    private LightWaysTexture? _lightWays;
+    private LightGridTexture? _lightGrid;
     private InputManager _input = null!;
     private CharacterRenderer? _renderer;
     private string _directory = "";
@@ -77,6 +79,7 @@ public sealed class CharacterPreview : IStates
     {
         _gpu = gpu;
         _lightWays = new LightWaysTexture(gpu);
+        _lightGrid = new LightGridTexture(gpu);
         _input = inputManager;
         _renderer = new CharacterRenderer(gpu);
         _directory = FindCharacterFolder();
@@ -207,6 +210,8 @@ public sealed class CharacterPreview : IStates
     {
         _lightWays?.Dispose();
         _lightWays = null;
+        _lightGrid?.Dispose();
+        _lightGrid = null;
         _renderer?.Dispose();
         _renderer = null;
         return true;

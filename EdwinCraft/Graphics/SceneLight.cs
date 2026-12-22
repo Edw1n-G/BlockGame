@@ -6,7 +6,7 @@ namespace EdwinCraft.Graphics;
 
 /// <summary>
 /// The light of a frame as all shaders of things in the world take it. A shader has only the uniforms of the light it
-/// includes (<c>sun_shadow.glsl</c>, <c>carried_light.glsl</c>); the others are ignored.
+/// includes (<c>sun_shadow.glsl</c>, <c>light_grid.glsl</c>, <c>carried_light.glsl</c>); the others are ignored.
 /// </summary>
 public sealed class SceneLight
 {
@@ -24,6 +24,12 @@ public sealed class SceneLight
     /// <summary>The player relative to the viewing camera: shadows reach <see cref="ShadowRadius"/> blocks around there.</summary>
     public Vector3 ShadowCenter { get; set; }
     public float ShadowRadius { get; set; }
+    /// <summary>Lowest corner of the <see cref="EdwinCraft.Core.Terrain.LightGrid"/> relative to the viewing camera.</summary>
+    public Vector3 GridCorner { get; set; }
+    /// <summary>The player relative to the viewing camera: the grid counts up to <see cref="GridReach"/> blocks from there.</summary>
+    public Vector3 GridCenter { get; set; }
+    /// <summary>0 without a grid: everything is under the open sky and no lantern stands near.</summary>
+    public float GridReach { get; set; }
 
     /// <summary>Share of the daylight that shade takes under a high sun and a clear sky.</summary>
     public const float DeepestShade = 0.4f;
@@ -39,8 +45,11 @@ public sealed class SceneLight
     }
 
     /// <summary>Takes everything but the lights in players' hands from <paramref name="other"/>.</summary>
-    public void SetSun(SceneLight other) =>
+    public void SetWorld(SceneLight other)
+    {
         (Daylight, SunShadow, SunDirection, ShadowCenter, ShadowRadius) = (other.Daylight, other.SunShadow, other.SunDirection, other.ShadowCenter, other.ShadowRadius);
+        (GridCorner, GridCenter, GridReach) = (other.GridCorner, other.GridCenter, other.GridReach);
+    }
 
     /// <summary>Sets <see cref="Carried"/> from world positions.</summary>
     public void SetCarried(ReadOnlySpan<Vector4> lights, in CameraOrigin origin)
@@ -56,5 +65,7 @@ public sealed class SceneLight
         shader.SetUniform("uSunDirection", SunDirection);
         shader.SetUniform("uShadowCenter", ShadowCenter);
         shader.SetUniform("uShadowRadius", ShadowRadius);
+        shader.SetUniform("uLightGrid", new Vector4(GridCorner, GridReach));
+        shader.SetUniform("uLightGridCenter", GridCenter);
     }
 }

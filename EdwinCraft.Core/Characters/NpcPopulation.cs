@@ -90,6 +90,7 @@ public sealed class NpcPopulation
         {
             if (players.Any(p => HorizontalDistance(n.Body.Position, p) <= DespawnDistance)) return false;
             Entities.Remove(n);
+            Remember(n);
             return true;
         });
         Crowding.Update(_npcs, players);
@@ -126,11 +127,16 @@ public sealed class NpcPopulation
             foreach (var house in _housesNear(playerFeet, HouseDistance))
                 if (!_npcs.Any(n => n.House?.Seed == house.Seed)) MoveIn(house);
         }
+        if (_away.Count > 0)
+        {
+            _untilSpawn = SpawnInterval;
+            ReturnTame(playerFeet);
+        }
         int animalRoom = MaxAnimals, peopleRoom = MaxCount;
         foreach (var npc in _npcs)
         {
             // Those around another player far away do not count.
-            if (npc.House != null || HorizontalDistance(npc.Body.Position, playerFeet) > DespawnDistance) continue;
+            if (npc.House != null || npc.IsTame || HorizontalDistance(npc.Body.Position, playerFeet) > DespawnDistance) continue;
             if (npc.Animator.Model.Npc.Animal) animalRoom--;
             else peopleRoom--;
         }
@@ -139,6 +145,31 @@ public sealed class NpcPopulation
         if (FindSpawn(playerFeet) is { } feet && PickKind(feet, peopleRoom > 0, animalRoom > 0) is { } kind)
             SpawnHerd(kind, feet, Math.Min(kind.Npc.Herd, kind.Npc.Animal ? animalRoom : peopleRoom));
     }
+
+    // Fed animals that no player is near to.
+    private readonly List<TameAnimal> _away = [];
+
+    /// <summary>Every animal someone fed, those around the players and those far from them; they do not count in <see cref="MaxAnimals"/>.</summary>
+    public IReadOnlyList<TameAnimal> Tame => [.. _away, .. _npcs.Where(n => n.IsTame).Select(n => new TameAnimal(n.Kind, n.Body.Position))];
+
+    /// <summary>Takes over saved animals; each appears when a player comes near.</summary>
+    public void RestoreTame(IEnumerable<TameAnimal> animals) => _away.AddRange(animals);
+
+    private void Remember(Npc npc)
+    {
+        if (npc.IsTame) _away.Add(new TameAnimal(npc.Kind, npc.Body.Position));
+    }
+
+    private void ReturnTame(Vector3 playerFeet) => _away.RemoveAll(animal =>
+    {
+        if (HorizontalDistance(animal.Feet, playerFeet) > HouseDistance || _kinds.FirstOrDefault(k => k.Name == animal.Kind) is not { } kind) return false;
+        // Its chunk may not be loaded yet.
+        if (GroundAt((int)MathF.Floor(animal.Feet.X), (int)MathF.Floor(animal.Feet.Z), (int)MathF.Floor(animal.Feet.Y) + 1, 6) is not { } feet) return false;
+        // Exactly where it was, unless it was in the air.
+        if (MathF.Abs(feet.Y - animal.Feet.Y) < 1) feet = animal.Feet;
+        Spawn(kind, feet).IsTame = true;
+        return true;
+    });
 
     /// <summary>People move into houses this near to the player; not farther than the removal distance, or they would come and go.</summary>
     public const float HouseDistance = 56f;
@@ -221,7 +252,11 @@ public sealed class NpcPopulation
 
     public void Clear()
     {
-        foreach (var npc in _npcs) Entities.Remove(npc);
+        foreach (var npc in _npcs)
+        {
+            Entities.Remove(npc);
+            Remember(npc);
+        }
         _npcs.Clear();
     }
 

@@ -137,6 +137,7 @@ public sealed class DedicatedServer : IDisposable
                 Replication.Trees.RestorePicked(picked);
                 Replication.Trees.RestoreAges(ages);
                 if (Replication.Chests is { } chests) ChestStore.Load(ChestsPathFor(file), chests.Chests, _registry);
+                _npcs?.RestoreTame(AnimalStore.Load(AnimalsPathFor(file)));
                 _players = PlayerStore.Load(PlayerStore.PathFor(file));
                 _log($"[Server] Loaded {edits.Count} edited blocks from {file}, {Replication.Trees.Count} tree changes and {_players.Count} players.");
             }
@@ -236,6 +237,7 @@ public sealed class DedicatedServer : IDisposable
     }
 
     /// <summary>The chest file that belongs to an edits file.</summary>
+    public static string AnimalsPathFor(string editsFile) => editsFile + "." + AnimalStore.FileName;
     public static string ChestsPathFor(string editsFile) => editsFile + "." + ChestStore.FileName;
 
     /// <summary>Everything kept in files beside <paramref name="editsFile"/>.</summary>
@@ -243,6 +245,7 @@ public sealed class DedicatedServer : IDisposable
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(editsFile))!);
         TreeStore.Save(TreeStore.PathFor(editsFile), Replication.Trees.History, Replication.Trees.Picked, Replication.Trees.Ages);
+        if (_npcs != null) AnimalStore.Save(AnimalsPathFor(editsFile), _npcs.Tame);
         if (Replication.Chests is { } chests) ChestStore.Save(ChestsPathFor(editsFile), chests.Chests, _registry);
         RememberPlayers();
         _players.Save(PlayerStore.PathFor(editsFile));

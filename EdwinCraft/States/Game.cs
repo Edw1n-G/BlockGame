@@ -264,6 +264,8 @@ public class Game : IStates
             _systems.Add(_trees);
         }
 
+        if (_multiplayer == null && _characters.Npcs is { } population && _context.ChunkStore?.Directory is { } worldDirectory)
+            _systems.Add(new AnimalSaves(population, worldDirectory));
         _chests = new ChestStorage(_player, registry, _context.ChunkStore?.Directory, _context.TerrainGenerator.Structures, _multiplayer,
             (position, sound) => _ambience?.PlayEffect(position, sound));
         _chests.Opened += () => { if (!_paused) TogglePause(); };

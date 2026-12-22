@@ -225,4 +225,44 @@ public class HerdTests
         Pass(population, Npc.FedSeconds, player);
         Assert.False(cow.IsFed);
     }
+
+    [Fact]
+    public void FedAnimalsStayInTheWorld_WhereTheyWereLed()
+    {
+        var (population, cow) = Cow();
+        Assert.Empty(population.Tame);
+        Assert.True(cow.Feed());
+        var place = new Vector3(60, 0, 0);
+        for (int i = 0; i < 90 && Vector3.Distance(cow.Body.Position, place) > 3; i++)
+            Pass(population, 1, cow.Body.Position + Vector3.Normalize(place - cow.Body.Position) * 5, food: true);
+        Pass(population, 90, place + new Vector3(12, 0, 0));
+        Assert.True(cow.IsTame && !cow.IsFed);
+        Assert.True(Vector3.Distance(cow.Body.Position, place) < 25, $"at {cow.Body.Position}");
+
+        // The player leaves, the game is saved and loaded, and the player comes back.
+        Pass(population, 2, new Vector3(1000, 0, 0));
+        Assert.DoesNotContain(cow, population.Npcs);
+        var remembered = Assert.Single(population.Tame);
+        string file = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        try
+        {
+            AnimalStore.Save(file, population.Tame);
+            var loaded = new NpcPopulation([Kind("cow", """{ "animal": true }""")], Ground, Nowhere, Ground, new Random(1)) { MaxAnimals = 0 };
+            loaded.RestoreTame(AnimalStore.Load(file));
+            Pass(loaded, 2, new Vector3(1000, 0, 0));
+            Assert.Empty(loaded.Npcs);
+            loaded.Update(1, remembered.Feet + new Vector3(20, 0, 0));
+            var back = Assert.Single(loaded.Npcs);
+            Assert.True(back.IsTame);
+            Assert.Equal(remembered.Feet, back.Body.Position);
+            Assert.Single(loaded.Tame);
+            loaded.Clear();
+            Assert.Single(loaded.Tame);
+
+            File.WriteAllText(file, "[ {");
+            Assert.Throws<InvalidDataException>(() => AnimalStore.Load(file));
+        }
+        finally { File.Delete(file); }
+        Assert.Empty(AnimalStore.Load(file));
+    }
 }

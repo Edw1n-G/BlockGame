@@ -144,6 +144,10 @@ public sealed class Npc : Entity
     /// <summary>Whether it was fed not long ago and follows also without food.</summary>
     public bool IsFed => _fed > 0;
 
+    /// <summary>Whether someone ever fed it: it stays in the world, near where it was led (<see cref="NpcPopulation.Tame"/>).</summary>
+    public bool IsTame { get; internal set; }
+    private const float TameRadius = 5f;
+
     /// <summary>Gives it food: it is well again and stays with the player for a while. False when it cannot eat now.</summary>
     public bool Feed()
     {
@@ -151,6 +155,7 @@ public sealed class Npc : Entity
         WakeUp();
         _health = MaxHealth;
         _fed = FedSeconds;
+        IsTame = true;
         return true;
     }
 
@@ -162,6 +167,8 @@ public sealed class Npc : Entity
         if (_lured > 0 && _flee <= 0)
         {
             WakeUp();
+            // A tame one stays where it was led to.
+            if (IsTame) Home = Body.Position;
             _detour = Math.Max(0, _detour - seconds);
             Walking = FlatDistance(_food) > BegDistance;
             _stateLeft = Math.Max(_stateLeft, 0.5f);
@@ -503,7 +510,7 @@ public sealed class Npc : Entity
     {
         var toHome = Home - Body.Position;
         float wander = (float)(_random.NextDouble() * MathF.Tau);
-        if (new Vector2(toHome.X, toHome.Z).Length() > (HomeRadiusOverride ?? Animator.Model.Npc.HomeRadius))
+        if (new Vector2(toHome.X, toHome.Z).Length() > (HomeRadiusOverride ?? (IsTame ? TameRadius : Animator.Model.Npc.HomeRadius)))
             return CharacterAnimator.YawOf(toHome.X, toHome.Z) + (float)(_random.NextDouble() - 0.5);
         return wander;
     }

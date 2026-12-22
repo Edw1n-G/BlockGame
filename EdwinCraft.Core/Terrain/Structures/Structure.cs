@@ -11,9 +11,10 @@ namespace EdwinCraft.Core.Terrain.Structures;
 /// <param name="Decay">0 for an intact building; up to this share of a wall's height is missing in a ruin.</param>
 /// <param name="Foundation">Block that fills the gap below the floor on uneven ground.</param>
 /// <param name="Inhabited">Whether someone lives in it: needs a door in the middle of the front and room behind it.</param>
+/// <param name="Square">Whether it stands in the middle of a village, in every biome.</param>
 /// <param name="Cells">Block names in order x, y, z; "" is air and null leaves the terrain as it is.</param>
 public sealed record StructureDefinition(string Name, float Weight, float Decay, IReadOnlySet<Biome> Biomes, string Foundation,
-    int SizeX, int SizeY, int SizeZ, string?[] Cells, bool Inhabited = false)
+    int SizeX, int SizeY, int SizeZ, string?[] Cells, bool Inhabited = false, bool Square = false)
 {
     /// <summary>Structure files: <c>Content/&lt;Namespace&gt;/Structures/*.json</c>, one building each.</summary>
     public const string Folder = "Structures";
@@ -30,6 +31,7 @@ public sealed record StructureDefinition(string Name, float Weight, float Decay,
         public float Weight { get; set; } = 1;
         public float Decay { get; set; }
         public bool Inhabited { get; set; }
+        public bool Square { get; set; }
         public string[]? Biomes { get; set; }
         public string? Foundation { get; set; }
         public Dictionary<string, string>? Blocks { get; set; }
@@ -88,7 +90,7 @@ public sealed record StructureDefinition(string Name, float Weight, float Decay,
         var biomes = (file.Biomes ?? Enum.GetNames<Biome>())
             .Select(b => Enum.TryParse(b, true, out Biome biome) ? biome : throw Bad($"unknown biome {b}")).ToHashSet();
         return new StructureDefinition(name, Math.Max(0, file.Weight), Math.Clamp(file.Decay, 0, 1), biomes,
-            file.Foundation.Trim().ToLowerInvariant(), sizeX, sizeY, sizeZ, cells, file.Inhabited);
+            file.Foundation.Trim().ToLowerInvariant(), sizeX, sizeY, sizeZ, cells, file.Inhabited, file.Square);
     }
 
     /// <summary>Everything that decides what is built, for comparing the content of a server and its clients.</summary>
@@ -97,7 +99,7 @@ public sealed record StructureDefinition(string Name, float Weight, float Decay,
         var invariant = System.Globalization.CultureInfo.InvariantCulture;
         text.Append(Name).Append(' ').Append(Weight.ToString("R", invariant)).Append(' ').Append(Decay.ToString("R", invariant))
             .Append(' ').AppendJoin(',', Biomes.Order()).Append(' ').Append(Foundation)
-            .Append(' ').Append(SizeX).Append('x').Append(SizeY).Append('x').Append(SizeZ).Append(' ')
+            .Append(' ').Append(Inhabited).Append(' ').Append(Square).Append(' ').Append(SizeX).Append('x').Append(SizeY).Append('x').Append(SizeZ).Append(' ')
             .AppendJoin(',', Cells.Select(c => c ?? "-")).Append('\n');
     }
 }

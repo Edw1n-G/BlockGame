@@ -1,6 +1,7 @@
 // A covered well.
 {
   "weight": 0.5,
+  "square": true,
   "biomes": ["meadow", "plains", "forest"],
   "foundation": "core:stone_bricks",
   "blocks": {

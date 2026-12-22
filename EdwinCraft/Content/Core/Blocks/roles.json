@@ -13,5 +13,6 @@
   "lava": "core:lava",
   "bed": "core:bed",
   "sapling": "core:tree_sapling",
+  "path": "core:path",
   "starting_block": "core:dirt"
 }

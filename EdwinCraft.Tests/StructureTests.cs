@@ -22,7 +22,7 @@ public class StructureTests
         var sites = new List<StructureSite>();
         for (int x = -regions; x < regions; x++)
             for (int z = -regions; z < regions; z++)
-                if (session.TerrainGenerator.Structures!.InRegion(x, z) is { } site) sites.Add(site);
+                sites.AddRange(session.TerrainGenerator.Structures!.InRegion(x, z).Sites);
         return sites;
     }
 
@@ -117,6 +117,48 @@ public class StructureTests
             Assert.NotEqual(Count(1), Count(2));
             Assert.InRange(Count(3), 10, structure.Cells.Count(id => id > 0) - 10);
         }
+    }
+
+    [Fact]
+    public void VillagesHaveHousesJoinedByPathsOneCanWalk()
+    {
+        using var session = new EngineSession(new GameSettings { Seed = 1 });
+        var generator = session.TerrainGenerator;
+        ushort pathBlock = session.BlockRegistry.GetRoleBlock(BlockRoles.Path);
+        var plants = new VegetationGenerator(generator, TreeSpecies.LoadAll());
+        int villages = 0;
+        for (int rx = -10; rx < 10; rx++) for (int rz = -10; rz < 10; rz++)
+        {
+            var region = generator.Structures!.InRegion(rx, rz);
+            if (region.Path.Count == 0) { Assert.True(region.Sites.Count <= 1); continue; }
+            villages++;
+            Assert.InRange(region.Sites.Count(s => s.Residence is not null), VillagePlanner.MinHouses, VillagePlanner.MaxHouses);
+            foreach (var a in region.Sites)
+                foreach (var b in region.Sites)
+                    Assert.True(a == b || !a.Meets(b.X - 1, -999, b.Z - 1, b.X + b.SizeX, 999, b.Z + b.SizeZ));
+
+            // From one door along the path to all others, never climbing more than a block.
+            (int X, int Z) Door(StructureSite s) { var (x, z) = s.Front(s.Structure.Definition.SizeX / 2, 1); return (s.X + x, s.Z + z); }
+            var seen = new HashSet<(int X, int Z)> { Door(region.Sites[0]) };
+            var next = new Queue<(int X, int Z)>(seen);
+            while (next.TryDequeue(out var at))
+                foreach (var (dx, dz) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+                    if (region.Path.TryGetValue((at.X + dx, at.Z + dz), out int y) && Math.Abs(y - region.Path[at]) <= 1 && seen.Add((at.X + dx, at.Z + dz)))
+                        next.Enqueue((at.X + dx, at.Z + dz));
+            Assert.All(region.Sites, s => Assert.Contains(Door(s), seen));
+
+            if (villages > 2) continue; // Building the chunks takes time; two villages show it.
+            foreach (var ((x, z), y) in region.Path)
+            {
+                Assert.Equal((rx, rz), (x >> 7, z >> 7));
+                Assert.Contains(Block(generator, x, y, z), new[] { pathBlock, (ushort)0 });
+                Assert.Equal(0, Block(generator, x, y + 1, z));
+            }
+            foreach (var tile in region.Path.Select(p => VegetationTile.Of(p.Key.X, p.Value, p.Key.Z)).Distinct())
+                foreach (var plant in plants.Generate(tile))
+                    Assert.False(region.Path.TryGetValue((plant.X, plant.Z), out int y) && y + 1 == plant.Y, $"plant on the path at {plant.X} {plant.Z}");
+        }
+        Assert.InRange(villages, 5, 100);
     }
 
     [Fact]

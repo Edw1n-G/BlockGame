@@ -76,7 +76,7 @@ public class TerrainGenerator
         _carvable[_stoneId] = _carvable[_dirtId] = true;
         foreach (var ore in _ores) _carvable[ore.BlockId] = true;
         if (_settings.Structures && Structure.Resolve(StructureDefinition.Shipped, registry) is { Count: > 0 } structures)
-            Structures = new StructurePlacement(this, structures);
+            Structures = new StructurePlacement(this, structures, registry.GetRoleBlock(BlockRoles.Path));
     }
     
     /// <summary>Whether a top block at this height is beach sand rather than grass or sea-floor dirt.</summary>
@@ -534,6 +534,7 @@ public class TerrainGenerator
             for (int y = 15 - trunk - 1; y >= 0; y--)
             {
                 if (blocks[ChunkData.ToIndex(x, y, z)] != ground) continue;
+                if (Structures?.Blocks(chunkStartX + x, chunkStartY + y + 1, chunkStartZ + z, 0) == true) break;
                 if (pine ? TryGrowPine(blocks, x, y + 1, z, trunk) : TryGrowTree(blocks, x, y + 1, z, trunk)) break;
             }
         }
@@ -564,6 +565,7 @@ public class TerrainGenerator
                 ushort ground = blocks[ChunkData.ToIndex(x, y, z)];
                 if (ground == 0) continue;
                 if (ground != _sandId || y + height > 15 || chunkStartY + y < SeaLevel) break;
+                if (Structures?.Blocks(chunkStartX + x, chunkStartY + y + 1, chunkStartZ + z, 0) == true) break;
                 bool clear = true;
                 for (int h = 1; h <= height && clear; h++)
                 {

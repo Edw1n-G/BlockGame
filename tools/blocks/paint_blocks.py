@@ -172,8 +172,22 @@ def iron_grate(rng):
     return img
 
 
+def path(rng):
+    img = surface(rng, (150, 126, 98), 0.12)
+    for _ in range(16):  # pebbles trodden into the earth
+        y, x, size = rng.integers(SIZE), rng.integers(SIZE), rng.integers(2, 5)
+        stone = np.array((146, 142, 134), float) * rng.uniform(0.86, 1.12)
+        for dy in range(size):
+            for dx in range(size + 1):
+                if (dy in (0, size - 1)) and (dx in (0, size)) and size > 2:
+                    continue
+                light = 1.14 if dy == 0 else 0.74 if dy == size - 1 else 1
+                img[(y + dy) % SIZE, (x + dx) % SIZE] = stone * light
+    return img
+
+
 PICTURES = [stone_bricks, polished_stone, bricks, snow_bricks, sandstone_side, sandstone_top, charred_planks, plaster,
-            roof_tiles, thatch, iron_lamp, iron_grate]
+            roof_tiles, thatch, iron_lamp, iron_grate, path]
 
 
 def main():

@@ -85,10 +85,12 @@ public sealed record StructureSite(Structure Structure, int X, int FloorY, int Z
 
 /// <summary>
 /// Where buildings stand: the world is divided into regions of <see cref="RegionSize"/> blocks, and some hold one
-/// building on open ground, cut into a slope or raised on a foundation, with the front at ground level. Like the trees, this is a pure function of the world seed and the terrain
+/// building, or a village around it (<see cref="VillagePlanner"/>), on open ground, cut into a slope or raised on a
+/// foundation, with the front at ground level. Like the trees, this is a pure function of the world seed and the terrain
 /// density, so near chunks, far levels, the server and every client agree without loading anything. Thread safe.
 /// </summary>
-public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<Structure> structures)
+/// <param name="path">Block of a village's paths; 0 for none.</param>
+public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<Structure> structures, ushort path = 0)
 {
     public const int RegionSize = 1 << RegionShift;
     private const int RegionShift = 7;
@@ -106,10 +108,12 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
     /// <summary>Open air needed above the roof.</summary>
     private const int Headroom = 6;
 
-    private readonly ConcurrentDictionary<(int X, int Z), StructureSite?> _regions = new();
+    private readonly ConcurrentDictionary<(int X, int Z), Lazy<StructureRegion>> _regions = new();
 
-    /// <summary>The building of a region (<see cref="RegionSize"/> blocks, canonical coordinates), or null.</summary>
-    public StructureSite? InRegion(int x, int z) => _regions.GetOrAdd((x, z), region => Find(region.X, region.Z));
+    /// <summary>What stands in a region (<see cref="RegionSize"/> blocks, canonical coordinates).</summary>
+    public StructureRegion InRegion(int x, int z) => _regions.GetOrAdd((x, z), region => new(() =>
+        Find(region.X, region.Z) is not { } site ? StructureRegion.Empty
+        : new VillagePlanner(this, terrain, structures).Plan(site) ?? new StructureRegion([site], StructureRegion.Empty.Path))).Value;
 
     /// <summary>Whether a chunk of any level holds part of a building.</summary>
     public bool AnyWithin(ChunkCoord node)
@@ -118,7 +122,7 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
         int x = node.X * size, y = node.Y * size, z = node.Z * size;
         for (int rx = Region(x); rx <= Region(x + size - 1); rx++)
         for (int rz = Region(z); rz <= Region(z + size - 1); rz++)
-            if (InRegion(rx, rz) is { } site && site.Meets(x, y, z, x + size - 1, y + size - 1, z + size - 1)) return true;
+            if (InRegion(rx, rz).Meets(x, y, z, x + size - 1, y + size - 1, z + size - 1)) return true;
         return false;
     }
 
@@ -128,18 +132,19 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
         int x = (int)MathF.Floor(place.X), z = (int)MathF.Floor(place.Z), reach = (int)distance + StructureDefinition.MaxWidth;
         for (int rx = Region(x - reach); rx <= Region(x + reach); rx++)
         for (int rz = Region(z - reach); rz <= Region(z + reach); rz++)
-            if (InRegion(rx, rz)?.Residence is { } home && Vector3.Distance(home.Door, place) <= distance) yield return home;
+            foreach (var site in InRegion(rx, rz).Sites)
+                if (site.Residence is { } home && Vector3.Distance(home.Door, place) <= distance) yield return home;
     }
 
-    /// <summary>Whether a plant at this block (canonical coordinates) would grow into a building.</summary>
+    /// <summary>Whether a plant at this block (canonical coordinates) would grow into a building or on a path.</summary>
     public bool Blocks(int x, int y, int z, int distance)
     {
         for (int rx = Region(x - distance); rx <= Region(x + distance); rx++)
         for (int rz = Region(z - distance); rz <= Region(z + distance); rz++)
-            // Trees below it on a slope still reach its walls.
-            if (InRegion(rx, rz) is { } site &&
-                site.Meets(x - distance, y - 4, z - distance, x + distance, y + 12, z + distance)) return true;
-        return false;
+            foreach (var site in InRegion(rx, rz).Sites)
+                // Trees below it on a slope still reach its walls.
+                if (site.Meets(x - distance, y - 4, z - distance, x + distance, y + 12, z + distance)) return true;
+        return InRegion(Region(x), Region(z)).Path.TryGetValue((x, z), out int ground) && Math.Abs(ground + 1 - y) <= 1;
     }
 
     /// <summary>Writes the part of a building that lies in a full-resolution chunk; makes the blocks when it was all air.</summary>
@@ -147,8 +152,21 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
     {
         int cx = coord.X * 16, cy = coord.Y * 16, cz = coord.Z * 16;
         // A region is a whole number of chunks and a building stays inside its region.
-        if (InRegion(Region(cx), Region(cz)) is not { } site || !site.Meets(cx, cy, cz, cx + 15, cy + 15, cz + 15)) return;
-        blocks ??= new ushort[ChunkData.BlockCount];
+        var region = InRegion(Region(cx), Region(cz));
+        if (path != 0 && blocks is not null && region.Path.Count > 0)
+            for (int x = cx; x < cx + 16; x++)
+            for (int z = cz; z < cz + 16; z++)
+            {
+                if (!region.Path.TryGetValue((x, z), out int ground) || ground < cy || ground > cy + 15) continue;
+                ref ushort top = ref blocks[ChunkData.ToIndex(x - cx, ground - cy, z - cz)];
+                if (top != 0) top = path; // A cave may have opened the ground.
+            }
+        foreach (var site in region.Sites)
+            if (site.Meets(cx, cy, cz, cx + 15, cy + 15, cz + 15)) Place(site, cx, cy, cz, blocks ??= new ushort[ChunkData.BlockCount]);
+    }
+
+    private static void Place(StructureSite site, int cx, int cy, int cz, ushort[] blocks)
+    {
         for (int x = Math.Max(cx, site.X); x < Math.Min(cx + 16, site.X + site.SizeX); x++)
         for (int z = Math.Max(cz, site.Z); z < Math.Min(cz + 16, site.Z + site.SizeZ); z++)
         {
@@ -196,7 +214,7 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
     }
 
     /// <summary>Highest solid block of every layer of ground in a column (the terrain has floating islands), top first.</summary>
-    private List<int> GroundAt(int x, int z)
+    internal List<int> GroundAt(int x, int z)
     {
         int lowest = Math.Max(terrain.LowestSoilY, TerrainGenerator.SeaLevel), count = (TopY - lowest) / Step + 1;
         var solid = Solid(Enumerable.Range(0, count).Select(i => (x, lowest + i * Step, z)).ToArray());
@@ -216,7 +234,7 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
     /// Turns the building until its front (the side of the first row in its file) opens onto the ground around
     /// <paramref name="ground"/> and the rest fits the slope; null when no turn does.
     /// </summary>
-    private StructureSite? Fit(StructureSite site, int size, int ground)
+    internal StructureSite? Fit(StructureSite site, int size, int ground)
     {
         // Ground heights of a square that holds every turn, and the yard around it.
         const int span = FoundationDepth + MaxCut + 2;
@@ -263,7 +281,7 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
         return !Solid([.. above]).Contains(true);
     }
 
-    private bool[] Solid((int X, int Y, int Z)[] cells)
+    internal bool[] Solid((int X, int Y, int Z)[] cells)
     {
         var x = new float[cells.Length];
         var y = new float[cells.Length];

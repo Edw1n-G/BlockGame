@@ -28,7 +28,7 @@ public class HdrTests
         for (int i = 0; i < glow.Length; i++)
         {
             string name = Path.GetFileNameWithoutExtension(registry.TexturePaths[i]);
-            Assert.Equal(name is "lava" or "iron_lamp" ? 1 : name == "yellow_lantern" ? 14 / 15f : 0, glow[i]);
+            Assert.Equal(name switch { "lava" or "iron_lamp" => 1, "yellow_lantern" => 14 / 15f, "furnace_side_lit" => 13 / 15f, _ => 0 }, glow[i]);
         }
     }
 

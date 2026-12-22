@@ -35,7 +35,8 @@ public enum Actions
     ToggleChunkBorders,
     ToggleLodColors,
     ToggleMinimap,
-    ToggleCrafting
+    ToggleCrafting,
+    ToggleInventory
 }
 
 /// <summary>Maps keyboard and mouse input to semantic actions and registered callbacks.</summary>
@@ -129,6 +130,9 @@ public class InputManager
     // ==========================================================
     /// <summary>Whether a key or mouse button bound to the action is held (with its modifier, if it has one).</summary>
     public bool IsActionPressed(Actions action) => Enabled && RawInput == null && Bindings.IsHeld(action, _isDown);
+
+    /// <summary>Whether a Shift key is held. For menus: the Egui package does not pass it on with clicks.</summary>
+    public bool IsShiftHeld => Enabled && (IsDown(Key.ShiftLeft) || IsDown(Key.ShiftRight));
 
     private bool IsDown(InputButton button) =>
         button.Key is { } key ? _keyboard?.IsKeyPressed(key) == true

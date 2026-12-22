@@ -41,6 +41,10 @@ public static class BlockDefinitionLoader
         public float ContactDamage { get; set; }
         /// <summary>Whether the block drops down while there is air under it (sand).</summary>
         public bool Falls { get; set; }
+        /// <summary>How many blocks a fluid spreads over a floor when it runs into a gap; 0 (the default) keeps it still.</summary>
+        public int Flow { get; set; }
+        /// <summary>Seconds a fluid with <see cref="Flow"/> takes for each block.</summary>
+        public float FlowSeconds { get; set; } = 0.2f;
         /// <summary>Sound material for steps and breaking: stone, wood, leaves, snow or dirt (the default).</summary>
         public string? Sound { get; set; }
         /// <summary>Colour tint the terrain shader gives the top texture: "grass" or "leaves"; none when absent.</summary>

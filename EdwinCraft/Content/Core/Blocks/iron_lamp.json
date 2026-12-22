@@ -1,0 +1,21 @@
+{
+  "name": "Iron Lamp",
+  "tags": [
+    "tag:block",
+    "tag:mineable_pickaxe",
+    "tag:light",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 2,
+    "isSolid": true,
+    "isTransparent": false,
+    "lightEmission": 15,
+    "sound": "stone"
+  },
+  "textures": {
+    "top": "core:iron_lamp",
+    "bottom": "core:iron_lamp",
+    "sides": "core:iron_lamp"
+  }
+}

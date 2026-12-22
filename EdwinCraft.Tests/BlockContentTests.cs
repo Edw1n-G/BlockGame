@@ -122,6 +122,21 @@ public sealed class BlockContentTests : IDisposable
             Crafting.Resolve(name => registry.TryGetBlockId(name, out ushort id) ? id : null).Count);
     }
 
+    [Fact]
+    public void EveryBlockCanBeFoundOrCrafted()
+    {
+        using var session = new EngineSession(new GameSettings());
+        var registry = session.BlockRegistry;
+        // What a new world holds: the blocks with a job in it (a bed and lava are not lying around) and the ores.
+        var had = BlockRoles.All.Where(role => role is not (BlockRoles.Bed or BlockRoles.Lava or BlockRoles.Water))
+            .Select(role => registry.GetBlockName(registry.GetRoleBlock(role))!).ToHashSet();
+        had.UnionWith(registry.Ores.Select(ore => registry.GetBlockName(ore.BlockId)!));
+        while (Crafting.Definitions.FirstOrDefault(d => !had.Contains(d.Output) && d.Inputs.All(input => had.Contains(input.Block))) is { Output: not null } next)
+            had.Add(next.Output);
+        var missing = Enumerable.Range(1, registry.BlockCount - 1).Select(id => registry.GetBlockName((ushort)id)!).Except(had);
+        Assert.Equal(["core:lava"], missing);
+    }
+
     private string Write(string relative, string text)
     {
         string path = Path.GetFullPath(Path.Combine(_root.FullName, relative));

@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""Paints the textures of the building blocks (32x32, tiling, no two neighbouring stones alike).
+
+    python3 tools/blocks/paint_blocks.py [output folder]
+
+Needs Pillow and numpy. The same seeds give the same pictures, so a changed colour changes only that block.
+"""
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+SIZE = 32
+TEXTURES = Path(__file__).resolve().parents[2] / "EdwinCraft/Content/Core/Textures"
+
+
+def noise(rng, cell):
+    """Tiling noise in [-1, 1] with patches of `cell` pixels, softened once."""
+    n = SIZE // cell
+    grid = np.kron(rng.uniform(-1, 1, (n, n)), np.ones((cell, cell)))
+    return (grid + np.roll(grid, 1, 0) + np.roll(grid, 1, 1)) / 3
+
+
+def surface(rng, colour, rough=0.10):
+    """A flat colour with fine and coarse grain."""
+    grain = rough * (0.5 * noise(rng, 1) + 0.6 * noise(rng, 4) + 0.4 * noise(rng, 8))
+    return np.array(colour, float)[None, None] * (1 + grain[..., None])
+
+
+def masonry(rng, colour, joint, rows, width, spread=0.10, rough=0.12, shine=0.18):
+    """Courses of stones with sunken joints, lit from the top left. Every other course is shifted by half a stone."""
+    img = surface(rng, colour, rough)
+    joints = surface(rng, joint, 0.08)
+    height = SIZE // rows
+    for row in range(rows):
+        shift = width // 2 if row % 2 else 0
+        for col in range(SIZE // width):
+            tone = 1 + rng.uniform(-spread, spread)
+            for y in range(height):
+                for x in range(width):
+                    py, px = row * height + y, (col * width + x + shift) % SIZE
+                    if y == height - 1 or x == width - 1:
+                        img[py, px] = joints[py, px]
+                        continue
+                    edge = shine if y == 0 or x == 0 else -shine if y == height - 2 or x == width - 2 else 0
+                    img[py, px] *= tone * (1 + edge)
+    return img
+
+
+def framed(img, width, light, dark):
+    """A raised border: lit at the top and left, shaded at the bottom and right."""
+    for i in range(width):
+        j = SIZE - 1 - i
+        img[i, i:j + 1] *= light
+        img[i:j + 1, i] *= light
+        img[j, i:j + 1] *= dark
+        img[i:j + 1, j] *= dark
+    return img
+
+
+def stone_bricks(rng):
+    return masonry(rng, (112, 112, 116), (52, 52, 56), 4, 16)
+
+
+def polished_stone(rng):
+    return framed(surface(rng, (126, 127, 131), 0.09), 2, 1.18, 0.72)
+
+
+def bricks(rng):
+    return masonry(rng, (146, 78, 62), (172, 162, 148), 4, 16, spread=0.16)
+
+
+def snow_bricks(rng):
+    return masonry(rng, (222, 230, 242), (168, 184, 208), 2, 16, spread=0.03, rough=0.05, shine=0.05)
+
+
+def sandstone_side(rng):
+    img = surface(rng, (214, 190, 130), 0.08)
+    # Layers of the old sea floor, wavy but closed at the picture's edges.
+    for y, tone in ((0, 1.10), (1, 1.10), (9, 0.86), (10, 0.93), (17, 0.88), (24, 0.84), (25, 0.92), (31, 0.72)):
+        for x in range(SIZE):
+            wave = 0 if y in (0, 1, 31) else round(np.sin((x / SIZE + y * 0.13) * 2 * np.pi))
+            img[(y + wave) % SIZE, x] *= tone
+    return img
+
+
+def sandstone_top(rng):
+    return framed(surface(rng, (220, 198, 140), 0.07), 2, 1.08, 0.82)
+
+
+def charred_planks(rng):
+    img = surface(rng, (66, 56, 52), 0.10)
+    for row in range(4):
+        tone = 1 + rng.uniform(-0.14, 0.14)
+        img[row * 8:row * 8 + 8] *= tone
+        for y in rng.choice(range(1, 6), 2, replace=False):  # grain along the plank
+            start, length = rng.integers(SIZE), rng.integers(10, 24)
+            img[row * 8 + y, [(start + i) % SIZE for i in range(length)]] *= 0.80
+        img[row * 8] *= 1.22
+        img[row * 8 + 7] = (24, 20, 20)
+        img[row * 8:row * 8 + 8, (5, 21, 13, 28)[row]] = (24, 20, 20)
+    return img
+
+
+def plaster(rng):
+    img = surface(rng, (228, 220, 202), 0.045)
+    for _ in range(7):  # strokes of the trowel
+        y, x, length = rng.integers(SIZE), rng.integers(SIZE), rng.integers(6, 14)
+        for i in range(length):
+            img[(y + i // 4) % SIZE, (x + i) % SIZE] *= 0.94
+            img[(y + i // 4 + 1) % SIZE, (x + i) % SIZE] *= 1.03
+    return img
+
+
+def roof_tiles(rng):
+    img = surface(rng, (172, 82, 52), 0.10)
+    joint = np.array((70, 32, 24), float)
+    for row in range(4):
+        shift = 4 if row % 2 else 0
+        for col in range(4):
+            tone = 1 + rng.uniform(-0.14, 0.14)
+            for y in range(8):
+                for x in range(8):
+                    py, px = row * 8 + y, (col * 8 + x + shift) % SIZE
+                    # Round lower ends; what they leave open is the dark gap above the next course.
+                    gap = x == 7 or (y == 7 and not 2 <= x <= 4) or (y == 6 and x in (0, 6))
+                    bulge = 1.16 - 0.10 * abs(x - 2)
+                    img[py, px] = joint if gap else img[py, px] * tone * bulge * (0.74 + 0.05 * y)
+    return img
+
+
+def thatch(rng):
+    img = surface(rng, (186, 156, 82), 0.08)
+    for x in range(SIZE):
+        for part in range(2):  # stalks of two overlapping layers
+            top = part * 16
+            tone = 1 + rng.uniform(-0.24, 0.20)
+            end = 16 - rng.integers(0, 4)
+            img[top:top + end, x] *= tone * np.linspace(0.86, 1.10, end)[:, None]
+            img[top + end:top + 16, x] *= 0.48
+    return img
+
+
+def iron_lamp(rng):
+    img = surface(rng, (255, 226, 150), 0.04)
+    y, x = np.mgrid[0:SIZE, 0:SIZE] - 15.5
+    img *= (1.06 - 0.30 * np.clip(np.hypot(x, y) / 18, 0, 1))[..., None]
+    iron = surface(rng, (92, 94, 100), 0.10)
+    bars = np.zeros((SIZE, SIZE), bool)
+    bars[:3] = bars[-3:] = bars[:, :3] = bars[:, -3:] = True
+    bars[15:17] = bars[:, 15:17] = True
+    img[bars] = iron[bars]
+    img[2, 3:-3] *= 1.3
+    img[-1] *= 0.7
+    img[:, -1] *= 0.7
+    return img
+
+
+def iron_grate(rng):
+    iron = surface(rng, (146, 148, 154), 0.10)
+    img = np.zeros((SIZE, SIZE, 4))
+    for start in (10, 20):
+        for i, tone in ((0, 1.18), (1, 0.80)):
+            for px in (np.s_[start + i, :], np.s_[:, start + i]):
+                img[px][..., :3] = iron[px] * tone
+                img[px][..., 3] = 255
+    for i, tone in ((0, 1.2), (1, 0.9), (30, 1.05), (31, 0.7)):
+        for px in (np.s_[i, :], np.s_[:, i]):
+            img[px][..., :3] = iron[px] * tone
+            img[px][..., 3] = 255
+    return img
+
+
+PICTURES = [stone_bricks, polished_stone, bricks, snow_bricks, sandstone_side, sandstone_top, charred_planks, plaster,
+            roof_tiles, thatch, iron_lamp, iron_grate]
+
+
+def main():
+    folder = Path(sys.argv[1]) if len(sys.argv) > 1 else TEXTURES
+    folder.mkdir(parents=True, exist_ok=True)
+    for paint in PICTURES:
+        img = paint(np.random.default_rng(sum(paint.__name__.encode())))
+        if img.shape[2] == 3:
+            img = np.dstack([img, np.full((SIZE, SIZE), 255.0)])
+        Image.fromarray(np.clip(img, 0, 255).astype(np.uint8), "RGBA").save(folder / f"{paint.__name__}.png")
+
+
+if __name__ == "__main__":
+    main()

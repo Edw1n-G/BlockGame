@@ -417,6 +417,8 @@ Block definitions live at `EdwinCraft/Content/<Namespace>/Blocks/**/*.json` (nes
 - Without a Content folder `InitializeHeadless` falls back to hard-coded dirt=1, grass=2, stone=3, snow=4 with matching roles.
 - `BlockDefinitionLoader` is the static facade over the current `BlockRegistry`.
 
+- **Building blocks** (stone bricks, polished stone, bricks, roof tiles, sandstone, snow bricks, plaster, charred planks, thatch, iron grate, iron lamp) are only crafted, never generated. Their textures come from `tools/blocks/paint_blocks.py` (Pillow, numpy); change a colour there and run it again. `EveryBlockCanBeFoundOrCrafted` checks that no block except lava is out of a walking player's reach. The crafting list scrolls when it does not fit; `GameEguiIntegration` hands wheel turns to Egui as moves, because the package marks them as the start of a gesture, which scrolls nothing.
+
 How to add a block: put `<name>.json` in `Content/Core/Blocks/` and its PNGs in `Content/Core/Textures/`. Set `properties` for its behaviour and sound. Name it in `roles.json` only if it should take over an engine job, and add a recipe in `Recipes/` if it should be craftable.
 
 ### 6.2 Textures

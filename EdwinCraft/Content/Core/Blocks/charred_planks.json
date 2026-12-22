@@ -1,0 +1,20 @@
+{
+  "name": "Charred Planks",
+  "tags": [
+    "tag:block",
+    "tag:mineable_axe",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 2,
+    "isSolid": true,
+    "isTransparent": false,
+    "lightEmission": 0,
+    "sound": "wood"
+  },
+  "textures": {
+    "top": "core:charred_planks",
+    "bottom": "core:charred_planks",
+    "sides": "core:charred_planks"
+  }
+}

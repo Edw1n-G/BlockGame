@@ -1,0 +1,19 @@
+{
+  "name": "Thatch",
+  "tags": [
+    "tag:block",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.4,
+    "isSolid": true,
+    "isTransparent": false,
+    "lightEmission": 0,
+    "sound": "leaves"
+  },
+  "textures": {
+    "top": "core:thatch",
+    "bottom": "core:thatch",
+    "sides": "core:thatch"
+  }
+}

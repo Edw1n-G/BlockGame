@@ -46,6 +46,9 @@ internal sealed class EngineSettingsWindow(HudState hud, GameSettings settings, 
                 if (ui.Checkbox(ref sky, T("settings.sky_gradient")).Changed) settings.SkyGradient = sky;
                 bool clouds = settings.Clouds;
                 if (ui.Checkbox(ref clouds, T("settings.clouds")).Changed) settings.Clouds = clouds;
+                int grass = settings.GrassDistance;
+                if (ui.Add(new Egui.Widgets.Slider<int>(ref grass, 0, GameSettings.MaxGrassDistance).Text(T("settings.grass_distance"))).Changed)
+                    settings.SetGrassDistance(grass);
                 bool retro = settings.RetroLook;
                 if (ui.Checkbox(ref retro, T("settings.retro_look")).Changed) settings.RetroLook = retro;
                 bool sound = settings.Sound;

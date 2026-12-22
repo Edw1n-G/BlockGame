@@ -209,6 +209,7 @@
   "settings.engine": "Engine Settings",
   "settings.fog": "Distance Fog",
   "settings.fov": "Field of View",
+  "settings.grass_distance": "Grass Distance (blocks, 0 = off)",
   "settings.invert_mouse_y": "Invert Mouse Y",
   "settings.lod": "Far Terrain (LOD)",
   "settings.lod_distance": "Far Terrain Detail",

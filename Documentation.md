@@ -373,6 +373,16 @@ the old two-queue workload or infer FPS gains from these functional changes.
 
 For comparisons on one build: `EDWINCRAFT_GPU_CULLING=off` (culling, sorting and command building on the CPU, the reference implementation), `EDWINCRAFT_OCCLUSION_CULLING=off`, `EDWINCRAFT_DIRECTION_CULLING=off`.
 
+### 5.5 Grass blades
+
+`GrassRenderer` draws blades on grass block tops within `GameSettings.GrassDistance`, following Acerola's [Grass](https://github.com/GarrettGunnell/Grass) (own code, same techniques). No blade is stored anywhere:
+
+1. `GrassCollector` picks the LOD0 chunks in reach and in the player's frustum on the CPU and hands over where their top faces lie in the mesh slabs (the first direction group).
+2. `grass_collect.comp` reads those face records, keeps the ones with the grass top texture inside the radius and the frustum, and writes the blocks and two indirect draws: near (32 blades of 5 triangles per block) and far (16 single triangles). Edits need no extra work, because a remeshed or covered block changes its top face.
+3. `grass.vert` derives each blade from hashes of its block: place, height (noise patches), droop and wind (travelling gust bands). Blades thin out with distance by shrinking one after the other, and widen to about a pixel (up to 0.2 blocks) so they do not flicker. Colour is the ground's average with its region tint, dark at the root and bright at the tip, with the block top's AO and lantern light.
+
+The radius also ends two chunks inside the render distance. Far LOD levels have no blades. The blade counts in `GrassRenderer` and `grass.vert` must match, as must the tint functions in `grass.vert` and `shader.frag`. The debug camera (F1) shows the blades culled for the player. The older frame-benchmark worlds draw no grass; `landscape` does.
+
 ## 6. Data-driven content
 
 ### 6.1 Blocks
@@ -480,6 +490,7 @@ Per-engine-instance settings (`Clone()` supports session copies; `GameSettings.C
 | `RenderDistance` | 20 | horizontal, in chunks; setter minimum 5 |
 | `VerticalRenderDistance` | 15 | in chunks; setter minimum 5 |
 | `Lod` / `ViewDistance` / `Lod1Distance` | true / 8192 / 20 | far terrain: reach in blocks (512–8192), detail (each level's distance in its own chunks, 4–40); the number of levels follows; see 13 |
+| `GrassDistance` | 64 | blocks; reach of the grass blades (0–128, 0 = off), Engine Settings slider; see 5.5 |
 | `MaxChunkMeshesInRam` | 200 | cap on queued/running mesh jobs plus completed uploads |
 | `PlayerMoveSpeed` | 10 | blocks/s |
 | `MouseSensitivity` | 0.1 | |

@@ -69,6 +69,8 @@ public sealed class FarmingTests : IDisposable
         World.SetBlock(5, 0, 5, Id("stone"));
         Assert.Equal(Id("wheat_seeds"), rules.PlacementAt(Down(5, 5), Id("wheat_seeds"))!.Value.Block);
         Assert.Equal(Id("wheat_seeds"), rules.ItemOf(Id("wheat_green")));
+        // Aiming at a plant: holding the button on after sowing puts nothing beside it.
+        Assert.Null(rules.PlacementAt(Down(3, 3), Id("wheat_seeds")));
     }
 
     [Fact]

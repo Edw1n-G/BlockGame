@@ -110,6 +110,7 @@ public sealed unsafe class Gpu : IDisposable
     public void EndFrame()
     {
         FinishDrawing();
+        Record(); // Also when nothing was drawn: the last frame must be done with the semaphore of the window's picture.
         if (_swapchain == null || !_swapchain.Acquire(new(Screen.Width, Screen.Height)))
         {
             Submit(show: false);

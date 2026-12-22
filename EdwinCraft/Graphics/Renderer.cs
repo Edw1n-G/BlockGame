@@ -12,6 +12,7 @@ using EdwinCraft.Core.Terrain.Lod;
 using EdwinCraft.Core.Terrain;
 using EdwinCraft.Textures;
 using System.Diagnostics;
+using EdwinCraft.Diagnostics;
 using Silk.NET.Maths;
 using EdwinCraft.Graphics.Vulkan;
 
@@ -195,6 +196,8 @@ public class Renderer : IDisposable
     }
 
     internal EdwinCraft.Diagnostics.FrameCoverage? Coverage { get; set; }
+    /// <summary>Told where the parts of the picture begin and end; null measures nothing.</summary>
+    internal GpuPartTimer? PartTimer { get; set; }
 
     /// <summary>Loads the far terrain this renderer asks for; <see cref="UpdateFarTerrain"/> hands it the requests.</summary>
     internal LodStreamer? FarTerrain { get; set; }
@@ -270,19 +273,28 @@ public class Renderer : IDisposable
         var origin = _activeShader.Origin;
         _light.SetCarried(CarriedLights, origin);
         _lightGrid.Update(ChunkProvider, culler.Changes, _camera.Position, origin, _light);
+        bool shadows = _shadows != null && settings.ShadowDistance > 0;
+        if (shadows) PartTimer?.Start(GpuPart.Shadows);
         _shadows?.Update(ChunkProvider, culler.Changes, _camera.Position, Math.Min(settings.ShadowDistance, settings.RenderDistance * 16), origin,
             _passes.OfType<IShadowCaster>(), _light, TimeOfDay ?? 0.5f, RainIntensity);
+        if (shadows) PartTimer?.Stop(GpuPart.Shadows);
         _light.SetOn(_activeShader.Shader);
         // What hides terrain is seen from the player, so the debug views draw without it.
         LodCuller.Target? occlusion = ViewCamera != null || Wireframe ? null
             : new(_activeShader.View * _activeShader.Projection, target.Width, target.Height, VertexSnapGrid);
+        PartTimer?.Start(GpuPart.Terrain);
         _meshes.Render(frustum, _camera.Position, occlusion, _activeShader.Shader, DrawState.World with { Wireframe = Wireframe });
+        PartTimer?.Stop(GpuPart.Terrain);
         if (coverage?.Due() == true) CountCoverage(coverage, frustum);
         coverage?.Work(culler.FrameCommands, culler.FrameFaces);
 
-        if (settings.GrassDistance > 0 && !CameraInLava)
-            _grass?.Draw(ChunkProvider, frustum, _camera.Position, _activeShader, _light, _terrainTexture,
+        if (_grass != null && settings.GrassDistance > 0 && !CameraInLava)
+        {
+            PartTimer?.Start(GpuPart.Grass);
+            _grass.Draw(ChunkProvider, frustum, _camera.Position, _activeShader, _light, _terrainTexture,
                 GrassRadius(settings.GrassDistance, settings.RenderDistance), (int)target.Height, RainIntensity, culler.Objects);
+            PartTimer?.Stop(GpuPart.Grass);
+        }
 
         if (_passes.Count > 0)
         {

@@ -428,7 +428,7 @@ public class Renderer : IDisposable
         foreach (var shader in new[] { _terrainshader, _fluidShader })
             if (shader != null) shader.FogColor = sky;
         _light.Daylight = daylight;
-        _gpu.Clear(new(sky, 1));
+        _gpu.Clear(new(HdrPostProcess.ToLinear(sky), 1));
     }
     
     public void Dispose()

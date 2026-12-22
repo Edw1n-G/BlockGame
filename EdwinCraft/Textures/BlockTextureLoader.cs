@@ -15,6 +15,6 @@ internal static class BlockTextureLoader
         if (registry.TexturePaths.Count == 0)
             throw new InvalidDataException($"No textures found under '{root}/<namespace>/Textures'.");
 
-        return new TextureArray(gpu, registry.TexturePaths);
+        return new TextureArray(gpu, registry.TexturePaths, registry.LayerGlow());
     }
 }

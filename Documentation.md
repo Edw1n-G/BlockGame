@@ -332,8 +332,8 @@ Everything that touches Vulkan is in `Graphics/Vulkan`; the renderers see only i
 
 - `Gpu` records uploads, compute and draws in the order they are called and sends them off once per frame (`StateManager.DrawFrame`: `BeginFrame`, the state's `Render`, `EndFrame`). One frame is in flight: the next one starts by waiting for the last, so whatever was freed or uploaded for it can be reused then (`Gpu.AfterFrame`, `Dispose`).
 - One coarse barrier (everything waits for everything before it) stands between drawing, copying and computing, and before each copy and dispatch. Nobody declares what they read or write. Images stay in the `General` layout.
-- The game draws into `Gpu.Screen` (color and 32-bit float depth); `EndFrame` copies that to the window (`Swapchain`). `SetTarget` draws into another `RenderTarget`, `SetArea` into a part of one, counted from the top left. `SetArea` turns the y axis, so matrices and triangle winding are those of a y-up world.
-- With `GameSettings.Antialiasing` the screen has several samples per pixel. `RenderTarget` hides that: draws go into textures with all samples, and whenever drawing ends the card resolves them into the plain ones, color to the average and depth to the farthest. So the depth pyramid, screenshots and the copy to the window read a target as before. Every such end costs a resolve; a frame has only a few. Outputs of vertex shaders that must not leave a face are `centroid` (see `shader.vert`).
+- The game draws the world into the picture of `HdrPostProcess` (5.8), and that and the UI into `Gpu.Screen`; `EndFrame` copies the screen to the window (`Swapchain`). `SetTarget` draws into another `RenderTarget`, `SetArea` into a part of one, counted from the top left. `SetArea` turns the y axis, so matrices and triangle winding are those of a y-up world.
+- With `GameSettings.Antialiasing` the picture of the world has several samples per pixel. `RenderTarget` hides that: draws go into textures with all samples, and whenever drawing ends the card resolves them into the plain ones, color to the average and depth to the farthest. So the depth pyramid, screenshots and the copy to the window read a target as before. Every such end costs a resolve; a frame has only a few. Outputs of vertex shaders that must not leave a face are `centroid` (see `shader.vert`).
 - `Shader` compiles the GLSL files at start (`ShaderCompiler`, shaderc) and reads names, offsets and bindings from the result (`SpirvModule`). Uniforms and textures are set by name, storage buffers by the `binding` in the GLSL; they keep their values until set again. Loose `uniform` declarations work as before. A sampler nobody set takes its texture from `Gpu.SharedTextures`. For instances use `gl_InstanceIndex`, which includes the first instance of the draw.
 - `DrawState` (culling, depth, blending, vertex layout) goes with each draw; `Shader` makes a pipeline for each new combination and keeps it.
 - `GpuMemory` hands out memory from 64 MiB blocks; big buffers and pictures get their own.
@@ -341,7 +341,7 @@ Everything that touches Vulkan is in `Graphics/Vulkan`; the renderers see only i
 - `EDWINCRAFT_VULKAN_VALIDATION=1` turns on the validation layer (from the Vulkan SDK, or the package `vulkan-validationlayers`) with its check of barriers. Messages go to the error output as `[Vulkan error]`; there should be none.
 - Without a graphics card, Mesa's lavapipe (package `mesa-vulkan-drivers`) runs the whole game on the processor.
 
-**GPU times.** The Player Information window (F3) shows how long the graphics card works on a frame, averaged over a second: the whole picture with its UI, the terrain (choosing, culling, drawing), the shadow setup and the grass (`GpuPartTimer`, time stamps of `TimeStamps`). What is missing from the sum is sky, trees, characters, effects and the UI. "Shadow setup" is only the building of what the shadow rays can meet (5.6). The rays are sent while things are shaded, so their cost is in the terrain and the grass: to see it, set "Sun Shadows" to 0 and compare. A part that is not drawn shows "-". The rows are missing on a card without time stamps, and nothing is measured while F3 hides the window. Compare these times instead of the FPS, which stop at the frame cap.
+**GPU times.** The Player Information window (F3) shows how long the graphics card works on a frame, averaged over a second: the whole picture with its UI, the terrain (choosing, culling, drawing), the shadow setup and the grass (`GpuPartTimer`, time stamps of `TimeStamps`). What is missing from the sum is sky, trees, characters, effects, the glow and the UI. "Shadow setup" is only the building of what the shadow rays can meet (5.6). The rays are sent while things are shaded, so their cost is in the terrain and the grass: to see it, set "Sun Shadows" to 0 and compare. A part that is not drawn shows "-". The rows are missing on a card without time stamps, and nothing is measured while F3 hides the window. Compare these times instead of the FPS, which stop at the frame cap.
 
 ### 5.1 Vertex format and shaders
 
@@ -431,6 +431,17 @@ Around the player it is known how much light gets to every open cell, from the s
 - Terrain takes only the sky from the grid. Its lantern light comes with the mesh (`BlockLight`) and so has no such limit.
 
 A new shader for things near the player includes `light_grid.glsl` next to the other lights; `SceneLight.SetOn` sets its uniforms.
+
+### 5.8 HDR and glow
+
+The world is drawn into a picture that holds more light than a screen can show (16-bit floats, linear light: 1 is a white surface in full daylight). `HdrPostProcess` makes the picture on the screen from it.
+
+- **Shaders count in shown colors.** Textures, `DayCycle`, fog and the light functions use colors as a screen shows them, 0 to 1, as before HDR. Only the last line of a fragment shader turns the result into linear light: `outColor = vec4(toLinear(color), 1.0)` (`hdr.glsl`). What glows is added after that and may be brighter than 1. A shader for the world that forgets `toLinear` looks washed out. The UI is drawn later, straight onto the screen, and needs none of this.
+- **What glows:** blocks with `lightEmission`, by the bright texels of their texture (`TextureArray.Glow`, `block_glow.glsl`), so the frame of a lamp stays dark. A texture that is also on a block without light does not glow. Also the disc of the sun, lightning and fireflies.
+- **Glow** (`GameSettings.Glow`, Engine Settings): `glow.frag` takes the light above white, makes it smaller six times and adds the sizes up again. Nothing at or below white glows, so snow and clouds do not.
+- **Onto the screen** (`show.frag`): `toneMap` leaves everything up to 0.76 (89 % on the screen) as it is and presses what is brighter below white, each color for itself, so very hot things turn yellow and then white. A little noise hides color bands.
+- The PS1 look has its own small HDR picture and `retro.frag` does the same without glow. `CharacterPreview` and `TreePreview` go through `HdrPostProcess` too.
+- Far plant pictures are stored as sRGB textures, because `tree.frag` writes linear light into them.
 
 ## 6. Data-driven content
 
@@ -570,6 +581,7 @@ Per-engine-instance settings (`Clone()` supports session copies; `GameSettings.C
 | `Worldtype` | encoded node tree | see 6.3 |
 | `MapSize` | 512 | chunks in ±X/±Z (min 10 via setter; the menu goes to 1024 in steps of 32 from 64 up, so the coarse LOD levels tile the planet). Saved worlds keep the size in `world.json`; older world folders without that file use 100 |
 | `WrapWorld` | true | planet world: X/Z wrap at the border (start-menu checkbox "Planet (Welt umrunden)", saved in settings.json); off in frame benchmarks |
+| `Glow` | true | light around what is brighter than white (lava, lamps, the sun); Engine Settings checkbox; not with the PS1 look; see 5.8 |
 | `Antialiasing` | 4 | samples per pixel for smooth edges (MSAA): 1 (off), 2, 4 or 8, at most what the card can; takes effect at once; frame benchmarks use 2 |
 | `FrameRate` | 120 | window FPS cap; `SetFrameRate` fires `OnFpsChanged` |
 | `VSync` | true | `SetVSync` fires `OnVSyncChanged`; frame benchmarks override it |

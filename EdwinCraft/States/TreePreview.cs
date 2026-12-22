@@ -29,6 +29,7 @@ public sealed class TreePreview : IStates
     private const float Spacing = 15f;
 
     private Gpu _gpu = null!;
+    private HdrPostProcess _hdr = null!;
     // Empty here, but the shaders read them.
     private LightWaysTexture? _lightWays;
     private LightGridTexture? _lightGrid;
@@ -64,6 +65,7 @@ public sealed class TreePreview : IStates
     public void Enter(Gpu gpu, IInputContext inputContext, InputManager inputManager, StateManager manager)
     {
         _gpu = gpu;
+        _hdr = new HdrPostProcess(gpu);
         _lightWays = new LightWaysTexture(gpu);
         _lightGrid = new LightGridTexture(gpu);
         _trees = new TreeRenderer(gpu);
@@ -138,8 +140,20 @@ public sealed class TreePreview : IStates
 
     public void Render(double delta)
     {
+        _hdr.Begin();
+        Draw();
+        _hdr.End(glow: false);
+        if (Options?.ShotPath is { } path && ++_frames >= 2) // The first frame may still hold window setup garbage on some drivers.
+        {
+            Save(path);
+            WindowSetup.Window.Close();
+        }
+    }
+
+    private void Draw()
+    {
         var size = WindowSetup.Window.FramebufferSize;
-        _gpu.Clear(new(0.55f, 0.7f, 0.86f, 1));
+        _gpu.Clear(new(HdrPostProcess.ToLinear(new Vector3(0.55f, 0.7f, 0.86f)), 1));
         if (_rows.Count == 0 || _trees == null) return;
         int rowHeight = size.Y / _rows.Count;
         float width = (Stages.Length - 1) * Spacing + 12;
@@ -164,11 +178,6 @@ public sealed class TreePreview : IStates
                 _characters.Draw(draws, eye, view, projection, SceneLight.Day, Vector3.Zero, 0, 0);
             }
         }
-        if (Options?.ShotPath is { } path && ++_frames >= 2)
-        {
-            Save(path);
-            WindowSetup.Window.Close();
-        }
     }
 
     private void Save(string path)
@@ -186,6 +195,7 @@ public sealed class TreePreview : IStates
 
     public bool TryExit()
     {
+        _hdr.Dispose();
         _lightWays?.Dispose();
         _lightWays = null;
         _lightGrid?.Dispose();

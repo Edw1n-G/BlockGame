@@ -57,7 +57,7 @@ public sealed unsafe class FarPlantRenderer : IDisposable
     private GpuTexture TakePictures(TreeRenderer trees, PlantSprites sprites)
     {
         var sampling = new Sampling(Filter.Nearest, Filter.Linear, SamplerMipmapMode.Linear);
-        var pictures = new GpuTexture(_gpu, Format.R8G8B8A8Unorm, PictureSize, PictureSize, sampling, GpuTexture.MipsFor(PictureSize, PictureSize),
+        var pictures = new GpuTexture(_gpu, Format.R8G8B8A8Srgb, PictureSize, PictureSize, sampling, GpuTexture.MipsFor(PictureSize, PictureSize),
             layers: (uint)Math.Max(1, sprites.Count), usage: ImageUsageFlags.ColorAttachmentBit);
         using var depth = new GpuTexture(_gpu, GpuTexture.DepthFormat, PictureSize, PictureSize, Sampling.Nearest, usage: ImageUsageFlags.DepthStencilAttachmentBit);
         for (int i = 0; i < sprites.Count; i++) TakePicture(trees, sprites.Skeleton(i), i, new RenderTarget(pictures, depth, layer: (uint)i));
@@ -85,7 +85,7 @@ public sealed unsafe class FarPlantRenderer : IDisposable
         _gpu.SetTarget(picture);
         // Around the crown the picture has the leaves' colour, so filtering at the edge does not darken it.
         var leaf = skeleton.Species.LeafRgb * 0.6f;
-        _gpu.Clear(new Vector4(leaf, 0));
+        _gpu.Clear(new Vector4(HdrPostProcess.ToLinear(leaf), 0));
         if (trees.Upload(Vector3.Zero, vertices, indices) is not { } mesh) return;
         var eye = new Vector3(0, 0, deep + 1);
         var view = Matrix4x4.CreateLookAt(eye, Vector3.Zero, Vector3.UnitY);

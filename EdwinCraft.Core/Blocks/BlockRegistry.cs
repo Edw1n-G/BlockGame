@@ -180,6 +180,25 @@ public class BlockRegistry : IDisposable
         return blockId < _definitions.Count ? _definitions[blockId].LightEmission : (byte)0;
     }
 
+    /// <summary>
+    /// How strongly each texture layer shines by itself, 0..1: the light of the blocks that show it. A texture that is also
+    /// on a block without light does not shine.
+    /// </summary>
+    internal float[] LayerGlow()
+    {
+        var glow = new float[TexturePaths.Count];
+        var dark = new bool[glow.Length];
+        foreach (var block in _definitions)
+            foreach (ushort layer in block.Layers)
+            {
+                if (layer >= glow.Length || block.Tags.Contains("tag:air")) continue;
+                if (block.LightEmission == 0) dark[layer] = true;
+                glow[layer] = Math.Max(glow[layer], block.LightEmission / (float)MaxLight);
+            }
+        for (int i = 0; i < glow.Length; i++) if (dark[i]) glow[i] = 0;
+        return glow;
+    }
+
     private OreVein[]? _ores;
     /// <summary>Blocks that generate as veins in stone (block JSON <c>"ore"</c>), in block ID order.</summary>
     public IReadOnlyList<OreVein> Ores

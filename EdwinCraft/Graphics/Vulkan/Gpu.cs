@@ -35,9 +35,9 @@ public sealed unsafe class Gpu : IDisposable
 
     public VulkanDevice Device { get; }
     public GpuMemory Memory { get; }
-    /// <summary>Picture and depth the size of the window; valid from the first <see cref="BeginFrame"/> on.</summary>
+    /// <summary>Picture the size of the window, without depth; valid from the first <see cref="BeginFrame"/> on.</summary>
     public RenderTarget Screen { get; private set; } = null!;
-    /// <summary>Samples per pixel of <see cref="Screen"/> from the next frame on; the card's limit counts where it is lower.</summary>
+    /// <summary>Samples per pixel asked for in pictures of the world; see <see cref="UsableSamples"/> for what the card can.</summary>
     public int Samples { get; set; } = 1;
     /// <summary>Where draws go now.</summary>
     public RenderTarget Target => _target ?? throw new InvalidOperationException("No target to draw into.");
@@ -85,12 +85,11 @@ public sealed unsafe class Gpu : IDisposable
     public void BeginFrame(int width, int height)
     {
         var size = ((uint)Math.Max(1, width), (uint)Math.Max(1, height));
-        uint samples = UsableSamples(Samples);
-        if (Screen == null || (Screen.Width, Screen.Height) != size || Screen.Samples != samples)
+        if (Screen == null || (Screen.Width, Screen.Height) != size)
         {
             _target = null;
             Screen?.DisposeTextures();
-            Screen = RenderTarget.Create(this, size.Item1, size.Item2, Sampling.Nearest, samples);
+            Screen = new RenderTarget(new GpuTexture(this, Format.R8G8B8A8Unorm, size.Item1, size.Item2, Sampling.Nearest, usage: ImageUsageFlags.ColorAttachmentBit), null);
         }
         SetTarget(Screen);
     }

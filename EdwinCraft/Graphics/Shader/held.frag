@@ -10,6 +10,8 @@ out vec4 outColor;
 #include "add_light.glsl"
 #include "sun_shadow.glsl"
 #include "light_grid.glsl"
+#include "hdr.glsl"
+#include "block_glow.glsl"
 
 void main()
 {
@@ -19,5 +21,6 @@ void main()
     float daylight = uDaylight * sunAt(vec3(0.0), SHADOW_OF_WORLD);
     vec2 grid = gridLight(vec3(0.0));
     vec3 light = max(vec3(daylightAt(daylight, grid)), lanternLight(grid.y));
-    outColor = vec4(texel.rgb * max(addLight(fragLight * light, carriedLight(uCarriedLights[0].xyz, vec3(0.0)) * fragLight), vec3(uGlow)), 1.0);
+    vec3 color = texel.rgb * max(addLight(fragLight * light, carriedLight(uCarriedLights[0].xyz, vec3(0.0)) * fragLight), vec3(uGlow));
+    outColor = vec4(toLinear(color) + glowOf(texture(uBlockGlow, fragTexture).r, texel.rgb), 1.0);
 }

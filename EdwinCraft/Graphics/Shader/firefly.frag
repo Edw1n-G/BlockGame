@@ -2,6 +2,7 @@
 
 in float fragGlow;
 out vec4 outColor;
+#include "hdr.glsl"
 
 void main()
 {
@@ -10,5 +11,5 @@ void main()
     if (r > 1.0) discard;
     float core = smoothstep(0.45, 0.0, r);
     float halo = (1.0 - r) * 0.5;
-    outColor = vec4(vec3(0.75, 1.0, 0.3) * (core + halo) * fragGlow, 1.0);
+    outColor = vec4(3.0 * toLinear(vec3(0.75, 1.0, 0.3) * (core + halo) * fragGlow), 1.0);
 }

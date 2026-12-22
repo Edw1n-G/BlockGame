@@ -28,6 +28,7 @@ public sealed class CharacterPreview : IStates
     public static readonly string[] ClipOrder = ["idle", "walk", "run", "fall", "swim", "fly"];
 
     private Gpu _gpu = null!;
+    private HdrPostProcess _hdr = null!;
     // Empty here, but the shaders read them.
     private LightWaysTexture? _lightWays;
     private LightGridTexture? _lightGrid;
@@ -78,6 +79,7 @@ public sealed class CharacterPreview : IStates
     public void Enter(Gpu gpu, IInputContext inputContext, InputManager inputManager, StateManager manager)
     {
         _gpu = gpu;
+        _hdr = new HdrPostProcess(gpu);
         _lightWays = new LightWaysTexture(gpu);
         _lightGrid = new LightGridTexture(gpu);
         _input = inputManager;
@@ -142,11 +144,23 @@ public sealed class CharacterPreview : IStates
 
     public void Render(double delta)
     {
+        _hdr.Begin();
+        Draw();
+        _hdr.End(glow: false);
+        if (Options?.ShotPath is { } path && ++_frames >= 2) // The first frame may still hold window setup garbage on some drivers.
+        {
+            Save(path);
+            WindowSetup.Window.Close();
+        }
+    }
+
+    private void Draw()
+    {
         var size = WindowSetup.Window.FramebufferSize;
-        _gpu.Clear(new(0.11f, 0.12f, 0.16f, 1));
+        _gpu.Clear(new(HdrPostProcess.ToLinear(new Vector3(0.11f, 0.12f, 0.16f)), 1));
         if (_cast.Count == 0 || _renderer == null) return;
 
-        if (Options?.ShotPath is { } path)
+        if (Options?.ShotPath != null)
         {
             // Rows of models, columns front, three-quarter, side and back.
             float[] yaws = [0, -MathF.PI * 0.25f, -MathF.PI * 0.5f, MathF.PI];
@@ -161,11 +175,6 @@ public sealed class CharacterPreview : IStates
                     _gpu.SetArea(col * cellW, row * cellH, (uint)cellW, (uint)cellH);
                     DrawOne(animator, yaws[col], Options.Distance, Options.LookY, (float)cellW / cellH);
                 }
-            }
-            if (++_frames >= 2) // The first frame may still hold window setup garbage on some drivers.
-            {
-                Save(path);
-                WindowSetup.Window.Close();
             }
             return;
         }
@@ -208,6 +217,7 @@ public sealed class CharacterPreview : IStates
 
     public bool TryExit()
     {
+        _hdr.Dispose();
         _lightWays?.Dispose();
         _lightWays = null;
         _lightGrid?.Dispose();

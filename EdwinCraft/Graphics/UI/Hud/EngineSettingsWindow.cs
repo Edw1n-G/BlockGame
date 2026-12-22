@@ -59,6 +59,8 @@ internal sealed class EngineSettingsWindow(HudState hud, GameSettings settings, 
                         if (ui.SelectableLabel(settings.Antialiasing == samples, samples == 1 ? T("settings.antialiasing.off") : $"{samples}x").Clicked)
                             settings.SetAntialiasing(samples);
                 });
+                bool glow = settings.Glow;
+                if (ui.Checkbox(ref glow, T("settings.glow")).Changed) settings.Glow = glow;
                 bool retro = settings.RetroLook;
                 if (ui.Checkbox(ref retro, T("settings.retro_look")).Changed) settings.RetroLook = retro;
                 bool sound = settings.Sound;

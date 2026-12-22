@@ -6,6 +6,7 @@ uniform sampler2D uScene;
 uniform vec2 uSceneSize;
 in vec2 fragUv;
 out vec4 outColor;
+#include "hdr.glsl"
 
 // 4x4 ordered (Bayer) dither like the PS1 GPU applied before writing 15-bit color.
 const float bayer[16] = float[16](
@@ -17,7 +18,7 @@ const float bayer[16] = float[16](
 void main()
 {
     ivec2 texel = ivec2(fragUv * uSceneSize);
-    vec3 color = texelFetch(uScene, texel, 0).rgb;
+    vec3 color = toShown(toneMap(texelFetch(uScene, texel, 0).rgb));
     float threshold = bayer[(texel.y & 3) * 4 + (texel.x & 3)] / 16.0 - 0.5;
     // 5 bits per channel: 31 steps. The dither spreads the banding into a fine pattern.
     color = floor(clamp(color * 31.0 + threshold, 0.0, 31.0) + 0.5) / 31.0;

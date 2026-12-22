@@ -48,6 +48,8 @@ uniform vec4 uAnim[MAX_ANIMATIONS];
 uniform float uTime;
 
 out vec4 outColor;
+#include "hdr.glsl"
+#include "block_glow.glsl"
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
@@ -87,7 +89,7 @@ void main()
     // Derivatives outside any branch, so mip selection stays right when an animated layer or tiled far terrain wraps
     // its coordinates; smooth far terrain repeats the texture per cell, so distant slopes blend to the average colour.
     vec2 uvDx = dFdx(fragTexCoords.xy), uvDy = dFdy(fragTexCoords.xy);
-    vec4 texColor;
+    vec3 place = fragTexCoords;
     int anim = -1;
     for (int i = 0; i < uAnimCount; i++)
         if (abs(fragTexCoords.z - uAnim[i].x) < 0.5) anim = i;
@@ -98,11 +100,10 @@ void main()
         // Ripples in world space, so neighbouring faces sway together without seams.
         uv += a.w * vec2(sin(6.2831853 * (fragWorld.z * 0.25 + fragWorld.y * 0.25 + uTime * 0.35)),
                          sin(6.2831853 * (fragWorld.x * 0.25 - fragWorld.y * 0.25 + uTime * 0.27)));
-        texColor = textureGrad(uTexture, vec3(fract(uv), fragTexCoords.z), uvDx, uvDy);
+        place.xy = fract(uv);
     }
-    else if (fragTiled > 0.5)
-        texColor = textureGrad(uTexture, vec3(fract(fragTexCoords.xy), fragTexCoords.z), uvDx, uvDy);
-    else texColor = texture(uTexture, fragTexCoords);
+    else if (fragTiled > 0.5) place.xy = fract(place.xy);
+    vec4 texColor = anim >= 0 || fragTiled > 0.5 ? textureGrad(uTexture, place, uvDx, uvDy) : texture(uTexture, place);
 #ifdef FLUID_DITHER
     // See-through blocks (glass) cut out their transparent texels; every other block texture is opaque.
     if (texColor.a < 0.5)
@@ -122,10 +123,11 @@ void main()
         light = addLight(light, carriedLight(relative, 0.5 * fragNormal));
     // Corner values lie in 0..1; clamp in case a driver still evaluates slightly outside the face.
     vec3 color = texColor.rgb * clamp(fragbrightness, 0.0, 1.0) * light;
-    if (uFogEnd > 0.0)
-        color = mix(color, uFogColor, smoothstep(uFogStart, uFogEnd, fragHorizontalDistance));
+    float fog = uFogEnd > 0.0 ? smoothstep(uFogStart, uFogEnd, fragHorizontalDistance) : 0.0;
+    color = mix(color, uFogColor, fog);
+    vec3 glow = (1.0 - fog) * glowOf(textureGrad(uBlockGlow, place, uvDx, uvDy).r, texColor.rgb);
     // After the fog, so the far levels stay readable.
     if (uLodColors != 0)
         color = fragSkirt != 0 ? vec3(1.0, 0.0, 1.0) : mix(color, levelColors[min(fragLevel, 8)], 0.5);
-    outColor = vec4(color, texColor.a);
+    outColor = vec4(toLinear(color) + glow, texColor.a);
 }

@@ -48,6 +48,7 @@ public sealed class PlayerReplicationServer : IDisposable
             else if (packet is BlockEditsPacket edits) Blocks?.Admit(player, edits);
             else if (packet is HitPacket hit) Combat.Admit(player, hit);
             else if (packet is NpcHitPacket npcHit) Npcs?.Admit(player, npcHit);
+            else if (packet is NpcFeedPacket feed) Npcs?.Admit(player, feed);
             else if (packet is TreeEditsPacket trees) Trees.Admit(player, trees);
             else if (packet is ChestMovePacket chest) Chests?.Admit(player, chest);
             else if (packet is SleepPacket sleep) Clock?.Sleep(player, sleep);

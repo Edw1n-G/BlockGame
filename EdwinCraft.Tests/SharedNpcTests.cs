@@ -147,6 +147,34 @@ public class SharedNpcTests
     }
 
     [Fact]
+    public void AnimalsEatFromAHandWithFoodInReach()
+    {
+        const ushort apple = 9, stone = 4;
+        var population = Population(Kind("cow", """{ "animal": true }"""));
+        population.MaxAnimals = 1;
+        var players = new ServerPlayers(new PlayerSimulation(Floor, null, 10f), _ => new PlayerSimState(Vector3.Zero, 0, true, 0, 0, true));
+        var player = Player(1);
+        players.Add(player);
+        var combat = new ServerCombat(players);
+        var npcs = new ServerNpcs(population, players, combat, block => block == apple);
+        while (npcs.Count == 0) npcs.Advance(1 / 60.0, [player]);
+        var cow = population.Npcs[0];
+        bool Feeds(ushort held)
+        {
+            players.Admit(player, new InputBatchPacket(7, 0, [], held));
+            combat.Advance(1);
+            npcs.Admit(player, new NpcFeedPacket(7, cow.Id));
+            return cow.IsFed;
+        }
+        Assert.False(Feeds(apple)); // Too far away.
+        players.Teleport(1, cow.Body.Position + new Vector3(1.5f, 0, 0));
+        Assert.False(Feeds(stone));
+        npcs.Admit(player, new NpcFeedPacket(6, cow.Id)); // Old connection.
+        Assert.False(cow.IsFed);
+        Assert.True(Feeds(apple));
+    }
+
+    [Fact]
     public void TheDedicatedServerShowsItsNpcsToTwoPlayersAndBothHearOfAPunch()
     {
         using var server = new DedicatedServer(new ServerOptions { Port = 0, Bots = 2 }, _ => { });
@@ -195,6 +223,11 @@ public class SharedNpcTests
         Assert.True(hurt.Count >= 2, $"{client.State} {client.FailureReason}");
         Assert.Equal(hurt[0], hurt[1]);
         Assert.Equal(client.Welcome!.PlayerId, hurt[0].Attacker);
+        // Feeding is known to both ends of the connection, too.
+        client.Send(new NpcFeedPacket(client.Welcome.ConnectionGeneration, hurt[0].Npc));
+        nextPunch = watch.Elapsed.TotalSeconds + 0.3;
+        RunUntil(() => watch.Elapsed.TotalSeconds > nextPunch);
+        Assert.Equal(2, server.Replication.Network.Players.Count());
         server.Shutdown();
     }
 

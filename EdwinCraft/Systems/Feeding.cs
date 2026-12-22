@@ -9,22 +9,30 @@ namespace EdwinCraft.Systems;
 
 /// <summary>
 /// Feeding animals: the place button gives one the food in the hand (<see cref="Npc.Feed"/>). A walking player uses up
-/// one piece. A server moves its animals itself and has no message for this, so there they only come for the food.
+/// one piece. The animals of a server are fed by the server (<see cref="Multiplayer.SendNpcFeed"/>).
 /// </summary>
-public sealed class Feeding(PlayerCharacter player, BlockRegistry registry, Action<Vector3, string> playSound)
+public sealed class Feeding(PlayerCharacter player, BlockRegistry registry, Func<Multiplayer?> multiplayer, Action<Vector3, string> playSound)
 {
     /// <summary>What the place button does with an animal; null when there is nothing to give it.</summary>
     public Action<bool>? UseOf(Entity entity)
     {
         ushort food = player.HeldBlockId;
-        if (entity is not Npc { KnockedOut: false } animal || !animal.Animator.Model.Npc.Animal || registry.GetFood(food) <= 0) return null;
+        if (entity.KnockedOut || !entity.Animator.Model.Npc.Animal || registry.GetFood(food) <= 0) return null;
         return walking =>
         {
-            if (walking && player.Inventory.Count(food) == 0 || !animal.Feed()) return;
+            if (walking && player.Inventory.Count(food) == 0 || !Feed(entity)) return;
             if (walking) player.Inventory.TryTake(food);
-            var mouth = animal.Body.Position + new Vector3(0, animal.Animator.Model.Body.Height * 0.8f, 0);
+            var mouth = entity.Body.Position + new Vector3(0, entity.Animator.Model.Body.Height * 0.8f, 0);
             playSound(mouth, "eat");
-            playSound(mouth, animal.Animator.Model.Npc.Voice ?? SoundLibrary.Voice(animal.Animator.Model.Name));
+            playSound(mouth, entity.Animator.Model.Npc.Voice ?? SoundLibrary.Voice(entity.Animator.Model.Name));
         };
     }
+
+    private bool Feed(Entity animal) => animal switch
+    {
+        Npc own => own.Feed(),
+        // One that runs away does not eat; the server would say the same.
+        RemoteNpc { IsRunning: false } shared => multiplayer()?.SendNpcFeed(shared.ServerId) == true,
+        _ => false,
+    };
 }

@@ -1,5 +1,6 @@
 using System.Numerics;
 using EdwinCraft.Core.Characters;
+using EdwinCraft.Core.Player;
 
 namespace EdwinCraft.Networking;
 
@@ -80,10 +81,23 @@ public sealed class ServerNpcs
         if (sender.ConnectionGeneration != packet.ConnectionGeneration || _players.StateOf(sender.PlayerId) is not { } attacker) return;
         // It may have gone, or fallen over, while the packet was on its way.
         if (_population.Npcs.FirstOrDefault(n => n.Id == packet.NpcId) is not { KnockedOut: false } npc) return;
+        if (!Reaches(sender, attacker, npc)) return;
+        if (npc.Hit(attacker.Eye, Damage)) _hits.Add((sender.PlayerId, npc.Id));
+    }
+
+    public void Admit(ConnectedPlayer sender, NpcFeedPacket packet)
+    {
+        if (sender.ConnectionGeneration != packet.ConnectionGeneration || _players.StateOf(sender.PlayerId) is not { } giver) return;
+        if (_isFood?.Invoke(_players.HeldBy(sender.PlayerId)) != true || _population.Npcs.FirstOrDefault(n => n.Id == packet.NpcId) is not { } npc) return;
+        if (Reaches(sender, giver, npc)) npc.Feed();
+    }
+
+    // A hand reaches as far, and is as quick, as a fist.
+    private bool Reaches(ConnectedPlayer player, in PlayerSimState state, Npc npc)
+    {
         var body = npc.Animator.Model.Body;
         float reach = MathF.Max(body.Front, body.Back) - CharacterBody.Person.Front;
-        if (!_combat.Lands(sender.PlayerId, attacker.Eye, npc.Body.Position + new Vector3(0, body.Height / 2, 0), MathF.Max(0, reach))) return;
-        if (npc.Hit(attacker.Eye, Damage)) _hits.Add((sender.PlayerId, npc.Id));
+        return _combat.Lands(player.PlayerId, state.Eye, npc.Body.Position + new Vector3(0, body.Height / 2, 0), MathF.Max(0, reach));
     }
 
     /// <summary>What one punch takes from an NPC (hits).</summary>

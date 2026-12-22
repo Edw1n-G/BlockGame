@@ -32,6 +32,7 @@ public class NetworkProtocolTests
         new RespawnPacket(7, (-5, 64, 1_000_000)),
         new RespawnPacket(7, null),
         new NpcHitPacket(7, 12),
+        new NpcFeedPacket(7, 13),
         new NpcHurtPacket(7, 3, 12),
         new NpcKindsPacket(7, ["cow", "villager"]),
         new NpcSnapshotPacket(7, 1234, [new WireNpc(12, 1, new Vector3(1.5f, 70, -2.25f), -MathF.PI / 2, NpcAction.Run, 4, false), new WireNpc(13, 0, Vector3.One, 3, NpcAction.Idle, 0, true)]),

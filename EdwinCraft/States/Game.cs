@@ -273,7 +273,7 @@ public class Game : IStates
         _conversations = new Conversations(registry, () => DayCycle.Nightness(_clock.Daylight) > 0.5f, () => _clock.RainIntensity > 0.1f);
         _conversations.Opened += () => { if (!_paused) TogglePause(); };
         _systems.Add(_conversations);
-        var feeding = new Feeding(_player, registry, (position, sound) => _ambience?.PlayEffect(position, sound));
+        var feeding = new Feeding(_player, registry, () => _multiplayer, (position, sound) => _ambience?.PlayEffect(position, sound));
         _systems.Add(new Combat(_player, _characters, () => _multiplayer, (position, sound) => _ambience?.PlayEffect(position, sound)) 
         {
             UseOf = entity => _conversations?.UseOf(entity) ?? feeding.UseOf(entity)

@@ -24,6 +24,8 @@ public sealed class RemoteNpc : Entity
 
     /// <summary>The server's id of it, which punches name.</summary>
     public int ServerId => _state.Id;
+    /// <summary>Whether it is running away.</summary>
+    public bool IsRunning => _state.Action == NpcAction.Run;
     public override int Health => _state.Health;
     public override bool KnockedOut => _state.KnockedOut;
 

@@ -71,4 +71,38 @@ public class MeshPageAllocatorTests
         Assert.Equal(0, a.SlabCount);
         Assert.Equal(0, a.PaddingBytes);
     }
+
+    // Far terrain takes all it gets; the ground around the player and edited chunks must still fit afterwards.
+    [Fact]
+    public void FarTerrainLeavesRoomForNearTerrain_AndNearForEdits()
+    {
+        var a = new MeshPageAllocator(maxSlabs: 1);
+        int Fill(MeshUse use)
+        {
+            int pages = 0;
+            for (; a.CanAllocate(MeshPageAllocator.PageFaces, use); pages++)
+                Assert.True(a.TryAllocate(MeshPageAllocator.PageFaces, out _, far: use == MeshUse.Far));
+            return pages;
+        }
+        int all = a.PagesPerSlab;
+        Assert.Equal(all / 2, Fill(MeshUse.Far));
+        Assert.Equal(all / 2, a.FarPages);
+        Assert.Equal(all / 2 - all / 16, Fill(MeshUse.Near));
+        Assert.Equal(all / 16, Fill(MeshUse.Edit));
+        Assert.True(a.CanAllocate(0, MeshUse.Far)); // An empty mesh takes no room.
+    }
+
+    [Fact]
+    public void FarReserve_CountsNearTerrainAlreadyLoaded_AndIsSmallInALargeBudget()
+    {
+        var a = new MeshPageAllocator(maxSlabs: 8);
+        int slab = a.PagesPerSlab * MeshPageAllocator.PageFaces;
+        a.TryAllocate(slab, out _); // Near terrain fills its 128 MB...
+        for (int i = 0; i < 6; i++) Assert.True(a.TryAllocate(slab, out _, far: true));
+        Assert.True(a.CanAllocate(slab / 2, MeshUse.Far)); // ...so far terrain may have the rest, but for the edits.
+        a.TryAllocate(slab / 2, out var last, far: true);
+        Assert.False(a.CanAllocate(slab / 2, MeshUse.Far));
+        a.Free(last!, 0);
+        Assert.Equal(6 * a.PagesPerSlab, a.FarPages);
+    }
 }

@@ -76,10 +76,10 @@ internal sealed class GlChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
     /// <summary>Fences this frame's staged copies.</summary>
     internal void EndUploads() => _staging?.EndFrame();
 
-    /// <summary>Whether a mesh of <paramref name="faces"/> fits into free pages and free staging space now.</summary>
-    internal bool CanUpload(int faces)
+    /// <summary>Whether a mesh of <paramref name="faces"/> for <paramref name="use"/> fits into free pages and free staging space now.</summary>
+    internal bool CanUpload(int faces, MeshUse use)
     {
-        if (!Allocator.CanAllocate(faces)) { UploadDeferrals++; return false; }
+        if (!Allocator.CanAllocate(faces, use)) { UploadDeferrals++; return false; }
         if (faces == 0 || _staging == null || _staging.CanReserve(StagedBytes(faces))) return true;
         StagingDeferrals++;
         return false;
@@ -117,7 +117,7 @@ internal sealed class GlChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
             throw new ArgumentException("Chunk transform must be uniform scale plus translation.", nameof(model));
         if (!float.IsInteger(model.M41) || !float.IsInteger(model.M42) || !float.IsInteger(model.M43))
             throw new ArgumentException("Chunk origin must be whole blocks.", nameof(model));
-        if (!Allocator.TryAllocate(faces.Length / 2, out var allocation)) throw new MeshPageCapacityException();
+        if (!Allocator.TryAllocate(faces.Length / 2, out var allocation, far: model.M11 > 1)) throw new MeshPageCapacityException();
         int slot = -1;
         try
         {

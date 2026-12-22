@@ -46,6 +46,10 @@ public sealed record UserSettings
     /// <summary>UI language; null for <see cref="Content.UiText.DefaultLanguage"/>.</summary>
     public string? Language { get; init; }
 
+    /// <summary>What was last typed to join a server; null when nobody did.</summary>
+    public string? PlayerName { get; init; }
+    public string? ServerAddress { get; init; }
+
     public const string FileName = "settings.json";
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
@@ -62,7 +66,8 @@ public sealed record UserSettings
         Worldtype = s.Worldtype == GameSettings.DefaultWorldtype ? null : s.Worldtype,
         KeyBindings = s.KeyBindings.Count == 0 ? null : new Dictionary<string, string>(s.KeyBindings),
         KeyboardFormat = s.KeyboardFormat, KeyboardIso = s.KeyboardIso,
-        Language = s.Language == Content.UiText.DefaultLanguage ? null : s.Language
+        Language = s.Language == Content.UiText.DefaultLanguage ? null : s.Language,
+        PlayerName = s.PlayerName, ServerAddress = s.ServerAddress
     };
 
     public void ApplyTo(GameSettings s)
@@ -99,6 +104,8 @@ public sealed record UserSettings
         s.KeyboardFormat = Enum.IsDefined(KeyboardFormat) ? KeyboardFormat : KeyboardFormat.Full;
         s.KeyboardIso = KeyboardIso;
         s.Language = string.IsNullOrWhiteSpace(Language) ? Content.UiText.DefaultLanguage : Language;
+        s.PlayerName = PlayerName;
+        s.ServerAddress = ServerAddress;
     }
 
     /// <summary>

@@ -27,6 +27,8 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
     private readonly Func<double> _clock;
     private PeerHandle _server;
     private double _deadline;
+    private readonly ClientIdentity _identity;
+    private bool _proved;
 
     public ClientState State { get; private set; } = ClientState.Disconnected;
     /// <summary>The server's welcome once the handshake succeeded.</summary>
@@ -39,8 +41,10 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
     /// <summary>A gameplay packet of the current connection arrived (player snapshots, later world data).</summary>
     public event Action<Packet>? PacketReceived;
 
-    public NetworkClient(INetworkTransport transport, NetworkOptions options, ulong contentFingerprint, Func<double>? clock = null)
+    /// <param name="identity">Proves the player's name; null is a new one for this client only.</param>
+    public NetworkClient(INetworkTransport transport, NetworkOptions options, ulong contentFingerprint, Func<double>? clock = null, ClientIdentity? identity = null)
     {
+        _identity = identity ?? ClientIdentity.Create();
         _transport = transport;
         _options = options.Validate();
         _contentFingerprint = contentFingerprint;
@@ -57,6 +61,7 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
         Welcome = null;
         FailureReason = null;
         Rejection = null;
+        _proved = false;
         State = ClientState.Connecting;
         _deadline = _clock() + _options.ConnectTimeoutSeconds;
         _server = _transport.Connect(host, port);
@@ -120,7 +125,11 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
         }
         switch (State, packet)
         {
-            case (ClientState.Handshaking, WelcomePacket welcome):
+            case (ClientState.Handshaking, ChallengePacket challenge) when !_proved:
+                _proved = true;
+                SendRaw(new ProofPacket(_identity.PublicKey, _identity.Sign(challenge.Challenge, _name)));
+                break;
+            case (ClientState.Handshaking, WelcomePacket welcome) when _proved:
                 Welcome = welcome;
                 State = ClientState.Synchronizing;
                 SendRaw(new ReadyPacket(welcome.ConnectionGeneration));

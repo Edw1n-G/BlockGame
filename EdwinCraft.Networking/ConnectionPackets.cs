@@ -13,6 +13,18 @@ public sealed record HelloPacket(ushort ProtocolVersion, string PlayerName, ulon
     public override PacketId Id => PacketId.Hello;
 }
 
+/// <summary>Server → client, answer to a hello that fits: random bytes to sign, never used twice.</summary>
+public sealed record ChallengePacket(byte[] Challenge) : Packet
+{
+    public override PacketId Id => PacketId.Challenge;
+}
+
+/// <summary>Client → server: the player's public key and the challenge signed with it (see <see cref="ClientIdentity"/>).</summary>
+public sealed record ProofPacket(byte[] PublicKey, byte[] Signature) : Packet
+{
+    public override PacketId Id => PacketId.Proof;
+}
+
 /// <summary>What a world is and the rules a session runs with, as the server sends them in <see cref="WelcomePacket"/>.</summary>
 public sealed record WorldDescription(int Seed, string WorldGraph, int MapSize, bool WrapWorld, bool Trees, bool Caves, bool Biomes,
     bool Water, int TickRate, float PlayerMoveSpeed);
@@ -35,6 +47,10 @@ public enum RejectReason : byte
     InvalidName = 4,
     ProtocolViolation = 5,
     HandshakeTimeout = 6,
+    /// <summary>The name belongs to another player on this server.</summary>
+    NameTaken = 7,
+    /// <summary>The signature does not fit the key.</summary>
+    BadProof = 8,
 }
 
 /// <summary>Server → client: the handshake failed; the server disconnects right after.</summary>

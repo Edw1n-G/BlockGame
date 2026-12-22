@@ -24,6 +24,13 @@ public static class PacketCodec
                 writer.String(p.PlayerName, Protocol.MaxNameLength);
                 writer.ULong(p.ContentFingerprint);
                 break;
+            case ChallengePacket p:
+                writer.Bytes(p.Challenge, ClientIdentity.ChallengeBytes);
+                break;
+            case ProofPacket p:
+                writer.Bytes(p.PublicKey, ClientIdentity.PublicKeyBytes);
+                writer.Bytes(p.Signature, ClientIdentity.SignatureBytes);
+                break;
             case WelcomePacket p:
                 writer.UInt(p.ConnectionGeneration);
                 writer.ULong(p.WorldSessionId);
@@ -189,6 +196,9 @@ public static class PacketCodec
         {
             PacketId.Hello => ReadHello(ref reader),
             PacketId.Welcome => ReadWelcome(ref reader),
+            PacketId.Challenge => reader.Bytes(ClientIdentity.ChallengeBytes, out byte[] challenge) ? new ChallengePacket(challenge) : null,
+            PacketId.Proof => reader.Bytes(ClientIdentity.PublicKeyBytes, out byte[] key) && reader.Bytes(ClientIdentity.SignatureBytes, out byte[] signature)
+                ? new ProofPacket(key, signature) : null,
             PacketId.Reject => ReadReject(ref reader),
             PacketId.Ready => reader.UInt(out uint g) ? new ReadyPacket(g) : null,
             PacketId.Goodbye => ReadGoodbye(ref reader),
@@ -454,6 +464,13 @@ internal sealed class PacketWriter
         Encoding.UTF8.GetBytes(value, Take(bytes));
     }
 
+    /// <summary>Bytes of a fixed number, which is not written.</summary>
+    public void Bytes(byte[] value, int count)
+    {
+        if (value.Length != count) throw new ArgumentException($"{value.Length} bytes instead of {count}");
+        value.CopyTo(Take(count));
+    }
+
     public byte[] ToArray() => _buffer.AsSpan(0, _length).ToArray();
 }
 
@@ -509,6 +526,8 @@ internal ref struct PacketReader(ReadOnlySpan<byte> data)
         v = BinaryPrimitives.ReadDoubleLittleEndian(s);
         return double.IsFinite(v) || Fail("non-finite float");
     }
+
+    public bool Bytes(int count, out byte[] v) { bool ok = Take(count, out var s); v = ok ? s.ToArray() : []; return ok; }
 
     public bool String(int maxChars, out string v)
     {

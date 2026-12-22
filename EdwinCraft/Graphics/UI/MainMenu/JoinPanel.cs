@@ -13,9 +13,11 @@ namespace EdwinCraft.Graphics.UI.MainMenu;
 internal sealed class JoinPanel(GameSettings settings, Action play) : IUiElement, IDisposable
 {
     // Joining a server: the typed address and name, the connection while it is being made, and the last failure.
-    private string _serverText = $"127.0.0.1:{NetworkOptions.DefaultPort}";
-    private string _playerName = "Spieler";
+    private string _serverText = settings.ServerAddress ?? $"127.0.0.1:{NetworkOptions.DefaultPort}";
+    private string _playerName = settings.PlayerName ?? "Spieler";
     private NetworkClient? _joining;
+    // Not disposed with the panel: a connection that goes on in the game still holds it.
+    private ClientIdentity? _identity;
     private string? _joinMessage;
 
     /// <summary>Drives a connection being made; call every update.</summary>
@@ -34,12 +36,25 @@ internal sealed class JoinPanel(GameSettings settings, Action play) : IUiElement
                 play();
                 break;
             case ClientState.Failed or ClientState.Disconnected:
-                _joinMessage = T("menu.join.failed", client.FailureReason ?? "?");
+                _joinMessage = Explain(client);
                 client.Dispose();
                 _joining = null;
                 break;
         }
     }
+
+    // The rejections a player can do something about get their own text.
+    private string Explain(NetworkClient client) => client.Rejection switch
+    {
+        RejectReason.NameTaken => T("menu.join.name_taken", _playerName.Trim()),
+        RejectReason.InvalidName => T("menu.join.name_invalid"),
+        RejectReason.ServerFull => T("menu.join.full"),
+        RejectReason.ProtocolMismatch or RejectReason.ContentMismatch => T("menu.join.other_version", client.FailureReason ?? "?"),
+        _ => T("menu.join.failed", client.FailureReason ?? "?"),
+    };
+
+    /// <summary>The file of the key that proves the player's names, beside the saves folder.</summary>
+    private static string IdentityPath => Path.Combine(Path.GetDirectoryName(GameSettings.DefaultSaveDirectory)!, ClientIdentity.FileName);
 
     /// <summary>Starts connecting to the typed server ("host:port", or a host for the default port).</summary>
     private void Join()
@@ -54,10 +69,26 @@ internal sealed class JoinPanel(GameSettings settings, Action play) : IUiElement
             port = parsed;
         }
         if (host.Length == 0 || _playerName.Trim().Length == 0) return;
+        if (PlayerNames.Clean(_playerName) is not { Length: <= Protocol.MaxNameLength })
+        {
+            _joinMessage = T("menu.join.name_invalid");
+            return;
+        }
+        settings.ServerAddress = text;
+        settings.PlayerName = _playerName.Trim();
+        try
+        {
+            _identity ??= ClientIdentity.LoadOrCreate(IdentityPath);
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            _joinMessage = T("menu.join.failed", e.Message);
+            return;
+        }
         var registry = BlockDefinitionLoader.Current;
         var options = new NetworkOptions();
         var client = new NetworkClient(new LiteNetTransport(options), options,
-            BlockManifest.From(registry).Fingerprint);
+            BlockManifest.From(registry).Fingerprint, identity: _identity);
         try
         {
             client.Connect(host, port, _playerName.Trim());

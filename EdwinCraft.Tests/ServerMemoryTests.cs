@@ -121,7 +121,7 @@ public class ServerMemoryTests : IDisposable
     }
 
     [Fact]
-    public void PlayerStoreRoundTrips_ForgetsTheLongestAway_AndSurvivesABrokenFile()
+    public void PlayerStoreRoundTrips_ForgetsTheLongestAway_AndDoesNotStartOverWithABrokenFile()
     {
         string path = PlayerStore.PathFor(EditsFile);
         var store = new PlayerStore();
@@ -130,7 +130,8 @@ public class ServerMemoryTests : IDisposable
         store.Save(path);
         var loaded = PlayerStore.Load(path);
         Assert.Equal(new PlayerSimState(new Vector3(1.5f, -2, 3), 0, false, 0, 0, false), loaded.Find("Ä \"x\""));
-        Assert.Null(loaded.Find("b"));
+        Assert.NotNull(loaded.Find("b"));
+        Assert.Null(loaded.Find("C"));
 
         loaded.Remember("Ä \"x\"", At); // Seen again, so B is away longest now.
         for (int i = 0; i < PlayerStore.MaxPlayers - 1; i++) loaded.Remember($"P{i}", At);
@@ -138,10 +139,15 @@ public class ServerMemoryTests : IDisposable
         Assert.Null(loaded.Find("B"));
         Assert.NotNull(loaded.Find("Ä \"x\""));
 
-        foreach (string broken in new[] { "[{", "null", "[null]", "{}", "[{\"Name\":\"B\",\"X\":1e30}]", "[{\"X\":1}]" })
+        foreach (string broken in new[] { "null", "[null]", "[{\"Name\":\"B\",\"X\":1e30}]", "[{\"X\":1}]" })
         {
             File.WriteAllText(path, broken);
             Assert.Equal(0, PlayerStore.Load(path).Count);
+        }
+        foreach (string broken in new[] { "[{", "{}", "" })
+        {
+            File.WriteAllText(path, broken);
+            Assert.Throws<InvalidDataException>(() => PlayerStore.Load(path));
         }
     }
 

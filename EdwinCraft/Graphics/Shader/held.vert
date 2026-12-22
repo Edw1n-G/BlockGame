@@ -10,6 +10,11 @@ uniform float uLayers[6]; // Texture layer per face, in the order of the corners
 out vec3 fragTexture;
 out float fragLight;
 out vec3 fragPlace, fragNormal; // Relative to the eyes, in the directions of the world.
+// The hand has a space of its own: the light at the eyes counts, which is the same for the whole block.
+flat out float fragSun;
+flat out vec2 fragGrid;
+#include "sun_shadow.glsl"
+#include "light_grid.glsl"
 
 #include "cube_corners.glsl"
 const vec3 normals[6] = vec3[6](vec3(0,1,0), vec3(0,-1,0), vec3(0,0,1), vec3(0,0,-1), vec3(-1,0,0), vec3(1,0,0));
@@ -29,4 +34,6 @@ void main()
     fragPlace = toWorld * inView.xyz;
     fragNormal = toWorld * normalize(mat3(uModel) * normals[face]);
     gl_Position = uProjection * inView;
+    fragSun = sunAt(vec3(0.0), SHADOW_OF_WORLD);
+    fragGrid = gridLight(vec3(0.0));
 }

@@ -412,7 +412,7 @@ The radius also ends two chunks inside the render distance. Far LOD levels have 
 
 ### 5.6 Sun shadows
 
-With a card that can trace rays, everything within `GameSettings.ShadowDistance` blocks of the player lies in the sun or in the shade: each lit pixel sends one ray towards `DayCycle.SunDirection` (`sun_shadow.glsl`; grass asks for each blade at its root, once for the far and twice for the near blades). Shade takes up to `SceneLight.DeepestShade` of the daylight, less with a low sun and none at night or in the rain (`SceneLight.ShadeAt`), and fades out over the last quarter of the distance. Terrain that faces away from the sun is in the shade at every distance, so the edge of the traced area does not show. Without such a card `uSunShadow` stays 0 and the light is the plain daylight.
+With a card that can trace rays, everything within `GameSettings.ShadowDistance` blocks of the player lies in the sun or in the shade: each lit pixel sends one ray towards `DayCycle.SunDirection` (`sun_shadow.glsl`; grass asks for each blade at its root, once for the far and twice for the near blades). Shade takes up to `SceneLight.DeepestShade` of the daylight, less with a low sun and none at night or in the rain (`SceneLight.ShadeAt`), and fades out over the last quarter of the distance. Terrain that faces away from the sun is in the shade at every distance, so the edge of the traced area does not show. It sends no ray. Without such a card `uSunShadow` stays 0 and the light is the plain daylight.
 
 `SunShadows` keeps what the rays can meet:
 

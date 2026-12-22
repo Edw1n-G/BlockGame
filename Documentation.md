@@ -466,6 +466,10 @@ Survival basics (walking only; flying never takes damage): `PlayerHealth` (Core,
 
 Beds: right-clicking the block with the `bed` role (`core:bed`, crafted from 3 planks and 3 leaves) while walking does not build on it but sleeps in it (`PlayerCharacter.SleepIn`, `Slept` event): the bed becomes the respawn point (`player.json` `Bed`: block x, y, z) and, at night with the day-night cycle on, `Game` sets the world clock to the morning (`Rules.Sleep`: night is the same as for night-only NPCs, waking at `DayCycle.StartTime`). A message shows for 3 s (`HudState.Notice`). Flying players build on beds like on any block.
 
+### The hand in first person (`Hand`, `HandPass`)
+
+In first person the player sees their own right arm holding the selected block; walking players hold only blocks they have, otherwise the hand is empty. F5 and F1 hide it. `HandMotion` (Core, pure logic) makes it bob with the steps, trail behind turns, swing while the break button is held and when a block is placed, and lower the hand to change the block. `FirstPersonArm` (Core) poses the player figure's own mesh: `armR` and `forearmR` reach from the shoulder to the hand (two-bone solution), every other part shrinks to a point at the shoulder, outside the picture. So a new player model brings its own arm; one without those bones, or built from shapes, shows the block alone. `HandPass` draws both after all other passes with a fixed 50° field of view and in the nearest 5 % of the depth range, so walls never cut into the hand.
+
 ## 9. Configuration (`GameSettings`)
 
 Per-engine-instance settings (`Clone()` supports session copies; `GameSettings.Current` resolves via the active `EngineContext`). The `Set...` methods lock and apply their validation/events; direct property assignments bypass those methods.

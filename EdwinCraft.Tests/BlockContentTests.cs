@@ -133,7 +133,7 @@ public sealed class BlockContentTests : IDisposable
         had.UnionWith(registry.Ores.Select(ore => registry.GetBlockName(ore.BlockId)!));
         had.UnionWith(EdwinCraft.Core.Vegetation.TreeSpecies.LoadAll().Select(tree => tree.Fruit).Where(fruit => fruit != ""));
         // A furnace melts what fits into it, as soon as one can be made.
-        var made = Crafting.Definitions.Select(d => (d.Output, Inputs: d.Inputs.Select(i => i.Block).ToArray())).Concat(Smelting.Load(registry).Recipes
+        var made = Crafting.Definitions.Select(d => (d.Output, Inputs: d.Inputs.Select(i => i.Block).Concat(d.Station is { } station ? [station] : Array.Empty<string>()).ToArray())).Concat(Smelting.Load(registry).Recipes
             .Select(r => (Output: registry.GetBlockName(r.Output)!, Inputs: new[] { registry.GetBlockName(r.Input)!, "core:furnace" }))).ToList();
         while (made.FirstOrDefault(d => !had.Contains(d.Output) && d.Inputs.All(had.Contains)) is { Output: not null } next)
             had.Add(next.Output);

@@ -310,7 +310,48 @@ def furnace_top(rng):
     return img
 
 
-PICTURES = [furnace_side, furnace_side_lit, furnace_top, apple_side, apple_top, berries_side, berries_top, stone_bricks, polished_stone, bricks, snow_bricks, sandstone_side, sandstone_top, charred_planks, plaster,
+def boards(rng, colour, width):
+    """Boards beside each other, running from top to bottom."""
+    img = surface(rng, colour, 0.10)
+    for col in range(SIZE // width):
+        img[:, col * width:(col + 1) * width] *= 1 + rng.uniform(-0.09, 0.09)
+        img[:, col * width] *= 1.14
+        img[:, (col + 1) * width - 1] *= 0.66
+    return img
+
+
+def workbench_top(rng):
+    img = framed(boards(rng, (176, 132, 82), 8), 2, 1.12, 0.70)
+    for line in (9, 16, 23):  # cuts of the saw
+        img[line, 5:27] *= 0.74
+    img[6:8, 6:20] = (150, 154, 162)  # saw blade and its handle
+    img[8, 6:20:2] = (96, 98, 106)
+    img[5:9, 20:25] = (104, 66, 38)
+    img[19:26, 21:23] = (120, 80, 46)  # hammer
+    img[18:21, 18:26] = (128, 130, 138)
+    img[18, 18:26] = (176, 178, 186)
+    return img
+
+
+def workbench_side(rng):
+    img = boards(rng, (150, 108, 66), 8)
+    img[:6] = surface(rng, (182, 138, 88), 0.08)[:6]
+    img[0] *= 1.15
+    img[5] *= 0.6
+    for x in (0, 28):  # legs
+        img[6:, x:x + 4] = surface(rng, (118, 82, 48), 0.10)[6:, x:x + 4]
+    img[6:, 4] *= 0.6
+    img[6:, 27] *= 0.8
+    for row in range(3):  # square
+        img[10:23, 8 + row] = np.array((150, 154, 162), float) * (1.15 - 0.2 * row)
+        img[20 + row, 8:18] = np.array((150, 154, 162), float) * (1.15 - 0.2 * row)
+    img[10:14, 20:26] = np.array((140, 142, 150), float)  # hammer on a nail
+    img[10, 20:26] *= 1.25
+    img[14:26, 22:24] = np.array((96, 60, 34), float)
+    return img
+
+
+PICTURES = [workbench_side, workbench_top, furnace_side, furnace_side_lit, furnace_top, apple_side, apple_top, berries_side, berries_top, stone_bricks, polished_stone, bricks, snow_bricks, sandstone_side, sandstone_top, charred_planks, plaster,
             roof_tiles, thatch, iron_lamp, iron_grate, path, door_top, door_bottom, door]
 
 

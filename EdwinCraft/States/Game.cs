@@ -154,6 +154,9 @@ public class Game : IStates
         _clock = new WorldClock(settings, startTime, savedWorld?.WeatherSeconds ?? 0);
         if (benchmark) _playerCamera.Rotate(0, -EdwinCraft.Diagnostics.FrameBenchmarkRun.Options!.PitchDegrees);
 
+        _player.CraftingStations = _recipes.Where(r => r.Station != 0).Select(r => r.Station).ToHashSet();
+        _player.StationUsed += ToggleCrafting;
+
         _sinceDeath = null;
         _player.Respawned += () => _sinceDeath = System.Diagnostics.Stopwatch.StartNew();
         _notice = null;
@@ -532,6 +535,8 @@ public class Game : IStates
         if (_paused) { if (_craftingOpen || _chests?.Open != null) TogglePause(); return; }
         if (_benchmark != null || !_player.IsWalking) return;
         _craftingOpen = true;
+        var eye = _playerCamera.Position;
+        _hud.Stations = Crafting.StationsNear((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z), _recipes, _context.World.GetBlockAt);
         TogglePause();
     }
 

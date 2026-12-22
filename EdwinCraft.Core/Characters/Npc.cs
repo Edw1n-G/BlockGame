@@ -4,6 +4,9 @@ using EdwinCraft.Core.PhysicsSystem;
 
 namespace EdwinCraft.Core.Characters;
 
+/// <summary>What an NPC is doing, as shown by its animation. The numbers go over the network.</summary>
+public enum NpcAction : byte { Idle = 0, Walk = 1, Run = 2, Fall = 3, Swim = 4 }
+
 /// <summary>
 /// A non-player character with retro-game behaviour: stand around, pick a direction, stroll for a few seconds,
 /// hop over what blocks the way, turn back at water and stay near home. Physics is the player's
@@ -17,16 +20,14 @@ public sealed class Npc : Entity
     public const float TurnRate = 5f;
     public const float MinIdleSeconds = 1.5f, MaxIdleSeconds = 5f;
     public const float MinWalkSeconds = 1.5f, MaxWalkSeconds = 4.5f;
-    /// <summary>Gap between an NPC's calls (cackle, giggle, ...) and how close the player must be to hear one.</summary>
-    public const float MinVoiceSeconds = 8f, MaxVoiceSeconds = 25f, VoiceDistance = 20f;
 
     private readonly Random _random;
-    private readonly Func<int, int, int, bool> _isFluid;
+    private readonly Func<int, int, int, bool> _isSolid, _isFluid;
     private float _stateLeft;
     private float _heading;
     private float _airSeconds;
     private float _blockedSeconds;
-    private float _voiceLeft;
+    private readonly VoiceTimer _voice;
 
     /// <summary>Hits an NPC takes before it is knocked out, how long it lies there and how long it runs away after a hit.</summary>
     public const int MaxHealth = 5;
@@ -38,8 +39,9 @@ public sealed class Npc : Entity
     private float _flee, _knockedOut;
 
     /// <summary>Hits left before the NPC is knocked out; refills while it lies on the ground.</summary>
-    public int Health { get; private set; } = MaxHealth;
-    public bool KnockedOut => _knockedOut > 0;
+    public override int Health => _health;
+    private int _health = MaxHealth;
+    public override bool KnockedOut => _knockedOut > 0;
 
     public override bool Hit(Vector3 attacker, float damage)
     {
@@ -49,48 +51,68 @@ public sealed class Npc : Entity
         _push = away * KnockbackSpeed;
         Body.Launch(KnockbackLift);
         HurtFlash = 1;
-        Health -= Math.Max(1, (int)MathF.Round(damage));
+        _health -= Math.Max(1, (int)MathF.Round(damage));
         if (Health <= 0)
         {
             _knockedOut = KnockedOutSeconds;
             Walking = false;
             return true;
         }
-        // Run away from the attacker.
-        _flee = FleeSeconds;
-        Walking = true;
-        _heading = CharacterAnimator.YawOf(away.X, away.Y);
-        _stateLeft = FleeSeconds;
+        RunFrom(attacker);
+        foreach (var mate in Herd)
+            if (mate != this && !mate.KnockedOut && Vector3.Distance(mate.Body.Position, Body.Position) < AlarmDistance) mate.RunFrom(attacker);
         return true;
     }
 
-    public Vector3 Home { get; }
+    /// <summary>Runs away from <paramref name="threat"/> for <see cref="FleeSeconds"/>.</summary>
+    private void RunFrom(Vector3 threat)
+    {
+        var away = new Vector2(Body.Position.X - threat.X, Body.Position.Z - threat.Z);
+        _flee = _stateLeft = FleeSeconds;
+        Walking = true;
+        if (away.LengthSquared() > 1e-4f) _heading = CharacterAnimator.YawOf(away.X, away.Y);
+    }
+
+    /// <summary>A hit scares the herd members this near to the one that was hit.</summary>
+    public const float AlarmDistance = 12f;
+
+    /// <summary>The animals it appeared with, itself included; empty for loners.</summary>
+    public IReadOnlyList<Npc> Herd { get; internal set; } = [];
+
+    /// <summary>The house it lives in; null for those who wander the land.</summary>
+    public Residence? House { get; internal set; }
+    /// <summary>Stroll distance instead of the kind's own.</summary>
+    internal float? HomeRadiusOverride { get; set; }
+    /// <summary>Whether someone with a house goes inside now (night, rain) instead of strolling in front of it.</summary>
+    public bool SeeksShelter { get; internal set; }
+    /// <summary>Whether it has arrived behind its door.</summary>
+    public bool Indoors { get; internal set; }
+    // On its way in or out it first goes to the spot before the door, so that the straight way leads through it.
+    private bool _atDoor;
+    private float _detour;
+
+    /// <summary>What it strolls around: where it appeared, or its herd's first member did.</summary>
+    public Vector3 Home { get; internal set; }
     public bool Walking { get; private set; }
+    /// <summary>Velocity that moves it out of characters it overlaps, see <see cref="Crowding"/>.</summary>
+    public Vector2 Crowd { get; internal set; }
     /// <summary>Horizontal speed reached in the last update, in blocks per second.</summary>
     public float Speed { get; private set; }
 
-    public Npc(CharacterModel model, Vector3 feet, Func<int, int, int, bool> isSolid, Func<int, int, int, bool> isFluid, Random random)
-        : base(model, feet, isSolid, isFluid)
+    public Npc(CharacterModel model, Vector3 feet, Func<int, int, int, bool> isSolid, Func<int, int, int, bool> isFluid, Random random,
+        Func<int, int, int, Blocks.BlockShape>? shapeAt = null)
+        : base(model, feet, isSolid, isFluid, shapeAt)
     {
         _random = random;
+        _isSolid = isSolid;
         _isFluid = isFluid;
         Home = feet;
         Yaw = _heading = (float)(random.NextDouble() * MathF.Tau);
         _stateLeft = Between(MinIdleSeconds, MaxIdleSeconds);
-        _voiceLeft = Between(2f, MaxVoiceSeconds);
+        _voice = new VoiceTimer(random);
     }
 
-    /// <summary>
-    /// True about every <see cref="MinVoiceSeconds"/> to <see cref="MaxVoiceSeconds"/> seconds while
-    /// <paramref name="listener"/> is within <see cref="VoiceDistance"/>; the caller then plays the NPC's sound.
-    /// </summary>
-    public bool TakeVoiceCue(float seconds, Vector3 listener)
-    {
-        _voiceLeft -= seconds;
-        if (_voiceLeft > 0) return false;
-        _voiceLeft = Between(MinVoiceSeconds, MaxVoiceSeconds);
-        return Vector3.Distance(listener, Body.Position) < VoiceDistance;
-    }
+    public override bool TakeVoiceCue(float seconds, Vector3 listener) => _voice.Take(seconds, Body.Position, listener);
 
     /// <summary>Advances the NPC by one step (same as <see cref="Entity.Tick"/>).</summary>
     public void Update(float seconds) => Tick(seconds);
@@ -106,11 +128,12 @@ public sealed class Npc : Entity
             Lying = Math.Min(1, Lying + seconds * 4);
             Body.Step(seconds, _push, false);
             Speed = 0;
-            Animator.Play("idle");
+            Action = NpcAction.Idle;
+            Play(Animator, Action);
             Animator.Update(seconds, 0);
             if (_knockedOut <= 0)
             {
-                Health = MaxHealth;
+                _health = MaxHealth;
                 _flee = FleeSeconds;
                 Walking = true;
                 _stateLeft = FleeSeconds;
@@ -127,6 +150,8 @@ public sealed class Npc : Entity
             if (Walking) _heading = PickHeading();
         }
 
+        if (House is { } house && _flee <= 0) FollowHouse(house, seconds);
+
         Yaw = AngleDifference(0, TurnToward(Yaw, _heading, TurnRate * seconds));
         var forward = new Vector2(MathF.Sin(Yaw), MathF.Cos(Yaw));
         bool jump = false;
@@ -138,27 +163,126 @@ public sealed class Npc : Entity
             bool facingHeading = MathF.Abs(AngleDifference(Yaw, _heading)) < 1.2f;
             if (facingHeading && !Body.InFluid && (_isFluid(Floor(ahead.X), Floor(feet.Y), Floor(ahead.Z)) || _isFluid(Floor(ahead.X), Floor(feet.Y) - 1, Floor(ahead.Z))))
                 _heading = AngleDifference(0, Yaw + MathF.PI);
-            jump = Body.InFluid || _blockedSeconds > 0.3f;
+            // Someone with a house stays where it finds the way back.
+            else if (facingHeading && House is { } home && Body.OnGround && _flee <= 0 && LeadsAstray(home, Floor(ahead.X), Floor(feet.Y + 0.01f), Floor(ahead.Z)))
+            {
+                _heading = AngleDifference(0, Yaw + MathF.PI + Between(-0.8f, 0.8f));
+                _detour = DetourSeconds;
+            }
+            // A neighbour in the way is no ledge to hop onto.
+            jump = Body.InFluid || _blockedSeconds > 0.3f && Crowd == Vector2.Zero;
         }
 
         var before = Body.Position;
         float speed = Walking && MathF.Abs(AngleDifference(Yaw, _heading)) < 1.2f ? Animator.Model.WalkSpeed * (_flee > 0 ? FleeSpeedFactor : 1) : 0;
-        Body.Step(seconds, forward * speed + _push, jump);
+        // Nose or tail against a wall: the body's box is too short to hold them, so stop, and step away when they are in it.
+        var size = Animator.Model.Body;
+        bool noseBlocked = Blocked(forward, size.Front, 0.1f), tailBlocked = Blocked(-forward, size.Back, 0);
+        float walk = noseBlocked ? 0 : speed;
+        if (noseBlocked && !tailBlocked && Blocked(forward, size.Front, 0)) walk = -BackOffSpeed;
+        else if (tailBlocked && !noseBlocked && speed == 0) walk = BackOffSpeed;
+        Body.Step(seconds, forward * walk + _push + Crowd, jump && !noseBlocked);
         var moved = Body.Position - before;
         Speed = seconds > 0 ? new Vector2(moved.X, moved.Z).Length() / seconds : 0;
 
         // Walls that the step-up cannot climb: hop, and give up on this direction if that fails too.
         if (speed > 0 && Speed < speed * 0.3f) _blockedSeconds += seconds;
         else _blockedSeconds = 0;
-        if (_blockedSeconds > 1f) { _heading = PickHeading(); _blockedSeconds = 0; }
+        if (_blockedSeconds > 1f) { _heading = PickHeading(); _blockedSeconds = 0; _detour = DetourSeconds; }
 
         _airSeconds = Body.OnGround || Body.InFluid ? 0 : _airSeconds + seconds;
-        if (Body.InFluid) Animator.Play("swim", "walk", "idle");
-        else if (_airSeconds > 0.15f) Animator.Play("fall", "jump", "idle");
-        else if (_flee > 0 && Speed > 0.3f) Animator.Play("run", "walk", "idle");
-        else if (Speed > 0.3f) Animator.Play("walk", "idle");
-        else Animator.Play("idle");
+        Action = Body.InFluid ? NpcAction.Swim : _airSeconds > 0.15f ? NpcAction.Fall
+            : Speed <= 0.3f ? NpcAction.Idle : _flee > 0 ? NpcAction.Run : NpcAction.Walk;
+        Play(Animator, Action);
         Animator.Update(seconds, Speed);
+    }
+
+    /// <summary>What it does now, which decides its clip.</summary>
+    public NpcAction Action { get; private set; }
+
+    internal static void Play(CharacterAnimator animator, NpcAction action)
+    {
+        switch (action)
+        {
+            case NpcAction.Swim: animator.Play("swim", "walk", "idle"); break;
+            case NpcAction.Fall: animator.Play("fall", "jump", "idle"); break;
+            case NpcAction.Run: animator.Play("run", "walk", "idle"); break;
+            case NpcAction.Walk: animator.Play("walk", "idle"); break;
+            default: animator.Play("idle"); break;
+        }
+    }
+
+    /// <summary>How far above or below its door someone with a house strolls.</summary>
+    private const int MaxClimb = 2;
+
+    // Whether a step to this column falls two blocks or more, or leads further up or down the hill than it may go.
+    private bool LeadsAstray(Residence house, int x, int feetY, int z)
+    {
+        int climbed = feetY - Floor(house.Door.Y);
+        if (_isSolid(x, feetY, z)) return climbed >= MaxClimb;
+        if (_isSolid(x, feetY - 1, z)) return false;
+        return climbed <= -MaxClimb || !_isSolid(x, feetY - 2, z);
+    }
+
+    /// <summary>How long someone on the way home walks elsewhere after running into a wall.</summary>
+    private const float DetourSeconds = 1.5f;
+
+    // Overrides the stroll while it is on its way in or out, and keeps it standing inside.
+    private void FollowHouse(Residence house, float seconds)
+    {
+        _detour = Math.Max(0, _detour - seconds);
+        if (SeeksShelter)
+        {
+            if (Indoors)
+            {
+                // Pushed around or chased out: start again at the door.
+                if (FlatDistance(house.Inside) < 2f)
+                {
+                    Walking = false;
+                    _heading = CharacterAnimator.YawOf(house.Door.X - Body.Position.X, house.Door.Z - Body.Position.Z);
+                    return;
+                }
+                Indoors = _atDoor = false;
+            }
+            if (!_atDoor) _atDoor = WalkTo(house.Door);
+            else if (WalkTo(house.Inside)) Indoors = true;
+        }
+        else if (Indoors)
+        {
+            _atDoor = false;
+            if (WalkTo(house.Door)) Indoors = false;
+        }
+        else _atDoor = false;
+    }
+
+    /// <summary>Heads straight for a place; true once it is there.</summary>
+    private bool WalkTo(Vector3 place)
+    {
+        if (FlatDistance(place) < 0.4f) return true;
+        Walking = true;
+        // The stroll must not end on the way.
+        _stateLeft = Math.Max(_stateLeft, 0.5f);
+        if (_detour <= 0) _heading = CharacterAnimator.YawOf(place.X - Body.Position.X, place.Z - Body.Position.Z);
+        return false;
+    }
+
+    private float FlatDistance(Vector3 place) => new Vector2(place.X - Body.Position.X, place.Z - Body.Position.Z).Length();
+
+    /// <summary>How fast an NPC moves its nose or tail out of a wall, in blocks per second.</summary>
+    public const float BackOffSpeed = 0.8f;
+
+    // Whether a wall is where the nose (or tail) ends. Only for bodies longer than their box. A ledge the walk climbs is no
+    // wall, but one stands in the way of an animal that lowers its head to graze.
+    private bool Blocked(Vector2 direction, float reach, float margin)
+    {
+        var size = Animator.Model.Body;
+        if (reach <= size.Width / 2) return false;
+        var feet = Body.Position;
+        int x = Floor(feet.X + direction.X * (reach + margin)), z = Floor(feet.Z + direction.Y * (reach + margin));
+        bool Solid(float height) => _isSolid(x, Floor(feet.Y + height), z);
+        float nose = size.Height * 0.85f;
+        return Solid(nose) && (nose > PlayerBody.StepHeight || Solid(PlayerBody.StepHeight + 0.05f))
+            || !Walking && Solid(size.Height * 0.4f);
     }
 
     /// <summary>Random heading; beyond <see cref="HomeRadius"/> it points roughly back home.</summary>
@@ -166,7 +290,7 @@ public sealed class Npc : Entity
     {
         var toHome = Home - Body.Position;
         float wander = (float)(_random.NextDouble() * MathF.Tau);
-        if (new Vector2(toHome.X, toHome.Z).Length() > Animator.Model.Npc.HomeRadius)
+        if (new Vector2(toHome.X, toHome.Z).Length() > (HomeRadiusOverride ?? Animator.Model.Npc.HomeRadius))
             return CharacterAnimator.YawOf(toHome.X, toHome.Z) + (float)(_random.NextDouble() - 0.5);
         return wander;
     }

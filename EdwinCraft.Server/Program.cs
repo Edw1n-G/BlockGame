@@ -1,11 +1,12 @@
 using EdwinCraft.Server;
 
-// Dedicated EdwinCraft server: dotnet run --project EdwinCraft.Server -- [--port N] [--seed N] [--max-players N] [--bots N] [--seconds N] [--edits FILE|none]
+// Dedicated EdwinCraft server: dotnet run --project EdwinCraft.Server -- [--port N] [--seed N] [--max-players N] [--bots N] [--seconds N] [--edits FILE|none] [--npcs 0|1]
 static int Usage(string? error)
 {
     if (error != null) Console.Error.WriteLine(error);
-    Console.Error.WriteLine("usage: EdwinCraft.Server [--port N] [--seed N] [--max-players N] [--bots N] [--seconds N] [--edits FILE|none]");
+    Console.Error.WriteLine("usage: EdwinCraft.Server [--port N] [--seed N] [--max-players N] [--bots N] [--seconds N] [--edits FILE|none] [--npcs 0|1]");
     Console.Error.WriteLine("  --edits: where block edits are kept (default server-edits-<seed>.bin in the working folder; none = memory only)");
+    Console.Error.WriteLine("  --npcs: people and animals that all players share (default 1; 0 = every player has their own)");
     return 2;
 }
 
@@ -26,6 +27,7 @@ for (int i = 0; i < args.Length; i++)
         case "--bots" when ok && number is >= 0 and <= 16: options = options with { Bots = number }; break;
         case "--seconds" when double.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out double seconds) && seconds >= 0:
             options = options with { Seconds = seconds }; break;
+        case "--npcs" when ok && number is 0 or 1: options = options with { Npcs = number == 1 }; break;
         case "--edits": edits = value; break;
         default: return Usage($"bad option {flag} {value}");
     }

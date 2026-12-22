@@ -145,8 +145,23 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
             case (ClientState.Synchronizing or ClientState.Playing, TreeChangesPacket trees):
                 if (trees.ConnectionGeneration == Welcome!.ConnectionGeneration) PacketReceived?.Invoke(trees);
                 break;
+            case (ClientState.Synchronizing or ClientState.Playing, ChestContentsPacket chest):
+                if (chest.ConnectionGeneration == Welcome!.ConnectionGeneration) PacketReceived?.Invoke(chest);
+                break;
             case (ClientState.Synchronizing or ClientState.Playing, PlayerHitPacket hit):
                 if (hit.ConnectionGeneration == Welcome!.ConnectionGeneration) PacketReceived?.Invoke(hit);
+                break;
+            case (ClientState.Synchronizing or ClientState.Playing, WorldClockPacket clock):
+                if (clock.ConnectionGeneration == Welcome!.ConnectionGeneration) PacketReceived?.Invoke(clock);
+                break;
+            case (ClientState.Synchronizing or ClientState.Playing, NpcKindsPacket or NpcSnapshotPacket or NpcHurtPacket):
+                uint generation = packet switch
+                {
+                    NpcKindsPacket kinds => kinds.ConnectionGeneration,
+                    NpcSnapshotPacket npcs => npcs.ConnectionGeneration,
+                    _ => ((NpcHurtPacket)packet).ConnectionGeneration,
+                };
+                if (generation == Welcome!.ConnectionGeneration) PacketReceived?.Invoke(packet);
                 break;
             case (ClientState.Disconnecting, _):
                 break;

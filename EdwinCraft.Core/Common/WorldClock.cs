@@ -20,10 +20,22 @@ public sealed class WorldClock(ISessionRules settings, float timeOfDay = DayCycl
     /// <summary>Daylight in [0, 1]; full day while the day-night cycle is off.</summary>
     public float Daylight => settings.DayNight ? DayCycle.Light(TimeOfDay) : 1f;
 
+    /// <summary>Real seconds of one day: the setting, or the server's while following one.</summary>
+    public float DayLengthSeconds => _serverDayLength ?? settings.DayLengthSeconds;
+    private float? _serverDayLength;
+
+    /// <summary>Takes over a server's clocks; until the next call this clock runs on at the server's pace.</summary>
+    public void Follow(float timeOfDay, double weatherSeconds, float dayLengthSeconds)
+    {
+        TimeOfDay = timeOfDay;
+        WeatherSeconds = weatherSeconds;
+        _serverDayLength = dayLengthSeconds;
+    }
+
     public void Tick(double seconds)
     {
         if (seconds <= 0) return;
-        if (settings.DayNight) TimeOfDay = DayCycle.Advance(TimeOfDay, seconds, settings.DayLengthSeconds);
+        if (settings.DayNight) TimeOfDay = DayCycle.Advance(TimeOfDay, seconds, DayLengthSeconds);
         WeatherSeconds += seconds;
     }
 }

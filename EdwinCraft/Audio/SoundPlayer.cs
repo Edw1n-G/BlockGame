@@ -18,10 +18,11 @@ public sealed unsafe class SoundPlayer : IDisposable
     private readonly Context* _context;
     private readonly uint[] _sources = new uint[SourceCount];
     private readonly Dictionary<string, uint[]> _buffers = [];
+    private readonly RoomEffect? _room;
     private readonly List<uint> _allBuffers = [];
     private readonly Random _random = new();
     private int _nextSource;
-    private readonly AmbientLoop _rain, _crickets, _birds;
+    private readonly AmbientLoop _rain, _crickets, _birds, _wind;
     // Background music: one source-relative (non-positional) track, started by the schedule.
     private readonly uint _musicSource, _musicBuffer;
     private readonly float _musicSeconds;
@@ -38,9 +39,11 @@ public sealed unsafe class SoundPlayer : IDisposable
             // Full volume within 4 blocks, then fading with distance.
             al.SetSourceProperty(_sources[i], SourceFloat.ReferenceDistance, 4f);
         }
+        _room = RoomEffect.TryCreate(al, _sources);
         _rain = new AmbientLoop(al, Buffers(SoundLibrary.RainLoop)[0], 0.8f);
         _crickets = new AmbientLoop(al, Buffers(SoundLibrary.CricketLoop)[0], 0.25f);
         _birds = new AmbientLoop(al, Buffers(SoundLibrary.BirdLoop)[0], 0.3f);
+        _wind = new AmbientLoop(al, Buffers(SoundLibrary.WindLoop)[0], 0.5f);
         if (SoundLibrary.LoadMusic(SoundLibrary.AmbientMusic) is { Channels: 1 or 2 } music)
         {
             _musicBuffer = al.GenBuffer();
@@ -107,6 +110,9 @@ public sealed unsafe class SoundPlayer : IDisposable
     /// <summary>Night cricket loudness 0..1; 0 stops the loop.</summary>
     public void SetCrickets(float loudness) => _crickets.SetLoudness(loudness);
 
+    /// <summary>Outdoor wind loudness 0..1; 0 stops the loop.</summary>
+    public void SetWind(float loudness) => _wind.SetLoudness(loudness);
+
     /// <summary>Daytime birdsong loudness 0..1; 0 stops the loop.</summary>
     public void SetBirds(float loudness) => _birds.SetLoudness(loudness);
 
@@ -127,8 +133,12 @@ public sealed unsafe class SoundPlayer : IDisposable
             al.SetSourceProperty(_source, SourceInteger.Buffer, (int)buffer);
         }
 
+        /// <summary>Share of the loop that gets to the listener, 0 to 1.</summary>
+        public float Outside { private get; set; } = 1;
+
         public void SetLoudness(float loudness)
         {
+            loudness *= Outside;
             if (loudness <= 0)
             {
                 if (_playing) _al.SourceStop(_source);
@@ -150,6 +160,13 @@ public sealed unsafe class SoundPlayer : IDisposable
     /// <summary>Overall volume 0..1 (the listener gain scales every source).</summary>
     public void SetVolume(float volume) => _al.SetListenerProperty(ListenerFloat.Gain, Math.Clamp(volume, 0f, 1f));
 
+    /// <summary>What the space around the listener does to sounds: one-off sounds echo, loops from outside get quieter, music stays as it is.</summary>
+    public void SetRoom(RoomEffect.Room room)
+    {
+        _room?.Set(room);
+        _rain.Outside = _crickets.Outside = _birds.Outside = _wind.Outside = room.Outside;
+    }
+
     /// <summary>Moves the listener to the viewing camera.</summary>
     public void SetListener(Vector3 position, Vector3 front, Vector3 up)
     {
@@ -162,12 +179,17 @@ public sealed unsafe class SoundPlayer : IDisposable
         Play(AnyVariant(SoundLibrary.BreakSound(SoundLibrary.MaterialFor(material))), blockCorner + new Vector3(0.5f), 0.7f);
 
     /// <summary>A footstep on <paramref name="blockName"/>, heard at the walker's feet.</summary>
-    public void PlayStep(Vector3 feet, string? material) =>
-        Play(AnyVariant(SoundLibrary.StepSound(SoundLibrary.MaterialFor(material))), feet, 0.35f);
+    public void PlayStep(Vector3 feet, string? material, float gain = 0.35f) =>
+        Play(AnyVariant(SoundLibrary.StepSound(SoundLibrary.MaterialFor(material))), feet, gain);
+
+    /// <summary>The thud of a body that fell deep, on top of the step sound of the ground.</summary>
+    public void PlayLanding(Vector3 feet, float gain) => Play(AnyVariant(SoundLibrary.Land), feet, gain);
 
     /// <summary>A splash where the player entered the water.</summary>
     public void PlaySplash(Vector3 position) =>
         Play(AnyVariant(SoundLibrary.Splash), position, 0.6f);
+
+    public void PlayEating(Vector3 mouth) => Play(AnyVariant(SoundLibrary.Eat), mouth, 0.5f);
 
     public void PlayPlace(Vector3 blockCorner) =>
         Play(AnyVariant(SoundLibrary.Place), blockCorner + new Vector3(0.5f), 0.8f);
@@ -231,6 +253,7 @@ public sealed unsafe class SoundPlayer : IDisposable
             _al.SourceStop(source);
             _al.DeleteSource(source);
         }
+        _room?.Dispose();
         _rain.Dispose();
         _crickets.Dispose();
         if (_musicBuffer != 0)

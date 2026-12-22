@@ -1,0 +1,42 @@
+// A hen: pecks, looks around in jerks, flaps when it falls or runs away.
+{
+  "npc": { "weight": 3, "biomes": ["meadow", "plains", "forest"], "animal": true, "herd": 5, "homeRadius": 8 },
+  "body": { "width": 0.35, "height": 0.65, "front": 0.3, "back": 0.3 },
+  "walkSpeed": 1.2,
+  "mesh": "chicken.glb",
+  "clips": {
+    "idle": { "length": 4.5, "keys": {
+      "head": [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 0.7, "rotate": [0, 0, 0] }, { "time": 0.78, "rotate": [0, 38, 0] },
+                { "time": 1.4, "rotate": [0, 38, 0] }, { "time": 1.48, "rotate": [0, -30, 0] }, { "time": 2.0, "rotate": [0, -30, 0] },
+                { "time": 2.1, "rotate": [0, 0, 0] }, { "time": 2.6, "rotate": [0, 0, 0] }, { "time": 2.75, "rotate": [70, 0, 0] },
+                { "time": 2.9, "rotate": [35, 0, 0] }, { "time": 3.05, "rotate": [72, 0, 0] }, { "time": 3.2, "rotate": [35, 0, 0] },
+                { "time": 3.35, "rotate": [70, 0, 0] }, { "time": 3.6, "rotate": [0, 0, 0] } ],
+      "body": [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 2.55, "rotate": [0, 0, 0] }, { "time": 2.75, "rotate": [28, 0, 0] },
+                { "time": 3.35, "rotate": [28, 0, 0] }, { "time": 3.6, "rotate": [0, 0, 0] } ],
+      // The legs stay upright while the body tips forward.
+      "legL": [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 2.55, "rotate": [0, 0, 0] }, { "time": 2.75, "rotate": [-28, 0, 0] },
+                { "time": 3.35, "rotate": [-28, 0, 0] }, { "time": 3.6, "rotate": [0, 0, 0] } ],
+      "legR": [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 2.55, "rotate": [0, 0, 0] }, { "time": 2.75, "rotate": [-28, 0, 0] },
+                { "time": 3.35, "rotate": [-28, 0, 0] }, { "time": 3.6, "rotate": [0, 0, 0] } ]
+    } },
+    "walk": { "length": 0.44, "speed": 1.2, "keys": {
+      "body": [ { "time": 0, "rotate": [0, 0, 5] }, { "time": 0.22, "rotate": [0, 0, -5] } ],
+      "head": [ { "time": 0, "move": [0, 0, 0.025] }, { "time": 0.11, "move": [0, 0, -0.02] }, { "time": 0.22, "move": [0, 0, 0.025] }, { "time": 0.33, "move": [0, 0, -0.02] } ],
+      "legL": [ { "time": 0, "rotate": [-34, 0, 0] }, { "time": 0.22, "rotate": [34, 0, 0] } ],
+      "legR": [ { "time": 0, "rotate": [34, 0, 0] }, { "time": 0.22, "rotate": [-34, 0, 0] } ]
+    } },
+    "run": { "length": 0.3, "speed": 2, "keys": {
+      "body": [ { "time": 0, "rotate": [12, 0, 6] }, { "time": 0.15, "rotate": [12, 0, -6] } ],
+      "wingL": [ { "time": 0, "rotate": [0, 0, 70] }, { "time": 0.15, "rotate": [0, 0, 20] } ],
+      "wingR": [ { "time": 0, "rotate": [0, 0, -70] }, { "time": 0.15, "rotate": [0, 0, -20] } ],
+      "legL": [ { "time": 0, "rotate": [-45, 0, 0] }, { "time": 0.15, "rotate": [35, 0, 0] } ],
+      "legR": [ { "time": 0, "rotate": [35, 0, 0] }, { "time": 0.15, "rotate": [-45, 0, 0] } ]
+    } },
+    "fall": { "length": 0.2, "keys": {
+      "wingL": [ { "time": 0, "rotate": [0, 0, 95] }, { "time": 0.1, "rotate": [0, 0, 30] } ],
+      "wingR": [ { "time": 0, "rotate": [0, 0, -95] }, { "time": 0.1, "rotate": [0, 0, -30] } ],
+      "legL": [ { "time": 0, "rotate": [20, 0, 0] } ],
+      "legR": [ { "time": 0, "rotate": [20, 0, 0] } ]
+    } }
+  }
+}

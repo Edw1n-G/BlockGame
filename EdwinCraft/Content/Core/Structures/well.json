@@ -1,0 +1,61 @@
+// A covered well.
+{
+  "weight": 0.5,
+  "square": true,
+  "biomes": ["meadow", "plains", "forest"],
+  "foundation": "core:stone_bricks",
+  "blocks": {
+    "s": "core:stone_bricks",
+    "w": "core:water",
+    "p": "core:tree_log",
+    // The roof: up to the back, up to the front, its middle and the ridge.
+    "n": "core:roof_tiles_stairs_plus_z",
+    "u": "core:roof_tiles_stairs",
+    "r": "core:roof_tiles",
+    "t": "core:roof_tiles_slab"
+  },
+  "layers": [
+    [
+      "sssss",
+      "sssss",
+      "sswss",
+      "sssss",
+      "sssss"
+    ],
+    [
+      ".....",
+      ".sss.",
+      ".sws.",
+      ".sss.",
+      "....."
+    ],
+    [
+      ".....",
+      ".....",
+      ".p.p.",
+      ".....",
+      "....."
+    ],
+    [
+      ".....",
+      ".....",
+      ".p.p.",
+      ".....",
+      "....."
+    ],
+    [
+      ".....",
+      "nnnnn",
+      "rrrrr",
+      "uuuuu",
+      "....."
+    ],
+    [
+      ".....",
+      ".....",
+      "ttttt",
+      ".....",
+      "....."
+    ]
+  ]
+}

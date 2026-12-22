@@ -1,0 +1,22 @@
+{
+  "name": "Polished Stone",
+  "tags": [
+    "tag:block",
+    "tag:mineable_pickaxe",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 2,
+    "isSolid": true,
+    "isTransparent": false,
+    "lightEmission": 0,
+    "slab": "Polished Stone Slab",
+    "stairs": "Polished Stone Stairs",
+    "sound": "stone"
+  },
+  "textures": {
+    "top": "core:polished_stone",
+    "bottom": "core:polished_stone",
+    "sides": "core:polished_stone"
+  }
+}

@@ -39,4 +39,50 @@ public class BlockParticlesTests
         particles.Clear();
         Assert.Equal(0, particles.Count);
     }
+
+    private static bool Ground(int x, int y, int z) => y < 0;
+
+    [Fact]
+    public void DebrisComesToRestOnTheGround_ThenSinksIn()
+    {
+        var particles = new BlockParticles(seed: 3);
+        particles.Spawn(new Vector3(0, 0, 0), 7);
+        for (int i = 0; i < 60; i++) particles.Update(0.02f, Ground);
+        Assert.Equal(BlockParticles.PerBlock, particles.Count);
+        Assert.All(particles.Active.ToArray(), p => { Assert.True(p.Resting); Assert.InRange(p.Position.Y, 0, 0.1f); });
+
+        while (particles.Count == BlockParticles.PerBlock) particles.Update(0.01f, Ground);
+        Assert.Contains(particles.Active.ToArray(), p => p.Position.Y < 0);
+    }
+
+    [Fact]
+    public void DebrisDoesNotFlyIntoWalls_AndFallsOnWhenTheGroundIsDugAway()
+    {
+        // A shaft one block wide.
+        bool Shaft(int x, int y, int z) => y < 0 || x != 0 || z != 0;
+        var particles = new BlockParticles(seed: 4);
+        particles.Spawn(Vector3.Zero, 0);
+        for (int i = 0; i < 50; i++)
+        {
+            particles.Update(0.02f, Shaft);
+            Assert.All(particles.Active.ToArray(), p => { Assert.InRange(p.Position.X, 0, 1); Assert.InRange(p.Position.Z, 0, 1); });
+        }
+        for (int i = 0; i < 10; i++) particles.Update(0.02f, (_, y, _) => y < -5);
+        Assert.All(particles.Active.ToArray(), p => Assert.True(p.Position.Y < -0.1f));
+    }
+
+    [Fact]
+    public void DropsVanishWhenTheyFallBack_OnGroundOrIntoWater()
+    {
+        foreach (bool water in new[] { false, true })
+        {
+            var particles = new BlockParticles(seed: 5);
+            particles.Burst(new Vector3(0.5f, 0, 0.5f), 1, 30, 3, 6, wet: true);
+            for (int i = 0; i < 5; i++) particles.Update(0.02f, water ? null : Ground, water ? Ground : null);
+            Assert.Equal(30, particles.Count);
+            Assert.All(particles.Active.ToArray(), p => Assert.True(p.Position.Y > 0));
+            for (int i = 0; i < 40; i++) particles.Update(0.02f, water ? null : Ground, water ? Ground : null);
+            Assert.Equal(0, particles.Count);
+        }
+    }
 }

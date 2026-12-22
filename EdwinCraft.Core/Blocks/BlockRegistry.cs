@@ -4,7 +4,7 @@ namespace EdwinCraft.Core.Blocks;
 /// <summary>Loads block definitions and texture paths, assigning block IDs and per-face texture layers without GPU access.</summary>
 public class BlockRegistry : IDisposable
 {
-    private sealed class BlockDefinition
+    private sealed record BlockDefinition
     {
         public required string Name { get; init; }
         public required ushort[] Layers { get; init; }
@@ -17,12 +17,19 @@ public class BlockRegistry : IDisposable
         public bool SeeThrough { get; init; }
         public bool IsFluid { get; init; }
         public float ContactDamage { get; init; }
+        public float Food { get; init; }
         public bool Falls { get; init; }
+        public int FlowRange { get; init; }
+        public float FlowSeconds { get; init; }
         public string? Sound { get; init; }
         public string? Tint { get; init; }
         public System.Numerics.Vector2 Scroll { get; init; }
         public float Wobble { get; init; }
         public OreVein? Ore { get; init; }
+        public string? Door { get; init; }
+        public BlockShape Shape { get; init; }
+        public Slab? Slab { get; init; }
+        public Stairs? Stairs { get; init; }
     }
 
     private readonly Dictionary<string, ushort> _blockIdByName = new(StringComparer.OrdinalIgnoreCase);
@@ -131,6 +138,8 @@ public class BlockRegistry : IDisposable
         _seeThroughTable = null;
         _fluidTable = null;
         _ores = null;
+        _doorTable = null;
+        _shapeTable = null;
     }
 
     /// <summary>Returns the texture layer for a block face; face indices must be in 0..5.</summary>
@@ -210,6 +219,51 @@ public class BlockRegistry : IDisposable
         }
     }
 
+    private ushort[]? _doorTable;
+    // By ID: the block a door turns into when used, 0 for everything that is no door.
+    private ushort[] DoorTable
+    {
+        get
+        {
+            if (!_initialized) InitializeHeadless();
+            return _doorTable ??= _definitions.Select(d => d.Door is { } other && _blockIdByName.TryGetValue(other, out ushort id) ? id : (ushort)0).ToArray();
+        }
+    }
+
+    /// <summary>Whether a block is half a door (see <see cref="Door"/>): the closed one is solid, the open one is not.</summary>
+    public bool IsDoor(ushort blockId) => OtherDoor(blockId) != 0;
+
+    /// <summary>What a door turns into when it is used (<c>properties.door</c>); 0 for other blocks.</summary>
+    public ushort OtherDoor(ushort blockId) => DoorTable is var table && blockId < table.Length ? table[blockId] : (ushort)0;
+
+    private BlockShape[]? _shapeTable;
+    /// <summary>By ID: the part of its cell a block fills.</summary>
+    internal BlockShape[] ShapeTable
+    {
+        get
+        {
+            if (!_initialized) InitializeHeadless();
+            return _shapeTable ??= _definitions.Select(d => d.Shape).ToArray();
+        }
+    }
+
+    /// <summary>The part of its cell a block fills.</summary>
+    public BlockShape ShapeOf(ushort blockId) => ShapeTable is var table && blockId < table.Length ? table[blockId] : BlockShape.Whole;
+
+    /// <summary>The slab a block is, with its other half and the whole block, or null.</summary>
+    public Slab? SlabOf(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].Slab : null;
+    }
+
+    /// <summary>The stairs a block is, with its other directions, or null.</summary>
+    public Stairs? StairsOf(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].Stairs : null;
+    }
+
     private bool[]? _fluidTable;
     /// <summary>Which block IDs are fluids (tagged <c>tag:fluid</c>): bodies swim in them, the crosshair looks through them.</summary>
     public bool[] FluidTable
@@ -233,6 +287,30 @@ public class BlockRegistry : IDisposable
     {
         if (!_initialized) InitializeHeadless();
         return blockId < _definitions.Count ? _definitions[blockId].ContactDamage : 0;
+    }
+
+    /// <summary>Half hearts eating the block gives back (<c>properties.food</c>); 0 when it is not food.</summary>
+    public float GetFood(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].Food : 0;
+    }
+
+    /// <summary>Largest <c>properties.flow</c>: a spill must stay smaller than a body that counts as endless.</summary>
+    public const int MaxFlowRange = 7;
+
+    /// <summary>How many blocks a fluid spreads over a floor (<c>properties.flow</c>); 0 when it does not flow.</summary>
+    public int GetFlowRange(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].FlowRange : 0;
+    }
+
+    /// <summary>Seconds a flowing fluid takes for each block (<c>properties.flowSeconds</c>).</summary>
+    public float GetFlowSeconds(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].FlowSeconds : 0;
     }
 
     /// <summary>Whether a block is see-through (see <see cref="SeeThroughBlocks"/>).</summary>
@@ -385,11 +463,17 @@ public class BlockRegistry : IDisposable
                 DisplayName = string.IsNullOrWhiteSpace(block.Name) ? DefaultDisplayName(blockId) : block.Name.Trim(),
                 // Fluids never stop bodies, whatever the file says.
                 IsSolid = (block.Properties?.IsSolid ?? true) && !tags.Contains("tag:fluid"),
-                IsTransparent = block.Properties?.IsTransparent ?? false,
-                SeeThrough = block.Properties?.SeeThrough ?? tags.Contains("tag:fluid"),
+                IsTransparent = block.Properties?.IsTransparent ?? block.Properties?.Door != null,
+                // Around a door leaf and a small block one sees the floor and the walls.
+                SeeThrough = block.Properties?.Door != null || block.Properties?.Small == true || (block.Properties?.SeeThrough ?? tags.Contains("tag:fluid")),
+                Door = NormalizeOptional(block.Properties?.Door),
                 IsFluid = tags.Contains("tag:fluid"),
                 ContactDamage = Math.Max(0, block.Properties?.ContactDamage ?? 0),
+                Food = Math.Max(0, block.Properties?.Food ?? 0),
+                Shape = block.Properties?.Small == true ? BlockShape.Small : BlockShape.Whole,
                 Falls = block.Properties?.Falls ?? false,
+                FlowRange = Math.Clamp(block.Properties?.Flow ?? 0, 0, MaxFlowRange),
+                FlowSeconds = Math.Max(0.05f, block.Properties?.FlowSeconds ?? 0),
                 Sound = NormalizeOptional(block.Properties?.Sound),
                 Tint = NormalizeOptional(block.Properties?.Tint),
                 Scroll = ReadScroll(block.Properties?.Scroll, fullPath),
@@ -399,6 +483,59 @@ public class BlockRegistry : IDisposable
 
             _blockIdByName[blockId] = id;
         }
+
+        // After all files, so that a new slab or new stairs move no other ID.
+        foreach (var (blockId, fullPath, block) in blocks)
+            if (NormalizeDisplayName(block.Properties?.Slab) is { } name) RegisterSlab(_blockIdByName[blockId], name, fullPath);
+        foreach (var (blockId, fullPath, block) in blocks)
+            if (NormalizeDisplayName(block.Properties?.Stairs) is { } name) RegisterStairs(_blockIdByName[blockId], name, fullPath);
+    }
+
+    private void RegisterSlab(ushort full, string displayName, string sourcePath)
+    {
+        ushort top = (ushort)_definitions.Count, bottom = (ushort)(top + 1);
+        var slab = new Slab(full, bottom, top);
+        RegisterPart(full, "slab", "_slab_top", displayName, BlockShape.UpperHalf, sourcePath, d => d with { Slab = slab });
+        RegisterPart(full, "slab", "_slab", displayName, BlockShape.LowerHalf, sourcePath, d => d with { Slab = slab });
+    }
+
+    private void RegisterStairs(ushort full, string displayName, string sourcePath)
+    {
+        var stairs = new Stairs((ushort)_definitions.Count);
+        // The last one is what players hold, so it has the plain name.
+        foreach (var (suffix, shape) in new[] { ("_stairs_plus_x", BlockShape.StairsPlusX), ("_stairs_minus_x", BlockShape.StairsMinusX),
+                     ("_stairs_plus_z", BlockShape.StairsPlusZ), ("_stairs", BlockShape.StairsMinusZ) })
+            RegisterPart(full, "stairs", suffix, displayName, shape, sourcePath, d => d with { Stairs = stairs });
+    }
+
+    // A block made of part of another one, with its textures and properties.
+    private void RegisterPart(ushort full, string property, string suffix, string displayName, BlockShape shape, string sourcePath,
+        Func<BlockDefinition, BlockDefinition> complete)
+    {
+        var whole = _definitions[full];
+        if (whole.IsFluid || whole.Door != null || whole.Falls || whole.Shape != BlockShape.Whole)
+            throw new InvalidDataException($"{sourcePath}: a fluid, a door, a small or a falling block cannot have \"{property}\".");
+        string name = whole.Name + suffix;
+        ushort id = (ushort)_definitions.Count;
+        if (!_blockIdByName.TryAdd(name, id))
+            throw new InvalidDataException($"{sourcePath}: \"{property}\" needs the name '{name}', which another block has.");
+        var tags = new HashSet<string>(whole.Tags, StringComparer.OrdinalIgnoreCase) { Player.Hotbar.NotOnStartingBarTag };
+        foreach (string tag in tags)
+        {
+            if (!_blockIdsByTag.TryGetValue(tag, out var entries)) _blockIdsByTag[tag] = entries = new();
+            entries.Add(id);
+        }
+        _definitions.Add(complete(whole with
+        {
+            Name = name,
+            DisplayName = displayName,
+            Tags = tags,
+            // Beside it one sees the blocks around it; grass goes on growing under a slab that hangs above it.
+            SeeThrough = true,
+            IsTransparent = shape == BlockShape.UpperHalf || whole.IsTransparent,
+            Ore = null,
+            Shape = shape
+        }));
     }
 
     private ushort[] ResolveLayers(string blockId, BlockDefinitionLoader.BlockTextureFaces textures, string sourcePath)
@@ -427,6 +564,8 @@ public class BlockRegistry : IDisposable
                 $"Unknown texture '{textureName}' for {blockId} face {faceName} in {sourcePath}: expected a PNG named like it in a Textures folder.");
         return layer;
     }
+
+    private static string? NormalizeDisplayName(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static string? NormalizeOptional(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim().ToLowerInvariant();

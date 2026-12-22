@@ -99,6 +99,13 @@ namespace EdwinCraft.Graphics
                 _gl.UniformMatrix4(location, (uint)values.Length, false, (float*)data);
         }
 
+        /// <summary>Sets a four-component vector; ignores uniforms the program does not have.</summary>
+        public void SetUniform(string name, Vector4 value)
+        {
+            int location = GetUniformLocation(name);
+            if (location != -1) _gl.Uniform4(location, value.X, value.Y, value.Z, value.W);
+        }
+
         /// <summary>Sets a vec4 array uniform from its first element; ignored when the shader has no such uniform.</summary>
         public unsafe void SetUniform(string name, ReadOnlySpan<Vector4> values)
         {
@@ -209,9 +216,25 @@ namespace EdwinCraft.Graphics
             return header + string.Concat(defines.Select(d => $"#define {d}\n")) + rest;
         }
 
+        /// <summary>
+        /// The source with every <c>#include "file"</c> line replaced by that file from the same folder. An included
+        /// file has no #version line and includes nothing itself.
+        /// </summary>
+        internal static string ReadSource(string path)
+        {
+            string source = File.ReadAllText(path);
+            if (!source.Contains(IncludeStart, StringComparison.Ordinal)) return source;
+            string folder = Path.GetDirectoryName(path) ?? "";
+            return string.Join('\n', source.Split('\n').Select(line => line.StartsWith(IncludeStart, StringComparison.Ordinal)
+                ? File.ReadAllText(Path.Combine(folder, line[IncludeStart.Length..].TrimEnd().TrimEnd('"')))
+                : line));
+        }
+
+        private const string IncludeStart = "#include \"";
+
         private uint LoadShader(ShaderType type, string path)
         {
-            string src = InsertDefines(File.ReadAllText(path), _defines);
+            string src = InsertDefines(ReadSource(path), _defines);
             uint handle = _gl.CreateShader(type);
             _gl.ShaderSource(handle, src);
             _gl.CompileShader(handle);

@@ -1,0 +1,131 @@
+// A farmhouse with a thatched roof.
+{
+  "weight": 3,
+  "inhabited": true,
+  "biomes": ["meadow", "plains"],
+  "foundation": "core:stone_bricks",
+  "blocks": {
+    "d": "core:door",
+    "s": "core:stone_bricks",
+    "f": "core:wood_planks",
+    "w": "core:plaster",
+    "p": "core:tree_log",
+    "g": "core:glass",
+    // The roof: up to the back, up to the front, the ridge.
+    "n": "core:thatch_stairs_plus_z",
+    "u": "core:thatch_stairs",
+    "r": "core:thatch_slab",
+    "b": "core:bed",
+    "t": "core:chest",
+    "l": "core:lantern"
+  },
+  // What the chest may hold when it is found.
+  "loot": [
+    { "block": "core:apple", "count": 6, "chance": 0.9 },
+    { "block": "core:berries", "count": 6, "chance": 0.6 },
+    { "block": "core:wood_planks", "count": 12, "chance": 0.6 },
+    { "block": "core:tree_sapling", "count": 2, "chance": 0.4 },
+    { "block": "core:lantern", "count": 2, "chance": 0.3 }
+  ],
+  "layers": [
+    [
+      "     s     ",
+      " sssssssss ",
+      " sfffffffs ",
+      " sfffffffs ",
+      " sfffffffs ",
+      " sfffffffs ",
+      " sfffffffs ",
+      " sssssssss ",
+      "           "
+    ],
+    [
+      "...........",
+      ".pwwwdwwwp.",
+      ".w.......w.",
+      ".w.......w.",
+      ".w.......w.",
+      ".w.......w.",
+      ".wbt....pw.",
+      ".pwwwwwwwp.",
+      "..........."
+    ],
+    [
+      "...........",
+      ".pwgwdwgwp.",
+      ".w.......w.",
+      ".w.......w.",
+      ".g.......g.",
+      ".w.......w.",
+      ".w.......w.",
+      ".pwgwwwgwp.",
+      "..........."
+    ],
+    [
+      "...........",
+      ".pwgwwwgwp.",
+      ".w.......w.",
+      ".w.......w.",
+      ".g.......g.",
+      ".w.......w.",
+      ".w.......w.",
+      ".pwgwwwgwp.",
+      "..........."
+    ],
+    [
+      "nnnnnnnnnnn",
+      ".pwwwwwwwp.",
+      ".w.......w.",
+      ".w.......w.",
+      ".w...l...w.",
+      ".w.......w.",
+      ".w.......w.",
+      ".pwwwwwwwp.",
+      "uuuuuuuuuuu"
+    ],
+    [
+      "...........",
+      "nnnnnnnnnnn",
+      ".w.......w.",
+      ".w.......w.",
+      ".w.......w.",
+      ".w.......w.",
+      ".w.......w.",
+      "uuuuuuuuuuu",
+      "..........."
+    ],
+    [
+      "...........",
+      "...........",
+      "nnnnnnnnnnn",
+      ".w.......w.",
+      ".w.......w.",
+      ".w.......w.",
+      "uuuuuuuuuuu",
+      "...........",
+      "..........."
+    ],
+    [
+      "...........",
+      "...........",
+      "...........",
+      "nnnnnnnnnnn",
+      ".w.......w.",
+      "uuuuuuuuuuu",
+      "...........",
+      "...........",
+      "..........."
+    ],
+    [
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+      "rrrrrrrrrrr",
+      "...........",
+      "...........",
+      "...........",
+      "..........."
+    ]
+  ]
+}

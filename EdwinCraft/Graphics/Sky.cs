@@ -19,6 +19,11 @@ public sealed class Sky : IDisposable
         _vao = gl.GenVertexArray();
     }
 
+    /// <summary>How far the stars have turned, in radians (<see cref="DayCycle.SkyAngle"/>).</summary>
+    public float Angle { get; set; }
+    /// <summary>0 is new, 0.5 full (<see cref="DayCycle.MoonPhase"/>).</summary>
+    public float MoonPhase { get; set; } = 0.5f;
+
     /// <summary>Rotation-only inverse of view * projection, mapping clip space to view directions.</summary>
     public static Matrix4x4 InverseViewProjection(Matrix4x4 view, Matrix4x4 projection)
     {
@@ -39,6 +44,8 @@ public sealed class Sky : IDisposable
         _shader.SetUniform("uZenith", zenith);
         _shader.SetUniform("uSunDirection", sunDirection);
         _shader.SetUniform("uNight", night);
+        _shader.SetUniform("uSkyAngle", Angle);
+        _shader.SetUniform("uMoonPhase", MoonPhase);
         _shader.SetUniform("uCloudCover", cloudCover);
         _shader.SetUniform("uCloudOffset", cloudOffset);
         _shader.SetUniform("uCloudColor", cloudColor);

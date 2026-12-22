@@ -1,3 +1,4 @@
+using EdwinCraft.Core.Common;
 using EdwinCraft.Systems;
 using EdwinCraft.Audio;
 
@@ -7,7 +8,7 @@ public class SoundLibraryTests
 {
     private static readonly string[] OneShots =
         [.. Enum.GetValues<SoundMaterial>().SelectMany(m => new[] { SoundLibrary.BreakSound(m), SoundLibrary.StepSound(m) }).Distinct(),
-         SoundLibrary.Place, SoundLibrary.Splash];
+         SoundLibrary.Place, SoundLibrary.Splash, SoundLibrary.Land, SoundLibrary.Eat];
 
     private static int Peak(short[] s) => s.Max(v => Math.Abs((int)v));
 
@@ -85,13 +86,14 @@ public class SoundLibraryTests
     }
 
     [Theory]
-    [InlineData(1f, 50f, true, false, 1f)]
-    [InlineData(1f, 120f, true, false, 0.25f)]  // snow is quiet
-    [InlineData(1f, 50f, false, false, 0f)]     // sounds off
-    [InlineData(1f, 50f, true, true, 0f)]       // under water
-    [InlineData(0f, 50f, true, false, 0f)]      // dry weather
-    public void RainLoudnessFollowsWeatherAndPlace(float intensity, float eyeY, bool soundOn, bool underWater, float expected) =>
-        Assert.Equal(expected, EdwinCraft.Systems.Ambience.RainLoudness(intensity, new System.Numerics.Vector3(0, eyeY, 0), soundOn, underWater));
+    [InlineData(1f, PrecipitationKind.Rain, true, false, 1f)]
+    [InlineData(1f, PrecipitationKind.Snow, true, false, 0.25f)]  // snow is quiet
+    [InlineData(1f, PrecipitationKind.None, true, false, 0f)]     // desert
+    [InlineData(1f, PrecipitationKind.Rain, false, false, 0f)]    // sounds off
+    [InlineData(1f, PrecipitationKind.Rain, true, true, 0f)]      // under water
+    [InlineData(0f, PrecipitationKind.Rain, true, false, 0f)]     // dry weather
+    public void RainLoudnessFollowsWeatherAndPlace(float intensity, PrecipitationKind kind, bool soundOn, bool underWater, float expected) =>
+        Assert.Equal(expected, EdwinCraft.Systems.Ambience.RainLoudness(intensity, kind, soundOn, underWater));
 
     [Theory]
     [InlineData(1f, 0f, true, false, 0f)]           // day
@@ -111,4 +113,12 @@ public class SoundLibraryTests
     [InlineData(1f, 0f, true, true, 0f)]            // underground or in the snow
     public void BirdsSingByDayOutdoorsWhenDry(float daylight, float rain, bool soundOn, bool away, float expected) =>
         Assert.Equal(expected, EdwinCraft.Systems.Ambience.BirdLoudness(daylight, rain, soundOn, away), 3);
+
+    [Theory]
+    [InlineData(0f, true, false, 0.25f)]            // clear weather
+    [InlineData(1f, true, false, 0.6f)]             // heavy rain
+    [InlineData(0.5f, false, false, 0f)]            // sounds off
+    [InlineData(0.5f, true, true, 0f)]              // underground or under water
+    public void WindBlowsOutdoorsLouderInRain(float rain, bool soundOn, bool underground, float expected) =>
+        Assert.Equal(expected, EdwinCraft.Systems.Ambience.WindLoudness(rain, soundOn, underground), 3);
 }

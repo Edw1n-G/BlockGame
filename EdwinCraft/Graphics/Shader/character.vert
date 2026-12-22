@@ -21,6 +21,8 @@ uniform float uAmbient;
 out vec3 fragColor;
 out vec2 fragUv;
 out float fragHorizontalDistance;
+out vec3 fragCarriedLight;
+#include "carried_light.glsl"
 
 void main()
 {
@@ -36,4 +38,5 @@ void main()
     fragColor = aColor * light;
     fragUv = aUv;
     fragHorizontalDistance = length(relative.xz);
+    fragCarriedLight = carriedLight(relative.xyz, vec3(0.0));
 }

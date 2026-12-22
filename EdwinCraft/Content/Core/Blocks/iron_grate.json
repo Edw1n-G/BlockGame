@@ -1,0 +1,21 @@
+{
+  "name": "Iron Grate",
+  "tags": [
+    "tag:block",
+    "tag:mineable_pickaxe",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 3,
+    "isSolid": true,
+    "isTransparent": true,
+    "seeThrough": true,
+    "lightEmission": 0,
+    "sound": "stone"
+  },
+  "textures": {
+    "top": "core:iron_grate",
+    "bottom": "core:iron_grate",
+    "sides": "core:iron_grate"
+  }
+}

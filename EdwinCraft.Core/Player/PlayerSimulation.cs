@@ -1,4 +1,5 @@
 using System.Numerics;
+using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.PhysicsSystem;
 
 namespace EdwinCraft.Core.Player;
@@ -33,11 +34,13 @@ public sealed class PlayerSimulation
     /// <param name="isSolid">Whether a block cell stops bodies (unloaded cells should count as solid).</param>
     /// <param name="isFluid">Whether a block cell holds fluid (swimming).</param>
     /// <param name="flySpeed">Flight speed in blocks per second (a session rule).</param>
-    public PlayerSimulation(Func<int, int, int, bool> isSolid, Func<int, int, int, bool>? isFluid, float flySpeed)
+    /// <param name="shapeAt">What shape the block in a solid cell has, see <see cref="PlayerBody"/>.</param>
+    public PlayerSimulation(Func<int, int, int, bool> isSolid, Func<int, int, int, bool>? isFluid, float flySpeed,
+        Func<int, int, int, BlockShape>? shapeAt = null)
     {
         ArgumentNullException.ThrowIfNull(isSolid);
         if (!float.IsFinite(flySpeed) || flySpeed < 0) throw new ArgumentOutOfRangeException(nameof(flySpeed));
-        _body = new PlayerBody(Vector3.Zero, isSolid, isFluid);
+        _body = new PlayerBody(Vector3.Zero, isSolid, isFluid, shapeAt: shapeAt);
         FlySpeed = flySpeed;
     }
 

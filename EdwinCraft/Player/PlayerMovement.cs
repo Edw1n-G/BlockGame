@@ -80,6 +80,9 @@ public class PlayerMovement : IDisposable
         else _activeCamera.Position += offset;
     }
 
+    /// <summary>Stands still instead of reading input: a menu is open while a server keeps moving the player.</summary>
+    public void Hold() => LastCommand = new PlayerCommand(default, _player.Camera.Yaw);
+
     public void LookUpdate(Vector2 mousePosition)
     {
         if (_input is RealMovementInput real) real.LookUpdate(mousePosition);

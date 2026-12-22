@@ -1,0 +1,91 @@
+using System.Numerics;
+using EdwinCraft.Core.Characters;
+
+namespace EdwinCraft.Networking;
+
+/// <summary>
+/// The NPCs of a server: one <see cref="NpcPopulation"/> around all players, run on the server's tick, so everyone
+/// meets the same characters. Each player gets those around them in snapshots; punches are checked like those between
+/// players (<see cref="ServerCombat"/>) and go out to everyone. Owner-thread only.
+/// </summary>
+public sealed class ServerNpcs
+{
+    /// <summary>Snapshots go out every this many ticks (10 per second at 60 Hz): strolling needs less than players do.</summary>
+    public const int SnapshotEveryTicks = 6;
+    /// <summary>Players hear of NPCs this near; a little farther than they are removed at, so that they do not flicker there.</summary>
+    public const float ViewDistance = NpcPopulation.DespawnDistance + 8;
+
+    private readonly NpcPopulation _population;
+    private readonly ServerPlayers _players;
+    private readonly ServerCombat _combat;
+    private readonly Dictionary<CharacterModel, byte> _kinds = [];
+    private readonly string[] _names;
+    private readonly List<Vector3> _feet = [];
+    private readonly List<(int Attacker, int Npc)> _hits = [];
+
+    public ServerNpcs(NpcPopulation population, ServerPlayers players, ServerCombat combat)
+    {
+        _population = population;
+        _players = players;
+        _combat = combat;
+        foreach (var kind in population.Kinds.Take(Protocol.MaxNpcKinds)) _kinds[kind] = (byte)_kinds.Count;
+        _names = _kinds.Keys.Select(k => k.Name).ToArray();
+    }
+
+    public int Count => _population.Npcs.Count;
+
+    /// <summary>Lets the NPCs live for one tick around <paramref name="players"/>; without players there are none.</summary>
+    public void Advance(double seconds, IEnumerable<ConnectedPlayer> players)
+    {
+        _feet.Clear();
+        foreach (var player in players)
+            if (_players.StateOf(player.PlayerId) is { } state) _feet.Add(state.Feet);
+        _population.Update((float)seconds, _feet);
+        _population.Entities.Tick((float)seconds);
+    }
+
+    /// <summary>Tells a joining player that the server has the NPCs, and which kinds.</summary>
+    public NpcKindsPacket KindsFor(ConnectedPlayer player) => new(player.ConnectionGeneration, _names);
+
+    /// <summary>The NPCs around a player, the nearest ones when there are too many for one packet.</summary>
+    public NpcSnapshotPacket SnapshotFor(ConnectedPlayer viewer)
+    {
+        var near = new List<(float Distance, WireNpc Npc)>();
+        if (_players.StateOf(viewer.PlayerId) is { } state)
+            foreach (var npc in _population.Npcs)
+            {
+                var feet = npc.Body.Position;
+                float distance = new Vector2(feet.X - state.Feet.X, feet.Z - state.Feet.Z).Length();
+                if (distance <= ViewDistance && _kinds.TryGetValue(npc.Animator.Model, out byte kind))
+                    near.Add((distance, new WireNpc(npc.Id, kind, feet, npc.Yaw, npc.Action, (byte)Math.Clamp(npc.Health, 0, 255), npc.KnockedOut)));
+            }
+        if (near.Count > Protocol.MaxNpcsPerSnapshot)
+        {
+            near.Sort((a, b) => a.Distance.CompareTo(b.Distance));
+            near.RemoveRange(Protocol.MaxNpcsPerSnapshot, near.Count - Protocol.MaxNpcsPerSnapshot);
+        }
+        return new NpcSnapshotPacket(viewer.ConnectionGeneration, _players.Tick, near.ConvertAll(n => n.Npc));
+    }
+
+    public void Admit(ConnectedPlayer sender, NpcHitPacket packet)
+    {
+        if (sender.ConnectionGeneration != packet.ConnectionGeneration || _players.StateOf(sender.PlayerId) is not { } attacker) return;
+        // It may have gone, or fallen over, while the packet was on its way.
+        if (_population.Npcs.FirstOrDefault(n => n.Id == packet.NpcId) is not { KnockedOut: false } npc) return;
+        var body = npc.Animator.Model.Body;
+        float reach = MathF.Max(body.Front, body.Back) - CharacterBody.Person.Front;
+        if (!_combat.Lands(sender.PlayerId, attacker.Eye, npc.Body.Position + new Vector3(0, body.Height / 2, 0), MathF.Max(0, reach))) return;
+        if (npc.Hit(attacker.Eye, Damage)) _hits.Add((sender.PlayerId, npc.Id));
+    }
+
+    /// <summary>What one punch takes from an NPC (hits).</summary>
+    public const float Damage = 1;
+
+    /// <summary>Hits counted since the last call.</summary>
+    public List<(int Attacker, int Npc)> Drain()
+    {
+        var hits = new List<(int, int)>(_hits);
+        _hits.Clear();
+        return hits;
+    }
+}

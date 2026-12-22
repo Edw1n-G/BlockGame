@@ -1,0 +1,22 @@
+{
+  "name": "Bricks",
+  "tags": [
+    "tag:block",
+    "tag:mineable_pickaxe",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 2,
+    "isSolid": true,
+    "isTransparent": false,
+    "lightEmission": 0,
+    "slab": "Brick Slab",
+    "stairs": "Brick Stairs",
+    "sound": "stone"
+  },
+  "textures": {
+    "top": "core:bricks",
+    "bottom": "core:bricks",
+    "sides": "core:bricks"
+  }
+}

@@ -1,0 +1,96 @@
+// A flat-roofed house of sandstone.
+{
+  "weight": 3,
+  "inhabited": true,
+  "biomes": ["desert"],
+  "foundation": "core:sandstone",
+  "blocks": {
+    "d": "core:door",
+    "s": "core:sandstone",
+    "p": "core:polished_stone",
+    "i": "core:iron_grate",
+    "b": "core:bed",
+    "t": "core:chest",
+    "l": "core:lantern"
+  },
+  // What the chest may hold when it is found.
+  "loot": [
+    { "block": "core:sandstone", "count": 12, "chance": 0.7 },
+    { "block": "core:glass", "count": 6, "chance": 0.6 },
+    { "block": "core:water", "count": 2, "chance": 0.5 },
+    { "block": "core:iron_ore", "count": 5, "chance": 0.4 },
+    { "block": "core:apple", "count": 3, "chance": 0.4 }
+  ],
+  "layers": [
+    [
+      "sssssssss",
+      "sppppppps",
+      "sppppppps",
+      "sppppppps",
+      "sppppppps",
+      "sppppppps",
+      "sppppppps",
+      "sssssssss"
+    ],
+    [
+      "ssssdssss",
+      "s.......s",
+      "s.......s",
+      "s.......s",
+      "s.......s",
+      "s.......s",
+      "sbt.....s",
+      "sssssssss"
+    ],
+    [
+      "ssssdssss",
+      "s.......s",
+      "s.......s",
+      "s.......s",
+      "s.......s",
+      "s.......s",
+      "s.......s",
+      "sssssssss"
+    ],
+    [
+      "ssisssiss",
+      "s.......s",
+      "s.......s",
+      "i.......i",
+      "s.......s",
+      "s.......s",
+      "s.......s",
+      "ssisssiss"
+    ],
+    [
+      "sssssssss",
+      "s.......s",
+      "s.......s",
+      "s...l...s",
+      "s.......s",
+      "s.......s",
+      "s.......s",
+      "sssssssss"
+    ],
+    [
+      "sssssssss",
+      "sssssssss",
+      "sssssssss",
+      "sssssssss",
+      "sssssssss",
+      "sssssssss",
+      "sssssssss",
+      "sssssssss"
+    ],
+    [
+      "s.s.s.s.s",
+      "s.......s",
+      ".........",
+      "s.......s",
+      "s.......s",
+      ".........",
+      "s.......s",
+      "s.s.s.s.s"
+    ]
+  ]
+}

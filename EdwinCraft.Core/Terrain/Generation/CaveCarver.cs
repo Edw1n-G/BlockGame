@@ -20,7 +20,7 @@ public static class CaveCarver
 
     /// <summary>
     /// Fills <paramref name="carve"/> (16³, x*256 + y*16 + z) with whether each block is inside a tunnel.
-    /// Returns false (and leaves the mask untouched) when the chunk lies entirely above <see cref="MaxY"/>.
+    /// Returns false (and leaves the mask untouched) when no tunnel can touch the chunk, as above <see cref="MaxY"/>.
     /// With <paramref name="border"/> the mask is 18³ and includes the neighbors' nearest cells, each as its own chunk
     /// computes it (the noise grid stays aligned to the chunk).
     /// </summary>
@@ -30,46 +30,54 @@ public static class CaveCarver
         if (chunkStartY - (border ? stepSize : 0) >= MaxY) return false;
         if (border) { chunkStartX -= Grid * stepSize; chunkStartY -= Grid * stepSize; chunkStartZ -= Grid * stepSize; }
         Span<float> a = stackalloc float[gridPoints * gridPoints * gridPoints];
-        Span<float> b = stackalloc float[gridPoints * gridPoints * gridPoints];
         for (int gx = 0; gx < gridPoints; gx++)
         for (int gy = 0; gy < gridPoints; gy++)
         for (int gz = 0; gz < gridPoints; gz++)
-        {
-            int px = chunkStartX + gx * Grid * stepSize;
-            float wy = (chunkStartY + gy * Grid * stepSize) / Scale;
-            int pz = chunkStartZ + gz * Grid * stepSize;
-            int i = (gx * gridPoints + gy) * gridPoints + gz;
-            a[i] = Blended(seed, px, wy, pz, false);
-            b[i] = Blended(seed, px, wy, pz, true);
-        }
+            a[(gx * gridPoints + gy) * gridPoints + gz] = Sample(gx, gy, gz, false);
 
         // A grid cell can hold a tunnel only if both fields reach the middle band somewhere between its corners
-        // (interpolation stays within the corner values); most cells don't, and skip the per-block interpolation.
-        int cellsPerAxis = gridPoints - 1;
-        Span<bool> maybe = stackalloc bool[cellsPerAxis * cellsPerAxis * cellsPerAxis];
-        for (int gx = 0; gx < cellsPerAxis; gx++)
-        for (int gy = 0; gy < cellsPerAxis; gy++)
-        for (int gz = 0; gz < cellsPerAxis; gz++)
-            maybe[(gx * cellsPerAxis + gy) * cellsPerAxis + gz] =
-                ReachesBand(a, gridPoints, gx, gy, gz) && ReachesBand(b, gridPoints, gx, gy, gz);
-
-        for (int x = 0; x < size; x++)
-        for (int y = 0; y < size; y++)
+        // (interpolation stays within the corner values). Most cells don't: they skip the per-block interpolation, and
+        // the second field is sampled only at the corners of cells the first one leaves over.
+        Span<float> b = stackalloc float[gridPoints * gridPoints * gridPoints];
+        b.Fill(float.NaN);
+        bool any = false;
+        for (int gx = 0; gx < gridPoints - 1; gx++)
+        for (int gy = 0; gy < gridPoints - 1; gy++)
         {
-            bool tooHigh = chunkStartY + (first + y) * stepSize >= MaxY;
-            for (int z = 0; z < size; z++)
+            if (chunkStartY + gy * Grid * stepSize >= MaxY) break;
+            for (int gz = 0; gz < gridPoints - 1; gz++)
             {
-                int index = (x * size + y) * size + z;
-                if (tooHigh || !maybe[(((first + x) / Grid * cellsPerAxis) + (first + y) / Grid) * cellsPerAxis + (first + z) / Grid])
+                if (!ReachesBand(a, gridPoints, gx, gy, gz)) continue;
+                for (int i = 0; i < 8; i++)
                 {
-                    carve[index] = false;
-                    continue;
+                    int px = gx + (i >> 2), py = gy + ((i >> 1) & 1), pz = gz + (i & 1);
+                    ref float corner = ref b[(px * gridPoints + py) * gridPoints + pz];
+                    if (float.IsNaN(corner)) corner = Sample(px, py, pz, true);
                 }
-                float na = Interpolate(a, gridPoints, first + x, first + y, first + z), nb = Interpolate(b, gridPoints, first + x, first + y, first + z);
-                carve[index] = MathF.Abs(na - 0.5f) < Width && MathF.Abs(nb - 0.5f) < Width;
+                if (!ReachesBand(b, gridPoints, gx, gy, gz)) continue;
+                if (!any) carve.Clear();
+                any = true;
+                CarveCell(carve, a, b, gx, gy, gz);
             }
         }
-        return true;
+        return any;
+
+        float Sample(int gx, int gy, int gz, bool second) => Blended(seed, chunkStartX + gx * Grid * stepSize,
+            (chunkStartY + gy * Grid * stepSize) / Scale, chunkStartZ + gz * Grid * stepSize, second);
+
+        void CarveCell(Span<bool> carve, ReadOnlySpan<float> a, ReadOnlySpan<float> b, int gx, int gy, int gz)
+        {
+            // Grid coordinates of the cell's blocks; with a border, the outermost cells lie mostly outside the mask.
+            int x1 = Math.Min((gx + 1) * Grid, first + size), y1 = Math.Min((gy + 1) * Grid, first + size), z1 = Math.Min((gz + 1) * Grid, first + size);
+            for (int x = Math.Max(gx * Grid, first); x < x1; x++)
+            for (int y = Math.Max(gy * Grid, first); y < y1; y++)
+            {
+                if (chunkStartY + y * stepSize >= MaxY) break;
+                for (int z = Math.Max(gz * Grid, first); z < z1; z++)
+                    carve[((x - first) * size + y - first) * size + z - first] =
+                        MathF.Abs(Interpolate(a, gridPoints, x, y, z) - 0.5f) < Width && MathF.Abs(Interpolate(b, gridPoints, x, y, z) - 0.5f) < Width;
+            }
+        }
     }
 
     // A small margin keeps rounding in the interpolation from carving a block this test ruled out.

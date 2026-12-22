@@ -1,0 +1,20 @@
+{
+  "name": "Snow Bricks",
+  "tags": [
+    "tag:block",
+    "tag:mineable_shovel",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.7,
+    "isSolid": true,
+    "isTransparent": false,
+    "lightEmission": 0,
+    "sound": "snow"
+  },
+  "textures": {
+    "top": "core:snow_bricks",
+    "bottom": "core:snow_bricks",
+    "sides": "core:snow_bricks"
+  }
+}

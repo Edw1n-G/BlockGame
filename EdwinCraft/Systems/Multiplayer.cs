@@ -60,7 +60,8 @@ public sealed class PendingJoin(NetworkClient client, string server, GameSetting
 /// <summary>
 /// Playing on a server: the server simulates the player on its own tick, this system sends one predicted command per
 /// 60 Hz tick (<see cref="PlayerReplicationClient"/>), puts the camera at the predicted eyes every frame (blended
-/// between ticks) and shows the other players with the player figure. Blocks the player changes (every change a
+/// between ticks) and shows the other players with the player figure and the
+/// server's NPCs (<see cref="ClientNpcs"/>). Blocks the player changes (every change a
 /// break or place makes through <see cref="Core.Rules.BlockRules"/>) go to the server, and the server's block changes
 /// are applied here; changes for chunks that are not loaded wait until they are. When the connection ends, local
 /// movement takes over again and the overlay says why.
@@ -77,6 +78,7 @@ public sealed class Multiplayer : IGameSystem
     private readonly List<BlockChange> _outgoing = new();
     // Server changes for cells whose chunk is not loaded yet, applied once it is.
     private readonly Dictionary<(int X, int Y, int Z), ushort> _waiting = new();
+    private readonly ClientNpcs _npcs = new();
     private bool _synced;
     private bool _ended;
 
@@ -88,10 +90,12 @@ public sealed class Multiplayer : IGameSystem
         _cast = cast;
         _world = world;
         _rules = rules;
-        _replication = new PlayerReplicationClient(join.Client, world.IsSolidForMovement, world.IsFluid);
+        _replication = new PlayerReplicationClient(join.Client, world.IsSolidForMovement, world.IsFluid, shapeAt: world.ShapeAt);
         movement.NetworkDriven = true;
         rules.Changed += OnLocalChange;
+        player.RespawnOnServer = SendRespawn;
         join.Client.PacketReceived += OnPacket;
+        if (cast != null) cast.ServerNpcs = ServerNpcs;
     }
 
     /// <summary>Server block changes applied so far, and ones still waiting for their chunk.</summary>
@@ -115,6 +119,27 @@ public sealed class Multiplayer : IGameSystem
         if (!_ended && _replication.Network.Welcome is { } welcome) _replication.Network.Send(new HitPacket(welcome.ConnectionGeneration, targetId));
     }
 
+    /// <summary>Raised when the server reports a punch on one of its NPCs: attacker id and the NPC.</summary>
+    public event Action<int, Core.Entities.Entity>? NpcHit;
+
+    /// <summary>Asks the server to count a punch on one of its NPCs.</summary>
+    public void SendNpcHit(int npcId)
+    {
+        if (!_ended && _replication.Network.Welcome is { } welcome) _replication.Network.Send(new NpcHitPacket(welcome.ConnectionGeneration, npcId));
+    }
+
+    // Null while this game has to bring its own NPCs.
+    private IEnumerable<Core.Characters.NpcState>? ServerNpcs()
+    {
+        if (_ended || !_npcs.Active) return null;
+        return _replication.Players is { NewestTick: { } tick } players ? _npcs.States(tick, players.TicksSinceNewest) : [];
+    }
+
+    private void SendRespawn((int X, int Y, int Z)? bed)
+    {
+        if (_replication.Network.Welcome is { } welcome) _replication.Network.Send(new RespawnPacket(welcome.ConnectionGeneration, bed));
+    }
+
     /// <summary>Raised for every tree change the server relays (other players' and this player's own echo).</summary>
     public event Action<TreeEvent>? TreeChanged;
 
@@ -124,8 +149,53 @@ public sealed class Multiplayer : IGameSystem
         if (!_ended && _replication.Network.Welcome is { } welcome) _replication.Network.Send(new TreeEditsPacket(welcome.ConnectionGeneration, [change]));
     }
 
+    /// <summary>Raised when the server says what is in a chest and what this player gets from it.</summary>
+    public event Action<ChestContentsPacket>? ChestAnswered;
+
+    /// <summary>Asks the server to move blocks into (positive) or out of a chest, or only what is in it; false once the connection ended.</summary>
+    public bool SendChest(int x, int y, int z, ushort block, short amount) =>
+        !_ended && _replication.Network.Welcome is { } welcome &&
+        _replication.Network.Send(new ChestMovePacket(welcome.ConnectionGeneration, x, y, z, block, amount)) == SendResult.Sent;
+
+    /// <summary>Whether the server still runs the world, also while this player has a menu open.</summary>
+    public bool Connected => !_ended;
+
+    /// <summary>Raised when the server sends its clocks: time of day, weather seconds and the length of a day.</summary>
+    public event Action<WorldClockPacket>? ClockReceived;
+
+    /// <summary>
+    /// Tells the server this player went to bed and returns true; false once the connection ended, when the local clock
+    /// decides again. The server skips the night when everyone sleeps.
+    /// </summary>
+    public bool Sleep()
+    {
+        if (_ended || _replication.Network.Welcome is not { } welcome) return false;
+        _replication.Network.Send(new SleepPacket(welcome.ConnectionGeneration));
+        return true;
+    }
+
+    /// <summary>Whether someone else is on the server.</summary>
+    public bool HasOthers => _replication.Players?.RemotePlayers().Count > 0;
+
     private void OnPacket(Packet packet)
     {
+        if (_npcs.OnPacket(packet)) return;
+        if (packet is NpcHurtPacket hurt)
+        {
+            if (hurt.AttackerId != PlayerId) _cast?.RemotePunch(hurt.AttackerId);
+            if (_cast?.HurtShared(hurt.NpcId) is { } npc) NpcHit?.Invoke(hurt.AttackerId, npc);
+            return;
+        }
+        if (packet is WorldClockPacket clock)
+        {
+            ClockReceived?.Invoke(clock);
+            return;
+        }
+        if (packet is ChestContentsPacket chest)
+        {
+            ChestAnswered?.Invoke(chest);
+            return;
+        }
         if (packet is TreeChangesPacket trees)
         {
             foreach (var change in trees.Events) TreeChanged?.Invoke(change);
@@ -175,6 +245,7 @@ public sealed class Multiplayer : IGameSystem
     public void Update(float seconds)
     {
         if (_ended) return;
+        _replication.Held = _player.HeldBlockId;
         _replication.Update(seconds, Sample);
         if (_outgoing.Count > 0 && _replication.Network.Welcome is { } welcome)
         {
@@ -190,6 +261,7 @@ public sealed class Multiplayer : IGameSystem
             // The server is gone: play on locally.
             _ended = true;
             _movement.NetworkDriven = false;
+            _player.RespawnOnServer = null;
             _cast?.UpdateRemotePlayers(seconds, []);
             Console.WriteLine($"[Multiplayer] {Status}");
             return;
@@ -197,18 +269,21 @@ public sealed class Multiplayer : IGameSystem
         if (_replication.Players is not { HasState: true } players) return;
         float alpha = (float)Math.Clamp(_replication.TickAlpha, 0, 1);
         var feet = Vector3.Lerp(players.PreviousPredicted.Feet, players.Predicted.Feet, alpha);
-        _player.SetPosition(feet + new Vector3(0, PlayerBody.EyeHeight, 0));
-        _cast?.UpdateRemotePlayers(seconds, players.RemotePlayers().Select(p => (p.PlayerId, p.Position, p.YawDegrees, p.Walking)).ToList());
+        _player.Follow(players.Predicted, feet, seconds, moved: players.Epoch != _epoch);
+        _epoch = players.Epoch;
+        _cast?.UpdateRemotePlayers(seconds, players.RemotePlayers().Select(p => (p.PlayerId, p.Position, p.YawDegrees, p.Walking, p.Held)).ToList());
     }
 
     private float _sinceWaitingCheck;
+    private byte _epoch;
 
     private PlayerReplicationClient.TickInput Sample()
     {
         if (!_synced && _replication.Players is { HasState: true } players)
         {
-            // Before the first command: start in the mode the server has the player in.
+            // Before the first command: start in the mode the server has the player in, looking where they looked when they left.
             _synced = true;
+            _player.Look(players.Predicted.YawDegrees, players.Predicted.PitchDegrees);
             if (players.Predicted.Walking != _player.IsWalking) _player.ToggleWalkMode();
         }
         var command = _movement.LastCommand;
@@ -218,6 +293,8 @@ public sealed class Multiplayer : IGameSystem
     public void Exit()
     {
         _rules.Changed -= OnLocalChange;
+        _player.RespawnOnServer = null;
+        if (_cast != null) _cast.ServerNpcs = null;
         _join.Client.PacketReceived -= OnPacket;
         _movement.NetworkDriven = false;
         var client = _join.Client;

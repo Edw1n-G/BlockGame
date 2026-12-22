@@ -97,6 +97,10 @@ public class DedicatedServerTests
                 server.Shutdown();
             }
         }
-        finally { File.Delete(path); }
+        finally
+        {
+            File.Delete(path);
+            File.Delete(ClockStore.PathFor(path));
+        }
     }
 }

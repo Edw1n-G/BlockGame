@@ -1,14 +1,15 @@
 namespace EdwinCraft.Core.Vegetation;
 
 /// <summary>
-/// Small procedural RGBA textures for trees, in the game's low-resolution look: three barks and two leaf cards
-/// (transparent where there is no leaf). Layer order matches <see cref="BarkLayer"/> and <see cref="LeafLayer"/>.
+/// Small procedural RGBA textures for trees, in the game's low-resolution look: three barks, two leaf cards
+/// (transparent where there is no leaf) and the skin of fruit. Layer order matches <see cref="BarkLayer"/> and <see cref="LeafLayer"/>.
 /// Generated, not loaded, so the headless tools and tests can build tree meshes without image files.
 /// </summary>
 public static class TreeTextures
 {
     public const int Size = 32;
-    public const int LayerCount = 5;
+    public const int LayerCount = 6;
+    public const ushort FruitLayer = 5;
 
     public static int BarkLayer(BarkKind bark) => (int)bark;
     public static int LeafLayer(LeafKind leaf) => 3 + (int)leaf;
@@ -26,7 +27,8 @@ public static class TreeTextures
                 case 1: Birch(span); break;
                 case 2: Spruce(span); break;
                 case 3: Broad(span); break;
-                default: Needle(span); break;
+                case 4: Needle(span); break;
+                default: Fruit(span); break;
             }
         }
         return data;
@@ -58,6 +60,19 @@ public static class TreeTextures
         span[i + 1] = (byte)Math.Clamp(g * 255, 0, 255);
         span[i + 2] = (byte)Math.Clamp(b * 255, 0, 255);
         span[i + 3] = (byte)Math.Clamp(a * 255, 0, 255);
+    }
+
+    // Around a fruit from left to right, stalk to bottom from row 0 on: a light side, a dark hollow at the stalk. The species colours it.
+    private static void Fruit(Span<byte> span)
+    {
+        for (int y = 0; y < Size; y++)
+        for (int x = 0; x < Size; x++)
+        {
+            float v = 1.05f - 0.45f * y / Size + 0.08f * Hash(x, y, 10);
+            if (y < 4) v *= 0.45f;
+            bool shine = x % 16 is > 3 and < 7 && y is > 9 and < 13;
+            Put(span, x, y, shine ? 1.3f : v, shine ? 1.3f : v, shine ? 1.3f : v);
+        }
     }
 
     // Deep vertical furrows with lighter ridges.

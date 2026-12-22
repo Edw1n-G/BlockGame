@@ -1,0 +1,31 @@
+// A dairy cow: grazes in small herds, swishes its tail.
+{
+  "npc": { "weight": 3, "biomes": ["meadow", "plains"], "animal": true, "herd": 4, "homeRadius": 12 },
+  "body": { "width": 0.8, "height": 1.35, "front": 1.0, "back": 0.85 },
+  "walkSpeed": 1.0,
+  "mesh": "cow.glb",
+  "clips": {
+    // Lowers the head to the grass, chews, looks up again.
+    "idle": { "length": 7, "keys": {
+      "body": [ { "time": 0, "move": [0, 0, 0] }, { "time": 3.5, "move": [0, 0.01, 0] } ],
+      "head": [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 0.8, "rotate": [0, 12, 0] }, { "time": 1.6, "rotate": [4, 0, 0] },
+                { "time": 2.6, "rotate": [72, 0, 0] }, { "time": 3.0, "rotate": [66, 3, 0] }, { "time": 3.4, "rotate": [72, 0, 0] },
+                { "time": 3.8, "rotate": [66, -3, 0] }, { "time": 4.2, "rotate": [72, 0, 0] }, { "time": 5.4, "rotate": [0, 0, 0] },
+                { "time": 6.2, "rotate": [0, -10, 0] } ],
+      "tail": [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 0.5, "rotate": [0, 0, 24] }, { "time": 1.0, "rotate": [0, 0, -20] },
+                { "time": 1.5, "rotate": [0, 0, 0] }, { "time": 4.5, "rotate": [0, 0, 0] }, { "time": 5.0, "rotate": [0, 0, -26] },
+                { "time": 5.5, "rotate": [0, 0, 14] }, { "time": 6.0, "rotate": [0, 0, 0] } ]
+    } },
+    "walk": { "length": 1.1, "speed": 1.0, "keys": {
+      "body":  [ { "time": 0, "move": [0, 0, 0], "rotate": [0, 0, 1.5] }, { "time": 0.275, "move": [0, 0.015, 0] },
+                 { "time": 0.55, "move": [0, 0, 0], "rotate": [0, 0, -1.5] }, { "time": 0.825, "move": [0, 0.015, 0] } ],
+      "head":  [ { "time": 0, "rotate": [5, 0, 0] }, { "time": 0.275, "rotate": [-2, 0, 0] }, { "time": 0.55, "rotate": [5, 0, 0] }, { "time": 0.825, "rotate": [-2, 0, 0] } ],
+      "tail":  [ { "time": 0, "rotate": [0, 0, 8] }, { "time": 0.55, "rotate": [0, 0, -8] } ],
+      // Four-beat gait: hind foot, then the front foot on the same side.
+      "legBL": [ { "time": 0, "rotate": [-22, 0, 0] }, { "time": 0.7, "rotate": [22, 0, 0] } ],
+      "legFL": [ { "time": 0.275, "rotate": [-22, 0, 0] }, { "time": 0.975, "rotate": [22, 0, 0] } ],
+      "legBR": [ { "time": 0.15, "rotate": [22, 0, 0] }, { "time": 0.55, "rotate": [-22, 0, 0] } ],
+      "legFR": [ { "time": 0.425, "rotate": [22, 0, 0] }, { "time": 0.825, "rotate": [-22, 0, 0] } ]
+    } }
+  }
+}

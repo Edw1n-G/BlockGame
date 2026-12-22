@@ -1,16 +1,36 @@
 namespace EdwinCraft.Core.Terrain.Chunks;
 
+/// <summary>What a mesh is for, most important first; see <see cref="MeshPageAllocator.CanAllocate"/>.</summary>
+public enum MeshUse
+{
+    /// <summary>A chunk the player has just changed.</summary>
+    Edit,
+    /// <summary>Full-detail terrain around the player.</summary>
+    Near,
+    /// <summary>Far terrain (LOD 1 and up). A coarser parent is drawn while it waits.</summary>
+    Far
+}
+
 /// <summary>Main-thread page ownership, independent of graphics APIs. Slab IDs remain stable until retirement.</summary>
 public sealed class MeshPageAllocator
 {
     public const int SlabBytes = 128 * 1024 * 1024;
     public const int PageFaces = 512;
     public const double EmptySlabSeconds = 3;
+    /// <summary>
+    /// Room far terrain leaves to near terrain, at most half of the budget. Far terrain takes all it gets, so without this
+    /// a small budget (GPUs that report little free memory) is full before the ground around the player is uploaded.
+    /// </summary>
+    public const int NearReserveBytes = 128 * 1024 * 1024;
+    /// <summary>Room streaming leaves to edited chunks, at most 1/16 of the budget. An edit needs it for one frame only,
+    /// until the chunk's old mesh is freed.</summary>
+    public const int EditReserveBytes = 8 * 1024 * 1024;
     private readonly Dictionary<int, Slab> _slabs = new();
     private int _nextSlab;
     public int FacesPerPage { get; }
     public int BytesPerSlab { get; }
     public int PagesPerSlab { get; }
+    private int PageBytes => FacesPerPage * 8;
     private int _maxSlabs;
     public int MaxSlabs
     {
@@ -19,6 +39,8 @@ public sealed class MeshPageAllocator
     }
     public int SlabCount => _slabs.Count;
     public int UsedPages { get; private set; }
+    /// <summary>Pages held by far terrain, part of <see cref="UsedPages"/>.</summary>
+    public int FarPages { get; private set; }
     public long UsedFaces { get; private set; }
     public long ReservedBytes => (long)SlabCount * BytesPerSlab;
     public long PaddingBytes => (long)UsedPages * FacesPerPage * 8 - UsedFaces * 8;
@@ -39,8 +61,9 @@ public sealed class MeshPageAllocator
         private readonly Run[] _runs;
         public ReadOnlySpan<Run> Runs => _runs;
         public int FaceCount { get; }
-        internal Allocation(MeshPageAllocator owner, Run[] runs, int faces)
-        { Owner = owner; _runs = runs; FaceCount = faces; }
+        internal readonly bool Far;
+        internal Allocation(MeshPageAllocator owner, Run[] runs, int faces, bool far)
+        { Owner = owner; _runs = runs; FaceCount = faces; Far = far; }
     }
 
     public MeshPageAllocator(int slabBytes = SlabBytes, int pageFaces = PageFaces, int maxSlabs = 0)
@@ -53,7 +76,8 @@ public sealed class MeshPageAllocator
     }
 
     /// <summary>Failure leaves ownership unchanged. Fill the fullest available slab first, including fragmented free pages.</summary>
-    public bool TryAllocate(int faces, out Allocation? allocation)
+    /// <remarks>Only checks the space itself; ask <see cref="CanAllocate"/> first to keep the reserves.</remarks>
+    public bool TryAllocate(int faces, out Allocation? allocation, bool far = false)
     {
         if (faces <= 0) throw new ArgumentOutOfRangeException(nameof(faces));
         allocation = null;
@@ -80,16 +104,27 @@ public sealed class MeshPageAllocator
             }
         }
         UsedPages += pages; UsedFaces += faces;
-        allocation = new(this, runs.ToArray(), faces);
+        if (far) FarPages += pages;
+        allocation = new(this, runs.ToArray(), faces, far);
         return true;
     }
 
-    public bool CanAllocate(int faces)
+    /// <summary>
+    /// Whether a mesh fits now without touching the room kept for more important ones (<see cref="NearReserveBytes"/>,
+    /// <see cref="EditReserveBytes"/>).
+    /// </summary>
+    public bool CanAllocate(int faces, MeshUse use = MeshUse.Edit)
     {
         if (faces < 0) throw new ArgumentOutOfRangeException(nameof(faces));
         long available = (long)Math.Max(0, MaxSlabs - SlabCount) * PagesPerSlab;
         foreach (var slab in _slabs.Values) available += slab.Free.Count;
-        return ((long)faces + FacesPerPage - 1) / FacesPerPage <= available;
+        long pages = ((long)faces + FacesPerPage - 1) / FacesPerPage;
+        // Empty meshes need no page.
+        if (pages == 0) return true;
+        long capacity = (long)Math.Max(MaxSlabs, SlabCount) * PagesPerSlab;
+        if (use != MeshUse.Edit) available -= Math.Min(EditReserveBytes / PageBytes, capacity / 16);
+        return pages <= available
+            && (use != MeshUse.Far || FarPages + pages <= capacity - Math.Min(NearReserveBytes / PageBytes, capacity / 2));
     }
 
     public void Free(Allocation allocation, double nowSeconds)
@@ -101,6 +136,7 @@ public sealed class MeshPageAllocator
             // Reverse push preserves ascending runs on the next allocation.
             for (int p = run.FirstPage + run.PageCount - 1; p >= run.FirstPage; p--) slab.Free.Push(p);
             UsedPages -= run.PageCount;
+            if (allocation.Far) FarPages -= run.PageCount;
             if (slab.Free.Count == PagesPerSlab) slab.EmptySince = nowSeconds;
         }
         UsedFaces -= allocation.FaceCount;

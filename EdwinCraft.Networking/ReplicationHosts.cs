@@ -24,26 +24,42 @@ public sealed class PlayerReplicationServer : IDisposable
         Trees = new ServerTrees(Players.StateOf);
         network.PlayerJoined += player =>
         {
-            Players.Add(player);
+            Players.Add(player, StartOf?.Invoke(player));
             if (Blocks != null)
                 foreach (var backlog in Blocks.Backlog(player)) network.Send(player, backlog);
             foreach (var backlog in Trees.Backlog(player)) network.Send(player, backlog);
+            if (Clock != null) network.Send(player, Clock.PacketFor(player));
+            if (Npcs != null) network.Send(player, Npcs.KindsFor(player));
         };
         network.PlayerLeft += (player, _) =>
         {
+            if (Players.StateOf(player.PlayerId) is { } last) PlayerLeaving?.Invoke(player, last);
             Players.Remove(player.PlayerId);
             Blocks?.Remove(player.PlayerId);
             Combat.Remove(player.PlayerId);
             Trees.Remove(player.PlayerId);
+            Chests?.Remove(player.PlayerId);
+            Clock?.Remove(player.PlayerId);
+            _respawnedAt.Remove(player.PlayerId);
         };
         network.PacketReceived += (player, packet) =>
         {
             if (packet is InputBatchPacket batch) Players.Admit(player, batch);
             else if (packet is BlockEditsPacket edits) Blocks?.Admit(player, edits);
             else if (packet is HitPacket hit) Combat.Admit(player, hit);
+            else if (packet is NpcHitPacket npcHit) Npcs?.Admit(player, npcHit);
             else if (packet is TreeEditsPacket trees) Trees.Admit(player, trees);
+            else if (packet is ChestMovePacket chest) Chests?.Admit(player, chest);
+            else if (packet is SleepPacket sleep) Clock?.Sleep(player, sleep);
+            else if (packet is RespawnPacket respawn) Respawn(player, respawn);
         };
     }
+
+    /// <summary>Where a joining player starts; null, or null for a player, is the spawn.</summary>
+    public Func<ConnectedPlayer, PlayerSimState?>? StartOf { get; set; }
+
+    /// <summary>A joined player's connection ended; with where they were.</summary>
+    public event Action<ConnectedPlayer, PlayerSimState>? PlayerLeaving;
 
     /// <summary>Punches between players.</summary>
     public ServerCombat Combat { get; }
@@ -58,8 +74,49 @@ public sealed class PlayerReplicationServer : IDisposable
     public void EnableBlocks(Func<int, int, int, ushort> getBlock, Action<int, int, int, ushort> setBlock, int blockCount) =>
         Blocks = new ServerBlocks(getBlock, setBlock, blockCount, Players.StateOf);
 
+    /// <summary>What is in the chests; null until <see cref="EnableChests"/>.</summary>
+    public ServerChests? Chests { get; private set; }
+
+    /// <summary>Lets players use the chests of this server's world. Call it after <see cref="EnableBlocks"/>.</summary>
+    /// <param name="chest">The chest block.</param>
+    public void EnableChests(Core.Player.Chests chests, Func<int, int, int, ushort> getBlock, ushort chest, int blockCount)
+    {
+        var server = Chests = new ServerChests(chests, (x, y, z) => getBlock(x, y, z) == chest, blockCount, Players.StateOf);
+        Blocks!.Changing += (player, change) =>
+        {
+            if (change.Block != chest && getBlock(change.X, change.Y, change.Z) == chest) server.Break(player, change.X, change.Y, change.Z);
+        };
+    }
+
+    /// <summary>The time of day and weather everyone follows; null until <see cref="EnableClock"/> (then every player keeps an own time).</summary>
+    public ServerClock? Clock { get; private set; }
+
+    /// <summary>Makes this server's <paramref name="clock"/> the one of every player.</summary>
+    public void EnableClock(WorldClock clock, float dayLengthSeconds) => Clock = new ServerClock(clock, dayLengthSeconds);
+
+    /// <summary>The NPCs everyone meets; null until <see cref="EnableNpcs"/> (then every player has their own).</summary>
+    public ServerNpcs? Npcs { get; private set; }
+
+    /// <summary>Runs <paramref name="population"/> on this server for all players.</summary>
+    public void EnableNpcs(Core.Characters.NpcPopulation population) => Npcs = new ServerNpcs(population, Players, Combat);
+
     public NetworkServer Network { get; }
     public ServerPlayers Players { get; }
+
+    /// <summary>Ticks between two respawns of a player. Looking up a bed can generate terrain, so nobody may ask for it all the time.</summary>
+    public const uint RespawnTicks = PlayerSimulation.TickRate;
+    private readonly Dictionary<int, uint> _respawnedAt = new();
+
+    /// <summary>Whether a block is a bed a player can come back to; null means nobody has one.</summary>
+    public Func<int, int, int, bool>? IsBed { get; set; }
+
+    private void Respawn(ConnectedPlayer player, RespawnPacket packet)
+    {
+        if (_respawnedAt.TryGetValue(player.PlayerId, out uint last) && Players.Tick - last < RespawnTicks) return;
+        _respawnedAt[player.PlayerId] = Players.Tick;
+        bool bed = packet.Bed is { } b && IsBed?.Invoke(b.X, b.Y, b.Z) == true;
+        Players.Respawn(player.PlayerId, bed ? new System.Numerics.Vector3(packet.Bed!.Value.X + 0.5f, packet.Bed.Value.Y + 1, packet.Bed.Value.Z + 0.5f) : null);
+    }
 
     /// <summary>Polls the network and runs the fixed ticks due for <paramref name="seconds"/> of real time.</summary>
     public void Update(double seconds)
@@ -70,8 +127,14 @@ public sealed class PlayerReplicationServer : IDisposable
         {
             Players.Step();
             Blocks?.Advance(_tick.StepSeconds);
+            Chests?.Advance(_tick.StepSeconds);
             Combat.Advance(_tick.StepSeconds);
             Trees.Advance(_tick.StepSeconds);
+            if (Clock?.Advance(_tick.StepSeconds, Network.Players) == true)
+                foreach (var player in Network.Players) Network.Send(player, Clock.PacketFor(player));
+            Npcs?.Advance(_tick.StepSeconds, Network.Players);
+            if (Npcs != null && Players.Tick % ServerNpcs.SnapshotEveryTicks == 0)
+                foreach (var player in Network.Players) Network.Send(player, Npcs.SnapshotFor(player));
             if (Players.Tick % SnapshotEveryTicks == 0)
                 foreach (var player in Network.Players) Network.Send(player, Players.SnapshotFor(player));
         }
@@ -85,6 +148,14 @@ public sealed class PlayerReplicationServer : IDisposable
             foreach (var player in Network.Players)
             foreach (var (attacker, target) in hits)
                 Network.Send(player, new PlayerHitPacket(player.ConnectionGeneration, attacker, target, ServerCombat.Damage));
+        var npcHits = Npcs?.Drain() ?? [];
+        if (npcHits.Count > 0)
+            foreach (var player in Network.Players)
+            foreach (var (attacker, npc) in npcHits)
+                Network.Send(player, new NpcHurtPacket(player.ConnectionGeneration, attacker, npc));
+        foreach (var (id, answer) in Chests?.Drain() ?? [])
+            if (Network.Players.FirstOrDefault(p => p.PlayerId == id) is { } receiver)
+                Network.Send(receiver, answer with { ConnectionGeneration = receiver.ConnectionGeneration });
         if (Blocks == null) return;
         var (accepted, corrections) = Blocks.Drain();
         foreach (var player in Network.Players)
@@ -110,14 +181,17 @@ public sealed class PlayerReplicationClient : IDisposable
     private readonly FixedTick _tick = new(PlayerSimulation.TickRate, maxStepsPerFrame: 12);
     private readonly Func<int, int, int, bool> _isSolid;
     private readonly Func<int, int, int, bool>? _isFluid;
+    private readonly Func<int, int, int, EdwinCraft.Core.Blocks.BlockShape>? _shapeAt;
     private readonly uint _firstSequence;
 
-    public PlayerReplicationClient(NetworkClient network, Func<int, int, int, bool> isSolid, Func<int, int, int, bool>? isFluid = null, uint firstSequence = 1)
+    public PlayerReplicationClient(NetworkClient network, Func<int, int, int, bool> isSolid, Func<int, int, int, bool>? isFluid = null, uint firstSequence = 1,
+        Func<int, int, int, EdwinCraft.Core.Blocks.BlockShape>? shapeAt = null)
     {
         Network = network;
         _isSolid = isSolid;
         _isFluid = isFluid;
         _firstSequence = firstSequence;
+        _shapeAt = shapeAt;
         network.PacketReceived += packet =>
         {
             if (packet is not PlayerSnapshotPacket snapshot || Network.Welcome is not { } welcome) return;
@@ -132,6 +206,13 @@ public sealed class PlayerReplicationClient : IDisposable
 
     /// <summary>Null until the first snapshot arrived.</summary>
     public ClientPlayers? Players { get; private set; }
+
+    /// <summary>The block in this player's hand, for the others to see; 0 for none.</summary>
+    public ushort Held { get; set; }
+
+    // Commands of the last updates that sent some: as many packets may be lost in a row without losing input.
+    private readonly int[] _stepsBefore = new int[3];
+    private uint _update;
 
     /// <summary>One tick of input: the command, the view pitch and whether the player wants to walk.</summary>
     public readonly record struct TickInput(PlayerCommand Command, float PitchDegrees, bool Walk);
@@ -148,8 +229,12 @@ public sealed class PlayerReplicationClient : IDisposable
             var input = sampleInput();
             Players.Predict(input.Command, input.PitchDegrees, input.Walk);
         }
-        // One packet per update: this update's commands plus the usual repeats of older ones.
-        if (Players.Batch(steps + ClientPlayers.RedundantCommands - 1) is { } batch) Network.Send(batch);
+        Players.Held = Held;
+        // One packet per update: this update's commands plus repeats of older ones. With few frames per second each packet
+        // brings several new commands, and a fixed number of repeats would not even cover one lost packet.
+        int repeats = Math.Max(ClientPlayers.RedundantCommands - 1, _stepsBefore.Sum());
+        _stepsBefore[_update++ % _stepsBefore.Length] = steps;
+        if (Players.Batch(steps + repeats) is { } batch) Network.Send(batch);
     }
 
     private ClientPlayers Create(WelcomePacket welcome) =>

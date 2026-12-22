@@ -1,0 +1,22 @@
+{
+  "name": "Roof Tiles",
+  "tags": [
+    "tag:block",
+    "tag:mineable_pickaxe",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 1.5,
+    "isSolid": true,
+    "isTransparent": false,
+    "lightEmission": 0,
+    "slab": "Roof Tile Slab",
+    "stairs": "Roof Tile Stairs",
+    "sound": "stone"
+  },
+  "textures": {
+    "top": "core:roof_tiles",
+    "bottom": "core:roof_tiles",
+    "sides": "core:roof_tiles"
+  }
+}

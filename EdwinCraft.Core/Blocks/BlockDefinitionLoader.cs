@@ -41,6 +41,29 @@ public static class BlockDefinitionLoader
         public float ContactDamage { get; set; }
         /// <summary>Whether the block drops down while there is air under it (sand).</summary>
         public bool Falls { get; set; }
+        /// <summary>
+        /// Makes the block a door and names the block it turns into when used: the closed one (solid) names the open one
+        /// (not solid) and the other way round. A door is two blocks high and drawn as a leaf (see <see cref="Door"/>).
+        /// </summary>
+        public string? Door { get; set; }
+        /// <summary>
+        /// Gives the block two halves (<c>id_slab</c>, <c>id_slab_top</c>) with its textures and properties, and names them
+        /// for the player ("Stone Slab"); see <see cref="Blocks.Slab"/>.
+        /// </summary>
+        public string? Slab { get; set; }
+        /// <summary>
+        /// Gives the block stairs in four directions (<c>id_stairs</c> and three with the side of their step) and names them for
+        /// the player ("Stone Stairs"); see <see cref="Blocks.Stairs"/>.
+        /// </summary>
+        public string? Stairs { get; set; }
+        /// <summary>Makes the block a small box on the floor of its cell (<see cref="BlockShape.Small"/>), with the middle of its textures.</summary>
+        public bool Small { get; set; }
+        /// <summary>Half hearts a hurt player gets back for eating the block; 0 (the default) for what is not food.</summary>
+        public float Food { get; set; }
+        /// <summary>How many blocks a fluid spreads over a floor when it runs into a gap; 0 (the default) keeps it still.</summary>
+        public int Flow { get; set; }
+        /// <summary>Seconds a fluid with <see cref="Flow"/> takes for each block.</summary>
+        public float FlowSeconds { get; set; } = 0.2f;
         /// <summary>Sound material for steps and breaking: stone, wood, leaves, snow or dirt (the default).</summary>
         public string? Sound { get; set; }
         /// <summary>Colour tint the terrain shader gives the top texture: "grass" or "leaves"; none when absent.</summary>

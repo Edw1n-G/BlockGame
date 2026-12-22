@@ -19,5 +19,6 @@ public interface IAimTarget
 /// <paramref name="Act"/> does it, with whether the player walks (survival) or flies (creative). <paramref name="Label"/>
 /// describes it in the overlay's "Aimed block" line. <paramref name="Strike"/> runs once per swing while a walking player
 /// mines it (every <see cref="PlayerCharacter.StrikeSeconds"/>, first at once), for chop sounds and chips.
+/// <paramref name="Use"/> is what a click of the place button does with it (picking a fruit), when it does something.
 /// </summary>
-public sealed record AimHit(float Distance, long Key, float BreakSeconds, Action<bool> Act, float Cooldown = 0, string? Label = null, Action? Strike = null);
+public sealed record AimHit(float Distance, long Key, float BreakSeconds, Action<bool> Act, float Cooldown = 0, string? Label = null, Action? Strike = null, Action<bool>? Use = null);

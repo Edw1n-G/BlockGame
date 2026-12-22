@@ -91,6 +91,35 @@ public class PlayerReplicationTests
     }
 
     [Fact]
+    public void TheFirstSnapshotTellsWhereThePlayerLookedWhenTheyLeft()
+    {
+        var client = new ClientPlayers(Simulation(), 1, 1);
+        client.OnSnapshot(new PlayerSnapshotPacket(1, 10, null, [new PlayerState(1, Vector3.One, 123, -35, true, 0, true, 0)]));
+        Assert.Equal((123f, -35f), (client.Predicted.YawDegrees, client.Predicted.PitchDegrees));
+    }
+
+    [Fact]
+    public void OthersSeeTheBlockInAPlayersHand()
+    {
+        var players = new ServerPlayers(Simulation(), Spawn);
+        var (holder, viewer) = (Player(1), Player(2));
+        players.Add(holder);
+        players.Add(viewer);
+        var client = new ClientPlayers(Simulation(), 2, viewer.ConnectionGeneration);
+        players.Admit(holder, Batch(1, 1) with { Held = 7 });
+        players.Step();
+        client.OnSnapshot(players.SnapshotFor(viewer));
+        Assert.Equal(7, Assert.Single(client.RemotePlayers()).Held);
+        players.Admit(holder, Batch(1, 2)); // Put away.
+        players.Step();
+        client.OnSnapshot(players.SnapshotFor(viewer));
+        client.AdvanceClock(1);
+        Assert.Equal(0, Assert.Single(client.RemotePlayers()).Held);
+        client.Held = 5;
+        Assert.Equal(5, client.Predict(default, 0, true)!.Held);
+    }
+
+    [Fact]
     public void SequenceNumbersWrapAround()
     {
         Assert.True(Sequence.After(0, uint.MaxValue));
@@ -175,6 +204,51 @@ public class PlayerReplicationTests
         if (loss == 0) Assert.Equal(0, net.Server.Players.LostCommands);
     }
 
+    [Theory]
+    [InlineData(0, 0, 0, 0)]
+    [InlineData(0.05, 0.03, 0.02, 5)]
+    [InlineData(0.1, 0.1, 0.1, 15)] // 100 to 200 ms each way, every tenth packet lost.
+    public void ABadConnectionNeitherMovesThePlayerNorStopsTheOthers(double latency, double jitter, double loss, int stops)
+    {
+        var net = new Net();
+        (net.Hub.Now, net.Hub.Latency, net.Hub.Jitter, net.Hub.LossRate) = (() => net.Now, latency, jitter, loss);
+        var a = net.Client("A");
+        var b = net.Client("B");
+        var walk = Walk(Vector3.UnitZ);
+        net.Run(2, (a, walk), (b, Walk(Vector3.Zero)));
+        int stopped = 0;
+        float corrected = 0;
+        var before = Assert.Single(b.Players!.RemotePlayers()).Position;
+        for (int frame = 0; frame < 3600; frame++)
+        {
+            net.Run(0.001, (a, walk), (b, Walk(Vector3.Zero)));
+            corrected = MathF.Max(corrected, a.Players!.LastCorrection);
+            var now = Assert.Single(b.Players.RemotePlayers()).Position;
+            if (Vector3.Distance(now, before) < 0.3f * PlayerMotion.WalkSpeed * PlayerSimulation.TickSeconds) stopped++;
+            before = now;
+        }
+        Assert.InRange(corrected, 0, 0.001f);
+        Assert.InRange(stopped, 0, stops);
+        // Not more behind than the connection needs.
+        Assert.InRange(b.Players.InterpolationDelay, ClientPlayers.InterpolationDelayTicks, loss == 0 ? ClientPlayers.InterpolationDelayTicks : 20);
+    }
+
+    [Fact]
+    public void AGameWithFewFramesPerSecondLosesHardlyAnyInputWithLostPackets()
+    {
+        var net = new Net();
+        (net.Hub.Now, net.Hub.Latency, net.Hub.LossRate) = (() => net.Now, 0.03, 0.1);
+        var a = net.Client("A");
+        // 15 frames per second: every packet brings four new commands.
+        for (int frame = 0; frame < 900; frame++)
+        {
+            a.Update(4 / 60.0, Walk(Vector3.UnitZ));
+            net.Run(3.5 / 60);
+        }
+        // Of 3,600; only several lost packets in a row still cost some.
+        Assert.InRange(net.Server.Players.LostCommands, 0, 5);
+    }
+
     [Fact]
     public void APunchGoesThroughTheServerShovesTheTargetAndReachesEveryone()
     {
@@ -243,8 +317,8 @@ public class PlayerReplicationTests
         client.OnSnapshot(Snap(106, 6));
         client.OnSnapshot(Snap(103, 99)); // Old snapshot: ignored.
         client.AdvanceClock(0.04);
-        // The clock eased toward the newest tick; render time is InterpolationDelayTicks behind it.
-        double renderTick = 106 + client.TicksSinceNewest - ClientPlayers.InterpolationDelayTicks;
+        // The clock eased toward the newest tick; render time is InterpolationDelay behind it.
+        double renderTick = 106 + client.TicksSinceNewest - client.InterpolationDelay;
         Assert.InRange(renderTick, 100.5, 105.5);
         var seen = Assert.Single(client.RemotePlayers());
         Assert.Equal((float)(renderTick - 100), seen.Position.X, 3);

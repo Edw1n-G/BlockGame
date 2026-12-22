@@ -1,3 +1,4 @@
+using EdwinCraft.Core.Characters;
 using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Engine;
@@ -5,6 +6,8 @@ using EdwinCraft.Core.Terrain.Generation;
 using EdwinCraft.Graphics;
 using EdwinCraft.Graphics.Chunks;
 using EdwinCraft.Graphics.UI;
+using EdwinCraft.Graphics.UI.Controls;
+using EdwinCraft.Graphics.UI.Pages;
 using EdwinCraft.Input;
 using EdwinCraft.Core.Jobs;
 using EdwinCraft.Core.Player;
@@ -56,6 +59,7 @@ public class Game : IStates
     private static readonly Vector3 PlayerStartPosition = new Vector3(0, 100, 0);
 
     private UIManager _uiManager = null!;
+    private PageStack? _pages; // Pages opened from the pause menu.
     private Context _uiContext = null!;
     private GameEguiIntegration _uiIntegration = null!; // Connect Egui to the Silk.NET window and input events.
 
@@ -70,6 +74,7 @@ public class Game : IStates
     private CharacterCast? _characters;
     private Multiplayer? _multiplayer;
     private Trees? _trees;
+    private ChestStorage? _chests;
     private EdwinCraft.Graphics.Passes.CharacterPass? _characterPass;
 
     // The frame-rate independent simulation tick (GameSettings.UpdateRate, 60 Hz). Camera, input and visuals
@@ -188,17 +193,18 @@ public class Game : IStates
 
         if (!benchmark) CreateSystems(savedWorld);
 
-        _uiManager = new UIManager(_chunkRequestor, _hud)
+        _pages = new PageStack(_inputManager);
+        var pauseMenu = new PauseMenu(_hud, settings)
         {
-            Controls = _inputManager.ControlRows(a => !ActionCatalog.IsNodeEditorAction(a.Action) || _context.Settings.NodeEditorLink),
+            OpenControls = () => _pages.Open(new ControlsPage(_inputManager.Bindings, settings)),
             KeepLiveTreeAsWorldGraph = () => NodeEditorSession.KeepLiveTreeAsWorldGraph(_context.Settings),
-            SetTimeOfDay = time => _clock.TimeOfDay = time,
             Resume = TogglePause,
             ReturnToMenu = ReturnToMenu,
             ShowWorldGraph = () => NodeEditorSession.Active?.ShowWorldGraph(),
             Teleport = Teleport,
             Quit = () => WindowSetup.Window.Close()
         };
+        _uiManager = new UIManager(_context, _chunkRequestor, _hud, _inputManager.Bindings, _pages, pauseMenu, time => _clock.TimeOfDay = time);
 
         // Request the initial chunk selection around the player.
         _player.ForceChunkUpdate();
@@ -225,16 +231,25 @@ public class Game : IStates
         _playerRenderer.AddPass(new EdwinCraft.Graphics.Passes.ParticlePass(_gl, _particles));
         _characterPass = new EdwinCraft.Graphics.Passes.CharacterPass(_gl);
         _playerRenderer.AddPass(_characterPass);
+        _playerRenderer.AddPass(new EdwinCraft.Graphics.Passes.CarriedBlockPass(_gl, _characterPass.Draws, registry));
         _player.Wrapped += offset => _particles.Shift(offset);
-        _characters = new CharacterCast(CharacterCast.LoadModels(), world, registry,
-            settings.Biomes ? (x, z) => EdwinCraft.Core.Terrain.Generation.Biomes.At(settings.Seed, x, z) : null,
-            () => DayCycle.Nightness(_clock.Daylight) > 0.5f);
+        Func<int, int, EdwinCraft.Core.Terrain.Generation.Biome>? biomeAt = settings.Biomes
+            ? (x, z) => EdwinCraft.Core.Terrain.Generation.Biomes.At(settings.Seed, x, z) : null;
+        _characters = new CharacterCast(CharacterModel.LoadContent(), world, registry, biomeAt,
+            () => DayCycle.Nightness(_clock.Daylight) > 0.5f,
+            _context.TerrainGenerator.Structures is { } structures ? structures.ResidencesNear : null,
+            place => _clock.RainIntensity > 0.1f && EdwinCraft.Core.Common.Precipitation.At(
+                biomeAt?.Invoke((int)MathF.Floor(place.X), (int)MathF.Floor(place.Z)) ?? EdwinCraft.Core.Terrain.Generation.Biome.Meadow,
+                place.Y) != EdwinCraft.Core.Common.PrecipitationKind.None);
+
+        _characters.PlayerHolds = () => _player.HeldBlockId;
 
         // Joined a server from the menu: the server moves the player (first, so the cameras follow this frame's position).
         if (PendingJoin.Next is { } join)
         {
             PendingJoin.Next = null;
             _multiplayer = new Multiplayer(join, _player, _playerMovement, world, _context.Rules, _characters);
+            _multiplayer.ClockReceived += c => _clock.Follow(c.TimeOfDay, c.WeatherSeconds, c.DayLengthSeconds);
             _systems.Add(_multiplayer);
         }
 
@@ -247,22 +262,39 @@ public class Game : IStates
             _systems.Add(_trees);
         }
 
+        _chests = new ChestStorage(_player, registry, _context.ChunkStore?.Directory, _context.TerrainGenerator.Structures, _multiplayer,
+            (position, sound) => _ambience?.PlayEffect(position, sound));
+        _chests.Opened += () => { if (!_paused) TogglePause(); };
+        _systems.Add(_chests);
+        _systems.Add(new ImpactEffects(_player, world, registry, _particles));
+        _systems.Add(new EatingEffects(_player, registry, _particles));
         _systems.Add(new Combat(_player, _characters, () => _multiplayer, (position, sound) => _ambience?.PlayEffect(position, sound)));
 
+        _systems.Add(new Hand(_gl, _player, _inputManager, _characters.Models.GetValueOrDefault(CharacterModel.PlayerName), _playerRenderer, registry));
+        _systems.Add(new CarriedLight(_player, world, registry, _playerRenderer, () => _characters?.RemoteHands ?? []));
         _cameras = new CameraRig(_playerCamera, _playerRenderer, _playerMovement, world, _inputManager);
         _systems.Add(_cameras);
+        _systems.Add(new DoorLeaves(world, registry, _playerRenderer, _player, () => (DebugCamera ?? _playerCamera).Position,
+            () => _characters?.Entities.All ?? [], (position, sound) => _ambience?.PlayEffect(position, sound)));
+        _systems.Add(new Fishes(world, registry, _playerRenderer, _player, () => (DebugCamera ?? _playerCamera).Position));
         _weather = new Weather(world, registry, _playerRenderer, _player,
-            () => (DebugCamera ?? _playerCamera).Position, _clock, () => DebugCamera != null);
+            () => (DebugCamera ?? _playerCamera).Position, _clock, () => DebugCamera != null, biomeAt);
         _systems.Add(_weather);
+        _systems.Add(new Thunderstorm(_playerRenderer, _clock, world, () => (DebugCamera ?? _playerCamera).Position,
+            (position, sound) => _ambience?.PlayEffect(position, sound)));
         if (EdwinCraft.Audio.SoundPlayer.TryCreate() is { } sound)
         {
-            _ambience = new Ambience(sound, settings, world, registry, _player, _clock);
+            _ambience = new Ambience(sound, settings, world, registry, _player, _clock, biomeAt);
             _systems.Add(_ambience);
         }
         _systems.Add(new WorldRulesTick(_context.Rules, _playerCamera, () => NodeEditorSession.Active?.LiveTreeApplied == true));
         _screenshots = new Screenshots(_gl, _inputManager);
         _systems.Add(_screenshots);
+        if (_ambience is { } ambience)
+            _systems.Add(new DistantSounds(world, _clock, () => (DebugCamera ?? _playerCamera).Position,
+                settings.Biomes ? (x, z) => EdwinCraft.Core.Terrain.Generation.Biomes.At(settings.Seed, x, z) : null, ambience.PlayEffect));
         _density = new DensityProbe(_context.NoiseCalculator);
+        _systems.Add(new Birds(world, _playerRenderer, _player, () => (DebugCamera ?? _playerCamera).Position, _clock));
         // A development tool: only when "Live-Link" was chosen in the start menu.
         if (settings.NodeEditorLink)
             _systems.Add(new NodeEditorSession(_context.NoiseCalculator, settings, _chunkProvider, _chunkRequestor, _inputManager, SavePlayer));
@@ -294,6 +326,7 @@ public class Game : IStates
         try
         {
             _playerRenderer.TimeOfDay = _context.Settings.DayNight ? _clock.TimeOfDay : null;
+            _playerRenderer.MoonPhase = DayCycle.MoonPhase(_clock.WeatherSeconds, _context.Settings.DayLengthSeconds);
             _playerRenderer.Zoomed = _benchmark == null && !_paused && _inputManager.IsActionPressed(Actions.Zoom);
             bool sprinting = _benchmark == null && !_paused && DebugCamera == null &&
                 _inputManager.IsActionPressed(Actions.Sprint) && _inputManager.IsActionPressed(Actions.Forward);
@@ -331,6 +364,7 @@ public class Game : IStates
                 _playerRenderer.HighlightedBlock = aim.Hit && target == null
                     ? new System.Numerics.Vector3(aim.HitPosition.X, aim.HitPosition.Y, aim.HitPosition.Z)
                     : null;
+                _playerRenderer.HighlightedShape = _context.World.ShapeAt(aim.HitPosition.X, aim.HitPosition.Y, aim.HitPosition.Z);
                 _playerRenderer.MiningProgress = _player.Mining.Target == _aimBlock ? _player.Mining.Progress : 0;
             }
             _playerRenderer.Render();
@@ -379,6 +413,7 @@ public class Game : IStates
         hud.Recipes = _recipes;
         hud.Paused = _paused;
         hud.CraftingOpen = _craftingOpen;
+        hud.Chest = _chests?.Open;
         hud.TimeOfDay = _clock.TimeOfDay;
         hud.RainIntensity = _clock.RainIntensity;
         hud.AimedBlock = _aimedBlock;
@@ -409,13 +444,19 @@ public class Game : IStates
     public void Update(double deltaTime)
     {
         if (_benchmark?.MeasurementComplete == true) return;
-        if (_benchmark == null && _paused) { _playerRenderer.UpdateFarTerrain(); _chunkProvider.RequestMeshes(); return; }
+        // A server does not wait for someone with a menu open: the player stands still and the world goes on.
+        bool held = _paused && _multiplayer is { Connected: true };
+        if (_benchmark == null && _paused && !held) { _playerRenderer.UpdateFarTerrain(); _chunkProvider.RequestMeshes(); return; }
         if (_benchmark == null)
         {
             float seconds = (float)deltaTime;
-            _playerMovement.MovementUpdate(deltaTime);
-            _player.UpdateHeldActions(deltaTime);
-            _particles?.Update(seconds);
+            if (held) _playerMovement.Hold();
+            else
+            {
+                _playerMovement.MovementUpdate(deltaTime);
+                _player.UpdateHeldActions(deltaTime);
+            }
+            _particles?.Update(seconds, _context.World.IsSolidForMovement, _context.World.IsFluid);
             _characters?.Update(seconds, PlayerFeet, _playerCamera.Front, _player.Body);
             foreach (var system in _systems) system.Update(seconds);
             if (UIManager.ShowDebugUi) _density?.Sample((DebugCamera ?? _playerCamera).Position, _aimBlock);
@@ -477,14 +518,16 @@ public class Game : IStates
     private void OnSlept()
     {
         bool night = _context.Settings.DayNight && EdwinCraft.Core.Rules.Sleep.CanSleep(_clock.TimeOfDay);
-        if (night) _clock.TimeOfDay = EdwinCraft.Core.Rules.Sleep.TimeAfterSleeping(_clock.TimeOfDay);
-        _notice = EdwinCraft.Core.Content.UiText.T(night ? "hud.slept" : "hud.spawn_set");
+        // On a server the clock belongs to everyone: it skips the night when all players sleep.
+        bool asked = night && _multiplayer?.Sleep() == true;
+        if (night && !asked) _clock.TimeOfDay = EdwinCraft.Core.Rules.Sleep.TimeAfterSleeping(_clock.TimeOfDay);
+        _notice = EdwinCraft.Core.Content.UiText.T(asked && _multiplayer!.HasOthers ? "hud.sleep_waiting" : night ? "hud.slept" : "hud.spawn_set");
         _sinceNotice = System.Diagnostics.Stopwatch.StartNew();
     }
 
     private void ToggleCrafting()
     {
-        if (_paused) { if (_craftingOpen) TogglePause(); return; }
+        if (_paused) { if (_craftingOpen || _chests?.Open != null) TogglePause(); return; }
         if (_benchmark != null || !_player.IsWalking) return;
         _craftingOpen = true;
         TogglePause();
@@ -493,7 +536,11 @@ public class Game : IStates
     private void TogglePause()
     {
         _paused = !_paused;
-        if (!_paused) _craftingOpen = false;
+        if (!_paused)
+        {
+            _craftingOpen = false;
+            _chests?.Close();
+        }
         _player.InteractionEnabled = !_paused;
         if (_paused) _inputManager.UnlockMouse();
         else
@@ -535,6 +582,7 @@ public class Game : IStates
             _exitStarted = true;
             _paused = false;
             _craftingOpen = false;
+            _pages?.CloseAll();
             _inputManager?.SetActionBindings(Actions.Close, () => WindowSetup.Window.Close());
             _benchmark?.Abort(_chunkProvider);
             _benchmark?.DisposeGpuTimer();
@@ -549,6 +597,7 @@ public class Game : IStates
             _cameras = null;
             _multiplayer = null;
             _trees = null;
+            _chests = null;
             _weather = null;
             _density = null;
             _ambience = null;

@@ -1,0 +1,22 @@
+{
+  "name": "Sandstone",
+  "tags": [
+    "tag:block",
+    "tag:mineable_pickaxe",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 1.5,
+    "isSolid": true,
+    "isTransparent": false,
+    "lightEmission": 0,
+    "slab": "Sandstone Slab",
+    "stairs": "Sandstone Stairs",
+    "sound": "stone"
+  },
+  "textures": {
+    "top": "core:sandstone_top",
+    "bottom": "core:sandstone_top",
+    "sides": "core:sandstone_side"
+  }
+}

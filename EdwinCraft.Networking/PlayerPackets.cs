@@ -11,9 +11,10 @@ public readonly record struct WireCommand(uint Sequence, Vector3 Axes, float Yaw
 
 /// <summary>
 /// Client → server on the sequenced player channel: the newest commands, repeating a short recent history so a lost
-/// packet does not lose input. <paramref name="AckedSnapshotTick"/> is the newest server snapshot the client has.
+/// packet does not lose input. <paramref name="AckedSnapshotTick"/> is the newest server snapshot the client has;
+/// <paramref name="Held"/> is the block in the player's hand (0 for none), only for the others to see.
 /// </summary>
-public sealed record InputBatchPacket(uint ConnectionGeneration, uint AckedSnapshotTick, IReadOnlyList<WireCommand> Commands) : Packet
+public sealed record InputBatchPacket(uint ConnectionGeneration, uint AckedSnapshotTick, IReadOnlyList<WireCommand> Commands, ushort Held = 0) : Packet
 {
     public override PacketId Id => PacketId.InputBatch;
 }
@@ -22,9 +23,10 @@ public sealed record InputBatchPacket(uint ConnectionGeneration, uint AckedSnaps
 /// One player's state in a snapshot: feet position, view, mode, and the body state a client needs to replay its own
 /// commands (vertical speed, on ground). <paramref name="Epoch"/> changes when the server moves the player
 /// discontinuously (teleport, respawn), so clients reset prediction and interpolation instead of sliding.
+/// <paramref name="Held"/> is the block in the hand as the player's game says, unchecked: it only shows.
 /// </summary>
 public readonly record struct PlayerState(int PlayerId, Vector3 Position, float YawDegrees, float PitchDegrees, bool Walking,
-    float VerticalVelocity = 0, bool OnGround = false, byte Epoch = 0);
+    float VerticalVelocity = 0, bool OnGround = false, byte Epoch = 0, ushort Held = 0);
 
 /// <summary>
 /// Server → client on the sequenced player channel: every relevant player at <paramref name="ServerTick"/>, and the

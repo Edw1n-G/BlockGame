@@ -6,6 +6,8 @@ uniform vec3 uZenith;
 uniform vec3 uSunDirection;
 // 0 by day, 1 at night: fades in stars and the moon.
 uniform float uNight;
+uniform float uSkyAngle;  // how far the sky has turned since midnight, radians
+uniform float uMoonPhase; // 0 new, 0.5 full
 // Share of the sky covered by clouds (0 = none), their drift offset and lit color.
 uniform float uCloudCover;
 uniform vec2 uCloudOffset;
@@ -39,6 +41,52 @@ float fbm(vec2 p)
     return sum / 0.9375;
 }
 
+const float MOON_RADIUS = 0.045; // sine of its angular radius
+
+// Stars and the band of the Milky Way, in directions that turn with the sky.
+vec3 starLight(vec3 d)
+{
+    // The band is a great circle; most stars stand near it.
+    float across = dot(d, normalize(vec3(0.55, 0.35, 0.76)));
+    float band = exp(-across * across * 22.0);
+    vec3 light = vec3(0.17, 0.18, 0.26) * band * smoothstep(0.35, 0.8, fbm(vec2(d.x + d.z * 0.7, d.y - d.z * 0.6) * 5.0));
+
+    vec3 grid = d * 220.0, cell = floor(grid);
+    float h = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+    float threshold = mix(0.9975, 0.991, band);
+    if (h < threshold) return light;
+    // Few bright ones, many faint ones, from warm to bluish white.
+    float pick = fract(h * 7919.0), brightness = 0.4 + 0.6 * pick * pick * pick;
+    vec3 tint = mix(vec3(1.0, 0.82, 0.65), vec3(0.75, 0.85, 1.0), fract(h * 3571.0));
+    float size = mix(0.3, 0.75, brightness);
+    float disc = 1.0 - smoothstep(size * 0.6, size, length(d - normalize(cell + 0.5)) * 220.0);
+    return light + tint * brightness * disc;
+}
+
+// Colour (rgb) and coverage (a) of the moon.
+vec4 moonDisc(vec3 direction)
+{
+    vec3 center = -uSunDirection;
+    if (dot(direction, center) < 0.0) return vec4(0.0);
+    vec3 right = normalize(cross(center, vec3(0.0, 0.0, 1.0))), up = cross(right, center);
+    vec2 p = vec2(dot(direction, right), dot(direction, up)) / MOON_RADIUS;
+    float r2 = dot(p, p);
+    if (r2 >= 1.0) return vec4(0.0);
+    vec3 normal = vec3(p, sqrt(1.0 - r2));
+    // The light goes around the moon once per cycle: from behind when new, from the viewer when full.
+    float angle = uMoonPhase * 6.2831853;
+    float lit = smoothstep(-0.05, 0.2, dot(normal, vec3(sin(angle), 0.0, -cos(angle))));
+    // Dark plains, and craters with a bright rim.
+    float ground = 1.0 - 0.38 * smoothstep(0.45, 0.65, fbm(p * 1.6 + 4.0));
+    const vec3 craters[5] = vec3[5](vec3(-0.35, -0.55, 0.17), vec3(0.42, 0.38, 0.13), vec3(0.15, -0.2, 0.09), vec3(-0.5, 0.35, 0.12), vec3(0.55, -0.35, 0.1));
+    for (int i = 0; i < 5; i++)
+    {
+        float distance = length(p - craters[i].xy) / craters[i].z;
+        ground += 0.14 * (1.0 - smoothstep(0.0, 0.25, abs(distance - 1.0))) - 0.16 * (1.0 - smoothstep(0.7, 0.95, distance));
+    }
+    return vec4(vec3(0.93, 0.92, 0.86) * ground * mix(0.05, 1.0, lit), 1.0 - smoothstep(0.88, 1.0, r2));
+}
+
 void main()
 {
     vec3 direction = normalize(fragDirection);
@@ -49,13 +97,19 @@ void main()
     float visible = smoothstep(-0.05, 0.05, uSunDirection.y);
     color += visible * (smoothstep(0.9990, 0.9995, sun) * vec3(1.0, 0.95, 0.8)
                         + pow(max(sun, 0.0), 64.0) * 0.25 * vec3(1.0, 0.8, 0.5));
-    // Moon opposite the sun, and stars on a direction grid; both only above the horizon at night.
-    float above = smoothstep(0.0, 0.1, direction.y);
-    float moon = smoothstep(0.9993, 0.9996, dot(direction, -uSunDirection));
-    color += uNight * moon * vec3(0.8, 0.82, 0.9);
-    vec3 cell = floor(direction * 300.0);
-    float h = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-    color += uNight * above * step(0.997, h) * vec3(0.9) * (0.5 + 0.5 * fract(h * 1000.0));
+    // Moon opposite the sun, and stars; both only above the horizon at night.
+    if (uNight > 0.0)
+    {
+        float above = smoothstep(0.0, 0.1, direction.y);
+        float c = cos(uSkyAngle), s = sin(uSkyAngle);
+        vec4 moon = moonDisc(direction);
+        // The dark side of the moon hides the stars behind it.
+        color += uNight * above * starLight(vec3(c * direction.x + s * direction.y, c * direction.y - s * direction.x, direction.z)) * (1.0 - moon.a);
+        color = mix(color, max(color, moon.rgb), uNight * above * moon.a);
+        // A soft glow around it, weaker the less of it is lit.
+        float glow = 0.5 - 0.5 * cos(uMoonPhase * 6.2831853);
+        color += uNight * above * glow * 0.10 * pow(max(dot(direction, -uSunDirection), 0.0), 180.0) * vec3(0.7, 0.78, 1.0);
+    }
     // Clouds: noise on a plane above the camera, faded out toward the horizon.
     if (uCloudCover > 0.0 && direction.y > 0.01)
     {

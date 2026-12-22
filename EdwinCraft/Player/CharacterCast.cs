@@ -14,8 +14,6 @@ namespace EdwinCraft.Player;
 /// </summary>
 public sealed class CharacterCast
 {
-    public const string Folder = "Characters";
-    public const string PlayerModelName = "player";
     /// <summary>Horizontal speed (blocks/s) above which the player figure runs instead of walking.</summary>
     public const float RunSpeed = 6.5f;
     /// <summary>Most the head follows the look pitch, in radians.</summary>
@@ -41,67 +39,90 @@ public sealed class CharacterCast
 
     /// <summary>Feet of every remote player figure, by id, for aiming punches.</summary>
     public IEnumerable<(int Id, Vector3 Feet)> RemoteFeet => _remote.Select(r => (r.Key, r.Value.Feet));
+    /// <summary>Feet and held block of every remote player, by id.</summary>
+    public IEnumerable<(int Id, Vector3 Feet, ushort Held)> RemoteHands => _remote.Select(r => (r.Key, r.Value.Feet, _remoteHeld.GetValueOrDefault(r.Key)));
     private float _airSeconds;
+
+    /// <summary>The block in the player's hand, for the player's figure; null or 0 for none.</summary>
+    public Func<ushort>? PlayerHolds { get; set; }
+    private readonly Dictionary<int, ushort> _remoteHeld = new();
 
     public NpcPopulation? Npcs { get; }
     /// <summary>Every moving character but the local player (NPCs now, remote players later).</summary>
     public EntityWorld Entities { get; } = new();
+    // The NPCs of a server, by its ids; they are in Entities too.
+    private readonly Dictionary<int, RemoteNpc> _shared = [];
     private readonly List<EntitySnapshot> _snapshots = [];
+
+    /// <summary>On a server that moves the NPCs: where they are now. Null (also after the connection ended) leaves them to this game.</summary>
+    public Func<IEnumerable<NpcState>?>? ServerNpcs { get; set; }
+
+    /// <summary>A server's NPC was hit: it flashes red.</summary>
+    public RemoteNpc? HurtShared(int serverId)
+    {
+        var npc = _shared.GetValueOrDefault(serverId);
+        npc?.Hurt();
+        return npc;
+    }
     public IReadOnlyDictionary<string, CharacterModel> Models { get; }
 
     /// <param name="biomeAt">Biome of a column, for each kind's spawn biomes; null spawns every kind everywhere.</param>
     /// <param name="isNight">Whether it is night now, for day and night kinds; null counts as day.</param>
+    /// <param name="housesNear">Houses that get a person each; see <see cref="NpcPopulation"/>.</param>
+    /// <param name="badWeather">Whether it rains or snows on a place; see <see cref="NpcPopulation"/>.</param>
     public CharacterCast(IReadOnlyDictionary<string, CharacterModel> models, World world, BlockRegistry registry,
-        Func<int, int, EdwinCraft.Core.Terrain.Generation.Biome>? biomeAt = null, Func<bool>? isNight = null)
+        Func<int, int, EdwinCraft.Core.Terrain.Generation.Biome>? biomeAt = null, Func<bool>? isNight = null,
+        Func<Vector3, float, IEnumerable<Residence>>? housesNear = null, Func<Vector3, bool>? badWeather = null)
     {
         Models = models;
-        if (models.TryGetValue(PlayerModelName, out var playerModel)) _player = new CharacterAnimator(playerModel);
-        var kinds = models.Where(m => m.Key != PlayerModelName).OrderBy(m => m.Key, StringComparer.Ordinal).Select(m => m.Value).ToList();
+        if (models.TryGetValue(CharacterModel.PlayerName, out var playerModel)) _player = new CharacterAnimator(playerModel);
+        var kinds = CharacterModel.NpcKinds(models);
         if (kinds.Count == 0) return;
         // NPCs do not spawn on tree crowns.
         ushort leaves = registry.GetRoleBlock(BlockRoles.Leaves);
         Npcs = new NpcPopulation(kinds, world.IsSolidForMovement, world.IsFluid,
             (x, y, z) => world.Provider.GetChunkData(EdwinCraft.Core.Terrain.ChunkData.WorldToChunkCoord(x, y, z)) != null
                 && world.IsSolidForMovement(x, y, z) && (leaves == 0 || world.GetBlockAt(x, y, z) != leaves),
-            entities: Entities, biomeAt: biomeAt, isNight: isNight);
-    }
-
-    /// <summary>
-    /// Loads every character from the Characters folders of all content namespaces (a later namespace's file replaces
-    /// one with the same name); logs and skips a namespace whose files are broken.
-    /// </summary>
-    public static IReadOnlyDictionary<string, CharacterModel> LoadModels()
-    {
-        var models = new Dictionary<string, CharacterModel>();
-        foreach (string directory in EdwinCraft.Core.Content.ContentFolders.Folders(Folder))
-        {
-            try
-            {
-                foreach (var (name, model) in CharacterModel.LoadDirectory(directory)) models[name] = model;
-            }
-            catch (Exception e) when (e is FormatException or IOException)
-            {
-                Console.Error.WriteLine($"[Characters] {e.Message}");
-            }
-        }
-        return models;
+            entities: Entities,
+            // People open doors (DoorSwings shows it); animals stay out.
+            isSolidForPeople: (x, y, z) => world.IsSolidForMovement(x, y, z) && !registry.IsDoor(world.GetBlockAt(x, y, z)), biomeAt: biomeAt, isNight: isNight, housesNear: housesNear, badWeather: badWeather, shapeAt: world.ShapeAt);
     }
 
     /// <summary>
     /// Advances the NPCs (movement, animation, spawning) on the simulation tick; <paramref name="onVoice"/> gets NPCs
     /// that call out. Drawing interpolates between ticks (<see cref="FillDraws"/>).
     /// </summary>
-    public void Tick(float seconds, Vector3 playerFeet, bool npcsEnabled, Action<Npc>? onVoice = null)
+    public void Tick(float seconds, Vector3 playerFeet, bool npcsEnabled, Action<Entity>? onVoice = null)
     {
+        var shared = npcsEnabled ? ServerNpcs?.Invoke() : null;
+        FollowServer(shared ?? []);
         if (Npcs != null)
         {
-            if (npcsEnabled) Npcs.Update(seconds, playerFeet);
+            if (npcsEnabled && shared == null) Npcs.Update(seconds, playerFeet);
             else Npcs.Clear();
         }
         Entities.Tick(seconds);
-        if (Npcs == null || !npcsEnabled) return;
-        foreach (var npc in Npcs.Npcs)
+        foreach (var npc in Entities.All)
             if (npc.TakeVoiceCue(seconds, playerFeet)) onVoice?.Invoke(npc);
+    }
+
+    private void FollowServer(IEnumerable<NpcState> states)
+    {
+        var seen = new HashSet<int>();
+        foreach (var state in states)
+        {
+            // A kind this game has no file for stays invisible.
+            if (state.Kind == CharacterModel.PlayerName || !Models.TryGetValue(state.Kind, out var model)) continue;
+            seen.Add(state.Id);
+            if (_shared.TryGetValue(state.Id, out var known)) known.Follow(state);
+            else _shared[state.Id] = Entities.Add(new RemoteNpc(model, state));
+        }
+        if (seen.Count == _shared.Count) return;
+        foreach (int gone in _shared.Keys.Where(id => !seen.Contains(id)).ToList())
+        {
+            Entities.Remove(_shared[gone]);
+            _shared.Remove(gone);
+        }
     }
 
     /// <summary>Advances the player figure's animation every frame, from how the player moved.</summary>
@@ -121,6 +142,7 @@ public sealed class CharacterCast
         if (_punchLeft > 0) _player.Play("punch");
         else _player.Play(PlayerClips(body, speed, _airSeconds));
         _player.LookPitch = Math.Clamp(MathF.Asin(Math.Clamp(-look.Y, -1, 1)), -MaxLookPitch, MaxLookPitch);
+        _player.Holding = (PlayerHolds?.Invoke() ?? 0) != 0;
         _player.Update(seconds, speed);
     }
 
@@ -136,14 +158,14 @@ public sealed class CharacterCast
     }
 
     /// <summary>
-    /// Updates the other players on a server from their interpolated states (feet, view yaw, walking): each gets the
+    /// Updates the other players on a server from their interpolated states (feet, view yaw, walking, block in the hand): each gets the
     /// player figure, animated from how far it moved; players no longer listed are removed.
     /// </summary>
-    public void UpdateRemotePlayers(float seconds, IReadOnlyList<(int Id, Vector3 Feet, float YawDegrees, bool Walking)> players)
+    public void UpdateRemotePlayers(float seconds, IReadOnlyList<(int Id, Vector3 Feet, float YawDegrees, bool Walking, ushort Held)> players)
     {
         if (_player == null) return;
         var seen = new HashSet<int>();
-        foreach (var (id, feet, yawDegrees, walking) in players)
+        foreach (var (id, feet, yawDegrees, walking, held) in players)
         {
             seen.Add(id);
             float yaw = yawDegrees * (MathF.PI / 180f);
@@ -155,6 +177,8 @@ public sealed class CharacterCast
             if (punch > 0) { _remotePunch[id] = punch - seconds; remote.Animator.Play("punch"); }
             else remote.Animator.Play(!walking ? ["fly", "idle"] : speed > RunSpeed ? ["run", "walk", "idle"] : speed > 0.3f ? ["walk", "idle"] : ["idle"]);
             if (_remoteFlash.TryGetValue(id, out float flash)) _remoteFlash[id] = Math.Max(0, flash - seconds * 3);
+            _remoteHeld[id] = held;
+            remote.Animator.Holding = held != 0;
             remote.Animator.Update(seconds, speed);
             _remote[id] = (remote.Animator, feet, figureYaw);
         }
@@ -166,9 +190,9 @@ public sealed class CharacterCast
     {
         draws.Clear();
         if (showPlayer && _player != null)
-            draws.Add(new CharacterDraw(_player.Model, playerFeet, CharacterAnimator.YawOf(look.X, look.Z), _player.Pose));
+            draws.Add(new CharacterDraw(_player.Model, playerFeet, CharacterAnimator.YawOf(look.X, look.Z), _player.Pose, Held: PlayerHolds?.Invoke() ?? 0));
         foreach (var (id, remote) in _remote)
-            draws.Add(new CharacterDraw(remote.Animator.Model, remote.Feet, remote.Yaw, remote.Animator.Pose, _remoteFlash.GetValueOrDefault(id)));
+            draws.Add(new CharacterDraw(remote.Animator.Model, remote.Feet, remote.Yaw, remote.Animator.Pose, _remoteFlash.GetValueOrDefault(id), Held: _remoteHeld.GetValueOrDefault(id)));
         Entities.Snapshot(_snapshots, tickAlpha);
         foreach (var entity in _snapshots)
             draws.Add(new CharacterDraw(entity.Model, entity.Feet, entity.Yaw, entity.Pose, entity.Flash, entity.Lying));

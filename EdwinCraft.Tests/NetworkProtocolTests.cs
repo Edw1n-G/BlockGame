@@ -1,5 +1,6 @@
 using System.Numerics;
 using EdwinCraft.Core.Blocks;
+using EdwinCraft.Core.Characters;
 using EdwinCraft.Core.Engine;
 using EdwinCraft.Core.Settings;
 using EdwinCraft.Networking;
@@ -17,15 +18,23 @@ public class NetworkProtocolTests
         new RejectPacket(RejectReason.ServerFull, "full"),
         new ReadyPacket(7),
         new GoodbyePacket(7, "bye"),
-        new InputBatchPacket(7, 99, [new WireCommand(1, new Vector3(1, 0, -1), 90, -10, true), new WireCommand(2, Vector3.Zero, 0, 0, false, Walk: true)]),
-        new PlayerSnapshotPacket(7, 1234, 2, [new PlayerState(3, new Vector3(1.5f, 70, -2.25f), 45, 10, true, -3.5f, true, 4)]),
+        new InputBatchPacket(7, 99, [new WireCommand(1, new Vector3(1, 0, -1), 90, -10, true), new WireCommand(2, Vector3.Zero, 0, 0, false, Walk: true)], 300),
+        new PlayerSnapshotPacket(7, 1234, 2, [new PlayerState(3, new Vector3(1.5f, 70, -2.25f), 45, 10, true, -3.5f, true, 4, 12)]),
         new PlayerSnapshotPacket(7, 1235, null, [new PlayerState(3, new Vector3(1.5f, 70, -2.25f), 45, 10, false)]),
         new BlockEditsPacket(7, [new BlockChange(-5, 64, 1_000_000, 3), new BlockChange(0, -300, 0, 0)]),
         new BlockChangesPacket(7, [new BlockChange(1, 2, 3, 65535)]),
         new HitPacket(7, 3),
-        new TreeEditsPacket(7, [new TreeEvent(TreeEventKind.Cut, -5, 64, 1_000_000, 0), new TreeEvent(TreeEventKind.Plant, 1, 2, 3, uint.MaxValue)]),
-        new TreeChangesPacket(7, [new TreeEvent(TreeEventKind.Cut, 0, -300, 0, 123456789)]),
+        new TreeEditsPacket(7, [new TreeEvent(TreeEventKind.Cut, -5, 64, 1_000_000, 0), new TreeEvent(TreeEventKind.Plant, 1, 2, 3, uint.MaxValue), new TreeEvent(TreeEventKind.Pick, 1, 2, 3, 4)]),
+        new TreeChangesPacket(7, [new TreeEvent(TreeEventKind.Cut, 0, -300, 0, 123456789), new TreeEvent(TreeEventKind.Regrow, 1, 2, 3, 4), new TreeEvent(TreeEventKind.Age, 1, 2, 3, 4)]),
         new PlayerHitPacket(7, 3, 4, 2.5f),
+        new WorldClockPacket(7, 0.75f, 123456.5, 600),
+        new SleepPacket(7),
+        new RespawnPacket(7, (-5, 64, 1_000_000)),
+        new RespawnPacket(7, null),
+        new NpcHitPacket(7, 12),
+        new NpcHurtPacket(7, 3, 12),
+        new NpcKindsPacket(7, ["cow", "villager"]),
+        new NpcSnapshotPacket(7, 1234, [new WireNpc(12, 1, new Vector3(1.5f, 70, -2.25f), -MathF.PI / 2, NpcAction.Run, 4, false), new WireNpc(13, 0, Vector3.One, 3, NpcAction.Idle, 0, true)]),
     };
 
     [Theory]
@@ -65,6 +74,9 @@ public class NetworkProtocolTests
         // A string length far beyond the name limit.
         Assert.False(PacketCodec.TryDecode([(byte)PacketId.Hello, 1, 0, 0xFF, 0xFF], out _, out string? longName));
         Assert.Contains("too long", longName);
+        // A time of day outside the day.
+        Assert.False(PacketCodec.TryDecode(PacketCodec.Encode(new WorldClockPacket(7, 1f, 0, 600)), out _, out string? clock));
+        Assert.Contains("clock", clock);
         // Unknown reject reason.
         Assert.False(PacketCodec.TryDecode([(byte)PacketId.Reject, 99, 0, 0], out _, out _));
         // A NaN position in a snapshot.

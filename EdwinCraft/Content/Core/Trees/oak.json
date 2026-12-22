@@ -25,6 +25,10 @@
   "leafColor": [0.34, 0.54, 0.19],
   "barkColor": [1, 1, 1],
   "growMinutes": 45,
+  "fruit": "core:apple",
+  "fruitPerHundredLeaves": 3,
+  "fruitSize": 0.32,
+  "fruitColor": [0.76, 0.11, 0.09],
   // Chance per 8x8 block cell to stand there, per biome.
   "biomes": { "meadow": 0.14, "forest": 0.42, "plains": 0.035 }
 }

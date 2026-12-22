@@ -47,7 +47,9 @@ internal sealed class HotbarIcons
     {
         var paths = registry.TexturePaths;
         RgbaImage Face(int face) => Load(paths[registry.Get(blockId, face)]);
-        return BlockIcon.Render(Size, Face(BlockRegistry.Top), Face(BlockRegistry.Front), Face(BlockRegistry.Right));
+        if (registry.IsDoor(blockId)) return BlockIcon.RenderFlat(Size, Face(BlockRegistry.Front), 0.5f);
+        return BlockIcon.Render(Size, Face(BlockRegistry.Top), Face(BlockRegistry.Front), Face(BlockRegistry.Right),
+            shape: registry.ShapeOf(blockId));
     }
 
     private RgbaImage Load(string path)

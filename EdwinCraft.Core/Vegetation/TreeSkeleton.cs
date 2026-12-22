@@ -20,6 +20,16 @@ public static class TreeGrowth
         return 1 + 0.12f * Math.Min(1, (m - 1) / 0.6f);
     }
 
+    /// <summary>How grown a tree of a species is <paramref name="seconds"/> after it was planted. Old trees still thicken, but slowly.</summary>
+    public static float MaturityAfter(TreeSpecies species, double seconds)
+    {
+        double grown = Math.Max(0, seconds) / (species.GrowMinutes * 60);
+        return (float)Math.Min(MaxMaturity, grown <= 1 ? grown : 1 + (grown - 1) * OldGrowth);
+    }
+
+    /// <summary>Growth speed of a full-grown tree, as a share of a young one's.</summary>
+    public const float OldGrowth = 0.25f;
+
     public static float RadiusFactor(float maturity)
     {
         float m = Math.Clamp(maturity, 0, MaxMaturity);
@@ -88,7 +98,13 @@ public sealed class TreeBranch
 public readonly record struct TreeLeaf(Vector3 Center, Vector3 Outward, float Size, int Branch, float Shade, uint Hash);
 
 /// <summary>
-/// The shape of one tree at one growth stage: trunk and branches as polylines, and leaf card clusters. A pure function
+/// One fruit (or bunch): where it hangs and the branch holding it, which gives it away when it is cut.
+/// <paramref name="Hash"/> is the same at every growth stage and names the fruit when it is picked.
+/// </summary>
+public readonly record struct TreeFruit(Vector3 Center, int Branch, uint Hash);
+
+/// <summary>
+/// The shape of one tree at one growth stage: trunk and branches as polylines, leaf card clusters and fruit. A pure function
 /// of species, seed and maturity, so the same tree looks the same on every machine and at every distance, and a growing
 /// tree keeps its shape (branch numbers, angles and bends come from per-branch random streams keyed by the branch's
 /// place in the tree, not from a shared sequence). Meshing (<see cref="TreeMesher"/>) and aiming (<see cref="Raycast"/>)
@@ -100,6 +116,7 @@ public sealed class TreeSkeleton
     public required float Maturity { get; init; }
     public List<TreeBranch> Branches { get; } = [];
     public List<TreeLeaf> Leaves { get; } = [];
+    public List<TreeFruit> Fruits { get; } = [];
     public float Height { get; private set; }
     /// <summary>Bounding sphere in tree space, for quick ray rejection and culling.</summary>
     public Vector3 BoundsCenter { get; private set; }
@@ -113,11 +130,13 @@ public sealed class TreeSkeleton
     /// <summary>
     /// Grows the skeleton of a tree. <paramref name="removed"/> holds keys of branches that were cut off: they and
     /// everything on them are left out (the trunk key 0 cannot be removed; a felled tree is gone as a whole).
+    /// <paramref name="picked"/> holds the fruits (<see cref="TreeFruit.Hash"/>) that were picked.
     /// </summary>
-    public static TreeSkeleton Grow(TreeSpecies species, uint seed, float maturity, IReadOnlySet<uint>? removed = null)
+    public static TreeSkeleton Grow(TreeSpecies species, uint seed, float maturity, IReadOnlySet<uint>? removed = null, IReadOnlySet<uint>? picked = null)
     {
         var tree = new TreeSkeleton { Species = species, Maturity = Math.Clamp(maturity, 0, TreeGrowth.MaxMaturity) };
         tree.Build(seed, removed);
+        tree.AddFruits(picked);
         return tree;
     }
 
@@ -130,6 +149,13 @@ public sealed class TreeSkeleton
         var tree = new TreeSkeleton { Species = species, Maturity = Math.Clamp(maturity, 0, TreeGrowth.MaxMaturity) };
         tree.Build(seed, null, trunkOnly: true);
         return tree;
+    }
+
+    /// <summary>Height of the tree <see cref="Grow"/> would build, without building it.</summary>
+    public static float HeightOf(TreeSpecies species, uint seed, float maturity)
+    {
+        var rng = new TreeRandom(seed);
+        return species.Height * (1 + rng.Signed() * species.SizeVariation) * TreeGrowth.HeightFactor(maturity);
     }
 
     private void Build(uint seed, IReadOnlySet<uint>? removed, bool trunkOnly = false)
@@ -308,6 +334,22 @@ public sealed class TreeSkeleton
         }
     }
 
+    /// <summary>Trees below this maturity bear no fruit.</summary>
+    public const float FruitMaturity = 0.6f;
+
+    // Some leaf clusters, always the same ones, have a fruit at their lower outer end, where the leaves do not hide it.
+    private void AddFruits(IReadOnlySet<uint>? picked)
+    {
+        if (Species.Fruit == "" || Maturity < FruitMaturity) return;
+        foreach (var leaf in Leaves)
+        {
+            var r = new TreeRandom(leaf.Hash ^ 0xF4017u);
+            if (r.Float() * 100 >= Species.FruitPerHundredLeaves) continue;
+            var fruit = new TreeFruit(leaf.Center + (leaf.Outward * 0.35f - Vector3.UnitY * 0.3f) * leaf.Size, leaf.Branch, r.Next());
+            if (picked?.Contains(fruit.Hash) != true) Fruits.Add(fruit);
+        }
+    }
+
     // Crown shading and bounds once everything is placed: leaves low in the crown and near the trunk are darker
     // (they are shaded by the rest), and the cards face out of the crown for lighting.
     private void Finish()
@@ -342,15 +384,17 @@ public sealed class TreeSkeleton
         BoundsRadius = (max - min).Length() / 2;
     }
 
-    /// <summary>Wood volume of a branch and everything on it, and how many leaf clusters it carries.</summary>
-    public (float Volume, int Leaves) Subtree(int branch)
+    /// <summary>Wood volume of a branch and everything on it, and how many leaf clusters and fruits it carries.</summary>
+    public (float Volume, int Leaves, int Fruits) Subtree(int branch)
     {
         var b = Branches[branch];
         float volume = 0;
         for (int i = branch; i <= b.LastDescendant; i++) volume += Branches[i].Volume;
         int leaves = 0;
         foreach (var leaf in Leaves) if (leaf.Branch >= branch && leaf.Branch <= b.LastDescendant) leaves++;
-        return (volume, leaves);
+        int fruits = 0;
+        foreach (var fruit in Fruits) if (fruit.Branch >= branch && fruit.Branch <= b.LastDescendant) fruits++;
+        return (volume, leaves, fruits);
     }
 
     /// <summary>Most a thin twig or leaf counts as for aiming, so small parts are still easy to hit.</summary>
@@ -361,7 +405,7 @@ public sealed class TreeSkeleton
 
     /// <summary>
     /// Nearest part of the tree along a ray in tree space: a branch (as a capsule, at least <see cref="MinAimRadius"/>
-    /// thick) or a leaf cluster (as a sphere, counted as its branch). Returns the ray distance and branch index.
+    /// thick), a leaf cluster or a fruit (as spheres, counted as their branch). Returns the ray distance and branch index.
     /// </summary>
     public bool Raycast(Vector3 origin, Vector3 direction, float maxDistance, out float distance, out int branch)
     {
@@ -400,11 +444,37 @@ public sealed class TreeSkeleton
             if (t < 0) t = 0;
             if (t < distance && t <= maxDistance) { distance = t; branch = leaf.Branch; }
         }
+        if (FruitAlong(origin, direction, MathF.Min(distance, maxDistance), out float fruitDistance) is { } hanging)
+        {
+            distance = fruitDistance;
+            branch = hanging.Branch;
+        }
         // Branches start on the trunk axis, so their roots poke out of the bark, and leaf clusters near the trunk
         // round out over it: a ray at the trunk then reports the branch. When the trunk is hit just behind, the
         // player was aiming at the trunk.
         if (branch > 0 && trunkDistance - distance < TrunkPreference) { branch = 0; distance = trunkDistance; }
         return branch >= 0;
+    }
+
+    /// <summary>Smallest radius a fruit has for picking, so a hand does not have to aim to the centimetre.</summary>
+    public const float MinFruitRadius = 0.16f;
+
+    /// <summary>The nearest fruit along a ray in tree space, also between leaves; null when the ray passes them all.</summary>
+    public TreeFruit? FruitAlong(Vector3 origin, Vector3 direction, float maxDistance, out float distance)
+    {
+        // A bunch reaches about one piece further than a single fruit.
+        float r = MathF.Max(MinFruitRadius, Species.FruitSize * (Species.FruitPieces > 1 ? 1.5f : 0.6f));
+        TreeFruit? best = null;
+        distance = maxDistance;
+        foreach (var fruit in Fruits)
+        {
+            var to = fruit.Center - origin;
+            float along = Vector3.Dot(to, direction);
+            if (along < 0 || along > distance || to.LengthSquared() - along * along > r * r) continue;
+            distance = along;
+            best = fruit;
+        }
+        return best;
     }
 
     // Ray against a capsule: closest approach of the ray to the segment, backed off to the surface.

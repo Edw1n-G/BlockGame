@@ -1,0 +1,204 @@
+using EdwinCraft.Core.Common;
+using EdwinCraft.Core.Terrain.Generation;
+
+namespace EdwinCraft.Core.Vegetation;
+
+/// <summary>
+/// A cube of <see cref="Size"/>³ blocks whose vegetation is decided together. A plant belongs to the tile that holds the
+/// block it stands on. X and Z are canonical on a wrap-around world.
+/// </summary>
+public readonly record struct VegetationTile(int X, int Y, int Z)
+{
+    public const int Size = 256;
+
+    /// <summary>The tile of a ground block.</summary>
+    public static VegetationTile Of(int x, int groundY, int z) =>
+        new(Math.DivRem(WorldWrap.Block(x), Size, out int rx) - (rx < 0 ? 1 : 0),
+            Math.DivRem(groundY, Size, out int ry) - (ry < 0 ? 1 : 0),
+            Math.DivRem(WorldWrap.Block(z), Size, out int rz) - (rz < 0 ? 1 : 0));
+}
+
+/// <summary>A tree or shrub of the untouched world: the trunk base stands in cell (X, Y, Z), on the ground block below.</summary>
+public readonly record struct GeneratedPlant(int X, int Y, int Z, TreeSpecies Species, uint Seed, float Maturity);
+
+/// <summary>
+/// The vegetation the world starts with. A pure function of the world seed and the terrain density, evaluated without
+/// any chunk: the trees around the player (<see cref="Forest"/>) and the ones on far terrain levels come from the same
+/// call, so a tree stands at the same block at every distance. The candidates come from <see cref="TreePlacement"/>;
+/// each stands on every piece of open ground in its column (the terrain has floating islands at all heights) that has
+/// <see cref="Headroom"/> air blocks above. Thread safe.
+/// </summary>
+public sealed class VegetationGenerator
+{
+    /// <summary>Air blocks above the ground a plant needs, so caves and narrow ledges stay bare.</summary>
+    public const int Headroom = 20;
+    /// <summary>Blocks a tree keeps from the walls of a house.</summary>
+    private const int TreeDistance = 3;
+    private const int Size = VegetationTile.Size;
+    // Coarse density grid that finds the parts of a tile that can hold a surface.
+    private const int Coarse = 16, CoarseCells = Size / Coarse, CoarsePoints = CoarseCells + 1;
+    // Between two samples this far apart the ground is found by halving, so thinner layers of rock or air go unnoticed.
+    private const int Step = 8, StepsPerCell = Coarse / Step;
+
+    private readonly TerrainGenerator _terrain;
+    private readonly TreeSpecies[] _trees, _shrubs;
+    private readonly Func<int, int, Biome> _biomeAt;
+    private readonly int _seed;
+
+    public VegetationGenerator(TerrainGenerator terrain, IReadOnlyList<TreeSpecies> species)
+    {
+        _terrain = terrain;
+        _trees = species.Where(s => s.Layer == TreeLayer.Tree).ToArray();
+        _shrubs = species.Where(s => s.Layer == TreeLayer.Shrub).ToArray();
+        _seed = terrain.Settings.Seed;
+        int seed = _seed;
+        _biomeAt = terrain.Settings.Biomes ? (x, z) => Biomes.At(seed, x, z) : (_, _) => Biome.Meadow;
+    }
+
+    /// <summary>Every plant of a tile, in a fixed order.</summary>
+    public List<GeneratedPlant> Generate(VegetationTile tile)
+    {
+        var plants = new List<GeneratedPlant>();
+        int x0 = tile.X * Size, y0 = tile.Y * Size, z0 = tile.Z * Size;
+        int lowest = _terrain.LowestSoilY;
+        if (y0 + Size <= lowest) return plants;
+
+        // Most tiles are all rock or all sky. The same test ends the search in the far terrain's octree.
+        const int rough = 5;
+        Span<float> roughField = stackalloc float[rough * rough * rough];
+        _terrain.FillDensity(roughField, x0, y0, z0, Size / (rough - 1), rough, rough, rough);
+        if (_terrain.IsUniform(roughField, rough, rough, rough, y0, Size / (rough - 1))) return plants;
+
+        var field = new float[CoarsePoints * CoarsePoints * CoarsePoints];
+        _terrain.FillDensity(field, x0, y0, z0, Coarse, CoarsePoints, CoarsePoints, CoarsePoints);
+        // Per column of coarse cells: a bit for each cell the surface may pass through.
+        var open = new uint[CoarseCells * CoarseCells];
+        bool any = false;
+        for (int cz = 0; cz < CoarseCells; cz++)
+        for (int cx = 0; cx < CoarseCells; cx++)
+        for (int cy = 0; cy < CoarseCells; cy++)
+            if (y0 + (cy + 1) * Coarse > lowest && MayHoldSurface(field, cx, cy, cz))
+            {
+                open[cz * CoarseCells + cx] |= 1u << cy;
+                any = true;
+            }
+        if (!any) return plants;
+
+        var candidates = new List<TreeCandidate>();
+        CollectCandidates(x0, z0, open, candidates);
+        FindGround(candidates, open, x0, y0, z0, lowest, plants);
+        return plants;
+    }
+
+    // The field can cross zero in the cell when its corners differ in sign or come close compared to how much they vary.
+    private static bool MayHoldSurface(float[] field, int cx, int cy, int cz)
+    {
+        float min = float.MaxValue, max = float.MinValue;
+        for (int c = 0; c < 8; c++)
+        {
+            float d = field[cx + (c & 1) + ((cy + (c >> 1 & 1)) + (cz + (c >> 2)) * CoarsePoints) * CoarsePoints];
+            min = MathF.Min(min, d);
+            max = MathF.Max(max, d);
+        }
+        float margin = (max - min) * 0.25f;
+        return min - margin < 0 && max + margin >= 0;
+    }
+
+    private void CollectCandidates(int x0, int z0, uint[] open, List<TreeCandidate> candidates)
+    {
+        const int treeCells = Size / TreePlacement.CellSize, shrubCells = Size / TreePlacement.ShrubCellSize;
+        for (int cz = 0; cz < treeCells; cz++)
+        for (int cx = 0; cx < treeCells; cx++)
+            if (open[cz * CoarseCells / treeCells * CoarseCells + cx * CoarseCells / treeCells] != 0
+                && TreePlacement.InCell(_seed, x0 / TreePlacement.CellSize + cx, z0 / TreePlacement.CellSize + cz, _biomeAt, _trees) is { } tree
+                && _terrain.IsOnMap(tree.X, tree.Z))
+                candidates.Add(tree);
+        for (int cz = 0; cz < shrubCells; cz++)
+        for (int cx = 0; cx < shrubCells; cx++)
+            if (open[cz * CoarseCells / shrubCells * CoarseCells + cx * CoarseCells / shrubCells] != 0
+                && TreePlacement.ShrubInCell(_seed, x0 / TreePlacement.ShrubCellSize + cx, z0 / TreePlacement.ShrubCellSize + cz, _biomeAt, _shrubs, _trees) is { } shrub
+                && _terrain.IsOnMap(shrub.X, shrub.Z))
+                candidates.Add(shrub);
+    }
+
+    // Finds the ground blocks under the candidates. All density samples of a pass go to the noise in one batch.
+    private void FindGround(List<TreeCandidate> candidates, uint[] open, int x0, int y0, int z0, int lowest, List<GeneratedPlant> plants)
+    {
+        var samples = new Samples(_terrain);
+        for (int i = 0; i < candidates.Count; i++)
+            foreach (int cell in OpenCells(open, candidates[i], x0, z0))
+                for (int s = 0; s <= StepsPerCell; s++) samples.Add(candidates[i], y0 + cell * Coarse + s * Step);
+        samples.Run();
+
+        // Solid below, air above: the ground lies in between.
+        var found = new List<(int Candidate, int Solid)>();
+        for (int i = 0, n = 0; i < candidates.Count; i++)
+            foreach (int cell in OpenCells(open, candidates[i], x0, z0))
+            {
+                for (int s = 0; s < StepsPerCell; s++)
+                    if (samples.Solid(n + s) && !samples.Solid(n + s + 1)) found.Add((i, y0 + cell * Coarse + s * Step));
+                n += StepsPerCell + 1;
+            }
+
+        for (int half = Step / 2; half > 0; half /= 2)
+        {
+            samples.Clear();
+            foreach (var (i, solid) in found) samples.Add(candidates[i], solid + half);
+            samples.Run();
+            for (int k = 0; k < found.Count; k++)
+                if (samples.Solid(k)) found[k] = (found[k].Candidate, found[k].Solid + half);
+        }
+
+        found.RemoveAll(f => f.Solid < lowest);
+        samples.Clear();
+        const int checks = Headroom / 4;
+        foreach (var (i, solid) in found)
+            for (int c = 1; c <= checks; c++) samples.Add(candidates[i], solid + 1 + c * 4);
+        samples.Run();
+        for (int k = 0; k < found.Count; k++)
+        {
+            bool clear = true;
+            for (int c = 0; c < checks && clear; c++) clear = !samples.Solid(k * checks + c);
+            if (!clear) continue;
+            var (i, solid) = found[k];
+            var t = candidates[i];
+            if (_terrain.Structures?.Blocks(t.X, solid + 1, t.Z, t.Species.Layer == TreeLayer.Tree ? TreeDistance : 1) == true) continue;
+            // The islands above one another in a column would otherwise all grow the same tree.
+            plants.Add(new GeneratedPlant(t.X, solid + 1, t.Z, t.Species, t.Seed ^ (uint)solid * 2654435761u, t.Maturity));
+        }
+    }
+
+    private static BitRange OpenCells(uint[] open, in TreeCandidate c, int x0, int z0) =>
+        new(open[(c.Z - z0) / Coarse * CoarseCells + (c.X - x0) / Coarse]);
+
+    /// <summary>Enumerates the set bits of a mask.</summary>
+    private struct BitRange(uint bits)
+    {
+        private uint _bits = bits;
+        public int Current { get; private set; }
+        public readonly BitRange GetEnumerator() => this;
+        public bool MoveNext()
+        {
+            if (_bits == 0) return false;
+            Current = System.Numerics.BitOperations.TrailingZeroCount(_bits);
+            _bits &= _bits - 1;
+            return true;
+        }
+    }
+
+    private sealed class Samples(TerrainGenerator terrain)
+    {
+        private readonly List<float> _x = [], _y = [], _z = [];
+        private float[] _density = [];
+
+        public void Clear() { _x.Clear(); _y.Clear(); _z.Clear(); }
+        public void Add(in TreeCandidate c, int y) { _x.Add(c.X); _y.Add(y); _z.Add(c.Z); }
+        public bool Solid(int i) => TerrainGenerator.IsSolid(_density[i]);
+        public void Run()
+        {
+            if (_density.Length < _x.Count) _density = new float[_x.Count];
+            terrain.SampleDensity(_density.AsSpan(0, _x.Count), System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_x),
+                System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_y), System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_z));
+        }
+    }
+}

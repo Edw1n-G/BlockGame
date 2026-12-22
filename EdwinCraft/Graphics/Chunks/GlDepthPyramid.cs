@@ -53,6 +53,9 @@ internal sealed unsafe class GlDepthPyramid(GL gl) : IDisposable
         return true;
     }
 
+    /// <summary>Binds the pyramid built last to <see cref="TextureUnitIndex"/>.</summary>
+    internal void Bind() => gl.BindTextureUnit(TextureUnitIndex, _pyramid);
+
     private void Recreate(uint framebuffer, int width, int height)
     {
         DeleteTargets();

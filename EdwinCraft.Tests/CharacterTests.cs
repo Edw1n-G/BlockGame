@@ -266,10 +266,10 @@ public sealed class CharacterTests
         }
         for (int i = 0; i < 60 * 120; i++)
         {
-            if (npc.TakeVoiceCue(1 / 60f, new Vector3(Npc.VoiceDistance + 5, 0, 0))) far++;
+            if (npc.TakeVoiceCue(1 / 60f, new Vector3(VoiceTimer.Distance + 5, 0, 0))) far++;
         }
         // Two minutes with calls every 8 to 25 seconds.
-        Assert.InRange(near, 120 / (int)Npc.MaxVoiceSeconds, 120 / (int)Npc.MinVoiceSeconds + 1);
+        Assert.InRange(near, 120 / (int)VoiceTimer.MaxSeconds, 120 / (int)VoiceTimer.MinSeconds + 1);
         Assert.Equal(0, far);
     }
 
@@ -322,7 +322,7 @@ public sealed class CharacterTests
         var models = CharacterModel.LoadDirectory(CharacterFolder);
         var kinds = models.Where(m => m.Key != "player").Select(m => m.Value).ToList();
         bool Ground(int x, int y, int z) => y < 10;
-        var population = new NpcPopulation(kinds, Ground, (_, _, _) => false, Ground, new Random(1)) { MaxCount = 3 };
+        var population = new NpcPopulation(kinds, Ground, (_, _, _) => false, Ground, new Random(1)) { MaxCount = 3, MaxAnimals = 0 };
         var player = new Vector3(0, 10, 0);
         for (int i = 0; i < 10 * 20; i++) population.Update(0.05f, player);
         Assert.Equal(3, population.Npcs.Count);
@@ -541,7 +541,7 @@ public sealed class CharacterTests
     private static Vector3 Position(float[] data, int vertex) =>
         new(data[vertex * CharacterMesh.Stride], data[vertex * CharacterMesh.Stride + 1], data[vertex * CharacterMesh.Stride + 2]);
 
-    private static (Vector3 Min, Vector3 Max) Bounds(CharacterModel model, Matrix4x4[] pose)
+    internal static (Vector3 Min, Vector3 Max) Bounds(CharacterModel model, Matrix4x4[] pose)
     {
         float[] data = CharacterMesh.Build(model);
         var min = new Vector3(float.MaxValue);

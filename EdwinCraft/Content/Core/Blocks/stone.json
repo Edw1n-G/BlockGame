@@ -10,6 +10,8 @@
     "isSolid": true,
     "isTransparent": false,
     "lightEmission": 0,
+    "slab": "Stone Slab",
+    "stairs": "Stone Stairs",
     "sound": "stone"
   },
   "textures": {

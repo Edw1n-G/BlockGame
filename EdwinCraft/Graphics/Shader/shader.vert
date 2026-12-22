@@ -48,6 +48,8 @@ centroid out float fragTiled;
 flat out int fragLevel;
 flat out int fragSkirt;
 
+#include "block_box.glsl"
+
 const float aoLookup[4] = float[4](1.0, 0.8, 0.6, 0.4);
 // Fixed light per face direction (top, bottom, +Z, -Z, -X, +X) so block edges stay readable.
 const float faceShade[6] = float[6](1.0, 0.55, 0.85, 0.85, 0.7, 0.7);
@@ -149,13 +151,18 @@ void main()
     int corner = flip ? flippedCorners[gl_VertexID % 6] : defaultCorners[gl_VertexID % 6];
     int face = int((faceData >> 12) & 7u);
     vec3 blockPosition = vec3(faceData & 15u, (faceData >> 4) & 15u, (faceData >> 8) & 15u);
-    vec3 position = blockPosition + corners[face * 4 + corner];
+    vec3 inCell = corners[face * 4 + corner];
+    vec2 uv = quadUVs[corner];
+    // Bits 12-14: a part of a slab or of stairs, which shows that part of the picture.
+    uint box = (ao >> 12) & 7u;
+    if (box != 0u) { inCell = boxCorner(box, inCell); uv = boxUv(face, inCell); }
+    vec3 position = blockPosition + inCell;
     // A face belongs to the octant of its block (a boundary face to the block that emits it), so all six
     // vertices agree and the whole quad collapses to a point that rasterizes nothing.
     int octant = ((faceData & 8u) != 0u ? 4 : 0) | ((faceData & 128u) != 0u ? 2 : 0) | ((faceData & 2048u) != 0u ? 1 : 0);
     if ((chunk.hiddenOctants & (1u << octant)) != 0u) { hide(); return; }
     place(origin, chunk.scale, position);
-    fragTexCoords = vec3(quadUVs[corner], float((faceData >> 15) & 65535u));
+    fragTexCoords = vec3(uv, float((faceData >> 15) & 65535u));
     fragbrightness = aoLookup[(ao >> (2 * corner)) & 3u] * faceShade[face];
     fragBlockLight = float((ao >> 8) & 15u) / 15.0;
     fragTiled = 0.0;

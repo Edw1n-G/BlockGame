@@ -3,6 +3,7 @@ using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain;
+using EdwinCraft.Core.Terrain.Generation;
 using EdwinCraft.Graphics;
 using EdwinCraft.Graphics.Passes;
 using EdwinCraft.Player;
@@ -19,16 +20,18 @@ public sealed class Weather : IGameSystem
     private readonly Renderer _renderer;
     private readonly Func<Vector3> _viewer;
     private readonly WorldClock _clock;
-    private readonly Rain _rain = new();
+    private readonly Rain _rain;
     private readonly Fireflies _fireflies = new();
     private readonly ushort _grass;
 
 
     /// <param name="viewer">Where the effects are centred: the debug camera while it is on, else the player's eyes.</param>
+    /// <param name="biomeAt">Biome of a column, which decides between rain, snow and neither; null without biomes.</param>
     /// <param name="debugCameraOn">While true, a wrap of the player leaves the effects where they are (they follow the debug camera).</param>
     public Weather(World world, BlockRegistry registry, Renderer renderer, PlayerCharacter player,
-        Func<Vector3> viewer, WorldClock clock, Func<bool> debugCameraOn)
+        Func<Vector3> viewer, WorldClock clock, Func<bool> debugCameraOn, Func<int, int, Biome>? biomeAt)
     {
+        _rain = new Rain(biomeAt: biomeAt);
         _world = world;
         _renderer = renderer;
         _viewer = viewer;
@@ -51,7 +54,7 @@ public sealed class Weather : IGameSystem
         _renderer.RainIntensity = intensity;
         var viewer = _viewer();
         if (intensity == 0) _rain.Clear();
-        else _rain.Update(seconds, viewer, intensity, _world.IsSolidForMovement);
+        else _rain.Update(seconds, viewer, intensity, _world.IsSolidForMovement, _world.IsFluid);
 
         // Fireflies come out with the same night curve as the crickets (no day-night cycle means day).
         float daylight = _clock.Daylight;

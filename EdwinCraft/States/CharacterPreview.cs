@@ -66,10 +66,10 @@ public sealed class CharacterPreview : IStates
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
         {
-            string source = Path.Combine(dir.FullName, "EdwinCraft", "Content", "Core", CharacterCast.Folder);
+            string source = Path.Combine(dir.FullName, "EdwinCraft", "Content", "Core", CharacterModel.Folder);
             if (Directory.Exists(source)) return source;
         }
-        return Path.Combine(EdwinCraft.Core.Blocks.BlockRegistry.ResolveContentRoot(), "Core", CharacterCast.Folder);
+        return Path.Combine(EdwinCraft.Core.Blocks.BlockRegistry.ResolveContentRoot(), "Core", CharacterModel.Folder);
     }
 
     public void Enter(GL gl, IInputContext inputContext, InputManager inputManager, StateManager manager)
@@ -93,7 +93,7 @@ public sealed class CharacterPreview : IStates
         {
             var models = CharacterModel.LoadDirectory(_directory);
             _renderer?.ClearMeshes();
-            _cast = models.Where(m => Options?.Only == null || m.Key == Options.Only).OrderBy(m => m.Key == CharacterCast.PlayerModelName ? "" : m.Key, StringComparer.Ordinal)
+            _cast = models.Where(m => Options?.Only == null || m.Key == Options.Only).OrderBy(m => m.Key == CharacterModel.PlayerName ? "" : m.Key, StringComparer.Ordinal)
                 .Select(m => (m.Key, new CharacterAnimator(m.Value))).ToList();
             Play();
             foreach (var (name, animator) in _cast)

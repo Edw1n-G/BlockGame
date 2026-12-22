@@ -65,8 +65,8 @@ public sealed class TreePreview : IStates
         _characters = new CharacterRenderer(gl);
         inputManager.UnlockMouse();
         if (Options is { } o) WindowSetup.Window.Size = new Vector2D<int>(o.Width, o.Height);
-        var models = CharacterCast.LoadModels();
-        if (models.TryGetValue(CharacterCast.PlayerModelName, out var model))
+        var models = CharacterModel.LoadContent();
+        if (models.TryGetValue(CharacterModel.PlayerName, out var model))
         {
             _player = new CharacterAnimator(model);
             _player.Play("idle");

@@ -1,0 +1,131 @@
+// A wooden cabin with a dark roof.
+{
+  "weight": 2,
+  "inhabited": true,
+  "biomes": ["forest", "snowy"],
+  "foundation": "core:stone_bricks",
+  "blocks": {
+    "d": "core:door",
+    "s": "core:stone_bricks",
+    "f": "core:wood_planks",
+    "w": "core:wood_planks",
+    "p": "core:tree_log",
+    "g": "core:glass",
+    // The roof: up to the back, up to the front, the ridge.
+    "n": "core:charred_planks_stairs_plus_z",
+    "u": "core:charred_planks_stairs",
+    "r": "core:charred_planks_slab",
+    "b": "core:bed",
+    "t": "core:chest",
+    "l": "core:lantern"
+  },
+  // What the chest may hold when it is found.
+  "loot": [
+    { "block": "core:tree_log", "count": 8, "chance": 0.8 },
+    { "block": "core:berries", "count": 8, "chance": 0.7 },
+    { "block": "core:coal_ore", "count": 4, "chance": 0.5 },
+    { "block": "core:lantern", "count": 2, "chance": 0.4 },
+    { "block": "core:iron_ore", "count": 3, "chance": 0.25 }
+  ],
+  "layers": [
+    [
+      "     s     ",
+      " sssssssss ",
+      " sfffffffs ",
+      " sfffffffs ",
+      " sfffffffs ",
+      " sfffffffs ",
+      " sfffffffs ",
+      " sssssssss ",
+      "           "
+    ],
+    [
+      "...........",
+      ".pwwwdwwwp.",
+      ".w.......w.",
+      ".w.......w.",
+      ".w.......w.",
+      ".w.......w.",
+      ".wbt....pw.",
+      ".pwwwwwwwp.",
+      "..........."
+    ],
+    [
+      "...........",
+      ".pwgwdwgwp.",
+      ".w.......w.",
+      ".w.......w.",
+      ".g.......g.",
+      ".w.......w.",
+      ".w.......w.",
+      ".pwgwwwgwp.",
+      "..........."
+    ],
+    [
+      "...........",
+      ".pwgwwwgwp.",
+      ".w.......w.",
+      ".w.......w.",
+      ".g.......g.",
+      ".w.......w.",
+      ".w.......w.",
+      ".pwgwwwgwp.",
+      "..........."
+    ],
+    [
+      "nnnnnnnnnnn",
+      ".pwwwwwwwp.",
+      ".w.......w.",
+      ".w.......w.",
+      ".w...l...w.",
+      ".w.......w.",
+      ".w.......w.",
+      ".pwwwwwwwp.",
+      "uuuuuuuuuuu"
+    ],
+    [
+      "...........",
+      "nnnnnnnnnnn",
+      ".w.......w.",
+      ".w.......w.",
+      ".w.......w.",
+      ".w.......w.",
+      ".w.......w.",
+      "uuuuuuuuuuu",
+      "..........."
+    ],
+    [
+      "...........",
+      "...........",
+      "nnnnnnnnnnn",
+      ".w.......w.",
+      ".w.......w.",
+      ".w.......w.",
+      "uuuuuuuuuuu",
+      "...........",
+      "..........."
+    ],
+    [
+      "...........",
+      "...........",
+      "...........",
+      "nnnnnnnnnnn",
+      ".w.......w.",
+      "uuuuuuuuuuu",
+      "...........",
+      "...........",
+      "..........."
+    ],
+    [
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+      "rrrrrrrrrrr",
+      "...........",
+      "...........",
+      "...........",
+      "..........."
+    ]
+  ]
+}

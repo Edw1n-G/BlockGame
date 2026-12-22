@@ -9,11 +9,13 @@ public class Raycaster
     private readonly ChunkProvider _chunkProvider;
     // Rays pass through fluids (water, lava) so blocks under them can be edited. Without a registry nothing is skipped.
     private readonly bool[] _fluid;
+    private readonly EdwinCraft.Core.Blocks.BlockRegistry? _registry;
 
     public Raycaster(ChunkProvider chunkProvider, EdwinCraft.Core.Blocks.BlockRegistry? registry = null)
     {
         _chunkProvider = chunkProvider;
         _fluid = registry?.FluidTable ?? [];
+        _registry = registry;
     }
 
     /// <summary>Casts an Amanatides-Woo voxel ray from world coordinates, up to the requested distance.</summary>
@@ -48,11 +50,12 @@ public class Raycaster
             ushort blockId = _chunkProvider.GetBlockAt(x, y, z);
 
             // Every nonzero block ID except fluids is treated as solid.
-            if (blockId != 0 && (blockId >= _fluid.Length || !_fluid[blockId]))
+            if (blockId != 0 && (blockId >= _fluid.Length || !_fluid[blockId]) && !PassesDoor(x, y, z, blockId, start, direction, maxDistance)
+                && MeetsShape(x, y, z, blockId, start, direction, distanceTravelled, maxDistance, ref hitNormal, out float height))
             {
                 return new BlockResult
                 {
-                    Hit = true, HitPosition = new Vector3D<int>(x, y, z), HitNormal = hitNormal
+                    Hit = true, HitPosition = new Vector3D<int>(x, y, z), HitNormal = hitNormal, HitHeight = height
                 };
             }
 
@@ -94,6 +97,27 @@ public class Raycaster
 
         return new BlockResult { Hit = false };
     }
+
+    // Whether the ray meets the block's shape: it may pass through the empty part of a slab's or stairs' cell, or land on a
+    // side in the middle of it, which then gives the normal.
+    private bool MeetsShape(int x, int y, int z, ushort block, Vector3D<float> start, Vector3D<float> direction, float enter, float maxDistance,
+        ref Vector3D<int> normal, out float height)
+    {
+        height = Math.Clamp(start.Y + direction.Y * enter - y, 0, 1);
+        var shape = _registry?.ShapeOf(block) ?? Blocks.BlockShape.Whole;
+        if (shape == Blocks.BlockShape.Whole) return true;
+        if (Blocks.BlockShapes.Meet(shape, x, y, z, new(start.X, start.Y, start.Z), new(direction.X, direction.Y, direction.Z), maxDistance) is not { } meet) return false;
+        height = Math.Clamp(start.Y + direction.Y * meet.Distance - y, 0, 1);
+        if (meet.Axis >= 0)
+            normal = new Vector3D<int>(meet.Axis == 0 ? -MathF.Sign(direction.X) : 0, meet.Axis == 1 ? -MathF.Sign(direction.Y) : 0, meet.Axis == 2 ? -MathF.Sign(direction.Z) : 0);
+        return true;
+    }
+
+    // Through an open door and beside a leaf the ray goes on.
+    private bool PassesDoor(int x, int y, int z, ushort block, Vector3D<float> start, Vector3D<float> direction, float distance) =>
+        _registry?.IsDoor(block) == true && EdwinCraft.Core.Blocks.Door.At(x, y, z, _chunkProvider.GetBlockAt, _registry) is { } door
+        && !EdwinCraft.Core.Blocks.Door.Hits(door.Box, new(start.X, start.Y, start.Z), new(direction.X, direction.Y, direction.Z), distance);
+
     /// <summary>Computes the ray distance to the first voxel boundary on one axis.</summary>
     float ComputeTMax(float startCoord, int step, float tDelta)
     {

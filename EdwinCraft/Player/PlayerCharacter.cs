@@ -87,6 +87,9 @@ public class PlayerCharacter : IDisposable
     public ushort SelectedBlockId => _selectedBlockId ??= Registry.GetRoleBlock(BlockRoles.StartingBlock) is var start and not 0
         ? start : (ushort)Math.Min(1, Registry.BlockCount - 1);
 
+    /// <summary>The block in the hand: the selected one, or 0 while walking without any of it.</summary>
+    public ushort HeldBlockId => IsWalking && Inventory.Count(SelectedBlockId) == 0 ? (ushort)0 : SelectedBlockId;
+
     /// <summary>Name of the block placed by the place action.</summary>
     public string SelectedBlockName => Registry.GetBlockName(SelectedBlockId) ?? "?";
 
@@ -146,11 +149,14 @@ public class PlayerCharacter : IDisposable
             Bed: Bed is { } bed ? [bed.X, bed.Y, bed.Z] : null);
     }
 
+    /// <summary>Turns the view to a direction in degrees.</summary>
+    public void Look(float yaw, float pitch) => Camera.Rotate(yaw - Camera.Yaw, Camera.Pitch - pitch);
+
     /// <summary>Restores a saved state: position, view direction, walking mode and selected block.</summary>
     public void Restore(PlayerSave save)
     {
         SetPosition(new Vector3(save.X, save.Y, save.Z));
-        Camera.Rotate(save.Yaw - Camera.Yaw, Camera.Pitch - save.Pitch);
+        Look(save.Yaw, save.Pitch);
         if (save.Walking != IsWalking) ToggleWalkMode();
         Hotbar.LoadNames(save.Hotbar, name => Registry.TryGetBlockId(name, out ushort id) ? id : null);
         if (save.SelectedBlock != null) SelectBlock(save.SelectedBlock);
@@ -165,6 +171,9 @@ public class PlayerCharacter : IDisposable
         int placeable = Registry.BlockCount - 1;
         if (placeable <= 0) return;
         int index = ((SelectedBlockId - 1 + steps) % placeable + placeable) % placeable;
+        // Not a choice of its own: an open door is a closed one that was used.
+        for (int skipped = 0; skipped < placeable && Rules.ItemOf((ushort)(index + 1)) != index + 1; skipped++)
+            index = ((index + Math.Sign(steps)) % placeable + placeable) % placeable;
         Choose((ushort)(index + 1));
     }
 
@@ -195,7 +204,7 @@ public class PlayerCharacter : IDisposable
         if (Body != null) { Body = null; return; }
         Health.ResetFall();
         var world = _world ?? World.Current;
-        Body = new PlayerBody(Camera.Position - new Vector3(0, PlayerBody.EyeHeight, 0), world.IsSolidForMovement, world.IsFluid);
+        Body = new PlayerBody(Camera.Position - new Vector3(0, PlayerBody.EyeHeight, 0), world.IsSolidForMovement, world.IsFluid, shapeAt: world.ShapeAt);
     }
 
     /// <summary>A walking player whose feet fall below this height has left the world (for example
@@ -207,7 +216,7 @@ public class PlayerCharacter : IDisposable
     /// <summary>Advances the walking body and moves the camera to its eyes.</summary>
     public void Walk(float seconds, Vector2 horizontalVelocity, bool jump, bool sneak = false)
     {
-        if (Body is not { } body) return;
+        if (!CheckBed() || Body is not { } body) return;
         body.Step(seconds, horizontalVelocity, jump, sneak);
         if (body.Position.Y < VoidY)
         {
@@ -217,6 +226,29 @@ public class PlayerCharacter : IDisposable
             return;
         }
         SetPosition(body.SmoothedEyePosition);
+        UpdateHealth(seconds, body);
+    }
+
+    /// <summary>
+    /// Takes over where a server's simulation has the player, instead of <see cref="Walk"/>: the walking body follows,
+    /// so building, footsteps, saving and health work as in a local game.
+    /// </summary>
+    /// <param name="shownFeet">Where the feet are drawn, between two ticks of the simulation.</param>
+    /// <param name="moved">The server put the player somewhere else, which is not a fall.</param>
+    public void Follow(in PlayerSimState state, Vector3 shownFeet, float seconds, bool moved)
+    {
+        if (moved) Health.ResetFall();
+        if (Body is { } body)
+        {
+            body.Restore(state.Feet, state.VerticalVelocity, state.OnGround);
+            // Right after a mode switch the server may still have the player flying.
+            if (state.Walking) UpdateHealth(seconds, body);
+        }
+        SetPosition(shownFeet + new Vector3(0, PlayerBody.EyeHeight, 0));
+    }
+
+    private void UpdateHealth(float seconds, PlayerBody body)
+    {
         var world = _world ?? World.Current;
         var eye = body.EyePosition;
         Health.Update(seconds, body.Position.Y, body.OnGround, body.InFluid,
@@ -228,14 +260,47 @@ public class PlayerCharacter : IDisposable
     /// <summary>
     /// Puts a dead player back with full health. With a bed that still stands, on top of it and walking; otherwise at
     /// the start position, flying like after a teleport: it may be high in the air or in chunks that are not loaded yet.
+    /// A bed that is too far away to look at is checked once its chunk is loaded.
     /// </summary>
     public void Respawn()
     {
-        if (Bed is { } bed && (BedId == 0 || GetBlock(bed.X, bed.Y, bed.Z) != BedId)) Bed = null;
+        if (RespawnOnServer is { } ask)
+        {
+            Health.Reset();
+            ask(Bed);
+            Respawned?.Invoke();
+            return;
+        }
+        if (Bed != null && BedStands() == false) Bed = null;
         Teleport(SpawnPoint);
+        _bedUnchecked = Bed != null && BedStands() == null;
         if (Bed != null) ToggleWalkMode();
         Health.Reset();
         Respawned?.Invoke();
+    }
+
+    /// <summary>While playing on a server: asks it to bring the dead player back, at the given bed if there is one.</summary>
+    public Action<(int X, int Y, int Z)?>? RespawnOnServer { get; set; }
+
+    private bool _bedUnchecked;
+
+    /// <summary>Whether the block of <see cref="Bed"/> still is a bed; null while its chunk is not loaded.</summary>
+    private bool? BedStands()
+    {
+        if (Bed is not { } bed || BedId == 0) return false;
+        if ((_world ?? World.Current).Provider.GetChunkData(ChunkData.WorldToChunkCoord(bed.X, bed.Y, bed.Z)) is null) return null;
+        return GetBlock(bed.X, bed.Y, bed.Z) == BedId;
+    }
+
+    /// <summary>After a respawn in unloaded chunks: false when the bed turned out to be gone and the player went on to the start position.</summary>
+    private bool CheckBed()
+    {
+        if (!_bedUnchecked || BedStands() is not { } stands) return true;
+        _bedUnchecked = false;
+        if (stands) return true;
+        Bed = null;
+        Teleport(StartPoint);
+        return false;
     }
 
     // The worst contactDamage (lava) among the cells at the feet, the middle and the eyes of the body.
@@ -249,11 +314,17 @@ public class PlayerCharacter : IDisposable
         return damage;
     }
 
+    private ushort ChestId => Registry.GetRoleBlock(BlockRoles.Chest);
+
+    /// <summary>Raised when a walking player uses the chest at a block.</summary>
+    public event Action<int, int, int>? ChestUsed;
+
     private ushort BedId => Registry.GetRoleBlock(BlockRoles.Bed);
 
     /// <summary>Sleeps in the bed at a block: it becomes the respawn point (see <see cref="Slept"/>).</summary>
     public void SleepIn(int x, int y, int z)
     {
+        _bedUnchecked = false;
         Bed = (x, y, z);
         Slept?.Invoke();
     }
@@ -435,14 +506,14 @@ public class PlayerCharacter : IDisposable
         bool destroyHeld = _input.IsActionPressed(Actions.DestroyBlock);
         _targetCooldown = Math.Max(0, _targetCooldown - seconds);
         if (!destroyHeld) { _targetKey = null; TargetProgress = 0; }
-        if (InteractionEnabled && destroyHeld && UpdateTarget(seconds, true, false)) { _heldPlace.Update(_input.IsActionPressed(Actions.PlaceBlock), seconds, PlaceBlock); return; }
+        if (InteractionEnabled && destroyHeld && UpdateTarget(seconds, true, false)) { _heldPlace.Update(_input.IsActionPressed(Actions.PlaceBlock), seconds, RepeatPlace); return; }
         if (IsWalking) UpdateMining(seconds, destroyHeld);
         else
         {
             Mining.Cancel();
             _heldDestroy.Update(destroyHeld, seconds, DestroyBlock);
         }
-        _heldPlace.Update(_input.IsActionPressed(Actions.PlaceBlock), seconds, PlaceBlock);
+        _heldPlace.Update(_input.IsActionPressed(Actions.PlaceBlock), seconds, RepeatPlace);
     }
 
     /// <summary>Reach of block interaction, in blocks.</summary>
@@ -463,7 +534,7 @@ public class PlayerCharacter : IDisposable
             ? _world.GetBlockAt(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z)
             : World.GetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z);
         if (id == 0) return false;
-        Choose(id);
+        Choose(Rules.ItemOf(id));
         return true;
     }
 
@@ -498,12 +569,49 @@ public class PlayerCharacter : IDisposable
         if (block == 0) return;
         BlockBroken?.Invoke(new Vector3(x, y, z), block);
         Rules.Break(x, y, z);
-        if (IsWalking && Rules.IsCollectable(block)) Inventory.Add(block);
+        if (IsWalking && Rules.IsCollectable(block)) Inventory.Add(Rules.ItemOf(block));
     }
 
-    private void PlaceBlock()
+    /// <summary>Raised after the player opened or closed a door, with its lowest block and whether it is open now.</summary>
+    public event Action<Vector3, bool>? DoorUsed;
+
+    private void PlaceBlock() => PlaceBlock(repeated: false);
+    private void RepeatPlace() => PlaceBlock(repeated: true);
+
+    /// <summary>Raised after the player ate the block with this id.</summary>
+    public event Action<ushort>? Ate;
+
+    /// <summary>
+    /// A hurt walking player eats the food in the hand instead of placing it, one piece per click. Returns whether the
+    /// click is used up.
+    /// </summary>
+    private bool Eat(bool repeated)
+    {
+        ushort block = SelectedBlockId;
+        if (!IsWalking || Registry.GetFood(block) is not (> 0 and var food)) return false;
+        // The last bite may heal completely; holding on would then put the next piece on the ground.
+        if (repeated) return true;
+        if (Health.Health >= PlayerHealth.Max || !Inventory.TryTake(block)) return false;
+        Health.Heal(food);
+        Ate?.Invoke(block);
+        return true;
+    }
+
+    private bool _placeUsedUp;
+
+    private bool Use(Action<bool> use)
+    {
+        use(IsWalking);
+        return true;
+    }
+
+    private void PlaceBlock(bool repeated)
     {
         if (!InteractionEnabled) return;
+        // Holding on after picking a fruit must not build with what is in the hand.
+        if (repeated && _placeUsedUp) return;
+        _placeUsedUp = !repeated && AimedTarget() is { Use: { } use } && Use(use);
+        if (_placeUsedUp) return;
         BlockResult hit = AimRay();
 
         if (hit.Hit)
@@ -514,21 +622,35 @@ public class PlayerCharacter : IDisposable
                 SleepIn(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z);
                 return;
             }
-            // Place the block on the outside of the entered face.
-            int placeX = hit.HitPosition.X + hit.HitNormal.X;
-            int placeY = hit.HitPosition.Y + hit.HitNormal.Y;
-            int placeZ = hit.HitPosition.Z + hit.HitNormal.Z;
+            if (IsWalking && ChestId != 0 && GetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z) == ChestId)
+            {
+                if (!repeated && AimedTarget() == null) ChestUsed?.Invoke(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z);
+                return;
+            }
+            if (Rules.DoorAt(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z) is { } door)
+            {
+                // Holding the button does not flap it, and nobody shuts themselves into a leaf.
+                if (repeated || AimedTarget() != null) return;
+                if (door.Open && (Body?.Overlaps(door.X, door.Y, door.Z) == true || Body?.Overlaps(door.X, door.Y + 1, door.Z) == true)) return;
+                Rules.UseDoor(door.X, door.Y, door.Z);
+                DoorUsed?.Invoke(new Vector3(door.X, door.Y, door.Z), !door.Open);
+                return;
+            }
+            if (Eat(repeated)) return;
+            if (Rules.PlacementAt(hit, SelectedBlockId, Camera.Front) is not var (placeX, placeY, placeZ, block)) return;
             // Walking players cannot place a block inside themselves, and nobody into a tree trunk.
-            if (Body?.Overlaps(placeX, placeY, placeZ) == true) return;
+            if (Body?.Overlaps(placeX, placeY, placeZ, Registry.ShapeOf(block)) == true) return;
             if (_world?.ExtraSolid?.Invoke(placeX, placeY, placeZ) == true) return;
+            if (!Rules.Fits(placeX, placeY, placeZ, block)) return;
             // A tree or character in front of the block hides it: nothing to build on there.
             if (AimedTarget() != null) return;
             // Walking players build from what they collected; flying is unlimited.
             if (IsWalking && !Inventory.TryTake(SelectedBlockId)) return;
 
-            Rules.Place(placeX, placeY, placeZ, SelectedBlockId);
-            BlockPlaced?.Invoke(new Vector3(placeX, placeY, placeZ), SelectedBlockId);
+            Rules.Place(placeX, placeY, placeZ, block);
+            BlockPlaced?.Invoke(new Vector3(placeX, placeY, placeZ), block);
         }
+        else Eat(repeated);
     }
 
     private ushort GetBlock(int x, int y, int z) =>

@@ -10,7 +10,9 @@ public sealed class ParticleRenderer : IDisposable
 {
     /// <summary>Edge length of a debris piece, in blocks.</summary>
     public const float PieceSize = 0.08f;
-    private const int FloatsPerParticle = 6;
+    /// <summary>Drops are mixed with this much white: small drops in the air look brighter than a body of water.</summary>
+    public const float DropWhiteness = 0.55f;
+    private const int FloatsPerParticle = 8;
 
     private readonly GL _gl;
     private readonly Shader _shader;
@@ -30,7 +32,9 @@ public sealed class ParticleRenderer : IDisposable
         gl.EnableVertexAttribArray(0);
         gl.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, FloatsPerParticle * sizeof(float), (void*)0);
         gl.EnableVertexAttribArray(1);
-        gl.VertexAttribPointer(1, 3, VertexAttribPointerType.Float, false, FloatsPerParticle * sizeof(float), (void*)(3 * sizeof(float)));
+        gl.VertexAttribPointer(1, 4, VertexAttribPointerType.Float, false, FloatsPerParticle * sizeof(float), (void*)(3 * sizeof(float)));
+        gl.EnableVertexAttribArray(2);
+        gl.VertexAttribPointer(2, 1, VertexAttribPointerType.Float, false, FloatsPerParticle * sizeof(float), (void*)(7 * sizeof(float)));
         gl.BindVertexArray(0);
     }
 
@@ -47,6 +51,8 @@ public sealed class ParticleRenderer : IDisposable
             var position = origin.Relative(p.Position);
             _data[o] = position.X; _data[o + 1] = position.Y; _data[o + 2] = position.Z;
             _data[o + 3] = p.TextureOffset.X; _data[o + 4] = p.TextureOffset.Y; _data[o + 5] = p.Layer;
+            _data[o + 6] = p.Wet ? DropWhiteness : 0;
+            _data[o + 7] = 1 - p.Smaller;
         }
         _gl.Enable(EnableCap.ProgramPointSize);
         _shader.Use();

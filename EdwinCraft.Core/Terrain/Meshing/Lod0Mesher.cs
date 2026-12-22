@@ -62,12 +62,16 @@ public class Lod0Mesher : BaseMesher
         bool any = false;
         foreach (int slot in FaceNeighborhoodSlots)
             any = any || ContainsSeeThrough(neighborhood[slot], registry.SeeThroughIdArray);
-        Span<uint> see = any ? stackalloc uint[RowMasks.Length] : default;
+        // Slabs and stairs are see-through blocks drawn as their boxes.
+        var shapes = registry.ShapeTable;
+        bool anyShaped = false;
+        Span<uint> see = any ? stackalloc uint[RowMasks.Length] : default, shaped = any ? stackalloc uint[RowMasks.Length] : default;
         Span<uint> occluders = stackalloc uint[RowMasks.Length];
         for (int row = 0; row < RowMasks.Length; row++) occluders[row] = ~air[row] & RowMasks.Padded;
         if (any)
         {
             see.Clear();
+            shaped.Clear();
             for (int x = -1; x <= 16; x++)
             for (int y = -1; y <= 16; y++)
             {
@@ -75,7 +79,12 @@ public class Lod0Mesher : BaseMesher
                 for (uint rest = occluders[row]; rest != 0; rest &= rest - 1)
                 {
                     int bit = BitOperations.TrailingZeroCount(rest);
-                    if (seeThrough[BlockAt(neighborhood, x, y, bit - 1)]) see[row] |= 1u << bit;
+                    ushort id = BlockAt(neighborhood, x, y, bit - 1);
+                    if (!seeThrough[id]) continue;
+                    see[row] |= 1u << bit;
+                    if (shapes[id] == BlockShape.Whole) continue;
+                    shaped[row] |= 1u << bit;
+                    anyShaped = true;
                 }
                 occluders[row] &= ~see[row];
             }
@@ -109,11 +118,57 @@ public class Lod0Mesher : BaseMesher
                             visible |= 1u << (z + 1);
                     }
                 }
+                if (any)
+                    // Doors are drawn as leaves, not as cubes.
+                    for (uint rest = visible & see[RowMasks.Index(x, y)]; rest != 0; rest &= rest - 1)
+                    {
+                        int bit = BitOperations.TrailingZeroCount(rest);
+                        if (registry.IsDoor(blocks[blockRow + bit - 1])) visible &= ~(1u << bit);
+                    }
+                uint parts = anyShaped ? shaped[RowMasks.Index(x, y)] & RowMasks.Interior : 0;
+                visible &= ~parts;
                 if (visible != 0) AddRow(blocks, occluders, light, x, y, face, visible);
+                for (; parts != 0; parts &= parts - 1)
+                    AddParts(blocks[blockRow + BitOperations.TrailingZeroCount(parts) - 1], neighborhood, shapes, occluders, light,
+                        x, y, BitOperations.TrailingZeroCount(parts) - 1, face);
             }
         }
         starts[FaceGroups.Count] = (int)_faceCount;
         Groups = new FaceGroups(starts);
+    }
+
+    /// <summary>Adds the faces in one direction of the boxes a slab, stairs or a small block consist of.</summary>
+    private void AddParts(ushort block, ushort[]?[] neighborhood, BlockShape[] shapes, ReadOnlySpan<uint> occluders, BlockLight? light, int x, int y, int z, int face)
+    {
+        var (dx, dy, dz) = RowMasks.Directions[face];
+        foreach (byte box in BlockShapes.BoxCodes(shapes[block]))
+        {
+            // The first box of stairs is under the step, and the floor under a small box.
+            if (box > (byte)BlockShape.UpperHalf && face == BlockRegistry.Bottom) continue;
+            int side = BlockShapes.BoxSide(box, face);
+            // A side in the middle of the cell looks into the cell itself, which no neighbour hides or darkens from the front.
+            int ox = x, oy = y, oz = z;
+            if (side != 0)
+            {
+                ox += dx; oy += dy; oz += dz;
+                if (((occluders[RowMasks.Index(ox, oy)] >> (oz + 1)) & 1) != 0) continue;
+                var next = shapes[BlockAt(neighborhood, ox, oy, oz)];
+                // Opposite faces are 0 and 1, 2 and 3, 4 and 5.
+                if (next != BlockShape.Whole && (side & ~BlockShapes.ShapeSide(next, face ^ 1)) == 0) continue;
+            }
+            uint around = 0;
+            for (int u = 0; u < 3; u++)
+            for (int v = 0; v < 3; v++)
+            {
+                // The axes of AoTables.
+                int cx = ox + (dx != 0 ? 0 : u - 1), cy = oy + (dy != 0 ? 0 : dx != 0 ? u - 1 : v - 1), cz = oz + (dz != 0 ? 0 : v - 1);
+                around |= ((occluders[RowMasks.Index(cx, cy)] >> (cz + 1)) & 1) << (u * 3 + v);
+            }
+            uint blockLight = light == null ? 0u : light.At(ox, oy, oz);
+            var words = AppendFaces(1);
+            words[0] = (uint)x | ((uint)y << 4) | ((uint)z << 8) | ((uint)face << 12) | ((uint)_blockRegistry.Get(block, face) << 15);
+            words[1] = AoTables[face * 512 + (int)around] | ((blockLight & 15) << 8) | ((uint)box << 12);
+        }
     }
 
     /// <summary>Adds one face per set bit of <paramref name="visible"/> (bit z + 1) in the row (x, y).</summary>

@@ -1,0 +1,53 @@
+#version 460 core
+
+// Finds the grass block tops near the camera in the face records the chunk meshes already hold on the GPU, so grass
+// follows every edit and remesh without a copy of the world of its own. A covered block has no top face and gets no
+// grass. One work group reads one job of up to 64 records (see GrassCollector).
+layout(local_size_x = 64) in;
+
+#include "occlusion.glsl"
+
+layout(std430, binding = 0) readonly buffer FaceBuffer { uint faceWords[]; }; // see shader.vert
+// xyz: chunk origin in whole blocks, already the copy nearest the camera; w: first record (24 bits), record count - 1.
+layout(std430, binding = 1) readonly buffer JobBuffer { ivec4 jobs[]; };
+// xyz: the grass block; w: second face word (corner AO in bits 0-7, lantern light in bits 8-11).
+// Near blocks from 0, far ones from uCapacity.
+layout(std430, binding = 2) writeonly buffer BlockBuffer { ivec4 blocks[]; };
+// Arguments of two indirect draws (near, far) with one instance per block.
+struct DrawCommand { uint count; uint instanceCount; uint first; uint baseInstance; };
+layout(std430, binding = 3) buffer DrawBuffer { DrawCommand draws[2]; };
+
+uniform int uFirstJob;
+uniform int uCapacity;
+uniform int uGrassLayer;
+uniform vec4 uPlanes[6]; // relative to the culling camera: normal and distance
+uniform ivec3 uCameraBlock;
+uniform vec3 uCameraFraction;
+uniform float uRadius;   // horizontal, in blocks
+uniform float uNearRadius;
+uniform float uMargin;   // how far grass may reach out of its block top's center
+uniform bool uOcclusion; // whether the depth pyramid holds this frame's terrain
+
+void main()
+{
+    ivec4 job = jobs[uFirstJob + int(gl_WorkGroupID.x)];
+    uint item = gl_LocalInvocationIndex;
+    if (item > (uint(job.w) >> 24)) return;
+    uint record = (uint(job.w) & 0xFFFFFFu) + item;
+    uint face = faceWords[record * 2u];
+    if (int((face >> 15) & 65535u) != uGrassLayer) return;
+    ivec3 block = job.xyz + ivec3(face & 15u, (face >> 4) & 15u, (face >> 8) & 15u);
+    vec3 center = vec3(block - uCameraBlock) - uCameraFraction + vec3(0.5, 1.0, 0.5);
+    float distance2 = dot(center.xz, center.xz);
+    if (distance2 > uRadius * uRadius) return;
+    for (int i = 0; i < 6; i++)
+        if (dot(uPlanes[i].xyz, center) + uPlanes[i].w < -uMargin) return;
+    // Blades reach far sideways, leaning in the wind, but no higher than 0.65 blocks. A flat box finds much more grass
+    // hidden behind hills than a cube would.
+    if (uOcclusion && !isUnoccluded(center - vec3(uMargin, 0.25, uMargin), center + vec3(uMargin, 0.7, uMargin), 0.0)) return;
+    int list = distance2 < uNearRadius * uNearRadius ? 0 : 1;
+    uint slot = atomicAdd(draws[list].instanceCount, 1u);
+    // A full list gives the count back, so the draw never reads past it.
+    if (slot >= uint(uCapacity)) { atomicAdd(draws[list].instanceCount, uint(-1)); return; }
+    blocks[slot + uint(list * uCapacity)] = ivec4(block, int(faceWords[record * 2u + 1u]));
+}

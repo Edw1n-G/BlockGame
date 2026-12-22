@@ -1,0 +1,24 @@
+#version 460 core
+
+in vec3 fragTexture;
+in float fragLight;
+in float fragHorizontalDistance;
+in vec3 fragCarriedLight;
+#include "add_light.glsl"
+uniform sampler2DArray uTexture;
+uniform float uDaylight;
+uniform float uGlow; // 1 for a block that gives light: it shows at full brightness.
+uniform vec3 uFogColor;
+uniform float uFogStart;
+uniform float uFogEnd;
+out vec4 outColor;
+
+void main()
+{
+    vec4 texel = texture(uTexture, fragTexture);
+    if (texel.a < 0.5) discard;
+    vec3 color = texel.rgb * max(fragLight * addLight(vec3(uDaylight), fragCarriedLight), vec3(uGlow));
+    if (uFogEnd > 0.0)
+        color = mix(color, uFogColor, smoothstep(uFogStart, uFogEnd, fragHorizontalDistance));
+    outColor = vec4(color, 1.0);
+}

@@ -1,19 +1,21 @@
 using System.Numerics;
+using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Characters;
 using EdwinCraft.Core.PhysicsSystem;
 
 namespace EdwinCraft.Core.Entities;
 
 /// <summary>
-/// Something that moves around the world with a body and a character model: an NPC today, remote players and animals
-/// later. Simulated on the tick by <see cref="EntityWorld"/>, drawn from <see cref="Snapshot"/> between two ticks.
+/// Something that moves around the world with a body and a character model: an <see cref="Npc"/>, or a
+/// <see cref="RemoteNpc"/> that a server moves. Simulated on the tick by <see cref="EntityWorld"/>, drawn from <see cref="Snapshot"/> between two ticks.
 /// Deliberately small: no component system, just the state every moving character shares.
 /// </summary>
 public abstract class Entity
 {
-    protected Entity(CharacterModel model, Vector3 feet, Func<int, int, int, bool> isSolid, Func<int, int, int, bool> isFluid)
+    protected Entity(CharacterModel model, Vector3 feet, Func<int, int, int, bool> isSolid, Func<int, int, int, bool> isFluid,
+        Func<int, int, int, BlockShape>? shapeAt = null)
     {
-        Body = new PlayerBody(feet, isSolid, isFluid);
+        Body = new PlayerBody(feet, isSolid, isFluid, model.Body.Width / 2, model.Body.Height, shapeAt);
         PreviousPosition = feet;
         Animator = new CharacterAnimator(model);
         Animator.Play("idle");
@@ -23,7 +25,7 @@ public abstract class Entity
     public int Id { get; internal set; }
     /// <summary>What it is, for saving and replication: the character model's name (e.g. "witch").</summary>
     public string Kind => Animator.Model.Name;
-    /// <summary>Physics body (the player's rules: step-up, gravity, swimming).</summary>
+    /// <summary>Physics body (the player's rules: step-up, gravity, swimming; the size is the model's).</summary>
     public PlayerBody Body { get; }
     public CharacterAnimator Animator { get; }
     /// <summary>Facing in radians; 0 faces +Z.</summary>
@@ -57,6 +59,14 @@ public abstract class Entity
     public float HurtFlash { get; protected set; }
     /// <summary>0 standing .. 1 lying flat on the back (knocked out).</summary>
     public float Lying { get; protected set; }
+
+    /// <summary>Hits left before it is knocked out.</summary>
+    public virtual int Health => 0;
+    /// <summary>Whether it lies on the ground; then it cannot be hit.</summary>
+    public virtual bool KnockedOut => false;
+
+    /// <summary>True now and then while <paramref name="listener"/> is near enough to hear it call; the caller then plays its sound.</summary>
+    public virtual bool TakeVoiceCue(float seconds, Vector3 listener) => false;
 
     /// <summary>
     /// Hit by someone standing at <paramref name="attacker"/>: knocked back and up. Returns false when the entity

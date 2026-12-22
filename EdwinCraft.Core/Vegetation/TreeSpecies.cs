@@ -70,16 +70,29 @@ public sealed class TreeSpecies
     public float[] BarkColor { get; init; } = [1, 1, 1];
     /// <summary>Minutes a sapling needs to become full grown while its area is loaded.</summary>
     public float GrowMinutes { get; init; } = 40;
+    /// <summary>Block that the fruit of a grown tree gives when its branch is cut ("core:apple"), and how many hang per hundred leaf clusters; none when empty.</summary>
+    public string Fruit { get; init; } = "";
+    public float FruitPerHundredLeaves { get; init; }
+    /// <summary>How a hanging fruit looks: width in blocks, colour, and how many hang together as one (berries).</summary>
+    public float FruitSize { get; init; } = 0.3f;
+    public float[] FruitColor { get; init; } = [0.8f, 0.15f, 0.12f];
+    public int FruitPieces { get; init; } = 1;
     /// <summary>Chance per 8×8 cell that this species stands there, per biome ("forest": 0.5). Missing biomes get none.</summary>
     public Dictionary<string, float> Biomes { get; init; } = new();
 
     public Vector3 LeafRgb => Rgb(LeafColor);
     public Vector3 BarkRgb => Rgb(BarkColor);
+    public Vector3 FruitRgb => Rgb(FruitColor);
 
     private static Vector3 Rgb(float[] c) => c is [var r, var g, var b] ? new Vector3(r, g, b) : Vector3.One;
 
     /// <summary>Chance per placement cell in <paramref name="biome"/>.</summary>
-    public float DensityIn(Biome biome) => Biomes.TryGetValue(biome.ToString().ToLowerInvariant(), out float d) ? Math.Clamp(d, 0, 1) : 0;
+    public float DensityIn(Biome biome) => (_densities ??= ReadDensities())[(int)biome];
+
+    // Per biome, looked up once: placement asks millions of times for the far terrain.
+    private float[]? _densities;
+    private float[] ReadDensities() => Enum.GetValues<Biome>()
+        .Select(b => Biomes.TryGetValue(b.ToString().ToLowerInvariant(), out float d) ? Math.Clamp(d, 0, 1) : 0).ToArray();
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -106,6 +119,8 @@ public sealed class TreeSpecies
             TwigLength = Math.Max(0, species.TwigLength), Lean = species.Lean, Wobble = species.Wobble,
             LeafSize = species.LeafSize, LeafDensity = Math.Clamp(species.LeafDensity, 0.1f, 4), Leaves = species.Leaves,
             Bark = species.Bark, LeafColor = species.LeafColor, BarkColor = species.BarkColor, GrowMinutes = species.GrowMinutes,
+            Fruit = species.Fruit ?? "", FruitPerHundredLeaves = Math.Clamp(species.FruitPerHundredLeaves, 0, 100),
+            FruitSize = Math.Clamp(species.FruitSize, 0.02f, 2), FruitColor = species.FruitColor, FruitPieces = Math.Clamp(species.FruitPieces, 1, 8),
             Biomes = new Dictionary<string, float>(species.Biomes, StringComparer.OrdinalIgnoreCase)
         };
     }

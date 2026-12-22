@@ -19,11 +19,16 @@ uniform float uWind;
 uniform int uHighlightTree;      // -1 for none
 uniform ivec2 uHighlightBranches; // inclusive preorder range
 uniform float uHighlight;        // brightness added to the highlighted part (negative darkens)
+uniform vec3 uFadeCenter;          // the player minus the camera: distances for the fade count from there
+uniform float uFadeVertical;       // vertical distance counts this many times
 uniform mat4 uModel;             // extra transform in batch space (falling trees); identity otherwise
 
 out vec3 fragColor;
 out vec3 fragUv;
 out float fragHorizontalDistance;
+out vec3 fragCarriedLight;
+#include "carried_light.glsl"
+out float fragFadeDistance;
 
 void main()
 {
@@ -49,4 +54,7 @@ void main()
     fragColor = color;
     fragUv = vec3(aUv, float(aIds.x));
     fragHorizontalDistance = length(relative.xz);
+    vec3 away = relative - uFadeCenter;
+    fragFadeDistance = max(length(away.xz), abs(away.y) * uFadeVertical);
+    fragCarriedLight = carriedLight(relative.xyz, vec3(0.0));
 }

@@ -1,0 +1,188 @@
+// A crumbling watchtower. Someone left a block of iron in it.
+{
+  "weight": 1.5,
+  "decay": 0.85,
+  "biomes": ["meadow", "plains", "forest", "desert", "snowy"],
+  "foundation": "core:stone_bricks",
+  "blocks": {
+    "t": "core:chest",
+    "s": "core:stone_bricks",
+    "i": "core:iron_block",
+    "l": "core:iron_lamp"
+  },
+  // What the chest may hold when it is found.
+  "loot": [
+    { "block": "core:iron_block", "count": 2, "chance": 0.5 },
+    { "block": "core:iron_ore", "count": 6, "chance": 0.7 },
+    { "block": "core:coal_ore", "count": 8, "chance": 0.7 },
+    { "block": "core:iron_grate", "count": 6, "chance": 0.4 },
+    { "block": "core:lantern", "count": 3, "chance": 0.4 }
+  ],
+  "layers": [
+    [
+      "sssssssss",
+      "sssssssss",
+      "sssssssss",
+      "sssssssss",
+      "sssssssss",
+      "sssssssss",
+      "sssssssss",
+      "sssssssss",
+      "sssssssss"
+    ],
+    [
+      ".........",
+      ".sss.sss.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".st...ls.",
+      ".s....is.",
+      ".sssssss.",
+      "........."
+    ],
+    [
+      ".........",
+      ".sss.sss.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".sssssss.",
+      "........."
+    ],
+    [
+      ".........",
+      ".sss.sss.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".sssssss.",
+      "........."
+    ],
+    [
+      ".........",
+      ".sssssss.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".sssssss.",
+      "........."
+    ],
+    [
+      ".........",
+      ".sssssss.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".sssssss.",
+      "........."
+    ],
+    [
+      ".........",
+      ".sssssss.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".sssssss.",
+      "........."
+    ],
+    [
+      ".........",
+      ".sssssss.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".sssssss.",
+      "........."
+    ],
+    [
+      ".........",
+      ".sss.sss.",
+      ".s.....s.",
+      ".s.....s.",
+      ".........",
+      ".s.....s.",
+      ".s.....s.",
+      ".sss.sss.",
+      "........."
+    ],
+    [
+      ".........",
+      ".sssssss.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".sssssss.",
+      "........."
+    ],
+    [
+      ".........",
+      ".sssssss.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".sssssss.",
+      "........."
+    ],
+    [
+      ".........",
+      ".sssssss.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".sssssss.",
+      "........."
+    ],
+    [
+      ".........",
+      ".sssssss.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".sssssss.",
+      "........."
+    ],
+    [
+      ".........",
+      ".sss.sss.",
+      ".s.....s.",
+      ".s.....s.",
+      ".........",
+      ".s.....s.",
+      ".s.....s.",
+      ".sss.sss.",
+      "........."
+    ],
+    [
+      ".........",
+      ".sssssss.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".sssssss.",
+      "........."
+    ]
+  ]
+}

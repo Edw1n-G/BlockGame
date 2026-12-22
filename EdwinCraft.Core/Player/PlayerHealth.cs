@@ -125,6 +125,12 @@ public sealed class PlayerHealth
         Damaged?.Invoke(lost);
     }
 
+    /// <summary>Gives back <paramref name="amount"/> half hearts (food); the dead stay dead.</summary>
+    public void Heal(float amount)
+    {
+        if (amount > 0 && !IsDead) Health = MathF.Min(Max, Health + amount);
+    }
+
     /// <summary>Forgets the current fall, e.g. after a teleport or switching from flight to walking.</summary>
     public void ResetFall()
     {

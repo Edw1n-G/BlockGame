@@ -14,6 +14,9 @@
     "lightEmission": 15,
     // Half hearts per second while a walking player's body is in it (ten hearts last about 5 seconds).
     "contactDamage": 4,
+    // Thicker than water: shorter and slower.
+    "flow": 3,
+    "flowSeconds": 0.6,
     "sound": "stone",
     // Slow crawl and a heavy sway.
     "scroll": [0.008, 0.012],

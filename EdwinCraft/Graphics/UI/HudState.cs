@@ -55,6 +55,11 @@ public sealed class HudState
     /// <summary>The chat while playing on a server; null in single player.</summary>
     public Systems.Chat? Chat { get; set; }
 
+    /// <summary>Names and list of the players on the server; null in single player.</summary>
+    public Systems.OtherPlayers? OtherPlayers { get; set; }
+    /// <summary>Whether the list of players is open (key held).</summary>
+    public bool ShowPlayers { get; set; }
+
     // World.
     /// <summary>Time of day (see <see cref="EdwinCraft.Core.Common.DayCycle"/>).</summary>
     public float TimeOfDay { get; set; }

@@ -74,6 +74,7 @@ public class Game : IStates
     private CharacterCast? _characters;
     private Multiplayer? _multiplayer;
     private Chat? _chat;
+    private OtherPlayers? _otherPlayers;
     private Trees? _trees;
     private ChestStorage? _chests;
     private EdwinCraft.Graphics.Passes.CharacterPass? _characterPass;
@@ -258,6 +259,11 @@ public class Game : IStates
             _multiplayer.ChatReceived += _chat.OnLine;
             _multiplayer.PlayersChanged += _chat.OnPlayers;
             _systems.Add(_chat);
+            _otherPlayers = new OtherPlayers(() => _multiplayer?.PlayerId, () => _multiplayer?.Others ?? [],
+                () => settings.FieldOfView * (_playerRenderer.Zoomed ? Renderer.ZoomFactor : 1 + Renderer.SprintFovBoost * _playerRenderer.SprintFovBlend),
+                (from, to) => _context.Raycaster.CastBlockRay(from.ToGeneric(), (to - from).ToGeneric(), Vector3.Distance(from, to)).Hit);
+            _multiplayer.PlayersChanged += _otherPlayers.OnPlayers;
+            _systems.Add(_otherPlayers);
         }
 
         if (settings.Trees && settings.NaturalTrees)
@@ -430,6 +436,8 @@ public class Game : IStates
         hud.LiveTree = NodeEditorSession.LiveTree;
         hud.ShowingWorldGraph = NodeEditorSession.Active?.ShowingWorldGraph == true;
         hud.Chat = _chat;
+        hud.OtherPlayers = _otherPlayers;
+        hud.ShowPlayers = _inputManager.IsActionPressed(Actions.ShowPlayers);
         hud.ServerStatus = _multiplayer?.Status;
     }
 
@@ -613,6 +621,7 @@ public class Game : IStates
             _cameras = null;
             _multiplayer = null;
             _chat = null;
+            _otherPlayers = null;
             _trees = null;
             _chests = null;
             _weather = null;

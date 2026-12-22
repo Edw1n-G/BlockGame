@@ -233,6 +233,8 @@
   "settings.render_distance.vertical": "Vertical Render Distance",
   "settings.retro_look": "Retro Look (PS1)",
   "settings.see_through_water": "See-through Water",
+  "settings.antialiasing": "Smooth Edges (MSAA)",
+  "settings.antialiasing.off": "Off",
   "settings.shadow_distance": "Sun Shadows (blocks, 0 = off, needs ray tracing)",
   "settings.sky_gradient": "Sky Gradient",
   "settings.sound": "Block Sounds",

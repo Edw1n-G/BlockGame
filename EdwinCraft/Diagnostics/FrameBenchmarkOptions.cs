@@ -80,7 +80,7 @@ public sealed record FrameBenchmarkOptions(int RenderDistance, double Duration, 
         if (World == Landscape) return new()
         {
             RenderDistance = RenderDistance, VerticalRenderDistance = VerticalRenderDistance,
-            ViewDistance = ViewDistance, MapSize = 600, Seed = 1, VSync = false, FrameRate = FrameCapHz, PlayerMoveSpeed = 32,
+            ViewDistance = ViewDistance, MapSize = 600, Seed = 1, VSync = false, FrameRate = FrameCapHz, Antialiasing = 2, PlayerMoveSpeed = 32,
             DayNight = false, Clouds = false, Weather = false, Npcs = false, NodeEditorLink = false, Sound = false, Music = false
         };
         return new()
@@ -88,7 +88,7 @@ public sealed record FrameBenchmarkOptions(int RenderDistance, double Duration, 
             RenderDistance = RenderDistance, VerticalRenderDistance = VerticalRenderDistance,
             Worldtype = World == "checkerboard" ? "Ag@BBABA==" : new GameSettings().Worldtype,
             MapSize = Math.Max(100, (int)Math.Ceiling(Duration * 32 / 16) + RenderDistance + 2),
-            Seed = 1, VSync = false, FrameRate = FrameCapHz, PlayerMoveSpeed = 32,
+            Seed = 1, VSync = false, FrameRate = FrameCapHz, Antialiasing = 2, PlayerMoveSpeed = 32,
             // Fog, trees, water, the LOD ring, the day cycle, see-through water, the sky gradient, rain and grass blades were added after the frame baseline; keep the measured scene identical.
             Fog = false, Trees = false, Caves = false, Ores = false, Lava = false, Structures = false, Biomes = false, Water = false, Lod = false, DayNight = false, SeeThroughWater = false, SkyGradient = false, Clouds = false, GrassDistance = 0, ShadowDistance = 0, RetroLook = false, NodeEditorLink = false, Weather = false, Sound = false, Music = false, Npcs = false
         };

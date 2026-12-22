@@ -36,21 +36,23 @@ public sealed unsafe class GpuTexture : IDisposable
     public uint Depth { get; }
     public uint Layers { get; }
     public uint Mips { get; }
+    /// <summary>Colors or depths per pixel, for smooth edges; see <see cref="RenderTarget"/>.</summary>
+    public uint Samples { get; }
 
     /// <param name="layers">Number of pictures in an array; null for a plain texture.</param>
     /// <param name="depth">Number of slices of a 3D texture; null for a plain texture.</param>
     /// <param name="usage">What it is used for beside sampling and copying.</param>
     public GpuTexture(Gpu gpu, Format format, uint width, uint height, Sampling sampling, uint mips = 1, uint? layers = null,
-        uint? depth = null, ImageUsageFlags usage = 0)
+        uint? depth = null, ImageUsageFlags usage = 0, uint samples = 1)
     {
         _gpu = gpu;
         (Format, Width, Height, Mips) = (format, width, height, mips);
-        (Layers, Depth) = (layers ?? 1, depth ?? 1);
+        (Layers, Depth, Samples) = (layers ?? 1, depth ?? 1, samples);
         var (vk, device) = (gpu.Device.Vk, gpu.Device.Device);
         var info = new ImageCreateInfo
         {
             SType = StructureType.ImageCreateInfo, ImageType = depth != null ? ImageType.Type3D : ImageType.Type2D, Format = format,
-            Extent = new(width, height, Depth), MipLevels = mips, ArrayLayers = Layers, Samples = SampleCountFlags.Count1Bit,
+            Extent = new(width, height, Depth), MipLevels = mips, ArrayLayers = Layers, Samples = (SampleCountFlags)samples,
             Tiling = ImageTiling.Optimal, InitialLayout = ImageLayout.Undefined,
             Usage = usage | ImageUsageFlags.SampledBit | ImageUsageFlags.TransferSrcBit | ImageUsageFlags.TransferDstBit
         };
@@ -144,9 +146,18 @@ public sealed unsafe class GpuTexture : IDisposable
     }
 }
 
-/// <summary>A picture and its depth, to draw into.</summary>
+/// <summary>
+/// A picture and its depth, to draw into. With several samples per pixel, draws go into a second pair of textures that
+/// keeps them all, and each time drawing ends the card blends them into <see cref="Color"/> and takes the farthest for
+/// <see cref="Depth"/>. So whoever reads a target need not know about the samples.
+/// </summary>
 public sealed class RenderTarget(GpuTexture color, GpuTexture? depth, uint mip = 0, uint layer = 0)
 {
+    private GpuTexture? _colorSamples, _depthSamples;
+
+    public uint Samples => _colorSamples?.Samples ?? 1;
+    internal ImageView? ColorSamplesView => _colorSamples?.View;
+    internal ImageView? DepthSamplesView => _depthSamples?.View;
     public GpuTexture Color { get; } = color;
     public GpuTexture? Depth { get; } = depth;
     public ImageView ColorView { get; } = color.Part(mip, layer);
@@ -155,13 +166,22 @@ public sealed class RenderTarget(GpuTexture color, GpuTexture? depth, uint mip =
     public uint Height { get; } = Math.Max(1, color.Height >> (int)mip);
 
     /// <summary>A target with a picture and a depth buffer of its own.</summary>
-    public static RenderTarget Create(Gpu gpu, uint width, uint height, Sampling sampling) => new(
-        new GpuTexture(gpu, Format.R8G8B8A8Unorm, width, height, sampling, usage: ImageUsageFlags.ColorAttachmentBit),
-        new GpuTexture(gpu, GpuTexture.DepthFormat, width, height, Sampling.Nearest, usage: ImageUsageFlags.DepthStencilAttachmentBit));
+    /// <param name="samples">Samples per pixel, one of <see cref="Gpu.UsableSamples"/>.</param>
+    public static RenderTarget Create(Gpu gpu, uint width, uint height, Sampling sampling, uint samples = 1)
+    {
+        var target = new RenderTarget(ColorTexture(1), DepthTexture(1));
+        if (samples > 1) (target._colorSamples, target._depthSamples) = (ColorTexture(samples), DepthTexture(samples));
+        return target;
 
-    /// <summary>Frees both textures.</summary>
+        GpuTexture ColorTexture(uint count) => new(gpu, Format.R8G8B8A8Unorm, width, height, sampling, usage: ImageUsageFlags.ColorAttachmentBit, samples: count);
+        GpuTexture DepthTexture(uint count) => new(gpu, GpuTexture.DepthFormat, width, height, Sampling.Nearest, usage: ImageUsageFlags.DepthStencilAttachmentBit, samples: count);
+    }
+
+    /// <summary>Frees all textures.</summary>
     public void DisposeTextures()
     {
+        _colorSamples?.Dispose();
+        _depthSamples?.Dispose();
         Color.Dispose();
         Depth?.Dispose();
     }

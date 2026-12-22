@@ -82,6 +82,7 @@ namespace EdwinCraft.States
             // Between two states the window keeps the last picture.
             if (_exiting || _closing) return;
             var size = WindowSetup.Window.FramebufferSize;
+            _gpu.Samples = EdwinCraft.Core.Settings.GameSettings.Current.Antialiasing;
             _gpu.BeginFrame(size.X, size.Y);
             onRender(delta);
             _gpu.EndFrame();

@@ -37,6 +37,8 @@ public sealed unsafe class Gpu : IDisposable
     public GpuMemory Memory { get; }
     /// <summary>Picture and depth the size of the window; valid from the first <see cref="BeginFrame"/> on.</summary>
     public RenderTarget Screen { get; private set; } = null!;
+    /// <summary>Samples per pixel of <see cref="Screen"/> from the next frame on; the card's limit counts where it is lower.</summary>
+    public int Samples { get; set; } = 1;
     /// <summary>Where draws go now.</summary>
     public RenderTarget Target => _target ?? throw new InvalidOperationException("No target to draw into.");
     /// <summary>Number of the frame being recorded, or of the last one.</summary>
@@ -83,13 +85,25 @@ public sealed unsafe class Gpu : IDisposable
     public void BeginFrame(int width, int height)
     {
         var size = ((uint)Math.Max(1, width), (uint)Math.Max(1, height));
-        if (Screen == null || (Screen.Width, Screen.Height) != size)
+        uint samples = UsableSamples(Samples);
+        if (Screen == null || (Screen.Width, Screen.Height) != size || Screen.Samples != samples)
         {
             _target = null;
             Screen?.DisposeTextures();
-            Screen = RenderTarget.Create(this, size.Item1, size.Item2, Sampling.Nearest);
+            Screen = RenderTarget.Create(this, size.Item1, size.Item2, Sampling.Nearest, samples);
         }
         SetTarget(Screen);
+    }
+
+    /// <summary>The most samples per pixel the card has that are no more than asked for.</summary>
+    public uint UsableSamples(int wanted)
+    {
+        var limits = Device.Properties.Limits;
+        var usable = limits.FramebufferColorSampleCounts & limits.FramebufferDepthSampleCounts
+            & limits.SampledImageColorSampleCounts & limits.SampledImageDepthSampleCounts;
+        uint samples = 8;
+        while (samples > 1 && (samples > wanted || ((uint)usable & samples) == 0)) samples /= 2;
+        return samples;
     }
 
     /// <summary>Sends the frame off and shows its picture in the window.</summary>
@@ -367,6 +381,18 @@ public sealed unsafe class Gpu : IDisposable
     {
         var commands = Record();
         if (_rendering) return commands;
+        // Samples are cleared on their own: the validation layer takes a clear and a resolve in one go for a conflict.
+        if (Target.Samples > 1 && (_clearColor != null || _clearDepth != null))
+        {
+            BeginRendering(commands, resolve: false);
+            EndRendering();
+        }
+        BeginRendering(commands, resolve: Target.Samples > 1);
+        return commands;
+    }
+
+    private void BeginRendering(CommandBuffer commands, bool resolve)
+    {
         Barrier();
         var target = Target;
         var color = new RenderingAttachmentInfo
@@ -381,6 +407,16 @@ public sealed unsafe class Gpu : IDisposable
             LoadOp = _clearDepth != null ? AttachmentLoadOp.Clear : AttachmentLoadOp.Load, StoreOp = AttachmentStoreOp.Store
         };
         if (_clearDepth is { } d) depth.ClearValue.DepthStencil = new(d);
+        if (target.ColorSamplesView is { } colorSamples)
+        {
+            color.ImageView = colorSamples;
+            if (resolve) (color.ResolveMode, color.ResolveImageView, color.ResolveImageLayout) = (ResolveModeFlags.AverageBit, target.ColorView, ImageLayout.General);
+        }
+        if (target.DepthSamplesView is { } depthSamples)
+        {
+            depth.ImageView = depthSamples;
+            if (resolve) (depth.ResolveMode, depth.ResolveImageView, depth.ResolveImageLayout) = (Device.DepthResolve, target.DepthView, ImageLayout.General);
+        }
         var info = new RenderingInfo
         {
             SType = StructureType.RenderingInfo, RenderArea = new(new(0, 0), new(target.Width, target.Height)), LayerCount = 1,
@@ -389,7 +425,6 @@ public sealed unsafe class Gpu : IDisposable
         Vk.CmdBeginRendering(commands, &info);
         (_clearColor, _clearDepth) = (null, null);
         _rendering = true;
-        return commands;
     }
 
     private void EndRendering()

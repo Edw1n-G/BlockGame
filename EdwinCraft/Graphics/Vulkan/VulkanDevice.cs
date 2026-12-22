@@ -39,6 +39,8 @@ public sealed unsafe class VulkanDevice : IDisposable
     /// <summary>Whether shaders can send rays (<c>GL_EXT_ray_query</c>). The game must work without.</summary>
     public bool HasRayQueries => AccelerationStructures != null;
     public PhysicalDeviceProperties Properties { get; private set; }
+    /// <summary>How several depths of a pixel become one: the farthest where the card can, else that of the first sample.</summary>
+    public ResolveModeFlags DepthResolve { get; private set; }
     public bool HasMemoryBudget { get; private set; }
     /// <summary>Name of the card and versions of Vulkan and the driver, for logs and benchmark evidence.</summary>
     public string Description { get; private set; } = "";
@@ -148,6 +150,11 @@ public sealed unsafe class VulkanDevice : IDisposable
         }
         if (best < 0) throw new NotSupportedException("No graphics card with Vulkan 1.3 was found. Please update the graphics driver.");
         var chosen = Properties;
+        var depth = new PhysicalDeviceDepthStencilResolveProperties { SType = StructureType.PhysicalDeviceDepthStencilResolveProperties };
+        var more = new PhysicalDeviceProperties2 { SType = StructureType.PhysicalDeviceProperties2, PNext = &depth };
+        Vk.GetPhysicalDeviceProperties2(PhysicalDevice, &more);
+        // Depth is reversed (DepthConvention): the farthest is the smallest.
+        DepthResolve = (depth.SupportedDepthResolveModes & ResolveModeFlags.MinBit) != 0 ? ResolveModeFlags.MinBit : ResolveModeFlags.SampleZeroBit;
         Description = $"{SilkMarshal.PtrToString((nint)chosen.DeviceName)}; Vulkan {Version(chosen.ApiVersion)}; driver {chosen.DriverVersion:x8}";
 
         static string Version(uint v) => $"{v >> 22 & 0x7f}.{v >> 12 & 0x3ff}.{v & 0xfff}";

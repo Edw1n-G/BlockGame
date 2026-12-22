@@ -71,6 +71,7 @@ public interface IClientSettings
     bool Clouds { get; }
     int GrassDistance { get; }
     int ShadowDistance { get; }
+    int Antialiasing { get; }
     bool RetroLook { get; }
     bool Sound { get; }
     bool Music { get; }

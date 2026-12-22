@@ -67,10 +67,10 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
     /// <summary>A joined player sent a gameplay packet (input, later block actions) with its current generation.</summary>
     public event Action<ConnectedPlayer, Packet>? PacketReceived;
     /// <summary>
-    /// Whether a name may be used with a key (<see cref="ClientIdentity.KeyId"/>), beyond the players who are here now; null
-    /// allows every name. Asked before a player is welcomed.
+    /// Why a player with this name and key (<see cref="ClientIdentity.KeyId"/>) may not join, or null when they may. Asked
+    /// before a player is welcomed; names of players who are here now are checked already.
     /// </summary>
-    public Func<string, string, bool>? MayUseName { get; set; }
+    public Func<string, string, RejectReason?>? Refuses { get; set; }
 
     /// <summary>Why the last peer was rejected or dropped, for logs and tests.</summary>
     public string? LastRejection { get; private set; }
@@ -263,9 +263,10 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
         }
         string key = ClientIdentity.KeyId(proof.PublicKey), name = state.Name;
         var same = _peers.Values.FirstOrDefault(p => p.Player != null && !p.Closing && PlayerNames.Same(p.Name, name));
-        if (same != null && same.Player!.KeyId != key || MayUseName?.Invoke(name, key) == false)
+        if ((same != null && same.Player!.KeyId != key ? RejectReason.NameTaken : Refuses?.Invoke(name, key)) is { } reason)
         {
-            Reject(state, RejectReason.NameTaken, $"the name {name} belongs to another player on this server");
+            Reject(state, reason, reason == RejectReason.NameTaken ? $"the name {name} belongs to another player on this server"
+                : $"this server only lets in players it knows, not {name}");
             return;
         }
         // The same player again, usually after a lost connection the server has not noticed yet.

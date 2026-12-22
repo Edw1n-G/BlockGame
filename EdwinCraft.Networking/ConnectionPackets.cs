@@ -51,6 +51,8 @@ public enum RejectReason : byte
     NameTaken = 7,
     /// <summary>The signature does not fit the key.</summary>
     BadProof = 8,
+    /// <summary>The server only lets in players it knows.</summary>
+    NotInvited = 9,
 }
 
 /// <summary>Server → client: the handshake failed; the server disconnects right after.</summary>

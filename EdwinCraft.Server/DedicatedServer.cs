@@ -28,6 +28,8 @@ public sealed record ServerOptions
     public string? EditsFile { get; init; }
     /// <summary>Whether people and animals live on this server; without, every player has their own.</summary>
     public bool Npcs { get; init; } = true;
+    /// <summary>Whether only players who were here before may join.</summary>
+    public bool KnownPlayersOnly { get; init; }
     /// <summary>Seconds between automatic saves of the edits.</summary>
     public double SaveSeconds { get; init; } = 60;
 }
@@ -103,7 +105,10 @@ public sealed class DedicatedServer : IDisposable
         Replication.StartOf = StartOf;
         Replication.Belongings = player => _players.BelongingsOf(player.Name)?.ToWire(name => _registry.TryGetBlockId(name, out ushort id) ? id : null);
         Replication.PlayerLeaving += Remember;
-        Replication.Network.MayUseName = (name, key) => key == _botIdentity.Id || _players.MayUse(name, key);
+        KnownPlayersOnly = options.KnownPlayersOnly;
+        Replication.Network.Refuses = (name, key) => key == _botIdentity.Id ? null
+            : !_players.MayUse(name, key) ? RejectReason.NameTaken
+            : KnownPlayersOnly && !_players.Knows(name) ? RejectReason.NotInvited : null;
     }
 
     // The same rules as in a local game (CharacterCast), on the server's own terrain and clocks.
@@ -196,20 +201,22 @@ public sealed class DedicatedServer : IDisposable
         foreach (var npc in _npcs?.Npcs ?? []) _trunks.Prepare(npc.Body.Position);
     }
 
-    /// <summary>Writes the edits and the clocks to <see cref="ServerOptions.EditsFile"/> (if set); logs instead of throwing.</summary>
-    public void SaveEdits()
+    /// <summary>Writes the edits and the clocks to <see cref="ServerOptions.EditsFile"/> (if set); logs and returns false instead of throwing.</summary>
+    public bool SaveEdits()
     {
         _sinceSave = 0;
-        if (Options.EditsFile is not { } file || Replication.Blocks is not { } blocks) return;
+        if (Options.EditsFile is not { } file || Replication.Blocks is not { } blocks) return false;
         try
         {
             SaveTreesAndPlayers(file);
             EditStore.Save(file, blocks.Edits, id => _registry.GetBlockName(id));
             ClockStore.Save(ClockStore.PathFor(file), _worldClock.TimeOfDay, _worldClock.WeatherSeconds);
+            return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             _log($"[Server] Could not save {file}: {e.Message}");
+            return false;
         }
     }
 
@@ -230,10 +237,39 @@ public sealed class DedicatedServer : IDisposable
 
     private const int MaxLift = 64;
 
+    /// <summary>Whether only players who were here before may join (their names are proven, so nobody else can pass as them).</summary>
+    public bool KnownPlayersOnly { get; set; }
+
+    /// <summary>Ends a player's connection; false when nobody here has the name.</summary>
+    public bool Kick(string name)
+    {
+        if (Replication.Network.Players.FirstOrDefault(p => PlayerNames.Same(p.Name, name)) is not { } player) return false;
+        Replication.Network.Kick(player, "the server sent you away");
+        return true;
+    }
+
+    /// <summary>Ends a player's connection if there is one and deletes their name, place and belongings; false for an unknown name.</summary>
+    public bool Forget(string name)
+    {
+        var here = Replication.Network.Players.FirstOrDefault(p => PlayerNames.Same(p.Name, name));
+        if (here != null)
+        {
+            _forgotten.Add(here.PlayerId);
+            Kick(name);
+        }
+        return _players.Forget(name) || here != null;
+    }
+
+    // Players who are on their way out and must not be remembered when they are gone.
+    private readonly HashSet<int> _forgotten = new();
+
     // Bots own no names: their key is a new one every time.
-    private void Remember(ConnectedPlayer player, PlayerSimState state) =>
+    private void Remember(ConnectedPlayer player, PlayerSimState state)
+    {
+        if (_forgotten.Contains(player.PlayerId)) return;
         _players.Remember(player.Name, state, player.KeyId == _botIdentity.Id ? null : player.KeyId,
             Replication.BelongingsOf(player.PlayerId) is { } has ? SavedBelongings.From(has.Checked(_registry.BlockCount), _registry.GetBlockName) : null);
+    }
 
     private void RememberPlayers()
     {
@@ -255,7 +291,8 @@ public sealed class DedicatedServer : IDisposable
     }
 
     /// <summary>Runs until <paramref name="stop"/> is cancelled (or <see cref="ServerOptions.Seconds"/> passed).</summary>
-    public void Run(CancellationToken stop)
+    /// <param name="eachRound">Runs on the server's thread in every round of the loop (console commands).</param>
+    public void Run(CancellationToken stop, Action? eachRound = null)
     {
         var watch = Stopwatch.StartNew();
         double last = 0, nextStatus = 10;
@@ -263,6 +300,7 @@ public sealed class DedicatedServer : IDisposable
         {
             double now = watch.Elapsed.TotalSeconds;
             Update(now - last);
+            eachRound?.Invoke();
             last = now;
             if (now >= nextStatus)
             {

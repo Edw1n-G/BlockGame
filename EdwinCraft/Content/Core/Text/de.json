@@ -1,5 +1,6 @@
 {
   "action.borderless": "Randloses Vollbild",
+  "action.chat": "Chat (auf einem Server)",
   "action.chunk_borders": "Chunk-Grenzen",
   "action.lod_colors": "LOD-Stufen einfärben",
   "action.copy_node_tree": "Terrain-Baum kopieren (Live-Link)",
@@ -94,6 +95,11 @@
   "controls.title": "Steuerung",
   "controls.undo": "Rückgängig",
   "controls.waiting": "Taste drücken …",
+  "chat.here": "Auf dem Server: {0}",
+  "chat.hint": "Nachricht, dann Enter",
+  "chat.joined": "{0} ist jetzt da.",
+  "chat.left": "{0} ist gegangen.",
+  "chat.not_connected": "Keine Verbindung zum Server.",
   "chest.empty": "Die Truhe ist leer.",
   "chest.inventory": "Inventar",
   "chest.nothing_carried": "Du trägst nichts bei dir.",

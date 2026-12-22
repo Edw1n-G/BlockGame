@@ -180,6 +180,24 @@ public static class PacketCodec
                 writer.Int(p.Bed?.Y ?? 0);
                 writer.Int(p.Bed?.Z ?? 0);
                 break;
+            case ChatSayPacket p:
+                writer.UInt(p.ConnectionGeneration);
+                writer.String(p.Text, Protocol.MaxChatLength);
+                break;
+            case ChatLinePacket p:
+                writer.UInt(p.ConnectionGeneration);
+                writer.String(p.Name, Protocol.MaxNameLength);
+                writer.String(p.Text, Protocol.MaxChatLength);
+                break;
+            case PlayerListPacket p:
+                writer.UInt(p.ConnectionGeneration);
+                writer.Byte(checked((byte)p.Players.Count));
+                foreach (var (id, name) in p.Players)
+                {
+                    writer.Int(id);
+                    writer.String(name, Protocol.MaxNameLength);
+                }
+                break;
             default:
                 throw new ArgumentException($"no encoding for {packet.GetType().Name}");
         }
@@ -222,6 +240,10 @@ public static class PacketCodec
             PacketId.WorldClock => ReadWorldClock(ref reader),
             PacketId.Sleep => reader.UInt(out uint sg) ? new SleepPacket(sg) : null,
             PacketId.Respawn => ReadRespawn(ref reader),
+            PacketId.ChatSay => reader.UInt(out uint yg) && reader.String(Protocol.MaxChatLength, out string say) ? new ChatSayPacket(yg, say) : null,
+            PacketId.ChatLine => reader.UInt(out uint lg) && reader.String(Protocol.MaxNameLength, out string speaker) && reader.String(Protocol.MaxChatLength, out string line)
+                ? new ChatLinePacket(lg, speaker, line) : null,
+            PacketId.PlayerList => ReadPlayerList(ref reader),
             _ => null,
         };
         if (packet == null)
@@ -377,6 +399,18 @@ public static class PacketCodec
             items[i] = (block, number);
         }
         return items;
+    }
+
+    private static PlayerListPacket? ReadPlayerList(ref PacketReader r)
+    {
+        if (!(r.UInt(out uint generation) && r.Byte(out byte count))) return null;
+        var players = new (int, string)[count];
+        for (int i = 0; i < count; i++)
+        {
+            if (!(r.Int(out int id) && r.String(Protocol.MaxNameLength, out string name))) return null;
+            players[i] = (id, name);
+        }
+        return new PlayerListPacket(generation, players);
     }
 
     private static NpcKindsPacket? ReadNpcKinds(ref PacketReader r)

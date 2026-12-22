@@ -30,6 +30,7 @@ public sealed class PlayerReplicationServer : IDisposable
             foreach (var backlog in Trees.Backlog(player)) network.Send(player, backlog);
             if (Clock != null) network.Send(player, Clock.PacketFor(player));
             if (Npcs != null) network.Send(player, Npcs.KindsFor(player));
+            SendPlayerList();
         };
         network.PlayerLeft += (player, _) =>
         {
@@ -37,10 +38,12 @@ public sealed class PlayerReplicationServer : IDisposable
             Players.Remove(player.PlayerId);
             Blocks?.Remove(player.PlayerId);
             Combat.Remove(player.PlayerId);
+            Chat.Remove(player.PlayerId);
             Trees.Remove(player.PlayerId);
             Chests?.Remove(player.PlayerId);
             Clock?.Remove(player.PlayerId);
             _respawnedAt.Remove(player.PlayerId);
+            SendPlayerList();
         };
         network.PacketReceived += (player, packet) =>
         {
@@ -52,8 +55,18 @@ public sealed class PlayerReplicationServer : IDisposable
             else if (packet is ChestMovePacket chest) Chests?.Admit(player, chest);
             else if (packet is SleepPacket sleep) Clock?.Sleep(player, sleep);
             else if (packet is RespawnPacket respawn) Respawn(player, respawn);
+            else if (packet is ChatSayPacket say) Chat.Admit(player, say);
         };
     }
+
+    private void SendPlayerList()
+    {
+        var players = Network.Players.Select(p => (p.PlayerId, p.Name)).ToList();
+        foreach (var player in Network.Players) Network.Send(player, new PlayerListPacket(player.ConnectionGeneration, players));
+    }
+
+    /// <summary>What players say to each other.</summary>
+    public ServerChat Chat { get; } = new();
 
     /// <summary>Where a joining player starts; null, or null for a player, is the spawn.</summary>
     public Func<ConnectedPlayer, PlayerSimState?>? StartOf { get; set; }
@@ -129,6 +142,7 @@ public sealed class PlayerReplicationServer : IDisposable
             Blocks?.Advance(_tick.StepSeconds);
             Chests?.Advance(_tick.StepSeconds);
             Combat.Advance(_tick.StepSeconds);
+            Chat.Advance(_tick.StepSeconds);
             Trees.Advance(_tick.StepSeconds);
             if (Clock?.Advance(_tick.StepSeconds, Network.Players) == true)
                 foreach (var player in Network.Players) Network.Send(player, Clock.PacketFor(player));
@@ -143,6 +157,9 @@ public sealed class PlayerReplicationServer : IDisposable
             foreach (var player in Network.Players)
             foreach (var packet in ServerTrees.Packets(player.ConnectionGeneration, treeEvents))
                 Network.Send(player, packet);
+        foreach (var (name, text) in Chat.Drain())
+            foreach (var player in Network.Players)
+                Network.Send(player, new ChatLinePacket(player.ConnectionGeneration, name, text));
         var hits = Combat.Drain();
         if (hits.Count > 0)
             foreach (var player in Network.Players)

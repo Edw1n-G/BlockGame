@@ -262,6 +262,9 @@ public class Game : IStates
         _systems.Add(new WorldRulesTick(_context.Rules, _playerCamera, () => NodeEditorSession.Active?.LiveTreeApplied == true));
         _screenshots = new Screenshots(_gl, _inputManager);
         _systems.Add(_screenshots);
+        if (_ambience is { } ambience)
+            _systems.Add(new DistantSounds(world, _clock, () => (DebugCamera ?? _playerCamera).Position,
+                settings.Biomes ? (x, z) => EdwinCraft.Core.Terrain.Generation.Biomes.At(settings.Seed, x, z) : null, ambience.PlayEffect));
         _density = new DensityProbe(_context.NoiseCalculator);
         // A development tool: only when "Live-Link" was chosen in the start menu.
         if (settings.NodeEditorLink)

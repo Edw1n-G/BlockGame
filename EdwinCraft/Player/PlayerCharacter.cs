@@ -321,6 +321,12 @@ public class PlayerCharacter : IDisposable
     /// <summary>Raised when a walking player uses the chest or furnace at a block.</summary>
     public event Action<int, int, int>? ChestUsed;
 
+    /// <summary>Blocks at which a walking player crafts (<see cref="Recipe.Station"/>).</summary>
+    public IReadOnlySet<ushort> CraftingStations { get; set; } = new HashSet<ushort>();
+
+    /// <summary>Raised when a walking player uses one of the <see cref="CraftingStations"/>.</summary>
+    public event Action? StationUsed;
+
     private ushort BedId => Registry.GetRoleBlock(BlockRoles.Bed);
 
     /// <summary>Sleeps in the bed at a block: it becomes the respawn point (see <see cref="Slept"/>).</summary>
@@ -633,6 +639,11 @@ public class PlayerCharacter : IDisposable
             if (IsWalking && Opens(GetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z)))
             {
                 if (!repeated && AimedTarget() == null) ChestUsed?.Invoke(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z);
+                return;
+            }
+            if (IsWalking && CraftingStations.Contains(GetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z)))
+            {
+                if (!repeated && AimedTarget() == null) StationUsed?.Invoke();
                 return;
             }
             if (Rules.DoorAt(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z) is { } door)

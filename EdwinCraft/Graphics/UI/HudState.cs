@@ -48,6 +48,8 @@ public sealed class HudState
     /// <summary>The one of <see cref="Tools"/> the player is working with right now; null for none.</summary>
     public Tool? ToolInUse { get; set; }
     public IReadOnlyList<Recipe> Recipes { get; set; } = [];
+    /// <summary>Workbenches and the like that stood near the player when the crafting menu was opened.</summary>
+    public IReadOnlySet<ushort> Stations { get; set; } = new HashSet<ushort>();
 
     // Menus.
     /// <summary>Whether the pause menu is open: movement, block actions and time stop, the mouse is free.</summary>

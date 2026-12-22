@@ -25,7 +25,9 @@
     { "block": "core:bricks", "count": 16, "chance": 0.7 },
     { "block": "core:glass", "count": 6, "chance": 0.5 },
     { "block": "core:iron_ore", "count": 4, "chance": 0.4 },
-    { "block": "core:iron_lamp", "count": 1, "chance": 0.25 }
+    { "block": "core:iron_lamp", "count": 1, "chance": 0.25 },
+    { "block": "core:iron_ingot", "count": 3, "chance": 0.4 },
+    { "block": "core:stone_pickaxe", "count": 1, "chance": 0.25 }
   ],
   "layers": [
     [

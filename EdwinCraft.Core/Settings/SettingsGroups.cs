@@ -73,6 +73,7 @@ public interface IClientSettings
     int ShadowDistance { get; }
     int Antialiasing { get; }
     bool Glow { get; }
+    bool Shine { get; }
     bool RetroLook { get; }
     bool Sound { get; }
     bool Music { get; }

@@ -70,6 +70,8 @@ public sealed class HandPass(Gpu gpu, CharacterModel? player, HandMotion motion,
             * Matrix4x4.CreateTranslation(hand + new Vector3(-0.015f, 0.055f, -0.03f));
         _shader.SetUniform("uModel", place * move);
         _shader.SetUniform("uProjection", projection);
+        _shader.SetUniform("uView", frame.View);
+        _shader.SetUniform("uFogColor", frame.FogColor);
         _shader.SetUniform("uLayers", _layers);
         _shader.SetUniform("uGlow", blocks.GetLightEmission(motion.Block) > 0 ? 1f : 0f);
         _light.SetOn(_shader);

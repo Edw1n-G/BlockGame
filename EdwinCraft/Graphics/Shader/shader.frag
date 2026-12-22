@@ -50,11 +50,21 @@ uniform float uTime;
 out vec4 outColor;
 #include "hdr.glsl"
 #include "block_glow.glsl"
+#include "block_material.glsl"
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
 // Lattice values repeat every `cells` cells when cells > 0.
 float cellHash(vec2 i, float cells) { return hash(cells > 0.0 ? mod(i, cells) : i); }
+
+// Waves on moving fluids in world space, on top of the ripples of their texture: the slope along x and z.
+vec2 waveSlope(vec2 xz, float distance)
+{
+    vec2 slope = vec2(0.0);
+    const vec4 waves[4] = vec4[4](vec4(0.9, 0.5, 1.1, 0.09), vec4(-0.6, 1.3, 1.7, 0.08), vec4(2.1, -1.4, 2.3, 0.06), vec4(-2.7, -2.3, 3.1, 0.05));
+    for (int i = 0; i < 4; i++) slope += normalize(waves[i].xy) * waves[i].w * cos(dot(xz, waves[i].xy) + waves[i].z * uTime);
+    return slope / (1.0 + 0.02 * distance);
+}
 
 float valueNoise(vec2 p, float cells)
 {
@@ -116,18 +126,32 @@ void main()
     // Half a block out of the face: the middle of the cell the light comes through.
     vec2 grid = gridLight(relative + 0.5 * fragNormal);
     // Where the sky does not reach, no ray has to look for the sun.
-    float daylight = grid.x > 0.0 ? uDaylight * sunOn(relative, fragNormal, SHADOW_OF_WORLD | SHADOW_OF_CHARACTERS) : uDaylight;
+    float sun = grid.x > 0.0 ? sunOn(relative, fragNormal, SHADOW_OF_WORLD | SHADOW_OF_CHARACTERS) : 1.0;
+    float daylight = uDaylight * sun;
     // Lantern light comes with the mesh here, so it also shows beyond the grid.
     vec3 light = max(vec3(daylightAt(daylight, grid)), lanternLight(blockLight));
     if (uCarriedLights[0].w > 0.0)
         light = addLight(light, carriedLight(relative, 0.5 * fragNormal));
     // Corner values lie in 0..1; clamp in case a driver still evaluates slightly outside the face.
     vec3 color = texColor.rgb * clamp(fragbrightness, 0.0, 1.0) * light;
+    Material material = Material(fragNormal, 0.0, 0.0);
+    if (uShine > 0.0)
+    {
+        float distance = length(relative);
+        material = materialOf(textureGrad(uBlockMaterial, place, uvDx, uvDy), fragNormal, distance);
+        if (anim >= 0 && fragNormal.y > 0.5)
+        {
+            vec2 slope = waveSlope(fragWorld.xz, distance);
+            material.normal = normalize(fragNormal - vec3(slope.x, 0.0, slope.y));
+        }
+        color *= bumpLight(material, fragNormal);
+    }
     float fog = uFogEnd > 0.0 ? smoothstep(uFogStart, uFogEnd, fragHorizontalDistance) : 0.0;
     color = mix(color, uFogColor, fog);
     vec3 glow = (1.0 - fog) * glowOf(textureGrad(uBlockGlow, place, uvDx, uvDy).r, texColor.rgb);
     // After the fog, so the far levels stay readable.
     if (uLodColors != 0)
         color = fragSkirt != 0 ? vec3(1.0, 0.0, 1.0) : mix(color, levelColors[min(fragLevel, 8)], 0.5);
-    outColor = vec4(toLinear(color) + glow, texColor.a);
+    vec3 linear = withShine(toLinear(color), texColor.rgb, material, fragNormal, relative, light, grid.x * grid.x, sun, uFogColor, 1.0 - fog);
+    outColor = vec4(linear + glow, texColor.a);
 }

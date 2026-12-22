@@ -244,15 +244,21 @@ public class Renderer : IDisposable
         _activeShader.AnimationTime = (float)(_cloudClock.Elapsed.TotalSeconds % 3600);
         _activeShader.FieldOfView = settings.FieldOfView * (Zoomed ? ZoomFactor : 1 + SprintFovBoost * SprintFovBlend);
         Frustum frustum = _activeShader.Use(_camera, ViewCamera);
+        float time = TimeOfDay ?? 0.5f;
+        var zenith = System.Numerics.Vector3.Lerp(DayCycle.ZenithColor(time) * (1 - RainDarkening * Math.Clamp(RainIntensity, 0, 1)), LightningSky, 0.5f * Lightning);
+        // Seen from inside a fluid nothing mirrors the sky.
+        _light.Shine = settings.Shine && !settings.RetroLook && !CameraInWater && !CameraInLava;
+        _light.SunShine = SceneLight.SunShineAt(time, RainIntensity);
+        _light.SunDirection = DayCycle.SunDirection(time);
+        _light.SkyZenith = zenith;
         if (settings.SkyGradient && _sky != null && !CameraInWater && !CameraInLava)
         {
-            float time = TimeOfDay ?? 0.5f;
             float cover = settings.Clouds ? Clouds.Cover(RainIntensity) : 0;
             var cloudColor = System.Numerics.Vector3.Lerp(_activeShader.FogColor, System.Numerics.Vector3.One * _light.Daylight, 0.7f);
             _sky.Angle = DayCycle.SkyAngle(time);
             _sky.MoonPhase = MoonPhase;
             _sky.Draw(_activeShader.View, _activeShader.Projection, _activeShader.FogColor,
-                System.Numerics.Vector3.Lerp(DayCycle.ZenithColor(time) * (1 - RainDarkening * Math.Clamp(RainIntensity, 0, 1)), LightningSky, 0.5f * Lightning), DayCycle.SunDirection(time), DayCycle.Night(time),
+                zenith, _light.SunDirection, DayCycle.Night(time),
                 cover, Clouds.Offset(_cloudClock.Elapsed.TotalSeconds), cloudColor);
         }
         _activeShader.BindTexture(_terrainTexture);
@@ -276,7 +282,7 @@ public class Renderer : IDisposable
         bool shadows = _shadows != null && settings.ShadowDistance > 0;
         if (shadows) PartTimer?.Start(GpuPart.Shadows);
         _shadows?.Update(ChunkProvider, culler.Changes, _camera.Position, Math.Min(settings.ShadowDistance, settings.RenderDistance * 16), origin,
-            _passes.OfType<IShadowCaster>(), _light, TimeOfDay ?? 0.5f, RainIntensity);
+            _passes.OfType<IShadowCaster>(), _light, time, RainIntensity);
         if (shadows) PartTimer?.Stop(GpuPart.Shadows);
         _light.SetOn(_activeShader.Shader);
         // What hides terrain is seen from the player, so the debug views draw without it.

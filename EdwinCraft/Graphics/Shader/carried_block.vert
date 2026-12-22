@@ -14,6 +14,7 @@ out float fragLight;
 out float fragHorizontalDistance;
 out vec3 fragCarriedLight;
 out vec3 fragPlace;
+out vec3 fragNormal;
 
 const vec2 uvs[4] = vec2[4](vec2(0,0), vec2(1,0), vec2(1,1), vec2(0,1));
 const vec3 normals[6] = vec3[6](vec3(0,1,0), vec3(0,-1,0), vec3(0,0,1), vec3(0,0,-1), vec3(-1,0,0), vec3(1,0,0));
@@ -31,6 +32,7 @@ void main()
     vec4 relative = uModel * vec4(position - 0.5, 1.0);
     fragHorizontalDistance = length(relative.xz);
     fragPlace = relative.xyz;
+    fragNormal = n;
     fragCarriedLight = carriedLight(relative.xyz, vec3(0.0));
     gl_Position = uProjection * uView * relative;
 }

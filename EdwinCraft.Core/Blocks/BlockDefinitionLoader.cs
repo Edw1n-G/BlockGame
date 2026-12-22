@@ -60,6 +60,10 @@ public static class BlockDefinitionLoader
         public bool Small { get; set; }
         /// <summary>Half hearts a hurt player gets back for eating the block; 0 (the default) for what is not food.</summary>
         public float Food { get; set; }
+        /// <summary>How clearly the block mirrors the sky and the sun, 0 (the default, not at all) to 1 (like a mirror).</summary>
+        public float Smoothness { get; set; }
+        /// <summary>1 for metal, which mirrors in its own color; 0 (the default) for everything else.</summary>
+        public float Metal { get; set; }
         /// <summary>How many blocks a fluid spreads over a floor when it runs into a gap; 0 (the default) keeps it still.</summary>
         public int Flow { get; set; }
         /// <summary>Seconds a fluid with <see cref="Flow"/> takes for each block.</summary>

@@ -18,6 +18,8 @@ public class BlockRegistry : IDisposable
         public bool IsFluid { get; init; }
         public float ContactDamage { get; init; }
         public float Food { get; init; }
+        public float Smoothness { get; init; }
+        public float Metal { get; init; }
         public bool Falls { get; init; }
         public int FlowRange { get; init; }
         public float FlowSeconds { get; init; }
@@ -197,6 +199,16 @@ public class BlockRegistry : IDisposable
             }
         for (int i = 0; i < glow.Length; i++) if (dark[i]) glow[i] = 0;
         return glow;
+    }
+
+    /// <summary>How smooth each texture layer is and whether it is metal (<c>properties.smoothness</c>, <c>properties.metal</c>).</summary>
+    internal (float Smoothness, float Metal)[] LayerMaterials()
+    {
+        var materials = new (float Smoothness, float Metal)[TexturePaths.Count];
+        foreach (var block in _definitions)
+            foreach (ushort layer in block.Layers)
+                if (layer < materials.Length && block.Smoothness > materials[layer].Smoothness) materials[layer] = (block.Smoothness, block.Metal);
+        return materials;
     }
 
     private OreVein[]? _ores;
@@ -489,6 +501,8 @@ public class BlockRegistry : IDisposable
                 IsFluid = tags.Contains("tag:fluid"),
                 ContactDamage = Math.Max(0, block.Properties?.ContactDamage ?? 0),
                 Food = Math.Max(0, block.Properties?.Food ?? 0),
+                Smoothness = Math.Clamp(block.Properties?.Smoothness ?? 0, 0, 1),
+                Metal = Math.Clamp(block.Properties?.Metal ?? 0, 0, 1),
                 Shape = block.Properties?.Small == true ? BlockShape.Small : BlockShape.Whole,
                 Falls = block.Properties?.Falls ?? false,
                 FlowRange = Math.Clamp(block.Properties?.Flow ?? 0, 0, MaxFlowRange),

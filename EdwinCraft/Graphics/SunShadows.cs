@@ -54,7 +54,6 @@ public sealed class SunShadows : IDisposable
         (_origin, _player, _radius) = (origin, player, radius);
         _chunks.Update(provider, changed, ChunkOf(player), radius);
         if (light.SunShadow <= 0) return; // At night the chunks are kept for the morning.
-        light.SunDirection = DayCycle.SunDirection(time);
         light.ShadowCenter = origin.Relative(player);
         light.ShadowRadius = radius;
         foreach (var (coord, shape) in _chunks.Shapes)

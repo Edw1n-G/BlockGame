@@ -1,5 +1,5 @@
-// Occlusion test against the depth pyramid (GlDepthPyramid, hiz.comp), shared by cull.comp (chunks) and
-// occlusion.comp (trees, plants, characters).
+// Occlusion test against the depth pyramid (GlDepthPyramid, hiz.comp), shared by cull.comp (chunks), occlusion.comp
+// (trees, plants, characters) and grass_collect.comp (grass blocks).
 layout(binding = 1) uniform sampler2D uDepthPyramid;
 uniform mat4 uViewProjection; // relative to the culling camera, as in shader.vert
 uniform vec2 uViewport;

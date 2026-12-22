@@ -314,7 +314,7 @@ public class Renderer : IDisposable
 
         if (settings.GrassDistance > 0 && !CameraInLava)
             _grass?.Draw(ChunkProvider, frustum, _camera.Position, _activeShader, _terrainTexture,
-                GrassRadius(settings.GrassDistance, settings.RenderDistance), ViewportHeight, RainIntensity);
+                GrassRadius(settings.GrassDistance, settings.RenderDistance), ViewportHeight, RainIntensity, _pagedMeshes?.Culler?.Objects);
 
         var origin = _activeShader.Origin;
         if (_passes.Count > 0)

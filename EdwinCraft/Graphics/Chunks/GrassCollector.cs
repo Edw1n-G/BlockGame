@@ -73,8 +73,10 @@ internal sealed unsafe class GrassCollector : IDisposable
     /// <param name="nearRadius">Blocks nearer than this go to the near list, the others to the far list.</param>
     /// <param name="nearVertices">Vertices per block of the near draw.</param>
     /// <param name="farVertices">Vertices per block of the far draw.</param>
+    /// <param name="occlusion">Leaves out blocks whose grass this frame's terrain hides; null keeps them.</param>
     /// <returns>Whether there may be anything to draw.</returns>
-    internal bool Collect(ChunkProvider provider, in Frustum frustum, Vector3 camera, int grassLayer, float radius, float nearRadius, float margin, uint nearVertices, uint farVertices)
+    internal bool Collect(ChunkProvider provider, in Frustum frustum, Vector3 camera, int grassLayer, float radius, float nearRadius, float margin, uint nearVertices, uint farVertices,
+        ObjectOcclusion? occlusion)
     {
         foreach (var list in _jobs.Values) list.Clear();
         Span<Vector4> planes = stackalloc Vector4[6];
@@ -116,6 +118,7 @@ internal sealed unsafe class GrassCollector : IDisposable
         _program.SetUniform("uRadius", radius);
         _program.SetUniform("uNearRadius", nearRadius);
         _program.SetUniform("uMargin", margin);
+        _program.SetUniform("uOcclusion", occlusion?.Prepare(_program) == true);
         _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 1, _jobBuffer);
         _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 2, Blocks);
         _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 3, DrawArguments);

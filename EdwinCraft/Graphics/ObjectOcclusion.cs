@@ -48,19 +48,30 @@ public sealed unsafe class ObjectOcclusion : IDisposable
     internal void Begin(GlDepthPyramid pyramid, in GlLodCuller.Target target) => (_pyramid, _target) = (pyramid, target);
 
     /// <summary>
+    /// Gives <paramref name="program"/>, a compute shader of its own that includes <c>occlusion.glsl</c>, this frame's pyramid and
+    /// view. The program must be current. False when there is no pyramid; the program must then skip the test.
+    /// </summary>
+    internal bool Prepare(Shader program)
+    {
+        if (_pyramid is null) return false;
+        GlLodCuller.SetOcclusionUniforms(program, _target);
+        _pyramid.Bind();
+        return true;
+    }
+
+    /// <summary>
     /// Sets the instance count to 0 in every command of <paramref name="commands"/> whose box is hidden; box i belongs to
     /// command i, <paramref name="commandWords"/> 32-bit words each. Changes the current program and storage buffers 0
     /// and 1, so call it before setting up the draw.
     /// </summary>
     internal void Cull(uint commands, int commandWords, ReadOnlySpan<OcclusionBox> boxes)
     {
-        if (boxes.IsEmpty || _pyramid is null) return;
+        if (boxes.IsEmpty) return;
         fixed (OcclusionBox* p = boxes) _gl.NamedBufferData(_boxes, (nuint)(boxes.Length * sizeof(OcclusionBox)), p, GLEnum.StreamDraw);
         _program.Use();
-        GlLodCuller.SetOcclusionUniforms(_program, _target);
+        if (!Prepare(_program)) return;
         _program.SetUniform("uCount", boxes.Length);
         _program.SetUniform("uCommandWords", commandWords);
-        _pyramid.Bind();
         _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 0, _boxes);
         _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 1, commands);
         _gl.DispatchCompute((uint)(boxes.Length + WorkGroup - 1) / WorkGroup, 1, 1);

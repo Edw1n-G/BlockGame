@@ -17,6 +17,7 @@ public class BlockRegistry : IDisposable
         public bool SeeThrough { get; init; }
         public bool IsFluid { get; init; }
         public float ContactDamage { get; init; }
+        public float Food { get; init; }
         public bool Falls { get; init; }
         public int FlowRange { get; init; }
         public float FlowSeconds { get; init; }
@@ -288,6 +289,13 @@ public class BlockRegistry : IDisposable
         return blockId < _definitions.Count ? _definitions[blockId].ContactDamage : 0;
     }
 
+    /// <summary>Half hearts eating the block gives back (<c>properties.food</c>); 0 when it is not food.</summary>
+    public float GetFood(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].Food : 0;
+    }
+
     /// <summary>Largest <c>properties.flow</c>: a spill must stay smaller than a body that counts as endless.</summary>
     public const int MaxFlowRange = 7;
 
@@ -456,11 +464,13 @@ public class BlockRegistry : IDisposable
                 // Fluids never stop bodies, whatever the file says.
                 IsSolid = (block.Properties?.IsSolid ?? true) && !tags.Contains("tag:fluid"),
                 IsTransparent = block.Properties?.IsTransparent ?? block.Properties?.Door != null,
-                // Around a door leaf one sees the floor and the walls.
-                SeeThrough = block.Properties?.Door != null || (block.Properties?.SeeThrough ?? tags.Contains("tag:fluid")),
+                // Around a door leaf and a small block one sees the floor and the walls.
+                SeeThrough = block.Properties?.Door != null || block.Properties?.Small == true || (block.Properties?.SeeThrough ?? tags.Contains("tag:fluid")),
                 Door = NormalizeOptional(block.Properties?.Door),
                 IsFluid = tags.Contains("tag:fluid"),
                 ContactDamage = Math.Max(0, block.Properties?.ContactDamage ?? 0),
+                Food = Math.Max(0, block.Properties?.Food ?? 0),
+                Shape = block.Properties?.Small == true ? BlockShape.Small : BlockShape.Whole,
                 Falls = block.Properties?.Falls ?? false,
                 FlowRange = Math.Clamp(block.Properties?.Flow ?? 0, 0, MaxFlowRange),
                 FlowSeconds = Math.Max(0.05f, block.Properties?.FlowSeconds ?? 0),
@@ -503,8 +513,8 @@ public class BlockRegistry : IDisposable
         Func<BlockDefinition, BlockDefinition> complete)
     {
         var whole = _definitions[full];
-        if (whole.IsFluid || whole.Door != null || whole.Falls)
-            throw new InvalidDataException($"{sourcePath}: a fluid, a door or a falling block cannot have \"{property}\".");
+        if (whole.IsFluid || whole.Door != null || whole.Falls || whole.Shape != BlockShape.Whole)
+            throw new InvalidDataException($"{sourcePath}: a fluid, a door, a small or a falling block cannot have \"{property}\".");
         string name = whole.Name + suffix;
         ushort id = (ushort)_definitions.Count;
         if (!_blockIdByName.TryAdd(name, id))

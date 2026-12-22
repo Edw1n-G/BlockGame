@@ -1,14 +1,15 @@
 // Part of a block, as BlockShapes.BoxCodes numbers them: 0 the whole block, 1 its lower half, 2 its upper half, 3 to 6 the
-// step of stairs at +X, -X, +Z, -Z (half of the upper half). Moves a corner of the unit cube there.
+// step of stairs at +X, -X, +Z, -Z (half of the upper half), 7 a small box on the floor. Moves a corner of the unit cube there.
 vec3 boxCorner(uint box, vec3 corner)
 {
     vec3 low = vec3(0.0), high = vec3(1.0);
     if (box == 1u) high.y = 0.5;
-    if (box >= 2u) low.y = 0.5;
+    if (box >= 2u && box <= 6u) low.y = 0.5;
     if (box == 3u) low.x = 0.5;
     if (box == 4u) high.x = 0.5;
     if (box == 5u) low.z = 0.5;
     if (box == 6u) high.z = 0.5;
+    if (box == 7u) { low.xz = vec2(0.3); high = vec3(0.7, 0.4, 0.7); }
     return mix(low, high, corner);
 }
 

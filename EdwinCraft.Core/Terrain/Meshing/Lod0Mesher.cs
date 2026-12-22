@@ -137,13 +137,13 @@ public class Lod0Mesher : BaseMesher
         Groups = new FaceGroups(starts);
     }
 
-    /// <summary>Adds the faces in one direction of the boxes a slab or stairs consist of.</summary>
+    /// <summary>Adds the faces in one direction of the boxes a slab, stairs or a small block consist of.</summary>
     private void AddParts(ushort block, ushort[]?[] neighborhood, BlockShape[] shapes, ReadOnlySpan<uint> occluders, BlockLight? light, int x, int y, int z, int face)
     {
         var (dx, dy, dz) = RowMasks.Directions[face];
         foreach (byte box in BlockShapes.BoxCodes(shapes[block]))
         {
-            // The first box of stairs is under the step.
+            // The first box of stairs is under the step, and the floor under a small box.
             if (box > (byte)BlockShape.UpperHalf && face == BlockRegistry.Bottom) continue;
             int side = BlockShapes.BoxSide(box, face);
             // A side in the middle of the cell looks into the cell itself, which no neighbour hides or darkens from the front.

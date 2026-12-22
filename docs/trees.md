@@ -24,6 +24,7 @@ full-grown tree; the player is 1.8 tall. Out-of-range values are clamped.
 | `leafSize`, `leafDensity`, `leaves` | leaf card size (m), cards per metre of twig, `broad` or `needle` |
 | `bark`, `barkColor`, `leafColor` | `oak`, `birch` or `spruce` bark texture and tints |
 | `growMinutes` | real minutes (in loaded chunks) from sapling to full-grown |
+| `fruit`, `fruitPerHundredLeaves` | block that cutting branches of a grown tree gives (`core:apple`), and how many per hundred leaf cards |
 | `biomes` | `{ "forest": 0.4, ... }` chance per cell (8×8 for trees, 4×4 for shrubs) to hold this species |
 
 Shipped: oak (17 m), birch (15 m), spruce (21 m), pine (23 m, crown only at the top when old) and a bush shrub (1.7 m, replaces the generator's leaf-block bushes when natural trees are on). Young trees keep branches lower on the trunk; the crown base rises to `crownBase` as they mature.

@@ -570,6 +570,25 @@ public class PlayerCharacter : IDisposable
     private void PlaceBlock() => PlaceBlock(repeated: false);
     private void RepeatPlace() => PlaceBlock(repeated: true);
 
+    /// <summary>Raised after the player ate the block with this id.</summary>
+    public event Action<ushort>? Ate;
+
+    /// <summary>
+    /// A hurt walking player eats the food in the hand instead of placing it, one piece per click. Returns whether the
+    /// click is used up.
+    /// </summary>
+    private bool Eat(bool repeated)
+    {
+        ushort block = SelectedBlockId;
+        if (!IsWalking || Registry.GetFood(block) is not (> 0 and var food)) return false;
+        // The last bite may heal completely; holding on would then put the next piece on the ground.
+        if (repeated) return true;
+        if (Health.Health >= PlayerHealth.Max || !Inventory.TryTake(block)) return false;
+        Health.Heal(food);
+        Ate?.Invoke(block);
+        return true;
+    }
+
     private void PlaceBlock(bool repeated)
     {
         if (!InteractionEnabled) return;
@@ -592,6 +611,7 @@ public class PlayerCharacter : IDisposable
                 DoorUsed?.Invoke(new Vector3(door.X, door.Y, door.Z), !door.Open);
                 return;
             }
+            if (Eat(repeated)) return;
             if (Rules.PlacementAt(hit, SelectedBlockId, Camera.Front) is not var (placeX, placeY, placeZ, block)) return;
             // Walking players cannot place a block inside themselves, and nobody into a tree trunk.
             if (Body?.Overlaps(placeX, placeY, placeZ, Registry.ShapeOf(block)) == true) return;
@@ -605,6 +625,7 @@ public class PlayerCharacter : IDisposable
             Rules.Place(placeX, placeY, placeZ, block);
             BlockPlaced?.Invoke(new Vector3(placeX, placeY, placeZ), block);
         }
+        else Eat(repeated);
     }
 
     private ushort GetBlock(int x, int y, int z) =>

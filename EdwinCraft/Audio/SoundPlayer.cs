@@ -189,6 +189,8 @@ public sealed unsafe class SoundPlayer : IDisposable
     public void PlaySplash(Vector3 position) =>
         Play(AnyVariant(SoundLibrary.Splash), position, 0.6f);
 
+    public void PlayEating(Vector3 mouth) => Play(AnyVariant(SoundLibrary.Eat), mouth, 0.5f);
+
     public void PlayPlace(Vector3 blockCorner) =>
         Play(AnyVariant(SoundLibrary.Place), blockCorner + new Vector3(0.5f), 0.8f);
 

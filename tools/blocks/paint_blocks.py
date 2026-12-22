@@ -220,7 +220,58 @@ def door(rng):
     return whole_door(np.random.default_rng(7)).reshape(32, 2, 32, 3).mean(1)
 
 
-PICTURES = [stone_bricks, polished_stone, bricks, snow_bricks, sandstone_side, sandstone_top, charred_planks, plaster,
+# Fruits show only the middle of their pictures: rows and columns 9 to 22, on the sides the lower rows 19 to 31.
+def round_side(rng, colour, shine):
+    img = surface(rng, colour, 0.10)
+    for y in range(18, 32):
+        for x in range(9, 23):
+            across, down = (x - 15.5) / 6.5, (y - 25) / 6.5
+            img[y, x] *= 1.12 - 0.42 * max(0, across * 0.5 + down * 0.8) - 0.22 * across * across
+    img[21:23, 11:13] = shine
+    return img
+
+
+def apple_side(rng):
+    img = round_side(rng, (190, 38, 34), (244, 150, 138))
+    img[19:21, 9:23] *= (1.0, 1.35, 1.1)
+    return img
+
+
+def apple_top(rng):
+    img = surface(rng, (200, 48, 38), 0.10)
+    img[13:19, 13:19] *= 0.72
+    img[14:18, 15:17] = (84, 56, 32)  # stalk
+    img[11:14, 17:21] = (88, 150, 52)  # leaf
+    img[12, 18:21] = (62, 112, 38)
+    return img
+
+
+def berries_side(rng):
+    img = surface(rng, (52, 92, 40), 0.12)
+    for y in range(18, 32, 5):
+        for x in range(8 if y % 2 else 10, 24, 5):
+            berry(img, y, x, rng)
+    return img
+
+
+def berries_top(rng):
+    img = surface(rng, (62, 108, 46), 0.12)
+    for y in range(8, 24, 5):
+        for x in range(8 if y % 2 else 10, 24, 5):
+            berry(img, y, x, rng)
+    return img
+
+
+def berry(img, y, x, rng):
+    tone = rng.uniform(0.85, 1.15)
+    for dy in range(4):
+        for dx in range(4):
+            if dy in (0, 3) and dx in (0, 3) or y + dy >= SIZE:
+                continue
+            img[y + dy, x + dx] = np.array((74, 66, 176), float) * tone * (1.5 if (dy, dx) == (1, 1) else 1.1 - 0.12 * dy)
+
+
+PICTURES = [apple_side, apple_top, berries_side, berries_top, stone_bricks, polished_stone, bricks, snow_bricks, sandstone_side, sandstone_top, charred_planks, plaster,
             roof_tiles, thatch, iron_lamp, iron_grate, path, door_top, door_bottom, door]
 
 

@@ -29,9 +29,11 @@ public sealed class Hand : IGameSystem
         _pass = new HandPass(gl, figure, _motion, blocks);
         renderer.AddPass(_pass);
         player.BlockPlaced += OnPlaced;
+        player.Ate += OnAte;
     }
 
     private void OnPlaced(Vector3 position, ushort block) => _motion.Hit();
+    private void OnAte(ushort block) => _motion.Hit();
 
     public void Update(float seconds)
     {
@@ -51,5 +53,9 @@ public sealed class Hand : IGameSystem
         _pass.AspectRatio = viewer.AspectRatio;
     }
 
-    public void Exit() => _player.BlockPlaced -= OnPlaced;
+    public void Exit()
+    {
+        _player.BlockPlaced -= OnPlaced;
+        _player.Ate -= OnAte;
+    }
 }

@@ -70,6 +70,9 @@ public sealed class TreeSpecies
     public float[] BarkColor { get; init; } = [1, 1, 1];
     /// <summary>Minutes a sapling needs to become full grown while its area is loaded.</summary>
     public float GrowMinutes { get; init; } = 40;
+    /// <summary>Block that falls out of cut branches of a grown tree ("core:apple"), and how many per hundred leaf clusters; none when empty.</summary>
+    public string Fruit { get; init; } = "";
+    public float FruitPerHundredLeaves { get; init; }
     /// <summary>Chance per 8×8 cell that this species stands there, per biome ("forest": 0.5). Missing biomes get none.</summary>
     public Dictionary<string, float> Biomes { get; init; } = new();
 
@@ -111,6 +114,7 @@ public sealed class TreeSpecies
             TwigLength = Math.Max(0, species.TwigLength), Lean = species.Lean, Wobble = species.Wobble,
             LeafSize = species.LeafSize, LeafDensity = Math.Clamp(species.LeafDensity, 0.1f, 4), Leaves = species.Leaves,
             Bark = species.Bark, LeafColor = species.LeafColor, BarkColor = species.BarkColor, GrowMinutes = species.GrowMinutes,
+            Fruit = species.Fruit ?? "", FruitPerHundredLeaves = Math.Clamp(species.FruitPerHundredLeaves, 0, 100),
             Biomes = new Dictionary<string, float>(species.Biomes, StringComparer.OrdinalIgnoreCase)
         };
     }

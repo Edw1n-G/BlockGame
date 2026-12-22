@@ -5,23 +5,24 @@ namespace EdwinCraft.Core.Blocks;
 
 /// <summary>
 /// The part of its cell a block fills: all of it, one half (a <see cref="Slab"/>), or the lower half and a step on it at one
-/// side (<see cref="Stairs"/>, named after the side the step is at).
+/// side (<see cref="Stairs"/>, named after the side the step is at), or a small box on the floor (a fruit).
 /// </summary>
-public enum BlockShape : byte { Whole, LowerHalf, UpperHalf, StairsPlusX, StairsMinusX, StairsPlusZ, StairsMinusZ }
+public enum BlockShape : byte { Whole, LowerHalf, UpperHalf, StairsPlusX, StairsMinusX, StairsPlusZ, StairsMinusZ, Small }
 
 /// <summary>A block shape as boxes, for bodies, rays, chunk faces and pictures of the block.</summary>
 public static class BlockShapes
 {
-    private const int Count = 7;
+    private const int Count = 8;
 
-    // Box codes as block_box.glsl knows them: 0-2 as in BlockShape, from 3 on the step of those stairs without what is under it.
+    // Box codes as block_box.glsl knows them: 0-2 as in BlockShape, from 3 to 6 the step of those stairs without what is under it, 7 the small box.
     private static readonly AABB[] CodedBoxes =
     [
         Box(0, 0, 0, 1, 1, 1), Box(0, 0, 0, 1, 0.5f, 1), Box(0, 0.5f, 0, 1, 1, 1),
-        Box(0.5f, 0.5f, 0, 1, 1, 1), Box(0, 0.5f, 0, 0.5f, 1, 1), Box(0, 0.5f, 0.5f, 1, 1, 1), Box(0, 0.5f, 0, 1, 1, 0.5f)
+        Box(0.5f, 0.5f, 0, 1, 1, 1), Box(0, 0.5f, 0, 0.5f, 1, 1), Box(0, 0.5f, 0.5f, 1, 1, 1), Box(0, 0.5f, 0, 1, 1, 0.5f),
+        Box(0.3f, 0, 0.3f, 0.7f, 0.4f, 0.7f)
     ];
 
-    private static readonly byte[][] CodesByShape = [[0], [1], [2], [1, 3], [1, 4], [1, 5], [1, 6]];
+    private static readonly byte[][] CodesByShape = [[0], [1], [2], [1, 3], [1, 4], [1, 5], [1, 6], [7]];
     private static readonly AABB[][] BoxesByShape = Array.ConvertAll(CodesByShape, codes => Array.ConvertAll(codes, code => CodedBoxes[code]));
 
     // Which quarters of a cell's side a box fills, by code and face; and the same for whole shapes.

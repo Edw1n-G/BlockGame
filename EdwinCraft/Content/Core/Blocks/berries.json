@@ -1,0 +1,23 @@
+{
+  "name": "Berries",
+  "tags": [
+    "tag:block",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.1,
+    // Lies on the floor and is walked over; bushes drop them ("fruit" in Trees/bush.json).
+    "isSolid": false,
+    "isTransparent": true,
+    "small": true,
+    "falls": true,
+    // Half hearts they give back when eaten.
+    "food": 2,
+    "sound": "leaves"
+  },
+  "textures": {
+    "top": "core:berries_top",
+    "bottom": "core:berries_side",
+    "sides": "core:berries_side"
+  }
+}

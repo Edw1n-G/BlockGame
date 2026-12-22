@@ -80,6 +80,8 @@ public static class BlockIcon
     {
         // A slab lies in the middle of the icon instead of low.
         if (shape == BlockShape.LowerHalf) y += 0.125f;
+        // A small block is drawn twice as large, with its middle in the middle of the icon.
+        if (shape == BlockShape.Small) (x, y) = (0.25f + x / 2, 0.4f + y / 2);
         // The step of stairs stands on the first box, so it is in front of it.
         var boxes = BlockShapes.Boxes(shape);
         for (int i = boxes.Length - 1; i >= 0; i--)

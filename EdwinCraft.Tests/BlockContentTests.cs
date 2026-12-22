@@ -127,10 +127,11 @@ public sealed class BlockContentTests : IDisposable
     {
         using var session = new EngineSession(new GameSettings());
         var registry = session.BlockRegistry;
-        // What a new world holds: the blocks with a job in it (a bed and lava are not lying around) and the ores.
+        // What a new world holds: the blocks with a job in it (a bed and lava are not lying around) the ores and the fruit of its trees.
         var had = BlockRoles.All.Where(role => role is not (BlockRoles.Bed or BlockRoles.Lava or BlockRoles.Water))
             .Select(role => registry.GetBlockName(registry.GetRoleBlock(role))!).ToHashSet();
         had.UnionWith(registry.Ores.Select(ore => registry.GetBlockName(ore.BlockId)!));
+        had.UnionWith(EdwinCraft.Core.Vegetation.TreeSpecies.LoadAll().Select(tree => tree.Fruit).Where(fruit => fruit != ""));
         while (Crafting.Definitions.FirstOrDefault(d => !had.Contains(d.Output) && d.Inputs.All(input => had.Contains(input.Block))) is { Output: not null } next)
             had.Add(next.Output);
         had.UnionWith(had.Select(registry.GetBlockId).Where(registry.IsDoor).Select(id => registry.GetBlockName(registry.OtherDoor(id))!).ToList());

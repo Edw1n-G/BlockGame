@@ -56,6 +56,10 @@ public static class BlockDefinitionLoader
         /// the player ("Stone Stairs"); see <see cref="Blocks.Stairs"/>.
         /// </summary>
         public string? Stairs { get; set; }
+        /// <summary>Makes the block a small box on the floor of its cell (<see cref="BlockShape.Small"/>), with the middle of its textures.</summary>
+        public bool Small { get; set; }
+        /// <summary>Half hearts a hurt player gets back for eating the block; 0 (the default) for what is not food.</summary>
+        public float Food { get; set; }
         /// <summary>How many blocks a fluid spreads over a floor when it runs into a gap; 0 (the default) keeps it still.</summary>
         public int Flow { get; set; }
         /// <summary>Seconds a fluid with <see cref="Flow"/> takes for each block.</summary>

@@ -44,6 +44,7 @@ public sealed class Ambience : IGameSystem
         _clock = clock;
         player.BlockBroken += (position, id) => { if (settings.Sound) sound.PlayBreak(position, registry.GetSoundMaterial(id)); };
         player.BlockPlaced += (position, _) => { if (settings.Sound) sound.PlayPlace(position); };
+        player.Ate += _ => { if (settings.Sound) sound.PlayEating(player.Camera.Position); };
     }
 
     /// <summary>An NPC calls out (see <see cref="Npc.TakeVoiceCue"/>).</summary>

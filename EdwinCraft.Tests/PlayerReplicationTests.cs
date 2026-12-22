@@ -234,6 +234,22 @@ public class PlayerReplicationTests
     }
 
     [Fact]
+    public void AGameWithFewFramesPerSecondLosesHardlyAnyInputWithLostPackets()
+    {
+        var net = new Net();
+        (net.Hub.Now, net.Hub.Latency, net.Hub.LossRate) = (() => net.Now, 0.03, 0.1);
+        var a = net.Client("A");
+        // 15 frames per second: every packet brings four new commands.
+        for (int frame = 0; frame < 900; frame++)
+        {
+            a.Update(4 / 60.0, Walk(Vector3.UnitZ));
+            net.Run(3.5 / 60);
+        }
+        // Of 3,600; only several lost packets in a row still cost some.
+        Assert.InRange(net.Server.Players.LostCommands, 0, 5);
+    }
+
+    [Fact]
     public void APunchGoesThroughTheServerShovesTheTargetAndReachesEveryone()
     {
         var net = new Net();

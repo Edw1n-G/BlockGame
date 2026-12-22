@@ -210,6 +210,10 @@ public sealed class PlayerReplicationClient : IDisposable
     /// <summary>The block in this player's hand, for the others to see; 0 for none.</summary>
     public ushort Held { get; set; }
 
+    // Commands of the last updates that sent some: as many packets may be lost in a row without losing input.
+    private readonly int[] _stepsBefore = new int[3];
+    private uint _update;
+
     /// <summary>One tick of input: the command, the view pitch and whether the player wants to walk.</summary>
     public readonly record struct TickInput(PlayerCommand Command, float PitchDegrees, bool Walk);
 
@@ -226,8 +230,11 @@ public sealed class PlayerReplicationClient : IDisposable
             Players.Predict(input.Command, input.PitchDegrees, input.Walk);
         }
         Players.Held = Held;
-        // One packet per update: this update's commands plus the usual repeats of older ones.
-        if (Players.Batch(steps + ClientPlayers.RedundantCommands - 1) is { } batch) Network.Send(batch);
+        // One packet per update: this update's commands plus repeats of older ones. With few frames per second each packet
+        // brings several new commands, and a fixed number of repeats would not even cover one lost packet.
+        int repeats = Math.Max(ClientPlayers.RedundantCommands - 1, _stepsBefore.Sum());
+        _stepsBefore[_update++ % _stepsBefore.Length] = steps;
+        if (Players.Batch(steps + repeats) is { } batch) Network.Send(batch);
     }
 
     private ClientPlayers Create(WelcomePacket welcome) =>

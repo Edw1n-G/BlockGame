@@ -7,8 +7,11 @@ namespace EdwinCraft.Core.Common;
 /// </summary>
 public static class FallingBlocks
 {
-    /// <summary>A block falls at most this far per settle, so a hole into the void cannot run forever.</summary>
-    public const int MaxFall = 64;
+    /// <summary>
+    /// Deepest fall. Beyond it a block stays where it is, like over ground that is not loaded, instead of stopping in
+    /// mid-air on the way. More than the default vertical render distance (15 chunks), so what one can see, blocks can reach.
+    /// </summary>
+    public const int MaxFall = 256;
 
     /// <summary>
     /// Lets the column at (<paramref name="x"/>, <paramref name="z"/>) settle, starting with the block at
@@ -25,11 +28,11 @@ public static class FallingBlocks
         {
             if (block(x, y, z) is not { } id || id == 0 || !falls(id)) return moved;
             int landing = y;
-            while (landing - 1 >= y - MaxFall)
+            while (true)
             {
                 if (block(x, landing - 1, z) is not { } below) return moved;
                 if (below != 0 && !isFluid(below)) break;
-                landing--;
+                if (--landing < y - MaxFall) return moved;
             }
             if (landing == y) return moved;
             ushort left = FluidAround(x, y, z, block, isFluid);

@@ -47,7 +47,7 @@ public class BlockReplicationTests
     {
         var world = new World();
         var blocks = new ServerBlocks(world.Get, world.Set, 10, _ => At);
-        BlockChange deep = new(2, -40, 0, 3), tooDeep = new(2, -100, 0, 3), above = new(2, 40, 0, 3), aside = new(20, -40, 0, 3), dug = new(3, -40, 0, 0);
+        BlockChange deep = new(2, -40, 0, 3), tooDeep = new(2, -(int)ServerBlocks.MaxDrop - 10, 0, 3), above = new(2, 40, 0, 3), aside = new(20, -40, 0, 3), dug = new(3, -40, 0, 0);
         blocks.Admit(Player(1), new BlockEditsPacket(1, [deep, tooDeep, above, aside, dug]));
         Assert.Equal([deep], blocks.Drain().Accepted);
     }

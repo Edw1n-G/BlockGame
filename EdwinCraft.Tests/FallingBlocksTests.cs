@@ -98,10 +98,19 @@ public class FallingBlocksTests
     }
 
     [Fact]
-    public void FallIsCappedOverTheVoid()
+    public void ADeepFallEndsOnTheGroundAndNotInMidAir()
+    {
+        Set(0, 0, 0, Stone);
+        Set(0, FallingBlocks.MaxFall + 1, 0, Sand);
+        Assert.Equal(1, Settle(FallingBlocks.MaxFall + 1));
+        Assert.Equal(Sand, Get(0, 1, 0));
+    }
+
+    [Fact]
+    public void OverTheVoidABlockStaysWhereItIs()
     {
         Set(0, 100, 0, Sand);
-        Assert.Equal(1, Settle(100));
-        Assert.Equal(Sand, Get(0, 100 - FallingBlocks.MaxFall, 0));
+        Assert.Equal(0, Settle(100));
+        Assert.Equal(Sand, Get(0, 100, 0));
     }
 }

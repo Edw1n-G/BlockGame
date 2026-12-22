@@ -19,7 +19,7 @@ public sealed class RetroPostProcess : IDisposable
     public RetroPostProcess(Gpu gpu)
     {
         _gpu = gpu;
-        _shader = new Shader(gpu, Shader.PathOf("retro.vert"), Shader.PathOf("retro.frag"));
+        _shader = new Shader(gpu, Shader.PathOf("screen.vert"), Shader.PathOf("retro.frag"));
     }
 
     /// <summary>Low-resolution scene size for a window: <see cref="SceneHeight"/> lines (never more than the window), same aspect.</summary>
@@ -45,7 +45,7 @@ public sealed class RetroPostProcess : IDisposable
         if (_scene == null || (_scene.Width, _scene.Height) != ((uint)width, (uint)height))
         {
             _scene?.DisposeTextures();
-            _scene = RenderTarget.Create(_gpu, (uint)width, (uint)height, Sampling.Nearest);
+            _scene = RenderTarget.Create(_gpu, (uint)width, (uint)height, Sampling.Nearest, format: HdrPostProcess.SceneFormat);
         }
         _gpu.SetTarget(_scene);
     }

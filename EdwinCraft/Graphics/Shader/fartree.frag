@@ -12,6 +12,7 @@ uniform float uFogStart;
 uniform float uFogEnd;
 
 out vec4 outColor;
+#include "hdr.glsl"
 
 void main()
 {
@@ -25,8 +26,8 @@ void main()
     // Smaller mip levels average a crown with the gaps around it; a lower limit keeps distant crowns from thinning out.
     float level = textureQueryLod(uPictures, fragUv.xy).x;
     if (texel.a < mix(0.5, 0.25, clamp(level / 4.0, 0.0, 1.0))) discard;
-    vec3 color = texel.rgb * uDaylight;
+    vec3 color = toShown(texel.rgb) * uDaylight;
     if (uFogEnd > 0.0)
         color = mix(color, uFogColor, smoothstep(uFogStart, uFogEnd, fragHorizontalDistance));
-    outColor = vec4(color, 1.0);
+    outColor = vec4(toLinear(color), 1.0);
 }

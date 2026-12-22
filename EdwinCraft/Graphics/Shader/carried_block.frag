@@ -15,6 +15,8 @@ uniform vec3 uFogColor;
 uniform float uFogStart;
 uniform float uFogEnd;
 out vec4 outColor;
+#include "hdr.glsl"
+#include "block_glow.glsl"
 
 void main()
 {
@@ -24,7 +26,6 @@ void main()
     vec2 grid = gridLight(fragPlace);
     vec3 light = max(vec3(daylightAt(daylight, grid)), lanternLight(grid.y));
     vec3 color = texel.rgb * max(fragLight * addLight(light, fragCarriedLight), vec3(uGlow));
-    if (uFogEnd > 0.0)
-        color = mix(color, uFogColor, smoothstep(uFogStart, uFogEnd, fragHorizontalDistance));
-    outColor = vec4(color, 1.0);
+    float fog = uFogEnd > 0.0 ? smoothstep(uFogStart, uFogEnd, fragHorizontalDistance) : 0.0;
+    outColor = vec4(toLinear(mix(color, uFogColor, fog)) + (1.0 - fog) * glowOf(texture(uBlockGlow, fragTexture).r, texel.rgb), 1.0);
 }

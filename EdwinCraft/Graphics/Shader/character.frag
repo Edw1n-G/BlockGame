@@ -17,6 +17,7 @@ uniform float uFogEnd;
 uniform float uFlash; // 1 right after a hit: tinted red
 
 out vec4 outColor;
+#include "hdr.glsl"
 
 void main()
 {
@@ -30,5 +31,5 @@ void main()
     color = mix(color, vec3(1.0, 0.15, 0.1) * max(uDaylight, 0.4), clamp(uFlash, 0.0, 1.0) * 0.65);
     if (uFogEnd > 0.0)
         color = mix(color, uFogColor, smoothstep(uFogStart, uFogEnd, fragHorizontalDistance));
-    outColor = vec4(color, 1.0);
+    outColor = vec4(toLinear(color), 1.0);
 }

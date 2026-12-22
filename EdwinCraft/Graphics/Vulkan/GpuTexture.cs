@@ -167,13 +167,13 @@ public sealed class RenderTarget(GpuTexture color, GpuTexture? depth, uint mip =
 
     /// <summary>A target with a picture and a depth buffer of its own.</summary>
     /// <param name="samples">Samples per pixel, one of <see cref="Gpu.UsableSamples"/>.</param>
-    public static RenderTarget Create(Gpu gpu, uint width, uint height, Sampling sampling, uint samples = 1)
+    public static RenderTarget Create(Gpu gpu, uint width, uint height, Sampling sampling, uint samples = 1, Format format = Format.R8G8B8A8Unorm)
     {
         var target = new RenderTarget(ColorTexture(1), DepthTexture(1));
         if (samples > 1) (target._colorSamples, target._depthSamples) = (ColorTexture(samples), DepthTexture(samples));
         return target;
 
-        GpuTexture ColorTexture(uint count) => new(gpu, Format.R8G8B8A8Unorm, width, height, sampling, usage: ImageUsageFlags.ColorAttachmentBit, samples: count);
+        GpuTexture ColorTexture(uint count) => new(gpu, format, width, height, sampling, usage: ImageUsageFlags.ColorAttachmentBit, samples: count);
         GpuTexture DepthTexture(uint count) => new(gpu, GpuTexture.DepthFormat, width, height, Sampling.Nearest, usage: ImageUsageFlags.DepthStencilAttachmentBit, samples: count);
     }
 

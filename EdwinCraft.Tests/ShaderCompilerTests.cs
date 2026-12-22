@@ -6,7 +6,11 @@ namespace EdwinCraft.Tests;
 public class ShaderCompilerTests
 {
     // Programs whose stages have different file names; all others are pairs of the same name.
-    private static readonly Dictionary<string, string> OtherFragments = new() { ["frustum.vert"] = "highlight.frag" };
+    private static readonly Dictionary<string, string[]> OtherFragments = new()
+    {
+        ["frustum.vert"] = ["highlight.frag"],
+        ["screen.vert"] = ["show.frag", "glow.frag", "retro.frag"],
+    };
 
     private static string Folder => Path.GetDirectoryName(Shader.PathOf("shader.vert"))!;
 
@@ -16,10 +20,12 @@ public class ShaderCompilerTests
     [Theory, MemberData(nameof(VertexShaders))]
     public void DrawingProgramsCompileAndTheirStagesAgree(string vertex)
     {
-        string fragment = OtherFragments.GetValueOrDefault(vertex, Path.ChangeExtension(vertex, ".frag"));
-        CheckProgram(Shader.CompileProgram(Shader.PathOf(vertex), Shader.PathOf(fragment)));
-        // As on a card that can trace rays.
-        CheckProgram(Shader.CompileProgram(Shader.PathOf(vertex), Shader.PathOf(fragment), [Shader.RayQueryDefine]));
+        foreach (string fragment in OtherFragments.GetValueOrDefault(vertex, [Path.ChangeExtension(vertex, ".frag")]))
+        {
+            CheckProgram(Shader.CompileProgram(Shader.PathOf(vertex), Shader.PathOf(fragment)));
+            // As on a card that can trace rays.
+            CheckProgram(Shader.CompileProgram(Shader.PathOf(vertex), Shader.PathOf(fragment), [Shader.RayQueryDefine]));
+        }
     }
 
     [Fact]

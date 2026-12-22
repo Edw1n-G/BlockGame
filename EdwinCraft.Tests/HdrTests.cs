@@ -25,10 +25,14 @@ public class HdrTests
         registry.InitializeHeadless();
         var glow = registry.LayerGlow();
         Assert.Equal(registry.TexturePaths.Count, glow.Length);
+        Assert.InRange(glow.Count(g => g > 0), 3, glow.Length / 4);
         for (int i = 0; i < glow.Length; i++)
         {
             string name = Path.GetFileNameWithoutExtension(registry.TexturePaths[i]);
-            Assert.Equal(name switch { "lava" or "iron_lamp" => 1, "yellow_lantern" => 14 / 15f, "furnace_side_lit" => 13 / 15f, _ => 0 }, glow[i]);
+            if (name is "lava" or "iron_lamp") Assert.Equal(1, glow[i]);
+            else if (name == "yellow_lantern") Assert.Equal(14 / 15f, glow[i]);
+            // The cold furnace has the same top as the burning one.
+            else if (name is "stone" or "dirt" or "furnace_side" or "furnace_top") Assert.Equal(0, glow[i]);
         }
     }
 

@@ -1,0 +1,21 @@
+{
+  "name": "Dripstone",
+  "tags": [
+    "tag:block",
+    "tag:mineable_pickaxe",
+    "tag:earth",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 2,
+    "isSolid": true,
+    "isTransparent": false,
+    "lightEmission": 0,
+    "sound": "stone"
+  },
+  "textures": {
+    "top": "core:dripstone",
+    "bottom": "core:dripstone",
+    "sides": "core:dripstone"
+  }
+}

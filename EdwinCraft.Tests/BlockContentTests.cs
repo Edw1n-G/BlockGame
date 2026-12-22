@@ -132,6 +132,8 @@ public sealed class BlockContentTests : IDisposable
             .Select(role => registry.GetBlockName(registry.GetRoleBlock(role))!).ToHashSet();
         had.UnionWith(registry.Ores.Select(ore => registry.GetBlockName(ore.BlockId)!));
         had.UnionWith(EdwinCraft.Core.Vegetation.TreeSpecies.LoadAll().Select(tree => tree.Fruit).Where(fruit => fruit != ""));
+        had.UnionWith(EdwinCraft.Core.Terrain.Caverns.CavernDefinition.Shipped.SelectMany(c => c.Growths.SelectMany(g => new[] { g.Block, g.Stem })
+            .Append(c.Floor).Append(c.Wall).Append(c.Light)).Where(block => block != ""));
         // A furnace melts what fits into it, as soon as one can be made.
         var made = Crafting.Definitions.Select(d => (d.Output, Inputs: d.Inputs.Select(i => i.Block).Concat(d.Station is { } station ? [station] : Array.Empty<string>()).ToArray())).Concat(Smelting.Load(registry).Recipes
             .Select(r => (Output: registry.GetBlockName(r.Output)!, Inputs: new[] { registry.GetBlockName(r.Input)!, "core:furnace" }))).ToList();

@@ -101,6 +101,8 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     public bool Lava { get; set; } = true;
     /// <summary>Put up houses and ruins from <c>Content/&lt;Namespace&gt;/Structures</c>.</summary>
     public bool Structures { get; set; } = true;
+    /// <summary>With <see cref="Caves"/>: dig large caverns from <c>Content/&lt;Namespace&gt;/Caverns</c> with a way down from the surface.</summary>
+    public bool Caverns { get; set; } = true;
 
     /// <summary>Surface biomes (meadow, forest, plains, desert, snowy): top blocks and tree density per region (<c>Biomes</c>).</summary>
     public bool Biomes { get; set; } = true;
@@ -219,6 +221,7 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
                 Ores = this.Ores,
                 Lava = this.Lava,
                 Structures = this.Structures,
+                Caverns = this.Caverns,
                 Biomes = this.Biomes,
                 Water = this.Water,
                 Fog = this.Fog,

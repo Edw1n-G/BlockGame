@@ -1,0 +1,10 @@
+// Large shards that light up the dark. Format: Documentation.md ("Caverns").
+{
+  "weight": 2,
+  "light": "core:violet_crystal",
+  "growths": [
+    { "kind": "crystal", "block": "core:violet_crystal", "chance": 0.012, "minLength": 4, "maxLength": 11, "ceiling": true },
+    { "kind": "crystal", "block": "core:teal_crystal", "chance": 0.006, "minLength": 3, "maxLength": 7, "ceiling": true },
+    { "kind": "spike", "block": "core:stone", "chance": 0.01, "minLength": 2, "maxLength": 4, "ceiling": true }
+  ]
+}

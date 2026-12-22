@@ -9,6 +9,7 @@ using EdwinCraft.Core.Terrain.Meshing;
 using System.Buffers;
 
 using EdwinCraft.Core.Terrain.Lod;
+using EdwinCraft.Core.Terrain.Caverns;
 using EdwinCraft.Core.Terrain.Structures;
 
 namespace EdwinCraft.Core.Terrain.Generation;
@@ -39,6 +40,9 @@ public class TerrainGenerator
 
     // Null when houses are off for this world or the content has none that its blocks can build.
     public StructurePlacement? Structures { get; }
+
+    // Null when caverns are off for this world or the content has none that its blocks can fill.
+    public CavernPlacement? Caverns { get; }
 
     /// <summary>Air below this world Y fills with water (seas, lakes and flooded caves).</summary>
     public const int SeaLevel = 0;
@@ -77,6 +81,8 @@ public class TerrainGenerator
         foreach (var ore in _ores) _carvable[ore.BlockId] = true;
         if (_settings.Structures && Structure.Resolve(StructureDefinition.Shipped, registry) is { Count: > 0 } structures)
             Structures = new StructurePlacement(this, structures, registry.GetRoleBlock(BlockRoles.Path));
+        if (_settings.Caves && _settings.Caverns && Cavern.Resolve(CavernDefinition.Shipped, registry) is { Count: > 0 } caverns)
+            Caverns = new CavernPlacement(this, caverns, _stoneId, registry.IsSolid);
     }
     
     /// <summary>Whether a top block at this height is beach sand rather than grass or sea-floor dirt.</summary>
@@ -131,6 +137,7 @@ public class TerrainGenerator
 
             if (_settings.Caves)
                 CarveCaves(chunkBlocks, 16, chunkStartX, chunkStartY, chunkStartZ, 1);
+            Caverns?.Place(coord, chunkBlocks);
 
             if (_settings.Trees && _logId != 0 && _leavesId != 0)
                 PlaceTrees(chunkBlocks, chunkStartX, chunkStartY, chunkStartZ);

@@ -1,0 +1,12 @@
+// Deep down, where lava stands between the stones. Format: Documentation.md ("Caverns").
+{
+  "weight": 1.5,
+  "minY": -66,
+  "maxY": -50,
+  "pool": "core:lava",
+  "poolLevel": 0,
+  "light": "core:lantern",
+  "growths": [
+    { "kind": "spike", "block": "core:stone", "chance": 0.035, "minLength": 2, "maxLength": 9, "ceiling": true }
+  ]
+}

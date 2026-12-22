@@ -103,9 +103,9 @@ public sealed class Trees : IGameSystem, IAimTarget
             Console.WriteLine($"[Trees] Loaded {Forest.TreeCount} trees");
         // On a server the predicted movement has to stop at the same trunks as the server's, however far the trees have grown here.
         if (multiplayer)
-            _wildTrunks = new WildTrunks(context.JobScheduler, generator,
+            _sharedTrunks = new SharedTrunks(context.JobScheduler, generator, species, biomeAt,
                 (x, y, z) => ground.BlockIfLoaded(x, y, z) is not { } block || ground.IsSolid(block));
-        context.World.ExtraSolid = _wildTrunks != null ? _wildTrunks.IsTrunkCell : Forest.IsTrunkCell;
+        context.World.ExtraSolid = _sharedTrunks != null ? _sharedTrunks.IsTrunkCell : Forest.IsTrunkCell;
         _renderer = new TreeRenderer(gl);
         _far = new FarVegetation(gl, context, Forest, _renderer, generator);
         _pass = new TreePass(this);
@@ -128,7 +128,7 @@ public sealed class Trees : IGameSystem, IAimTarget
         float.TryParse(Environment.GetEnvironmentVariable("EDWINCRAFT_TREE_GROWTH"), System.Globalization.CultureInfo.InvariantCulture, out float r) && r > 0 ? r : null;
 
     private Multiplayer? _network;
-    private readonly WildTrunks? _wildTrunks;
+    private readonly SharedTrunks? _sharedTrunks;
     private readonly HashSet<TreeEvent> _sent = new();
 
     /// <summary>Shares cuts and planted saplings with the other players on the server, and applies theirs.</summary>
@@ -141,14 +141,9 @@ public sealed class Trees : IGameSystem, IAimTarget
     private void Send(TreeEvent change)
     {
         if (_network == null) return;
-        Fell(change);
+        _sharedTrunks?.Apply(change);
         _sent.Add(change);
         _network.SendTree(change);
-    }
-
-    private void Fell(TreeEvent change)
-    {
-        if (change is { Kind: TreeEventKind.Cut, Value: 0 }) _wildTrunks?.Fell(change.X, change.Y, change.Z);
     }
 
     private void OnRemoteChange(TreeEvent change)
@@ -159,12 +154,12 @@ public sealed class Trees : IGameSystem, IAimTarget
             Forest.ApplyPick(change.X, change.Y, change.Z, change.Value, back: change.Kind == TreeEventKind.Regrow);
             return;
         }
+        _sharedTrunks?.Apply(change);
         if (change.Kind == TreeEventKind.Age)
         {
             Forest.ApplyAge(change.X, change.Y, change.Z, change.Value);
             return;
         }
-        Fell(change);
         if (_sent.Remove(change)) return; // Our own change coming back.
         if (change.Kind == TreeEventKind.Plant)
         {
@@ -199,13 +194,14 @@ public sealed class Trees : IGameSystem, IAimTarget
             Forest.Clear();
             _far.Clear();
         }
-        _wildTrunks?.Prepare(_player.Camera.Position);
+        _sharedTrunks?.Prepare(_player.Camera.Position);
         Forest.Update(_player.Camera.Position, Radius, VerticalRadius, (float)seconds);
     }
 
     public void Update(float seconds)
     {
         _time += seconds;
+        _sharedTrunks?.Advance(seconds);
         for (int i = _falling.Count - 1; i >= 0; i--)
         {
             var f = _falling[i];

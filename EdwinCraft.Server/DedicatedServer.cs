@@ -47,7 +47,7 @@ public sealed class DedicatedServer : IDisposable
     private readonly BlockRegistry _registry;
     private double _sinceSave;
     private PlayerStore _players = new();
-    private readonly WildTrunks? _trunks;
+    private readonly SharedTrunks? _trunks;
     private readonly NpcPopulation? _npcs;
     private double _sinceTrunks = TrunkSeconds;
     /// <summary>Seconds between two looks for trees around everyone who moves.</summary>
@@ -65,7 +65,9 @@ public sealed class DedicatedServer : IDisposable
         _terrain = new TerrainCollision(_session.TerrainGenerator, registry);
         if (settings is { Trees: true, NaturalTrees: true })
         {
-            _trunks = new WildTrunks(_session.JobScheduler, new VegetationGenerator(_session.TerrainGenerator, TreeSpecies.LoadAll()), _terrain.IsSolidBlock);
+            var species = TreeSpecies.LoadAll();
+            _trunks = new SharedTrunks(_session.JobScheduler, new VegetationGenerator(_session.TerrainGenerator, species), species,
+                (x, z) => settings.Biomes ? Biomes.At(settings.Seed, x, z) : Biome.Meadow, _terrain.IsSolidBlock);
             _terrain.ExtraSolid = _trunks.IsTrunkCell;
         }
         var spawnFeet = new Vector3(0.5f, (_terrain.SurfaceY(0, 0) ?? 100) + 0.01f, 0.5f);
@@ -86,7 +88,7 @@ public sealed class DedicatedServer : IDisposable
         Replication.EnableClock(_worldClock, settings.DayLengthSeconds);
         if (options.Npcs) Replication.EnableNpcs(_npcs = CreateNpcs(settings));
         if (_trunks is { } trunks)
-            Replication.Trees.Kept += e => { if (e is { Kind: TreeEventKind.Cut, Value: 0 }) trunks.Fell(e.X, e.Y, e.Z); };
+            Replication.Trees.Kept += trunks.Apply;
         Replication.Network.PlayerJoined += p => _log($"[Server] {p.Name} joined as player {p.PlayerId}.");
         Replication.Network.JoinRejected += why => _log($"[Server] Join rejected: {why}");
         Replication.Network.PlayerLeft += (p, cause) => _log($"[Server] {p.Name} left ({cause}).");
@@ -175,6 +177,7 @@ public sealed class DedicatedServer : IDisposable
 
     private void PrepareTrunks(double seconds)
     {
+        _trunks?.Advance(seconds);
         if (_trunks == null || (_sinceTrunks += seconds) < TrunkSeconds) return;
         _sinceTrunks = 0;
         foreach (var player in Replication.Network.Players)

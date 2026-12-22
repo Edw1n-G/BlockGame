@@ -4,6 +4,7 @@ using EdwinCraft.Core.Characters;
 using EdwinCraft.Core.Engine;
 using EdwinCraft.Core.Player;
 using EdwinCraft.Core.Settings;
+using EdwinCraft.Core.Terrain.Generation;
 using EdwinCraft.Core.Vegetation;
 using EdwinCraft.Networking;
 using EdwinCraft.Server;
@@ -11,13 +12,13 @@ using EdwinCraft.Server;
 namespace EdwinCraft.Tests;
 
 /// <summary>Trunks that stop bodies on a server, the same on both sides.</summary>
-public class WildTrunksTests
+public class SharedTrunksTests
 {
     private static readonly TreeSpecies Oak = TreeSpecies.LoadAll().Single(s => s.Name == "oak");
     private static GeneratedPlant Tree(int x, int y = 10, float maturity = 1) => new(x, y, 5, Oak, 7, maturity);
 
-    private static WildTrunks Trunks(Func<int, int, int, bool> isGround, params GeneratedPlant[] plants) =>
-        new(tile => WildTrunks.CellsOf(plants.Where(p => VegetationTile.Of(p.X, p.Y - 1, p.Z) == tile)), isGround);
+    private static SharedTrunks Trunks(Func<int, int, int, bool> isGround, params GeneratedPlant[] plants) =>
+        new(tile => SharedTrunks.CellsOf(plants.Where(p => VegetationTile.Of(p.X, p.Y - 1, p.Z) == tile)), isGround);
 
     [Fact]
     public void TrunksStopBodiesUntilTheTreeIsFelledOrLosesItsGround()
@@ -35,7 +36,62 @@ public class WildTrunksTests
     }
 
     [Fact]
-    public void SaplingsAreNoObstacle() => Assert.Empty(WildTrunks.CellsOf([Tree(5, maturity: 0.05f)]));
+    public void PlantedTreesStopBodiesOnceTheyAreThickEnough()
+    {
+        var trunks = new SharedTrunks(_ => [], (_, _, _) => true, (x, y, z, roll) => new GeneratedPlant(x, y, z, Oak, roll, 0));
+        trunks.Plant(5, 10, 5, 7);
+        Assert.False(trunks.IsTrunkCell(5, 10, 5));
+        trunks.Advance(Oak.GrowMinutes * 60);
+        Assert.True(trunks.IsTrunkCell(5, 10, 5) && trunks.IsTrunkCell(5, 11, 5));
+        trunks.Fell(5, 10, 5);
+        Assert.False(trunks.IsTrunkCell(5, 10, 5));
+
+        // Planted again where one was felled, by someone who joined long ago.
+        trunks.Plant(5, 10, 5, 7);
+        Assert.False(trunks.IsTrunkCell(5, 10, 5));
+        trunks.SetAge(5, 10, 5, Oak.GrowMinutes * 60);
+        Assert.True(trunks.IsTrunkCell(5, 10, 5));
+    }
+
+    [Fact]
+    public void APlantedTreeHasTheTrunkTheForestDraws()
+    {
+        var species = TreeSpecies.LoadAll();
+        var forest = new Forest(species, (_, _) => Biome.Forest, new LoadedGround()) { Shared = true };
+        using var session = new EngineSession(new GameSettings { Seed = 1 });
+        var trunks = new SharedTrunks(session.JobScheduler, new VegetationGenerator(session.TerrainGenerator, species), species, (_, _) => Biome.Forest, (_, _, _) => true);
+        for (uint roll = 1; roll <= 5; roll++)
+        {
+            int x = 40 + (int)roll * 8; // The forest only knows trunks within two regions of the player.
+            Assert.True(forest.Plant(x, 10, 5, roll * 9999));
+            trunks.Plant(x, 10, 5, roll * 9999);
+        }
+        int solid = 0;
+        for (int i = 0; i < 4; i++)
+        {
+            forest.Update(new Vector3(64, 12, 5), 80, 64, 700);
+            trunks.Advance(700);
+            for (int x = 40; x < 90; x++)
+            for (int z = 0; z < 10; z++)
+            for (int y = 8; y < 18; y++)
+            {
+                Assert.Equal(forest.IsTrunkCell(x, y, z), trunks.IsTrunkCell(x, y, z));
+                if (trunks.IsTrunkCell(x, y, z)) solid++;
+            }
+        }
+        Assert.True(solid > 20);
+    }
+
+    private sealed class LoadedGround : IForestTerrain
+    {
+        public ushort? BlockIfLoaded(int x, int y, int z) => y < 10 ? (ushort)1 : (ushort)0;
+        public bool IsSoil(ushort block) => block == 1;
+        public bool IsSolid(ushort block) => block == 1;
+        public bool IsFluid(ushort block) => false;
+    }
+
+    [Fact]
+    public void SaplingsAreNoObstacle() => Assert.Empty(SharedTrunks.CellsOf([Tree(5, maturity: 0.05f)]));
 
     [Fact]
     public void TilesNobodyIsNearAreDroppedAndComeBack()
@@ -43,7 +99,7 @@ public class WildTrunksTests
         var trunks = Trunks((_, _, _) => true, Tree(5));
         trunks.Prepare(new Vector3(5, 100, 5));
         Assert.True(trunks.IsTrunkCell(5, 10, 5));
-        for (int i = 1; i <= WildTrunks.MaxTiles; i++) trunks.Prepare(new Vector3(5, 100 + 256 * i, 5));
+        for (int i = 1; i <= SharedTrunks.MaxTiles; i++) trunks.Prepare(new Vector3(5, 100 + 256 * i, 5));
         Assert.False(trunks.IsTrunkCell(5, 10, 5));
         trunks.Prepare(new Vector3(5, 100, 5));
         Assert.True(trunks.IsTrunkCell(5, 10, 5));
@@ -59,7 +115,7 @@ public class WildTrunksTests
         var forest = new Forest(TreeSpecies.LoadAll(), (_, _) => default, new AllGround(), tile => tile == new VegetationTile(1, 0, 0) ? plants : []);
         var some = plants[plants.Count / 2];
         forest.Update(new Vector3(some.X, some.Y, some.Z), 16, 16, 0);
-        var trunks = new WildTrunks(_ => WildTrunks.CellsOf(plants), (_, _, _) => true);
+        var trunks = new SharedTrunks(_ => SharedTrunks.CellsOf(plants), (_, _, _) => true);
         trunks.Prepare(new Vector3(some.X, some.Y, some.Z));
         int solid = 0;
         for (int x = some.X - 12; x <= some.X + 12; x++)

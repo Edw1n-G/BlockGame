@@ -163,7 +163,7 @@ public sealed class Forest
     private float _sinceGroundCheck;
 
     public IReadOnlyList<TreeSpecies> Species { get; }
-    private readonly TreeSpecies[] _trees;
+    private readonly IReadOnlyList<TreeSpecies> _trees;
 
     /// <summary>Growth speed multiplier (1 = species' GrowMinutes); tests and debugging raise it.</summary>
     public float GrowthRate { get; set; } = 1;
@@ -191,7 +191,7 @@ public sealed class Forest
         Func<VegetationTile, IReadOnlyList<GeneratedPlant>?>? plants = null)
     {
         Species = species;
-        _trees = species.Where(s => s.Layer == TreeLayer.Tree).ToArray();
+        _trees = TreePlacement.ToPlant(species);
         _biomeAt = biomeAt;
         _terrain = terrain;
         _plants = plants;
@@ -621,10 +621,10 @@ public sealed class Forest
     public bool Plant(int x, int y, int z, uint roll, float maturity = 0)
     {
         if (_terrain.BlockIfLoaded(x, y - 1, z) is not { } below || !_terrain.IsSoil(below)) return false;
-        if (TreePlacement.ForPlanting(_biomeAt(x, z), _trees.Length > 0 ? _trees : Species, roll) is not { } species) return false;
+        if (TreePlacement.Planted(_biomeAt(x, z), _trees, x, y, z, roll, maturity) is not { } p) return false;
         foreach (var nearby in Nearby(x, y, z, 1)) return false;
         _pendingCuts.Remove((WorldWrap.Block(x), y, WorldWrap.Block(z))); // A new tree, not the one cut there before.
-        AddTree(new Tree(_nextId++, WorldWrap.Block(x), y, WorldWrap.Block(z), species, roll * 2654435761u ^ 0x9E37u, maturity) { Grounded = true, PlantedAt = Shared ? _clock : null });
+        AddTree(new Tree(_nextId++, p.X, p.Y, p.Z, p.Species, p.Seed, p.Maturity) { Grounded = true, PlantedAt = Shared ? _clock : null });
         return true;
     }
 

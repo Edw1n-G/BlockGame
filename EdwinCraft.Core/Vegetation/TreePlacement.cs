@@ -1,3 +1,4 @@
+using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Terrain.Generation;
 
 namespace EdwinCraft.Core.Vegetation;
@@ -108,6 +109,19 @@ public static class TreePlacement
         if (r < 0.3f) return 0.3f + (r - 0.08f) / 0.22f * 0.55f;
         return 0.92f + (r - 0.3f) / 0.7f * 0.55f;
     }
+
+    /// <summary>Which of a world's species a sapling can become: trees, unless there are only shrubs.</summary>
+    public static IReadOnlyList<TreeSpecies> ToPlant(IReadOnlyList<TreeSpecies> species)
+    {
+        var trees = species.Where(s => s.Layer == TreeLayer.Tree).ToArray();
+        return trees.Length > 0 ? trees : species;
+    }
+
+    /// <summary>The tree a sapling planted in cell (x, y, z) becomes; the roll decides species and shape, the same for every player.</summary>
+    /// <param name="trees">See <see cref="ToPlant"/>.</param>
+    public static GeneratedPlant? Planted(Biome biome, IReadOnlyList<TreeSpecies> trees, int x, int y, int z, uint roll, float maturity = 0) =>
+        ForPlanting(biome, trees, roll) is { } species
+            ? new GeneratedPlant(WorldWrap.Block(x), y, WorldWrap.Block(z), species, roll * 2654435761u ^ 0x9E37u, maturity) : null;
 
     /// <summary>The species for a sapling planted at a column: weighted by the biome's chances, else the first species.</summary>
     public static TreeSpecies? ForPlanting(Biome biome, IReadOnlyList<TreeSpecies> species, uint roll)

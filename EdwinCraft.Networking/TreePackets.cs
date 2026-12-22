@@ -18,6 +18,17 @@ public enum TreeEventKind : byte
 /// <summary>One tree change. Trees are identified by the cell their trunk base stands in.</summary>
 public readonly record struct TreeEvent(TreeEventKind Kind, int X, int Y, int Z, uint Value);
 
+/// <summary>What tree changes mean for the trunks that stop bodies; the server and its clients both go through here.</summary>
+public static class TrunkEvents
+{
+    public static void Apply(this Core.Vegetation.SharedTrunks trunks, TreeEvent change)
+    {
+        if (change is { Kind: TreeEventKind.Cut, Value: 0 }) trunks.Fell(change.X, change.Y, change.Z);
+        else if (change.Kind == TreeEventKind.Plant) trunks.Plant(change.X, change.Y, change.Z, change.Value);
+        else if (change.Kind == TreeEventKind.Age) trunks.SetAge(change.X, change.Y, change.Z, change.Value);
+    }
+}
+
 /// <summary>Client → server: tree changes the sender made.</summary>
 public sealed record TreeEditsPacket(uint ConnectionGeneration, IReadOnlyList<TreeEvent> Events) : Packet
 {

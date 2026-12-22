@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Paints the pictures of the tools (32x32, each dot 2x2 pixels, transparent around them).
+"""Paints the pictures of the tools and of materials that are only carried (32x32, each dot 2x2 pixels, transparent around them).
 
     python3 tools/blocks/paint_tools.py [output folder]
 
@@ -71,6 +71,26 @@ SHAPES = {
 """,
 }
 
+# Things made of one material: file name, colour and shape.
+MATERIAL_THINGS = {"iron_ingot": ((206, 208, 216), """
+................
+................
+................
+................
+......+++++++++.
+.....+ooooooo+-.
+....+ooooooo+--.
+...+ooooooo+---.
+..+++++++++----.
+..oooooooo----..
+..oooooooo---...
+..oooooooo--....
+..--------......
+................
+................
+................
+""")}
+
 HANDLE = (134, 96, 58)
 MATERIALS = {"wooden": (176, 134, 84), "stone": (132, 132, 138), "iron": (214, 218, 226)}
 
@@ -102,6 +122,8 @@ def main():
     for material, colour in MATERIALS.items():
         for kind, shape in SHAPES.items():
             Image.fromarray(np.clip(paint(shape, colour), 0, 255).astype(np.uint8), "RGBA").save(out / f"{material}_{kind}.png")
+    for name, (colour, shape) in MATERIAL_THINGS.items():
+        Image.fromarray(np.clip(paint(shape, colour), 0, 255).astype(np.uint8), "RGBA").save(out / f"{name}.png")
 
 
 if __name__ == "__main__":

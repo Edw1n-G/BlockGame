@@ -128,12 +128,16 @@ public sealed class BlockContentTests : IDisposable
         using var session = new EngineSession(new GameSettings());
         var registry = session.BlockRegistry;
         // What a new world holds: the blocks with a job in it (a bed and lava are not lying around) the ores and the fruit of its trees.
-        var had = BlockRoles.All.Where(role => role is not (BlockRoles.Bed or BlockRoles.Lava or BlockRoles.Water))
+        var had = BlockRoles.All.Where(role => role is not (BlockRoles.Bed or BlockRoles.Lava or BlockRoles.Water or BlockRoles.Furnace or BlockRoles.FurnaceLit))
             .Select(role => registry.GetBlockName(registry.GetRoleBlock(role))!).ToHashSet();
         had.UnionWith(registry.Ores.Select(ore => registry.GetBlockName(ore.BlockId)!));
         had.UnionWith(EdwinCraft.Core.Vegetation.TreeSpecies.LoadAll().Select(tree => tree.Fruit).Where(fruit => fruit != ""));
-        while (Crafting.Definitions.FirstOrDefault(d => !had.Contains(d.Output) && d.Inputs.All(input => had.Contains(input.Block))) is { Output: not null } next)
+        // A furnace melts what fits into it, as soon as one can be made.
+        var made = Crafting.Definitions.Select(d => (d.Output, Inputs: d.Inputs.Select(i => i.Block).ToArray())).Concat(Smelting.Load(registry).Recipes
+            .Select(r => (Output: registry.GetBlockName(r.Output)!, Inputs: new[] { registry.GetBlockName(r.Input)!, "core:furnace" }))).ToList();
+        while (made.FirstOrDefault(d => !had.Contains(d.Output) && d.Inputs.All(had.Contains)) is { Output: not null } next)
             had.Add(next.Output);
+        if (had.Contains("core:furnace")) had.Add("core:furnace_lit");
         had.UnionWith(had.Select(registry.GetBlockId).Where(registry.IsDoor).Select(id => registry.GetBlockName(registry.OtherDoor(id))!).ToList());
         had.UnionWith(had.Select(registry.GetBlockId).Where(id => registry.SlabOf(id) != null).Select(id => registry.GetBlockName(registry.SlabOf(id)!.Value.Top)!).ToList());
         had.UnionWith(Enumerable.Range(1, registry.BlockCount - 1).Where(id => registry.StairsOf((ushort)id) is { } stairs && had.Contains(registry.GetBlockName(stairs.Item)!)).Select(id => registry.GetBlockName((ushort)id)!).ToList());

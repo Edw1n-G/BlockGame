@@ -262,7 +262,7 @@ public class Game : IStates
             _systems.Add(_trees);
         }
 
-        _chests = new ChestStorage(_player, registry, _context.ChunkStore?.Directory, _context.TerrainGenerator.Structures, _multiplayer,
+        _chests = new ChestStorage(_player, world, registry, _context.ChunkStore?.Directory, _context.TerrainGenerator.Structures, _multiplayer,
             (position, sound) => _ambience?.PlayEffect(position, sound));
         _chests.Opened += () => { if (!_paused) TogglePause(); };
         _systems.Add(_chests);
@@ -448,7 +448,7 @@ public class Game : IStates
         if (_benchmark?.MeasurementComplete == true) return;
         // A server does not wait for someone with a menu open: the player stands still and the world goes on.
         bool held = _paused && _multiplayer is { Connected: true };
-        if (_benchmark == null && _paused && !held) { _playerRenderer.UpdateFarTerrain(); _chunkProvider.RequestMeshes(); return; }
+        if (_benchmark == null && _paused && !held) { _chests?.WhilePaused(deltaTime); _playerRenderer.UpdateFarTerrain(); _chunkProvider.RequestMeshes(); return; }
         if (_benchmark == null)
         {
             float seconds = (float)deltaTime;

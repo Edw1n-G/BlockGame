@@ -7,7 +7,7 @@ namespace EdwinCraft.Networking;
 public static class Protocol
 {
     /// <summary>Raised whenever a packet layout or meaning changes.</summary>
-    public const ushort Version = 9;
+    public const ushort Version = 12;
 
     /// <summary>Transport connection key: filters out stray traffic before the handshake. Not a password.</summary>
     public const string ConnectionKey = "EdwinCraft";
@@ -21,6 +21,8 @@ public static class Protocol
     public const int MaxWorldGraphLength = 16 * 1024;
     /// <summary>Longest free-text detail (reject and goodbye reasons).</summary>
     public const int MaxDetailLength = 256;
+    /// <summary>Longest chat line in characters.</summary>
+    public const int MaxChatLength = 200;
     /// <summary>Most movement commands in one input batch (the recent history is repeated against loss).</summary>
     public const int MaxCommandsPerBatch = 32;
     /// <summary>Most players in one snapshot.</summary>
@@ -32,6 +34,9 @@ public static class Protocol
 
     /// <summary>Most kinds of blocks in one list of a chest packet.</summary>
     public const int MaxChestItems = 4096;
+
+    /// <summary>Most inventory slots a player can have on the wire.</summary>
+    public const int MaxStacks = 1024;
 
     /// <summary>Most NPCs in one snapshot: a sequenced message is never split, so it has to fit one datagram.</summary>
     public const int MaxNpcsPerSnapshot = 44;
@@ -70,6 +75,8 @@ public enum PacketId : byte
     Reject = 3,
     Ready = 4,
     Goodbye = 5,
+    Challenge = 6,
+    Proof = 7,
     InputBatch = 16,
     PlayerSnapshot = 17,
     BlockEdits = 32,
@@ -87,4 +94,8 @@ public enum PacketId : byte
     WorldClock = 64,
     Sleep = 65,
     Respawn = 66,
+    ChatSay = 80,
+    ChatLine = 81,
+    PlayerList = 82,
+    Belongings = 96,
 }

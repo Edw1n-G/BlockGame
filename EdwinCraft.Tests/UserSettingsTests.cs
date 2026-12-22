@@ -22,6 +22,8 @@ public class UserSettingsTests : IDisposable
         source.SetFieldOfView(70f);
         source.InvertMouseY = true;
         source.SetSoundVolume(0.25f);
+        source.PlayerName = "Edwin";
+        source.ServerAddress = "example.org:41858";
         Assert.True(UserSettings.From(source).TrySave(_path));
 
         var target = new GameSettings();
@@ -37,6 +39,8 @@ public class UserSettingsTests : IDisposable
         Assert.False(target.Lod);
         Assert.False(target.SkyGradient);
         Assert.True(target.SeeThroughWater);
+        Assert.Equal("Edwin", target.PlayerName);
+        Assert.Equal("example.org:41858", target.ServerAddress);
     }
 
     [Fact]

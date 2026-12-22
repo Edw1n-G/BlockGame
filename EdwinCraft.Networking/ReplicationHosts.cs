@@ -30,6 +30,13 @@ public sealed class PlayerReplicationServer : IDisposable
             foreach (var backlog in Trees.Backlog(player)) network.Send(player, backlog);
             if (Clock != null) network.Send(player, Clock.PacketFor(player));
             if (Npcs != null) network.Send(player, Npcs.KindsFor(player));
+            if (Belongings != null)
+            {
+                var kept = Belongings(player);
+                if (kept != null) _belongings[player.PlayerId] = kept;
+                network.Send(player, new BelongingsPacket(player.ConnectionGeneration, kept));
+            }
+            SendPlayerList();
         };
         network.PlayerLeft += (player, _) =>
         {
@@ -37,10 +44,13 @@ public sealed class PlayerReplicationServer : IDisposable
             Players.Remove(player.PlayerId);
             Blocks?.Remove(player.PlayerId);
             Combat.Remove(player.PlayerId);
+            Chat.Remove(player.PlayerId);
             Trees.Remove(player.PlayerId);
             Chests?.Remove(player.PlayerId);
             Clock?.Remove(player.PlayerId);
             _respawnedAt.Remove(player.PlayerId);
+            _belongings.Remove(player.PlayerId);
+            SendPlayerList();
         };
         network.PacketReceived += (player, packet) =>
         {
@@ -52,11 +62,32 @@ public sealed class PlayerReplicationServer : IDisposable
             else if (packet is ChestMovePacket chest) Chests?.Admit(player, chest);
             else if (packet is SleepPacket sleep) Clock?.Sleep(player, sleep);
             else if (packet is RespawnPacket respawn) Respawn(player, respawn);
+            else if (packet is ChatSayPacket say) Chat.Admit(player, say);
+            else if (packet is BelongingsPacket { Belongings: { } now } && Belongings != null) _belongings[player.PlayerId] = now;
         };
     }
 
+    private void SendPlayerList()
+    {
+        var players = Network.Players.Select(p => (p.PlayerId, p.Name)).ToList();
+        foreach (var player in Network.Players) Network.Send(player, new PlayerListPacket(player.ConnectionGeneration, players));
+    }
+
+    /// <summary>What players say to each other.</summary>
+    public ServerChat Chat { get; } = new();
+
     /// <summary>Where a joining player starts; null, or null for a player, is the spawn.</summary>
     public Func<ConnectedPlayer, PlayerSimState?>? StartOf { get; set; }
+
+    /// <summary>
+    /// What this server kept for a joining player (inventory, health, bed), null for nothing. Without this function players
+    /// keep it in their own games. The server believes what their games report from then on; it does not check how a player got something.
+    /// </summary>
+    public Func<ConnectedPlayer, Belongings?>? Belongings { get; set; }
+    private readonly Dictionary<int, Belongings> _belongings = new();
+
+    /// <summary>What a joined player has, as their game last said; null before it did.</summary>
+    public Belongings? BelongingsOf(int playerId) => _belongings.GetValueOrDefault(playerId);
 
     /// <summary>A joined player's connection ended; with where they were.</summary>
     public event Action<ConnectedPlayer, PlayerSimState>? PlayerLeaving;
@@ -138,6 +169,7 @@ public sealed class PlayerReplicationServer : IDisposable
             Blocks?.Advance(_tick.StepSeconds);
             Chests?.Advance(_tick.StepSeconds);
             Combat.Advance(_tick.StepSeconds);
+            Chat.Advance(_tick.StepSeconds);
             Trees.Advance(_tick.StepSeconds);
             if (Clock?.Advance(_tick.StepSeconds, Network.Players) == true)
                 foreach (var player in Network.Players) Network.Send(player, Clock.PacketFor(player));
@@ -152,6 +184,9 @@ public sealed class PlayerReplicationServer : IDisposable
             foreach (var player in Network.Players)
             foreach (var packet in ServerTrees.Packets(player.ConnectionGeneration, treeEvents))
                 Network.Send(player, packet);
+        foreach (var (name, text) in Chat.Drain())
+            foreach (var player in Network.Players)
+                Network.Send(player, new ChatLinePacket(player.ConnectionGeneration, name, text));
         var hits = Combat.Drain();
         if (hits.Count > 0)
             foreach (var player in Network.Players)

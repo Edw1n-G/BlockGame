@@ -1,7 +1,8 @@
 namespace EdwinCraft.Networking;
 
 /// <summary>A player admitted by the server: identity comes from the connection, never from packet contents.</summary>
-public sealed record ConnectedPlayer(int PlayerId, PeerHandle Peer, string Name, uint ConnectionGeneration);
+/// <param name="KeyId">The key the player proved to have (<see cref="ClientIdentity.KeyId"/>).</param>
+public sealed record ConnectedPlayer(int PlayerId, PeerHandle Peer, string Name, uint ConnectionGeneration, string KeyId = "");
 
 /// <summary>
 /// Server side of the connection protocol (step 2 of docs/networking-plan.md): peer lifecycle, the handshake with its
@@ -11,15 +12,20 @@ public sealed record ConnectedPlayer(int PlayerId, PeerHandle Peer, string Name,
 /// </summary>
 public sealed class NetworkServer : ITransportEventSink, IDisposable
 {
-    private enum Stage { Handshaking, AwaitingReady, Joined }
+    private enum Stage { Handshaking, AwaitingProof, AwaitingReady, Joined }
 
     private sealed class PeerState(PeerHandle peer, double deadline)
     {
         public PeerHandle Peer { get; } = peer;
         public Stage Stage { get; set; } = Stage.Handshaking;
         public double Deadline { get; set; } = deadline;
+        public string Name { get; set; } = "";
+        public string SentName { get; set; } = "";
+        public byte[] Challenge { get; set; } = [];
         public ConnectedPlayer? Player { get; set; }
         public bool Closing { get; set; }
+        /// <summary>The player already counts as gone although the connection still closes.</summary>
+        public bool Left { get; set; }
         /// <summary>When a closing peer is disconnected even if it did not hang up itself.</summary>
         public double CloseAt { get; set; }
     }
@@ -50,6 +56,12 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
     public event Action<string>? JoinRejected;
     /// <summary>A joined player sent a gameplay packet (input, later block actions) with its current generation.</summary>
     public event Action<ConnectedPlayer, Packet>? PacketReceived;
+    /// <summary>
+    /// Whether a name may be used with a key (<see cref="ClientIdentity.KeyId"/>), beyond the players who are here now; null
+    /// allows every name. Asked before a player is welcomed.
+    /// </summary>
+    public Func<string, string, bool>? MayUseName { get; set; }
+
     /// <summary>Why the last peer was rejected or dropped, for logs and tests.</summary>
     public string? LastRejection { get; private set; }
 
@@ -111,7 +123,7 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
     void ITransportEventSink.OnDisconnected(PeerHandle peer, DisconnectCause cause)
     {
         if (!_peers.Remove(peer, out var state)) return;
-        if (state.Stage == Stage.Joined) PlayerLeft?.Invoke(state.Player!, cause);
+        if (state.Stage == Stage.Joined && !state.Left) PlayerLeft?.Invoke(state.Player!, cause);
     }
 
     void ITransportEventSink.OnReceived(PeerHandle peer, byte channel, ReadOnlySpan<byte> payload)
@@ -126,6 +138,9 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
         {
             case (Stage.Handshaking, HelloPacket hello):
                 OnHello(state, hello);
+                break;
+            case (Stage.AwaitingProof, ProofPacket proof):
+                OnProof(state, proof);
                 break;
             case (Stage.AwaitingReady, ReadyPacket ready) when ready.ConnectionGeneration == state.Player!.ConnectionGeneration:
                 state.Stage = Stage.Joined;
@@ -158,7 +173,13 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
             case (Stage.Joined, RespawnPacket respawn) when respawn.ConnectionGeneration == state.Player!.ConnectionGeneration:
                 PacketReceived?.Invoke(state.Player, respawn);
                 break;
-            case (Stage.Joined, InputBatchPacket or BlockEditsPacket or HitPacket or NpcHitPacket or TreeEditsPacket or ChestMovePacket or SleepPacket or RespawnPacket):
+            case (Stage.Joined, ChatSayPacket say) when say.ConnectionGeneration == state.Player!.ConnectionGeneration:
+                PacketReceived?.Invoke(state.Player, say);
+                break;
+            case (Stage.Joined, BelongingsPacket belongings) when belongings.ConnectionGeneration == state.Player!.ConnectionGeneration:
+                PacketReceived?.Invoke(state.Player, belongings);
+                break;
+            case (Stage.Joined, InputBatchPacket or BlockEditsPacket or HitPacket or NpcHitPacket or TreeEditsPacket or ChestMovePacket or SleepPacket or RespawnPacket or ChatSayPacket or BelongingsPacket):
                 break; // Left over from an earlier connection generation: ignore.
             default:
                 Reject(state, RejectReason.ProtocolViolation, $"unexpected {packet!.Id} during {state.Stage}");
@@ -179,21 +200,54 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
                 $"the blocks differ between server ({_contentFingerprint:x16}) and client ({hello.ContentFingerprint:x16}); both need the same game version");
             return;
         }
-        string name = hello.PlayerName.Trim();
-        if (name.Length == 0 || name.Any(char.IsControl))
+        if (PlayerNames.Clean(hello.PlayerName) is not { } name)
         {
-            Reject(state, RejectReason.InvalidName, "the player name is empty or has control characters");
+            Reject(state, RejectReason.InvalidName, "the player name is empty or has invisible characters");
             return;
         }
+        state.Name = name;
+        // The signature covers the name exactly as the client sent it.
+        state.SentName = hello.PlayerName;
+        state.Challenge = System.Security.Cryptography.RandomNumberGenerator.GetBytes(ClientIdentity.ChallengeBytes);
+        state.Stage = Stage.AwaitingProof;
+        SendRaw(state, new ChallengePacket(state.Challenge));
+    }
+
+    private void OnProof(PeerState state, ProofPacket proof)
+    {
+        if (!ClientIdentity.Verify(proof.PublicKey, state.Challenge, state.SentName, proof.Signature))
+        {
+            Reject(state, RejectReason.BadProof, "the signature does not fit the player key");
+            return;
+        }
+        string key = ClientIdentity.KeyId(proof.PublicKey), name = state.Name;
+        var same = _peers.Values.FirstOrDefault(p => p.Player != null && !p.Closing && PlayerNames.Same(p.Name, name));
+        if (same != null && same.Player!.KeyId != key || MayUseName?.Invoke(name, key) == false)
+        {
+            Reject(state, RejectReason.NameTaken, $"the name {name} belongs to another player on this server");
+            return;
+        }
+        // The same player again, usually after a lost connection the server has not noticed yet.
+        if (same != null) Replace(same);
         if (_peers.Values.Count(p => p.Player != null && !p.Closing) >= _options.MaxPlayers)
         {
             Reject(state, RejectReason.ServerFull, $"the server is full ({_options.MaxPlayers} players)");
             return;
         }
-        var player = new ConnectedPlayer(_nextPlayerId++, state.Peer, name, _nextGeneration++);
+        var player = new ConnectedPlayer(_nextPlayerId++, state.Peer, name, _nextGeneration++, key);
         state.Player = player;
         state.Stage = Stage.AwaitingReady;
         SendRaw(state, new WelcomePacket(player.ConnectionGeneration, WorldSessionId, player.PlayerId, _world));
+    }
+
+    // Ends a connection whose player joins again on another one. The player counts as gone at once, so that what the
+    // server remembers of them is there for the new connection.
+    private void Replace(PeerState state)
+    {
+        SendRaw(state, new GoodbyePacket(state.Player!.ConnectionGeneration, "you joined again from another game"));
+        Linger(state);
+        state.Left = true;
+        if (state.Stage == Stage.Joined) PlayerLeft?.Invoke(state.Player, DisconnectCause.Local);
     }
 
     private void Reject(PeerState state, RejectReason reason, string detail)

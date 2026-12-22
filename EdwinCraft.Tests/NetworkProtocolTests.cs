@@ -14,6 +14,8 @@ public class NetworkProtocolTests
     public static TheoryData<Packet> Packets() => new()
     {
         new HelloPacket(Protocol.Version, "Edwin ü", 0x0123456789ABCDEFUL),
+        new ChallengePacket(new byte[ClientIdentity.ChallengeBytes]),
+        new ProofPacket(new byte[ClientIdentity.PublicKeyBytes], new byte[ClientIdentity.SignatureBytes]),
         new WelcomePacket(7, ulong.MaxValue, 3, World),
         new RejectPacket(RejectReason.ServerFull, "full"),
         new ReadyPacket(7),
@@ -31,6 +33,12 @@ public class NetworkProtocolTests
         new SleepPacket(7),
         new RespawnPacket(7, (-5, 64, 1_000_000)),
         new RespawnPacket(7, null),
+        new BelongingsPacket(7, null),
+        new BelongingsPacket(7, new Belongings([new WireStack(0, 3, 999), new WireStack(40, 65535, 1)], 8, 13.5f, null)),
+        new BelongingsPacket(7, new Belongings([], 0, 20, (-5, 64, 1_000_000))),
+        new ChatSayPacket(7, "Hallo Welt äöü"),
+        new ChatLinePacket(7, "Edwin", "Hallo"),
+        new PlayerListPacket(7, [(3, "Edwin"), (12, "Ü")]),
         new NpcHitPacket(7, 12),
         new NpcHurtPacket(7, 3, 12),
         new NpcKindsPacket(7, ["cow", "villager"]),

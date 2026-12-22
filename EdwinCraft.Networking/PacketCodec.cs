@@ -24,6 +24,13 @@ public static class PacketCodec
                 writer.String(p.PlayerName, Protocol.MaxNameLength);
                 writer.ULong(p.ContentFingerprint);
                 break;
+            case ChallengePacket p:
+                writer.Bytes(p.Challenge, ClientIdentity.ChallengeBytes);
+                break;
+            case ProofPacket p:
+                writer.Bytes(p.PublicKey, ClientIdentity.PublicKeyBytes);
+                writer.Bytes(p.Signature, ClientIdentity.SignatureBytes);
+                break;
             case WelcomePacket p:
                 writer.UInt(p.ConnectionGeneration);
                 writer.ULong(p.WorldSessionId);
@@ -173,6 +180,43 @@ public static class PacketCodec
                 writer.Int(p.Bed?.Y ?? 0);
                 writer.Int(p.Bed?.Z ?? 0);
                 break;
+            case ChatSayPacket p:
+                writer.UInt(p.ConnectionGeneration);
+                writer.String(p.Text, Protocol.MaxChatLength);
+                break;
+            case ChatLinePacket p:
+                writer.UInt(p.ConnectionGeneration);
+                writer.String(p.Name, Protocol.MaxNameLength);
+                writer.String(p.Text, Protocol.MaxChatLength);
+                break;
+            case PlayerListPacket p:
+                writer.UInt(p.ConnectionGeneration);
+                writer.Byte(checked((byte)p.Players.Count));
+                foreach (var (id, name) in p.Players)
+                {
+                    writer.Int(id);
+                    writer.String(name, Protocol.MaxNameLength);
+                }
+                break;
+            case BelongingsPacket p:
+                writer.UInt(p.ConnectionGeneration);
+                writer.Byte((byte)(p.Belongings == null ? 0 : p.Belongings.Bed.HasValue ? 2 : 1));
+                if (p.Belongings is not { } b) break;
+                if (b.Stacks.Count > Protocol.MaxStacks) throw new ArgumentException($"at most {Protocol.MaxStacks} stacks");
+                writer.UShort((ushort)b.Stacks.Count);
+                foreach (var stack in b.Stacks)
+                {
+                    writer.UShort(stack.Slot);
+                    writer.UShort(stack.Item);
+                    writer.UShort(stack.Count);
+                }
+                writer.Byte(b.Slot);
+                writer.Float(b.Health);
+                if (b.Bed is not { } bed) break;
+                writer.Int(bed.X);
+                writer.Int(bed.Y);
+                writer.Int(bed.Z);
+                break;
             default:
                 throw new ArgumentException($"no encoding for {packet.GetType().Name}");
         }
@@ -189,6 +233,9 @@ public static class PacketCodec
         {
             PacketId.Hello => ReadHello(ref reader),
             PacketId.Welcome => ReadWelcome(ref reader),
+            PacketId.Challenge => reader.Bytes(ClientIdentity.ChallengeBytes, out byte[] challenge) ? new ChallengePacket(challenge) : null,
+            PacketId.Proof => reader.Bytes(ClientIdentity.PublicKeyBytes, out byte[] key) && reader.Bytes(ClientIdentity.SignatureBytes, out byte[] signature)
+                ? new ProofPacket(key, signature) : null,
             PacketId.Reject => ReadReject(ref reader),
             PacketId.Ready => reader.UInt(out uint g) ? new ReadyPacket(g) : null,
             PacketId.Goodbye => ReadGoodbye(ref reader),
@@ -212,6 +259,11 @@ public static class PacketCodec
             PacketId.WorldClock => ReadWorldClock(ref reader),
             PacketId.Sleep => reader.UInt(out uint sg) ? new SleepPacket(sg) : null,
             PacketId.Respawn => ReadRespawn(ref reader),
+            PacketId.ChatSay => reader.UInt(out uint yg) && reader.String(Protocol.MaxChatLength, out string say) ? new ChatSayPacket(yg, say) : null,
+            PacketId.ChatLine => reader.UInt(out uint lg) && reader.String(Protocol.MaxNameLength, out string speaker) && reader.String(Protocol.MaxChatLength, out string line)
+                ? new ChatLinePacket(lg, speaker, line) : null,
+            PacketId.PlayerList => ReadPlayerList(ref reader),
+            PacketId.Belongings => ReadBelongings(ref reader),
             _ => null,
         };
         if (packet == null)
@@ -369,6 +421,42 @@ public static class PacketCodec
         return items;
     }
 
+    private static BelongingsPacket? ReadBelongings(ref PacketReader r)
+    {
+        // 0: nothing, 1: without a bed, 2: with one.
+        if (!(r.UInt(out uint generation) && r.Byte(out byte kind))) return null;
+        if (kind > 2) { r.Fail("bad belongings"); return null; }
+        if (kind == 0) return new BelongingsPacket(generation, null);
+        if (!r.UShort(out ushort count)) return null;
+        if (count > Protocol.MaxStacks) { r.Fail($"{count} stacks, at most {Protocol.MaxStacks}"); return null; }
+        var stacks = new WireStack[count];
+        for (int i = 0; i < count; i++)
+        {
+            if (!(r.UShort(out ushort slot) && r.UShort(out ushort item) && r.UShort(out ushort number))) return null;
+            stacks[i] = new WireStack(slot, item, number);
+        }
+        if (!(r.Byte(out byte selected) && r.Float(out float health))) return null;
+        (int, int, int)? bed = null;
+        if (kind == 2)
+        {
+            if (!(r.Int(out int x) && r.Int(out int y) && r.Int(out int z))) return null;
+            bed = (x, y, z);
+        }
+        return new BelongingsPacket(generation, new Belongings(stacks, selected, health, bed));
+    }
+
+    private static PlayerListPacket? ReadPlayerList(ref PacketReader r)
+    {
+        if (!(r.UInt(out uint generation) && r.Byte(out byte count))) return null;
+        var players = new (int, string)[count];
+        for (int i = 0; i < count; i++)
+        {
+            if (!(r.Int(out int id) && r.String(Protocol.MaxNameLength, out string name))) return null;
+            players[i] = (id, name);
+        }
+        return new PlayerListPacket(generation, players);
+    }
+
     private static NpcKindsPacket? ReadNpcKinds(ref PacketReader r)
     {
         if (!(r.UInt(out uint generation) && r.Byte(out byte count))) return null;
@@ -454,6 +542,13 @@ internal sealed class PacketWriter
         Encoding.UTF8.GetBytes(value, Take(bytes));
     }
 
+    /// <summary>Bytes of a fixed number, which is not written.</summary>
+    public void Bytes(byte[] value, int count)
+    {
+        if (value.Length != count) throw new ArgumentException($"{value.Length} bytes instead of {count}");
+        value.CopyTo(Take(count));
+    }
+
     public byte[] ToArray() => _buffer.AsSpan(0, _length).ToArray();
 }
 
@@ -509,6 +604,8 @@ internal ref struct PacketReader(ReadOnlySpan<byte> data)
         v = BinaryPrimitives.ReadDoubleLittleEndian(s);
         return double.IsFinite(v) || Fail("non-finite float");
     }
+
+    public bool Bytes(int count, out byte[] v) { bool ok = Take(count, out var s); v = ok ? s.ToArray() : []; return ok; }
 
     public bool String(int maxChars, out string v)
     {

@@ -36,6 +36,8 @@ public enum Actions
     ToggleLodColors,
     ToggleMinimap,
     ToggleCrafting,
+    OpenChat,
+    ShowPlayers,
     ToggleInventory
 }
 

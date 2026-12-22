@@ -90,4 +90,7 @@ public interface IClientSettings
     bool KeyboardIso { get; }
     /// <summary>UI language (a file name in Content/&lt;namespace&gt;/Text).</summary>
     string Language { get; }
+    /// <summary>Name and server last typed in the join panel.</summary>
+    string? PlayerName { get; }
+    string? ServerAddress { get; }
 }

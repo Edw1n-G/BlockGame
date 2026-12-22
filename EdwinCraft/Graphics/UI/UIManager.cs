@@ -52,7 +52,7 @@ public sealed class UIManager
         _inventoryMenu = new InventoryMenu(hud, slots, bindings, hotbar);
         _blockCatalog = new BlockCatalog(hud, slots, bindings, hotbar);
         _bar = [new HotbarView(hud, slots), new ToolsView(hud, engine.BlockRegistry, icons)];
-        _always = [new SurvivalView(hud)];
+        _always = [new OtherPlayersView(hud), new SurvivalView(hud), new ChatView(hud)];
         _debug =
         [
             new ThroughputView(engine.ChunkProvider),
@@ -72,7 +72,7 @@ public sealed class UIManager
         else if (_hud.Chest != null) _chestMenu.Draw(ctx);
         else if (_hud.CraftingOpen) _craftingMenu.Draw(ctx);
         else if (_hud.InventoryOpen) (_hud.IsWalking ? _inventoryMenu : _blockCatalog).Draw(ctx);
-        else if (_hud.Paused) _pauseMenu.Draw(ctx);
+        else if (_hud is { Paused: true, Chat: not { IsOpen: true } }) _pauseMenu.Draw(ctx);
 
         new Egui.Containers.Area("crosshair")
             .Anchor(Align2.CenterCenter, new EVec2(0, 0))

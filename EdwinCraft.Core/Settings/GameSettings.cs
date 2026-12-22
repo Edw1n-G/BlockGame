@@ -82,6 +82,9 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
 
     /// <summary>Root folder for saved worlds; null disables saving (tests and benchmarks).</summary>
     public string? SaveDirectory { get; set; }
+    /// <summary>The name and server ("host:port") last typed to join a server; null for the defaults.</summary>
+    public string? PlayerName { get; set; }
+    public string? ServerAddress { get; set; }
 
     /// <summary>Grow trees on grass during generation.</summary>
     public bool Trees { get; set; } = true;
@@ -208,6 +211,8 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
                 MapSize = this.MapSize,
                 WrapWorld = this.WrapWorld,
                 SaveDirectory = this.SaveDirectory,
+                PlayerName = this.PlayerName,
+                ServerAddress = this.ServerAddress,
                 Trees = this.Trees,
                 NaturalTrees = this.NaturalTrees,
                 Caves = this.Caves,

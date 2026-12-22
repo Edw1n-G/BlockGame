@@ -82,6 +82,13 @@ public sealed record WorldManifest
         settings.Water = Water;
     }
 
+    /// <summary>
+    /// Switches on what <see cref="ApplyTo"/> leaves out of worlds made before it existed. No menu offers these, so a
+    /// new world has them all, whichever world was open before.
+    /// </summary>
+    public static void UseEveryFeature(GameSettings settings) =>
+        settings.NaturalTrees = settings.Ores = settings.Lava = settings.Structures = settings.Caverns = true;
+
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
     /// <summary>Loads the manifest, or null when it is missing, unreadable or from a newer format.</summary>

@@ -127,6 +127,8 @@ public class Game : IStates
             Directory.Exists(ChunkStore.WorldDirectory(root, GameSettings.Current.Seed, GameSettings.Current.Worldtype)))
             GameSettings.Current.SetMapSize(GameSettings.LegacyMapSize);
         savedWorld?.ApplyTo(GameSettings.Current);
+        // An old world opened before switched the later features off, and a server's world always has them.
+        if (!benchmark && (savedWorld is null || PendingJoin.Next is not null)) WorldManifest.UseEveryFeature(GameSettings.Current);
         _world = savedWorld ?? WorldManifest.From(GameSettings.Current);
         // Wrap-around ("planet") world: configured before any chunk coordinate of this world exists.
         // Frame benchmarks keep the bounded map so their evidence stays comparable.

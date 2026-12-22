@@ -80,7 +80,7 @@ public sealed class DedicatedServer : IDisposable
         Replication = new PlayerReplicationServer(new NetworkServer(new LiteNetTransport(network, _log), network, Fingerprint, world),
             new PlayerSimulation(_terrain.IsSolid, _terrain.IsFluid, settings.PlayerMoveSpeed, _terrain.ShapeAt),
             _ => new PlayerSimState(spawnFeet, 0, false, 0, 0, true));
-        Replication.EnableBlocks(_terrain.GetBlock, _terrain.SetBlock, registry.BlockCount);
+        Replication.EnableBlocks(_terrain.GetBlock, _terrain.SetBlock, registry.BlockCount, registry.CanStand);
         ushort bed = registry.GetRoleBlock(BlockRoles.Bed);
         Replication.IsBed = (x, y, z) => bed != 0 && _terrain.GetBlock(x, y, z) == bed;
         if (registry.GetRoleBlock(BlockRoles.Chest) is var chest and not 0)

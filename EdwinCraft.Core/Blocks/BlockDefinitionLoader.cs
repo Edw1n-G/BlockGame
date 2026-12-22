@@ -24,6 +24,12 @@ public static class BlockDefinitionLoader
         public int MaxY { get; set; } = int.MaxValue;
     }
 
+    internal sealed class ToolFile
+    {
+        public string? Kind { get; set; }
+        public float Speed { get; set; }
+    }
+
     internal sealed class BlockProperties
     {
         public float Hardness { get; set; } = 1;
@@ -60,6 +66,8 @@ public static class BlockDefinitionLoader
         public bool Small { get; set; }
         /// <summary>Half hearts a hurt player gets back for eating the block; 0 (the default) for what is not food.</summary>
         public float Food { get; set; }
+        /// <summary>Makes this a tool, which is carried but never placed (see <see cref="Blocks.Tool"/>).</summary>
+        public ToolFile? Tool { get; set; }
         /// <summary>How many blocks a fluid spreads over a floor when it runs into a gap; 0 (the default) keeps it still.</summary>
         public int Flow { get; set; }
         /// <summary>Seconds a fluid with <see cref="Flow"/> takes for each block.</summary>

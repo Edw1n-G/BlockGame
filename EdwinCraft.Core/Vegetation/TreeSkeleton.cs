@@ -20,6 +20,16 @@ public static class TreeGrowth
         return 1 + 0.12f * Math.Min(1, (m - 1) / 0.6f);
     }
 
+    /// <summary>How grown a tree of a species is <paramref name="seconds"/> after it was planted. Old trees still thicken, but slowly.</summary>
+    public static float MaturityAfter(TreeSpecies species, double seconds)
+    {
+        double grown = Math.Max(0, seconds) / (species.GrowMinutes * 60);
+        return (float)Math.Min(MaxMaturity, grown <= 1 ? grown : 1 + (grown - 1) * OldGrowth);
+    }
+
+    /// <summary>Growth speed of a full-grown tree, as a share of a young one's.</summary>
+    public const float OldGrowth = 0.25f;
+
     public static float RadiusFactor(float maturity)
     {
         float m = Math.Clamp(maturity, 0, MaxMaturity);

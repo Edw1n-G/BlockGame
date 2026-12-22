@@ -94,12 +94,12 @@ public sealed class Trees : IGameSystem, IAimTarget
         var ground = new ChunkForestTerrain(context.ChunkProvider, registry);
         Forest = new Forest(species, biomeAt, ground, _loader.Take)
         {
-            Collision = !multiplayer
+            Collision = !multiplayer,
+            Shared = multiplayer
         };
-        // The server says when fruit is back; the own clock only helps out when it never heard of the picking.
-        if (multiplayer) Forest.RegrowSeconds = 2 * Forest.FruitSeconds;
         if (EnvironmentGrowth() is { } rate) Forest.GrowthRate = rate;
-        if (context.ChunkStore is { } store && ForestStore.TryLoad(Forest, store.Directory))
+        // A server tells what happened to its trees, from the start: on top of an old state here it would happen twice.
+        if (!multiplayer && context.ChunkStore is { } store && ForestStore.TryLoad(Forest, store.Directory))
             Console.WriteLine($"[Trees] Loaded {Forest.TreeCount} trees");
         // On a server the predicted movement has to stop at the same trunks as the server's, however far the trees have grown here.
         if (multiplayer)
@@ -157,6 +157,11 @@ public sealed class Trees : IGameSystem, IAimTarget
         if (change.Kind is TreeEventKind.Pick or TreeEventKind.Regrow)
         {
             Forest.ApplyPick(change.X, change.Y, change.Z, change.Value, back: change.Kind == TreeEventKind.Regrow);
+            return;
+        }
+        if (change.Kind == TreeEventKind.Age)
+        {
+            Forest.ApplyAge(change.X, change.Y, change.Z, change.Value);
             return;
         }
         Fell(change);
@@ -514,7 +519,7 @@ public sealed class Trees : IGameSystem, IAimTarget
 
     public void Save()
     {
-        if (_context.ChunkStore is { } store)
+        if (_network == null && _context.ChunkStore is { } store)
         {
             try { ForestStore.Save(Forest, store.Directory); }
             catch (IOException e) { Console.Error.WriteLine($"[Trees] Could not save: {e.Message}"); }

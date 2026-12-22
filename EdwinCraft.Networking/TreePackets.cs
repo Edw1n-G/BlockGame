@@ -11,6 +11,8 @@ public enum TreeEventKind : byte
     Pick = 2,
     /// <summary>That fruit hangs there again. Only the server says so, so everyone sees the same fruit.</summary>
     Regrow = 3,
+    /// <summary>The tree planted in cell (X, Y, Z) was planted <see cref="TreeEvent.Value"/> seconds ago. Only the server says so, to joining players.</summary>
+    Age = 4,
 }
 
 /// <summary>One tree change. Trees are identified by the cell their trunk base stands in.</summary>

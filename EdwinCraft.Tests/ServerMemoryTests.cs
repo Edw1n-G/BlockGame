@@ -20,6 +20,7 @@ public class ServerMemoryTests : IDisposable
     private static TreeEvent Cut(int x, uint key = 0) => new(TreeEventKind.Cut, x, 5, 0, key);
     private static TreeEvent Plant(int x, uint roll) => new(TreeEventKind.Plant, x, 5, 0, roll);
 
+    private static TreeEvent Age(int x, uint seconds) => new(TreeEventKind.Age, x, 5, 0, seconds);
     private static TreeEvent Pick(int x, uint fruit) => new(TreeEventKind.Pick, x, 5, 0, fruit);
 
     private static List<TreeEvent> Send(ServerTrees trees, params TreeEvent[] events)
@@ -46,9 +47,26 @@ public class ServerMemoryTests : IDisposable
         var trees = new ServerTrees(_ => At);
         trees.Restore([Cut(3), Plant(3, 7)]);
         Assert.Empty(trees.Drain());
-        Assert.Equal([Cut(3), Plant(3, 7)], trees.Backlog(Sender).SelectMany(p => p.Events));
+        Assert.Equal([Cut(3), Plant(3, 7), Age(3, 0)], trees.Backlog(Sender).SelectMany(p => p.Events));
         Assert.Empty(Send(trees, Plant(3, 7)));
         Assert.Equal([Cut(3)], Send(trees, Cut(3)));
+    }
+
+    [Fact]
+    public void JoinersHearHowOldPlantedTreesAre_AlsoAfterARestart()
+    {
+        var trees = new ServerTrees(_ => At);
+        Send(trees, Plant(3, 7), Plant(4, 7));
+        trees.Advance(500);
+        Send(trees, Cut(4), Plant(5, 7), Age(3, 9000)); // Only the server says how old a tree is.
+        trees.Advance(100);
+        Assert.Equal([Age(3, 600), Age(5, 100)], trees.Backlog(Sender).SelectMany(p => p.Events).Where(e => e.Kind == TreeEventKind.Age));
+
+        var again = new ServerTrees(_ => At);
+        again.Restore(trees.History);
+        again.RestoreAges(trees.Ages);
+        again.Advance(50);
+        Assert.Equal([Age(3, 650), Age(5, 150)], again.Ages.OrderBy(e => e.X));
     }
 
     [Fact]
@@ -77,9 +95,10 @@ public class ServerMemoryTests : IDisposable
             w.Write(0x45455254u); w.Write(1); w.Write(1);
             w.Write((byte)TreeEventKind.Cut); w.Write(3); w.Write(5); w.Write(0); w.Write(8u);
         }
-        var (events, picked) = TreeStore.Load(path);
+        var (events, picked, ages) = TreeStore.Load(path);
         Assert.Equal([Cut(3, 8)], events);
         Assert.Empty(picked);
+        Assert.Empty(ages);
     }
 
     [Fact]
@@ -89,9 +108,11 @@ public class ServerMemoryTests : IDisposable
         Assert.Empty(TreeStore.Load(path).Events);
         TreeEvent[] events = [Cut(-3, uint.MaxValue), Plant(4, 9)];
         (TreeEvent, float)[] picked = [(Pick(4, 11), 12.5f)];
-        TreeStore.Save(path, events, picked);
+        TreeEvent[] ages = [new(TreeEventKind.Age, 4, 5, 0, 77)];
+        TreeStore.Save(path, events, picked, ages);
         Assert.Equal(events, TreeStore.Load(path).Events);
         Assert.Equal(picked, TreeStore.Load(path).Picked);
+        Assert.Equal(ages, TreeStore.Load(path).Ages);
         File.WriteAllBytes(path, File.ReadAllBytes(path)[..^3]);
         Assert.Throws<InvalidDataException>(() => TreeStore.Load(path));
         // The server does not start and overwrite it.

@@ -23,6 +23,8 @@ public sealed class Tree
     public float Maturity { get; internal set; }
     /// <summary>Keys of branches cut off (see <see cref="TreeBranch.Key"/>).</summary>
     public HashSet<uint> Removed { get; } = [];
+    /// <summary>When it was planted, on the forest's clock; null for trees that grow only near the player.</summary>
+    internal double? PlantedAt { get; set; }
     /// <summary>Picked fruits (see <see cref="TreeFruit.Hash"/>) and when they hang there again, on the forest's clock.</summary>
     internal Dictionary<uint, double> Picked { get; } = [];
     /// <summary>A copy of the picked fruits' names, for a mesh builder on another thread; null when nothing was picked.</summary>
@@ -169,8 +171,14 @@ public sealed class Forest
     /// <summary>Seconds until a picked fruit hangs there again.</summary>
     public const float FruitSeconds = 600;
 
-    /// <summary>How long this forest waits for a picked fruit; longer than the server when that one says when it is back.</summary>
-    public float RegrowSeconds { get; set; } = FruitSeconds;
+    /// <summary>
+    /// Whether a server keeps what happened to the trees. Planted trees then grow by their age alone, near or far, so
+    /// everyone sees them equally grown, and the server says when picked fruit is back.
+    /// </summary>
+    public bool Shared { get; init; }
+
+    // On a server only a fallback for a picking it never heard of.
+    private float RegrowSeconds => Shared ? 2 * FruitSeconds : FruitSeconds;
 
     // Runs while the world runs, also for trees out of the player's reach.
     private double _clock;
@@ -325,7 +333,14 @@ public sealed class Forest
     // The same for fruit they picked.
     private readonly Dictionary<(int X, int Y, int Z), HashSet<uint>> _pendingPicks = new();
     // Saplings other players planted where the terrain was not loaded yet.
-    private readonly List<(int X, int Y, int Z, uint Roll)> _pendingPlants = new();
+    private readonly Dictionary<(int X, int Y, int Z), PendingPlant> _pendingPlants = new();
+
+    private sealed record PendingPlant(uint Roll, double PlantedAt)
+    {
+        /// <summary>Branches cut off the planted tree since; the pending cuts are those of the tree before it.</summary>
+        public HashSet<uint> Cuts { get; } = [];
+    }
+
     private float _sincePlantRetry;
 
     /// <summary>
@@ -339,6 +354,12 @@ public sealed class Forest
         var tree = Nearby(x, y, z, 0).FirstOrDefault();
         if (tree == null)
         {
+            if (_pendingPlants.TryGetValue((x, y, z), out var plant))
+            {
+                if (branchKey == 0) _pendingPlants.Remove((x, y, z));
+                else plant.Cuts.Add(branchKey);
+                return null;
+            }
             if (!_pendingCuts.TryGetValue((x, y, z), out var set)) _pendingCuts[(x, y, z)] = set = new();
             set.Add(branchKey);
             RegionChanged?.Invoke(RegionOf(x, y, z)); // Distant copies of the tree go too.
@@ -359,7 +380,7 @@ public sealed class Forest
 
     /// <summary>
     /// Takes the fruit named <paramref name="fruit"/> (<see cref="TreeFruit.Hash"/>) off a tree; it grows back after
-    /// <see cref="RegrowSeconds"/>. False when it was picked before.
+    /// <see cref="FruitSeconds"/>. False when it was picked before.
     /// </summary>
     public bool Pick(Tree tree, uint fruit)
     {
@@ -417,20 +438,34 @@ public sealed class Forest
     {
         x = WorldWrap.Block(x); z = WorldWrap.Block(z);
         if (Nearby(x, y, z, 0).Any()) return;
-        if (_terrain.BlockIfLoaded(x, y - 1, z) == null) { _pendingPlants.Add((x, y, z, roll)); return; }
-        Plant(x, y, z, roll);
+        if (_terrain.BlockIfLoaded(x, y - 1, z) == null) _pendingPlants[(x, y, z)] = new(roll, _clock);
+        else Plant(x, y, z, roll);
+    }
+
+    /// <summary>Applies how long ago the tree in cell (x, y, z) was planted, for a player who was not there (multiplayer).</summary>
+    public void ApplyAge(int x, int y, int z, uint seconds)
+    {
+        x = WorldWrap.Block(x); z = WorldWrap.Block(z);
+        if (Nearby(x, y, z, 0).FirstOrDefault() is { } tree) tree.PlantedAt = _clock - seconds;
+        else if (_pendingPlants.TryGetValue((x, y, z), out var plant))
+        {
+            var older = plant with { PlantedAt = _clock - seconds };
+            _pendingPlants[(x, y, z)] = older;
+        }
     }
 
     private void RetryPlants(float seconds)
     {
         if (_pendingPlants.Count == 0 || (_sincePlantRetry += seconds) < 1) return;
         _sincePlantRetry = 0;
-        for (int i = _pendingPlants.Count - 1; i >= 0; i--)
+        foreach (var (cell, plant) in _pendingPlants.Where(p => _terrain.BlockIfLoaded(p.Key.X, p.Key.Y - 1, p.Key.Z) != null).ToList())
         {
-            var (x, y, z, roll) = _pendingPlants[i];
-            if (_terrain.BlockIfLoaded(x, y - 1, z) == null) continue;
-            _pendingPlants.RemoveAt(i);
-            if (!Nearby(x, y, z, 0).Any()) Plant(x, y, z, roll);
+            _pendingPlants.Remove(cell);
+            if (Nearby(cell.X, cell.Y, cell.Z, 0).Any() || !Plant(cell.X, cell.Y, cell.Z, plant.Roll)) continue;
+            var tree = Nearby(cell.X, cell.Y, cell.Z, 0).First();
+            tree.PlantedAt = plant.PlantedAt;
+            tree.Removed.UnionWith(plant.Cuts);
+            tree.Invalidate();
         }
     }
 
@@ -450,10 +485,11 @@ public sealed class Forest
         {
             if (tree.Maturity >= TreeGrowth.MaxMaturity || tree.Stunted) continue;
             float rate = seconds * GrowthRate / (tree.Species.GrowMinutes * 60);
-            // Old trees still thicken, but slowly.
-            if (tree.Maturity >= 1) rate *= 0.25f;
+            if (tree.Maturity >= 1) rate *= TreeGrowth.OldGrowth;
             int before = Tree.Step(tree.Maturity);
-            tree.Maturity = Math.Min(TreeGrowth.MaxMaturity, tree.Maturity + rate);
+            tree.Maturity = tree.PlantedAt is { } planted
+                ? TreeGrowth.MaturityAfter(tree.Species, _clock - planted)
+                : Math.Min(TreeGrowth.MaxMaturity, tree.Maturity + rate);
             if (Tree.Step(tree.Maturity) != before) changed = true;
         }
         if (changed) Changed(region, growthOnly: true);
@@ -588,8 +624,7 @@ public sealed class Forest
         if (TreePlacement.ForPlanting(_biomeAt(x, z), _trees.Length > 0 ? _trees : Species, roll) is not { } species) return false;
         foreach (var nearby in Nearby(x, y, z, 1)) return false;
         _pendingCuts.Remove((WorldWrap.Block(x), y, WorldWrap.Block(z))); // A new tree, not the one cut there before.
-        _pendingPicks.Remove((WorldWrap.Block(x), y, WorldWrap.Block(z)));
-        AddTree(new Tree(_nextId++, WorldWrap.Block(x), y, WorldWrap.Block(z), species, roll * 2654435761u ^ 0x9E37u, maturity) { Grounded = true });
+        AddTree(new Tree(_nextId++, WorldWrap.Block(x), y, WorldWrap.Block(z), species, roll * 2654435761u ^ 0x9E37u, maturity) { Grounded = true, PlantedAt = Shared ? _clock : null });
         return true;
     }
 

@@ -25,7 +25,7 @@ public class NetworkProtocolTests
         new BlockChangesPacket(7, [new BlockChange(1, 2, 3, 65535)]),
         new HitPacket(7, 3),
         new TreeEditsPacket(7, [new TreeEvent(TreeEventKind.Cut, -5, 64, 1_000_000, 0), new TreeEvent(TreeEventKind.Plant, 1, 2, 3, uint.MaxValue), new TreeEvent(TreeEventKind.Pick, 1, 2, 3, 4)]),
-        new TreeChangesPacket(7, [new TreeEvent(TreeEventKind.Cut, 0, -300, 0, 123456789), new TreeEvent(TreeEventKind.Regrow, 1, 2, 3, 4)]),
+        new TreeChangesPacket(7, [new TreeEvent(TreeEventKind.Cut, 0, -300, 0, 123456789), new TreeEvent(TreeEventKind.Regrow, 1, 2, 3, 4), new TreeEvent(TreeEventKind.Age, 1, 2, 3, 4)]),
         new PlayerHitPacket(7, 3, 4, 2.5f),
         new WorldClockPacket(7, 0.75f, 123456.5, 600),
         new SleepPacket(7),

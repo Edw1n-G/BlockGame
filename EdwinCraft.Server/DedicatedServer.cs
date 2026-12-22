@@ -124,9 +124,10 @@ public sealed class DedicatedServer : IDisposable
             {
                 var edits = EditStore.Load(file, name => _registry.TryGetBlockId(name, out ushort id) ? id : null);
                 Replication.Blocks!.Restore(edits);
-                var (treeEvents, picked) = TreeStore.Load(TreeStore.PathFor(file));
+                var (treeEvents, picked, ages) = TreeStore.Load(TreeStore.PathFor(file));
                 Replication.Trees.Restore(treeEvents);
                 Replication.Trees.RestorePicked(picked);
+                Replication.Trees.RestoreAges(ages);
                 _players = PlayerStore.Load(PlayerStore.PathFor(file));
                 _log($"[Server] Loaded {edits.Count} edited blocks from {file}, {Replication.Trees.Count} tree changes and {_players.Count} players.");
             }
@@ -228,7 +229,7 @@ public sealed class DedicatedServer : IDisposable
     private void SaveTreesAndPlayers(string editsFile)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(editsFile))!);
-        TreeStore.Save(TreeStore.PathFor(editsFile), Replication.Trees.History, Replication.Trees.Picked);
+        TreeStore.Save(TreeStore.PathFor(editsFile), Replication.Trees.History, Replication.Trees.Picked, Replication.Trees.Ages);
         RememberPlayers();
         _players.Save(PlayerStore.PathFor(editsFile));
     }

@@ -24,6 +24,8 @@ public sealed class ServerTrees
     private readonly List<TreeEvent> _accepted = new();
     private readonly Dictionary<int, (float Tokens, double At)> _buckets = new();
     private double _now;
+    // When the planted trees that still stand were planted.
+    private readonly Dictionary<(int X, int Y, int Z), double> _plantedAt = new();
     // Fruit that is off its tree, in the order it was picked, with the time it is back; all wait equally long.
     private readonly Dictionary<TreeEvent, double> _picked = new();
     private readonly Queue<TreeEvent> _regrowing = new();
@@ -60,11 +62,21 @@ public sealed class ServerTrees
         foreach (var e in packet.Events)
         {
             float distance = new Vector2(e.X + 0.5f - state.Eye.X, e.Z + 0.5f - state.Eye.Z).Length();
-            if (distance > MaxReach || tokens < 1 || e.Kind == TreeEventKind.Regrow) { Rejected++; continue; }
+            if (distance > MaxReach || tokens < 1 || e.Kind is TreeEventKind.Regrow or TreeEventKind.Age) { Rejected++; continue; }
             tokens -= 1;
             if (e.Kind == TreeEventKind.Pick ? Pick(e, Core.Vegetation.Forest.FruitSeconds) : Keep(e)) _accepted.Add(e);
         }
         _buckets[sender.PlayerId] = (tokens, _now);
+    }
+
+    /// <summary>The planted trees that still stand and how many seconds ago they were planted.</summary>
+    public IReadOnlyList<TreeEvent> Ages => _plantedAt.Select(p => new TreeEvent(TreeEventKind.Age, p.Key.X, p.Key.Y, p.Key.Z, (uint)(_now - p.Value))).ToList();
+
+    /// <summary>Takes back <see cref="Ages"/> from before a restart, after the history.</summary>
+    public void RestoreAges(IEnumerable<TreeEvent> ages)
+    {
+        foreach (var e in ages)
+            if (_plantedAt.ContainsKey((e.X, e.Y, e.Z))) _plantedAt[(e.X, e.Y, e.Z)] = _now - e.Value;
     }
 
     /// <summary>Takes back changes from before a restart, oldest first; joining players get them, nobody else does.</summary>
@@ -98,13 +110,16 @@ public sealed class ServerTrees
             // A new tree stands here: the same cuts can happen again.
             known.Clear();
             known.Add(e);
+            _plantedAt[(e.X, e.Y, e.Z)] = _now;
         }
+        else if (e.Value == 0) _plantedAt.Remove((e.X, e.Y, e.Z));
         _history.Add(e);
         Kept?.Invoke(e);
         if (_history.Count > MaxHistory)
         {
             var oldest = _history[0];
             _history.RemoveAt(0);
+            if (oldest.Kind == TreeEventKind.Plant) _plantedAt.Remove((oldest.X, oldest.Y, oldest.Z));
             if (_known.TryGetValue((oldest.X, oldest.Z), out var old) && old.Remove(oldest) && old.Count == 0) _known.Remove((oldest.X, oldest.Z));
         }
         return true;
@@ -113,7 +128,7 @@ public sealed class ServerTrees
     public void Remove(int playerId) => _buckets.Remove(playerId);
 
     /// <summary>Every kept change, in packets, for a player who just joined.</summary>
-    public IEnumerable<TreeChangesPacket> Backlog(ConnectedPlayer player) => Packets(player.ConnectionGeneration, _history.Concat(_regrowing));
+    public IEnumerable<TreeChangesPacket> Backlog(ConnectedPlayer player) => Packets(player.ConnectionGeneration, _history.Concat(Ages).Concat(_regrowing));
 
     /// <summary>Changes accepted since the last call.</summary>
     public List<TreeEvent> Drain()

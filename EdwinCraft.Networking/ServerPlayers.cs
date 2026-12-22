@@ -34,6 +34,7 @@ public sealed class ServerPlayers
         public Dictionary<uint, WireCommand> Waiting { get; } = new();
         public int MissingTicks { get; set; }
         public byte Epoch { get; set; }
+        public ushort Held { get; set; }
     }
 
     private readonly PlayerSimulation _simulation;
@@ -88,6 +89,7 @@ public sealed class ServerPlayers
     public void Admit(ConnectedPlayer sender, InputBatchPacket batch)
     {
         if (!_players.TryGetValue(sender.PlayerId, out var e) || e.Player.ConnectionGeneration != batch.ConnectionGeneration) return;
+        e.Held = batch.Held;
         foreach (var command in batch.Commands)
         {
             // The first command ever received fixes where this player's numbering starts.
@@ -139,18 +141,18 @@ public sealed class ServerPlayers
     public static PlayerCommand ToCommand(in WireCommand command) => new(command.Axes, command.YawDegrees, command.Sprint);
 
     /// <summary>The wire form of a player's state.</summary>
-    public static PlayerState ToWire(int playerId, in PlayerSimState s, byte epoch) =>
-        new(playerId, s.Feet, s.YawDegrees, s.PitchDegrees, s.Walking, s.VerticalVelocity, s.OnGround, epoch);
+    public static PlayerState ToWire(int playerId, in PlayerSimState s, byte epoch, ushort held = 0) =>
+        new(playerId, s.Feet, s.YawDegrees, s.PitchDegrees, s.Walking, s.VerticalVelocity, s.OnGround, epoch, held);
 
     /// <summary>A snapshot for <paramref name="viewer"/>: every player (up to the protocol limit), acknowledging the viewer's commands.</summary>
     public PlayerSnapshotPacket SnapshotFor(ConnectedPlayer viewer)
     {
         var players = new List<PlayerState>(Math.Min(_players.Count, Protocol.MaxPlayersPerSnapshot));
-        if (_players.TryGetValue(viewer.PlayerId, out var self)) players.Add(ToWire(viewer.PlayerId, self.State, self.Epoch));
+        if (_players.TryGetValue(viewer.PlayerId, out var self)) players.Add(ToWire(viewer.PlayerId, self.State, self.Epoch, self.Held));
         foreach (var e in _players.Values)
         {
             if (players.Count >= Protocol.MaxPlayersPerSnapshot) break;
-            if (e.Player.PlayerId != viewer.PlayerId) players.Add(ToWire(e.Player.PlayerId, e.State, e.Epoch));
+            if (e.Player.PlayerId != viewer.PlayerId) players.Add(ToWire(e.Player.PlayerId, e.State, e.Epoch, e.Held));
         }
         return new PlayerSnapshotPacket(viewer.ConnectionGeneration, Tick, self?.LastProcessed, players);
     }

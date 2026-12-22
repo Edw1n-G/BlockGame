@@ -9,14 +9,7 @@ uniform float uLayers[6]; // Texture layer per face, in the order of the corners
 out vec3 fragTexture;
 out float fragLight;
 
-// Per face (top, bottom, +Z, -Z, -X, +X), counter-clockwise from outside.
-const vec3 corners[24] = vec3[24](
-    vec3(0,1,1), vec3(1,1,1), vec3(1,1,0), vec3(0,1,0),
-    vec3(0,0,0), vec3(1,0,0), vec3(1,0,1), vec3(0,0,1),
-    vec3(0,0,1), vec3(1,0,1), vec3(1,1,1), vec3(0,1,1),
-    vec3(1,0,0), vec3(0,0,0), vec3(0,1,0), vec3(1,1,0),
-    vec3(0,0,0), vec3(0,0,1), vec3(0,1,1), vec3(0,1,0),
-    vec3(1,0,1), vec3(1,0,0), vec3(1,1,0), vec3(1,1,1));
+#include "cube_corners.glsl"
 const vec2 uvs[4] = vec2[4](vec2(0,0), vec2(1,0), vec2(1,1), vec2(0,1));
 const int quad[6] = int[6](0,1,2,0,2,3);
 const float light[6] = float[6](1.0, 0.5, 0.8, 0.8, 0.65, 0.65);

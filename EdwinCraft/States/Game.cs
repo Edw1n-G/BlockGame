@@ -231,6 +231,7 @@ public class Game : IStates
         _playerRenderer.AddPass(new EdwinCraft.Graphics.Passes.ParticlePass(_gl, _particles));
         _characterPass = new EdwinCraft.Graphics.Passes.CharacterPass(_gl);
         _playerRenderer.AddPass(_characterPass);
+        _playerRenderer.AddPass(new EdwinCraft.Graphics.Passes.CarriedBlockPass(_gl, _characterPass.Draws, registry));
         _player.Wrapped += offset => _particles.Shift(offset);
         Func<int, int, EdwinCraft.Core.Terrain.Generation.Biome>? biomeAt = settings.Biomes
             ? (x, z) => EdwinCraft.Core.Terrain.Generation.Biomes.At(settings.Seed, x, z) : null;
@@ -240,6 +241,8 @@ public class Game : IStates
             place => _clock.RainIntensity > 0.1f && EdwinCraft.Core.Common.Precipitation.At(
                 biomeAt?.Invoke((int)MathF.Floor(place.X), (int)MathF.Floor(place.Z)) ?? EdwinCraft.Core.Terrain.Generation.Biome.Meadow,
                 place.Y) != EdwinCraft.Core.Common.PrecipitationKind.None);
+
+        _characters.PlayerHolds = () => _player.HeldBlockId;
 
         // Joined a server from the menu: the server moves the player (first, so the cameras follow this frame's position).
         if (PendingJoin.Next is { } join)

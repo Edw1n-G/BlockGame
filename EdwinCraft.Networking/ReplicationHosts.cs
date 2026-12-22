@@ -207,6 +207,9 @@ public sealed class PlayerReplicationClient : IDisposable
     /// <summary>Null until the first snapshot arrived.</summary>
     public ClientPlayers? Players { get; private set; }
 
+    /// <summary>The block in this player's hand, for the others to see; 0 for none.</summary>
+    public ushort Held { get; set; }
+
     /// <summary>One tick of input: the command, the view pitch and whether the player wants to walk.</summary>
     public readonly record struct TickInput(PlayerCommand Command, float PitchDegrees, bool Walk);
 
@@ -222,6 +225,7 @@ public sealed class PlayerReplicationClient : IDisposable
             var input = sampleInput();
             Players.Predict(input.Command, input.PitchDegrees, input.Walk);
         }
+        Players.Held = Held;
         // One packet per update: this update's commands plus the usual repeats of older ones.
         if (Players.Batch(steps + ClientPlayers.RedundantCommands - 1) is { } batch) Network.Send(batch);
     }

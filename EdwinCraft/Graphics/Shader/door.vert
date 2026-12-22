@@ -12,14 +12,7 @@ out float fragHorizontalDistance;
 out vec3 fragCarriedLight;
 #include "carried_light.glsl"
 
-// Per face (top, bottom, +Z, -Z, -X, +X), counter-clockwise from outside.
-const vec3 corners[24] = vec3[24](
-    vec3(0,1,1), vec3(1,1,1), vec3(1,1,0), vec3(0,1,0),
-    vec3(0,0,0), vec3(1,0,0), vec3(1,0,1), vec3(0,0,1),
-    vec3(0,0,1), vec3(1,0,1), vec3(1,1,1), vec3(0,1,1),
-    vec3(1,0,0), vec3(0,0,0), vec3(0,1,0), vec3(1,1,0),
-    vec3(0,0,0), vec3(0,0,1), vec3(0,1,1), vec3(0,1,0),
-    vec3(1,0,1), vec3(1,0,0), vec3(1,1,0), vec3(1,1,1));
+#include "cube_corners.glsl"
 const vec3 normals[6] = vec3[6](vec3(0,1,0), vec3(0,-1,0), vec3(0,0,1), vec3(0,0,-1), vec3(-1,0,0), vec3(1,0,0));
 const int quad[6] = int[6](0,1,2,0,2,3);
 

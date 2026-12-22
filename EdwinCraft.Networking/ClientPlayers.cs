@@ -59,6 +59,8 @@ public sealed class ClientPlayers
     public PlayerSimState PreviousPredicted { get; private set; }
     /// <summary>How far the last snapshot moved the prediction, in blocks (0 when prediction was right).</summary>
     public float LastCorrection { get; private set; }
+    /// <summary>The block in the own hand, sent along for the others to see; 0 for none.</summary>
+    public ushort Held { get; set; }
     /// <summary>Commands waiting for acknowledgment.</summary>
     public int PendingCommands => _history.Count;
     /// <summary>Newest snapshot tick received, or null.</summary>
@@ -91,7 +93,7 @@ public sealed class ClientPlayers
     {
         count = Math.Min(Math.Min(count, Protocol.MaxCommandsPerBatch), _history.Count);
         if (count <= 0) return null;
-        return new InputBatchPacket(ConnectionGeneration, _newestTick ?? 0, _history.GetRange(_history.Count - count, count));
+        return new InputBatchPacket(ConnectionGeneration, _newestTick ?? 0, _history.GetRange(_history.Count - count, count), Held);
     }
 
     /// <summary>Advances the estimated server clock by real time between snapshots.</summary>

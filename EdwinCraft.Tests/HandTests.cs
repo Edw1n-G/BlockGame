@@ -17,6 +17,39 @@ public class HandTests
     }
 
     [Fact]
+    public void AFigureHoldsItsBlockInFrontOfTheRightHand()
+    {
+        using var session = new EdwinCraft.Core.Engine.EngineSession(new EdwinCraft.Core.Settings.GameSettings());
+        var model = CharacterModel.LoadContent()[CharacterModel.PlayerName];
+        var palm = Assert.NotNull(FirstPersonArm.PalmOf(model));
+        var figure = new CharacterAnimator(model);
+        figure.Play("idle");
+        int forearm = model.PartIndex(FirstPersonArm.LowerPart);
+        Vector3 Hand() => Vector3.Transform(palm, figure.Pose[forearm] * CharacterAnimator.ModelMatrix(model, Vector3.Zero, 0));
+        void Run() { for (int i = 0; i < 30; i++) figure.Update(Frame); figure.Seek(0); }
+        Run();
+        var empty = Hand();
+        figure.Holding = true;
+        Run();
+        var holding = Hand();
+        Assert.True(holding.Y > empty.Y + 0.05f && holding.Z > empty.Z + 0.1f, $"{empty} to {holding}"); // Up and forward (+Z).
+
+        ushort stone = session.BlockRegistry.GetRoleBlock(EdwinCraft.Core.Blocks.BlockRoles.Stone);
+        var draw = new EdwinCraft.Graphics.CharacterDraw(model, new Vector3(10, 20, 30), 0, figure.Pose, Held: stone);
+        var place = EdwinCraft.Graphics.Passes.CarriedBlockPass.InHand(draw, palm, session.BlockRegistry, new Vector3(10, 21, 25));
+        var middle = Vector3.Transform(Vector3.Zero, place);
+        Assert.InRange(Vector3.Distance(middle, holding + new Vector3(0, -1, 5)), 0, 0.2f);
+        Assert.True(middle.X < 0); // The right side: +X is the character's left.
+
+        figure.Play("punch");
+        Run();
+        var punch = Hand();
+        figure.Holding = false;
+        Run();
+        Assert.Equal(Hand(), punch);
+    }
+
+    [Fact]
     public void RestingHand_IsUpAndStill()
     {
         var motion = Resting();

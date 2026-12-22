@@ -27,6 +27,7 @@ public static class PassOrder
     public const int Birds = 250;
     public const int Fireflies = 300;
     public const int Characters = 400;
+    public const int CarriedBlocks = 410;
     public const int Hand = 900;
 }
 

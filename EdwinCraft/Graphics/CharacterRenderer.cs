@@ -4,8 +4,8 @@ using Silk.NET.OpenGL;
 
 namespace EdwinCraft.Graphics;
 
-/// <summary>One character to draw this frame: its model, feet position, facing and animated part matrices.</summary>
-public readonly record struct CharacterDraw(CharacterModel Model, Vector3 Feet, float Yaw, Matrix4x4[] Pose, float Flash = 0, float Lying = 0);
+/// <summary>One character to draw this frame: its model, feet position, facing, animated part matrices and the block in its hand (0 for none).</summary>
+public readonly record struct CharacterDraw(CharacterModel Model, Vector3 Feet, float Yaw, Matrix4x4[] Pose, float Flash = 0, float Lying = 0, ushort Held = 0);
 
 /// <summary>
 /// Draws low-poly <see cref="CharacterModel"/>s. Each model's triangles are uploaded once into their own vertex buffer;
@@ -111,7 +111,8 @@ public sealed class CharacterRenderer : IDisposable
         _gl.BindBuffer(BufferTargetARB.DrawIndirectBuffer, _commandBuffer);
     }
 
-    private static Matrix4x4 Placement(in CharacterDraw c, Vector3 feet)
+    /// <summary>Model to world space, or to the space <paramref name="feet"/> are given in.</summary>
+    internal static Matrix4x4 Placement(in CharacterDraw c, Vector3 feet)
     {
         var model = CharacterAnimator.ModelMatrix(c.Model, feet + new Vector3(0, 0.15f * c.Lying, 0), c.Yaw);
         // Knocked out: tipped onto the back around the feet.

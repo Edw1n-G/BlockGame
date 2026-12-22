@@ -63,6 +63,7 @@ public static class PacketCodec
                     writer.Float(c.PitchDegrees);
                     writer.Byte((byte)((c.Sprint ? 1 : 0) | (c.Walk ? 2 : 0)));
                 }
+                writer.UShort(p.Held);
                 break;
             case PlayerSnapshotPacket p:
                 if (p.Players.Count > Protocol.MaxPlayersPerSnapshot) throw new ArgumentException($"at most {Protocol.MaxPlayersPerSnapshot} players per snapshot");
@@ -82,6 +83,7 @@ public static class PacketCodec
                     writer.Float(s.VerticalVelocity);
                     writer.Byte((byte)((s.Walking ? 1 : 0) | (s.OnGround ? 2 : 0)));
                     writer.Byte(s.Epoch);
+                    writer.UShort(s.Held);
                 }
                 break;
             case BlockEditsPacket p:
@@ -267,7 +269,7 @@ public static class PacketCodec
             if ((flags & ~3) != 0) { r.Fail("unknown command flags"); return null; }
             commands[i] = new WireCommand(sequence, new Vector3(x, y, z) / 127f, yaw, pitch, (flags & 1) != 0, (flags & 2) != 0);
         }
-        return new InputBatchPacket(generation, ack, commands);
+        return r.UShort(out ushort held) ? new InputBatchPacket(generation, ack, commands, held) : null;
     }
 
     private static PlayerSnapshotPacket? ReadSnapshot(ref PacketReader r)
@@ -279,10 +281,10 @@ public static class PacketCodec
         for (int i = 0; i < count; i++)
         {
             if (!(r.Int(out int id) && r.Float(out float x) && r.Float(out float y) && r.Float(out float z)
-                  && r.Float(out float yaw) && r.Float(out float pitch) && r.Float(out float vy) && r.Byte(out byte flags) && r.Byte(out byte epoch)))
+                  && r.Float(out float yaw) && r.Float(out float pitch) && r.Float(out float vy) && r.Byte(out byte flags) && r.Byte(out byte epoch) && r.UShort(out ushort held)))
                 return null;
             if ((flags & ~3) != 0) { r.Fail("unknown player flags"); return null; }
-            players[i] = new PlayerState(id, new Vector3(x, y, z), yaw, pitch, (flags & 1) != 0, vy, (flags & 2) != 0, epoch);
+            players[i] = new PlayerState(id, new Vector3(x, y, z), yaw, pitch, (flags & 1) != 0, vy, (flags & 2) != 0, epoch, held);
         }
         return new PlayerSnapshotPacket(generation, tick, hasAck == 1 ? ack : null, players);
     }

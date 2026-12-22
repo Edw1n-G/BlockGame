@@ -34,19 +34,30 @@ public sealed class FirstPersonArm
         _lower = model.PartIndex(LowerPart);
         Pose = new Matrix4x4[model.Parts.Count];
         Vector3 shoulder = -model.InverseRest[_upper].Translation, elbow = -model.InverseRest[_lower].Translation;
-        // The hand has no bone of its own: its tip is the forearm's farthest vertex.
-        var tip = Vector3.Zero;
-        float[] mesh = CharacterMesh.Build(model);
-        for (int v = 0; v < mesh.Length; v += CharacterMesh.Stride)
-        {
-            if ((int)mesh[v + 11] != _lower || mesh[v + 15] < 0.6f) continue;
-            var p = new Vector3(mesh[v], mesh[v + 1], mesh[v + 2]) - elbow;
-            if (p.LengthSquared() > tip.LengthSquared()) tip = p;
-        }
+        var tip = TipOf(model, _lower);
         _upperLength = Vector3.Distance(shoulder, elbow) * model.Scale;
         _lowerLength = tip.Length() * PalmFraction * model.Scale;
         Matrix4x4.Invert(Frame(Vector3.Normalize(elbow - shoulder), -Vector3.UnitZ), out _upperToBone);
         Matrix4x4.Invert(Frame(Vector3.Normalize(tip), -Vector3.UnitZ), out _lowerToBone);
+    }
+
+    /// <summary>The right palm of <paramref name="model"/> in its forearm's space at rest, in model units; null without an arm that fits.</summary>
+    public static Vector3? PalmOf(CharacterModel model) =>
+        model.Skin != null && model.PartIndex(LowerPart) is >= 0 and var lower ? TipOf(model, lower) * PalmFraction : null;
+
+    // The hand has no bone of its own: its tip is the forearm's farthest vertex, counted from the elbow.
+    private static Vector3 TipOf(CharacterModel model, int lower)
+    {
+        var tip = Vector3.Zero;
+        var elbow = -model.InverseRest[lower].Translation;
+        float[] mesh = CharacterMesh.Build(model);
+        for (int v = 0; v < mesh.Length; v += CharacterMesh.Stride)
+        {
+            if ((int)mesh[v + 11] != lower || mesh[v + 15] < 0.6f) continue;
+            var p = new Vector3(mesh[v], mesh[v + 1], mesh[v + 2]) - elbow;
+            if (p.LengthSquared() > tip.LengthSquared()) tip = p;
+        }
+        return tip;
     }
 
     /// <summary>

@@ -245,6 +245,7 @@ public sealed class Multiplayer : IGameSystem
     public void Update(float seconds)
     {
         if (_ended) return;
+        _replication.Held = _player.HeldBlockId;
         _replication.Update(seconds, Sample);
         if (_outgoing.Count > 0 && _replication.Network.Welcome is { } welcome)
         {
@@ -270,7 +271,7 @@ public sealed class Multiplayer : IGameSystem
         var feet = Vector3.Lerp(players.PreviousPredicted.Feet, players.Predicted.Feet, alpha);
         _player.Follow(players.Predicted, feet, seconds, moved: players.Epoch != _epoch);
         _epoch = players.Epoch;
-        _cast?.UpdateRemotePlayers(seconds, players.RemotePlayers().Select(p => (p.PlayerId, p.Position, p.YawDegrees, p.Walking)).ToList());
+        _cast?.UpdateRemotePlayers(seconds, players.RemotePlayers().Select(p => (p.PlayerId, p.Position, p.YawDegrees, p.Walking, p.Held)).ToList());
     }
 
     private float _sinceWaitingCheck;

@@ -99,6 +99,27 @@ public class PlayerReplicationTests
     }
 
     [Fact]
+    public void OthersSeeTheBlockInAPlayersHand()
+    {
+        var players = new ServerPlayers(Simulation(), Spawn);
+        var (holder, viewer) = (Player(1), Player(2));
+        players.Add(holder);
+        players.Add(viewer);
+        var client = new ClientPlayers(Simulation(), 2, viewer.ConnectionGeneration);
+        players.Admit(holder, Batch(1, 1) with { Held = 7 });
+        players.Step();
+        client.OnSnapshot(players.SnapshotFor(viewer));
+        Assert.Equal(7, Assert.Single(client.RemotePlayers()).Held);
+        players.Admit(holder, Batch(1, 2)); // Put away.
+        players.Step();
+        client.OnSnapshot(players.SnapshotFor(viewer));
+        client.AdvanceClock(1);
+        Assert.Equal(0, Assert.Single(client.RemotePlayers()).Held);
+        client.Held = 5;
+        Assert.Equal(5, client.Predict(default, 0, true)!.Held);
+    }
+
+    [Fact]
     public void SequenceNumbersWrapAround()
     {
         Assert.True(Sequence.After(0, uint.MaxValue));

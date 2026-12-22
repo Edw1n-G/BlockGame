@@ -41,6 +41,10 @@ public sealed class CharacterCast
     public IEnumerable<(int Id, Vector3 Feet)> RemoteFeet => _remote.Select(r => (r.Key, r.Value.Feet));
     private float _airSeconds;
 
+    /// <summary>The block in the player's hand, for the player's figure; null or 0 for none.</summary>
+    public Func<ushort>? PlayerHolds { get; set; }
+    private readonly Dictionary<int, ushort> _remoteHeld = new();
+
     public NpcPopulation? Npcs { get; }
     /// <summary>Every moving character but the local player (NPCs now, remote players later).</summary>
     public EntityWorld Entities { get; } = new();
@@ -136,6 +140,7 @@ public sealed class CharacterCast
         if (_punchLeft > 0) _player.Play("punch");
         else _player.Play(PlayerClips(body, speed, _airSeconds));
         _player.LookPitch = Math.Clamp(MathF.Asin(Math.Clamp(-look.Y, -1, 1)), -MaxLookPitch, MaxLookPitch);
+        _player.Holding = (PlayerHolds?.Invoke() ?? 0) != 0;
         _player.Update(seconds, speed);
     }
 
@@ -151,14 +156,14 @@ public sealed class CharacterCast
     }
 
     /// <summary>
-    /// Updates the other players on a server from their interpolated states (feet, view yaw, walking): each gets the
+    /// Updates the other players on a server from their interpolated states (feet, view yaw, walking, block in the hand): each gets the
     /// player figure, animated from how far it moved; players no longer listed are removed.
     /// </summary>
-    public void UpdateRemotePlayers(float seconds, IReadOnlyList<(int Id, Vector3 Feet, float YawDegrees, bool Walking)> players)
+    public void UpdateRemotePlayers(float seconds, IReadOnlyList<(int Id, Vector3 Feet, float YawDegrees, bool Walking, ushort Held)> players)
     {
         if (_player == null) return;
         var seen = new HashSet<int>();
-        foreach (var (id, feet, yawDegrees, walking) in players)
+        foreach (var (id, feet, yawDegrees, walking, held) in players)
         {
             seen.Add(id);
             float yaw = yawDegrees * (MathF.PI / 180f);
@@ -170,6 +175,8 @@ public sealed class CharacterCast
             if (punch > 0) { _remotePunch[id] = punch - seconds; remote.Animator.Play("punch"); }
             else remote.Animator.Play(!walking ? ["fly", "idle"] : speed > RunSpeed ? ["run", "walk", "idle"] : speed > 0.3f ? ["walk", "idle"] : ["idle"]);
             if (_remoteFlash.TryGetValue(id, out float flash)) _remoteFlash[id] = Math.Max(0, flash - seconds * 3);
+            _remoteHeld[id] = held;
+            remote.Animator.Holding = held != 0;
             remote.Animator.Update(seconds, speed);
             _remote[id] = (remote.Animator, feet, figureYaw);
         }
@@ -181,9 +188,9 @@ public sealed class CharacterCast
     {
         draws.Clear();
         if (showPlayer && _player != null)
-            draws.Add(new CharacterDraw(_player.Model, playerFeet, CharacterAnimator.YawOf(look.X, look.Z), _player.Pose));
+            draws.Add(new CharacterDraw(_player.Model, playerFeet, CharacterAnimator.YawOf(look.X, look.Z), _player.Pose, Held: PlayerHolds?.Invoke() ?? 0));
         foreach (var (id, remote) in _remote)
-            draws.Add(new CharacterDraw(remote.Animator.Model, remote.Feet, remote.Yaw, remote.Animator.Pose, _remoteFlash.GetValueOrDefault(id)));
+            draws.Add(new CharacterDraw(remote.Animator.Model, remote.Feet, remote.Yaw, remote.Animator.Pose, _remoteFlash.GetValueOrDefault(id), Held: _remoteHeld.GetValueOrDefault(id)));
         Entities.Snapshot(_snapshots, tickAlpha);
         foreach (var entity in _snapshots)
             draws.Add(new CharacterDraw(entity.Model, entity.Feet, entity.Yaw, entity.Pose, entity.Flash, entity.Lying));

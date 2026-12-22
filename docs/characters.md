@@ -62,8 +62,8 @@ reported with the file name in the console and that load is skipped.
 
 - 1 unit = 1 block. The figure stands with its feet centred on the origin.
 - **+Y is up, +Z is forward (where the character looks), +X is the character's left.**
-- The collision body is the player's (0.6 wide, 1.8 high) for every character, so keep figures roughly that size;
-  use `scale` to shrink or grow a whole model.
+- The collision body is the player's (0.6 wide, 1.8 high) unless the file has a `body` block (see "Body size"), so keep
+  figures roughly that size; use `scale` to shrink or grow a whole model.
 
 ## Top level
 
@@ -77,7 +77,19 @@ reported with the file name in the console and that load is skipped.
 | `parts` | List of parts built from shapes; a parent must come before its children. At most 32. |
 | `clips` | Named animations. |
 | `sharedClips` | Clip libraries from `Clips/` to use, e.g. `["humanoid"]` (see "Shared clips"); the character's own `clips` win. |
+| `body` | Room it takes in the world (see "Body size"). |
 | `npc` | How the kind spawns as an NPC (see "Spawning"); ignored for `player.json`. |
+
+## Body size
+
+```json
+"body": { "width": 0.8, "height": 1.35, "front": 1.0, "back": 0.85 }
+```
+
+In blocks, after `scale`. `width` (below 1) and `height` (below 2) are the physics box; it is square and does not turn.
+`front` and `back` are how far nose and tail reach from the feet's centre (default: half the width). A long animal stops
+when its nose meets a wall, and steps away when it turned into one. Punches hit the whole length. The player's own body
+does not use this block.
 
 ## Parts (shape-built characters)
 

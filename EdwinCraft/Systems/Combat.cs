@@ -1,6 +1,5 @@
 using System.Numerics;
 using EdwinCraft.Core.Characters;
-using EdwinCraft.Core.PhysicsSystem;
 using EdwinCraft.Player;
 
 namespace EdwinCraft.Systems;
@@ -20,8 +19,8 @@ public sealed class Combat : IAimTarget, IGameSystem
     public const float Cooldown = 0.45f;
     /// <summary>Damage of one punch on an NPC (hits).</summary>
     public const float NpcDamage = 1f;
-    /// <summary>Half the width of the box a punch must hit around a character.</summary>
-    public const float HitHalfWidth = 0.4f;
+    /// <summary>How far beside a character's body a punch still hits.</summary>
+    public const float HitMargin = 0.1f;
     public const string PunchSound = "punch";
 
     private readonly PlayerCharacter _player;
@@ -53,7 +52,7 @@ public sealed class Combat : IAimTarget, IGameSystem
         foreach (var entity in _cast.Entities.All)
         {
             if (entity is not Npc npc || npc.KnockedOut) continue;
-            if (Hit(eye, direction, npc.Body.Position, limit) is { } t && t < best)
+            if (npc.Animator.Model.Body.Raycast(eye, direction, npc.Body.Position, npc.Yaw, limit, HitMargin) is { } t && t < best)
             {
                 best = t;
                 key = 1L << 40 | (uint)npc.Id;
@@ -64,7 +63,7 @@ public sealed class Combat : IAimTarget, IGameSystem
         if (_multiplayer() is { } mp)
             foreach (var (id, feet) in _cast.RemoteFeet)
             {
-                if (Hit(eye, direction, feet, limit) is { } t && t < best)
+                if (CharacterBody.Person.Raycast(eye, direction, feet, 0, limit, HitMargin) is { } t && t < best)
                 {
                     best = t;
                     key = 2L << 40 | (uint)id;
@@ -74,28 +73,6 @@ public sealed class Combat : IAimTarget, IGameSystem
                 }
             }
         return act == null ? null : new AimHit(best, key, 0, act, Cooldown, label);
-    }
-
-    // Ray against a character's box (feet centre, body height); returns the entry distance.
-    private static float? Hit(Vector3 eye, Vector3 dir, Vector3 feet, float limit)
-    {
-        var min = feet - new Vector3(HitHalfWidth, 0, HitHalfWidth);
-        var max = feet + new Vector3(HitHalfWidth, PlayerBody.Height + 0.1f, HitHalfWidth);
-        float tMin = 0, tMax = limit;
-        for (int axis = 0; axis < 3; axis++)
-        {
-            float o = axis == 0 ? eye.X : axis == 1 ? eye.Y : eye.Z;
-            float d = axis == 0 ? dir.X : axis == 1 ? dir.Y : dir.Z;
-            float lo = axis == 0 ? min.X : axis == 1 ? min.Y : min.Z;
-            float hi = axis == 0 ? max.X : axis == 1 ? max.Y : max.Z;
-            if (MathF.Abs(d) < 1e-8f) { if (o < lo || o > hi) return null; continue; }
-            float t1 = (lo - o) / d, t2 = (hi - o) / d;
-            if (t1 > t2) (t1, t2) = (t2, t1);
-            tMin = MathF.Max(tMin, t1);
-            tMax = MathF.Min(tMax, t2);
-            if (tMin > tMax) return null;
-        }
-        return tMin;
     }
 
     private void PunchNpc(Npc npc, Vector3 eye)

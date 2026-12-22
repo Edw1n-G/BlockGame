@@ -20,6 +20,8 @@ public sealed class CharacterModel
     public float Scale { get; }
     /// <summary>Walking speed in blocks per second for NPCs using this model.</summary>
     public float WalkSpeed { get; }
+    /// <summary>Room it takes in the world (the file's "body" block); a person's by default.</summary>
+    public CharacterBody Body { get; private init; } = CharacterBody.Person;
     /// <summary>Spawning and behaviour when used as an NPC (the file's "npc" block).</summary>
     public NpcTraits Npc { get; private init; } = NpcTraits.Default;
     /// <summary>Parts in file order; a parent always comes before its children.</summary>
@@ -130,7 +132,7 @@ public sealed class CharacterModel
         if (file.LookPart != null && look < 0) throw new FormatException($"lookPart '{file.LookPart}' is not a part");
         float scale = file.Scale is > 0 ? file.Scale.Value : 1;
         float walk = file.WalkSpeed is > 0 ? file.WalkSpeed.Value : 1.5f;
-        return new CharacterModel(file.Name ?? name, scale, walk, parts, clips, look, skin) { Npc = Traits(file.Npc) };
+        return new CharacterModel(file.Name ?? name, scale, walk, parts, clips, look, skin) { Npc = Traits(file.Npc), Body = BodyOf(file.Body) };
     }
 
     /// <summary>Folder (inside the characters folder) with the shared clip libraries named by "sharedClips".</summary>
@@ -169,6 +171,18 @@ public sealed class CharacterModel
             tracks[index] = new CharacterTrack(frames);
         }
         return new CharacterClip(clipName, c.Length, c.Loop ?? true, Math.Max(0, c.Fps), Math.Max(0, c.Speed), tracks);
+    }
+
+    private static CharacterBody BodyOf(BodyFile? body)
+    {
+        if (body == null) return CharacterBody.Person;
+        float width = body.Width ?? CharacterBody.Person.Width, height = body.Height ?? CharacterBody.Person.Height;
+        // NPCs appear in the middle of a block with two free cells above the ground.
+        if (width is not (> 0 and < 1)) throw new FormatException("body width must be above 0 and below 1");
+        if (height is not (> 0 and < 2)) throw new FormatException("body height must be above 0 and below 2");
+        float front = body.Front ?? width / 2, back = body.Back ?? width / 2;
+        if (!(front >= width / 2 && back >= width / 2)) throw new FormatException("body front and back must be at least half the width");
+        return new CharacterBody(width, height, front, back);
     }
 
     private static NpcTraits Traits(NpcFile? npc)
@@ -286,6 +300,15 @@ public sealed class CharacterModel
         public Dictionary<string, ClipFile>? Clips { get; set; }
         public List<string>? SharedClips { get; set; }
         public NpcFile? Npc { get; set; }
+        public BodyFile? Body { get; set; }
+    }
+
+    private sealed class BodyFile
+    {
+        public float? Width { get; set; }
+        public float? Height { get; set; }
+        public float? Front { get; set; }
+        public float? Back { get; set; }
     }
 
     private sealed class NpcFile

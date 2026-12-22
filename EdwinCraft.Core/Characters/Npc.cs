@@ -21,7 +21,7 @@ public sealed class Npc : Entity
     public const float MinVoiceSeconds = 8f, MaxVoiceSeconds = 25f, VoiceDistance = 20f;
 
     private readonly Random _random;
-    private readonly Func<int, int, int, bool> _isFluid;
+    private readonly Func<int, int, int, bool> _isSolid, _isFluid;
     private float _stateLeft;
     private float _heading;
     private float _airSeconds;
@@ -87,6 +87,7 @@ public sealed class Npc : Entity
         : base(model, feet, isSolid, isFluid)
     {
         _random = random;
+        _isSolid = isSolid;
         _isFluid = isFluid;
         Home = feet;
         Yaw = _heading = (float)(random.NextDouble() * MathF.Tau);
@@ -157,7 +158,13 @@ public sealed class Npc : Entity
 
         var before = Body.Position;
         float speed = Walking && MathF.Abs(AngleDifference(Yaw, _heading)) < 1.2f ? Animator.Model.WalkSpeed * (_flee > 0 ? FleeSpeedFactor : 1) : 0;
-        Body.Step(seconds, forward * speed + _push, jump);
+        // Nose or tail against a wall: the body's box is too short to hold them, so stop, and step away when they are in it.
+        var size = Animator.Model.Body;
+        bool noseBlocked = Blocked(forward, size.Front, 0.1f), tailBlocked = Blocked(-forward, size.Back, 0);
+        float walk = noseBlocked ? 0 : speed;
+        if (noseBlocked && !tailBlocked && Blocked(forward, size.Front, 0)) walk = -BackOffSpeed;
+        else if (tailBlocked && !noseBlocked && speed == 0) walk = BackOffSpeed;
+        Body.Step(seconds, forward * walk + _push, jump && !noseBlocked);
         var moved = Body.Position - before;
         Speed = seconds > 0 ? new Vector2(moved.X, moved.Z).Length() / seconds : 0;
 
@@ -173,6 +180,23 @@ public sealed class Npc : Entity
         else if (Speed > 0.3f) Animator.Play("walk", "idle");
         else Animator.Play("idle");
         Animator.Update(seconds, Speed);
+    }
+
+    /// <summary>How fast an NPC moves its nose or tail out of a wall, in blocks per second.</summary>
+    public const float BackOffSpeed = 0.8f;
+
+    // Whether a wall is where the nose (or tail) ends. Only for bodies longer than their box. A ledge the walk climbs is no
+    // wall, but one stands in the way of an animal that lowers its head to graze.
+    private bool Blocked(Vector2 direction, float reach, float margin)
+    {
+        var size = Animator.Model.Body;
+        if (reach <= size.Width / 2) return false;
+        var feet = Body.Position;
+        int x = Floor(feet.X + direction.X * (reach + margin)), z = Floor(feet.Z + direction.Y * (reach + margin));
+        bool Solid(float height) => _isSolid(x, Floor(feet.Y + height), z);
+        float nose = size.Height * 0.85f;
+        return Solid(nose) && (nose > PlayerBody.StepHeight || Solid(PlayerBody.StepHeight + 0.05f))
+            || !Walking && Solid(size.Height * 0.4f);
     }
 
     /// <summary>Random heading; beyond <see cref="HomeRadius"/> it points roughly back home.</summary>

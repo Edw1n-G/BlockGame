@@ -13,7 +13,7 @@ public abstract class Entity
 {
     protected Entity(CharacterModel model, Vector3 feet, Func<int, int, int, bool> isSolid, Func<int, int, int, bool> isFluid)
     {
-        Body = new PlayerBody(feet, isSolid, isFluid);
+        Body = new PlayerBody(feet, isSolid, isFluid, model.Body.Width / 2, model.Body.Height);
         PreviousPosition = feet;
         Animator = new CharacterAnimator(model);
         Animator.Play("idle");
@@ -23,7 +23,7 @@ public abstract class Entity
     public int Id { get; internal set; }
     /// <summary>What it is, for saving and replication: the character model's name (e.g. "witch").</summary>
     public string Kind => Animator.Model.Name;
-    /// <summary>Physics body (the player's rules: step-up, gravity, swimming).</summary>
+    /// <summary>Physics body (the player's rules: step-up, gravity, swimming; the size is the model's).</summary>
     public PlayerBody Body { get; }
     public CharacterAnimator Animator { get; }
     /// <summary>Facing in radians; 0 faces +Z.</summary>

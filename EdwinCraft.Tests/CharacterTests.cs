@@ -541,7 +541,7 @@ public sealed class CharacterTests
     private static Vector3 Position(float[] data, int vertex) =>
         new(data[vertex * CharacterMesh.Stride], data[vertex * CharacterMesh.Stride + 1], data[vertex * CharacterMesh.Stride + 2]);
 
-    private static (Vector3 Min, Vector3 Max) Bounds(CharacterModel model, Matrix4x4[] pose)
+    internal static (Vector3 Min, Vector3 Max) Bounds(CharacterModel model, Matrix4x4[] pose)
     {
         float[] data = CharacterMesh.Build(model);
         var min = new Vector3(float.MaxValue);

@@ -68,13 +68,93 @@ public class HerdTests
     public void HerdSizeOutOfRange_IsReported(int herd) =>
         Assert.Contains("herd", Assert.Throws<FormatException>(() => Kind("cow", $$"""{ "herd": {{herd}} }""")).Message);
 
+    private static readonly Dictionary<string, CharacterModel> Shipped =
+        CharacterModel.LoadDirectory(Path.Combine(AppContext.BaseDirectory, "Content", "Core", "Characters"));
+
+    [Theory]
+    [InlineData("cow")]
+    [InlineData("chicken")]
+    [InlineData("critter")]
+    public void AnimalBody_HoldsTheMesh(string name)
+    {
+        var (model, body) = (Shipped[name], Shipped[name].Body);
+        var (min, max) = CharacterTests.Bounds(model, new CharacterAnimator(model).Pose);
+        Assert.True(max.Z <= body.Front + 0.02f && min.Z >= -body.Back - 0.02f, $"length {min.Z} to {max.Z}");
+        Assert.True(max.Y <= body.Height + 0.05f, $"height {max.Y}");
+        Assert.True(MathF.Max(max.X, -min.X) <= body.Width / 2 + 0.02f, $"half width {MathF.Max(max.X, -min.X)}");
+    }
+
+    // A yard of 5x5 blocks with walls two high: however a cow turns, nose and tail end up outside the walls.
+    [Theory]
+    [InlineData("cow")]
+    [InlineData("chicken")]
+    [InlineData("critter")]
+    public void AnimalsKeepNoseAndTailOutOfWalls_AndStillWander(string name)
+    {
+        static bool Yard(int x, int y, int z) => y < 0 || (y < 2 && (x is < 0 or > 4 || z is < 0 or > 4));
+        var body = Shipped[name].Body;
+        var npc = new Npc(Shipped[name], new Vector3(2.5f, 0, 2.5f), Yard, Nowhere, new Random(5));
+        int inside = 0, steps = 60 * 240;
+        float farthest = 0;
+        for (int i = 0; i < steps; i++)
+        {
+            npc.Update(1 / 60f);
+            var forward = new Vector3(MathF.Sin(npc.Yaw), 0, MathF.Cos(npc.Yaw));
+            var feet = npc.Body.Position + new Vector3(0, body.Height * 0.85f, 0);
+            foreach (var end in new[] { feet + forward * body.Front, feet - forward * body.Back })
+                // A few centimetres: turning is faster than stepping away.
+                if (end.X is < -0.1f or > 5.1f || end.Z is < -0.1f or > 5.1f) { inside++; break; }
+            farthest = MathF.Max(farthest, Vector3.Distance(npc.Body.Position, npc.Home));
+        }
+        Assert.True(inside < steps * 0.03, $"in a wall {100.0 * inside / steps:0.0} % of the time");
+        Assert.True(farthest > 0.8f, "never went anywhere");
+    }
+
+    [Fact]
+    public void Chicken_FitsThroughAOneBlockGap_APersonDoesNot()
+    {
+        // Two high walls along X with a tunnel one block high at z 0.
+        static bool Tunnel(int x, int y, int z) => y < 0 || (x == 2 && !(z == 0 && y == 0));
+        Assert.True(Walk(Shipped["chicken"]) > 3);
+        Assert.True(Walk(Shipped["villager"]) < 2);
+
+        static float Walk(CharacterModel model)
+        {
+            var body = new Npc(model, new Vector3(0.5f, 0, 0.5f), Tunnel, Nowhere, new Random(1)).Body;
+            for (int i = 0; i < 240; i++) body.Step(1 / 60f, new Vector2(1, 0), false);
+            return body.Position.X;
+        }
+    }
+
+    [Fact]
+    public void PunchRay_HitsTheWholeLength_TurnedWithTheAnimal()
+    {
+        var cow = Shipped["cow"].Body;
+        var eye = new Vector3(0.9f, 1, -3);
+        // Facing +X the head is at x 0.9; facing +Z nothing is there.
+        Assert.NotNull(cow.Raycast(eye, Vector3.UnitZ, Vector3.Zero, MathF.PI / 2, 5, 0.1f));
+        Assert.Null(cow.Raycast(eye, Vector3.UnitZ, Vector3.Zero, 0, 5, 0.1f));
+        Assert.Null(cow.Raycast(eye, Vector3.UnitZ, Vector3.Zero, MathF.PI / 2, 2, 0.1f)); // Out of reach.
+        // Over the chicken's head, where a person would be hit.
+        var above = new Vector3(0, 1.2f, -2);
+        Assert.Null(Shipped["chicken"].Body.Raycast(above, Vector3.UnitZ, Vector3.Zero, 0, 5, 0.1f));
+        Assert.Equal(1.6f, CharacterBody.Person.Raycast(above, Vector3.UnitZ, Vector3.Zero, 0, 5, 0.1f)!.Value, 3);
+    }
+
+    [Theory]
+    [InlineData("""{ "width": 1.2 }""", "width")]
+    [InlineData("""{ "height": 2.5 }""", "height")]
+    [InlineData("""{ "width": 0.8, "front": 0.2 }""", "front")]
+    public void BodyMistakes_AreReported(string body, string word) =>
+        Assert.Contains(word, Assert.Throws<FormatException>(() => CharacterModel.Parse(
+            $$"""{ "body": {{body}}, "parts": [ { "name": "a" } ] }""", "bad")).Message);
+
     [Fact]
     public void ShippedAnimals_LiveInHerds_AndHaveACall()
     {
-        var models = CharacterModel.LoadDirectory(Path.Combine(AppContext.BaseDirectory, "Content", "Core", "Characters"));
         foreach (string name in new[] { "cow", "chicken", "critter" })
         {
-            Assert.True(models[name].Npc is { Animal: true, Herd: > 1 }, name);
+            Assert.True(Shipped[name].Npc is { Animal: true, Herd: > 1 }, name);
             Assert.True(File.Exists(Path.Combine(AppContext.BaseDirectory, "Content", "Core", "Sounds", $"npc_{name}_0.wav")), name);
         }
     }

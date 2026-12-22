@@ -438,8 +438,6 @@ public class Renderer : IDisposable
 
     /// <summary>Time of day (see <see cref="DayCycle"/>); null keeps full daylight and the original sky.</summary>
     public float? TimeOfDay { get; set; }
-    /// <summary>Light in the player's hand: world position and brightness in [0, 1].</summary>
-    public System.Numerics.Vector4 CarriedLight { get; set; }
 
     /// <summary>Whether the viewing camera is inside water: short blue fog, no sky.</summary>
     public bool CameraInWater { get; set; }
@@ -449,6 +447,8 @@ public class Renderer : IDisposable
     public bool Zoomed { get; set; }
     /// <summary>0 = normal field of view, 1 = fully widened for sprinting; eased by <see cref="EaseSprintFov"/>.</summary>
     public float SprintFovBlend { get; set; }
+    /// <summary>Light in the player's hand: world position and brightness in [0, 1].</summary>
+    public System.Numerics.Vector4 CarriedLight { get; set; }
     /// <summary>Extra field of view at full sprint (0.12 = 12 % wider).</summary>
     public const float SprintFovBoost = 0.12f;
     /// <summary>How fast the sprint field of view follows the sprint key, per second.</summary>

@@ -1,0 +1,79 @@
+// A round hut of snow bricks.
+{
+  "weight": 3,
+  "biomes": ["snowy"],
+  "foundation": "core:snow_bricks",
+  "blocks": {
+    "s": "core:snow_bricks",
+    "b": "core:bed",
+    "l": "core:lantern"
+  },
+  "layers": [
+    [
+      "   sss   ",
+      " sssssss ",
+      " sssssss ",
+      "sssssssss",
+      "sssssssss",
+      "sssssssss",
+      " sssssss ",
+      " sssssss ",
+      "   sss   "
+    ],
+    [
+      "...s.s...",
+      ".ss...ss.",
+      ".s.....s.",
+      "s.......s",
+      "s.......s",
+      "s.......s",
+      ".s.b...s.",
+      ".ss...ss.",
+      "...sss..."
+    ],
+    [
+      "...s.s...",
+      ".ss...ss.",
+      ".s.....s.",
+      "s.......s",
+      "s.......s",
+      "s.......s",
+      ".s.....s.",
+      ".ss...ss.",
+      "...sss..."
+    ],
+    [
+      ".........",
+      "..sssss..",
+      ".ss...ss.",
+      ".s.....s.",
+      ".s.....s.",
+      ".s.....s.",
+      ".ss...ss.",
+      "..sssss..",
+      "........."
+    ],
+    [
+      ".........",
+      "...sss...",
+      "..sssss..",
+      ".ss...ss.",
+      ".ss.l.ss.",
+      ".ss...ss.",
+      "..sssss..",
+      "...sss...",
+      "........."
+    ],
+    [
+      ".........",
+      ".........",
+      "....s....",
+      "...sss...",
+      "..sssss..",
+      "...sss...",
+      "....s....",
+      ".........",
+      "........."
+    ]
+  ]
+}

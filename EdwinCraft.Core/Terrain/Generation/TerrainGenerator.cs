@@ -9,6 +9,7 @@ using EdwinCraft.Core.Terrain.Meshing;
 using System.Buffers;
 
 using EdwinCraft.Core.Terrain.Lod;
+using EdwinCraft.Core.Terrain.Structures;
 
 namespace EdwinCraft.Core.Terrain.Generation;
 
@@ -35,6 +36,9 @@ public class TerrainGenerator
     private readonly IReadOnlyList<OreVein> _ores = [];
     // By block ID: whether caves may carve it (stone, dirt and ores).
     private readonly bool[] _carvable;
+
+    // Null when houses are off for this world or the content has none that its blocks can build.
+    internal StructurePlacement? Structures { get; }
 
     /// <summary>Air below this world Y fills with water (seas, lakes and flooded caves).</summary>
     public const int SeaLevel = 0;
@@ -71,6 +75,8 @@ public class TerrainGenerator
         _carvable = new bool[Math.Max(registry.BlockCount, Math.Max(_stoneId, _dirtId) + 1)];
         _carvable[_stoneId] = _carvable[_dirtId] = true;
         foreach (var ore in _ores) _carvable[ore.BlockId] = true;
+        if (_settings.Structures && Structure.Resolve(StructureDefinition.Shipped, registry) is { Count: > 0 } structures)
+            Structures = new StructurePlacement(this, structures);
     }
     
     /// <summary>Whether a top block at this height is beach sand rather than grass or sea-floor dirt.</summary>
@@ -116,8 +122,7 @@ public class TerrainGenerator
         if (far) return GenerateFarChunk(coord, chunkStartX, chunkStartY, chunkStartZ, stepSize, coord.LodLevel <= LodMipper.MaxEditLevel ? edits : null);
 
         var chunkBlocks = BuildTerrain(16, chunkStartX, chunkStartY, chunkStartZ, 1, out bool solid, out _);
-        if (chunkBlocks is null) return new ChunkData(coord);
-        if (solid)
+        if (solid && chunkBlocks is not null)
         {
             // Ores before caves, so tunnels cut through veins and show them in their walls. Only full-resolution chunks
             // get ores: far LOD chunks are too coarse to show a vein.
@@ -130,7 +135,9 @@ public class TerrainGenerator
             if (_settings.Trees && _logId != 0 && _leavesId != 0)
                 PlaceTrees(chunkBlocks, chunkStartX, chunkStartY, chunkStartZ);
         }
-        return new ChunkData(coord, chunkBlocks);
+        // Last, so nothing grows or digs into a house. It may stand in a chunk that was all air.
+        Structures?.Place(coord, ref chunkBlocks);
+        return chunkBlocks is null ? new ChunkData(coord) : new ChunkData(coord, chunkBlocks);
     }
 
     private ChunkData GenerateFarChunk(ChunkCoord coord, int startX, int startY, int startZ, int step,
@@ -139,6 +146,9 @@ public class TerrainGenerator
         const int n = RowMasks.Size;
         var cells = BuildTerrain(n, startX - step, startY - step, startZ - step, step, out bool solid, out bool uniform);
         if (cells is not null && solid && _settings.Caves) CarveCaves(cells, n, startX, startY, startZ, step);
+        // Houses reach far terrain the way edits do: from the real blocks of their chunks. Coarser cells would only
+        // show a lump.
+        if (Structures is not null && step <= 8) edits = new WithStructures(this, edits);
         // Edits may build into the air or dig out a whole node, so its finer level is no longer the same.
         if (edits is not null && EditsAround(coord, edits) &&
             LodMipper.Overlay(ref cells, n, startX - step, startY - step, startZ - step, step, edits.Edited))
@@ -153,6 +163,14 @@ public class TerrainGenerator
         var air = new uint[RowMasks.Length];
         RowMasks.BuildAir(cells, air);
         return ChunkData.Far(coord, blocks, air, uniform);
+    }
+
+    /// <summary>The edited chunks and those that hold a house.</summary>
+    private sealed class WithStructures(TerrainGenerator generator, IEditedTerrain? edits) : IEditedTerrain
+    {
+        public ChunkData? Edited(ChunkCoord coord) => edits?.Edited(coord)
+            ?? (generator.Structures!.AnyWithin(coord) ? generator.GenerateChunk(coord) : null);
+        public bool AnyWithin(ChunkCoord node) => edits?.AnyWithin(node) == true || generator.Structures!.AnyWithin(node);
     }
 
     /// <summary>

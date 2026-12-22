@@ -1,0 +1,122 @@
+using System.Text;
+using System.Text.Json;
+using EdwinCraft.Core.Blocks;
+using EdwinCraft.Core.Content;
+using EdwinCraft.Core.Terrain.Generation;
+
+namespace EdwinCraft.Core.Terrain.Structures;
+
+/// <summary>A building the world generator can put up, as written in its file: blocks by name.</summary>
+/// <param name="Weight">How often it is picked compared to the others of a biome.</param>
+/// <param name="Decay">0 for an intact building; up to this share of a wall's height is missing in a ruin.</param>
+/// <param name="Foundation">Block that fills the gap below the floor on uneven ground.</param>
+/// <param name="Cells">Block names in order x, y, z; "" is air and null leaves the terrain as it is.</param>
+public sealed record StructureDefinition(string Name, float Weight, float Decay, IReadOnlySet<Biome> Biomes, string Foundation,
+    int SizeX, int SizeY, int SizeZ, string?[] Cells)
+{
+    /// <summary>Structure files: <c>Content/&lt;Namespace&gt;/Structures/*.json</c>, one building each.</summary>
+    public const string Folder = "Structures";
+    /// <summary>Largest width and depth, so a building fits between the borders of its region.</summary>
+    public const int MaxWidth = 32;
+    public const int MaxHeight = 32;
+
+    private static StructureDefinition[]? _shipped;
+    /// <summary>All structures of the content folder, loaded once.</summary>
+    public static IReadOnlyList<StructureDefinition> Shipped => _shipped ??= Load(ContentFolders.Root);
+
+    private sealed class StructureFile
+    {
+        public float Weight { get; set; } = 1;
+        public float Decay { get; set; }
+        public string[]? Biomes { get; set; }
+        public string? Foundation { get; set; }
+        public Dictionary<string, string>? Blocks { get; set; }
+        public string[][]? Layers { get; set; }
+    }
+
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true
+    };
+
+    /// <summary>Reads every namespace's structure files; a later namespace replaces one of the same name.</summary>
+    public static StructureDefinition[] Load(string contentRoot)
+    {
+        var byName = new SortedDictionary<string, StructureDefinition>(StringComparer.Ordinal);
+        foreach (string folder in ContentFolders.Folders(Folder, contentRoot))
+            foreach (string file in Directory.EnumerateFiles(folder, "*.json", SearchOption.AllDirectories))
+            {
+                string name = Path.GetFileNameWithoutExtension(file).ToLowerInvariant();
+                byName[name] = Parse(name, File.ReadAllText(file));
+            }
+        return [.. byName.Values];
+    }
+
+    /// <summary>
+    /// Reads one file. <c>layers</c> go from the floor up; each is a list of rows (z) of characters (x) that <c>blocks</c>
+    /// names. A dot is air and a space leaves the terrain alone.
+    /// </summary>
+    public static StructureDefinition Parse(string name, string json)
+    {
+        InvalidDataException Bad(string why) => new($"Structure {name}: {why}");
+        var file = JsonSerializer.Deserialize<StructureFile>(json, Options) ?? throw Bad("empty file");
+        if (file.Layers is not { Length: > 0 and <= MaxHeight } layers || layers[0] is not { Length: > 0 and <= MaxWidth } first
+            || first[0].Length is 0 or > MaxWidth)
+            throw Bad($"needs layers of at most {MaxWidth}x{MaxWidth} blocks, at most {MaxHeight} of them");
+        if (string.IsNullOrWhiteSpace(file.Foundation)) throw Bad("needs a foundation block");
+        int sizeX = first[0].Length, sizeY = layers.Length, sizeZ = first.Length;
+        var cells = new string?[sizeX * sizeY * sizeZ];
+        for (int y = 0; y < sizeY; y++)
+        {
+            if (layers[y].Length != sizeZ || layers[y].Any(row => row.Length != sizeX)) throw Bad($"layer {y} is not {sizeX}x{sizeZ}");
+            for (int z = 0; z < sizeZ; z++)
+            for (int x = 0; x < sizeX; x++)
+            {
+                char c = layers[y][z][x];
+                cells[(x * sizeY + y) * sizeZ + z] = c switch
+                {
+                    ' ' => null,
+                    '.' => "",
+                    _ => file.Blocks?.GetValueOrDefault(c.ToString())?.Trim().ToLowerInvariant() ?? throw Bad($"'{c}' is not in blocks")
+                };
+            }
+        }
+        var biomes = (file.Biomes ?? Enum.GetNames<Biome>())
+            .Select(b => Enum.TryParse(b, true, out Biome biome) ? biome : throw Bad($"unknown biome {b}")).ToHashSet();
+        return new StructureDefinition(name, Math.Max(0, file.Weight), Math.Clamp(file.Decay, 0, 1), biomes,
+            file.Foundation.Trim().ToLowerInvariant(), sizeX, sizeY, sizeZ, cells);
+    }
+
+    /// <summary>Everything that decides what is built, for comparing the content of a server and its clients.</summary>
+    public void AppendCanonicalText(StringBuilder text)
+    {
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+        text.Append(Name).Append(' ').Append(Weight.ToString("R", invariant)).Append(' ').Append(Decay.ToString("R", invariant))
+            .Append(' ').AppendJoin(',', Biomes.Order()).Append(' ').Append(Foundation)
+            .Append(' ').Append(SizeX).Append('x').Append(SizeY).Append('x').Append(SizeZ).Append(' ')
+            .AppendJoin(',', Cells.Select(c => c ?? "-")).Append('\n');
+    }
+}
+
+/// <summary>A <see cref="StructureDefinition"/> with block IDs.</summary>
+/// <param name="Cells">In order x, y, z; -1 leaves the terrain as it is.</param>
+public sealed record Structure(StructureDefinition Definition, ushort Foundation, int[] Cells)
+{
+    public int At(int x, int y, int z) => Cells[(x * Definition.SizeY + y) * Definition.SizeZ + z];
+
+    /// <summary>The structures whose blocks all exist; others are left out, like recipes.</summary>
+    public static IReadOnlyList<Structure> Resolve(IEnumerable<StructureDefinition> definitions, BlockRegistry registry)
+    {
+        var result = new List<Structure>();
+        foreach (var definition in definitions)
+        {
+            if (!registry.TryGetBlockId(definition.Foundation, out ushort foundation)) continue;
+            var ids = definition.Cells.Select(name => name is null ? -1 : name == "" ? 0
+                : registry.TryGetBlockId(name, out ushort id) ? id : -2).ToArray();
+            if (!ids.Contains(-2)) result.Add(new Structure(definition, foundation, ids));
+        }
+        return result;
+    }
+}

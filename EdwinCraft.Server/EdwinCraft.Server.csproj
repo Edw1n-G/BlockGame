@@ -11,6 +11,7 @@
     <ItemGroup>
         <!-- Block files only: the server needs block names, roles and behaviour, never textures' pixels, sounds or models. -->
         <Content Include="../EdwinCraft/Content/**/Blocks/*.json" Link="Content/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+        <Content Include="../EdwinCraft/Content/**/Structures/*.json" Link="Content/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
         <Content Include="../EdwinCraft/Content/**/Textures/*.png" Link="Content/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 

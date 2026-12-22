@@ -1,0 +1,85 @@
+// A flat-roofed house of sandstone.
+{
+  "weight": 3,
+  "biomes": ["desert"],
+  "foundation": "core:sandstone",
+  "blocks": {
+    "s": "core:sandstone",
+    "p": "core:polished_stone",
+    "i": "core:iron_grate",
+    "b": "core:bed",
+    "l": "core:lantern"
+  },
+  "layers": [
+    [
+      "sssssssss",
+      "sppppppps",
+      "sppppppps",
+      "sppppppps",
+      "sppppppps",
+      "sppppppps",
+      "sppppppps",
+      "sssssssss"
+    ],
+    [
+      "ssss.ssss",
+      "s.......s",
+      "s.......s",
+      "s.......s",
+      "s.......s",
+      "s.......s",
+      "sb......s",
+      "sssssssss"
+    ],
+    [
+      "ssss.ssss",
+      "s.......s",
+      "s.......s",
+      "s.......s",
+      "s.......s",
+      "s.......s",
+      "s.......s",
+      "sssssssss"
+    ],
+    [
+      "ssisssiss",
+      "s.......s",
+      "s.......s",
+      "i.......i",
+      "s.......s",
+      "s.......s",
+      "s.......s",
+      "ssisssiss"
+    ],
+    [
+      "sssssssss",
+      "s.......s",
+      "s.......s",
+      "s...l...s",
+      "s.......s",
+      "s.......s",
+      "s.......s",
+      "sssssssss"
+    ],
+    [
+      "sssssssss",
+      "sssssssss",
+      "sssssssss",
+      "sssssssss",
+      "sssssssss",
+      "sssssssss",
+      "sssssssss",
+      "sssssssss"
+    ],
+    [
+      "s.s.s.s.s",
+      "s.......s",
+      ".........",
+      "s.......s",
+      "s.......s",
+      ".........",
+      "s.......s",
+      "s.s.s.s.s"
+    ]
+  ]
+}

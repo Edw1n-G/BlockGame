@@ -1,0 +1,117 @@
+// A wooden cabin with a dark roof.
+{
+  "weight": 2,
+  "biomes": ["forest", "snowy"],
+  "foundation": "core:stone_bricks",
+  "blocks": {
+    "s": "core:stone_bricks",
+    "f": "core:wood_planks",
+    "w": "core:wood_planks",
+    "p": "core:tree_log",
+    "g": "core:glass",
+    "r": "core:charred_planks",
+    "b": "core:bed",
+    "l": "core:lantern"
+  },
+  "layers": [
+    [
+      "     s     ",
+      " sssssssss ",
+      " sfffffffs ",
+      " sfffffffs ",
+      " sfffffffs ",
+      " sfffffffs ",
+      " sfffffffs ",
+      " sssssssss ",
+      "           "
+    ],
+    [
+      "...........",
+      ".pwww.wwwp.",
+      ".w.......w.",
+      ".w.......w.",
+      ".w.......w.",
+      ".w.......w.",
+      ".wb.....pw.",
+      ".pwwwwwwwp.",
+      "..........."
+    ],
+    [
+      "...........",
+      ".pwgw.wgwp.",
+      ".w.......w.",
+      ".w.......w.",
+      ".g.......g.",
+      ".w.......w.",
+      ".w.......w.",
+      ".pwgwwwgwp.",
+      "..........."
+    ],
+    [
+      "...........",
+      ".pwgwwwgwp.",
+      ".w.......w.",
+      ".w.......w.",
+      ".g.......g.",
+      ".w.......w.",
+      ".w.......w.",
+      ".pwgwwwgwp.",
+      "..........."
+    ],
+    [
+      "rrrrrrrrrrr",
+      ".pwwwwwwwp.",
+      ".w.......w.",
+      ".w.......w.",
+      ".w...l...w.",
+      ".w.......w.",
+      ".w.......w.",
+      ".pwwwwwwwp.",
+      "rrrrrrrrrrr"
+    ],
+    [
+      "...........",
+      "rrrrrrrrrrr",
+      ".w.......w.",
+      ".w.......w.",
+      ".w.......w.",
+      ".w.......w.",
+      ".w.......w.",
+      "rrrrrrrrrrr",
+      "..........."
+    ],
+    [
+      "...........",
+      "...........",
+      "rrrrrrrrrrr",
+      ".w.......w.",
+      ".w.......w.",
+      ".w.......w.",
+      "rrrrrrrrrrr",
+      "...........",
+      "..........."
+    ],
+    [
+      "...........",
+      "...........",
+      "...........",
+      "rrrrrrrrrrr",
+      ".w.......w.",
+      "rrrrrrrrrrr",
+      "...........",
+      "...........",
+      "..........."
+    ],
+    [
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+      "rrrrrrrrrrr",
+      "...........",
+      "...........",
+      "...........",
+      "..........."
+    ]
+  ]
+}

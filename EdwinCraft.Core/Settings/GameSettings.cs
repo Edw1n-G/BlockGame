@@ -96,6 +96,8 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     public bool Ores { get; set; } = true;
     /// <summary>Fill caves below <c>TerrainGenerator.LavaLevel</c> with lava (the <c>lava</c> role) instead of water or air.</summary>
     public bool Lava { get; set; } = true;
+    /// <summary>Put up houses and ruins from <c>Content/&lt;Namespace&gt;/Structures</c>.</summary>
+    public bool Structures { get; set; } = true;
 
     /// <summary>Surface biomes (meadow, forest, plains, desert, snowy): top blocks and tree density per region (<c>Biomes</c>).</summary>
     public bool Biomes { get; set; } = true;
@@ -197,6 +199,7 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
                 Caves = this.Caves,
                 Ores = this.Ores,
                 Lava = this.Lava,
+                Structures = this.Structures,
                 Biomes = this.Biomes,
                 Water = this.Water,
                 Msaa = this.Msaa,

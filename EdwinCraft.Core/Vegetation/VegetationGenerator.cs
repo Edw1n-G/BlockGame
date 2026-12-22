@@ -32,6 +32,8 @@ public sealed class VegetationGenerator
 {
     /// <summary>Air blocks above the ground a plant needs, so caves and narrow ledges stay bare.</summary>
     public const int Headroom = 20;
+    /// <summary>Blocks a tree keeps from the walls of a house.</summary>
+    private const int TreeDistance = 3;
     private const int Size = VegetationTile.Size;
     // Coarse density grid that finds the parts of a tile that can hold a surface.
     private const int Coarse = 16, CoarseCells = Size / Coarse, CoarsePoints = CoarseCells + 1;
@@ -160,6 +162,7 @@ public sealed class VegetationGenerator
             if (!clear) continue;
             var (i, solid) = found[k];
             var t = candidates[i];
+            if (_terrain.Structures?.Blocks(t.X, solid + 1, t.Z, t.Species.Layer == TreeLayer.Tree ? TreeDistance : 1) == true) continue;
             // The islands above one another in a column would otherwise all grow the same tree.
             plants.Add(new GeneratedPlant(t.X, solid + 1, t.Z, t.Species, t.Seed ^ (uint)solid * 2654435761u, t.Maturity));
         }

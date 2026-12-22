@@ -22,6 +22,8 @@ public interface IWorldSettings
     bool Ores { get; }
     /// <summary>Lava in deep caves (below TerrainGenerator.LavaLevel).</summary>
     bool Lava { get; }
+    /// <summary>Houses and ruins (<c>Content/&lt;Namespace&gt;/Structures</c>) here and there.</summary>
+    bool Structures { get; }
     bool Biomes { get; }
     bool Water { get; }
 }

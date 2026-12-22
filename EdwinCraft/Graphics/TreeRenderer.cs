@@ -11,6 +11,41 @@ public sealed class TreeBatchMesh
     public int IndexCount { get; internal set; }
     /// <summary>World position the vertices are relative to.</summary>
     public Vector3 Origin { get; init; }
+    /// <summary>Box around the vertices, relative to <see cref="Origin"/>, without wind.</summary>
+    public Vector3 BoundsMin { get; init; }
+    public Vector3 BoundsMax { get; init; }
+
+    /// <summary>Farthest the wind moves a vertex (tree.vert, at the strongest rain).</summary>
+    public const float WindReach = 0.6f;
+
+    /// <summary>
+    /// Whether any of the batch can be in <paramref name="frustum"/>, at its copy nearest <paramref name="viewer"/> on a
+    /// wrap-around world.
+    /// </summary>
+    public bool IsVisible(in Frustum frustum, Vector3 viewer)
+    {
+        var center = EdwinCraft.Core.Common.WorldWrap.NearestImage(Origin, viewer) + (BoundsMin + BoundsMax) / 2;
+        return frustum.IntersectsBox(center, (BoundsMax - BoundsMin) / 2 + new Vector3(WindReach));
+    }
+
+    /// <summary><see cref="IsVisible"/> for a tree turned around <see cref="Origin"/> (falling): a sphere that holds every angle.</summary>
+    public bool IsVisibleTurned(in Frustum frustum, Vector3 viewer)
+    {
+        float reach = Vector3.Max(Vector3.Abs(BoundsMin), Vector3.Abs(BoundsMax)).Length();
+        return frustum.IntersectsSphere(EdwinCraft.Core.Common.WorldWrap.NearestImage(Origin, viewer), reach + WindReach);
+    }
+
+    /// <summary>Smallest box around the vertices.</summary>
+    internal static (Vector3 Min, Vector3 Max) BoundsOf(ReadOnlySpan<TreeVertex> vertices)
+    {
+        Vector3 min = new(float.MaxValue), max = new(float.MinValue);
+        foreach (ref readonly var v in vertices)
+        {
+            min = Vector3.Min(min, v.Position);
+            max = Vector3.Max(max, v.Position);
+        }
+        return (min, max);
+    }
 }
 
 /// <summary>What to light up on the aimed tree: tree number in its batch, branch range and strength.</summary>
@@ -58,7 +93,8 @@ public sealed class TreeRenderer : IDisposable
     public unsafe TreeBatchMesh? Upload(Vector3 origin, List<TreeVertex> vertices, List<uint> indices)
     {
         if (indices.Count == 0) return null;
-        var mesh = new TreeBatchMesh { Origin = origin, IndexCount = indices.Count };
+        var (min, max) = TreeBatchMesh.BoundsOf(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(vertices));
+        var mesh = new TreeBatchMesh { Origin = origin, IndexCount = indices.Count, BoundsMin = min, BoundsMax = max };
         mesh.Vao = _gl.GenVertexArray();
         mesh.Vbo = _gl.GenBuffer();
         mesh.Ebo = _gl.GenBuffer();

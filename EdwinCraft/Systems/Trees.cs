@@ -425,45 +425,17 @@ public sealed class Trees : IGameSystem, IAimTarget
     private void Draw(in FrameContext frame)
     {
         _draws.Clear();
-        var viewProjection = frame.View * frame.Projection;
+        // Culled with the player's camera also while the debug camera looks on, like the terrain.
         foreach (var batch in _batches.Values)
-        {
-            if (batch.Mesh is not { } mesh) continue;
-            var center = WorldWrap.NearestImage(mesh.Origin, frame.ViewerPosition) + new Vector3(Forest.RegionSize / 2f, 0, Forest.RegionSize / 2f);
-            center.Y = frame.ViewerPosition.Y; // Trees can stand at any height; test a tall column around the eye.
-            if (!Visible(viewProjection, center - frame.ViewerPosition, frame.ViewerPosition.Y)) continue;
-            _draws.Add((mesh, Matrix4x4.Identity));
-        }
-        foreach (var f in _falling) _draws.Add((f.Mesh, Matrix4x4.CreateFromAxisAngle(f.Axis, FallAngle(f.Time))));
+            if (batch.Mesh is { } mesh && mesh.IsVisible(frame.CullingFrustum, frame.CullingPosition))
+                _draws.Add((mesh, Matrix4x4.Identity));
+        foreach (var f in _falling)
+            if (f.Mesh.IsVisibleTurned(frame.CullingFrustum, frame.CullingPosition))
+                _draws.Add((f.Mesh, Matrix4x4.CreateFromAxisAngle(f.Axis, FallAngle(f.Time))));
         _renderer.FadeEnd = Radius;
         float wind = 1 + 1.6f * Math.Clamp(RainIntensity?.Invoke() ?? 0, 0, 1);
         _renderer.Draw(_draws, frame.ViewerPosition, frame.View, frame.Projection, frame.Daylight, frame.FogColor, frame.FogStart, frame.FogEnd,
             (float)(_time % 3600), wind, Highlight());
-    }
-
-    // Region column (centre relative to the camera) against the view frustum, generously: a region is 16 wide and trees
-    // stand up to ~30 high anywhere in a wide height band, so test a tall box by its bounding sphere at a few heights.
-    private static bool Visible(Matrix4x4 viewProjection, Vector3 relativeCenter, float cameraY)
-    {
-        // The view matrix is camera-relative in this renderer's convention only for rotation; positions here are
-        // relative to the camera, so use the rotation part of the view-projection on the relative position.
-        for (float dy = -80; dy <= 40; dy += 20)
-        {
-            var p = relativeCenter + new Vector3(0, dy, 0);
-            if (InsideClip(viewProjection, p, 26)) return true;
-        }
-        return false;
-    }
-
-    private static bool InsideClip(Matrix4x4 m, Vector3 relative, float radius)
-    {
-        // Rows of a row-vector matrix: clip = (x, y, z, 1) * m, but without the view translation (positions are camera-relative).
-        var c = new Vector4(relative.X * m.M11 + relative.Y * m.M21 + relative.Z * m.M31,
-                            relative.X * m.M12 + relative.Y * m.M22 + relative.Z * m.M32,
-                            relative.X * m.M13 + relative.Y * m.M23 + relative.Z * m.M33,
-                            relative.X * m.M14 + relative.Y * m.M24 + relative.Z * m.M34);
-        float w = c.W + radius * 2.5f;
-        return c.X > -w && c.X < w && c.Y > -w && c.Y < w && w > 0;
     }
 
     public void Save()

@@ -16,7 +16,7 @@ public sealed class CharacterRenderer : IDisposable
 {
     private readonly GL _gl;
     private readonly Shader _shader;
-    private readonly Dictionary<CharacterModel, (uint Vao, uint Vbo, uint Count, uint Texture)> _meshes = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<CharacterModel, (uint Vao, uint Vbo, uint Count, uint Texture, Vector3 Center, float Radius)> _meshes = new(ReferenceEqualityComparer.Instance);
     private uint _white;
     private readonly Matrix4x4[] _parts = new Matrix4x4[CharacterModel.MaxParts];
 
@@ -34,9 +34,12 @@ public sealed class CharacterRenderer : IDisposable
     /// <summary>Light that reaches faces turned away from the sun: high, since textures carry their own shading.</summary>
     public const float Ambient = 0.62f;
 
-    /// <summary>Draws <paramref name="characters"/> with the camera at <paramref name="cameraPosition"/>.</summary>
+    /// <summary>
+    /// Draws <paramref name="characters"/> with the camera at <paramref name="cameraPosition"/>, leaving out those outside
+    /// <paramref name="culling"/> (the player's frustum, whose camera is at <paramref name="cullingPosition"/>); null draws all.
+    /// </summary>
     public void Draw(IReadOnlyList<CharacterDraw> characters, Vector3 cameraPosition, Matrix4x4 view, Matrix4x4 projection,
-        float daylight, Vector3 fogColor, float fogStart, float fogEnd)
+        float daylight, Vector3 fogColor, float fogStart, float fogEnd, Frustum? culling = null, Vector3 cullingPosition = default)
     {
         if (characters.Count == 0) return;
         var viewRotation = view;
@@ -53,18 +56,20 @@ public sealed class CharacterRenderer : IDisposable
         _shader.SetUniform("uFogEnd", fogEnd);
         foreach (var c in characters)
         {
-            var (vao, _, count, texture) = MeshFor(c.Model);
+            var (vao, _, count, texture, center, radius) = MeshFor(c.Model);
             if (count == 0) continue;
+            if (culling is { } frustum)
+            {
+                var place = Placement(c, EdwinCraft.Core.Common.WorldWrap.NearestImage(c.Feet, cullingPosition));
+                if (!frustum.IntersectsSphere(Vector3.Transform(center, place), radius * c.Model.Scale)) continue;
+            }
             int n = Math.Min(c.Pose.Length, _parts.Length);
             for (int i = 0; i < n; i++) _parts[i] = c.Model.InverseRest[i] * c.Pose[i];
             _gl.ActiveTexture(TextureUnit.Texture0);
             _gl.BindTexture(TextureTarget.Texture2D, texture);
             _shader.SetUniform("uParts[0]", _parts.AsSpan(0, n));
             var feet = EdwinCraft.Core.Common.WorldWrap.NearestImage(c.Feet, cameraPosition) - cameraPosition;
-            var model = CharacterAnimator.ModelMatrix(c.Model, feet + new Vector3(0, 0.15f * c.Lying, 0), c.Yaw);
-            // Knocked out: tipped onto the back around the feet.
-            if (c.Lying > 0) model = Matrix4x4.CreateRotationX(-MathF.PI / 2 * c.Lying) * model;
-            _shader.SetUniform("uModel", model);
+            _shader.SetUniform("uModel", Placement(c, feet));
             _shader.SetUniform("uFlash", c.Flash);
             _gl.BindVertexArray(vao);
             _gl.DrawArrays(PrimitiveType.Triangles, 0, count);
@@ -72,10 +77,18 @@ public sealed class CharacterRenderer : IDisposable
         _gl.BindVertexArray(0);
     }
 
-    private unsafe (uint Vao, uint Vbo, uint Count, uint Texture) MeshFor(CharacterModel model)
+    private static Matrix4x4 Placement(in CharacterDraw c, Vector3 feet)
+    {
+        var model = CharacterAnimator.ModelMatrix(c.Model, feet + new Vector3(0, 0.15f * c.Lying, 0), c.Yaw);
+        // Knocked out: tipped onto the back around the feet.
+        return c.Lying > 0 ? Matrix4x4.CreateRotationX(-MathF.PI / 2 * c.Lying) * model : model;
+    }
+
+    private unsafe (uint Vao, uint Vbo, uint Count, uint Texture, Vector3 Center, float Radius) MeshFor(CharacterModel model)
     {
         if (_meshes.TryGetValue(model, out var mesh)) return mesh;
         float[] data = CharacterMesh.Build(model);
+        var (center, radius) = CharacterMesh.BoundingSphere(model, data);
         uint vao = _gl.GenVertexArray(), vbo = _gl.GenBuffer();
         _gl.BindVertexArray(vao);
         _gl.BindBuffer(BufferTargetARB.ArrayBuffer, vbo);
@@ -108,7 +121,7 @@ public sealed class CharacterRenderer : IDisposable
                 Console.Error.WriteLine($"[Characters] {model.Name}: texture could not be decoded ({e.Message})");
             }
         }
-        mesh = (vao, vbo, (uint)(data.Length / CharacterMesh.Stride), texture);
+        mesh = (vao, vbo, (uint)(data.Length / CharacterMesh.Stride), texture, center, radius);
         _meshes[model] = mesh;
         return mesh;
     }
@@ -116,7 +129,7 @@ public sealed class CharacterRenderer : IDisposable
     /// <summary>Frees every uploaded model mesh (after models were reloaded).</summary>
     public void ClearMeshes()
     {
-        foreach (var (vao, vbo, _, texture) in _meshes.Values)
+        foreach (var (vao, vbo, _, texture, _, _) in _meshes.Values)
         {
             _gl.DeleteBuffer(vbo);
             _gl.DeleteVertexArray(vao);

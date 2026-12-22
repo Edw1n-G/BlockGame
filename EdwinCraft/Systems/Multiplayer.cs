@@ -63,8 +63,8 @@ public sealed class PendingJoin(NetworkClient client, string server, GameSetting
 /// between ticks) and shows the other players with the player figure and the
 /// server's NPCs (<see cref="ClientNpcs"/>). Blocks the player changes (every change a
 /// break or place makes through <see cref="Core.Rules.BlockRules"/>) go to the server, and the server's block changes
-/// are applied here; changes for chunks that are not loaded wait until they are. When the connection ends, local
-/// movement takes over again and the overlay says why.
+/// are applied here; changes for chunks that are not loaded wait until they are. When the connection ends,
+/// <see cref="Lost"/> takes the game back to the menu: anything done after that would be missing on the server.
 /// </summary>
 public sealed class Multiplayer : IGameSystem
 {
@@ -134,6 +134,9 @@ public sealed class Multiplayer : IGameSystem
         if (_ended || !_npcs.Active) return null;
         return _replication.Players is { NewestTick: { } tick } players ? _npcs.States(tick, players.TicksSinceNewest) : [];
     }
+
+    /// <summary>Raised once when the connection ended without this player leaving.</summary>
+    public event Action<LostConnection>? Lost;
 
     private void SendRespawn((int X, int Y, int Z)? bed)
     {
@@ -287,12 +290,10 @@ public sealed class Multiplayer : IGameSystem
         if (_applyWaiting || _sinceWaitingCheck >= 0.25f) { _sinceWaitingCheck = 0; _applyWaiting = false; ApplyWaiting(); }
         if (_join.Client.State is ClientState.Failed or ClientState.Disconnected)
         {
-            // The server is gone: play on locally.
             _ended = true;
-            _movement.NetworkDriven = false;
-            _player.RespawnOnServer = null;
             _cast?.UpdateRemotePlayers(seconds, []);
             Console.WriteLine($"[Multiplayer] {Status}");
+            Lost?.Invoke(new LostConnection(_join.Server, _join.Client.Goodbye));
             return;
         }
         if (_replication.Players is not { HasState: true } players) return;

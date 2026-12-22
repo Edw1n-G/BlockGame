@@ -52,6 +52,7 @@ public static class PacketCodec
                 break;
             case GoodbyePacket p:
                 writer.UInt(p.ConnectionGeneration);
+                writer.Byte((byte)p.Reason);
                 writer.String(p.Detail, Protocol.MaxDetailLength);
                 break;
             case InputBatchPacket p:
@@ -304,8 +305,12 @@ public static class PacketCodec
         return new RejectPacket((RejectReason)reason, detail);
     }
 
-    private static GoodbyePacket? ReadGoodbye(ref PacketReader r) =>
-        r.UInt(out uint generation) && r.String(Protocol.MaxDetailLength, out string detail) ? new GoodbyePacket(generation, detail) : null;
+    private static GoodbyePacket? ReadGoodbye(ref PacketReader r)
+    {
+        if (!(r.UInt(out uint generation) && r.Byte(out byte reason) && r.String(Protocol.MaxDetailLength, out string detail))) return null;
+        if (!Enum.IsDefined((GoodbyeReason)reason)) { r.Fail($"unknown goodbye reason {reason}"); return null; }
+        return new GoodbyePacket(generation, (GoodbyeReason)reason, detail);
+    }
 
     private static InputBatchPacket? ReadInputBatch(ref PacketReader r)
     {

@@ -46,6 +46,7 @@ public class Menu : IStates
         
         _pages = new PageStack(inputManager);
         _join = new JoinPanel(GameSettings.Current, Play);
+        _join.TakeLost();
         _settingsWindow = new MenuSettingsWindow(GameSettings.Current, inputManager.GetClipboardText);
         _elements = [new WorldsPanel(GameSettings.Current, Play), _join, _settingsWindow, new ControlsHint(inputManager)];
 

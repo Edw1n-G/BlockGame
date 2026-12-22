@@ -47,7 +47,7 @@ public sealed unsafe class Shader : IDisposable
     private readonly Slot[] _slots;
     private readonly DescriptorSetLayout _setLayout;
     private readonly PipelineLayout _layout;
-    private readonly Dictionary<(DrawState State, Format Color, Format? Depth), Pipeline> _pipelines = [];
+    private readonly Dictionary<(DrawState State, Format Color, Format? Depth, uint Samples), Pipeline> _pipelines = [];
     private readonly bool _compute;
     private bool _uniformsChanged = true;
     private long _frame = -1;
@@ -286,7 +286,7 @@ public sealed unsafe class Shader : IDisposable
 
     internal void BindDraw(CommandBuffer commands, in DrawState state, RenderTarget target)
     {
-        var key = (state, target.Color.Format, target.Depth?.Format);
+        var key = (state, target.Color.Format, target.Depth?.Format, target.Samples);
         if (!_pipelines.TryGetValue(key, out var pipeline)) _pipelines.Add(key, pipeline = CreateDrawPipeline(state, target));
         _gpu.Device.Vk.CmdBindPipeline(commands, PipelineBindPoint.Graphics, pipeline);
         PushDescriptors(commands, PipelineBindPoint.Graphics);
@@ -390,7 +390,7 @@ public sealed unsafe class Shader : IDisposable
             PolygonMode = state.Wireframe ? PolygonMode.Line : PolygonMode.Fill,
             CullMode = state.Cull switch { Cull.Back => CullModeFlags.BackBit, Cull.Front => CullModeFlags.FrontBit, _ => CullModeFlags.None }
         };
-        var samples = new PipelineMultisampleStateCreateInfo { SType = StructureType.PipelineMultisampleStateCreateInfo, RasterizationSamples = SampleCountFlags.Count1Bit };
+        var samples = new PipelineMultisampleStateCreateInfo { SType = StructureType.PipelineMultisampleStateCreateInfo, RasterizationSamples = (SampleCountFlags)target.Samples };
         var depth = new PipelineDepthStencilStateCreateInfo
         {
             SType = StructureType.PipelineDepthStencilStateCreateInfo, DepthTestEnable = state.DepthTest || state.DepthWrite, DepthWriteEnable = state.DepthWrite,

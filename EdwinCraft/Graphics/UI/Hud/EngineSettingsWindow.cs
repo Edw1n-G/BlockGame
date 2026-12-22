@@ -52,6 +52,13 @@ internal sealed class EngineSettingsWindow(HudState hud, GameSettings settings, 
                 int shadows = settings.ShadowDistance;
                 if (ui.Add(new Egui.Widgets.Slider<int>(ref shadows, 0, GameSettings.MaxShadowDistance).Text(T("settings.shadow_distance"))).Changed)
                     settings.SetShadowDistance(shadows);
+                ui.Horizontal(ui =>
+                {
+                    ui.Label(T("settings.antialiasing"));
+                    for (int samples = 1; samples <= GameSettings.MaxAntialiasing; samples *= 2)
+                        if (ui.SelectableLabel(settings.Antialiasing == samples, samples == 1 ? T("settings.antialiasing.off") : $"{samples}x").Clicked)
+                            settings.SetAntialiasing(samples);
+                });
                 bool retro = settings.RetroLook;
                 if (ui.Checkbox(ref retro, T("settings.retro_look")).Changed) settings.RetroLook = retro;
                 bool sound = settings.Sound;

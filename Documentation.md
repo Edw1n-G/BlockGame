@@ -333,6 +333,7 @@ Everything that touches Vulkan is in `Graphics/Vulkan`; the renderers see only i
 - `Gpu` records uploads, compute and draws in the order they are called and sends them off once per frame (`StateManager.DrawFrame`: `BeginFrame`, the state's `Render`, `EndFrame`). One frame is in flight: the next one starts by waiting for the last, so whatever was freed or uploaded for it can be reused then (`Gpu.AfterFrame`, `Dispose`).
 - One coarse barrier (everything waits for everything before it) stands between drawing, copying and computing, and before each copy and dispatch. Nobody declares what they read or write. Images stay in the `General` layout.
 - The game draws into `Gpu.Screen` (color and 32-bit float depth); `EndFrame` copies that to the window (`Swapchain`). `SetTarget` draws into another `RenderTarget`, `SetArea` into a part of one, counted from the top left. `SetArea` turns the y axis, so matrices and triangle winding are those of a y-up world.
+- With `GameSettings.Antialiasing` the screen has several samples per pixel. `RenderTarget` hides that: draws go into textures with all samples, and whenever drawing ends the card resolves them into the plain ones, color to the average and depth to the farthest. So the depth pyramid, screenshots and the copy to the window read a target as before. Every such end costs a resolve; a frame has only a few. Outputs of vertex shaders that must not leave a face are `centroid` (see `shader.vert`).
 - `Shader` compiles the GLSL files at start (`ShaderCompiler`, shaderc) and reads names, offsets and bindings from the result (`SpirvModule`). Uniforms and textures are set by name, storage buffers by the `binding` in the GLSL; they keep their values until set again. Loose `uniform` declarations work as before. A sampler nobody set takes its texture from `Gpu.SharedTextures`. For instances use `gl_InstanceIndex`, which includes the first instance of the draw.
 - `DrawState` (culling, depth, blending, vertex layout) goes with each draw; `Shader` makes a pipeline for each new combination and keeps it.
 - `GpuMemory` hands out memory from 64 MiB blocks; big buffers and pictures get their own.
@@ -567,7 +568,7 @@ Per-engine-instance settings (`Clone()` supports session copies; `GameSettings.C
 | `Worldtype` | encoded node tree | see 6.3 |
 | `MapSize` | 512 | chunks in ±X/±Z (min 10 via setter; the menu goes to 1024 in steps of 32 from 64 up, so the coarse LOD levels tile the planet). Saved worlds keep the size in `world.json`; older world folders without that file use 100 |
 | `WrapWorld` | true | planet world: X/Z wrap at the border (start-menu checkbox "Planet (Welt umrunden)", saved in settings.json); off in frame benchmarks |
-| `Msaa` | 2 | window sample count, read at window creation |
+| `Antialiasing` | 4 | samples per pixel for smooth edges (MSAA): 1 (off), 2, 4 or 8, at most what the card can; takes effect at once; frame benchmarks use 2 |
 | `FrameRate` | 120 | window FPS cap; `SetFrameRate` fires `OnFpsChanged` |
 | `VSync` | true | `SetVSync` fires `OnVSyncChanged`; frame benchmarks override it |
 

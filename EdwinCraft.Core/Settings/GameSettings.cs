@@ -131,6 +131,9 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     public int ShadowDistance { get; set; } = DefaultShadowDistance;
     public const int DefaultShadowDistance = 96;
     public const int MaxShadowDistance = 256;
+    /// <summary>Samples per pixel that smooth the edges of blocks and blades: 1 (off), 2, 4 or 8. The PS1 look has none.</summary>
+    public int Antialiasing { get; set; } = 4;
+    public const int MaxAntialiasing = 8;
     /// <summary>PS1-style look: the world is drawn at 240 lines and shown with 15-bit color and ordered dithering.</summary>
     public bool RetroLook { get; set; }
     /// <summary>Short sounds when blocks are broken or placed (silent when no audio device exists).</summary>
@@ -215,6 +218,7 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
                 Clouds = this.Clouds,
                 GrassDistance = this.GrassDistance,
                 ShadowDistance = this.ShadowDistance,
+                Antialiasing = this.Antialiasing,
                 RetroLook = this.RetroLook,
                 Sound = this.Sound,
                 Music = this.Music,
@@ -259,6 +263,15 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
         lock (_lock)
         {
             GrassDistance = Math.Clamp(blocks, 0, MaxGrassDistance);
+        }
+    }
+
+    /// <summary>Takes the next lower number of samples there is.</summary>
+    public void SetAntialiasing(int samples)
+    {
+        lock (_lock)
+        {
+            Antialiasing = 1 << System.Numerics.BitOperations.Log2((uint)Math.Clamp(samples, 1, MaxAntialiasing));
         }
     }
 

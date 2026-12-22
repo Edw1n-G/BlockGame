@@ -119,13 +119,98 @@ public class InventorySlotTests : IDisposable
         mover.Click(inventory, 4);
         Assert.Null(mover.Held);
         mover.Click(inventory, 0);
-        Assert.Equal((0, 0), (mover.Held, inventory.SlotOf(1)));
+        Assert.Equal((new HeldStack(false, 0, 1, 3), 0), (mover.Held, inventory.SlotOf(1)));
         mover.Click(inventory, 15);
         Assert.Equal((null, 15), (mover.Held, inventory.SlotOf(1)));
         mover.Take(inventory, 15);
         mover.Drop();
         mover.Click(inventory, 20);
         Assert.Equal(15, inventory.SlotOf(1));
+    }
+
+    [Fact]
+    public void StacksAreSplitAndMerged()
+    {
+        var inventory = Player();
+        inventory.Add(1, 5);
+        inventory.Add(2, 7);
+        var mover = new SlotMover();
+        mover.RightClick(inventory, 0);
+        Assert.Equal(3, mover.Held!.Value.Amount); // The bigger half.
+        mover.RightClick(inventory, 20);
+        Assert.Equal((2, 4, 1), (mover.Held!.Value.Amount, inventory.Slots[0].Count, inventory.Slots[20].Count));
+        mover.Click(inventory, 1); // A part cannot change places with something else.
+        Assert.Equal((null, 7, 4), (mover.Held, inventory.Slots[1].Count, inventory.Slots[0].Count));
+        mover.RightClick(inventory, 0);
+        mover.Click(inventory, 20);
+        Assert.Equal((2, 3, 5), (inventory.Slots[0].Count, inventory.Slots[20].Count, inventory.Count(1)));
+        Assert.Equal([(1, 5), (2, 7)], inventory.Items);
+
+        // Using up starts with the wanted stack, then the backpack; the save keeps both stacks.
+        var restored = Player();
+        restored.LoadStacks(inventory.ToStacks(NameOf), IdOf);
+        Assert.Equal(inventory.Slots, restored.Slots);
+        Assert.True(inventory.TryTake(1, preferred: 0));
+        Assert.True(inventory.TryTake(1));
+        Assert.Equal((1, 2), (inventory.Slots[0].Count, inventory.Slots[20].Count));
+        Assert.False(inventory.TryTake(1, 4));
+        Assert.True(inventory.TryTake(1, 3, preferred: 0));
+        Assert.Equal(-1, inventory.SlotOf(1));
+        // The last one put down one by one empties the hand.
+        inventory.Add(3);
+        mover.Take(inventory, 0);
+        mover.RightClick(inventory, 30);
+        Assert.Equal((null, 30), (mover.Held, inventory.SlotOf(3)));
+    }
+
+    [Fact]
+    public void SplitStacksTogetherKeepTheLimit()
+    {
+        var inventory = Player();
+        inventory.Add(1, Inventory.MaxCount - 1);
+        Assert.True(inventory.Move(0, 12, 400));
+        Assert.Equal(Inventory.MaxCount, inventory.Add(1, 50));
+        Assert.True(inventory.SendAcross(12));
+        Assert.Equal(new ItemStack(1, Inventory.MaxCount), inventory.Slots[0]);
+        inventory.LoadStacks([new(0, "b1", 900), new(1, "b1", 900)], IdOf);
+        Assert.Equal((Inventory.MaxCount, 99), (inventory.Count(1), inventory.Slots[1].Count));
+    }
+
+    [Fact]
+    public void StacksMoveBetweenAChestAndTheWantedSlot()
+    {
+        var (carried, chest) = (Player(), new Inventory());
+        chest.Add(5, 10);
+        carried.Add(6, 4);
+        void Move(ushort block, int amount, int? slot)
+        {
+            if (amount > 0) Chests.Move(carried, chest, block, amount, fromSlot: slot);
+            else Chests.Move(chest, carried, block, -amount, toSlot: slot);
+        }
+        var mover = new SlotMover();
+        mover.Take(chest, 0, half: true, inChest: true);
+        mover.Click(carried, 13, Move);
+        Assert.Equal((null, new ItemStack(5, 5), 5), (mover.Held, carried.Slots[13], chest.Count(5)));
+        mover.Take(chest, 0, inChest: true);
+        mover.Click(carried, 0, Move); // Something else lies there.
+        Assert.Equal((null, 5, 5), (mover.Held, chest.Count(5), carried.Count(5)));
+        mover.Take(carried, 0);
+        mover.PutIntoChest(Move, one: true);
+        Assert.Equal((3, 1), (mover.Held!.Value.Amount, chest.Count(6)));
+        mover.PutIntoChest(Move);
+        Assert.Equal((null, 4, 0), (mover.Held, chest.Count(6), carried.Count(6)));
+    }
+
+    [Fact]
+    public void NewCountsFromAServerLeaveTheRestInItsSlot()
+    {
+        var chest = new Inventory();
+        for (ushort id = 1; id <= 4; id++) chest.Add(id, 10);
+        chest.SetCounts([(1, 12), (3, 4), (9, 1)]);
+        Assert.Equal((0, 2), (chest.SlotOf(1), chest.SlotOf(3)));
+        Assert.Equal([(1, 12), (3, 4), (9, 1)], chest.Items);
+        chest.SetCounts([]);
+        Assert.Empty(chest.Items);
     }
 
     [Fact]

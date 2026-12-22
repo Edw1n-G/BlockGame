@@ -47,7 +47,7 @@ internal sealed class FurnaceMenu(HudState hud, BlockRegistry registry, HotbarIc
                         if (fitting.Count == 0) right.ColoredLabel(Faint, T("furnace.nothing_to_put"));
                         Egui.Containers.ScrollArea.Vertical.MaxHeight(ctx.ContentRect.Height * 0.4f).Show(right, list =>
                         {
-                            foreach (var (block, count) in fitting) Row(ctx, list, block, count, T("chest.put"), T("chest.put_all"), view.Move, null);
+                            foreach (var (block, count) in fitting) Row(ctx, list, block, count, T("furnace.put"), T("furnace.put_all"), (b, n) => view.Move(b, n), null);
                         });
                         right.Separator();
                         foreach (var recipe in smelting.Recipes)
@@ -65,7 +65,7 @@ internal sealed class FurnaceMenu(HudState hud, BlockRegistry registry, HotbarIc
         foreach (var (block, count) in items)
         {
             any = true;
-            Row(ctx, side, block, count, T("chest.take"), T("chest.take_all"), take, progress?.Invoke(block));
+            Row(ctx, side, block, count, T("furnace.take"), T("furnace.take_all"), take, progress?.Invoke(block));
         }
         if (!any) side.ColoredLabel(Faint, "–");
     }

@@ -211,7 +211,7 @@ public class Game : IStates
             Quit = () => WindowSetup.Window.Close()
         };
         _uiManager = new UIManager(_context, _chunkRequestor, _hud, _inputManager.Bindings, _pages, pauseMenu,
-            new HotbarActions(_player.SelectSlot, block => _player.Choose(block)), time => _clock.TimeOfDay = time);
+            new HotbarActions(_player.SelectSlot, block => _player.Choose(block), () => _inputManager.IsShiftHeld), time => _clock.TimeOfDay = time);
 
         // Request the initial chunk selection around the player.
         _player.ForceChunkUpdate();
@@ -557,10 +557,10 @@ public class Game : IStates
         if (!_paused) TogglePause();
     }
 
-    /// <summary>I opens the inventory, from the game or from the crafting menu, and closes it again.</summary>
+    /// <summary>I opens the inventory, from the game or from the crafting menu, and closes it or an open chest.</summary>
     private void ToggleInventory()
     {
-        if (_inventoryOpen) { TogglePause(); return; }
+        if (_inventoryOpen || _chests?.Open != null) { TogglePause(); return; }
         if (_benchmark != null || _paused && !_craftingOpen) return;
         _inventoryOpen = true;
         _craftingOpen = false;

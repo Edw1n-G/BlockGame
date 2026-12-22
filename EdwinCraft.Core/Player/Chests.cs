@@ -42,15 +42,15 @@ public sealed class Chests(Func<int, int, int, IReadOnlyList<(ushort Block, int 
         return all;
     }
 
-    /// <summary>Moves blocks between two inventories, as many as there are and have room; returns how many. Null has no end of them.</summary>
-    public static int Move(Inventory? from, Inventory to, ushort block, int amount)
+    /// <summary>Moves blocks between two inventories, as many as there are and have room; returns how many. Null has no end of them. The slots are where to take them from and put them first, if that is possible.</summary>
+    public static int Move(Inventory? from, Inventory to, ushort block, int amount, int? fromSlot = null, int? toSlot = null)
     {
         if (block == 0) return 0;
         int moved = Math.Min(amount, Inventory.MaxCount - to.Count(block));
         if (from != null) moved = Math.Min(moved, from.Count(block));
         if (moved <= 0) return 0;
-        from?.TryTake(block, moved);
-        to.Add(block, moved);
+        from?.TryTake(block, moved, fromSlot);
+        to.Add(block, moved, toSlot);
         return moved;
     }
 

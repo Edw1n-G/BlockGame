@@ -10,8 +10,9 @@ public readonly record struct ItemStack(ushort Item, int Count)
 public sealed record SavedStack(int Slot, string Item, int Count);
 
 /// <summary>
-/// What the player carries (or a chest holds), in slots. Every kind of item has one stack of up to <see cref="MaxCount"/>,
-/// so counts by block ID are all that crafting, chests and building need; the slots say where the player keeps it.
+/// What the player carries (or a chest holds), in slots. There are at most <see cref="MaxCount"/> of an
+/// item, in one stack or split into several, so counts by block ID are all that crafting, chests and building need; the
+/// slots say where the player keeps it.
 /// The player's first <see cref="HotbarSlots"/> slots are the number-key bar while walking, the rest is the backpack.
 /// It never runs out of slots: when all are taken, a row is added, and it goes away again once it is empty.
 /// </summary>
@@ -44,36 +45,55 @@ public sealed class Inventory
     /// <summary>All slots in order, empty ones included.</summary>
     public IReadOnlyList<ItemStack> Slots => _slots;
 
-    /// <summary>The slot with an item, or -1.</summary>
+    /// <summary>The first slot with an item, or -1.</summary>
     public int SlotOf(ushort blockId) => blockId == 0 ? -1 : _slots.FindIndex(stack => stack.Item == blockId);
 
-    public int Count(ushort blockId) => SlotOf(blockId) is >= 0 and var slot ? _slots[slot].Count : 0;
-
-    /// <summary>
-    /// Adds blocks (air and non-positive amounts are ignored); returns the new count. Something new goes into the first
-    /// empty slot.
-    /// </summary>
-    public int Add(ushort blockId, int amount = 1)
+    /// <summary>How many of an item there are, in all its stacks.</summary>
+    public int Count(ushort blockId)
     {
-        if (blockId == 0 || amount <= 0) return Count(blockId);
-        int slot = SlotOf(blockId);
-        if (slot < 0) slot = FirstEmpty(blockId, 0);
-        // Compared this way round so that no amount can overflow.
-        int count = _slots[slot].Count + Math.Min(amount, MaxCount - _slots[slot].Count);
-        _slots[slot] = new ItemStack(blockId, count);
+        int count = 0;
+        if (blockId != 0)
+            foreach (var stack in _slots)
+                if (stack.Item == blockId) count += stack.Count;
         return count;
     }
 
-    /// <summary>Uses up <paramref name="amount"/> blocks at once; false (and nothing changes) when fewer are left.</summary>
-    public bool TryTake(ushort blockId, int amount = 1)
+    /// <summary>
+    /// Adds blocks (air and non-positive amounts are ignored); returns the new count. They go into
+    /// <paramref name="preferred"/> when they can lie there, else onto a stack of the same item, else into the first empty slot.
+    /// </summary>
+    public int Add(ushort blockId, int amount = 1, int? preferred = null)
+    {
+        int had = Count(blockId);
+        // Compared this way round so that no amount can overflow.
+        if (blockId == 0 || (amount = Math.Min(amount, MaxCount - had)) <= 0) return had;
+        int slot = preferred is { } wanted && Fits(blockId, wanted) && (_slots[wanted].IsEmpty || _slots[wanted].Item == blockId) ? wanted : SlotOf(blockId);
+        if (slot < 0) slot = FirstEmpty(blockId, 0);
+        _slots[slot] = new ItemStack(blockId, _slots[slot].Count + amount);
+        return had + amount;
+    }
+
+    /// <summary>
+    /// Uses up <paramref name="amount"/> blocks at once; false (and nothing changes) when fewer are left. They come from
+    /// <paramref name="preferred"/> as far as it has them, then from the last stacks, so the bar keeps its own longest.
+    /// </summary>
+    public bool TryTake(ushort blockId, int amount = 1, int? preferred = null)
     {
         if (amount <= 0) return true;
-        int slot = SlotOf(blockId);
-        if (slot < 0 || _slots[slot].Count < amount) return false;
-        int left = _slots[slot].Count - amount;
-        _slots[slot] = left == 0 ? default : new ItemStack(blockId, left);
-        if (left == 0) Trim();
+        if (Count(blockId) < amount) return false;
+        if (preferred is { } first && first >= 0 && first < _slots.Count) TakeFrom(first);
+        for (int slot = _slots.Count - 1; slot >= 0 && amount > 0; slot--) TakeFrom(slot);
+        Trim();
         return true;
+
+        void TakeFrom(int slot)
+        {
+            var stack = _slots[slot];
+            if (stack.Item != blockId) return;
+            int taken = Math.Min(amount, stack.Count);
+            amount -= taken;
+            _slots[slot] = taken == stack.Count ? default : stack with { Count = stack.Count - taken };
+        }
     }
 
     /// <summary>Whether <paramref name="blockId"/> may lie in a slot; an empty hand fits everywhere.</summary>
@@ -88,24 +108,52 @@ public sealed class Inventory
         return true;
     }
 
-    /// <summary>Moves a stack from the bar into the backpack or back, into the first empty slot; false when it cannot go there.</summary>
+    /// <summary>
+    /// Moves part of a stack onto an empty slot or a stack of the same item. A whole stack can also change places with
+    /// another item. False (and nothing changes) when it cannot go there.
+    /// </summary>
+    public bool Move(int from, int to, int amount)
+    {
+        if (from == to || from < 0 || from >= _slots.Count || to < 0 || to >= _slots.Count || amount <= 0) return false;
+        var (source, target) = (_slots[from], _slots[to]);
+        if (source.IsEmpty) return false;
+        amount = Math.Min(amount, source.Count);
+        if (!target.IsEmpty && target.Item != source.Item) return amount == source.Count && Swap(from, to);
+        if (!Fits(source.Item, to)) return false;
+        _slots[to] = new ItemStack(source.Item, target.Count + amount);
+        _slots[from] = amount == source.Count ? default : source with { Count = source.Count - amount };
+        Trim();
+        return true;
+    }
+
+    /// <summary>Moves a stack from the bar into the backpack or back, onto a stack of the same item or into the first empty slot; false when it cannot go there.</summary>
     public bool SendAcross(int from)
     {
         if (from < 0 || from >= _slots.Count || _slots[from].IsEmpty) return false;
         ushort item = _slots[from].Item;
-        if (IsBar(from)) return Swap(from, FirstEmpty(item, HotbarSlots));
-        int free = _slots.FindIndex(0, HotbarSlots, stack => stack.IsEmpty);
-        return free >= 0 && Swap(from, free);
+        bool down = !IsBar(from);
+        int start = down ? 0 : HotbarSlots, count = down ? Math.Min(HotbarSlots, _minSlots) : _slots.Count - HotbarSlots;
+        int to = _slots.FindIndex(start, count, stack => stack.Item == item);
+        if (to < 0) to = down ? _slots.FindIndex(start, count, stack => stack.IsEmpty) : FirstEmpty(item, HotbarSlots);
+        return Move(from, to, _slots[from].Count);
     }
 
-    /// <summary>Everything carried, in the order of the block IDs; a copy.</summary>
+    /// <summary>Everything carried, each item once with its count, in the order of the block IDs; a copy.</summary>
     public IReadOnlyList<(ushort Block, int Count)> Items =>
-        [.. _slots.Where(stack => !stack.IsEmpty).OrderBy(stack => stack.Item).Select(stack => (stack.Item, stack.Count))];
+        [.. _slots.Where(stack => !stack.IsEmpty).GroupBy(stack => stack.Item).OrderBy(item => item.Key).Select(item => (item.Key, item.Sum(stack => stack.Count)))];
 
     public void Clear()
     {
         _slots.Clear();
         _slots.AddRange(new ItemStack[_minSlots]);
+    }
+
+    /// <summary>Makes the counts these, and leaves what stays in its slot, so nothing jumps around in an open chest.</summary>
+    public void SetCounts(IReadOnlyList<(ushort Block, int Count)> counts)
+    {
+        foreach (var (block, had) in Items)
+            TryTake(block, had - Math.Clamp(counts.FirstOrDefault(c => c.Block == block).Count, 0, had));
+        foreach (var (block, count) in counts) Add(block, count - Count(block));
     }
 
     /// <summary>Counts by block name for saving; names survive block ID changes between versions.</summary>
@@ -124,7 +172,7 @@ public sealed class Inventory
         Clear();
         if (counts == null) return;
         for (int slot = 0; slot < bar?.Count && slot < Math.Min(HotbarSlots, _minSlots); slot++)
-            if (bar[slot] is { } name && counts.TryGetValue(name, out int count) && idOf(name) is { } id) Put(slot, id, count);
+            if (bar[slot] is { } name && counts.TryGetValue(name, out int count) && idOf(name) is { } id && SlotOf(id) < 0) Put(slot, id, count);
         foreach (var (name, count) in counts)
             if (idOf(name) is { } id && SlotOf(id) < 0) Add(id, count);
     }
@@ -156,8 +204,9 @@ public sealed class Inventory
 
     private bool Put(int slot, ushort item, int count)
     {
-        if (item == 0 || count <= 0 || SlotOf(item) >= 0 || !Fits(item, slot) || !_slots[slot].IsEmpty) return false;
-        _slots[slot] = new ItemStack(item, Math.Min(MaxCount, count));
+        count = Math.Min(count, MaxCount - Count(item));
+        if (item == 0 || count <= 0 || !Fits(item, slot) || !_slots[slot].IsEmpty) return false;
+        _slots[slot] = new ItemStack(item, count);
         return true;
     }
 

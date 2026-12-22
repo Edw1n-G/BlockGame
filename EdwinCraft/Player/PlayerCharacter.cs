@@ -140,6 +140,7 @@ public class PlayerCharacter : IDisposable
             Hotbar.Choose(id);
             return true;
         }
+        if (id == SelectedBlockId) return true;
         int slot = Inventory.SlotOf(id);
         if (slot < 0) return false;
         if (slot < Inventory.HotbarSlots) _carriedSlot = slot;
@@ -651,7 +652,7 @@ public class PlayerCharacter : IDisposable
         if (!IsWalking || Registry.GetFood(block) is not (> 0 and var food)) return false;
         // The last bite may heal completely; holding on would then put the next piece on the ground.
         if (repeated) return true;
-        if (Health.Health >= PlayerHealth.Max || !Inventory.TryTake(block)) return false;
+        if (Health.Health >= PlayerHealth.Max || !Inventory.TryTake(block, preferred: _carriedSlot)) return false;
         Health.Heal(food);
         Ate?.Invoke(block);
         return true;
@@ -711,7 +712,7 @@ public class PlayerCharacter : IDisposable
             // A tree or character in front of the block hides it: nothing to build on there.
             if (AimedTarget() != null) return;
             // Walking players build from what they collected; flying is unlimited.
-            if (IsWalking && !Inventory.TryTake(SelectedBlockId)) return;
+            if (IsWalking && !Inventory.TryTake(SelectedBlockId, preferred: _carriedSlot)) return;
 
             Rules.Place(placeX, placeY, placeZ, block);
             BlockPlaced?.Invoke(new Vector3(placeX, placeY, placeZ), block);

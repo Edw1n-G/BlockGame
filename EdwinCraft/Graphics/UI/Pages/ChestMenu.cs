@@ -1,4 +1,3 @@
-using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Player;
 using EdwinCraft.Input;
 using Egui;
@@ -7,53 +6,41 @@ using static EdwinCraft.Core.Content.UiText;
 namespace EdwinCraft.Graphics.UI.Pages;
 
 /// <summary>An open chest as the menu shows it.</summary>
-/// <param name="Move">Moves an amount of a block: positive into the chest, negative into the inventory.</param>
 /// <param name="Furnace">Set when it is a furnace.</param>
-public sealed record ChestView(Inventory Contents, Action<ushort, int> Move, FurnaceView? Furnace = null);
+public sealed record ChestView(Inventory Contents, ChestMove Move, FurnaceView? Furnace = null);
 
-/// <summary>An open chest beside the player's inventory; each row has buttons that move one or all of a block to the other side.</summary>
-internal sealed class ChestMenu(HudState hud, BlockRegistry registry, HotbarIcons icons, KeyBindings bindings) : IUiElement
+/// <summary>An open chest above the player's backpack and bar; stacks move between them like inside the inventory.</summary>
+internal sealed class ChestMenu(HudState hud, SlotPainter slots, KeyBindings bindings, HotbarActions hotbar) : IUiElement
 {
-    private const float ColumnWidth = 320;
+    /// <summary>Three rows of slots with the gaps between them; more scroll.</summary>
+    private const float ThreeRows = 3 * SlotPainter.Size + 12;
+
+    private readonly StackHand _hand = new(hud, slots, hotbar);
 
     public void Draw(Context ctx)
     {
         if (hud.Chest is not { } chest || hud.Inventory is not { } inventory) return;
+        _hand.Begin(ctx, chest.Contents);
         new Egui.Containers.Area("Chest")
-            // Held at the top, so the buttons stay under the mouse while the lists get longer and shorter.
-            .Anchor(Align2.CenterTop, new EVec2(0, 60))
+            .Anchor(Align2.CenterCenter, new EVec2(0, 0))
             .Show(ctx, ui => new Egui.Containers.Frame { Fill = Color32.FromBlackAlpha(220), InnerMargin = Margin.Same(14) }
                 .Show(ui, menu =>
                 {
-                    menu.SetWidth(2 * ColumnWidth);
-                    menu.Label(T("crafting.hint", KeyNames.List([.. bindings.For(Actions.ToggleCrafting), .. bindings.For(Actions.Close)])));
-                    menu.Separator();
-                    menu.Columns(2, sides =>
+                    MenuHeading.Draw(menu, T("chest.title"), T("inventory.hint"), bindings, Actions.ToggleInventory);
+                    Rows(menu, "chest-slots", list => _hand.Chest(ctx, list, chest.Contents, chest.Move));
+                    menu.Horizontal(row =>
                     {
-                        Side(ctx, sides[0], T("chest.title"), chest.Contents, T("chest.empty"), T("chest.take"), T("chest.take_all"), (block, amount) => chest.Move(block, -amount));
-                        Side(ctx, sides[1], T("chest.inventory"), inventory, T("chest.nothing_carried"), T("chest.put"), T("chest.put_all"), chest.Move);
+                        row.Label(T("chest.inventory"));
+                        if (row.Button(T("chest.take_everything")).Clicked)
+                            foreach (var (block, count) in chest.Contents.Items) chest.Move(block, -count);
                     });
+                    Rows(menu, "carried-slots", list => _hand.Backpack(ctx, list, inventory, chest.Move));
+                    menu.Separator();
+                    _hand.Bar(ctx, menu, inventory, chest.Move);
                 }));
+        _hand.End(ctx, inventory, chest.Move);
     }
 
-    private void Side(Context ctx, Ui side, string title, Inventory from, string empty, string one, string all, Action<ushort, int> move)
-    {
-        side.Heading(title);
-        Egui.Containers.ScrollArea.Vertical.MaxHeight(ctx.ContentRect.Height * 0.55f).Show(side, list =>
-        {
-            var items = from.Items;
-            if (items.Count == 0) list.ColoredLabel(Color32.FromGray(150), empty);
-            foreach (var (block, count) in items)
-                list.Horizontal(row =>
-                {
-                    // The buttons come first so they all line up.
-                    if (row.Button(one).Clicked) move(block, 1);
-                    if (row.Button(all).Clicked) move(block, count);
-                    var (rect, _) = row.AllocateExactSize(new EVec2(HotbarIcons.Size, HotbarIcons.Size), Sense.Hover);
-                    if (icons.Get(ctx, registry, block) is { } icon)
-                        row.Painter.Image(icon, rect, Rect.FromTwoPos(new EPos2(0, 0), new EPos2(1, 1)), Color32.White);
-                    row.Label($"{count}× {registry.GetDisplayName(block)}");
-                });
-        });
-    }
+    private static void Rows(Ui menu, string id, Action<Ui> content) =>
+        Egui.Containers.ScrollArea.Vertical.IdSalt(id).MaxHeight(ThreeRows).Show(menu, content);
 }

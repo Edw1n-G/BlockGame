@@ -36,8 +36,8 @@ public sealed class HudState
     public double? SecondsSinceNotice { get; set; }
     /// <summary>The walking player's inventory; null while flying (unlimited blocks).</summary>
     public Inventory? Inventory { get; set; }
-    /// <summary>How many of a block the walking player carries; null while flying.</summary>
-    public int? CarriedCount(ushort blockId) => Inventory?.Count(blockId);
+    /// <summary>How many lie in a slot of the walking player's bar; null for an empty slot and while flying.</summary>
+    public int? CountOnBar(int slot) => Inventory?.Slots[slot] is { IsEmpty: false } stack ? stack.Count : null;
 
     // Hotbar.
     public string SelectedBlockName { get; set; } = "";

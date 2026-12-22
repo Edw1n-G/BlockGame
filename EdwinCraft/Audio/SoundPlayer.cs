@@ -18,6 +18,7 @@ public sealed unsafe class SoundPlayer : IDisposable
     private readonly Context* _context;
     private readonly uint[] _sources = new uint[SourceCount];
     private readonly Dictionary<string, uint[]> _buffers = [];
+    private readonly RoomEffect? _room;
     private readonly List<uint> _allBuffers = [];
     private readonly Random _random = new();
     private int _nextSource;
@@ -38,6 +39,7 @@ public sealed unsafe class SoundPlayer : IDisposable
             // Full volume within 4 blocks, then fading with distance.
             al.SetSourceProperty(_sources[i], SourceFloat.ReferenceDistance, 4f);
         }
+        _room = RoomEffect.TryCreate(al, _sources);
         _rain = new AmbientLoop(al, Buffers(SoundLibrary.RainLoop)[0], 0.8f);
         _crickets = new AmbientLoop(al, Buffers(SoundLibrary.CricketLoop)[0], 0.25f);
         _birds = new AmbientLoop(al, Buffers(SoundLibrary.BirdLoop)[0], 0.3f);
@@ -127,8 +129,12 @@ public sealed unsafe class SoundPlayer : IDisposable
             al.SetSourceProperty(_source, SourceInteger.Buffer, (int)buffer);
         }
 
+        /// <summary>Share of the loop that gets to the listener, 0 to 1.</summary>
+        public float Outside { private get; set; } = 1;
+
         public void SetLoudness(float loudness)
         {
+            loudness *= Outside;
             if (loudness <= 0)
             {
                 if (_playing) _al.SourceStop(_source);
@@ -149,6 +155,13 @@ public sealed unsafe class SoundPlayer : IDisposable
 
     /// <summary>Overall volume 0..1 (the listener gain scales every source).</summary>
     public void SetVolume(float volume) => _al.SetListenerProperty(ListenerFloat.Gain, Math.Clamp(volume, 0f, 1f));
+
+    /// <summary>What the space around the listener does to sounds: one-off sounds echo, loops from outside get quieter, music stays as it is.</summary>
+    public void SetRoom(RoomEffect.Room room)
+    {
+        _room?.Set(room);
+        _rain.Outside = _crickets.Outside = _birds.Outside = room.Outside;
+    }
 
     /// <summary>Moves the listener to the viewing camera.</summary>
     public void SetListener(Vector3 position, Vector3 front, Vector3 up)
@@ -231,6 +244,7 @@ public sealed unsafe class SoundPlayer : IDisposable
             _al.SourceStop(source);
             _al.DeleteSource(source);
         }
+        _room?.Dispose();
         _rain.Dispose();
         _crickets.Dispose();
         if (_musicBuffer != 0)

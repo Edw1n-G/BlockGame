@@ -233,13 +233,13 @@ public sealed unsafe class Gpu : IDisposable
 
     // ---- Drawing ----
 
-    /// <summary>Draws into <paramref name="target"/> from now on, all of it.</summary>
-    public void SetTarget(RenderTarget target)
+    /// <summary>Draws into <paramref name="target"/> from now on, all of it. Null ends drawing until the next frame begins.</summary>
+    public void SetTarget(RenderTarget? target)
     {
         if (_target == target) return;
         if (_target != null) FinishDrawing();
         _target = target;
-        SetArea(0, 0, target.Width, target.Height);
+        if (target != null) SetArea(0, 0, target.Width, target.Height);
     }
 
     /// <summary>

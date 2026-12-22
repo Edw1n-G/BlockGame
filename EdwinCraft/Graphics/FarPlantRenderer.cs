@@ -60,9 +60,9 @@ public sealed unsafe class FarPlantRenderer : IDisposable
         var pictures = new GpuTexture(_gpu, Format.R8G8B8A8Unorm, PictureSize, PictureSize, sampling, GpuTexture.MipsFor(PictureSize, PictureSize),
             layers: (uint)Math.Max(1, sprites.Count), usage: ImageUsageFlags.ColorAttachmentBit);
         using var depth = new GpuTexture(_gpu, GpuTexture.DepthFormat, PictureSize, PictureSize, Sampling.Nearest, usage: ImageUsageFlags.DepthStencilAttachmentBit);
-        var previous = _gpu.Target;
         for (int i = 0; i < sprites.Count; i++) TakePicture(trees, sprites.Skeleton(i), i, new RenderTarget(pictures, depth, layer: (uint)i));
-        _gpu.SetTarget(previous);
+        // Taken while a world opens, between two frames.
+        _gpu.SetTarget(null);
         pictures.GenerateMips();
         return pictures;
     }

@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using EdwinCraft.Core.Characters;
 using EdwinCraft.Core.Vegetation;
 using EdwinCraft.Graphics;
@@ -58,6 +59,52 @@ public class ObjectCullingTests
         var tree = new TreeBatchMesh { Origin = new(0, 0, 5), BoundsMin = new(-3, 0, -3), BoundsMax = new(3, 15, 3) };
         Assert.False(tree.IsVisible(frustum, new(0, 2, 0)));
         Assert.True(tree.IsVisibleTurned(frustum, new(0, 2, 0)));
+    }
+
+    private static bool Near(Vector3 a, Vector3 b) => Vector3.Distance(a, b) < 1e-3f;
+
+    [Fact]
+    public void OcclusionBox_IsRelativeToTheViewer_AndHoldsWindAndEveryFallingAngle()
+    {
+        var viewer = new Vector3(100, 50, -20);
+        var tree = new TreeBatchMesh { Origin = new(110, 40, -40), BoundsMin = new(-3, 0, -2), BoundsMax = new(3, 15, 2) };
+        var standing = tree.OcclusionBox(viewer, turned: false);
+        Assert.Equal(tree.Origin + tree.BoundsMin - new Vector3(TreeBatchMesh.WindReach) - viewer, standing.Low, Near);
+        Assert.Equal(tree.Origin + tree.BoundsMax + new Vector3(TreeBatchMesh.WindReach) - viewer, standing.High, Near);
+
+        var turned = tree.OcclusionBox(viewer, turned: true);
+        for (int step = 0; step < 16; step++)
+            foreach (var axis in new[] { Vector3.UnitX, Vector3.UnitZ, Vector3.Normalize(new(1, 0, 1)) })
+                for (int i = 0; i < 8; i++)
+                {
+                    var corner = new Vector3((i & 1) != 0 ? 3 : -3, (i & 2) != 0 ? 15 : 0, (i & 4) != 0 ? 2 : -2);
+                    var p = tree.Origin - viewer + Vector3.Transform(corner, Matrix4x4.CreateFromAxisAngle(axis, MathF.PI * step / 8));
+                    Assert.Equal(p, Vector3.Clamp(p, turned.Low, turned.High));
+                }
+    }
+
+    [Fact]
+    public void OcclusionTypes_MatchTheirGpuLayout()
+    {
+        Assert.Equal(32, Marshal.SizeOf<OcclusionBox>());
+        Assert.Equal(12, (int)Marshal.OffsetOf<OcclusionBox>("<DepthPull>k__BackingField"));
+        Assert.Equal(16, (int)Marshal.OffsetOf<OcclusionBox>("<High>k__BackingField"));
+        // occlusion.comp clears the second word of either command.
+        Assert.Equal(16, Marshal.SizeOf<DrawArraysIndirectCommand>());
+        Assert.Equal(20, Marshal.SizeOf<DrawElementsIndirectCommand>());
+        Assert.Equal(4, (int)Marshal.OffsetOf<DrawArraysIndirectCommand>("InstanceCount"));
+        Assert.Equal(4, (int)Marshal.OffsetOf<DrawElementsIndirectCommand>("InstanceCount"));
+    }
+
+    [Theory]
+    [InlineData("cull.comp")]
+    [InlineData("occlusion.comp")]
+    public void OcclusionShaders_IncludeTheSharedTest(string file)
+    {
+        string source = Shader.ReadSource(Path.Combine(AppContext.BaseDirectory, "Graphics", "Shader", file));
+        Assert.DoesNotContain("#include", source);
+        Assert.StartsWith("#version", source);
+        Assert.Contains("bool isUnoccluded(vec3 low, vec3 high, float depthPull)", source);
     }
 
     [Fact]

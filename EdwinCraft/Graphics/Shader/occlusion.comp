@@ -1,0 +1,25 @@
+#version 460 core
+
+// Occlusion culling of objects drawn after the terrain (ObjectOcclusion): sets the instance count of an object's
+// indirect draw command to 0 when the terrain in the depth pyramid hides its box. The commands never leave the GPU, so
+// the result is this frame's own and nothing visible is ever missing.
+layout(local_size_x = 64) in;
+
+#include "occlusion.glsl"
+
+// Must match OcclusionBox. low.w: depth pull, high.w: unused.
+struct Box { vec4 low; vec4 high; };
+layout(std430, binding = 0) readonly buffer Boxes { Box boxes[]; };
+// Array and element commands both hold the instance count in their second word.
+layout(std430, binding = 1) buffer Commands { uint words[]; };
+
+uniform int uCount;
+uniform int uCommandWords;
+
+void main()
+{
+    uint index = gl_GlobalInvocationID.x;
+    if (index >= uint(uCount)) return;
+    Box box = boxes[index];
+    if (!isUnoccluded(box.low.xyz, box.high.xyz, box.low.w)) words[index * uint(uCommandWords) + 1u] = 0u;
+}

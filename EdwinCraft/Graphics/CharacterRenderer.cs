@@ -18,6 +18,10 @@ public sealed class CharacterRenderer : IDisposable
     private readonly Shader _shader;
     private readonly Dictionary<CharacterModel, (uint Vao, uint Vbo, uint Count, uint Texture, Vector3 Center, float Radius)> _meshes = new(ReferenceEqualityComparer.Instance);
     private uint _white;
+    private readonly uint _commandBuffer;
+    private readonly List<CharacterDraw> _visible = [];
+    private readonly List<DrawArraysIndirectCommand> _commands = [];
+    private readonly List<OcclusionBox> _boxes = [];
     private readonly Matrix4x4[] _parts = new Matrix4x4[CharacterModel.MaxParts];
 
     /// <summary>Direction towards the light: high and a little to the side, so the faceted shapes read.</summary>
@@ -29,6 +33,7 @@ public sealed class CharacterRenderer : IDisposable
         string dir = Path.Combine(AppContext.BaseDirectory, "Graphics", "Shader");
         _shader = new Shader(gl, Path.Combine(dir, "character.vert"), Path.Combine(dir, "character.frag"));
         _white = CreateTexture([255, 255, 255, 255], 1, 1);
+        _commandBuffer = gl.CreateBuffer();
     }
 
     /// <summary>Light that reaches faces turned away from the sun: high, since textures carry their own shading.</summary>
@@ -37,11 +42,15 @@ public sealed class CharacterRenderer : IDisposable
     /// <summary>
     /// Draws <paramref name="characters"/> with the camera at <paramref name="cameraPosition"/>, leaving out those outside
     /// <paramref name="culling"/> (the player's frustum, whose camera is at <paramref name="cullingPosition"/>); null draws all.
+    /// With <paramref name="occlusion"/>, those the terrain hides are left out, too.
     /// </summary>
     public void Draw(IReadOnlyList<CharacterDraw> characters, Vector3 cameraPosition, Matrix4x4 view, Matrix4x4 projection,
-        float daylight, Vector3 fogColor, float fogStart, float fogEnd, Frustum? culling = null, Vector3 cullingPosition = default)
+        float daylight, Vector3 fogColor, float fogStart, float fogEnd, Frustum? culling = null, Vector3 cullingPosition = default,
+        ObjectOcclusion? occlusion = null)
     {
-        if (characters.Count == 0) return;
+        SelectVisible(characters, culling, cullingPosition);
+        if (_visible.Count == 0) return;
+        CullOccluded(occlusion);
         var viewRotation = view;
         viewRotation.M41 = viewRotation.M42 = viewRotation.M43 = 0;
         _shader.Use();
@@ -54,15 +63,10 @@ public sealed class CharacterRenderer : IDisposable
         _shader.SetUniform("uFogColor", fogColor);
         _shader.SetUniform("uFogStart", fogStart);
         _shader.SetUniform("uFogEnd", fogEnd);
-        foreach (var c in characters)
+        for (int d = 0; d < _visible.Count; d++)
         {
-            var (vao, _, count, texture, center, radius) = MeshFor(c.Model);
-            if (count == 0) continue;
-            if (culling is { } frustum)
-            {
-                var place = Placement(c, EdwinCraft.Core.Common.WorldWrap.NearestImage(c.Feet, cullingPosition));
-                if (!frustum.IntersectsSphere(Vector3.Transform(center, place), radius * c.Model.Scale)) continue;
-            }
+            var c = _visible[d];
+            var (vao, _, _, texture, _, _) = MeshFor(c.Model);
             int n = Math.Min(c.Pose.Length, _parts.Length);
             for (int i = 0; i < n; i++) _parts[i] = c.Model.InverseRest[i] * c.Pose[i];
             _gl.ActiveTexture(TextureUnit.Texture0);
@@ -72,9 +76,38 @@ public sealed class CharacterRenderer : IDisposable
             _shader.SetUniform("uModel", Placement(c, feet));
             _shader.SetUniform("uFlash", c.Flash);
             _gl.BindVertexArray(vao);
-            _gl.DrawArrays(PrimitiveType.Triangles, 0, count);
+            unsafe { _gl.DrawArraysIndirect(PrimitiveType.Triangles, (void*)(d * sizeof(DrawArraysIndirectCommand))); }
         }
         _gl.BindVertexArray(0);
+        _gl.BindBuffer(BufferTargetARB.DrawIndirectBuffer, 0);
+    }
+
+    // The characters in view, with a draw command and a box relative to the culling camera for each.
+    private void SelectVisible(IReadOnlyList<CharacterDraw> characters, Frustum? culling, Vector3 cullingPosition)
+    {
+        _visible.Clear();
+        _commands.Clear();
+        _boxes.Clear();
+        foreach (var c in characters)
+        {
+            var (_, _, count, _, center, radius) = MeshFor(c.Model);
+            if (count == 0) continue;
+            var middle = Vector3.Transform(center, Placement(c, EdwinCraft.Core.Common.WorldWrap.NearestImage(c.Feet, cullingPosition)));
+            float reach = radius * c.Model.Scale;
+            if (culling is { } frustum && !frustum.IntersectsSphere(middle, reach)) continue;
+            _visible.Add(c);
+            _commands.Add(new() { Count = count, InstanceCount = 1 });
+            _boxes.Add(OcclusionBox.Around(middle - cullingPosition, new Vector3(reach)));
+        }
+    }
+
+    // Uploads the commands and leaves them bound for the draws; the GPU empties those of hidden characters.
+    private unsafe void CullOccluded(ObjectOcclusion? occlusion)
+    {
+        fixed (DrawArraysIndirectCommand* p = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_commands))
+            _gl.NamedBufferData(_commandBuffer, (nuint)(_commands.Count * sizeof(DrawArraysIndirectCommand)), p, GLEnum.StreamDraw);
+        occlusion?.Cull(_commandBuffer, sizeof(DrawArraysIndirectCommand) / sizeof(uint), System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_boxes));
+        _gl.BindBuffer(BufferTargetARB.DrawIndirectBuffer, _commandBuffer);
     }
 
     private static Matrix4x4 Placement(in CharacterDraw c, Vector3 feet)
@@ -159,6 +192,7 @@ public sealed class CharacterRenderer : IDisposable
     {
         ClearMeshes();
         _gl.DeleteTexture(_white);
+        _gl.DeleteBuffer(_commandBuffer);
         _shader.Dispose();
     }
 }

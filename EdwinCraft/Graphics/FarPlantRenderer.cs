@@ -35,6 +35,9 @@ public sealed unsafe class FarPlantRenderer : IDisposable
     private uint[] _commands = new uint[256 * 4];
 
     private int _drawnTiles;
+    // Middle and half size of each listed tile's plants, relative to the player.
+    private readonly List<(Vector3 Middle, Vector3 Half)> _bounds = [];
+    private readonly List<OcclusionBox> _boxes = [];
 
     public FarPlantRenderer(GL gl, TreeRenderer trees, PlantSprites sprites)
     {
@@ -169,11 +172,16 @@ public sealed unsafe class FarPlantRenderer : IDisposable
     }
 
     /// <summary>Starts the list of tiles to draw.</summary>
-    public void Begin() => _drawnTiles = 0;
-
-    /// <summary>Adds a tile's plants to the list.</summary>
-    public void Draw(int start, int count)
+    public void Begin()
     {
+        _drawnTiles = 0;
+        _bounds.Clear();
+    }
+
+    /// <summary>Adds a tile's plants to the list, with the box around them relative to the player.</summary>
+    public void Draw(int start, int count, Vector3 middle, Vector3 half)
+    {
+        _bounds.Add((middle, half));
         int c = _drawnTiles * 4;
         if (c == _commands.Length) Array.Resize(ref _commands, _commands.Length * 2);
         _commands[c] = VerticesPerPlant;
@@ -191,6 +199,14 @@ public sealed unsafe class FarPlantRenderer : IDisposable
     {
         if (_drawnTiles == 0) return;
         fixed (uint* p = _commands) _gl.NamedBufferData(_commandBuffer, (nuint)(_drawnTiles * 4 * sizeof(uint)), p, GLEnum.StreamDraw);
+        var center = WorldWrap.NearestImage(player, frame.ViewerPosition) - frame.ViewerPosition;
+        float depthPull = PullCells / (8f * lod1Distance);
+        if (frame.Occlusion is { } occlusion)
+        {
+            _boxes.Clear();
+            foreach (var (middle, half) in _bounds) _boxes.Add(OcclusionBox.Around(middle + center, half, depthPull));
+            occlusion.Cull(_commandBuffer, 4, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_boxes));
+        }
         var viewRotation = frame.View;
         viewRotation.M41 = viewRotation.M42 = viewRotation.M43 = 0;
         _shader.Use();
@@ -198,12 +214,12 @@ public sealed unsafe class FarPlantRenderer : IDisposable
         _shader.SetUniform("uProjection", frame.Projection);
         _shader.SetUniform("uExtents[0]", _extents);
         _shader.SetUniform("uPlayer", player);
-        _shader.SetUniform("uCenter", WorldWrap.NearestImage(player, frame.ViewerPosition) - frame.ViewerPosition);
+        _shader.SetUniform("uCenter", center);
         _shader.SetUniform("uPeriod", (float)WorldWrap.PeriodBlocks);
         _shader.SetUniform("uNearEnd", nearEnd);
         _shader.SetUniform("uNearVertical", nearVertical);
         _shader.SetUniform("uFarEnd", farEnd);
-        _shader.SetUniform("uDepthPull", PullCells / (8f * lod1Distance));
+        _shader.SetUniform("uDepthPull", depthPull);
         _shader.SetUniform("uPictures", 0);
         _shader.SetUniform("uDaylight", frame.Daylight);
         _shader.SetUniform("uFogColor", frame.FogColor);

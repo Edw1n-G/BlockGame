@@ -24,6 +24,7 @@ public sealed class Ambience : IGameSystem
     private readonly WorldClock _clock;
     private readonly Func<int, int, Biome>? _biomeAt;
     private readonly Footsteps _footsteps = new();
+    private readonly Surroundings _surroundings = new();
     private long _lastInWater = System.Diagnostics.Stopwatch.GetTimestamp(); // no splash when a world starts in the water
     private bool _paused;
 
@@ -71,8 +72,19 @@ public sealed class Ambience : IGameSystem
         _sound.SetBirds(BirdLoudness(daylight, rain, on, eye.Y < TerrainGenerator.SeaLevel || eye.Y > Rain.SnowLine));
         _sound.SetRain(RainLoudness(rain, Precipitation.At(_biomeAt?.Invoke((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Z)) ?? Biome.Meadow, eye.Y), on,
             _world.IsFluid((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z))));
+        HearRoom(eye);
         PlayFootsteps();
     }
+
+    private void HearRoom(Vector3 ear)
+    {
+        _surroundings.Update(ear, IsWall);
+        bool underWater = _world.IsFluid((int)MathF.Floor(ear.X), (int)MathF.Floor(ear.Y), (int)MathF.Floor(ear.Z));
+        _sound.SetRoom(RoomEffect.Room.For(_surroundings.Enclosure, _surroundings.Size, underWater));
+    }
+
+    // Not World.IsSolidForMovement: that takes chunks that are not loaded for solid, and the open sky would echo.
+    private bool IsWall(int x, int y, int z) => _world.GetBlockAt(x, y, z) is var block && block != 0 && _registry.IsSolid(block);
 
     /// <summary>
     /// How loud the rain loop plays: the rain intensity, much quieter for snow, and

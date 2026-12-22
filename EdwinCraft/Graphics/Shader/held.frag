@@ -4,11 +4,12 @@ in vec3 fragTexture;
 in float fragLight;
 uniform sampler2DArray uTexture;
 uniform float uDaylight;
+uniform float uGlow; // Brightness of a block that gives light, which also shows its sides evenly; 0 for the others.
 out vec4 outColor;
 
 void main()
 {
     vec4 texel = texture(uTexture, fragTexture);
     if (texel.a < 0.5) discard; // Glass and leaves: holes instead of blending.
-    outColor = vec4(texel.rgb * fragLight * uDaylight, 1.0);
+    outColor = vec4(texel.rgb * max(fragLight * uDaylight, uGlow), 1.0);
 }

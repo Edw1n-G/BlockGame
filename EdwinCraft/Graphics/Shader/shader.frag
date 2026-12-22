@@ -21,6 +21,10 @@ uniform float uFogStart;
 uniform float uFogEnd;
 // Day-night light multiplier (1 at day).
 uniform float uDaylight;
+#include "carried_light.glsl"
+#include "add_light.glsl"
+uniform ivec3 uCameraBlock;
+uniform vec3 uCameraFraction;
 // Texture layers of grass tops and leaves, tinted by region so large meadows and forests are not one flat green; -1 for none.
 uniform float uGrassLayer;
 uniform float uLeavesLayer;
@@ -106,6 +110,7 @@ void main()
     // Lanterns light their surroundings with a warm colour; whichever is brighter, daylight or lantern light, wins.
     float blockLight = clamp(fragBlockLight, 0.0, 1.0);
     vec3 light = max(vec3(uDaylight), blockLight * blockLight * vec3(1.0, 0.82, 0.55) * 1.1);
+    light = addLight(light, carriedLight(fragWorld - vec3(uCameraBlock) - uCameraFraction));
     // Corner values lie in 0..1; clamp in case a driver still evaluates slightly outside the face.
     vec3 color = texColor.rgb * clamp(fragbrightness, 0.0, 1.0) * light;
     if (uFogEnd > 0.0)

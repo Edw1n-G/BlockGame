@@ -87,6 +87,9 @@ public class PlayerCharacter : IDisposable
     public ushort SelectedBlockId => _selectedBlockId ??= Registry.GetRoleBlock(BlockRoles.StartingBlock) is var start and not 0
         ? start : (ushort)Math.Min(1, Registry.BlockCount - 1);
 
+    /// <summary>The block in the hand: the selected one, or 0 while walking without any of it.</summary>
+    public ushort HeldBlockId => IsWalking && Inventory.Count(SelectedBlockId) == 0 ? (ushort)0 : SelectedBlockId;
+
     /// <summary>Name of the block placed by the place action.</summary>
     public string SelectedBlockName => Registry.GetBlockName(SelectedBlockId) ?? "?";
 

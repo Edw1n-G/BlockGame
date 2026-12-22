@@ -30,6 +30,10 @@ public class ShaderManager : IDisposable
     public Vector3 FogColor { get; set; } = new(100f / 255f, 149f / 255f, 237f / 255f);
     /// <summary>Terrain light multiplier from the day cycle; 1 is full daylight.</summary>
     public float Daylight { get; set; } = 1;
+    /// <summary>Light in the player's hand: world position and brightness in [0, 1]; see carried_light.glsl.</summary>
+    public Vector4 CarriedLight { get; set; }
+    /// <summary><see cref="CarriedLight"/> relative to the viewing camera of the last <see cref="Use"/> call, as the shaders take it.</summary>
+    public Vector4 RelativeCarriedLight { get; private set; }
     /// <summary>Vertical field of view in degrees, used for both the player and debug cameras.</summary>
     public float FieldOfView { get; set; } = 45f;
     /// <summary>Texture layer drawn see-through (water) by a program built with FLUID_DITHER; -1 for none.</summary>
@@ -113,6 +117,8 @@ public class ShaderManager : IDisposable
         _shader.SetUniform("uFogStart", FogEnd * FogStartFraction);
         _shader.SetUniform("uFogEnd", FogEnd);
         _shader.SetUniform("uDaylight", Daylight);
+        RelativeCarriedLight = new Vector4(Origin.Relative(CarriedLight.AsVector3()), CarriedLight.W);
+        _shader.SetUniform("uCarriedLight", RelativeCarriedLight);
         if (FluidLayer >= 0) _shader.SetUniform("uFluidLayer", FluidLayer);
         _shader.SetUniform("uGrassLayer", GrassLayer);
         _shader.SetUniform("uLeavesLayer", LeavesLayer);

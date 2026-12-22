@@ -467,7 +467,7 @@ public sealed class Trees : IGameSystem, IAimTarget
         _renderer.FadeVertical = VerticalScale;
         float wind = 1 + 1.6f * Math.Clamp(RainIntensity?.Invoke() ?? 0, 0, 1);
         _renderer.Draw(_draws, frame.ViewerPosition, frame.View, frame.Projection, frame.Daylight, frame.FogColor, frame.FogStart, frame.FogEnd,
-            (float)(_time % 3600), wind, Highlight(), frame.Occlusion);
+            (float)(_time % 3600), wind, Highlight(), frame.Occlusion, frame.CarriedLight);
         _far.Draw(frame, _eye, Radius, VerticalScale);
     }
 

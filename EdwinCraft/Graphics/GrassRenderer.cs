@@ -67,6 +67,7 @@ internal sealed unsafe class GrassRenderer : IDisposable
         _shader.SetUniform("uTexture", 0);
         _shader.SetUniform("uGrassLayer", (float)_grassLayer);
         _shader.SetUniform("uDaylight", terrain.Daylight);
+        _shader.SetUniform("uCarriedLight", terrain.RelativeCarriedLight);
         _shader.SetUniform("uFogColor", terrain.FogColor);
         _shader.SetUniform("uFogStart", terrain.FogEnd * ShaderManager.FogStartFraction);
         _shader.SetUniform("uFogEnd", terrain.FogEnd);

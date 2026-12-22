@@ -267,6 +267,7 @@ public class Renderer : IDisposable
         // Wrapped hourly so the float keeps its precision in long sessions (moving textures jump once an hour).
         _activeShader.AnimationTime = (float)(_cloudClock.Elapsed.TotalSeconds % 3600);
         _activeShader.FieldOfView = settings.FieldOfView * (Zoomed ? ZoomFactor : 1 + SprintFovBoost * SprintFovBlend);
+        _activeShader.CarriedLight = CarriedLight;
         Frustum frustum = _activeShader.Use(_gl, _camera, ViewCamera);
         if (settings.SkyGradient && _sky != null && !CameraInWater && !CameraInLava)
         {
@@ -323,7 +324,7 @@ public class Renderer : IDisposable
                 (ViewCamera ?? _camera).Position, _activeShader.Daylight, _activeShader.FogColor,
                 _activeShader.FogEnd * ShaderManager.FogStartFraction, _activeShader.FogEnd, ViewportHeight,
                 EdwinCraft.Window.WindowSetup.Window.FramebufferSize.Y, CameraInWater, _terrainTexture, frustum, _camera.Position,
-                _pagedMeshes?.Culler?.Objects);
+                _pagedMeshes?.Culler?.Objects, _activeShader.RelativeCarriedLight);
             foreach (var pass in _passes) pass.Draw(frame);
         }
 
@@ -437,6 +438,8 @@ public class Renderer : IDisposable
 
     /// <summary>Time of day (see <see cref="DayCycle"/>); null keeps full daylight and the original sky.</summary>
     public float? TimeOfDay { get; set; }
+    /// <summary>Light in the player's hand: world position and brightness in [0, 1].</summary>
+    public System.Numerics.Vector4 CarriedLight { get; set; }
 
     /// <summary>Whether the viewing camera is inside water: short blue fog, no sky.</summary>
     public bool CameraInWater { get; set; }

@@ -159,7 +159,7 @@ public sealed class TreeRenderer : IDisposable
     /// </summary>
     public void Draw(IReadOnlyList<(TreeBatchMesh Mesh, Matrix4x4 Model)> batches, Vector3 cameraPosition, Matrix4x4 view, Matrix4x4 projection,
         float daylight, Vector3 fogColor, float fogStart, float fogEnd, float time, float wind, TreeHighlight? highlight,
-        ObjectOcclusion? occlusion = null)
+        ObjectOcclusion? occlusion = null, Vector4 carriedLight = default)
     {
         if (batches.Count == 0) return;
         if (occlusion != null) CullOccluded(batches, cameraPosition, occlusion);
@@ -172,6 +172,7 @@ public sealed class TreeRenderer : IDisposable
         _shader.SetUniform("uAmbient", 0.5f);
         _shader.SetUniform("uTexture", 0);
         _shader.SetUniform("uDaylight", daylight);
+        _shader.SetUniform("uCarriedLight", carriedLight);
         _shader.SetUniform("uFogColor", fogColor);
         _shader.SetUniform("uFogStart", fogStart);
         _shader.SetUniform("uFogEnd", fogEnd);

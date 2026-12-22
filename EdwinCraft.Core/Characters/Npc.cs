@@ -80,6 +80,8 @@ public sealed class Npc : Entity
     /// <summary>What it strolls around: where it appeared, or its herd's first member did.</summary>
     public Vector3 Home { get; internal set; }
     public bool Walking { get; private set; }
+    /// <summary>Velocity that moves it out of characters it overlaps, see <see cref="Crowding"/>.</summary>
+    public Vector2 Crowd { get; internal set; }
     /// <summary>Horizontal speed reached in the last update, in blocks per second.</summary>
     public float Speed { get; private set; }
 
@@ -153,7 +155,8 @@ public sealed class Npc : Entity
             bool facingHeading = MathF.Abs(AngleDifference(Yaw, _heading)) < 1.2f;
             if (facingHeading && !Body.InFluid && (_isFluid(Floor(ahead.X), Floor(feet.Y), Floor(ahead.Z)) || _isFluid(Floor(ahead.X), Floor(feet.Y) - 1, Floor(ahead.Z))))
                 _heading = AngleDifference(0, Yaw + MathF.PI);
-            jump = Body.InFluid || _blockedSeconds > 0.3f;
+            // A neighbour in the way is no ledge to hop onto.
+            jump = Body.InFluid || _blockedSeconds > 0.3f && Crowd == Vector2.Zero;
         }
 
         var before = Body.Position;
@@ -164,7 +167,7 @@ public sealed class Npc : Entity
         float walk = noseBlocked ? 0 : speed;
         if (noseBlocked && !tailBlocked && Blocked(forward, size.Front, 0)) walk = -BackOffSpeed;
         else if (tailBlocked && !noseBlocked && speed == 0) walk = BackOffSpeed;
-        Body.Step(seconds, forward * walk + _push, jump && !noseBlocked);
+        Body.Step(seconds, forward * walk + _push + Crowd, jump && !noseBlocked);
         var moved = Body.Position - before;
         Speed = seconds > 0 ? new Vector2(moved.X, moved.Z).Length() / seconds : 0;
 

@@ -91,6 +91,9 @@ In blocks, after `scale`. `width` (below 1) and `height` (below 2) are the physi
 when its nose meets a wall, and steps away when it turned into one. Punches hit the whole length. The player's own body
 does not use this block.
 
+NPCs that overlap push each other apart gently, along this whole length, and give way to the player (`Crowding`). It is
+no hard collision, so the player can always walk through a herd.
+
 ## Parts (shape-built characters)
 
 ```json

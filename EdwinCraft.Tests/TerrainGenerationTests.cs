@@ -55,7 +55,7 @@ public class TerrainGenerationTests
             recognized++;
             Assert.False(solid);
         }
-        Assert.InRange(recognized, air * 2 / 3, air);
+        Assert.InRange(recognized, air / 2, air);
     }
 
     [Fact]

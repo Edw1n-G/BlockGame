@@ -27,6 +27,10 @@ public sealed class EguiPainter : SilkIntegration
     private readonly Gpu _gpu;
     private readonly Vulkan.Shader _shader;
     private readonly Dictionary<TextureId, GpuTexture> _textures = [];
+    // What the last run made, to draw it again without asking Egui.
+    private readonly List<(Rect Clip, Mesh Mesh)> _drawn = [];
+    private readonly List<TextureId> _unused = [];
+    private float _scale = 1;
 
     public EguiPainter(Gpu gpu, Context context, IWindow window, IInputContext input) : base(context, window, input)
     {
@@ -36,18 +40,31 @@ public sealed class EguiPainter : SilkIntegration
 
     protected override void DrawOutput(in FullOutput output)
     {
+        // Egui is done with these after the run before, but that may have been drawn until now.
+        foreach (var id in _unused)
+            if (_textures.Remove(id, out var texture)) texture.Dispose();
+        _unused.Clear();
+        _unused.AddRange(output.TexturesDelta.Free);
         foreach (var (id, changes) in output.TexturesDelta.Set)
             foreach (var change in changes)
                 Update(id, change);
 
+        _scale = output.PixelsPerPoint;
+        _drawn.Clear();
+        foreach (var clipped in EguiContext.Tessellate([.. output.Shapes], _scale))
+            if (clipped.Primitive.Inner is Primitive.Mesh { Value: var mesh }) _drawn.Add((clipped.ClipRect, mesh));
+        DrawAgain();
+    }
+
+    /// <summary>Draws what the last run made.</summary>
+    public void DrawAgain()
+    {
         var (width, height) = (_gpu.Target.Width, _gpu.Target.Height);
-        float scale = output.PixelsPerPoint;
-        _shader.SetUniform("uScreenSize", new Vector2(width, height) / scale);
-        foreach (var clipped in EguiContext.Tessellate([.. output.Shapes], scale))
+        _shader.SetUniform("uScreenSize", new Vector2(width, height) / _scale);
+        foreach (var (clip, mesh) in _drawn)
         {
-            if (clipped.Primitive.Inner is not Primitive.Mesh { Value: var mesh }) continue;
-            int left = Pixel(clipped.ClipRect.Min.X, 0, width), right = Pixel(clipped.ClipRect.Max.X, left, width);
-            int top = Pixel(clipped.ClipRect.Min.Y, 0, height), bottom = Pixel(clipped.ClipRect.Max.Y, top, height);
+            int left = Pixel(clip.Min.X, 0, width), right = Pixel(clip.Max.X, left, width);
+            int top = Pixel(clip.Min.Y, 0, height), bottom = Pixel(clip.Max.Y, top, height);
             if (left == right || top == bottom || mesh.Indices.Length == 0) continue;
             _gpu.SetClip(left, top, (uint)(right - left), (uint)(bottom - top));
             _shader.SetTexture("uTexture", _textures[mesh.TextureId]);
@@ -55,10 +72,7 @@ public sealed class EguiPainter : SilkIntegration
         }
         _gpu.SetClip(0, 0, width, height);
 
-        foreach (var id in output.TexturesDelta.Free)
-            if (_textures.Remove(id, out var texture)) texture.Dispose();
-
-        int Pixel(float point, int least, uint most) => Math.Clamp((int)MathF.Round(point * scale), least, (int)most);
+        int Pixel(float point, int least, uint most) => Math.Clamp((int)MathF.Round(point * _scale), least, (int)most);
     }
 
     private void Update(TextureId id, ImageDelta change)

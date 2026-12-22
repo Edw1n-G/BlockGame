@@ -6,8 +6,8 @@ namespace EdwinCraft.Networking;
 /// <summary>
 /// Relays tree changes between players. The server does not grow trees itself (every client places the same forest
 /// from the seed); it checks that a change is near the sender (<see cref="MaxReach"/>) and under the rate limit, keeps
-/// it for players who join later and sends it to everyone, the sender included. Kept in memory only: after a server
-/// restart the trees are whole again (the clients' own saved forests keep their cuts). Owner-thread only.
+/// it for players who join later and sends it to everyone, the sender included. The dedicated server saves
+/// <see cref="History"/> and gives it back with <see cref="Restore"/>. Owner-thread only.
 /// </summary>
 public sealed class ServerTrees
 {
@@ -19,7 +19,8 @@ public sealed class ServerTrees
 
     private readonly Func<int, PlayerSimState?> _stateOf;
     private readonly List<TreeEvent> _history = new();
-    private readonly HashSet<TreeEvent> _known = new();
+    // The changes since the last planting, per tree column.
+    private readonly Dictionary<(int X, int Z), HashSet<TreeEvent>> _known = new();
     private readonly List<TreeEvent> _accepted = new();
     private readonly Dictionary<int, (float Tokens, double At)> _buckets = new();
     private double _now;
@@ -27,6 +28,8 @@ public sealed class ServerTrees
     public ServerTrees(Func<int, PlayerSimState?> stateOf) => _stateOf = stateOf;
 
     public int Count => _history.Count;
+    /// <summary>Every kept change, oldest first.</summary>
+    public IReadOnlyList<TreeEvent> History => _history;
     public long Rejected { get; private set; }
 
     public void Advance(double seconds) => _now += Math.Max(0, seconds);
@@ -41,16 +44,37 @@ public sealed class ServerTrees
             float distance = new Vector2(e.X + 0.5f - state.Eye.X, e.Z + 0.5f - state.Eye.Z).Length();
             if (distance > MaxReach || tokens < 1) { Rejected++; continue; }
             tokens -= 1;
-            if (!_known.Add(e)) continue; // Already happened (two players cut the same branch).
-            _history.Add(e);
-            _accepted.Add(e);
-            if (_history.Count > MaxHistory)
-            {
-                _known.Remove(_history[0]);
-                _history.RemoveAt(0);
-            }
+            if (Keep(e)) _accepted.Add(e);
         }
         _buckets[sender.PlayerId] = (tokens, _now);
+    }
+
+    /// <summary>Takes back changes from before a restart, oldest first; joining players get them, nobody else does.</summary>
+    public void Restore(IEnumerable<TreeEvent> events)
+    {
+        foreach (var e in events) Keep(e);
+    }
+
+    /// <summary>False when it already happened (two players cut the same branch).</summary>
+    private bool Keep(TreeEvent e)
+    {
+        var column = (e.X, e.Z);
+        if (!_known.TryGetValue(column, out var known)) _known[column] = known = new();
+        if (!known.Add(e)) return false;
+        if (e.Kind == TreeEventKind.Plant)
+        {
+            // A new tree stands here: the same cuts can happen again.
+            known.Clear();
+            known.Add(e);
+        }
+        _history.Add(e);
+        if (_history.Count > MaxHistory)
+        {
+            var oldest = _history[0];
+            _history.RemoveAt(0);
+            if (_known.TryGetValue((oldest.X, oldest.Z), out var old) && old.Remove(oldest) && old.Count == 0) _known.Remove((oldest.X, oldest.Z));
+        }
+        return true;
     }
 
     public void Remove(int playerId) => _buckets.Remove(playerId);

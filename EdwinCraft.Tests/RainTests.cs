@@ -1,6 +1,7 @@
 using System.Numerics;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Settings;
+using EdwinCraft.Core.Terrain.Generation;
 
 namespace EdwinCraft.Tests;
 
@@ -26,9 +27,9 @@ public class RainTests
         Assert.True(rain.Count > Rain.MaxDrops / 2);
         foreach (var d in rain.Drops)
         {
-            Assert.InRange(d.X, camera.X - Rain.Radius, camera.X + Rain.Radius);
-            Assert.InRange(d.Z, camera.Z - Rain.Radius, camera.Z + Rain.Radius);
-            Assert.InRange(d.Y, camera.Y - Rain.SpawnHeight, camera.Y + Rain.SpawnHeight);
+            Assert.InRange(d.Position.X, camera.X - Rain.Radius, camera.X + Rain.Radius);
+            Assert.InRange(d.Position.Z, camera.Z - Rain.Radius, camera.Z + Rain.Radius);
+            Assert.InRange(d.Position.Y, camera.Y - Rain.SpawnHeight, camera.Y + Rain.SpawnHeight);
         }
 
         // A roof right above the camera: drops spawned in or falling into it disappear.
@@ -45,23 +46,64 @@ public class RainTests
     [Fact]
     public void AboveTheSnowLineDropsAreSnowAndFallSlowly()
     {
-        Assert.True(Rain.IsSnow(new Vector3(0, Rain.SnowLine + 1, 0)));
-        Assert.False(Rain.IsSnow(new Vector3(0, Rain.SnowLine, 0)));
-
         bool Open(int x, int y, int z) => false;
         var high = new Rain(seed: 3);
         var camera = new Vector3(0, Rain.SnowLine + 40, 0);
         high.Update(1 / 60f, camera, 1, Open);
         var before = high.Drops.ToArray();
-        Assert.All(before, d => Assert.True(Rain.IsSnow(d)));
+        Assert.All(before, d => Assert.True(d.Snow));
         high.Update(0.5f, camera, 0, Open);
-        Assert.Equal(before[0].Y - Rain.SnowFallSpeed * 0.5f, high.Drops[0].Y, 3);
+        Assert.Equal(before[0].Position.Y - Rain.SnowFallSpeed * 0.5f, high.Drops[0].Position.Y, 3);
 
         var low = new Rain(seed: 3);
         low.Update(1 / 60f, new Vector3(0, 0, 0), 1, Open);
-        float y = low.Drops[0].Y;
+        float y = low.Drops[0].Position.Y;
         low.Update(0.1f, new Vector3(0, 0, 0), 0, Open);
-        Assert.Equal(y - Rain.FallSpeed * 0.1f, low.Drops[0].Y, 3);
+        Assert.Equal(y - Rain.FallSpeed * 0.1f, low.Drops[0].Position.Y, 3);
+    }
+
+    [Theory]
+    [InlineData(Biome.Meadow, 0f, PrecipitationKind.Rain)]
+    [InlineData(Biome.Snowy, 0f, PrecipitationKind.Snow)]
+    [InlineData(Biome.Desert, 0f, PrecipitationKind.None)]
+    [InlineData(Biome.Forest, Rain.SnowLine, PrecipitationKind.Rain)]
+    [InlineData(Biome.Forest, Rain.SnowLine + 1, PrecipitationKind.Snow)]
+    [InlineData(Biome.Desert, Rain.SnowLine + 1, PrecipitationKind.Snow)] // the generator puts snow there too
+    public void WhatFallsMatchesTheGround(Biome biome, float y, PrecipitationKind expected) =>
+        Assert.Equal(expected, Precipitation.At(biome, y));
+
+    [Fact]
+    public void AtABiomeBorderEachSideGetsItsOwnWeather()
+    {
+        var rain = new Rain(seed: 4, biomeAt: (x, _) => x < 0 ? Biome.Snowy : x < 8 ? Biome.Desert : Biome.Meadow);
+        for (int i = 0; i < 30; i++) rain.Update(1 / 60f, Vector3.Zero, 1, (_, _, _) => false);
+        var drops = rain.Drops.ToArray();
+        Assert.Contains(drops, d => d.Snow);
+        Assert.Contains(drops, d => !d.Snow);
+        // A flake may sway a little over the border, rain falls straight down.
+        Assert.All(drops, d => Assert.True(d.Snow ? d.Position.X < 1 : d.Position.X >= 8));
+    }
+
+    [Fact]
+    public void RainSplashesOnGroundAndWaterAndSnowDoesNot()
+    {
+        bool Below(int x, int y, int z) => y < 0;
+        bool Nothing(int x, int y, int z) => false;
+        foreach (bool water in new[] { false, true })
+        {
+            var rain = new Rain(seed: 5);
+            for (int i = 0; i < 90; i++) rain.Update(1 / 60f, new Vector3(0, 2, 0), 1, water ? Nothing : Below, water ? Below : Nothing);
+            Assert.InRange(rain.SplashCount, 1, Rain.MaxSplashes);
+            Assert.All(rain.Splashes.ToArray(), s => Assert.Equal(0.02f, s.Position.Y, 3));
+            Assert.All(rain.Drops.ToArray(), d => Assert.True(d.Position.Y >= 0));
+            rain.Update(Rain.SplashSeconds, new Vector3(0, 2, 0), 0, Nothing);
+            Assert.Equal(0, rain.SplashCount);
+        }
+
+        var snow = new Rain(seed: 5, biomeAt: (_, _) => Biome.Snowy);
+        for (int i = 0; i < 600; i++) snow.Update(1 / 60f, new Vector3(0, 2, 0), 1, Below);
+        Assert.True(snow.Count > 0);
+        Assert.Equal(0, snow.SplashCount);
     }
 
     [Fact]

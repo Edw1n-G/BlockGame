@@ -4,7 +4,7 @@ using Silk.NET.OpenGL;
 
 namespace EdwinCraft.Graphics.Passes;
 
-/// <summary>Rain and snow drops; not drawn under water.</summary>
+/// <summary>Rain, its splashes and snow; not drawn under water.</summary>
 public sealed class RainPass(GL gl, Rain rain) : IRenderPass
 {
     private readonly RainRenderer _renderer = new(gl);
@@ -12,7 +12,7 @@ public sealed class RainPass(GL gl, Rain rain) : IRenderPass
 
     public void Draw(in FrameContext frame)
     {
-        if (rain.Count == 0 || frame.CameraInWater) return;
+        if (rain.Count + rain.SplashCount == 0 || frame.CameraInWater) return;
         _renderer.Draw(rain, frame.Origin, frame.View, frame.Projection,
             (frame.FogColor * 0.5f + new Vector3(0.4f)) * frame.Daylight, new Vector3(0.95f) * frame.Daylight);
     }

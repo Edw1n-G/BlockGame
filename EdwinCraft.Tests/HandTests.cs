@@ -41,6 +41,17 @@ public class HandTests
         Assert.InRange(Vector3.Distance(middle, holding + new Vector3(0, -1, 5)), 0, 0.2f);
         Assert.True(middle.X < 0); // The right side: +X is the character's left.
 
+        // What is small or fills half a cell sits in the hand too, not a hand's breadth below it.
+        foreach (ushort id in Enumerable.Range(1, session.BlockRegistry.BlockCount - 1).Select(i => (ushort)i))
+        {
+            var shape = session.BlockRegistry.ShapeOf(id);
+            var boxes = EdwinCraft.Core.Blocks.BlockShapes.Boxes(shape);
+            if (boxes.Length != 1 || shape == EdwinCraft.Core.Blocks.BlockShape.UpperHalf) continue; // Upper halves are never carried.
+            var middleOfBox = new Vector3(0, (boxes[0].MinY + boxes[0].MaxY) / 2 - 0.5f, 0);
+            var at = Vector3.Transform(middleOfBox, EdwinCraft.Graphics.Passes.CarriedBlockPass.Shaped(session.BlockRegistry, id));
+            Assert.InRange(MathF.Abs(at.Y), 0, 0.001f);
+        }
+
         figure.Play("punch");
         Run();
         var punch = Hand();

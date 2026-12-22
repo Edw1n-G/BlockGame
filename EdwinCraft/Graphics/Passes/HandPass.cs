@@ -65,13 +65,7 @@ public sealed class HandPass(GL gl, CharacterModel? player, HandMotion motion, B
     {
         for (int i = 0; i < _layers.Length; i++) _layers[i] = blocks.Get(motion.Block, Faces[i]);
         var shape = blocks.ShapeOf(motion.Block);
-        // A door shows the picture of the whole leaf on its sides.
-        var size = blocks.IsDoor(motion.Block) ? new Vector3(0.7f, 1.4f, Door.Thickness) : Vector3.One;
-        // A small block would be lost in the hand.
-        if (shape == BlockShape.Small) size *= 1.7f;
-        // What fills only the lower part of its cell lies in the middle of the hand, not low.
-        float raise = shape == BlockShape.LowerHalf ? 0.25f : shape == BlockShape.Small ? 0.3f : 0;
-        var place = Matrix4x4.CreateTranslation(0, raise, 0) * Matrix4x4.CreateScale(BlockSize * size) * Matrix4x4.CreateRotationY(0.6f) * Matrix4x4.CreateRotationX(0.12f)
+        var place = CarriedBlockPass.Shaped(blocks, motion.Block) * Matrix4x4.CreateScale(BlockSize) * Matrix4x4.CreateRotationY(0.6f) * Matrix4x4.CreateRotationX(0.12f)
             * Matrix4x4.CreateTranslation(hand + new Vector3(-0.015f, 0.055f, -0.03f));
         _shader.Use();
         _shader.SetUniform("uModel", place * move);

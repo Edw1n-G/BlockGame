@@ -27,6 +27,8 @@ public sealed class BlockParticles
         /// <summary>A drop: gone as soon as it touches the ground or falls back into a fluid.</summary>
         public bool Wet;
         public bool Resting;
+        /// <summary>Share of its edge a smaller piece (a crumb) lacks, in 0..1; 0 for the usual size.</summary>
+        public float Smaller;
     }
 
     private readonly Particle[] _particles = new Particle[MaxParticles];
@@ -63,7 +65,8 @@ public sealed class BlockParticles
     /// <param name="outward">Fastest speed away from the center, in blocks per second.</param>
     /// <param name="up">Fastest upward speed.</param>
     /// <param name="wet">Drops instead of solid pieces, see <see cref="Particle.Wet"/>.</param>
-    public void Burst(Vector3 center, float textureLayer, int count, float outward, float up, bool wet)
+    /// <param name="smaller">See <see cref="Particle.Smaller"/>.</param>
+    public void Burst(Vector3 center, float textureLayer, int count, float outward, float up, bool wet, float smaller = 0)
     {
         for (int i = 0; i < count; i++)
         {
@@ -77,7 +80,8 @@ public sealed class BlockParticles
                 Age = Next(0f, 0.4f),
                 Layer = textureLayer,
                 TextureOffset = new Vector2(_random.Next(4) * 0.25f, _random.Next(4) * 0.25f),
-                Wet = wet
+                Wet = wet,
+                Smaller = smaller
             };
         }
     }

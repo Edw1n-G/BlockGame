@@ -42,15 +42,25 @@ public sealed class CarriedBlockPass(GL gl, IReadOnlyList<CharacterDraw> charact
         if (ready) gl.BindVertexArray(0);
     }
 
+    /// <summary>Brings a block, as the unit cube around the origin, into the form it is carried in.</summary>
+    internal static Matrix4x4 Shaped(BlockRegistry blocks, ushort block)
+    {
+        // A door shows the picture of the whole leaf on its sides.
+        var size = blocks.IsDoor(block) ? new Vector3(0.7f, 1.4f, Door.Thickness) : Vector3.One;
+        var shape = blocks.ShapeOf(block);
+        // A small block would be lost in the hand.
+        if (shape == BlockShape.Small) size *= 1.7f;
+        // What fills only the lower part of its cell lies in the middle of the hand, not low.
+        float raise = shape == BlockShape.LowerHalf ? 0.25f : shape == BlockShape.Small ? 0.3f : 0;
+        return Matrix4x4.CreateTranslation(0, raise, 0) * Matrix4x4.CreateScale(size);
+    }
+
     /// <summary>Places the unit cube around the origin in a character's hand, relative to <paramref name="viewer"/>.</summary>
     internal static Matrix4x4 InHand(in CharacterDraw c, Vector3 palm, BlockRegistry blocks, Vector3 viewer)
     {
-        var size = blocks.IsDoor(c.Held) ? new Vector3(0.7f, 1.4f, Door.Thickness) : Vector3.One;
-        // A small block would be lost in the hand.
-        if (blocks.ShapeOf(c.Held) == BlockShape.Small) size *= 1.7f;
         var feet = WorldWrap.NearestImage(c.Feet, viewer) - viewer;
         int forearm = c.Model.PartIndex(FirstPersonArm.LowerPart);
-        return Matrix4x4.CreateScale(size * Size / c.Model.Scale)
+        return Shaped(blocks, c.Held) * Matrix4x4.CreateScale(Size / c.Model.Scale)
             // Level while the forearm is held up.
             * Matrix4x4.CreateRotationX(CharacterAnimator.HoldAngle)
             // In the forearm's space the arm hangs down: the block sits before the palm.

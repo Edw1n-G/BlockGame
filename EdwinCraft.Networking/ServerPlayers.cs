@@ -70,6 +70,9 @@ public sealed class ServerPlayers
         e.Epoch++;
     }
 
+    /// <summary>Puts a player who died at <paramref name="feet"/>, or at their spawn when null.</summary>
+    public void Respawn(int playerId, System.Numerics.Vector3? feet) => Teleport(playerId, feet ?? _spawn(playerId).Feet);
+
     /// <summary>
     /// Shoves a player (a punch): walking bodies move by <paramref name="offset"/> through collision and are thrown up
     /// with <paramref name="lift"/>; flying players just move. Not a teleport: the client corrects its prediction.

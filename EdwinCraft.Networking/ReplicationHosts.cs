@@ -37,6 +37,7 @@ public sealed class PlayerReplicationServer : IDisposable
             Combat.Remove(player.PlayerId);
             Trees.Remove(player.PlayerId);
             Clock?.Remove(player.PlayerId);
+            _respawnedAt.Remove(player.PlayerId);
         };
         network.PacketReceived += (player, packet) =>
         {
@@ -45,6 +46,7 @@ public sealed class PlayerReplicationServer : IDisposable
             else if (packet is HitPacket hit) Combat.Admit(player, hit);
             else if (packet is TreeEditsPacket trees) Trees.Admit(player, trees);
             else if (packet is SleepPacket sleep) Clock?.Sleep(player, sleep);
+            else if (packet is RespawnPacket respawn) Respawn(player, respawn);
         };
     }
 
@@ -69,6 +71,21 @@ public sealed class PlayerReplicationServer : IDisposable
 
     public NetworkServer Network { get; }
     public ServerPlayers Players { get; }
+
+    /// <summary>Ticks between two respawns of a player. Looking up a bed can generate terrain, so nobody may ask for it all the time.</summary>
+    public const uint RespawnTicks = PlayerSimulation.TickRate;
+    private readonly Dictionary<int, uint> _respawnedAt = new();
+
+    /// <summary>Whether a block is a bed a player can come back to; null means nobody has one.</summary>
+    public Func<int, int, int, bool>? IsBed { get; set; }
+
+    private void Respawn(ConnectedPlayer player, RespawnPacket packet)
+    {
+        if (_respawnedAt.TryGetValue(player.PlayerId, out uint last) && Players.Tick - last < RespawnTicks) return;
+        _respawnedAt[player.PlayerId] = Players.Tick;
+        bool bed = packet.Bed is { } b && IsBed?.Invoke(b.X, b.Y, b.Z) == true;
+        Players.Respawn(player.PlayerId, bed ? new System.Numerics.Vector3(packet.Bed!.Value.X + 0.5f, packet.Bed.Value.Y + 1, packet.Bed.Value.Z + 0.5f) : null);
+    }
 
     /// <summary>Polls the network and runs the fixed ticks due for <paramref name="seconds"/> of real time.</summary>
     public void Update(double seconds)

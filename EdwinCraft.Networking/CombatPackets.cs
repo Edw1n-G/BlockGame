@@ -18,3 +18,12 @@ public sealed record PlayerHitPacket(uint ConnectionGeneration, int AttackerId, 
 {
     public override PacketId Id => PacketId.PlayerHit;
 }
+
+/// <summary>
+/// Client → server: the player died and wants to come back, at the <paramref name="Bed"/> they last slept in if it still
+/// stands (the server checks), else at the spawn. The new place arrives with the next snapshot.
+/// </summary>
+public sealed record RespawnPacket(uint ConnectionGeneration, (int X, int Y, int Z)? Bed) : Packet
+{
+    public override PacketId Id => PacketId.Respawn;
+}

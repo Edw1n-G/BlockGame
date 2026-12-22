@@ -91,6 +91,7 @@ public sealed class Multiplayer : IGameSystem
         _replication = new PlayerReplicationClient(join.Client, world.IsSolidForMovement, world.IsFluid);
         movement.NetworkDriven = true;
         rules.Changed += OnLocalChange;
+        player.RespawnOnServer = SendRespawn;
         join.Client.PacketReceived += OnPacket;
     }
 
@@ -113,6 +114,11 @@ public sealed class Multiplayer : IGameSystem
     public void SendHit(int targetId)
     {
         if (!_ended && _replication.Network.Welcome is { } welcome) _replication.Network.Send(new HitPacket(welcome.ConnectionGeneration, targetId));
+    }
+
+    private void SendRespawn((int X, int Y, int Z)? bed)
+    {
+        if (_replication.Network.Welcome is { } welcome) _replication.Network.Send(new RespawnPacket(welcome.ConnectionGeneration, bed));
     }
 
     /// <summary>Raised for every tree change the server relays (other players' and this player's own echo).</summary>
@@ -212,6 +218,7 @@ public sealed class Multiplayer : IGameSystem
             // The server is gone: play on locally.
             _ended = true;
             _movement.NetworkDriven = false;
+            _player.RespawnOnServer = null;
             _cast?.UpdateRemotePlayers(seconds, []);
             Console.WriteLine($"[Multiplayer] {Status}");
             return;
@@ -219,11 +226,13 @@ public sealed class Multiplayer : IGameSystem
         if (_replication.Players is not { HasState: true } players) return;
         float alpha = (float)Math.Clamp(_replication.TickAlpha, 0, 1);
         var feet = Vector3.Lerp(players.PreviousPredicted.Feet, players.Predicted.Feet, alpha);
-        _player.SetPosition(feet + new Vector3(0, PlayerBody.EyeHeight, 0));
+        _player.Follow(players.Predicted, feet, seconds, moved: players.Epoch != _epoch);
+        _epoch = players.Epoch;
         _cast?.UpdateRemotePlayers(seconds, players.RemotePlayers().Select(p => (p.PlayerId, p.Position, p.YawDegrees, p.Walking)).ToList());
     }
 
     private float _sinceWaitingCheck;
+    private byte _epoch;
 
     private PlayerReplicationClient.TickInput Sample()
     {
@@ -240,6 +249,7 @@ public sealed class Multiplayer : IGameSystem
     public void Exit()
     {
         _rules.Changed -= OnLocalChange;
+        _player.RespawnOnServer = null;
         _join.Client.PacketReceived -= OnPacket;
         _movement.NetworkDriven = false;
         var client = _join.Client;

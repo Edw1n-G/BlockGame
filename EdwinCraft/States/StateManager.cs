@@ -38,6 +38,7 @@ namespace EdwinCraft.States
         
         public void Run()
         {
+            VulkanDevice.RequireVulkan();
             WindowSetup.CreateWindow();
         
             WindowSetup.Window.Load += onLoad;
@@ -56,10 +57,11 @@ namespace EdwinCraft.States
 
         private void onLoad()
         {
-            var surface = WindowSetup.Window.VkSurface ?? throw new NotSupportedException("Vulkan is not available. Please update the graphics driver.");
+            var surface = WindowSetup.Window.VkSurface ?? throw VulkanException.Unsupported("Vulkan is not available. Please update the graphics driver.");
             _gpu = new Gpu(surface) { VSync = EdwinCraft.Core.Settings.GameSettings.Current.VSync };
             EdwinCraft.Core.Settings.GameSettings.Current.OnVSyncChanged += on => _gpu.VSync = on;
             Console.WriteLine($"[Graphics] {_gpu.Device.Description}");
+            EdwinCraft.Diagnostics.CrashReport.Graphics = _gpu.Device.Description;
             _inputContext = WindowSetup.Window.CreateInput();
             
             _inputManager = new InputManager();
@@ -129,6 +131,19 @@ namespace EdwinCraft.States
             _disposeWindowResources();
             _closed = true;
             return true;
+        }
+
+        /// <summary>Saves the world when an error is about to end the program.</summary>
+        public void SaveAfterError()
+        {
+            try
+            {
+                _currentState?.SaveAfterError();
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"The world could not be saved: {ex}");
+            }
         }
 
         /// <summary>Schedules a state transition for the end of the update callback.</summary>

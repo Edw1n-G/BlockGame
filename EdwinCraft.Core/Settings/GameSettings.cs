@@ -105,9 +105,10 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     /// <summary>Fill air below <c>TerrainGenerator.SeaLevel</c> with water.</summary>
     public bool Water { get; set; } = true;
 
-    /// <summary>Per-user default save root used by the game.</summary>
+    /// <summary>Per-user default save root used by the game. The folder need not exist yet.</summary>
     public static string DefaultSaveDirectory =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EdwinCraft", "saves");
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
+            Environment.SpecialFolderOption.DoNotVerify), "EdwinCraft", "saves");
     
     // Graphics
     /// <summary>Horizontal distance fog at the render distance edge.</summary>

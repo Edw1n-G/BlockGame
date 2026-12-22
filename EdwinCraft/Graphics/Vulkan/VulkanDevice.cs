@@ -51,6 +51,13 @@ public sealed unsafe class VulkanDevice : IDisposable
     private ExtDebugUtils? _debug;
     private DebugUtilsMessengerEXT _messenger;
 
+    /// <summary>Fails when Vulkan itself is missing. To be asked before a window is made for it, which fails less clearly.</summary>
+    public static void RequireVulkan()
+    {
+        if (!NativeLibrary.TryLoad(OperatingSystem.IsWindows() ? "vulkan-1.dll" : "libvulkan.so.1", out _))
+            throw VulkanException.Unsupported("Vulkan is not installed. Please update the graphics driver.");
+    }
+
     /// <param name="window">Makes the surface to present to; null for a device that only draws into images.</param>
     public VulkanDevice(IVkSurface? window)
     {
@@ -59,7 +66,7 @@ public sealed unsafe class VulkanDevice : IDisposable
         if (window != null)
         {
             Surface = window.Create<AllocationCallbacks>(Instance.ToHandle(), null).ToSurface();
-            if (!Vk.TryGetInstanceExtension(Instance, out KhrSurface surfaces)) throw new NotSupportedException("Vulkan cannot draw to a window here.");
+            if (!Vk.TryGetInstanceExtension(Instance, out KhrSurface surfaces)) throw VulkanException.Unsupported("Vulkan cannot draw to a window here.");
             Surfaces = surfaces;
         }
         PickCard();
@@ -70,7 +77,7 @@ public sealed unsafe class VulkanDevice : IDisposable
     {
         uint version = 0;
         Check(Vk.EnumerateInstanceVersion(ref version));
-        if (version < Vk.Version13) throw new NotSupportedException("The game needs Vulkan 1.3. Please update the graphics driver.");
+        if (version < Vk.Version13) throw VulkanException.Unsupported("The game needs Vulkan 1.3. Please update the graphics driver.");
 
         var extensions = new List<string>();
         if (window != null)
@@ -109,6 +116,7 @@ public sealed unsafe class VulkanDevice : IDisposable
         SilkMarshal.Free(extensionNames);
         SilkMarshal.Free(layerNames);
         if (result == Result.ErrorLayerNotPresent) throw new NotSupportedException($"{ValidationVariable} is set, but the Vulkan validation layer is not installed.");
+        if (result == Result.ErrorIncompatibleDriver) throw VulkanException.Unsupported("No Vulkan driver was found. Please update the graphics driver.");
         Check(result);
         Instance = instance;
         if (validation && Vk.TryGetInstanceExtension(Instance, out _debug))
@@ -148,7 +156,7 @@ public sealed unsafe class VulkanDevice : IDisposable
             best = rank;
             (PhysicalDevice, QueueFamily, Properties) = (card, family, properties);
         }
-        if (best < 0) throw new NotSupportedException("No graphics card with Vulkan 1.3 was found. Please update the graphics driver.");
+        if (best < 0) throw VulkanException.Unsupported("No graphics card with Vulkan 1.3 was found. Please update the graphics driver.");
         var chosen = Properties;
         var depth = new PhysicalDeviceDepthStencilResolveProperties { SType = StructureType.PhysicalDeviceDepthStencilResolveProperties };
         var more = new PhysicalDeviceProperties2 { SType = StructureType.PhysicalDeviceProperties2, PNext = &depth };
@@ -189,7 +197,7 @@ public sealed unsafe class VulkanDevice : IDisposable
         var extensions = new List<string> { KhrPushDescriptor.ExtensionName };
         if (Surface.Handle != 0) extensions.Add(KhrSwapchain.ExtensionName);
         if (extensions.Find(e => !names.Contains(e)) is { } missing)
-            throw new NotSupportedException($"The graphics card '{Description}' lacks {missing}.");
+            throw VulkanException.Unsupported($"The graphics card '{Description}' lacks {missing}.");
         HasMemoryBudget = names.Contains(MemoryBudgetExtension);
         if (HasMemoryBudget) extensions.Add(MemoryBudgetExtension);
 
@@ -261,14 +269,14 @@ public sealed unsafe class VulkanDevice : IDisposable
 
         void Require(Bool32 feature, string name)
         {
-            if (!feature) throw new NotSupportedException($"The graphics card '{Description}' lacks the Vulkan feature {name}.");
+            if (!feature) throw VulkanException.Unsupported($"The graphics card '{Description}' lacks the Vulkan feature {name}.");
         }
     }
 
     /// <summary>Throws when a Vulkan call failed.</summary>
     public static void Check(Result result)
     {
-        if (result < 0) throw new InvalidOperationException($"Vulkan call failed: {result}");
+        if (result < 0) throw new VulkanException(result);
     }
 
     public void Dispose()

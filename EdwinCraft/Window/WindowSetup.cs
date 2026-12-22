@@ -12,6 +12,9 @@ public class WindowSetup
     /// <summary>Frame cap for the game loop; null while Silk paces the loop (frame benchmarks).</summary>
     internal static FramePacer? Pacer { get; private set; }
     
+    /// <summary>Wait per frame while the window is minimized; the world goes on.</summary>
+    internal const int MinimizedFrameMs = 50;
+
     public static void CreateWindow()
     {
         WindowOptions options = WindowOptions.Default;
@@ -60,6 +63,8 @@ public class WindowSetup
         window.Run(() =>
         {
             pacer?.WaitForNextFrame();
+            // Minimized, no picture is shown and so none waits for the screen: the game would run as fast as it can for nothing.
+            if (window.FramebufferSize is { X: 0 } or { Y: 0 }) Thread.Sleep(MinimizedFrameMs);
             window.DoEvents();
             if (!window.IsClosing) window.DoUpdate();
             if (!window.IsClosing) window.DoRender();

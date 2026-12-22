@@ -303,6 +303,7 @@ public class Game : IStates
         try
         {
             _playerRenderer.TimeOfDay = _context.Settings.DayNight ? _clock.TimeOfDay : null;
+            _playerRenderer.MoonPhase = DayCycle.MoonPhase(_clock.WeatherSeconds, _context.Settings.DayLengthSeconds);
             _playerRenderer.Zoomed = _benchmark == null && !_paused && _inputManager.IsActionPressed(Actions.Zoom);
             bool sprinting = _benchmark == null && !_paused && DebugCamera == null &&
                 _inputManager.IsActionPressed(Actions.Sprint) && _inputManager.IsActionPressed(Actions.Forward);

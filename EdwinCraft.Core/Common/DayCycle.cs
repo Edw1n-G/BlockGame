@@ -54,6 +54,23 @@ public static class DayCycle
         return Vector3.Normalize(new Vector3(MathF.Sin(angle), -MathF.Cos(angle), 0.25f));
     }
 
+    /// <summary>How far the sky has turned since midnight, in radians; the stars turn with the sun and the moon.</summary>
+    public static float SkyAngle(float time) => Wrap(time) * MathF.Tau;
+
+    /// <summary>Days from one full moon to the next.</summary>
+    public const int MoonDays = 8;
+
+    /// <summary>
+    /// Phase of the moon in [0, 1): 0 is new, 0.5 full. Takes the seconds a world has run (<see cref="WorldClock.WeatherSeconds"/>,
+    /// which never jumps back); a new world starts at full moon, so its first night is a bright one.
+    /// </summary>
+    public static float MoonPhase(double worldSeconds, float dayLengthSeconds)
+    {
+        if (dayLengthSeconds <= 0) return 0.5f;
+        double phase = worldSeconds / (dayLengthSeconds * (double)MoonDays) + 0.5;
+        return (float)(phase - Math.Floor(phase));
+    }
+
     /// <summary>Advances the time of day by <paramref name="seconds"/> for a day of <paramref name="dayLengthSeconds"/>.</summary>
     public static float Advance(float time, double seconds, float dayLengthSeconds) =>
         dayLengthSeconds <= 0 ? Wrap(time) : Wrap(time + (float)(seconds / dayLengthSeconds));

@@ -273,6 +273,8 @@ public class Renderer : IDisposable
             float time = TimeOfDay ?? 0.5f;
             float cover = settings.Clouds ? Clouds.Cover(RainIntensity) : 0;
             var cloudColor = System.Numerics.Vector3.Lerp(_activeShader.FogColor, System.Numerics.Vector3.One * _activeShader.Daylight, 0.7f);
+            _sky.Angle = DayCycle.SkyAngle(time);
+            _sky.MoonPhase = MoonPhase;
             _sky.Draw(_activeShader.View, _activeShader.Projection, _activeShader.FogColor,
                 System.Numerics.Vector3.Lerp(DayCycle.ZenithColor(time) * (1 - RainDarkening * Math.Clamp(RainIntensity, 0, 1)), LightningSky, 0.5f * Lightning), DayCycle.SunDirection(time), DayCycle.Night(time),
                 cover, Clouds.Offset(_cloudClock.Elapsed.TotalSeconds), cloudColor);
@@ -437,6 +439,8 @@ public class Renderer : IDisposable
 
     /// <summary>Time of day (see <see cref="DayCycle"/>); null keeps full daylight and the original sky.</summary>
     public float? TimeOfDay { get; set; }
+    /// <summary>See <see cref="DayCycle.MoonPhase"/>.</summary>
+    public float MoonPhase { get; set; } = 0.5f;
 
     /// <summary>Whether the viewing camera is inside water: short blue fog, no sky.</summary>
     public bool CameraInWater { get; set; }

@@ -83,4 +83,28 @@ public class DayCycleTests
         Assert.Equal(120f, new GameSettings { DayLengthSeconds = 120 }.Clone().DayLengthSeconds);
         Assert.False(FrameBenchmarkOptions.Parse(["--benchmark", "--render-distance", "12"]).Settings().DayNight);
     }
+
+    [Fact]
+    public void TheMoonIsFullAtFirst_NewHalfACycleLater_AndRepeats()
+    {
+        const float day = 600;
+        Assert.Equal(0.5f, DayCycle.MoonPhase(0, day));
+        Assert.Equal(0.75f, DayCycle.MoonPhase(day * DayCycle.MoonDays / 4, day), 4);
+        Assert.Equal(0f, DayCycle.MoonPhase(day * DayCycle.MoonDays / 2, day), 4);
+        Assert.Equal(DayCycle.MoonPhase(1234, day), DayCycle.MoonPhase(1234 + 1000.0 * day * DayCycle.MoonDays, day), 3);
+        Assert.Equal(0.5f, DayCycle.MoonPhase(1234, 0));
+    }
+
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(0.13f)]
+    [InlineData(0.9f)]
+    public void TheSkyTurnsWithTheSun(float time)
+    {
+        // The direction the sun has at midnight, turned by the angle, is where the sun is now.
+        var (sin, cos) = MathF.SinCos(DayCycle.SkyAngle(time));
+        var midnight = DayCycle.SunDirection(0);
+        var turned = new System.Numerics.Vector3(cos * midnight.X - sin * midnight.Y, sin * midnight.X + cos * midnight.Y, midnight.Z);
+        Assert.True((turned - DayCycle.SunDirection(time)).Length() < 1e-5f);
+    }
 }

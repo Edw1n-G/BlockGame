@@ -25,10 +25,10 @@ public sealed class BlockHighlight : IDisposable
 
     private static readonly Vector3 OutlineColor = new(0.05f);
 
-    public void Draw(Matrix4x4 view, Matrix4x4 projection, Vector3 block) => Draw(view, projection, block, 1f, OutlineColor);
+    public void Draw(Matrix4x4 view, Matrix4x4 projection, Vector3 block, float height = 1) => Draw(view, projection, block, new Vector3(1, height, 1), OutlineColor);
 
-    /// <summary>Outlines the cube from <paramref name="corner"/> with edge length <paramref name="size"/>.</summary>
-    public void Draw(Matrix4x4 view, Matrix4x4 projection, Vector3 corner, float size, Vector3 color)
+    /// <summary>Outlines the box from <paramref name="corner"/> with edges of <paramref name="size"/>.</summary>
+    public void Draw(Matrix4x4 view, Matrix4x4 projection, Vector3 corner, Vector3 size, Vector3 color)
     {
         _shader.Use();
         _shader.SetUniform("uView", view);
@@ -58,12 +58,13 @@ public sealed class BlockHighlight : IDisposable
     }
 
     /// <summary>Darkens the block with cracks that spread as <paramref name="progress"/> (0..1) grows, while it is being mined.</summary>
-    public void DrawCracks(Matrix4x4 view, Matrix4x4 projection, Vector3 block, float progress)
+    public void DrawCracks(Matrix4x4 view, Matrix4x4 projection, Vector3 block, float progress, float height = 1)
     {
         _crackShader.Use();
         _crackShader.SetUniform("uView", view);
         _crackShader.SetUniform("uProjection", projection);
         _crackShader.SetUniform("uBlock", block);
+        _crackShader.SetUniform("uHeight", height);
         _crackShader.SetUniform("uProgress", Math.Clamp(progress, 0f, 1f));
         _gl.Enable(EnableCap.Blend);
         _gl.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);

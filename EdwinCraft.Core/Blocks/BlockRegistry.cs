@@ -4,7 +4,7 @@ namespace EdwinCraft.Core.Blocks;
 /// <summary>Loads block definitions and texture paths, assigning block IDs and per-face texture layers without GPU access.</summary>
 public class BlockRegistry : IDisposable
 {
-    private sealed class BlockDefinition
+    private sealed record BlockDefinition
     {
         public required string Name { get; init; }
         public required ushort[] Layers { get; init; }
@@ -26,6 +26,7 @@ public class BlockRegistry : IDisposable
         public float Wobble { get; init; }
         public OreVein? Ore { get; init; }
         public string? Door { get; init; }
+        public Slab? Slab { get; init; }
     }
 
     private readonly Dictionary<string, ushort> _blockIdByName = new(StringComparer.OrdinalIgnoreCase);
@@ -135,6 +136,7 @@ public class BlockRegistry : IDisposable
         _fluidTable = null;
         _ores = null;
         _doorTable = null;
+        _slabTable = null;
     }
 
     /// <summary>Returns the texture layer for a block face; face indices must be in 0..5.</summary>
@@ -230,6 +232,27 @@ public class BlockRegistry : IDisposable
 
     /// <summary>What a door turns into when it is used (<c>properties.door</c>); 0 for other blocks.</summary>
     public ushort OtherDoor(ushort blockId) => DoorTable is var table && blockId < table.Length ? table[blockId] : (ushort)0;
+
+    private SlabHalf[]? _slabTable;
+    /// <summary>By ID: the half of its cell a slab fills, <see cref="SlabHalf.None"/> for every other block.</summary>
+    internal SlabHalf[] SlabTable
+    {
+        get
+        {
+            if (!_initialized) InitializeHeadless();
+            return _slabTable ??= _definitions.Select(d => d.Slab?.Half ?? SlabHalf.None).ToArray();
+        }
+    }
+
+    /// <summary>The half of its cell a block fills, <see cref="SlabHalf.None"/> for one that is no slab.</summary>
+    public SlabHalf SlabHalfOf(ushort blockId) => SlabTable is var table && blockId < table.Length ? table[blockId] : SlabHalf.None;
+
+    /// <summary>The slab a block is, with its other half and the whole block, or null.</summary>
+    public Slab? SlabOf(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].Slab : null;
+    }
 
     private bool[]? _fluidTable;
     /// <summary>Which block IDs are fluids (tagged <c>tag:fluid</c>): bodies swim in them, the crosshair looks through them.</summary>
@@ -441,6 +464,43 @@ public class BlockRegistry : IDisposable
 
             _blockIdByName[blockId] = id;
         }
+
+        // After all files, so that a new slab moves no other ID.
+        foreach (var (blockId, fullPath, block) in blocks)
+            if (NormalizeDisplayName(block.Properties?.Slab) is { } name) RegisterSlab(_blockIdByName[blockId], name, fullPath);
+    }
+
+    private void RegisterSlab(ushort full, string displayName, string sourcePath)
+    {
+        var whole = _definitions[full];
+        if (whole.IsFluid || whole.Door != null || whole.Falls)
+            throw new InvalidDataException($"{sourcePath}: a fluid, a door or a falling block cannot have a \"slab\".");
+        ushort top = (ushort)_definitions.Count, bottom = (ushort)(top + 1);
+        Add(whole.Name + "_slab_top", SlabHalf.Top);
+        Add(whole.Name + "_slab", SlabHalf.Bottom);
+
+        void Add(string name, SlabHalf half)
+        {
+            if (!_blockIdByName.TryAdd(name, (ushort)_definitions.Count))
+                throw new InvalidDataException($"{sourcePath}: \"slab\" needs the name '{name}', which another block has.");
+            var tags = new HashSet<string>(whole.Tags, StringComparer.OrdinalIgnoreCase) { Player.Hotbar.NotOnStartingBarTag };
+            foreach (string tag in tags)
+            {
+                if (!_blockIdsByTag.TryGetValue(tag, out var entries)) _blockIdsByTag[tag] = entries = new();
+                entries.Add((ushort)_definitions.Count);
+            }
+            _definitions.Add(whole with
+            {
+                Name = name,
+                DisplayName = displayName,
+                Tags = tags,
+                // Beside a slab one sees the blocks around it; grass goes on growing under one that hangs above it.
+                SeeThrough = true,
+                IsTransparent = half == SlabHalf.Top || whole.IsTransparent,
+                Ore = null,
+                Slab = new Slab(half, full, bottom, top)
+            });
+        }
     }
 
     private ushort[] ResolveLayers(string blockId, BlockDefinitionLoader.BlockTextureFaces textures, string sourcePath)
@@ -469,6 +529,8 @@ public class BlockRegistry : IDisposable
                 $"Unknown texture '{textureName}' for {blockId} face {faceName} in {sourcePath}: expected a PNG named like it in a Textures folder.");
         return layer;
     }
+
+    private static string? NormalizeDisplayName(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static string? NormalizeOptional(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim().ToLowerInvariant();

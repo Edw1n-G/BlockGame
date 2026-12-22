@@ -1,4 +1,5 @@
 using System.Numerics;
+using EdwinCraft.Core.Blocks;
 
 namespace EdwinCraft.Core.PhysicsSystem;
 
@@ -25,6 +26,7 @@ public sealed class PlayerBody
 
     private readonly Func<int, int, int, bool> _isSolid;
     private readonly Func<int, int, int, bool>? _isFluid;
+    private readonly Func<int, int, int, SlabHalf>? _slabAt;
     private readonly float _halfWidth, _height;
 
     /// <summary>Whether the body's lower half is in fluid.</summary>
@@ -36,14 +38,16 @@ public sealed class PlayerBody
     public bool OnGround { get; private set; }
 
     /// <param name="isSolid">Returns whether the block cell blocks movement; treat unloaded cells as solid.</param>
+    /// <param name="slabAt">Which half of a solid cell its block fills; every solid cell is whole when missing.</param>
     public PlayerBody(Vector3 feetPosition, Func<int, int, int, bool> isSolid, Func<int, int, int, bool>? isFluid = null,
-        float halfWidth = HalfWidth, float height = Height)
+        float halfWidth = HalfWidth, float height = Height, Func<int, int, int, SlabHalf>? slabAt = null)
     {
         Position = feetPosition;
         _isSolid = isSolid;
         _isFluid = isFluid;
         _halfWidth = halfWidth;
         _height = height;
+        _slabAt = slabAt;
     }
 
     public Vector3 EyePosition => Position + new Vector3(0, EyeHeight, 0);
@@ -73,10 +77,10 @@ public sealed class PlayerBody
         MinZ = feet.Z - halfWidth, MaxZ = feet.Z + halfWidth
     };
 
-    /// <summary>Whether the body overlaps the given block cell.</summary>
-    public bool Overlaps(int x, int y, int z) => Bounds.Intersects(new AABB
+    /// <summary>Whether the body overlaps the given block cell, or the half of it that a slab fills.</summary>
+    public bool Overlaps(int x, int y, int z, SlabHalf half = SlabHalf.None) => Bounds.Intersects(new AABB
     {
-        MinX = x, MinY = y, MinZ = z, MaxX = x + 1, MaxY = y + 1, MaxZ = z + 1
+        MinX = x, MinY = y + Slab.Low(half), MinZ = z, MaxX = x + 1, MaxY = y + Slab.High(half), MaxZ = z + 1
     });
 
     /// <summary>Throws the body up with <paramref name="speed"/> (a hit, a launch), unless it already rises faster.</summary>
@@ -152,12 +156,12 @@ public sealed class PlayerBody
     /// <summary>Highest ledge, in blocks, that walking climbs without jumping.</summary>
     public const float StepHeight = 1f;
 
-    // Repeats the horizontal move from StepHeight higher, then settles back down onto the ledge.
+    // Repeats the horizontal move from StepHeight higher (less under a low ceiling, enough for a slab), then settles back down onto the ledge.
     private bool TryStepUp(AABB box, float wantX, float wantZ, out Vector3 moved)
     {
         moved = default;
         float rise = MoveAxis(box, 1, StepHeight);
-        if (rise < StepHeight) return false;
+        if (rise <= Epsilon) return false;
         Offset(ref box, 1, rise);
         float dx = MoveAxis(box, 0, wantX);
         Offset(ref box, 0, dx);
@@ -180,14 +184,17 @@ public sealed class PlayerBody
         int y = Floor(box.MinY - Epsilon);
         for (int x = Floor(box.MinX + Epsilon); x <= Floor(box.MaxX - Epsilon); x++)
         for (int z = Floor(box.MinZ + Epsilon); z <= Floor(box.MaxZ - Epsilon); z++)
-            if (_isSolid(x, y, z)) return true;
+            if (_isSolid(x, y, z) && MathF.Abs(y + Slab.High(HalfAt(x, y, z)) - box.MinY) < 2 * Epsilon) return true;
         return false;
     }
+
+    private SlabHalf HalfAt(int x, int y, int z) => _slabAt?.Invoke(x, y, z) ?? SlabHalf.None;
 
     // Returns the allowed displacement along one axis, stopping at the first solid cell entered.
     private float MoveAxis(AABB box, int axis, float delta)
     {
         if (delta == 0) return 0;
+        if (axis == 1) return MoveVertically(box, delta);
         int a = (axis + 1) % 3, b = (axis + 2) % 3;
         int aMin = Floor(Min(box, a) + Epsilon), aMax = Floor(Max(box, a) - Epsilon);
         int bMin = Floor(Min(box, b) + Epsilon), bMax = Floor(Max(box, b) - Epsilon);
@@ -195,18 +202,42 @@ public sealed class PlayerBody
         {
             float edge = Max(box, axis);
             for (int c = Floor(edge - Epsilon) + 1; c <= Floor(edge + delta - Epsilon); c++)
-                if (LayerSolid(axis, c, a, aMin, aMax, b, bMin, bMax)) return Math.Max(0, c - edge);
+                if (LayerSolid(box, axis, c, a, aMin, aMax, b, bMin, bMax)) return Math.Max(0, c - edge);
         }
         else
         {
             float edge = Min(box, axis);
             for (int c = Floor(edge + Epsilon) - 1; c >= Floor(edge + delta + Epsilon); c--)
-                if (LayerSolid(axis, c, a, aMin, aMax, b, bMin, bMax)) return Math.Min(0, c + 1 - edge);
+                if (LayerSolid(box, axis, c, a, aMin, aMax, b, bMin, bMax)) return Math.Min(0, c + 1 - edge);
         }
         return delta;
     }
 
-    private bool LayerSolid(int axis, int c, int a, int aMin, int aMax, int b, int bMin, int bMax)
+    // Up and down the surfaces of slabs count, which also lie in the middle of a cell, even in the one the body is in.
+    private float MoveVertically(AABB box, float delta)
+    {
+        int xMin = Floor(box.MinX + Epsilon), xMax = Floor(box.MaxX - Epsilon);
+        int zMin = Floor(box.MinZ + Epsilon), zMax = Floor(box.MaxZ - Epsilon);
+        bool up = delta > 0;
+        float edge = up ? box.MaxY : box.MinY, end = edge + delta;
+        float? stop = null;
+        int step = up ? 1 : -1, last = Floor(up ? end - Epsilon : end + Epsilon);
+        for (int y = Floor(up ? edge - Epsilon : edge + Epsilon); stop == null && (up ? y <= last : y >= last); y += step)
+        for (int x = xMin; x <= xMax; x++)
+        for (int z = zMin; z <= zMax; z++)
+        {
+            if (!_isSolid(x, y, z)) continue;
+            var half = HalfAt(x, y, z);
+            float surface = y + (up ? Slab.Low(half) : Slab.High(half));
+            // Behind the edge: the body is already inside; beyond the end: not reached.
+            if (up ? surface < edge - Epsilon || surface >= end : surface > edge + Epsilon || surface <= end) continue;
+            stop = stop is not { } nearest ? surface : up ? MathF.Min(nearest, surface) : MathF.Max(nearest, surface);
+        }
+        if (stop is not { } at) return delta;
+        return up ? Math.Max(0, at - edge) : Math.Min(0, at - edge);
+    }
+
+    private bool LayerSolid(AABB box, int axis, int c, int a, int aMin, int aMax, int b, int bMin, int bMax)
     {
         Span<int> cell = stackalloc int[3];
         cell[axis] = c;
@@ -214,7 +245,9 @@ public sealed class PlayerBody
         for (int j = bMin; j <= bMax; j++)
         {
             cell[a] = i; cell[b] = j;
-            if (_isSolid(cell[0], cell[1], cell[2])) return true;
+            if (!_isSolid(cell[0], cell[1], cell[2])) continue;
+            var half = HalfAt(cell[0], cell[1], cell[2]);
+            if (box.MaxY > cell[1] + Slab.Low(half) + Epsilon && box.MinY < cell[1] + Slab.High(half) - Epsilon) return true;
         }
         return false;
     }

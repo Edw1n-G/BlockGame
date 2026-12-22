@@ -46,6 +46,11 @@ public static class BlockDefinitionLoader
         /// (not solid) and the other way round. A door is two blocks high and drawn as a leaf (see <see cref="Door"/>).
         /// </summary>
         public string? Door { get; set; }
+        /// <summary>
+        /// Gives the block two halves (<c>id_slab</c>, <c>id_slab_top</c>) with its textures and properties, and names them
+        /// for the player ("Stone Slab"); see <see cref="Blocks.Slab"/>.
+        /// </summary>
+        public string? Slab { get; set; }
         /// <summary>How many blocks a fluid spreads over a floor when it runs into a gap; 0 (the default) keeps it still.</summary>
         public int Flow { get; set; }
         /// <summary>Seconds a fluid with <see cref="Flow"/> takes for each block.</summary>

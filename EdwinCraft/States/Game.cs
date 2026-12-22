@@ -351,10 +351,12 @@ public class Game : IStates
                 _aimBlock = aim.Hit ? (aim.HitPosition.X, aim.HitPosition.Y, aim.HitPosition.Z) : null;
                 var target = _player.AimedTarget();
                 UpdateAimedBlock(target);
+                var slab = aim.Hit ? _context.World.SlabAt(aim.HitPosition.X, aim.HitPosition.Y, aim.HitPosition.Z) : SlabHalf.None;
                 // A tree or character in front of the block takes the aim: no block outline then.
                 _playerRenderer.HighlightedBlock = aim.Hit && target == null
-                    ? new System.Numerics.Vector3(aim.HitPosition.X, aim.HitPosition.Y, aim.HitPosition.Z)
+                    ? new System.Numerics.Vector3(aim.HitPosition.X, aim.HitPosition.Y + Slab.Low(slab), aim.HitPosition.Z)
                     : null;
+                _playerRenderer.HighlightHeight = Slab.High(slab) - Slab.Low(slab);
                 _playerRenderer.MiningProgress = _player.Mining.Target == _aimBlock ? _player.Mining.Progress : 0;
             }
             _playerRenderer.Render();

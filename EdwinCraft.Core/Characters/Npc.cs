@@ -99,8 +99,9 @@ public sealed class Npc : Entity
     /// <summary>Horizontal speed reached in the last update, in blocks per second.</summary>
     public float Speed { get; private set; }
 
-    public Npc(CharacterModel model, Vector3 feet, Func<int, int, int, bool> isSolid, Func<int, int, int, bool> isFluid, Random random)
-        : base(model, feet, isSolid, isFluid)
+    public Npc(CharacterModel model, Vector3 feet, Func<int, int, int, bool> isSolid, Func<int, int, int, bool> isFluid, Random random,
+        Func<int, int, int, Blocks.SlabHalf>? slabAt = null)
+        : base(model, feet, isSolid, isFluid, slabAt)
     {
         _random = random;
         _isSolid = isSolid;

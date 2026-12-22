@@ -3,6 +3,7 @@
 uniform mat4 uView;
 uniform mat4 uProjection;
 uniform vec3 uBlock;
+uniform float uHeight; // 0.5 for a slab
 out vec2 fragUv;
 flat out int fragFace;
 
@@ -22,8 +23,8 @@ void main()
     int face = gl_VertexID / 6;
     int corner = quad[gl_VertexID % 6];
     // Slightly larger than the block so the cracks sit on top of its faces.
-    vec3 position = uBlock + corners[face * 4 + corner] * 1.006 - 0.003;
-    fragUv = uvs[corner];
+    vec3 position = uBlock + corners[face * 4 + corner] * vec3(1.0, uHeight, 1.0) * 1.006 - 0.003;
+    fragUv = face >= 2 ? vec2(uvs[corner].x, (uvs[corner].y - 0.5) * uHeight + 0.5) : uvs[corner];
     fragFace = face;
     gl_Position = uProjection * uView * vec4(position, 1.0);
 }

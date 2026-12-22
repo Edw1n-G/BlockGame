@@ -3,7 +3,7 @@
 uniform mat4 uView;
 uniform mat4 uProjection;
 uniform vec3 uBlock;
-uniform float uSize;
+uniform vec3 uSize;
 
 // Twelve cube edges as line pairs; positions are generated, so no vertex buffer is bound.
 const vec3 edges[24] = vec3[24](

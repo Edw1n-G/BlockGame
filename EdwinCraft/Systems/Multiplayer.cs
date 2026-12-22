@@ -90,7 +90,7 @@ public sealed class Multiplayer : IGameSystem
         _cast = cast;
         _world = world;
         _rules = rules;
-        _replication = new PlayerReplicationClient(join.Client, world.IsSolidForMovement, world.IsFluid);
+        _replication = new PlayerReplicationClient(join.Client, world.IsSolidForMovement, world.IsFluid, slabAt: world.SlabAt);
         movement.NetworkDriven = true;
         rules.Changed += OnLocalChange;
         player.RespawnOnServer = SendRespawn;

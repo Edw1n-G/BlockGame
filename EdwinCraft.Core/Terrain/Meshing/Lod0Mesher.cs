@@ -62,6 +62,8 @@ public class Lod0Mesher : BaseMesher
         bool any = false;
         foreach (int slot in FaceNeighborhoodSlots)
             any = any || ContainsSeeThrough(neighborhood[slot], registry.SeeThroughIdArray);
+        // Slabs are see-through blocks with sides of their own; null when none is near.
+        SlabHalf[]? slabs = null;
         Span<uint> see = any ? stackalloc uint[RowMasks.Length] : default;
         Span<uint> occluders = stackalloc uint[RowMasks.Length];
         for (int row = 0; row < RowMasks.Length; row++) occluders[row] = ~air[row] & RowMasks.Padded;
@@ -75,7 +77,10 @@ public class Lod0Mesher : BaseMesher
                 for (uint rest = occluders[row]; rest != 0; rest &= rest - 1)
                 {
                     int bit = BitOperations.TrailingZeroCount(rest);
-                    if (seeThrough[BlockAt(neighborhood, x, y, bit - 1)]) see[row] |= 1u << bit;
+                    ushort id = BlockAt(neighborhood, x, y, bit - 1);
+                    if (!seeThrough[id]) continue;
+                    see[row] |= 1u << bit;
+                    if (registry.SlabTable[id] != SlabHalf.None) slabs = registry.SlabTable;
                 }
                 occluders[row] &= ~see[row];
             }
@@ -116,15 +121,28 @@ public class Lod0Mesher : BaseMesher
                         int bit = BitOperations.TrailingZeroCount(rest);
                         if (registry.IsDoor(blocks[blockRow + bit - 1])) visible &= ~(1u << bit);
                     }
-                if (visible != 0) AddRow(blocks, occluders, light, x, y, face, visible);
+                if (slabs != null && direction.Y != 0)
+                    // The inner side of a slab lies in its own cell, so no neighbour hides it; one on top of another of its
+                    // kind does not touch it either.
+                    for (uint rest = self & see[RowMasks.Index(x, y)]; rest != 0; rest &= rest - 1)
+                    {
+                        int bit = BitOperations.TrailingZeroCount(rest);
+                        ushort id = blocks[blockRow + bit - 1];
+                        if (slabs[id] != SlabHalf.None && (IsInner(slabs[id], direction.Y)
+                            || BlockAt(neighborhood, x, y + direction.Y, bit - 1) == id)) visible |= 1u << bit;
+                    }
+                if (visible != 0) AddRow(blocks, occluders, light, slabs, x, y, face, visible);
             }
         }
         starts[FaceGroups.Count] = (int)_faceCount;
         Groups = new FaceGroups(starts);
     }
 
+    // Whether the face up (1) or down (-1) of a slab is the one in the middle of its cell.
+    private static bool IsInner(SlabHalf half, int directionY) => half == (directionY > 0 ? SlabHalf.Bottom : SlabHalf.Top);
+
     /// <summary>Adds one face per set bit of <paramref name="visible"/> (bit z + 1) in the row (x, y).</summary>
-    private void AddRow(ushort[] blocks, ReadOnlySpan<uint> occluders, BlockLight? light, int x, int y, int face, uint visible)
+    private void AddRow(ushort[] blocks, ReadOnlySpan<uint> occluders, BlockLight? light, SlabHalf[]? slabs, int x, int y, int face, uint visible)
     {
         var (dx, dy, dz) = RowMasks.Directions[face];
         var aoTable = AoTables.AsSpan(face * 512, 512);
@@ -158,10 +176,19 @@ public class Lod0Mesher : BaseMesher
                 for (int v = 0; v < 3; v++)
                     around |= ((occluders[center + (u - 1) * RowMasks.Size + v - 1] >> bit) & 1) << (u * 3 + v);
             }
+            var half = slabs == null ? SlabHalf.None : slabs[blocks[blockRow + z]];
+            int openY = y + dy;
+            if (half != SlabHalf.None && dy != 0 && IsInner(half, dy))
+            {
+                // It looks into its own cell: the blocks beside the slab darken it, not those above.
+                openY = y;
+                int row = RowMasks.Index(x, y);
+                around = ((occluders[row - RowMasks.Size] >> z) & 7) | (((occluders[row] >> z) & 7) << 3) | (((occluders[row + RowMasks.Size] >> z) & 7) << 6);
+            }
             // The light of the open cell the face looks into.
-            uint blockLight = light == null ? 0u : light.At(x + dx, y + dy, z + dz);
+            uint blockLight = light == null ? 0u : light.At(x + dx, openY, z + dz);
             words[i] = position | ((uint)z << 8) | ((uint)_blockRegistry.Get(blocks[blockRow + z], face) << 15);
-            words[i + 1] = aoTable[(int)around] | ((blockLight & 15) << 8);
+            words[i + 1] = aoTable[(int)around] | ((blockLight & 15) << 8) | ((uint)half << 12);
         }
     }
 

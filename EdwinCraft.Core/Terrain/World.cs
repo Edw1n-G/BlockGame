@@ -19,6 +19,7 @@ public class World : IWorld
     private readonly bool[]? _solid;
     // Per block ID: whether it is a fluid (water, lava). Null without a registry: only _fluidId counts.
     private readonly bool[]? _fluid;
+    private readonly Blocks.SlabHalf[]? _slabs;
 
     public World(ChunkProvider provider, EdwinCraft.Core.Blocks.BlockRegistry? registry = null)
     {
@@ -29,6 +30,7 @@ public class World : IWorld
             _solid = new bool[registry.BlockCount];
             for (int id = 0; id < _solid.Length; id++) _solid[id] = registry.IsSolid((ushort)id);
             _fluid = registry.FluidTable;
+            _slabs = registry.SlabTable;
         }
     }
 
@@ -59,6 +61,13 @@ public class World : IWorld
         ushort block = data.GetBlock(lx, ly, lz);
         bool solid = _solid != null ? block >= _solid.Length || _solid[block] : block != 0 && block != _fluidId;
         return solid || ExtraSolid?.Invoke(x, y, z) == true;
+    }
+
+    /// <summary>The half of a cell its block fills when it is a slab, for bodies.</summary>
+    public Blocks.SlabHalf SlabAt(int x, int y, int z)
+    {
+        ushort block = GetBlockAt(x, y, z);
+        return _slabs != null && block < _slabs.Length ? _slabs[block] : Blocks.SlabHalf.None;
     }
 
     /// <summary>Whether a loaded block cell holds fluid (water or lava).</summary>

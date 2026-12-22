@@ -72,6 +72,8 @@ public class Renderer : IDisposable
 
     /// <summary>World position of the block to outline this frame, or null for none.</summary>
     public System.Numerics.Vector3? HighlightedBlock { get; set; }
+    /// <summary>Height of the outlined box above <see cref="HighlightedBlock"/>: 1, or 0.5 for a slab.</summary>
+    public float HighlightHeight { get; set; } = 1;
 
     public Renderer(ChunkProvider? chunkProvider = null)
     {
@@ -335,12 +337,12 @@ public class Renderer : IDisposable
 
         if (ChunkBorders)
             _highlight?.Draw(_activeShader.View, _activeShader.Projection, origin.Relative(ChunkCorner(_camera.Position)),
-                ChunkData.ChunkSize, new System.Numerics.Vector3(1f, 0.85f, 0.1f));
+                new System.Numerics.Vector3(ChunkData.ChunkSize), new System.Numerics.Vector3(1f, 0.85f, 0.1f));
 
         if (HighlightedBlock is { } block)
         {
-            if (MiningProgress > 0) _highlight?.DrawCracks(_activeShader.View, _activeShader.Projection, origin.Relative(block), MiningProgress);
-            _highlight?.Draw(_activeShader.View, _activeShader.Projection, origin.Relative(block));
+            if (MiningProgress > 0) _highlight?.DrawCracks(_activeShader.View, _activeShader.Projection, origin.Relative(block), MiningProgress, HighlightHeight);
+            _highlight?.Draw(_activeShader.View, _activeShader.Projection, origin.Relative(block), HighlightHeight);
         }
 
         while (ChunkProvider.UnloadQueue.TryDequeue(out BaseMesher? chunk))

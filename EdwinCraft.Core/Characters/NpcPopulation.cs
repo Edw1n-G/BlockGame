@@ -34,6 +34,7 @@ public sealed class NpcPopulation
     private readonly Func<Vector3, float, IEnumerable<Residence>>? _housesNear;
     private readonly Func<Vector3, bool>? _badWeather;
     private readonly Func<int, int, int, bool> _isSolidForPeople;
+    private readonly Func<int, int, int, Blocks.SlabHalf>? _slabAt;
     private float _untilSpawn;
 
     /// <summary>Most people around the player.</summary>
@@ -49,6 +50,7 @@ public sealed class NpcPopulation
     /// <param name="kinds">Models to pick from when spawning.</param>
     /// <param name="isSolid">Collision test that treats unloaded cells as solid.</param>
     /// <param name="isSolidForPeople">Collision test for people, who get through closed doors; the same for all when missing.</param>
+    /// <param name="slabAt">Which half of a solid cell its block fills, see <see cref="PhysicsSystem.PlayerBody"/>.</param>
     /// <param name="housesNear">Inhabited houses around a place; each gets one person, who is not counted in <see cref="MaxCount"/>.</param>
     /// <param name="badWeather">Whether it rains or snows on a place: then those people stay inside also by day.</param>
     /// <param name="isGround">Whether a cell is loaded, solid and not fluid (a place to stand on).</param>
@@ -56,8 +58,9 @@ public sealed class NpcPopulation
         Func<int, int, int, bool> isGround, Random? random = null, EntityWorld? entities = null,
         Func<int, int, Terrain.Generation.Biome>? biomeAt = null, Func<bool>? isNight = null,
         Func<Vector3, float, IEnumerable<Residence>>? housesNear = null, Func<Vector3, bool>? badWeather = null,
-        Func<int, int, int, bool>? isSolidForPeople = null)
+        Func<int, int, int, bool>? isSolidForPeople = null, Func<int, int, int, Blocks.SlabHalf>? slabAt = null)
     {
+        _slabAt = slabAt;
         _isSolidForPeople = isSolidForPeople ?? isSolid;
         _housesNear = housesNear;
         _badWeather = badWeather;
@@ -161,7 +164,7 @@ public sealed class NpcPopulation
 
     private Npc Spawn(CharacterModel kind, Vector3 feet)
     {
-        var npc = Entities.Add(new Npc(kind, feet, kind.Npc.Animal ? _isSolid : _isSolidForPeople, _isFluid, _random));
+        var npc = Entities.Add(new Npc(kind, feet, kind.Npc.Animal ? _isSolid : _isSolidForPeople, _isFluid, _random, _slabAt));
         _npcs.Add(npc);
         return npc;
     }

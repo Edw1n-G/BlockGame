@@ -17,6 +17,7 @@ public sealed class TerrainCollision
     private readonly TerrainGenerator _generator;
     private readonly bool[] _solid;
     private readonly bool[] _fluid;
+    private readonly SlabHalf[] _slabs;
     private readonly Dictionary<ChunkCoord, ChunkData> _chunks = new();
     // Edited cells by chunk, re-applied whenever that chunk is generated again.
     private readonly Dictionary<ChunkCoord, Dictionary<(int X, int Y, int Z), ushort>> _edits = new();
@@ -27,6 +28,7 @@ public sealed class TerrainCollision
         _solid = new bool[registry.BlockCount];
         for (int id = 0; id < _solid.Length; id++) _solid[id] = registry.IsSolid((ushort)id);
         _fluid = registry.FluidTable;
+        _slabs = registry.SlabTable;
     }
 
     /// <summary>Chunks generated so far (including ones dropped from the cache).</summary>
@@ -74,6 +76,13 @@ public sealed class TerrainCollision
     {
         ushort block = GetBlock(x, y, z);
         return block < _fluid.Length && _fluid[block];
+    }
+
+    /// <summary>The half of a cell its block fills when it is a slab, as <see cref="World.SlabAt"/> on a client.</summary>
+    public SlabHalf SlabAt(int x, int y, int z)
+    {
+        ushort block = GetBlock(x, y, z);
+        return block < _slabs.Length ? _slabs[block] : SlabHalf.None;
     }
 
     /// <summary>

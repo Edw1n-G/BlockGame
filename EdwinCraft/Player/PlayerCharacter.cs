@@ -201,7 +201,7 @@ public class PlayerCharacter : IDisposable
         if (Body != null) { Body = null; return; }
         Health.ResetFall();
         var world = _world ?? World.Current;
-        Body = new PlayerBody(Camera.Position - new Vector3(0, PlayerBody.EyeHeight, 0), world.IsSolidForMovement, world.IsFluid);
+        Body = new PlayerBody(Camera.Position - new Vector3(0, PlayerBody.EyeHeight, 0), world.IsSolidForMovement, world.IsFluid, slabAt: world.SlabAt);
     }
 
     /// <summary>A walking player whose feet fall below this height has left the world (for example
@@ -592,21 +592,18 @@ public class PlayerCharacter : IDisposable
                 DoorUsed?.Invoke(new Vector3(door.X, door.Y, door.Z), !door.Open);
                 return;
             }
-            // Place the block on the outside of the entered face.
-            int placeX = hit.HitPosition.X + hit.HitNormal.X;
-            int placeY = hit.HitPosition.Y + hit.HitNormal.Y;
-            int placeZ = hit.HitPosition.Z + hit.HitNormal.Z;
+            if (Rules.PlacementAt(hit, SelectedBlockId) is not var (placeX, placeY, placeZ, block)) return;
             // Walking players cannot place a block inside themselves, and nobody into a tree trunk.
-            if (Body?.Overlaps(placeX, placeY, placeZ) == true) return;
+            if (Body?.Overlaps(placeX, placeY, placeZ, Registry.SlabHalfOf(block)) == true) return;
             if (_world?.ExtraSolid?.Invoke(placeX, placeY, placeZ) == true) return;
-            if (!Rules.Fits(placeX, placeY, placeZ, SelectedBlockId)) return;
+            if (!Rules.Fits(placeX, placeY, placeZ, block)) return;
             // A tree or character in front of the block hides it: nothing to build on there.
             if (AimedTarget() != null) return;
             // Walking players build from what they collected; flying is unlimited.
             if (IsWalking && !Inventory.TryTake(SelectedBlockId)) return;
 
-            Rules.Place(placeX, placeY, placeZ, SelectedBlockId);
-            BlockPlaced?.Invoke(new Vector3(placeX, placeY, placeZ), SelectedBlockId);
+            Rules.Place(placeX, placeY, placeZ, block);
+            BlockPlaced?.Invoke(new Vector3(placeX, placeY, placeZ), block);
         }
     }
 

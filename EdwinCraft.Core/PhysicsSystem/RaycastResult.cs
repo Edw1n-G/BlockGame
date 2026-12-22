@@ -10,4 +10,6 @@ public struct BlockResult
     public Vector3D<int> HitPosition;
     /// <summary>Normal of the entered block face, pointing back along the ray.</summary>
     public Vector3D<int> HitNormal;
+    /// <summary>Height of the hit point within its block, 0 (bottom) to 1.</summary>
+    public float HitHeight;
 }

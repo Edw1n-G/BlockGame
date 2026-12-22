@@ -1,4 +1,5 @@
 using System.Numerics;
+using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Characters;
 using EdwinCraft.Core.PhysicsSystem;
 
@@ -11,9 +12,10 @@ namespace EdwinCraft.Core.Entities;
 /// </summary>
 public abstract class Entity
 {
-    protected Entity(CharacterModel model, Vector3 feet, Func<int, int, int, bool> isSolid, Func<int, int, int, bool> isFluid)
+    protected Entity(CharacterModel model, Vector3 feet, Func<int, int, int, bool> isSolid, Func<int, int, int, bool> isFluid,
+        Func<int, int, int, SlabHalf>? slabAt = null)
     {
-        Body = new PlayerBody(feet, isSolid, isFluid, model.Body.Width / 2, model.Body.Height);
+        Body = new PlayerBody(feet, isSolid, isFluid, model.Body.Width / 2, model.Body.Height, slabAt);
         PreviousPosition = feet;
         Animator = new CharacterAnimator(model);
         Animator.Play("idle");

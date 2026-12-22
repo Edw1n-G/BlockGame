@@ -9,6 +9,7 @@
     "isSolid": true,
     "isTransparent": false,
     "lightEmission": 0,
+    "slab": "Thatch Slab",
     "sound": "leaves"
   },
   "textures": {

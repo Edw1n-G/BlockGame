@@ -61,13 +61,15 @@ public sealed class HandPass(GL gl, CharacterModel? player, HandMotion motion, B
     private void DrawBlock(in FrameContext frame, Matrix4x4 projection, Vector3 hand, Matrix4x4 move)
     {
         for (int i = 0; i < _layers.Length; i++) _layers[i] = blocks.Get(motion.Block, Faces[i]);
+        float height = blocks.SlabHalfOf(motion.Block) == SlabHalf.None ? 1 : 0.5f;
         // A door shows the picture of the whole leaf on its sides.
-        var shape = blocks.IsDoor(motion.Block) ? new Vector3(0.7f, 1.4f, Door.Thickness) : Vector3.One;
+        var shape = blocks.IsDoor(motion.Block) ? new Vector3(0.7f, 1.4f, Door.Thickness) : new Vector3(1, height, 1);
         var place = Matrix4x4.CreateScale(BlockSize * shape) * Matrix4x4.CreateRotationY(0.6f) * Matrix4x4.CreateRotationX(0.12f)
             * Matrix4x4.CreateTranslation(hand + new Vector3(-0.015f, 0.055f, -0.03f));
         _shader.Use();
         _shader.SetUniform("uModel", place * move);
         _shader.SetUniform("uProjection", projection);
+        _shader.SetUniform("uSideHeight", height);
         _shader.SetUniform("uLayers[0]", _layers);
         _shader.SetUniform("uTexture", 0);
         _shader.SetUniform("uDaylight", frame.Daylight);

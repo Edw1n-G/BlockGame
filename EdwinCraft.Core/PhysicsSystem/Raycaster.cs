@@ -50,11 +50,12 @@ public class Raycaster
             ushort blockId = _chunkProvider.GetBlockAt(x, y, z);
 
             // Every nonzero block ID except fluids is treated as solid.
-            if (blockId != 0 && (blockId >= _fluid.Length || !_fluid[blockId]) && !PassesDoor(x, y, z, blockId, start, direction, maxDistance))
+            if (blockId != 0 && (blockId >= _fluid.Length || !_fluid[blockId]) && !PassesDoor(x, y, z, blockId, start, direction, maxDistance)
+                && MeetsSlab(y, blockId, start.Y, direction.Y, distanceTravelled, MathF.Min(tMaxX, MathF.Min(tMaxY, tMaxZ)), maxDistance, ref hitNormal, out float height))
             {
                 return new BlockResult
                 {
-                    Hit = true, HitPosition = new Vector3D<int>(x, y, z), HitNormal = hitNormal
+                    Hit = true, HitPosition = new Vector3D<int>(x, y, z), HitNormal = hitNormal, HitHeight = height
                 };
             }
 
@@ -96,6 +97,25 @@ public class Raycaster
 
         return new BlockResult { Hit = false };
     }
+
+    // Whether the ray meets the block's body between entering its cell and leaving it. A slab fills only half of the cell:
+    // the ray may come in through the empty half and go on, or land on the slab's inner side.
+    private bool MeetsSlab(int y, ushort block, float startY, float directionY, float enter, float leave, float maxDistance,
+        ref Vector3D<int> normal, out float height)
+    {
+        height = Math.Clamp(startY + directionY * enter - y, 0, 1);
+        var half = _registry?.SlabHalfOf(block) ?? Blocks.SlabHalf.None;
+        if (half == Blocks.SlabHalf.None) return true;
+        float low = Blocks.Slab.Low(half), high = Blocks.Slab.High(half);
+        if (height >= low && height <= high) return true;
+        float side = height < low ? low : high, distance = (y + side - startY) / directionY;
+        // Behind the ray, level with it, or beyond this cell.
+        if (!(distance >= enter && distance <= MathF.Min(leave, maxDistance))) return false;
+        height = side;
+        normal = new Vector3D<int>(0, -MathF.Sign(directionY), 0);
+        return true;
+    }
+
     // Through an open door and beside a leaf the ray goes on.
     private bool PassesDoor(int x, int y, int z, ushort block, Vector3D<float> start, Vector3D<float> direction, float distance) =>
         _registry?.IsDoor(block) == true && EdwinCraft.Core.Blocks.Door.At(x, y, z, _chunkProvider.GetBlockAt, _registry) is { } door

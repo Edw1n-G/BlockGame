@@ -10,6 +10,7 @@
     "isSolid": true,
     "isTransparent": false,
     "lightEmission": 0,
+    "slab": "Brick Slab",
     "sound": "stone"
   },
   "textures": {

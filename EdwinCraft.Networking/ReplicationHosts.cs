@@ -161,14 +161,17 @@ public sealed class PlayerReplicationClient : IDisposable
     private readonly FixedTick _tick = new(PlayerSimulation.TickRate, maxStepsPerFrame: 12);
     private readonly Func<int, int, int, bool> _isSolid;
     private readonly Func<int, int, int, bool>? _isFluid;
+    private readonly Func<int, int, int, EdwinCraft.Core.Blocks.SlabHalf>? _slabAt;
     private readonly uint _firstSequence;
 
-    public PlayerReplicationClient(NetworkClient network, Func<int, int, int, bool> isSolid, Func<int, int, int, bool>? isFluid = null, uint firstSequence = 1)
+    public PlayerReplicationClient(NetworkClient network, Func<int, int, int, bool> isSolid, Func<int, int, int, bool>? isFluid = null, uint firstSequence = 1,
+        Func<int, int, int, EdwinCraft.Core.Blocks.SlabHalf>? slabAt = null)
     {
         Network = network;
         _isSolid = isSolid;
         _isFluid = isFluid;
         _firstSequence = firstSequence;
+        _slabAt = slabAt;
         network.PacketReceived += packet =>
         {
             if (packet is not PlayerSnapshotPacket snapshot || Network.Welcome is not { } welcome) return;

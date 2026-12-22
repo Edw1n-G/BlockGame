@@ -235,6 +235,7 @@ public class Game : IStates
         {
             PendingJoin.Next = null;
             _multiplayer = new Multiplayer(join, _player, _playerMovement, world, _context.Rules, _characters);
+            _multiplayer.ClockReceived += c => _clock.Follow(c.TimeOfDay, c.WeatherSeconds, c.DayLengthSeconds);
             _systems.Add(_multiplayer);
         }
 
@@ -477,8 +478,10 @@ public class Game : IStates
     private void OnSlept()
     {
         bool night = _context.Settings.DayNight && EdwinCraft.Core.Rules.Sleep.CanSleep(_clock.TimeOfDay);
-        if (night) _clock.TimeOfDay = EdwinCraft.Core.Rules.Sleep.TimeAfterSleeping(_clock.TimeOfDay);
-        _notice = EdwinCraft.Core.Content.UiText.T(night ? "hud.slept" : "hud.spawn_set");
+        // On a server the clock belongs to everyone: it skips the night when all players sleep.
+        bool asked = night && _multiplayer?.Sleep() == true;
+        if (night && !asked) _clock.TimeOfDay = EdwinCraft.Core.Rules.Sleep.TimeAfterSleeping(_clock.TimeOfDay);
+        _notice = EdwinCraft.Core.Content.UiText.T(asked && _multiplayer!.HasOthers ? "hud.sleep_waiting" : night ? "hud.slept" : "hud.spawn_set");
         _sinceNotice = System.Diagnostics.Stopwatch.StartNew();
     }
 

@@ -32,6 +32,7 @@
   "hint.wheel": "Mausrad",
   "hud.died": "Du bist gestorben",
   "hud.slept": "Guten Morgen! Hier wachst du nach dem Tod wieder auf.",
+  "hud.sleep_waiting": "Du schläfst. Der Morgen kommt, sobald alle Spieler im Bett liegen.",
   "hud.spawn_set": "Schlafen geht nur nachts. Hier wachst du nach dem Tod wieder auf.",
   "info.aimed_block": "Aimed block:",
   "info.block": "Block (1-9, wheel):",

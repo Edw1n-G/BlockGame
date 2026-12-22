@@ -26,6 +26,8 @@ public class NetworkProtocolTests
         new TreeEditsPacket(7, [new TreeEvent(TreeEventKind.Cut, -5, 64, 1_000_000, 0), new TreeEvent(TreeEventKind.Plant, 1, 2, 3, uint.MaxValue)]),
         new TreeChangesPacket(7, [new TreeEvent(TreeEventKind.Cut, 0, -300, 0, 123456789)]),
         new PlayerHitPacket(7, 3, 4, 2.5f),
+        new WorldClockPacket(7, 0.75f, 123456.5, 600),
+        new SleepPacket(7),
     };
 
     [Theory]
@@ -65,6 +67,9 @@ public class NetworkProtocolTests
         // A string length far beyond the name limit.
         Assert.False(PacketCodec.TryDecode([(byte)PacketId.Hello, 1, 0, 0xFF, 0xFF], out _, out string? longName));
         Assert.Contains("too long", longName);
+        // A time of day outside the day.
+        Assert.False(PacketCodec.TryDecode(PacketCodec.Encode(new WorldClockPacket(7, 1f, 0, 600)), out _, out string? clock));
+        Assert.Contains("clock", clock);
         // Unknown reject reason.
         Assert.False(PacketCodec.TryDecode([(byte)PacketId.Reject, 99, 0, 0], out _, out _));
         // A NaN position in a snapshot.

@@ -124,8 +124,30 @@ public sealed class Multiplayer : IGameSystem
         if (!_ended && _replication.Network.Welcome is { } welcome) _replication.Network.Send(new TreeEditsPacket(welcome.ConnectionGeneration, [change]));
     }
 
+    /// <summary>Raised when the server sends its clocks: time of day, weather seconds and the length of a day.</summary>
+    public event Action<WorldClockPacket>? ClockReceived;
+
+    /// <summary>
+    /// Tells the server this player went to bed and returns true; false once the connection ended, when the local clock
+    /// decides again. The server skips the night when everyone sleeps.
+    /// </summary>
+    public bool Sleep()
+    {
+        if (_ended || _replication.Network.Welcome is not { } welcome) return false;
+        _replication.Network.Send(new SleepPacket(welcome.ConnectionGeneration));
+        return true;
+    }
+
+    /// <summary>Whether someone else is on the server.</summary>
+    public bool HasOthers => _replication.Players?.RemotePlayers().Count > 0;
+
     private void OnPacket(Packet packet)
     {
+        if (packet is WorldClockPacket clock)
+        {
+            ClockReceived?.Invoke(clock);
+            return;
+        }
         if (packet is TreeChangesPacket trees)
         {
             foreach (var change in trees.Events) TreeChanged?.Invoke(change);

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using EdwinCraft.Core.Vegetation;
@@ -112,29 +113,50 @@ public sealed class TreeRenderer : IDisposable
     {
         if (indices.Count == 0) return null;
         var (min, max) = TreeBatchMesh.BoundsOf(CollectionsMarshal.AsSpan(vertices));
-        var buffer = GpuBuffer.From<TreeVertex>(_gpu, CollectionsMarshal.AsSpan(vertices));
+        int wood = _gpu.Rays != null ? WoodFirst(CollectionsMarshal.AsSpan(vertices), CollectionsMarshal.AsSpan(indices)) : 0;
+        var vertexBuffer = GpuBuffer.From<TreeVertex>(_gpu, CollectionsMarshal.AsSpan(vertices));
+        var indexBuffer = GpuBuffer.From<uint>(_gpu, CollectionsMarshal.AsSpan(indices));
         return new TreeBatchMesh
         {
             Origin = origin, IndexCount = indices.Count, BoundsMin = min, BoundsMax = max,
-            Vertices = buffer, Indices = GpuBuffer.From<uint>(_gpu, CollectionsMarshal.AsSpan(indices)),
-            Shape = _gpu.Rays != null ? BuildShape(buffer, vertices, indices) : null
+            Vertices = vertexBuffer, Indices = indexBuffer,
+            Shape = _gpu.Rays != null ? BuildShape(vertexBuffer, vertices.Count, indexBuffer, indices.Count, wood) : null
         };
     }
 
-    // Leaves are cards with holes, so they are a part of their own where the shader looks at each hit.
-    private RayShape BuildShape(GpuBuffer buffer, List<TreeVertex> vertices, List<uint> indices)
+    /// <summary>
+    /// Moves the triangles of leaves behind all others, each group in its old order, and returns how many indices the others
+    /// have.
+    /// </summary>
+    internal static int WoodFirst(ReadOnlySpan<TreeVertex> vertices, Span<uint> indices)
     {
-        List<uint> wood = [], leaves = [];
-        for (int i = 0; i < indices.Count; i += 3)
+        uint[] leaves = ArrayPool<uint>.Shared.Rent(indices.Length);
+        int wood = 0, leaf = 0;
+        for (int i = 0; i < indices.Length; i += 3)
         {
-            int layer = vertices[(int)indices[i]].Layer;
-            (TreeTextures.IsLeafLayer(layer) ? leaves : wood).AddRange([indices[i], indices[i + 1], indices[i + 2]]);
+            var triangle = indices.Slice(i, 3);
+            if (TreeTextures.IsLeafLayer(vertices[(int)triangle[0]].Layer))
+            {
+                triangle.CopyTo(leaves.AsSpan(leaf));
+                leaf += 3;
+            }
+            else
+            {
+                triangle.CopyTo(indices[wood..]);
+                wood += 3;
+            }
         }
-        var parts = new List<RayTriangles>();
-        foreach (var part in new[] { wood, leaves })
-            if (part.Count > 0)
-                parts.Add(new(buffer, TreeVertex.SizeInBytes, (uint)vertices.Count, _gpu.Upload<uint>(CollectionsMarshal.AsSpan(part)), (uint)part.Count, Solid: part == wood));
-        return RayShape.Build(_gpu, CollectionsMarshal.AsSpan(parts));
+        leaves.AsSpan(0, leaf).CopyTo(indices[wood..]);
+        ArrayPool<uint>.Shared.Return(leaves);
+        return wood;
+    }
+
+    // Leaves are cards with holes, so they are a part of their own where the shader looks at each hit.
+    private RayShape BuildShape(BufferSlice vertices, int vertexCount, BufferSlice indices, int indexCount, int wood)
+    {
+        var solid = new RayTriangles(vertices, TreeVertex.SizeInBytes, (uint)vertexCount, indices, (uint)wood);
+        var leaves = new RayTriangles(vertices, TreeVertex.SizeInBytes, (uint)vertexCount, indices.From((ulong)wood * sizeof(uint)), (uint)(indexCount - wood), Solid: false);
+        return wood == 0 ? RayShape.Build(_gpu, leaves) : wood == indexCount ? RayShape.Build(_gpu, solid) : RayShape.Build(_gpu, solid, leaves);
     }
 
     /// <summary>Adds a batch to the frame's shadows, with the extra model transform it is drawn with.</summary>

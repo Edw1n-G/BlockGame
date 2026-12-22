@@ -36,7 +36,7 @@ public class BaseMesher : IDisposable
 
     // Borrowed CPU views: valid only until upload or disposal; never retain across pool reuse.
     internal ReadOnlySpan<uint> CpuFaces => !_disposed && !_uploaded
-        ? CollectionsMarshal.AsSpan(Faces) : throw new InvalidOperationException("CPU mesh buffer no longer owned.");
+        ? CollectionsMarshal.AsSpan(_faces) : throw new InvalidOperationException("CPU mesh buffer no longer owned.");
 
     protected readonly ChunkProvider _provider;
     protected readonly BlockRegistry _blockRegistry;
@@ -114,9 +114,18 @@ public class BaseMesher : IDisposable
         _uploaded = true;
     }
 
+    /// <summary>
+    /// Gives the buffer back early when no face went into it. Most chunks are all air or all rock; waiting for the
+    /// renderer, each would keep a buffer from the others.
+    /// </summary>
+    internal void ReturnUnusedBuffer()
+    {
+        if (IsEmpty) ReturnCpuBuffer();
+    }
+
     private void ReturnCpuBuffer()
     {
-        var faces = Faces;
+        if (_faces is not { } faces) return;
         faces.Clear();
         _provider.FaceListPool.Enqueue(faces);
         _faces = null;

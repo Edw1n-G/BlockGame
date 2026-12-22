@@ -34,6 +34,7 @@ public class MeshGenerateJob : IJob
                 <= Settings.GameSettings.MaxLodLevels => new CoarseLodMesher(_request.Coord, data, _provider, context.BlockRegistry),
                 _ => throw new InvalidOperationException($"Invalid LOD {_request.Coord.LodLevel}")
             };
+            mesh.ReturnUnusedBuffer();
             _provider.Metrics.Meshed();
             try
             {

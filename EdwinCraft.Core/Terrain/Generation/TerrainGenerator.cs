@@ -173,9 +173,19 @@ public class TerrainGenerator
         public bool AnyWithin(ChunkCoord node) => edits?.AnyWithin(node) == true || generator.Structures!.AnyWithin(node);
     }
 
+    [ThreadStatic] private static ushort[]? _farCells;
+
+    // Far chunks are cut out of a larger cube that is only needed while they are made: each worker keeps one.
+    private static ushort[] FarCells(int size)
+    {
+        var cells = _farCells ??= new ushort[size * size * size];
+        cells.AsSpan().Clear();
+        return cells;
+    }
+
     /// <summary>
     /// Fills a cube of <paramref name="size"/>³ cells (x * size² + y * size + z) with terrain and water; null when all of
-    /// it is air. <paramref name="solid"/>: whether it holds more than water. <paramref name="uniform"/>: see
+    /// it is air. The cube of a far chunk is used again for the thread's next one. <paramref name="solid"/>: whether it holds more than water. <paramref name="uniform"/>: see
     /// <see cref="IsUniform"/>.
     /// </summary>
     private ushort[]? BuildTerrain(int size, int startX, int startY, int startZ, int stepSize, out bool solid, out bool uniform)
@@ -196,7 +206,7 @@ public class TerrainGenerator
             bool belowSea = _waterId != 0 && startY < SeaLevel;
             solid = HasSolidVoxel(field, size);
             if (!solid && !belowSea) return null;
-            var blocks = new ushort[size * size * size];
+            var blocks = size == ChunkData.ChunkSize ? new ushort[ChunkData.BlockCount] : FarCells(size);
             if (!solid)
             {
                 // All air: fill the part below sea level with water.

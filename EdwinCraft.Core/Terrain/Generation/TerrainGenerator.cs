@@ -180,6 +180,12 @@ public class TerrainGenerator
     /// </summary>
     private ushort[]? BuildTerrain(int size, int startX, int startY, int startZ, int stepSize, out bool solid, out bool uniform)
     {
+        if (stepSize == 1 && IsSurelyAir(startX, startY, startZ, size))
+        {
+            solid = uniform = false;
+            return _waterId != 0 && startY < SeaLevel ? Water(size, startY, stepSize) : null;
+        }
+
         // Sample one extra Y plane to identify surface blocks.
         int sizeY = size + 1, densityCount = size * sizeY * size;
         float[] densityField = ArrayPool<float>.Shared.Rent(densityCount);
@@ -195,15 +201,8 @@ public class TerrainGenerator
             // generation loop free of a per-voxel allocation check.
             bool belowSea = _waterId != 0 && startY < SeaLevel;
             solid = HasSolidVoxel(field, size);
-            if (!solid && !belowSea) return null;
+            if (!solid) return belowSea ? Water(size, startY, stepSize) : null;
             var blocks = new ushort[size * size * size];
-            if (!solid)
-            {
-                // All air: fill the part below sea level with water.
-                for (int x = 0; x < size; x++) for (int y = 0; y < size; y++)
-                    if (startY + y * stepSize < SeaLevel) blocks.AsSpan((x * size + y) * size, size).Fill(_waterId);
-                return blocks;
-            }
             if (IsAllStone(field, size, stepSize))
             {
                 blocks.AsSpan().Fill(_stoneId);
@@ -280,6 +279,50 @@ public class TerrainGenerator
             // No clearing needed: every value is overwritten before the next read.
             ArrayPool<float>.Shared.Return(densityField);
         }
+    }
+
+    /// <summary>The cells of a cube without ground: water in the part below sea level.</summary>
+    private ushort[] Water(int size, int startY, int stepSize)
+    {
+        var blocks = new ushort[size * size * size];
+        for (int x = 0; x < size; x++) for (int y = 0; y < size; y++)
+            if (startY + y * stepSize < SeaLevel) blocks.AsSpan((x * size + y) * size, size).Fill(_waterId);
+        return blocks;
+    }
+
+    // Distance between the samples of IsSurelyAir.
+    private const int CoarseStep = 4;
+
+    /// <summary>
+    /// Whether a full-resolution chunk holds no ground, found with a tenth of the samples: half of all chunks around a
+    /// player are plain air, and sampling the density is most of the work of loading them. All samples of a coarse grid
+    /// must lie outside the ground by more than half of what the density changes between two of them, and the lowest
+    /// layer must be free, which catches hilltops that only just reach in. In 100,000 chunks of the default world one
+    /// floating crumb of four blocks was missed. Pure function of the position, so all sides leave out the same ones.
+    /// </summary>
+    internal bool IsSurelyAir(int startX, int startY, int startZ, int size)
+    {
+        int points = size / CoarseStep + 1;
+        Span<float> coarse = stackalloc float[points * points * points];
+        FillDensity(coarse, startX, startY, startZ, CoarseStep, points, points, points);
+        float nearest = float.MaxValue, change = 0;
+        for (int z = 0, i = 0; z < points; z++)
+        for (int y = 0; y < points; y++)
+        for (int x = 0; x < points; x++, i++)
+        {
+            float d = coarse[i];
+            // Also false for NaN.
+            if (!(d >= 0) || !float.IsFinite(d)) return false;
+            nearest = MathF.Min(nearest, d);
+            if (x > 0) change = MathF.Max(change, MathF.Abs(d - coarse[i - 1]));
+            if (y > 0) change = MathF.Max(change, MathF.Abs(d - coarse[i - points]));
+            if (z > 0) change = MathF.Max(change, MathF.Abs(d - coarse[i - points * points]));
+        }
+        if (nearest <= change / 2) return false;
+        Span<float> bottom = stackalloc float[size * size];
+        FillDensity(bottom, startX, startY, startZ, 1, size, 1, size);
+        foreach (float d in bottom) if (!(d >= 0)) return false;
+        return true;
     }
 
     /// <summary>

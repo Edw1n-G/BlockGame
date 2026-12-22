@@ -39,6 +39,26 @@ public class TerrainGenerationTests
     }
 
     [Fact]
+    public void ChunksRecognizedAsAirHoldNoGround()
+    {
+        using var session = NewSession(1, mapSize: 500);
+        var random = new Random(3);
+        var field = new float[16 * 17 * 16];
+        int air = 0, recognized = 0;
+        for (int i = 0; i < 600; i++)
+        {
+            int x = random.Next(-400, 400) * 16, y = random.Next(-3, 9) * 16, z = random.Next(-400, 400) * 16;
+            session.TerrainGenerator.FillDensity(field, x, y, z, 1);
+            bool solid = Core.Terrain.Generation.TerrainGenerator.HasSolidVoxel(field);
+            if (!solid) air++;
+            if (!session.TerrainGenerator.IsSurelyAir(x, y, z, 16)) continue;
+            recognized++;
+            Assert.False(solid);
+        }
+        Assert.InRange(recognized, air * 2 / 3, air);
+    }
+
+    [Fact]
     public void GeneratingTheSameChunkTwice_IsRepeatable()
     {
         using var session = NewSession(7);

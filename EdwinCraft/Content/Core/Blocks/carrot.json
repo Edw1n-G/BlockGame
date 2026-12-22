@@ -1,0 +1,23 @@
+{
+  "name": "Carrot",
+  "tags": [
+    "tag:block",
+    "tag:not_on_starting_hotbar"
+  ],
+  // Its own seed. In dug up grass now and then, and in the chests of farmers.
+  "properties": {
+    "hardness": 0.1,
+    "isSolid": false,
+    "isTransparent": true,
+    "small": true,
+    "falls": true,
+    "food": 3,
+    "sows": "core:carrot_sprouts",
+    "sound": "leaves"
+  },
+  "textures": {
+    "top": "core:carrot_top",
+    "bottom": "core:carrot",
+    "sides": "core:carrot"
+  }
+}

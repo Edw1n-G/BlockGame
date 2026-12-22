@@ -1,0 +1,21 @@
+{
+  "name": "Berry Pie",
+  "tags": [
+    "tag:block",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.1,
+    "isSolid": false,
+    "isTransparent": true,
+    "small": true,
+    "falls": true,
+    "food": 12,
+    "sound": "leaves"
+  },
+  "textures": {
+    "top": "core:berry_pie_top",
+    "bottom": "core:berry_pie",
+    "sides": "core:berry_pie"
+  }
+}

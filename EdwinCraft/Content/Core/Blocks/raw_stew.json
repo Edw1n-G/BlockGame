@@ -1,0 +1,22 @@
+{
+  "name": "Raw Stew",
+  "tags": [
+    "tag:block",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.1,
+    "isSolid": false,
+    "isTransparent": true,
+    "small": true,
+    "falls": true,
+    "food": 4,
+    "becomes": { "block": "core:stew", "seconds": 40, "over": "tag:heat" },
+    "sound": "stone"
+  },
+  "textures": {
+    "top": "core:raw_stew_top",
+    "bottom": "core:raw_stew",
+    "sides": "core:raw_stew"
+  }
+}

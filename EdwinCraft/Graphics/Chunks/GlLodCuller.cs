@@ -51,6 +51,7 @@ internal sealed unsafe class GlLodCuller : IDisposable
     // Per pass, so the second pass never writes commands the first pass's draws still read.
     private readonly uint[] _commandBuffers = new uint[2], _countBuffers = new uint[2];
     private readonly GlDepthPyramid? _pyramid;
+    private readonly ObjectOcclusion? _objects;
     private readonly byte* _results;
     private readonly nint[] _fences = new nint[Readbacks];
     private int _nextReadback;
@@ -71,6 +72,11 @@ internal sealed unsafe class GlLodCuller : IDisposable
     internal int FrameCommands { get; private set; }
     internal long FrameFaces { get; private set; }
     internal int FrameChunks { get; private set; }
+    /// <summary>
+    /// Occlusion culling for what is drawn after the terrain, against the terrain <see cref="Render"/> drew first; null
+    /// when that frame had no depth pyramid.
+    /// </summary>
+    internal ObjectOcclusion? Objects { get; private set; }
     /// <summary>Nodes missing in the latest frame whose results arrived (a few frames old).</summary>
     internal ReadOnlySpan<LodRequest> Requests => CollectionsMarshal.AsSpan(_requests);
     /// <summary>Frames whose requests arrived; stands still while nothing new is known.</summary>
@@ -92,7 +98,7 @@ internal sealed unsafe class GlLodCuller : IDisposable
         // The totals are read back before the first slab exists, too.
         foreach (uint buffer in _countBuffers) Reallocate(buffer, new Totals[1]);
         if (!string.Equals(Environment.GetEnvironmentVariable("EDWINCRAFT_OCCLUSION_CULLING"), "off", StringComparison.OrdinalIgnoreCase))
-            _pyramid = new(gl);
+            (_pyramid, _objects) = (new(gl), new(gl));
         Reallocate(_runBuffer, _runs);
         gl.BindBuffer(BufferTargetARB.CopyWriteBuffer, _readback);
         gl.BufferStorage(BufferStorageTarget.CopyWriteBuffer, Readbacks * SlotBytes, null,
@@ -232,6 +238,7 @@ internal sealed unsafe class GlLodCuller : IDisposable
     internal void Render(in Frustum frustum, Vector3 camera, bool cullDirections, Target? target, Action useTerrain)
     {
         PollResults();
+        Objects = null;
         if (_slots is null || _tree is null) return;
         // Also before the first mesh exists: the walk is what asks for it.
         Walk(frustum, camera);
@@ -262,6 +269,11 @@ internal sealed unsafe class GlLodCuller : IDisposable
             useTerrain();
             Draw(0);
             bool occlusion = _pyramid.Build(view.Framebuffer, view.Width, view.Height);
+            if (occlusion)
+            {
+                Objects = _objects;
+                _objects!.Begin(_pyramid, view);
+            }
             _program.Use();
             // Without depth this frame draws everything, the first pass's chunks twice; later frames skip occlusion.
             Cull(occlusion ? Pass.NewlyVisible : Pass.All, 1);
@@ -277,11 +289,16 @@ internal sealed unsafe class GlLodCuller : IDisposable
         _program.SetUniform("uNearCount", _slots!.Grid.Levels[0].Count);
         _program.SetUniform("uCommandsPerSlab", CommandsPerSlab);
         _program.SetUniform("uCullDirections", cullDirections);
-        if (target is not { } view) return;
-        _program.SetUniform("uViewProjection", view.ViewProjection);
-        _program.SetUniform("uViewport", new Vector2(view.Width, view.Height));
+        if (target is { } view) SetOcclusionUniforms(_program, view);
+    }
+
+    /// <summary>The uniforms of <c>occlusion.glsl</c>.</summary>
+    internal static void SetOcclusionUniforms(Shader program, in Target view)
+    {
+        program.SetUniform("uViewProjection", view.ViewProjection);
+        program.SetUniform("uViewport", new Vector2(view.Width, view.Height));
         // Snapping moves a vertex by at most half a cell.
-        _program.SetUniform("uSnapMargin", view.SnapGrid.X > 0 ? new Vector2(0.5f / view.SnapGrid.X, 0.5f / view.SnapGrid.Y) : Vector2.Zero);
+        program.SetUniform("uSnapMargin", view.SnapGrid.X > 0 ? new Vector2(0.5f / view.SnapGrid.X, 0.5f / view.SnapGrid.Y) : Vector2.Zero);
     }
 
     private static void SetView(Shader program, in Frustum frustum, Vector3 camera)
@@ -462,5 +479,6 @@ internal sealed unsafe class GlLodCuller : IDisposable
         _program.Dispose();
         _walk.Dispose();
         _pyramid?.Dispose();
+        _objects?.Dispose();
     }
 }

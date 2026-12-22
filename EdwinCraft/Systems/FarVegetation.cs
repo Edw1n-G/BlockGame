@@ -182,7 +182,7 @@ public sealed class FarVegetation : IDisposable
             if (MathF.Max(new Vector2(most.X, most.Z).Length(), most.Y * nearVertical) < nearEnd - TreeRenderer.FadeBand) continue;
             if (Vector3.Max(away - extents, Vector3.Zero).Length() > radius) continue;
             if (!frame.CullingFrustum.IntersectsBox(middle, extents)) continue;
-            _renderer.Draw(tile.Start, tile.Count);
+            _renderer.Draw(tile.Start, tile.Count, middle - player, extents);
         }
         _renderer.End(frame, player, nearEnd, nearVertical, radius, _context.Settings.Lod1Distance);
     }

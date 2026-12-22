@@ -100,8 +100,8 @@ public readonly record struct TreeHit(Tree Tree, int Branch, float Distance)
     public bool IsTrunk => Branch == 0;
 }
 
-/// <summary>What cutting a branch or felling a tree gave: wood volume, leaf clusters, and whether the whole tree fell.</summary>
-public readonly record struct TreeCut(float Volume, int Leaves, bool Felled, float Maturity);
+/// <summary>What cutting a branch or felling a tree gave: wood volume, leaf clusters, whether the whole tree fell, and the fruit that hung there.</summary>
+public readonly record struct TreeCut(float Volume, int Leaves, bool Felled, float Maturity, int Fruits = 0);
 
 /// <summary>
 /// Read access to loaded terrain for placing trees: a block, or null when its chunk is not loaded, and which blocks
@@ -490,18 +490,18 @@ public sealed class Forest
         var tree = hit.Tree;
         var skeleton = tree.Skeleton;
         if (hit.Branch < 0 || hit.Branch >= skeleton.Branches.Count) return default;
-        var (volume, leaves) = skeleton.Subtree(hit.Branch);
+        var (volume, leaves, fruits) = skeleton.Subtree(hit.Branch);
         var region = RegionOfTree(tree);
         if (hit.Branch == 0)
         {
             region?.Trees.Remove(tree);
             if (region != null) Changed(region);
-            return new TreeCut(volume, leaves, true, tree.Maturity);
+            return new TreeCut(volume, leaves, true, tree.Maturity, fruits);
         }
         tree.Removed.Add(skeleton.Branches[hit.Branch].Key);
         tree.Invalidate();
         if (region != null) Changed(region);
-        return new TreeCut(volume, leaves, false, tree.Maturity);
+        return new TreeCut(volume, leaves, false, tree.Maturity, fruits);
     }
 
     private Region? RegionOfTree(Tree tree) => _regions.GetValueOrDefault(RegionOf(tree.X, tree.Y, tree.Z));

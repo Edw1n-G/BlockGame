@@ -87,8 +87,11 @@ public sealed class TreeBranch
 /// <summary>One leaf card cluster: where it hangs, which way is out of the crown, its width and the branch holding it.</summary>
 public readonly record struct TreeLeaf(Vector3 Center, Vector3 Outward, float Size, int Branch, float Shade, uint Hash);
 
+/// <summary>One fruit (or bunch): where it hangs and the branch holding it, which gives it away when it is cut.</summary>
+public readonly record struct TreeFruit(Vector3 Center, int Branch, uint Hash);
+
 /// <summary>
-/// The shape of one tree at one growth stage: trunk and branches as polylines, and leaf card clusters. A pure function
+/// The shape of one tree at one growth stage: trunk and branches as polylines, leaf card clusters and fruit. A pure function
 /// of species, seed and maturity, so the same tree looks the same on every machine and at every distance, and a growing
 /// tree keeps its shape (branch numbers, angles and bends come from per-branch random streams keyed by the branch's
 /// place in the tree, not from a shared sequence). Meshing (<see cref="TreeMesher"/>) and aiming (<see cref="Raycast"/>)
@@ -100,6 +103,7 @@ public sealed class TreeSkeleton
     public required float Maturity { get; init; }
     public List<TreeBranch> Branches { get; } = [];
     public List<TreeLeaf> Leaves { get; } = [];
+    public List<TreeFruit> Fruits { get; } = [];
     public float Height { get; private set; }
     /// <summary>Bounding sphere in tree space, for quick ray rejection and culling.</summary>
     public Vector3 BoundsCenter { get; private set; }
@@ -230,6 +234,7 @@ public sealed class TreeSkeleton
 
         AddLeaves(seed, leafScale, mains);
         Finish();
+        AddFruits();
     }
 
     /// <summary>Side branches (level 2) along a main branch, each with its leaf clusters.</summary>
@@ -315,6 +320,21 @@ public sealed class TreeSkeleton
         }
     }
 
+    /// <summary>Trees below this maturity bear no fruit.</summary>
+    public const float FruitMaturity = 0.6f;
+
+    // Some leaf clusters, always the same ones, have a fruit at their lower outer end, where the leaves do not hide it.
+    private void AddFruits()
+    {
+        if (Species.Fruit == "" || Maturity < FruitMaturity) return;
+        foreach (var leaf in Leaves)
+        {
+            var r = new TreeRandom(leaf.Hash ^ 0xF4017u);
+            if (r.Float() * 100 >= Species.FruitPerHundredLeaves) continue;
+            Fruits.Add(new TreeFruit(leaf.Center + (leaf.Outward * 0.35f - Vector3.UnitY * 0.3f) * leaf.Size, leaf.Branch, r.Next()));
+        }
+    }
+
     // Crown shading and bounds once everything is placed: leaves low in the crown and near the trunk are darker
     // (they are shaded by the rest), and the cards face out of the crown for lighting.
     private void Finish()
@@ -349,15 +369,17 @@ public sealed class TreeSkeleton
         BoundsRadius = (max - min).Length() / 2;
     }
 
-    /// <summary>Wood volume of a branch and everything on it, and how many leaf clusters it carries.</summary>
-    public (float Volume, int Leaves) Subtree(int branch)
+    /// <summary>Wood volume of a branch and everything on it, and how many leaf clusters and fruits it carries.</summary>
+    public (float Volume, int Leaves, int Fruits) Subtree(int branch)
     {
         var b = Branches[branch];
         float volume = 0;
         for (int i = branch; i <= b.LastDescendant; i++) volume += Branches[i].Volume;
         int leaves = 0;
         foreach (var leaf in Leaves) if (leaf.Branch >= branch && leaf.Branch <= b.LastDescendant) leaves++;
-        return (volume, leaves);
+        int fruits = 0;
+        foreach (var fruit in Fruits) if (fruit.Branch >= branch && fruit.Branch <= b.LastDescendant) fruits++;
+        return (volume, leaves, fruits);
     }
 
     /// <summary>Most a thin twig or leaf counts as for aiming, so small parts are still easy to hit.</summary>

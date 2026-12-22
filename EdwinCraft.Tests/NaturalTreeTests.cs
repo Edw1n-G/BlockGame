@@ -90,7 +90,7 @@ public class NaturalTreeTests
         var tree = TreeSkeleton.Grow(Get("oak"), 5, 1);
         int branch = tree.Branches.FindIndex(b => b.Level == 1 && b.LastDescendant > tree.Branches.IndexOf(b));
         var key = tree.Branches[branch].Key;
-        var (volume, leaves) = tree.Subtree(branch);
+        var (volume, leaves, _) = tree.Subtree(branch);
         Assert.True(volume > 0 && leaves > 0);
         var cut = TreeSkeleton.Grow(Get("oak"), 5, 1.2f, new HashSet<uint> { key });
         Assert.DoesNotContain(cut.Branches, b => b.Key == key);

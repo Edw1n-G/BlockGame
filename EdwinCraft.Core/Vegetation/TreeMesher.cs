@@ -33,7 +33,7 @@ public readonly record struct TreeMeshInput(TreeSkeleton Skeleton, Vector3 Offse
 /// far terrain levels:
 /// 0 = full (8/6/4 sides, three cards per cluster), 1 = medium (6/4/3 sides, two cards),
 /// 2 = far (5/3 sides, no side branches, every second cluster at 1.6× size), 3 = very far (trunk and main branches with
-/// 4/3 sides, every fourth cluster at 2.3×, one card).
+/// 4/3 sides, every fourth cluster at 2.3×, one card). Fruits hang in all but the last, where they are smaller than a pixel.
 /// </summary>
 public static class TreeMesher
 {
@@ -78,6 +78,57 @@ public static class TreeMesher
         {
             var leaf = skeleton.Leaves[i];
             AddLeaf(leaf, leaf.Size * grow, planes, input, leafLayer, leafRgb, height, species.Leaves == LeafKind.Needle, vertices, indices);
+        }
+        if (detail == 3) return;
+        foreach (var fruit in skeleton.Fruits)
+        {
+            var r = new TreeRandom(fruit.Hash);
+            for (int piece = 0; piece < species.FruitPieces; piece++)
+            {
+                // A bunch hangs around its middle, close enough to touch.
+                var beside = piece == 0 ? Vector3.Zero : new Vector3(r.Signed(), r.Signed() * 0.7f, r.Signed()) * species.FruitSize;
+                AddFruit(fruit, fruit.Center + beside, input, species, height, vertices, indices);
+            }
+        }
+    }
+
+    private const int FruitSides = 5;
+    // Rings from the stalk down, as height and width on a ball of radius one. A berry in a bunch is too small to look round.
+    private static readonly (float Y, float Width)[] SingleFruit = [(0.85f, 0), (0.62f, 0.78f), (-0.5f, 0.86f), (-0.95f, 0)], Berry = [(1, 0), (0, 1), (-1, 0)];
+
+    private static void AddFruit(TreeFruit fruit, Vector3 center, TreeMeshInput input, TreeSpecies species, float height,
+        List<TreeVertex> vertices, List<uint> indices)
+    {
+        var rings = species.FruitPieces == 1 ? SingleFruit : Berry;
+        float radius = species.FruitSize / 2;
+        uint color = Pack(species.FruitRgb, 255), first = (uint)vertices.Count, stride = (uint)rings.Length;
+        ushort sway = Sway(center, height, 3);
+        for (int k = 0; k <= FruitSides; k++)
+        {
+            float a = MathF.Tau * k / FruitSides;
+            foreach (var (y, width) in rings)
+            {
+                var ball = new Vector3(MathF.Cos(a) * width, y, MathF.Sin(a) * width);
+                vertices.Add(new TreeVertex
+                {
+                    Position = input.Offset + center + ball * radius,
+                    Normal = PackNormal(Vector3.Normalize(ball)),
+                    Color = color,
+                    Uv = new Vector2((float)k / FruitSides, 0.5f - 0.48f * y),
+                    Layer = TreeTextures.FruitLayer,
+                    Tree = input.Tree,
+                    Branch = (ushort)fruit.Branch,
+                    Sway = sway
+                });
+            }
+        }
+        for (uint k = 0; k < FruitSides; k++)
+        for (uint ring = 0; ring + 1 < stride; ring++)
+        {
+            uint a = first + k * stride + ring, b = a + 1, c = a + stride, d = c + 1;
+            // The first and the last ring are points.
+            if (ring > 0) { indices.Add(a); indices.Add(c); indices.Add(b); }
+            if (ring + 2 < stride) { indices.Add(b); indices.Add(c); indices.Add(d); }
         }
     }
 

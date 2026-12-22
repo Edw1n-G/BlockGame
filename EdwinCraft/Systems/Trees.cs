@@ -396,20 +396,7 @@ public sealed class Trees : IGameSystem, IAimTarget
         if (_log != 0 && logs > 0) _player.Inventory.Add(_log, logs);
         if (_leaves != 0 && leaves > 0) _player.Inventory.Add(_leaves, leaves);
         if (_sapling != 0 && saplings > 0) _player.Inventory.Add(_sapling, saplings);
-        if (_context.BlockRegistry.TryGetBlockId(tree.Species.Fruit, out ushort fruit)) _player.Inventory.Add(fruit, Fruits(tree.Species, cut, tree.Seed ^ key));
-    }
-
-    /// <summary>
-    /// How much fruit a cut gives. Most branches carry less than one piece, so <paramref name="seed"/> (tree and branch)
-    /// decides whether the last part of one counts.
-    /// </summary>
-    public static int Fruits(TreeSpecies species, TreeCut cut, uint seed)
-    {
-        if (cut.Maturity < 0.6f) return 0;
-        float expected = cut.Leaves * species.FruitPerHundredLeaves / 100;
-        uint roll = seed * 2654435761;
-        roll ^= roll >> 15;
-        return (int)MathF.Floor(expected + (roll & 0xffff) / 65536f);
+        if (_context.BlockRegistry.TryGetBlockId(tree.Species.Fruit, out ushort fruit)) _player.Inventory.Add(fruit, cut.Fruits);
     }
 
     /// <summary>

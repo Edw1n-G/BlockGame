@@ -10,7 +10,6 @@ using EdwinCraft.Core.Terrain.Meshing;
 using EdwinCraft.Core.Vegetation;
 using EdwinCraft.Input;
 using EdwinCraft.Player;
-using EdwinCraft.Systems;
 using Silk.NET.Input;
 using Silk.NET.Maths;
 
@@ -99,14 +98,46 @@ public sealed class FoodTests : IDisposable
     }
 
     [Fact]
-    public void OnlyGrownTreesWithFruitGiveSome_AboutAsMuchAsTheirFileSays()
+    public void OnlyGrownTreesBearFruit_AboutAsMuchAsTheirFileSays()
     {
-        var bush = new TreeSpecies { Fruit = "core:berries", FruitPerHundredLeaves = 5 };
-        int Pieces(TreeSpecies species, float maturity) =>
-            Enumerable.Range(0, 1000).Sum(i => Trees.Fruits(species, new TreeCut(0.1f, 10, false, maturity), (uint)i * 7919));
-        Assert.InRange(Pieces(bush, 1), 400, 600);
-        Assert.Equal(0, Pieces(bush, 0.3f));
-        Assert.Equal(0, Pieces(new TreeSpecies(), 1));
+        var oak = TreeSpecies.LoadAll().Single(s => s.Name == "oak");
+        var grown = Enumerable.Range(1, 30).Select(seed => TreeSkeleton.Grow(oak, (uint)seed, 1)).ToList();
+        float share = 100f * grown.Sum(t => t.Fruits.Count) / grown.Sum(t => t.Leaves.Count);
+        Assert.InRange(share, oak.FruitPerHundredLeaves * 0.7f, oak.FruitPerHundredLeaves * 1.3f);
+        Assert.Equal(grown[0].Fruits, TreeSkeleton.Grow(oak, 1, 1).Fruits);
+        Assert.Empty(TreeSkeleton.Grow(oak, 1, 0.4f).Fruits);
+    }
+
+    [Fact]
+    public void ACutBranchTakesExactlyItsOwnFruit()
+    {
+        var oak = TreeSpecies.LoadAll().Single(s => s.Name == "oak");
+        var tree = Enumerable.Range(1, 30).Select(seed => (Seed: (uint)seed, Tree: TreeSkeleton.Grow(oak, (uint)seed, 1))).First(t => t.Tree.Fruits.Count > 3);
+        int branch = tree.Tree.Fruits[0].Branch;
+        int taken = tree.Tree.Subtree(branch).Fruits;
+        Assert.InRange(taken, 1, tree.Tree.Fruits.Count);
+        Assert.Equal(tree.Tree.Fruits.Count, tree.Tree.Subtree(0).Fruits);
+        var rest = TreeSkeleton.Grow(oak, tree.Seed, 1, new HashSet<uint> { tree.Tree.Branches[branch].Key });
+        Assert.Equal(tree.Tree.Fruits.Count - taken, rest.Fruits.Count);
+    }
+
+    [Fact]
+    public void FruitIsDrawnUpClose_AndCostsLittle()
+    {
+        foreach (var species in TreeSpecies.LoadAll().Where(s => s.Fruit != ""))
+        {
+            var tree = Enumerable.Range(1, 30).Select(seed => TreeSkeleton.Grow(species, (uint)seed, 1)).First(t => t.Fruits.Count > 1);
+            int Triangles(int detail)
+            {
+                List<TreeVertex> vertices = [];
+                List<uint> indices = [];
+                TreeMesher.Build([new TreeMeshInput(tree, Vector3.Zero, 0)], detail, vertices, indices);
+                return indices.Count(i => vertices[(int)i].Layer == TreeTextures.FruitLayer) / 3;
+            }
+            Assert.Equal(tree.Fruits.Count * species.FruitPieces * (species.FruitPieces == 1 ? 20 : 10), Triangles(0));
+            Assert.Equal(0, Triangles(3));
+            Assert.True(Triangles(0) < TreeMesher.TriangleCount(tree, 0) / 4, species.Name);
+        }
     }
 
     [Fact]

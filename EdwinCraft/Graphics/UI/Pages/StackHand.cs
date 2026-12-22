@@ -1,5 +1,6 @@
 using EdwinCraft.Core.Player;
 using Egui;
+using static EdwinCraft.Core.Content.UiText;
 
 namespace EdwinCraft.Graphics.UI.Pages;
 
@@ -33,6 +34,15 @@ internal sealed class StackHand(HudState hud, SlotPainter slots, HotbarActions h
     public void Backpack(Context ctx, Ui parent, Inventory carried, ChestMove? move = null)
     {
         for (int first = Inventory.HotbarSlots; first < carried.Slots.Count; first += Inventory.RowSlots) CarriedRow(ctx, parent, carried, first, move);
+    }
+
+    /// <summary>The heading of the backpack with a button that sorts it.</summary>
+    public void BackpackHeading(Ui row, Inventory carried)
+    {
+        row.Label(T("inventory.backpack"));
+        if (!row.Button(T("inventory.sort")).Clicked) return;
+        _mover.Drop();
+        carried.SortBackpack();
     }
 
     /// <summary>The slots of the open chest, at least three rows.</summary>

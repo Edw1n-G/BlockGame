@@ -138,6 +138,15 @@ public sealed class Inventory
         return Move(from, to, _slots[from].Count);
     }
 
+    /// <summary>Puts the backpack in the order of the block IDs without gaps, one stack per item. The bar stays as it is.</summary>
+    public void SortBackpack()
+    {
+        var sorted = _slots.Skip(HotbarSlots).Where(stack => !stack.IsEmpty).GroupBy(stack => stack.Item).OrderBy(item => item.Key)
+            .Select(item => new ItemStack(item.Key, item.Sum(stack => stack.Count))).ToList();
+        for (int slot = HotbarSlots; slot < _slots.Count; slot++) _slots[slot] = sorted.ElementAtOrDefault(slot - HotbarSlots);
+        Trim();
+    }
+
     /// <summary>Everything carried, each item once with its count, in the order of the block IDs; a copy.</summary>
     public IReadOnlyList<(ushort Block, int Count)> Items =>
         [.. _slots.Where(stack => !stack.IsEmpty).GroupBy(stack => stack.Item).OrderBy(item => item.Key).Select(item => (item.Key, item.Sum(stack => stack.Count)))];

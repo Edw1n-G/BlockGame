@@ -19,6 +19,7 @@ internal sealed class InventoryMenu(HudState hud, SlotPainter slots, KeyBindings
                 .Show(ui, menu =>
                 {
                     MenuHeading.Draw(menu, T("inventory.title"), T("inventory.hint"), bindings, Actions.ToggleInventory);
+                    menu.Horizontal(row => _hand.BackpackHeading(row, inventory));
                     Egui.Containers.ScrollArea.Vertical.MaxHeight(ctx.ContentRect.Height * 0.45f).Show(menu, list => _hand.Backpack(ctx, list, inventory));
                     menu.Separator();
                     menu.Label(T("inventory.bar"));

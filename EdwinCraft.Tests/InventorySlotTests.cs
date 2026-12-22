@@ -164,6 +164,24 @@ public class InventorySlotTests : IDisposable
     }
 
     [Fact]
+    public void SortingTidiesTheBackpackAndLeavesTheBar()
+    {
+        var inventory = Player();
+        for (ushort id = 1; id <= Inventory.PlayerSlots; id++) inventory.Add(id, 4);
+        inventory.Add(200);
+        inventory.Move(0, 14, 4);
+        for (ushort id = 20; id <= 30; id++) inventory.TryTake(id, 4);
+        inventory.Move(30, 20, 1); // Splits a stack.
+        var (bar, items) = (inventory.Slots.Take(Inventory.HotbarSlots).ToArray(), inventory.Items);
+        inventory.SortBackpack();
+        Assert.Equal(bar, inventory.Slots.Take(Inventory.HotbarSlots));
+        Assert.Equal(items, inventory.Items);
+        var backpack = inventory.Slots.Skip(Inventory.HotbarSlots).ToList();
+        Assert.Equal(Inventory.PlayerSlots, inventory.Slots.Count);
+        Assert.Equal(backpack.Where(s => !s.IsEmpty).OrderBy(s => s.Item), backpack.TakeWhile(s => !s.IsEmpty));
+    }
+
+    [Fact]
     public void SplitStacksTogetherKeepTheLimit()
     {
         var inventory = Player();

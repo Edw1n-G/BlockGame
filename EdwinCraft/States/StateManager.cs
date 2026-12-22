@@ -61,9 +61,10 @@ namespace EdwinCraft.States
             
             _inputManager = new InputManager();
             _inputManager.Initialize(_inputContext);
-            _inputManager.ApplyBindings(EdwinCraft.Core.Settings.GameSettings.Current.KeyBindings);
+            _inputManager.Bindings.Apply(EdwinCraft.Core.Settings.GameSettings.Current.KeyBindings);
             EdwinCraft.Core.Content.UiText.Load(EdwinCraft.Core.Settings.GameSettings.Current.Language);
             
+            PrintedKeys.Install(WindowSetup.Window);
             WindowSetup.BindWindowActions(_inputManager);
             
             _currentState = new Menu();

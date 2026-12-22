@@ -21,6 +21,7 @@ public class UiTextTests
         {
             used.Add(info.Label);
             if (info.Hint != null) used.Add(info.Hint);
+            if (info.Name != null) used.Add(info.Name);
         }
 
         Assert.True(used.Count > 50, $"only {used.Count} text keys found in the code");

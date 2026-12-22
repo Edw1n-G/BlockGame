@@ -1,11 +1,11 @@
 #version 460 core
 
 layout(location = 0) in vec3 aPosition;
-layout(location = 1) in vec3 aTexture; // xy: texture corner offset, z: texture layer
+layout(location = 1) in vec4 aTexture; // xy: texture corner offset, z: texture layer, w: share of white
 uniform mat4 uView;
 uniform mat4 uProjection;
 uniform float uPointScale; // framebuffer height / (2 tan(fov / 2)) * piece size
-out vec3 fragTexture;
+out vec4 fragTexture;
 
 void main()
 {

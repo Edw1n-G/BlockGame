@@ -80,14 +80,21 @@ public sealed record WorldManifest
 
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
-    /// <summary>Loads the manifest, or null when it is missing, unreadable or from a newer format.</summary>
+    /// <summary>Loads the manifest, or null when it and the version before it are missing, unreadable or from a newer format.</summary>
     public static WorldManifest? TryLoad(string worldDirectory)
     {
         try
         {
-            string path = Path.Combine(worldDirectory, FileName);
-            if (!File.Exists(path)) return null;
-            var manifest = JsonSerializer.Deserialize<WorldManifest>(File.ReadAllText(path), Options);
+            return SafeFile.Read(Path.Combine(worldDirectory, FileName), Read);
+        }
+        catch (InvalidDataException)
+        {
+            return null;
+        }
+
+        static WorldManifest? Read(Stream stream)
+        {
+            var manifest = JsonSerializer.Deserialize<WorldManifest>(stream, Options);
             if (manifest == null || manifest.Version > CurrentVersion) return null;
             return manifest with
             {
@@ -95,22 +102,15 @@ public sealed record WorldManifest
                 WeatherSeconds = manifest.WeatherSeconds is { } w && double.IsFinite(w) && w >= 0 ? w : null
             };
         }
-        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
-        {
-            return null;
-        }
     }
 
-    /// <summary>Writes the manifest atomically (temporary file, then move). Returns false on I/O failure.</summary>
+    /// <summary>Writes the manifest safely (see <see cref="SafeFile"/>). Returns false on I/O failure.</summary>
     public bool TrySave(string worldDirectory)
     {
         try
         {
             Directory.CreateDirectory(worldDirectory);
-            string path = Path.Combine(worldDirectory, FileName);
-            string temp = path + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(this, Options));
-            File.Move(temp, path, overwrite: true);
+            SafeFile.Write(Path.Combine(worldDirectory, FileName), stream => JsonSerializer.Serialize(stream, this, Options));
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

@@ -27,7 +27,7 @@ public sealed class ChunkStore : IDisposable
     private int _outstanding;
 
     public string Directory { get; }
-    /// <summary>Last write failure, kept for diagnostics; failed chunks stay pending in memory.</summary>
+    /// <summary>Last write failure, kept for diagnostics; failed chunks stay pending in memory and are tried again.</summary>
     public Exception? LastWriteError { get; private set; }
 
     // Name-based palette keeps saves valid when block IDs are reassigned by content changes.
@@ -121,11 +121,10 @@ public sealed class ChunkStore : IDisposable
         if (coord.LodLevel != 0) return null;
         if (_pending.TryGetValue(coord, out var pending))
             return pending.Blocks is null ? new ChunkData(coord) : new ChunkData(coord, (ushort[])pending.Blocks.Clone());
-        string path = PathFor(coord);
-        if (!File.Exists(path)) return null;
+        if (!_saved.ContainsKey(coord)) return null;
         try
         {
-            using var stream = File.OpenRead(path);
+            using var stream = File.OpenRead(PathFor(coord));
             ushort[]? blocks = ChunkFile.Read(stream, _registry);
             return blocks is null ? new ChunkData(coord) : new ChunkData(coord, blocks);
         }
@@ -170,35 +169,46 @@ public sealed class ChunkStore : IDisposable
 
     private void WriteLoop()
     {
+        // Chunks the disk refused, for example because a virus scanner or a backup held the file.
+        var failed = new HashSet<ChunkCoord>();
         foreach (var coord in _queue.GetConsumingEnumerable())
         {
             try
             {
-                WritePending(coord);
+                if (!WritePending(coord, report: !failed.Contains(coord))) failed.Add(coord);
+                // The disk takes files again, or took this one all along.
+                else if (failed.Count > 0) failed.RemoveWhere(c => WritePending(c, report: false));
             }
             finally { Interlocked.Decrement(ref _outstanding); }
         }
+        // Nothing comes after this: the last chance for what is still missing.
+        for (int i = 0; i < LastAttempts && failed.Count > 0; i++)
+        {
+            Thread.Sleep(LastAttemptDelayMs);
+            failed.RemoveWhere(c => WritePending(c, report: false));
+        }
+        if (failed.Count > 0) Console.Error.WriteLine($"[ChunkStore] {failed.Count} changed chunks could not be saved: {LastWriteError?.Message}");
     }
 
-    private void WritePending(ChunkCoord coord)
+    private const int LastAttempts = 10, LastAttemptDelayMs = 100;
+
+    /// <summary>Whether nothing of this chunk waits any more.</summary>
+    private bool WritePending(ChunkCoord coord, bool report)
     {
-        if (!_pending.TryGetValue(coord, out var snapshot)) return;
+        if (!_pending.TryGetValue(coord, out var snapshot)) return true;
         try
         {
-            string path = PathFor(coord);
-            string temp = path + ".tmp";
-            using (var stream = File.Create(temp))
-                ChunkFile.Write(stream, snapshot.Blocks, _registry);
-            // Replace atomically so a crash never leaves a half-written chunk file.
-            File.Move(temp, path, overwrite: true);
+            SafeFile.WriteThrough(PathFor(coord), stream => ChunkFile.Write(stream, snapshot.Blocks, _registry));
             // A newer save may have replaced the snapshot while this one was written.
             _pending.TryRemove(new KeyValuePair<ChunkCoord, Snapshot>(coord, snapshot));
+            return true;
         }
         catch (Exception ex)
         {
             // The snapshot stays pending, so the session keeps the edits even if the disk refuses them.
             LastWriteError = ex;
-            Console.Error.WriteLine($"[ChunkStore] Could not save {coord}: {ex.Message}");
+            if (report) Console.Error.WriteLine($"[ChunkStore] Could not save {coord}, trying again later: {ex.Message}");
+            return false;
         }
     }
 

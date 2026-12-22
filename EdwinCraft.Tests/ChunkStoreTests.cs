@@ -109,6 +109,57 @@ public sealed class ChunkStoreTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ChunksTheDiskRefusedAreWrittenLater(bool anotherIsSaved)
+    {
+        var coord = new ChunkCoord(1, 2, 3, 0);
+        string blocker;
+        using (var store = new ChunkStore(_root, _registry))
+        {
+            // A folder in the way of the temporary file makes writing fail, as a scanner holding the file would.
+            blocker = store.PathFor(coord) + ".tmp";
+            Directory.CreateDirectory(blocker);
+            store.Save(new ChunkData(coord, MixedBlocks()));
+            store.Flush();
+            Assert.NotNull(store.LastWriteError);
+            Assert.False(File.Exists(store.PathFor(coord)));
+            Directory.Delete(blocker);
+            if (anotherIsSaved)
+            {
+                store.Save(new ChunkData(new ChunkCoord(4, 5, 6, 0), MixedBlocks()));
+                store.Flush();
+                Assert.True(File.Exists(store.PathFor(coord)));
+            }
+        }
+        using var reopened = new ChunkStore(_root, _registry);
+        Assert.Equal(MixedBlocks(), reopened.TryLoad(coord)!.Blocks);
+    }
+
+    [Fact]
+    public void ChunksSavedOnceAreNotWrittenAgainWithoutNewEdits()
+    {
+        using var store = new ChunkStore(_root, _registry);
+        var unloaded = new ChunkCoord(0, 0, 0, 0);
+        var kept = new ChunkCoord(1, 0, 0, 0);
+        using (var provider = new ChunkProvider(NullChunkGpuMeshFactory.Instance) { Store = store })
+        {
+            provider.Chunkdata[unloaded] = new ChunkData(unloaded);
+            provider.Chunkdata[kept] = new ChunkData(kept);
+            Assert.True(provider.ModifyBlock(1, 2, 3, Id("core:dirt")));
+            Assert.True(provider.ModifyBlock(16, 0, 0, Id("core:stone")));
+            Assert.Equal(2, provider.SaveEditedChunks());
+            store.Flush();
+            File.Delete(store.PathFor(unloaded));
+            File.Delete(store.PathFor(kept));
+            provider.UnloadChunk(unloaded);
+        }
+        store.Flush();
+        Assert.False(File.Exists(store.PathFor(unloaded)));
+        Assert.False(File.Exists(store.PathFor(kept)));
+    }
+
     [Fact]
     public void ProviderSavesOnlyEditedChunksOnUnloadAndShutdown()
     {

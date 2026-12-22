@@ -28,6 +28,8 @@ public class NetworkProtocolTests
         new PlayerHitPacket(7, 3, 4, 2.5f),
         new WorldClockPacket(7, 0.75f, 123456.5, 600),
         new SleepPacket(7),
+        new RespawnPacket(7, (-5, 64, 1_000_000)),
+        new RespawnPacket(7, null),
     };
 
     [Theory]

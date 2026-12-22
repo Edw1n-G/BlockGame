@@ -68,4 +68,5 @@ public enum PacketId : byte
     PlayerHit = 49,
     WorldClock = 64,
     Sleep = 65,
+    Respawn = 66,
 }

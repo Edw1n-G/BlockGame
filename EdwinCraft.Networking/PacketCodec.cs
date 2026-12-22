@@ -114,6 +114,13 @@ public static class PacketCodec
             case SleepPacket p:
                 writer.UInt(p.ConnectionGeneration);
                 break;
+            case RespawnPacket p:
+                writer.UInt(p.ConnectionGeneration);
+                writer.Byte((byte)(p.Bed.HasValue ? 1 : 0));
+                writer.Int(p.Bed?.X ?? 0);
+                writer.Int(p.Bed?.Y ?? 0);
+                writer.Int(p.Bed?.Z ?? 0);
+                break;
             default:
                 throw new ArgumentException($"no encoding for {packet.GetType().Name}");
         }
@@ -144,6 +151,7 @@ public static class PacketCodec
                 ? new PlayerHitPacket(pg, attacker, hitTarget, damage) : null,
             PacketId.WorldClock => ReadWorldClock(ref reader),
             PacketId.Sleep => reader.UInt(out uint sg) ? new SleepPacket(sg) : null,
+            PacketId.Respawn => ReadRespawn(ref reader),
             _ => null,
         };
         if (packet == null)
@@ -282,6 +290,13 @@ public static class PacketCodec
         if (!(r.UInt(out uint generation) && r.Float(out float time) && r.Double(out double weather) && r.Float(out float dayLength))) return null;
         if (time is < 0 or >= 1 || weather < 0 || dayLength <= 0) { r.Fail("clock out of range"); return null; }
         return new WorldClockPacket(generation, time, weather, dayLength);
+    }
+
+    private static RespawnPacket? ReadRespawn(ref PacketReader r)
+    {
+        if (!(r.UInt(out uint generation) && r.Byte(out byte hasBed) && r.Int(out int x) && r.Int(out int y) && r.Int(out int z))) return null;
+        if (hasBed > 1) { r.Fail("bad bed flag"); return null; }
+        return new RespawnPacket(generation, hasBed == 1 ? (x, y, z) : null);
     }
 
     private static sbyte QuantizeAxis(float value) =>

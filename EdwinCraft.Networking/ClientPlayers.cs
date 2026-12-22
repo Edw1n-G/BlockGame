@@ -51,6 +51,8 @@ public sealed class ClientPlayers
     public uint ConnectionGeneration { get; }
     /// <summary>Whether the first snapshot arrived; until then the client does not know where it is and sends nothing.</summary>
     public bool HasState { get; private set; }
+    /// <summary>Changes when the server moved the own player to another place (respawn, teleport).</summary>
+    public byte Epoch => _epoch;
     /// <summary>The predicted own state after the newest tick.</summary>
     public PlayerSimState Predicted { get; private set; }
     /// <summary>The predicted state one tick earlier; drawing blends from it to <see cref="Predicted"/> between ticks.</summary>

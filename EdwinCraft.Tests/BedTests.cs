@@ -87,6 +87,34 @@ public class BedTests
         Assert.Equal(start, player.Camera.Position);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ABedOutOfSightIsCheckedOnceItsChunkIsLoaded(bool stands)
+    {
+        using var session = new EngineSession(new GameSettings());
+        using var scope = session.Activate();
+        var start = new Vector3(500.5f, 90, 8.5f);
+        using var player = new PlayerCharacter(start, new InputManager(), session.World, session.Physics);
+        player.SleepIn(8, 0, 8);
+        player.Teleport(new Vector3(400, 30, 40));
+        player.Respawn();
+        var onBed = new Vector3(8.5f, 1 + EdwinCraft.Core.PhysicsSystem.PlayerBody.EyeHeight, 8.5f);
+        Assert.Equal((8, 0, 8), player.Bed);
+        // Nothing is loaded yet: the player waits on the spot.
+        for (int i = 0; i < 60; i++) player.Walk(1 / 60f, Vector2.Zero, false);
+        Assert.True(Vector3.Distance(onBed, player.Camera.Position) < 0.01f);
+
+        var chunk = new ChunkData(new ChunkCoord(0, 0, 0, 0));
+        if (stands) chunk.SetBlock(8, 0, 8, session.BlockRegistry.GetRoleBlock(BlockRoles.Bed));
+        session.ChunkProvider.Chunkdata[new ChunkCoord(0, 0, 0, 0)] = chunk;
+        for (int i = 0; i < 60; i++) player.Walk(1 / 60f, Vector2.Zero, false);
+        Assert.Equal(stands ? (8, 0, 8) : null, player.Bed);
+        Assert.Equal(stands, player.IsWalking);
+        Assert.True(Vector3.Distance(stands ? onBed : start, player.Camera.Position) < 0.01f);
+        Assert.Equal(EdwinCraft.Core.Player.PlayerHealth.Max, player.Health.Health);
+    }
+
     [Fact]
     public void PlayerSaveWithoutABedLoadsWithNone()
     {

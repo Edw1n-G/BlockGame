@@ -210,7 +210,7 @@ public class PlayerCharacter : IDisposable
     /// <summary>Advances the walking body and moves the camera to its eyes.</summary>
     public void Walk(float seconds, Vector2 horizontalVelocity, bool jump, bool sneak = false)
     {
-        if (Body is not { } body) return;
+        if (!CheckBed() || Body is not { } body) return;
         body.Step(seconds, horizontalVelocity, jump, sneak);
         if (body.Position.Y < VoidY)
         {
@@ -220,6 +220,29 @@ public class PlayerCharacter : IDisposable
             return;
         }
         SetPosition(body.SmoothedEyePosition);
+        UpdateHealth(seconds, body);
+    }
+
+    /// <summary>
+    /// Takes over where a server's simulation has the player, instead of <see cref="Walk"/>: the walking body follows,
+    /// so building, footsteps, saving and health work as in a local game.
+    /// </summary>
+    /// <param name="shownFeet">Where the feet are drawn, between two ticks of the simulation.</param>
+    /// <param name="moved">The server put the player somewhere else, which is not a fall.</param>
+    public void Follow(in PlayerSimState state, Vector3 shownFeet, float seconds, bool moved)
+    {
+        if (moved) Health.ResetFall();
+        if (Body is { } body)
+        {
+            body.Restore(state.Feet, state.VerticalVelocity, state.OnGround);
+            // Right after a mode switch the server may still have the player flying.
+            if (state.Walking) UpdateHealth(seconds, body);
+        }
+        SetPosition(shownFeet + new Vector3(0, PlayerBody.EyeHeight, 0));
+    }
+
+    private void UpdateHealth(float seconds, PlayerBody body)
+    {
         var world = _world ?? World.Current;
         var eye = body.EyePosition;
         Health.Update(seconds, body.Position.Y, body.OnGround, body.InFluid,
@@ -231,14 +254,47 @@ public class PlayerCharacter : IDisposable
     /// <summary>
     /// Puts a dead player back with full health. With a bed that still stands, on top of it and walking; otherwise at
     /// the start position, flying like after a teleport: it may be high in the air or in chunks that are not loaded yet.
+    /// A bed that is too far away to look at is checked once its chunk is loaded.
     /// </summary>
     public void Respawn()
     {
-        if (Bed is { } bed && (BedId == 0 || GetBlock(bed.X, bed.Y, bed.Z) != BedId)) Bed = null;
+        if (RespawnOnServer is { } ask)
+        {
+            Health.Reset();
+            ask(Bed);
+            Respawned?.Invoke();
+            return;
+        }
+        if (Bed != null && BedStands() == false) Bed = null;
         Teleport(SpawnPoint);
+        _bedUnchecked = Bed != null && BedStands() == null;
         if (Bed != null) ToggleWalkMode();
         Health.Reset();
         Respawned?.Invoke();
+    }
+
+    /// <summary>While playing on a server: asks it to bring the dead player back, at the given bed if there is one.</summary>
+    public Action<(int X, int Y, int Z)?>? RespawnOnServer { get; set; }
+
+    private bool _bedUnchecked;
+
+    /// <summary>Whether the block of <see cref="Bed"/> still is a bed; null while its chunk is not loaded.</summary>
+    private bool? BedStands()
+    {
+        if (Bed is not { } bed || BedId == 0) return false;
+        if ((_world ?? World.Current).Provider.GetChunkData(ChunkData.WorldToChunkCoord(bed.X, bed.Y, bed.Z)) is null) return null;
+        return GetBlock(bed.X, bed.Y, bed.Z) == BedId;
+    }
+
+    /// <summary>After a respawn in unloaded chunks: false when the bed turned out to be gone and the player went on to the start position.</summary>
+    private bool CheckBed()
+    {
+        if (!_bedUnchecked || BedStands() is not { } stands) return true;
+        _bedUnchecked = false;
+        if (stands) return true;
+        Bed = null;
+        Teleport(StartPoint);
+        return false;
     }
 
     // The worst contactDamage (lava) among the cells at the feet, the middle and the eyes of the body.
@@ -257,6 +313,7 @@ public class PlayerCharacter : IDisposable
     /// <summary>Sleeps in the bed at a block: it becomes the respawn point (see <see cref="Slept"/>).</summary>
     public void SleepIn(int x, int y, int z)
     {
+        _bedUnchecked = false;
         Bed = (x, y, z);
         Slept?.Invoke();
     }

@@ -83,5 +83,6 @@ public sealed class BlockRules
         _world.Provider.GetChunkData(ChunkData.WorldToChunkCoord(x, y, z)) == null ? null : _world.GetBlockAt(x, y, z);
 
     private void Settle(int x, int y, int z) =>
-        FallingBlocks.Settle(x, y, z, _world.GetBlockAt, Set, _registry.Falls);
+        FallingBlocks.Settle(x, y, z, (bx, by, bz) => _world.Provider.GetChunkData(ChunkData.WorldToChunkCoord(bx, by, bz)) == null ? null : _world.GetBlockAt(bx, by, bz),
+            Set, _registry.Falls, _registry.IsFluid);
 }

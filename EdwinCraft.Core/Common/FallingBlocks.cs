@@ -1,8 +1,8 @@
 namespace EdwinCraft.Core.Common;
 
 /// <summary>
-/// Gravity for loose blocks such as sand: a falling block with air under it drops straight down
-/// until it rests on something. Moves happen at once (no falling animation). Pure logic: the
+/// Gravity for loose blocks such as sand: a falling block with air or a fluid under it drops straight down until it
+/// rests on something, through water to the bottom. Moves happen at once (no falling animation). Pure logic: the
 /// caller passes block access, so it works on any world and in tests.
 /// </summary>
 public static class FallingBlocks
@@ -15,20 +15,36 @@ public static class FallingBlocks
     /// <paramref name="startY"/> and going up while the blocks keep falling (a whole stack of sand
     /// comes down when the block under it is removed). Returns how many blocks moved.
     /// </summary>
-    public static int Settle(int x, int startY, int z, Func<int, int, int, ushort> get,
-        Action<int, int, int, ushort> set, Func<ushort, bool> falls)
+    /// <param name="block">Block of a cell, or null while its chunk is not loaded. A block that would fall out of the
+    /// loaded chunks stays where it is: nobody knows yet where it would land.</param>
+    public static int Settle(int x, int startY, int z, Func<int, int, int, ushort?> block,
+        Action<int, int, int, ushort> set, Func<ushort, bool> falls, Func<ushort, bool> isFluid)
     {
         int moved = 0;
         for (int y = startY; ; y++)
         {
-            ushort id = get(x, y, z);
-            if (id == 0 || !falls(id)) return moved;
+            if (block(x, y, z) is not { } id || id == 0 || !falls(id)) return moved;
             int landing = y;
-            while (landing - 1 >= y - MaxFall && get(x, landing - 1, z) == 0) landing--;
+            while (landing - 1 >= y - MaxFall)
+            {
+                if (block(x, landing - 1, z) is not { } below) return moved;
+                if (below != 0 && !isFluid(below)) break;
+                landing--;
+            }
             if (landing == y) return moved;
+            ushort left = FluidAround(x, y, z, block, isFluid);
             set(x, landing, z, id);
-            set(x, y, z, 0);
+            set(x, y, z, left);
             moved++;
         }
+    }
+
+    // What closes in over a block that sinks away: the fluid beside it, so no hole stays in the water. Not the one
+    // below, else a block dropped onto the water from above would leave a cell of water on top of it.
+    private static ushort FluidAround(int x, int y, int z, Func<int, int, int, ushort?> block, Func<ushort, bool> isFluid)
+    {
+        foreach (var (dx, dz) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+            if (block(x + dx, y, z + dz) is { } side && side != 0 && isFluid(side)) return side;
+        return 0;
     }
 }

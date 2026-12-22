@@ -1,4 +1,5 @@
 using System.Numerics;
+using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Player;
 
 namespace EdwinCraft.Networking;
@@ -12,8 +13,10 @@ namespace EdwinCraft.Networking;
 /// </summary>
 public sealed class ServerBlocks
 {
-    /// <summary>Furthest a changed cell may be from the player's eyes (reach plus room for blocks that fall).</summary>
+    /// <summary>Furthest a changed cell may be from the player's eyes.</summary>
     public const float MaxEditReach = 12f;
+    /// <summary>Furthest below the eyes a block may land: sand that is let go falls out of reach.</summary>
+    public const float MaxDrop = MaxEditReach + FallingBlocks.MaxFall;
     /// <summary>Sustained edits per second per player; bursts up to <see cref="EditBurst"/>.</summary>
     public const float EditsPerSecond = 40f;
     public const float EditBurst = 80f;
@@ -52,7 +55,7 @@ public sealed class ServerBlocks
         foreach (var change in packet.Changes)
         {
             var center = new Vector3(change.X + 0.5f, change.Y + 0.5f, change.Z + 0.5f);
-            bool ok = change.Block < _blockCount && Vector3.Distance(center, eye) <= MaxEditReach && tokens >= 1;
+            bool ok = change.Block < _blockCount && InReach(center, eye, change.Block != 0) && tokens >= 1;
             if (ok)
             {
                 tokens -= 1;
@@ -68,6 +71,13 @@ public sealed class ServerBlocks
             }
         }
         _buckets[sender.PlayerId] = (tokens, _now);
+    }
+
+    private static bool InReach(Vector3 cell, Vector3 eye, bool canFall)
+    {
+        var offset = cell - eye;
+        if (canFall && offset.Y < 0 && offset.Y >= -MaxDrop) offset.Y = 0;
+        return offset.Length() <= MaxEditReach;
     }
 
     public void Remove(int playerId)

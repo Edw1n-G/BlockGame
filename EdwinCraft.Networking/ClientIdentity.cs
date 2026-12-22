@@ -73,7 +73,7 @@ public sealed class ClientIdentity : IDisposable
             using var probe = FromPublicKey(new ClientIdentity(key).PublicKey);
             return new ClientIdentity(key);
         }
-        catch (Exception e) when (e is CryptographicException or ArgumentException)
+        catch (Exception e) when (e is CryptographicException or PlatformNotSupportedException or ArgumentException)
         {
             key.Dispose();
             throw new InvalidDataException($"{path} is not a usable player key: {e.Message}", e);
@@ -92,7 +92,8 @@ public sealed class ClientIdentity : IDisposable
             using var key = FromPublicKey(publicKey);
             return key.VerifyData(Message(challenge, name), signature, HashAlgorithmName.SHA256);
         }
-        catch (CryptographicException) { return false; } // Not a point on the curve.
+        // Not a point on the curve; Windows says for that that it does not support the curve.
+        catch (Exception e) when (e is CryptographicException or PlatformNotSupportedException) { return false; }
     }
 
     /// <summary>What servers store and log for a key: the start of its SHA-256 hash in hex, 128 bits.</summary>

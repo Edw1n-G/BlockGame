@@ -21,6 +21,7 @@ public static class PassOrder
 {
     public const int Rain = 100;
     public const int Particles = 200;
+    public const int Birds = 250;
     public const int Fireflies = 300;
     public const int Characters = 400;
 }

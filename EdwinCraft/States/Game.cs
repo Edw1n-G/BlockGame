@@ -263,6 +263,7 @@ public class Game : IStates
         _screenshots = new Screenshots(_gl, _inputManager);
         _systems.Add(_screenshots);
         _density = new DensityProbe(_context.NoiseCalculator);
+        _systems.Add(new Birds(world, _playerRenderer, _player, () => (DebugCamera ?? _playerCamera).Position, _clock));
         // A development tool: only when "Live-Link" was chosen in the start menu.
         if (settings.NodeEditorLink)
             _systems.Add(new NodeEditorSession(_context.NoiseCalculator, settings, _chunkProvider, _chunkRequestor, _inputManager, SavePlayer));

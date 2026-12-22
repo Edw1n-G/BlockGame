@@ -1,0 +1,33 @@
+using System.Numerics;
+using EdwinCraft.Core.Common;
+using EdwinCraft.Core.Terrain;
+using EdwinCraft.Graphics;
+using EdwinCraft.Graphics.Passes;
+using EdwinCraft.Player;
+
+namespace EdwinCraft.Systems;
+
+/// <summary>Flocks of birds in the daytime sky (<see cref="BirdFlocks"/>). Only a visual, so it runs per frame around the viewer.</summary>
+public sealed class Birds : IGameSystem
+{
+    private readonly World _world;
+    private readonly Func<Vector3> _viewer;
+    private readonly WorldClock _clock;
+    private readonly BirdFlocks _flocks = new();
+
+    public Birds(World world, Renderer renderer, PlayerCharacter player, Func<Vector3> viewer, WorldClock clock)
+    {
+        _world = world;
+        _viewer = viewer;
+        _clock = clock;
+        renderer.AddPass(new BirdPass(renderer.Gl, _flocks));
+        player.Wrapped += _flocks.Shift;
+    }
+
+    public void Update(float seconds) =>
+        _flocks.Update(seconds, _viewer(), BirdFlocks.FlyingWeather(_clock.Daylight, _clock.RainIntensity),
+            (x, y, z) => BirdFlocks.FindGround(x, y, z, IsSurface), _world.IsFluid);
+
+    // Not World.IsSolidForMovement: that takes chunks that are not loaded for solid, and birds would climb forever.
+    private bool IsSurface(int x, int y, int z) => _world.GetBlockAt(x, y, z) != 0;
+}

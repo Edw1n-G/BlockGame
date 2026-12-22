@@ -4,7 +4,7 @@ using EdwinCraft.Player;
 using EdwinCraft.Textures;
 using EdwinCraft.Window;
 using System.Numerics;
-using Silk.NET.OpenGL;
+using EdwinCraft.Graphics.Vulkan;
 
 namespace EdwinCraft.Graphics;
 
@@ -13,7 +13,6 @@ public class ShaderManager : IDisposable
 {
     
     private readonly Shader _shader;
-    private GL _gl; 
 
     /// <summary>
     /// Camera-relative view (camera at the origin) and projection used by the last <see cref="Use"/> call, for overlays
@@ -54,30 +53,17 @@ public class ShaderManager : IDisposable
     /// <summary>Fraction of <see cref="FogEnd"/> where fog begins.</summary>
     public const float FogStartFraction = 0.6f;
     
-    public ShaderManager(GL gl, string vertexShaderFile, string fragmentShaderFile, IReadOnlyList<string>? defines = null)
+    public ShaderManager(Gpu gpu, string vertexShaderFile, string fragmentShaderFile, IReadOnlyList<string>? defines = null)
     {
-        _gl = gl;
-
-        string vertPath = Path.Combine(AppContext.BaseDirectory, "Graphics", "Shader", vertexShaderFile);
-        string fragPath = Path.Combine(AppContext.BaseDirectory, "Graphics", "Shader", fragmentShaderFile);
-        
-        _shader = new Shader(gl, vertPath, fragPath, defines);
+        _shader = new Shader(gpu, Shader.PathOf(vertexShaderFile), Shader.PathOf(fragmentShaderFile), defines);
     }
     
     /// <summary>
-    /// Applies rendering state and camera uniforms, returning the camera's culling frustum. A <paramref name="viewCamera"/>
+    /// Sets the camera uniforms, returning the camera's culling frustum. A <paramref name="viewCamera"/>
     /// (the F1 debug camera) changes only what is shown: culling and the wrap centre stay on <paramref name="camera"/>.
     /// </summary>
-    public unsafe Frustum Use(GL gl, Camera camera, Camera? viewCamera = null)
+    public Frustum Use(Camera camera, Camera? viewCamera = null)
     {
-        gl.Enable(EnableCap.DepthTest);
-        gl.Enable(EnableCap.CullFace);
-        
-        gl.CullFace(GLEnum.Back);
-        gl.FrontFace(FrontFaceDirection.Ccw);
-        
-        _shader.Use();
-        
         var size = WindowSetup.Window.FramebufferSize;
         camera.AspectRatio = (float)size.X / size.Y; 
         
@@ -104,7 +90,6 @@ public class ShaderManager : IDisposable
             View = view; Projection = drawProjection;
         }
 
-        _shader.SetUniform("uTexture", 0);
         // Fog follows the viewing camera so the debug camera can inspect the streaming edge.
         var viewer = viewCamera ?? camera;
         Origin = CameraOrigin.From(viewer.Position);
@@ -135,14 +120,10 @@ public class ShaderManager : IDisposable
         return frustum;
     }
     
-    /// <summary>Makes the program current again after another one ran; keeps the uniforms of the last <see cref="Use"/>.</summary>
-    public void Bind() => _shader.Use();
+    /// <summary>The terrain program, with the uniforms of the last <see cref="Use"/>.</summary>
+    public Shader Shader => _shader;
 
-    /// <summary>Binds the terrain texture array to texture slot zero.</summary>
-    public void BindTexture(TextureArray texture)
-    {
-        texture.Bind(TextureUnit.Texture0);
-    }
+    public void BindTexture(TextureArray texture) => _shader.SetTexture("uTexture", texture.Texture);
 
     public void Dispose()
     {

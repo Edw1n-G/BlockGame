@@ -31,7 +31,7 @@ public sealed class Thunderstorm : IGameSystem
     public Thunderstorm(Renderer renderer, WorldClock clock, World world, Func<Vector3> viewer, Action<Vector3, string> playSound)
     {
         (_renderer, _clock, _world, _viewer, _playSound) = (renderer, clock, world, viewer, playSound);
-        _pass = new LightningPass(renderer.Gl);
+        _pass = new LightningPass(renderer.Gpu);
         renderer.AddPass(_pass);
     }
 

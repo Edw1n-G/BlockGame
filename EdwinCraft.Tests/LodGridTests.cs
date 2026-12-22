@@ -98,9 +98,9 @@ public class LodGridTests
     [Fact]
     public void NodePacksNegativeCoordinatesLevelAndGroups()
     {
-        var node = GlLodCuller.NodeFor(new(-2, -3, 4, 2), 7, 1, smooth: false, new FaceGroups([0, 1, 2, 3, 4, 5, 24576]));
+        var node = LodCuller.NodeFor(new(-2, -3, 4, 2), 7, 1, smooth: false, new FaceGroups([0, 1, 2, 3, 4, 5, 24576]));
         Assert.Equal(0x0004FFFEu, node.KeyXZ);
-        Assert.Equal(0x8002FFFDu | GlLodCuller.GroupedBit, node.KeyYL);
+        Assert.Equal(0x8002FFFDu | LodCuller.GroupedBit, node.KeyYL);
         Assert.Equal((0x00020001u, 0x00040003u, 0x60000005u), (node.Starts12, node.Starts34, node.Starts56));
         Assert.Equal((7u, 1u), (node.RunStart, node.RunCount));
     }

@@ -1,19 +1,16 @@
 using System.Numerics;
 using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Common;
-using Silk.NET.OpenGL;
+using EdwinCraft.Graphics.Vulkan;
 
 namespace EdwinCraft.Graphics.Passes;
 
 /// <summary>Draws the leaves of <see cref="DoorSwings"/>: a thin box for each half, with the block textures of the terrain.</summary>
 /// <param name="block">The door block whose top and bottom textures the two halves show.</param>
-public sealed class DoorPass(GL gl, DoorSwings doors, BlockRegistry registry, ushort block) : IRenderPass
+public sealed class DoorPass(Gpu gpu, DoorSwings doors, BlockRegistry registry, ushort block) : IRenderPass
 {
-    private readonly Shader _shader = new(gl, ShaderFile("door.vert"), ShaderFile("door.frag"));
-    private readonly uint _vao = gl.GenVertexArray(); // The core profile needs one bound even without attributes.
+    private readonly Shader _shader = new(gpu, Shader.PathOf("door.vert"), Shader.PathOf("door.frag"));
     private readonly float _upper = registry.Get(block, BlockRegistry.Top), _lower = registry.Get(block, BlockRegistry.Bottom);
-
-    private static string ShaderFile(string name) => Path.Combine(AppContext.BaseDirectory, "Graphics", "Shader", name);
 
     public int Order => PassOrder.Doors;
 
@@ -36,31 +33,26 @@ public sealed class DoorPass(GL gl, DoorSwings doors, BlockRegistry registry, us
                 _shader.SetUniform("uModel", Matrix4x4.CreateScale(1, 1, Door.Thickness) * Matrix4x4.CreateTranslation(0.5f, part + 0.5f, 0)
                     * turn * Matrix4x4.CreateTranslation(frame.Origin.Relative(hinge)));
                 _shader.SetUniform("uLayer", part == 0 ? _lower : _upper);
-                gl.DrawArrays(PrimitiveType.Triangles, 0, 36);
+                gpu.Draw(_shader, DrawState.World, 36);
             }
         }
-        if (ready) gl.BindVertexArray(0);
     }
 
     private void Prepare(in FrameContext frame)
     {
-        _shader.Use();
         _shader.SetUniform("uView", frame.View);
         _shader.SetUniform("uProjection", frame.Projection);
         _shader.SetUniform("uDepth", Door.Thickness);
-        _shader.SetUniform("uTexture", 0);
         _shader.SetUniform("uDaylight", frame.Daylight);
         CarriedLights.SetOn(_shader, frame.CarriedLights);
         _shader.SetUniform("uFogColor", frame.FogColor);
         _shader.SetUniform("uFogStart", frame.FogStart);
         _shader.SetUniform("uFogEnd", frame.FogEnd);
-        frame.TerrainTexture.Bind(TextureUnit.Texture0);
-        gl.BindVertexArray(_vao);
+        _shader.SetTexture("uTexture", frame.TerrainTexture.Texture);
     }
 
     public void Dispose()
     {
         _shader.Dispose();
-        gl.DeleteVertexArray(_vao);
     }
 }

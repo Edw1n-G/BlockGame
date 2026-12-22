@@ -21,7 +21,7 @@ public sealed class Fishes : IGameSystem
         _world = world;
         _viewer = viewer;
         _water = registry.GetRoleBlock(BlockRoles.Water);
-        renderer.AddPass(new FishPass(renderer.Gl, _schools));
+        renderer.AddPass(new FishPass(renderer.Gpu, _schools));
         player.Wrapped += _schools.Shift;
     }
 

@@ -20,7 +20,7 @@ public sealed class Birds : IGameSystem
         _world = world;
         _viewer = viewer;
         _clock = clock;
-        renderer.AddPass(new BirdPass(renderer.Gl, _flocks));
+        renderer.AddPass(new BirdPass(renderer.Gpu, _flocks));
         player.Wrapped += _flocks.Shift;
     }
 

@@ -10,7 +10,7 @@ using EdwinCraft.Core.Vegetation;
 using EdwinCraft.Graphics;
 using EdwinCraft.Graphics.Passes;
 using EdwinCraft.Player;
-using Silk.NET.OpenGL;
+using EdwinCraft.Graphics.Vulkan;
 
 namespace EdwinCraft.Systems;
 
@@ -52,7 +52,7 @@ public sealed class Trees : IGameSystem, IAimTarget
         public ushort Leaves, Log;
     }
 
-    private readonly GL _gl;
+    private readonly Gpu _gpu;
     private readonly EngineContext _context;
     private readonly PlayerCharacter _player;
     private readonly BlockParticles? _particles;
@@ -74,9 +74,9 @@ public sealed class Trees : IGameSystem, IAimTarget
 
     public Forest Forest { get; }
 
-    public Trees(GL gl, EngineContext context, PlayerCharacter player, Renderer renderer, BlockParticles? particles, bool multiplayer)
+    public Trees(Gpu gpu, EngineContext context, PlayerCharacter player, Renderer renderer, BlockParticles? particles, bool multiplayer)
     {
-        _gl = gl;
+        _gpu = gpu;
         _context = context;
         _player = player;
         _particles = particles;
@@ -106,8 +106,8 @@ public sealed class Trees : IGameSystem, IAimTarget
             _sharedTrunks = new SharedTrunks(context.JobScheduler, generator, species, biomeAt,
                 (x, y, z) => ground.BlockIfLoaded(x, y, z) is not { } block || ground.IsSolid(block));
         context.World.ExtraSolid = _sharedTrunks != null ? _sharedTrunks.IsTrunkCell : Forest.IsTrunkCell;
-        _renderer = new TreeRenderer(gl);
-        _far = new FarVegetation(gl, context, Forest, _renderer, generator);
+        _renderer = new TreeRenderer(gpu);
+        _far = new FarVegetation(gpu, context, Forest, _renderer, generator);
         _pass = new TreePass(this);
         renderer.AddPass(_pass);
         player.AimTargets.Add(this);

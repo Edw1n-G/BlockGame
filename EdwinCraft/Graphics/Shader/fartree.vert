@@ -25,7 +25,7 @@ const vec2 corners[6] = vec2[6](vec2(0, 0), vec2(1, 0), vec2(1, 1), vec2(0, 0), 
 
 void main()
 {
-    uvec2 plant = plants[gl_BaseInstance + gl_InstanceID];
+    uvec2 plant = plants[gl_InstanceIndex];
     vec3 cell = vec3(plant.x & 255u, (plant.x >> 8) & 255u, (plant.x >> 16) & 255u);
     uint picture = plant.x >> 24;
     float height = float(plant.y & 65535u) / 256.0;
@@ -60,6 +60,6 @@ void main()
     // taken from a point nearer to the camera, so that ground does not swallow it.
     vec4 pulled = uProjection * uViewRotation * vec4(p * (1.0 - uDepthPull), 1.0);
     gl_Position.z = pulled.z / pulled.w * gl_Position.w;
-    fragUv = vec3(corner, float(picture));
+    fragUv = vec3(corner.x, 1.0 - corner.y, float(picture)); // the pictures' first row is their top
     fragHorizontalDistance = length(p.xz);
 }

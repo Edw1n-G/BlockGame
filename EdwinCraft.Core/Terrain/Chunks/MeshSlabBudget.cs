@@ -11,7 +11,7 @@ public static class MeshSlabBudget
     /// and each range adds at most one command per run it touches, so a chunk needs at most runs + 2 commands.
     /// </summary>
     public const int CommandsPerPage = 3;
-    /// <summary>Two command buffers: GPU culling draws in two passes (the CPU path needs only one).</summary>
+    /// <summary>Two command buffers: GPU culling draws in two passes.</summary>
     public const int CommandBytesPerPage = 2 * CommandsPerPage * 16;
 
     public static int SlabLimit(ulong? freeBytes, ulong ownedBytes, ulong metadataBytes, int slabBytes, int pagesPerSlab)

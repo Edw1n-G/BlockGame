@@ -1,7 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using EdwinCraft.Graphics.Chunks;
-using Silk.NET.OpenGL;
+using EdwinCraft.Graphics.Vulkan;
 
 namespace EdwinCraft.Graphics;
 
@@ -15,72 +15,54 @@ public readonly record struct OcclusionBox(Vector3 Low, float DepthPull, Vector3
     public static OcclusionBox Around(Vector3 center, Vector3 half, float depthPull = 0) => new(center - half, depthPull, center + half, 0);
 }
 
-/// <summary>OpenGL's command for glDrawArraysIndirect.</summary>
-[StructLayout(LayoutKind.Sequential)]
-internal struct DrawArraysIndirectCommand { public uint Count, InstanceCount, First, BaseInstance; }
-
-/// <summary>OpenGL's command for glDrawElementsIndirect.</summary>
-[StructLayout(LayoutKind.Sequential)]
-internal struct DrawElementsIndirectCommand { public uint Count, InstanceCount, FirstIndex; public int BaseVertex; public uint BaseInstance; }
-
 /// <summary>
 /// Occlusion culling for what is drawn after the terrain (trees, far plants, characters): the GPU tests a box per
 /// indirect draw command against the depth pyramid of this frame's terrain and empties the commands of hidden ones.
 /// A pass gets it as <see cref="Passes.FrameContext.Occlusion"/>, null in frames without a pyramid. Main thread only.
 /// </summary>
-public sealed unsafe class ObjectOcclusion : IDisposable
+public sealed class ObjectOcclusion : IDisposable
 {
     private const int WorkGroup = 64;
-    private readonly GL _gl;
+    private readonly Gpu _gpu;
     private readonly Shader _program;
-    private readonly uint _boxes;
-    private GlDepthPyramid? _pyramid;
-    private GlLodCuller.Target _target;
+    private DepthPyramid? _pyramid;
+    private LodCuller.Target _target;
 
-    internal ObjectOcclusion(GL gl)
+    internal ObjectOcclusion(Gpu gpu)
     {
-        _gl = gl;
-        _program = new Shader(gl, Path.Combine(AppContext.BaseDirectory, "Graphics", "Shader", "occlusion.comp"));
-        _boxes = gl.CreateBuffer();
+        _gpu = gpu;
+        _program = new Shader(gpu, Shader.PathOf("occlusion.comp"));
     }
 
     /// <summary>The pyramid and view the frame's tests use.</summary>
-    internal void Begin(GlDepthPyramid pyramid, in GlLodCuller.Target target) => (_pyramid, _target) = (pyramid, target);
+    internal void Begin(DepthPyramid pyramid, in LodCuller.Target target) => (_pyramid, _target) = (pyramid, target);
 
     /// <summary>
     /// Gives <paramref name="program"/>, a compute shader of its own that includes <c>occlusion.glsl</c>, this frame's pyramid and
-    /// view. The program must be current. False when there is no pyramid; the program must then skip the test.
+    /// view. False when there is no pyramid; the program must then skip the test.
     /// </summary>
     internal bool Prepare(Shader program)
     {
         if (_pyramid is null) return false;
-        GlLodCuller.SetOcclusionUniforms(program, _target);
-        _pyramid.Bind();
+        LodCuller.SetOcclusionUniforms(program, _target);
+        _pyramid.SetOn(program);
         return true;
     }
 
     /// <summary>
     /// Sets the instance count to 0 in every command of <paramref name="commands"/> whose box is hidden; box i belongs to
-    /// command i, <paramref name="commandWords"/> 32-bit words each. Changes the current program and storage buffers 0
-    /// and 1, so call it before setting up the draw.
+    /// command i, <paramref name="commandWords"/> 32-bit words each. Interrupts drawing, so better called once
+    /// before a group of draws than before each of them.
     /// </summary>
-    internal void Cull(uint commands, int commandWords, ReadOnlySpan<OcclusionBox> boxes)
+    internal void Cull(BufferSlice commands, int commandWords, ReadOnlySpan<OcclusionBox> boxes)
     {
-        if (boxes.IsEmpty) return;
-        fixed (OcclusionBox* p = boxes) _gl.NamedBufferData(_boxes, (nuint)(boxes.Length * sizeof(OcclusionBox)), p, GLEnum.StreamDraw);
-        _program.Use();
-        if (!Prepare(_program)) return;
+        if (boxes.IsEmpty || !Prepare(_program)) return;
         _program.SetUniform("uCount", boxes.Length);
         _program.SetUniform("uCommandWords", commandWords);
-        _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 0, _boxes);
-        _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 1, commands);
-        _gl.DispatchCompute((uint)(boxes.Length + WorkGroup - 1) / WorkGroup, 1, 1);
-        _gl.MemoryBarrier(MemoryBarrierMask.CommandBarrierBit);
+        _program.SetBuffer(0, _gpu.Upload(boxes));
+        _program.SetBuffer(1, commands);
+        _gpu.Dispatch(_program, (uint)(boxes.Length + WorkGroup - 1) / WorkGroup);
     }
 
-    public void Dispose()
-    {
-        _gl.DeleteBuffer(_boxes);
-        _program.Dispose();
-    }
+    public void Dispose() => _program.Dispose();
 }

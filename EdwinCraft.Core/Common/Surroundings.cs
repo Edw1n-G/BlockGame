@@ -5,7 +5,7 @@ namespace EdwinCraft.Core.Common;
 /// <summary>
 /// Feels out the space around the listener for the reverb: how closed it is and how far away its walls are. A few rays
 /// per update go out in turn, so a full look around takes a moment and walking through a cave mouth fades from one
-/// sound to the other. Pure logic (no GL, no audio); main thread only.
+/// sound to the other. Pure logic (no graphics card, no audio); main thread only.
 /// </summary>
 public sealed class Surroundings
 {

@@ -1,13 +1,13 @@
 using System.Numerics;
 using EdwinCraft.Core.Common;
-using Silk.NET.OpenGL;
+using EdwinCraft.Graphics.Vulkan;
 
 namespace EdwinCraft.Graphics.Passes;
 
 /// <summary>Rain, its splashes and snow; not drawn under water.</summary>
-public sealed class RainPass(GL gl, Rain rain) : IRenderPass
+public sealed class RainPass(Gpu gpu, Rain rain) : IRenderPass
 {
-    private readonly RainRenderer _renderer = new(gl);
+    private readonly RainRenderer _renderer = new(gpu);
     public int Order => PassOrder.Rain;
 
     public void Draw(in FrameContext frame)
@@ -21,9 +21,9 @@ public sealed class RainPass(GL gl, Rain rain) : IRenderPass
 }
 
 /// <summary>Block break particles, textured like the broken block.</summary>
-public sealed class ParticlePass(GL gl, BlockParticles particles) : IRenderPass
+public sealed class ParticlePass(Gpu gpu, BlockParticles particles) : IRenderPass
 {
-    private readonly ParticleRenderer _renderer = new(gl);
+    private readonly ParticleRenderer _renderer = new(gpu);
     public int Order => PassOrder.Particles;
 
     public void Draw(in FrameContext frame)
@@ -36,9 +36,9 @@ public sealed class ParticlePass(GL gl, BlockParticles particles) : IRenderPass
 }
 
 /// <summary>Glowing fireflies at night; not drawn under water.</summary>
-public sealed class FireflyPass(GL gl, Fireflies fireflies) : IRenderPass
+public sealed class FireflyPass(Gpu gpu, Fireflies fireflies) : IRenderPass
 {
-    private readonly FireflyRenderer _renderer = new(gl);
+    private readonly FireflyRenderer _renderer = new(gpu);
     public int Order => PassOrder.Fireflies;
 
     public void Draw(in FrameContext frame)
@@ -51,9 +51,9 @@ public sealed class FireflyPass(GL gl, Fireflies fireflies) : IRenderPass
 }
 
 /// <summary>Skinned low-poly characters: NPCs and the player's figure. The owner refills <see cref="Draws"/> every frame.</summary>
-public sealed class CharacterPass(GL gl) : IRenderPass
+public sealed class CharacterPass(Gpu gpu) : IRenderPass
 {
-    private readonly CharacterRenderer _renderer = new(gl);
+    private readonly CharacterRenderer _renderer = new(gpu);
     public int Order => PassOrder.Characters;
     public List<CharacterDraw> Draws { get; } = [];
 

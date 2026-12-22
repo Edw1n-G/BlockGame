@@ -4,7 +4,7 @@ using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Terrain.Chunks;
 using EdwinCraft.Graphics.Chunks;
 using EdwinCraft.Textures;
-using Silk.NET.OpenGL;
+using EdwinCraft.Graphics.Vulkan;
 
 namespace EdwinCraft.Graphics;
 
@@ -15,7 +15,7 @@ namespace EdwinCraft.Graphics;
 /// (github.com/GarrettGunnell/Grass): instanced blade geometry, culling in a compute shader, a simpler blade far away,
 /// scrolling noise as wind, and a dark root to bright tip gradient instead of shadows. Graphics thread only.
 /// </summary>
-internal sealed unsafe class GrassRenderer : IDisposable
+internal sealed class GrassRenderer : IDisposable
 {
     // Must match grass.vert: the near blade has two quads and a tip (5 triangles), the far blade is one triangle.
     internal const int NearBlades = 32, FarBlades = 16, NearBladeVertices = 15, FarBladeVertices = 3;
@@ -24,21 +24,18 @@ internal sealed unsafe class GrassRenderer : IDisposable
     // The tallest blade leaning at full wind stays within this of the block top's center.
     private const float Margin = 1.6f;
 
-    private readonly GL _gl;
+    private readonly Gpu _gpu;
     private readonly GrassCollector _collector;
     private readonly Shader _shader;
-    private readonly uint _vao;
     private readonly int _grassLayer;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
 
-    internal GrassRenderer(GL gl, GlChunkMeshFactory meshes, int grassLayer)
+    internal GrassRenderer(Gpu gpu, ChunkMeshFactory meshes, int grassLayer)
     {
-        _gl = gl;
+        _gpu = gpu;
         _grassLayer = grassLayer;
-        _collector = new(gl, meshes);
-        string dir = Path.Combine(AppContext.BaseDirectory, "Graphics", "Shader");
-        _shader = new Shader(gl, Path.Combine(dir, "grass.vert"), Path.Combine(dir, "grass.frag"));
-        _vao = gl.GenVertexArray();
+        _collector = new(gpu, meshes);
+        _shader = new Shader(gpu, Shader.PathOf("grass.vert"), Shader.PathOf("grass.frag"));
     }
 
     /// <summary>
@@ -50,7 +47,6 @@ internal sealed unsafe class GrassRenderer : IDisposable
     {
         if (!_collector.Collect(provider, frustum, camera, _grassLayer, radius, NearRadius, Margin,
             NearBlades * NearBladeVertices, FarBlades * FarBladeVertices, occlusion)) return;
-        _shader.Use();
         _shader.SetUniform("uView", terrain.View);
         _shader.SetUniform("uProjection", terrain.Projection);
         var origin = terrain.Origin;
@@ -64,34 +60,25 @@ internal sealed unsafe class GrassRenderer : IDisposable
         // Wrapped hourly like the texture animations, so the float keeps its precision.
         _shader.SetUniform("uTime", (float)(_clock.Elapsed.TotalSeconds % 3600));
         _shader.SetUniform("uWind", 1 + 0.8f * Math.Clamp(rain, 0, 1));
-        _shader.SetUniform("uTexture", 0);
         _shader.SetUniform("uGrassLayer", (float)_grassLayer);
         _shader.SetUniform("uDaylight", terrain.Daylight);
         CarriedLights.SetOn(_shader, terrain.RelativeCarriedLights);
         _shader.SetUniform("uFogColor", terrain.FogColor);
         _shader.SetUniform("uFogStart", terrain.FogEnd * ShaderManager.FogStartFraction);
         _shader.SetUniform("uFogEnd", terrain.FogEnd);
-        texture.Bind(TextureUnit.Texture0);
-        bool cull = _gl.IsEnabled(EnableCap.CullFace);
-        _gl.Disable(EnableCap.CullFace); // Blades are flat and seen from both sides.
-        _gl.BindVertexArray(_vao);
-        _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 2, _collector.Blocks);
-        _gl.BindBuffer(BufferTargetARB.DrawIndirectBuffer, _collector.DrawArguments);
+        _shader.SetTexture("uTexture", texture.Texture);
+        _shader.SetBuffer(2, _collector.Blocks);
+        // Blades are flat and seen from both sides.
         _shader.SetUniform("uDetailed", true);
-        _gl.DrawArraysIndirect(PrimitiveType.Triangles, (void*)0);
-        if (radius > NearRadius)
-        {
-            _shader.SetUniform("uDetailed", false);
-            _gl.DrawArraysIndirect(PrimitiveType.Triangles, (void*)16);
-        }
-        _gl.BindVertexArray(0);
-        if (cull) _gl.Enable(EnableCap.CullFace);
+        _gpu.DrawIndirect(_shader, DrawState.TwoSided, _collector.DrawArguments);
+        if (radius <= NearRadius) return;
+        _shader.SetUniform("uDetailed", false);
+        _gpu.DrawIndirect(_shader, DrawState.TwoSided, _collector.DrawArguments.Slice(16, 16));
     }
 
     public void Dispose()
     {
         _collector.Dispose();
         _shader.Dispose();
-        _gl.DeleteVertexArray(_vao);
     }
 }

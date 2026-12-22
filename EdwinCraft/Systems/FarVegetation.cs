@@ -3,6 +3,7 @@ using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Engine;
 using EdwinCraft.Core.Jobs;
 using EdwinCraft.Core.Vegetation;
+using EdwinCraft.Graphics.Vulkan;
 using EdwinCraft.Graphics;
 using EdwinCraft.Graphics.Passes;
 
@@ -54,12 +55,12 @@ public sealed class FarVegetation : IDisposable
     private int _next;
     private float _time;
 
-    public FarVegetation(Silk.NET.OpenGL.GL gl, EngineContext context, Forest forest, TreeRenderer trees, VegetationGenerator generator)
+    public FarVegetation(Gpu gpu, EngineContext context, Forest forest, TreeRenderer trees, VegetationGenerator generator)
     {
         _context = context;
         _forest = forest;
         _sprites = new PlantSprites(forest.Species);
-        _renderer = new FarPlantRenderer(gl, trees, _sprites);
+        _renderer = new FarPlantRenderer(gpu, trees, _sprites);
         _loader = new(context.JobScheduler, JobPriority.Background, tile => FarPlant.Pack(tile, generator.Generate(tile), _sprites));
         forest.RegionChanged += OnRegionChanged;
     }

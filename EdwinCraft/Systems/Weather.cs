@@ -37,8 +37,8 @@ public sealed class Weather : IGameSystem
         _viewer = viewer;
         _clock = clock;
         _grass = registry.GetRoleBlock(BlockRoles.Grass);
-        renderer.AddPass(new RainPass(renderer.Gl, _rain));
-        renderer.AddPass(new FireflyPass(renderer.Gl, _fireflies));
+        renderer.AddPass(new RainPass(renderer.Gpu, _rain));
+        renderer.AddPass(new FireflyPass(renderer.Gpu, _fireflies));
         // Effects near the player move along when it wraps to the other side of the world.
         player.Wrapped += offset =>
         {

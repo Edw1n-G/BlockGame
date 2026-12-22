@@ -7,7 +7,7 @@ using EdwinCraft.Input;
 using EdwinCraft.Window;
 using Silk.NET.Input;
 using Silk.NET.Maths;
-using Silk.NET.OpenGL;
+using EdwinCraft.Graphics.Vulkan;
 using Egui;
 using Egui.Containers;
 using static EdwinCraft.Core.Content.UiText;
@@ -16,7 +16,7 @@ namespace EdwinCraft.States;
 /// <summary>The start menu: its buttons, and the panels and pages around them (<see cref="IUiElement"/>).</summary>
 public class Menu : IStates
 {
-    private GL _gl = null!;
+    private Gpu _gpu = null!;
     
     private IInputContext _inputContext = null!;
     
@@ -31,9 +31,9 @@ public class Menu : IStates
     private MenuSettingsWindow _settingsWindow = null!;
     private IUiElement[] _elements = [];
     
-    public void Enter(GL gl, IInputContext inputContext,InputManager inputManager, StateManager manager)
+    public void Enter(Gpu gpu, IInputContext inputContext, InputManager inputManager, StateManager manager)
     {
-        _gl = gl;
+        _gpu = gpu;
         _inputContext = inputContext;
         _manager = manager;
         _inputManager = inputManager;
@@ -52,7 +52,7 @@ public class Menu : IStates
         //Egui.NET
         var uiContext = new Context();
         
-        _uiIntegration = new GameEguiIntegration(uiContext, WindowSetup.Window, _inputContext, _inputManager);
+        _uiIntegration = new GameEguiIntegration(gpu, uiContext, WindowSetup.Window, _inputContext, _inputManager);
     }
 
     public void Update(double delta) => _join.Update();
@@ -61,8 +61,7 @@ public class Menu : IStates
 
     public void Render(double delta)
     {
-        _gl.ClearColor(0.1f, 0.15f, 0.2f, 1.0f);
-        _gl.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
+        _gpu.Clear(new(0.1f, 0.15f, 0.2f, 1));
         
         _uiIntegration?.Run(ctx => Draw(ctx));
     }

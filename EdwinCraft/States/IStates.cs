@@ -1,7 +1,7 @@
 using EdwinCraft.Input;
 using Silk.NET.Input;
 using Silk.NET.Maths;
-using Silk.NET.OpenGL;
+using EdwinCraft.Graphics.Vulkan;
 
 namespace EdwinCraft.States;
 
@@ -9,11 +9,11 @@ namespace EdwinCraft.States;
 public interface IStates
 {
     /// <summary>Enters the state with window, graphics, shared input, and state-transition services.</summary>
-    void Enter(GL gl, IInputContext inputContext,InputManager inputManager, StateManager manager);
+    void Enter(Gpu gpu, IInputContext inputContext, InputManager inputManager, StateManager manager);
     
     void Update(double delta);
     
-    /// <summary>Draws the state on the main thread while the graphics context is current.</summary>
+    /// <summary>Draws the state on the main thread into <see cref="Gpu.Screen"/>.</summary>
     void Render(double delta);
     
     void FramebufferResize(Vector2D<int> newSize);

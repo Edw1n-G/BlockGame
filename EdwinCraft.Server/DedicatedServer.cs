@@ -8,6 +8,7 @@ using EdwinCraft.Core.Player;
 using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain;
 using EdwinCraft.Core.Terrain.Generation;
+using EdwinCraft.Core.Vegetation;
 using EdwinCraft.Networking;
 
 namespace EdwinCraft.Server;
@@ -46,6 +47,11 @@ public sealed class DedicatedServer : IDisposable
     private readonly BlockRegistry _registry;
     private double _sinceSave;
     private PlayerStore _players = new();
+    private readonly WildTrunks? _trunks;
+    private readonly NpcPopulation? _npcs;
+    private double _sinceTrunks = TrunkSeconds;
+    /// <summary>Seconds between two looks for trees around everyone who moves.</summary>
+    private const double TrunkSeconds = 0.5;
 
     public DedicatedServer(ServerOptions options, Action<string>? log = null)
     {
@@ -53,9 +59,15 @@ public sealed class DedicatedServer : IDisposable
         Options = options;
         // Saved edits do not name the map size they were made on, so every server world keeps the one servers always had.
         var settings = new GameSettings { Seed = options.Seed, MapSize = GameSettings.LegacyMapSize };
-        _session = new EngineSession(settings);
+        // The job threads only work out trees.
+        _session = new EngineSession(settings, startScheduler: true);
         var registry = _session.BlockRegistry;
         _terrain = new TerrainCollision(_session.TerrainGenerator, registry);
+        if (settings is { Trees: true, NaturalTrees: true })
+        {
+            _trunks = new WildTrunks(_session.JobScheduler, new VegetationGenerator(_session.TerrainGenerator, TreeSpecies.LoadAll()), _terrain.IsSolidBlock);
+            _terrain.ExtraSolid = _trunks.IsTrunkCell;
+        }
         var spawnFeet = new Vector3(0.5f, (_terrain.SurfaceY(0, 0) ?? 100) + 0.01f, 0.5f);
         SpawnFeet = spawnFeet;
         var world = new WorldDescription(settings.Seed, settings.Worldtype, settings.MapSize, settings.WrapWorld, settings.Trees, settings.Caves,
@@ -72,7 +84,9 @@ public sealed class DedicatedServer : IDisposable
         var saved = options.EditsFile is { } edits ? ClockStore.Load(ClockStore.PathFor(edits)) : null;
         _worldClock = new WorldClock(settings, saved?.TimeOfDay ?? DayCycle.StartTime, saved?.WeatherSeconds ?? 0);
         Replication.EnableClock(_worldClock, settings.DayLengthSeconds);
-        if (options.Npcs) Replication.EnableNpcs(CreateNpcs(settings));
+        if (options.Npcs) Replication.EnableNpcs(_npcs = CreateNpcs(settings));
+        if (_trunks is { } trunks)
+            Replication.Trees.Kept += e => { if (e is { Kind: TreeEventKind.Cut, Value: 0 }) trunks.Fell(e.X, e.Y, e.Z); };
         Replication.Network.PlayerJoined += p => _log($"[Server] {p.Name} joined as player {p.PlayerId}.");
         Replication.Network.JoinRejected += why => _log($"[Server] Join rejected: {why}");
         Replication.Network.PlayerLeft += (p, cause) => _log($"[Server] {p.Name} left ({cause}).");
@@ -149,9 +163,19 @@ public sealed class DedicatedServer : IDisposable
             float yaw = (float)((_clock * 120 + i * 90) % 360);
             _bots[i].Update(seconds, () => new PlayerReplicationClient.TickInput(new PlayerCommand(Vector3.UnitZ, yaw), 0, true));
         }
+        PrepareTrunks(seconds);
         Replication.Update(seconds);
         _sinceSave += seconds;
         if (Options.SaveSeconds > 0 && _sinceSave >= Options.SaveSeconds) SaveEdits();
+    }
+
+    private void PrepareTrunks(double seconds)
+    {
+        if (_trunks == null || (_sinceTrunks += seconds) < TrunkSeconds) return;
+        _sinceTrunks = 0;
+        foreach (var player in Replication.Network.Players)
+            if (Replication.Players.StateOf(player.PlayerId) is { } state) _trunks.Prepare(state.Feet);
+        foreach (var npc in _npcs?.Npcs ?? []) _trunks.Prepare(npc.Body.Position);
     }
 
     /// <summary>Writes the edits and the clocks to <see cref="ServerOptions.EditsFile"/> (if set); logs instead of throwing.</summary>

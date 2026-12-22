@@ -58,7 +58,13 @@ public sealed class TerrainCollision
         _chunks[coord].SetBlock(lx, ly, lz, block);
     }
 
-    public bool IsSolid(int x, int y, int z)
+    /// <summary>Cells that stop movement although their block does not, as <see cref="World.ExtraSolid"/> on a client.</summary>
+    public Func<int, int, int, bool>? ExtraSolid { get; set; }
+
+    public bool IsSolid(int x, int y, int z) => IsSolidBlock(x, y, z) || ExtraSolid?.Invoke(x, y, z) == true;
+
+    /// <summary>Whether the block itself is solid, without <see cref="ExtraSolid"/>.</summary>
+    public bool IsSolidBlock(int x, int y, int z)
     {
         ushort block = GetBlock(x, y, z);
         return block >= _solid.Length || _solid[block];

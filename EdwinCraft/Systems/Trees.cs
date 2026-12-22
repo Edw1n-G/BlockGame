@@ -91,15 +91,19 @@ public sealed class Trees : IGameSystem, IAimTarget
         var generator = new VegetationGenerator(context.TerrainGenerator, species);
         _terrain = context.NoiseCalculator.CurrentNodeTree;
         _loader = new(context.JobScheduler, JobPriority.Streaming, generator.Generate);
-        Forest = new Forest(species, biomeAt, new ChunkForestTerrain(context.ChunkProvider, registry), _loader.Take)
+        var ground = new ChunkForestTerrain(context.ChunkProvider, registry);
+        Forest = new Forest(species, biomeAt, ground, _loader.Take)
         {
-            // The server does not know the trees, so trunks must not block a client's predicted movement there.
             Collision = !multiplayer
         };
         if (EnvironmentGrowth() is { } rate) Forest.GrowthRate = rate;
         if (context.ChunkStore is { } store && ForestStore.TryLoad(Forest, store.Directory))
             Console.WriteLine($"[Trees] Loaded {Forest.TreeCount} trees");
-        context.World.ExtraSolid = Forest.IsTrunkCell;
+        // On a server the predicted movement has to stop at the same trunks as the server's, however far the trees have grown here.
+        if (multiplayer)
+            _wildTrunks = new WildTrunks(context.JobScheduler, generator,
+                (x, y, z) => ground.BlockIfLoaded(x, y, z) is not { } block || ground.IsSolid(block));
+        context.World.ExtraSolid = _wildTrunks != null ? _wildTrunks.IsTrunkCell : Forest.IsTrunkCell;
         _renderer = new TreeRenderer(gl);
         _far = new FarVegetation(gl, context, Forest, _renderer, generator);
         _pass = new TreePass(this);
@@ -108,6 +112,8 @@ public sealed class Trees : IGameSystem, IAimTarget
         player.BlockPlaced += OnBlockPlaced;
         Forest.TreeToppled += tree =>
         {
+            // The server does not look after the ground of trees; whoever stands near tells it.
+            Send(new TreeEvent(TreeEventKind.Cut, tree.X, tree.Y, tree.Z, 0));
             var eye = _player.Camera.Position;
             var basePos = WorldWrap.NearestImage(tree.Base, eye);
             if (Vector3.Distance(basePos, eye) < Radius) StartFall(tree, tree.Skeleton, basePos, eye);
@@ -120,6 +126,7 @@ public sealed class Trees : IGameSystem, IAimTarget
         float.TryParse(Environment.GetEnvironmentVariable("EDWINCRAFT_TREE_GROWTH"), System.Globalization.CultureInfo.InvariantCulture, out float r) && r > 0 ? r : null;
 
     private Multiplayer? _network;
+    private readonly WildTrunks? _wildTrunks;
     private readonly HashSet<TreeEvent> _sent = new();
 
     /// <summary>Shares cuts and planted saplings with the other players on the server, and applies theirs.</summary>
@@ -132,12 +139,19 @@ public sealed class Trees : IGameSystem, IAimTarget
     private void Send(TreeEvent change)
     {
         if (_network == null) return;
+        Fell(change);
         _sent.Add(change);
         _network.SendTree(change);
     }
 
+    private void Fell(TreeEvent change)
+    {
+        if (change is { Kind: TreeEventKind.Cut, Value: 0 }) _wildTrunks?.Fell(change.X, change.Y, change.Z);
+    }
+
     private void OnRemoteChange(TreeEvent change)
     {
+        Fell(change);
         if (_sent.Remove(change)) return; // Our own change coming back.
         if (change.Kind == TreeEventKind.Plant)
         {
@@ -172,6 +186,7 @@ public sealed class Trees : IGameSystem, IAimTarget
             Forest.Clear();
             _far.Clear();
         }
+        _wildTrunks?.Prepare(_player.Camera.Position);
         Forest.Update(_player.Camera.Position, Radius, VerticalRadius, (float)seconds);
     }
 

@@ -5,7 +5,7 @@ namespace EdwinCraft.Networking;
 
 /// <summary>
 /// Relays tree changes between players. The server does not grow trees itself (every client places the same forest
-/// from the seed); it checks that a change is near the sender (<see cref="MaxReach"/>) and under the rate limit, keeps
+/// from the seed, and <see cref="Core.Vegetation.WildTrunks"/> stops bodies on both sides); it checks that a change is near the sender (<see cref="MaxReach"/>) and under the rate limit, keeps
 /// it for players who join later and sends it to everyone, the sender included. The dedicated server saves
 /// <see cref="History"/> and gives it back with <see cref="Restore"/>. Owner-thread only.
 /// </summary>
@@ -31,6 +31,9 @@ public sealed class ServerTrees
     /// <summary>Every kept change, oldest first.</summary>
     public IReadOnlyList<TreeEvent> History => _history;
     public long Rejected { get; private set; }
+
+    /// <summary>Raised for every change that is kept, restored ones included.</summary>
+    public event Action<TreeEvent>? Kept;
 
     public void Advance(double seconds) => _now += Math.Max(0, seconds);
 
@@ -68,6 +71,7 @@ public sealed class ServerTrees
             known.Add(e);
         }
         _history.Add(e);
+        Kept?.Invoke(e);
         if (_history.Count > MaxHistory)
         {
             var oldest = _history[0];

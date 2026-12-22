@@ -223,6 +223,7 @@
   "settings.fog": "Distance Fog",
   "settings.fov": "Field of View",
   "settings.glow": "Glow (lava, lamps, sun)",
+  "settings.shine": "Shine and Bumps (metal, water, stone)",
   "settings.grass_distance": "Grass Distance (blocks, 0 = off)",
   "settings.invert_mouse_y": "Invert Mouse Y",
   "settings.lod": "Far Terrain (LOD)",

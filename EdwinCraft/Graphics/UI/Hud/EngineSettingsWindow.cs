@@ -61,6 +61,8 @@ internal sealed class EngineSettingsWindow(HudState hud, GameSettings settings, 
                 });
                 bool glow = settings.Glow;
                 if (ui.Checkbox(ref glow, T("settings.glow")).Changed) settings.Glow = glow;
+                bool shine = settings.Shine;
+                if (ui.Checkbox(ref shine, T("settings.shine")).Changed) settings.Shine = shine;
                 bool retro = settings.RetroLook;
                 if (ui.Checkbox(ref retro, T("settings.retro_look")).Changed) settings.RetroLook = retro;
                 bool sound = settings.Sound;

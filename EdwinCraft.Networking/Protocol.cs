@@ -7,7 +7,7 @@ namespace EdwinCraft.Networking;
 public static class Protocol
 {
     /// <summary>Raised whenever a packet layout or meaning changes.</summary>
-    public const ushort Version = 9;
+    public const ushort Version = 10;
 
     /// <summary>Transport connection key: filters out stray traffic before the handshake. Not a password.</summary>
     public const string ConnectionKey = "EdwinCraft";
@@ -70,6 +70,8 @@ public enum PacketId : byte
     Reject = 3,
     Ready = 4,
     Goodbye = 5,
+    Challenge = 6,
+    Proof = 7,
     InputBatch = 16,
     PlayerSnapshot = 17,
     BlockEdits = 32,

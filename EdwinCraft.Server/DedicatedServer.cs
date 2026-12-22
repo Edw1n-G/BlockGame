@@ -44,6 +44,7 @@ public sealed class DedicatedServer : IDisposable
     /// <summary>The server's view of the world (generated terrain plus edits).</summary>
     public TerrainCollision Terrain => _terrain;
     private readonly List<PlayerReplicationClient> _bots = new();
+    private readonly ClientIdentity _botIdentity = ClientIdentity.Create();
     private readonly Action<string> _log;
     private readonly BlockRegistry _registry;
     private double _sinceSave;
@@ -99,7 +100,8 @@ public sealed class DedicatedServer : IDisposable
         Replication.Network.JoinRejected += why => _log($"[Server] Join rejected: {why}");
         Replication.Network.PlayerLeft += (p, cause) => _log($"[Server] {p.Name} left ({cause}).");
         Replication.StartOf = StartOf;
-        Replication.PlayerLeaving += (player, state) => _players.Remember(player.Name, state);
+        Replication.PlayerLeaving += Remember;
+        Replication.Network.MayUseName = (name, key) => key == _botIdentity.Id || _players.MayUse(name, key);
     }
 
     // The same rules as in a local game (CharacterCast), on the server's own terrain and clocks.
@@ -155,7 +157,7 @@ public sealed class DedicatedServer : IDisposable
         _log($"[Server] Players join with <address>:{Replication.Network.Port}. Forwarded ports must be UDP and point to this port (--port N to change it).");
         for (int i = 0; i < Options.Bots; i++)
         {
-            var bot = new PlayerReplicationClient(new NetworkClient(new LiteNetTransport(new NetworkOptions()), new NetworkOptions(), Fingerprint),
+            var bot = new PlayerReplicationClient(new NetworkClient(new LiteNetTransport(new NetworkOptions()), new NetworkOptions(), Fingerprint, identity: _botIdentity),
                 _terrain.IsSolid, _terrain.IsFluid, shapeAt: _terrain.ShapeAt);
             bot.Network.Connect("127.0.0.1", Replication.Network.Port, $"Bot{i + 1}");
             _bots.Add(bot);
@@ -209,12 +211,9 @@ public sealed class DedicatedServer : IDisposable
         }
     }
 
-    /// <summary>
-    /// A returning player goes on where they were. A second player under a name that is in use starts at the spawn.
-    /// </summary>
+    /// <summary>A returning player goes on where they were.</summary>
     private PlayerSimState? StartOf(ConnectedPlayer player)
     {
-        if (Replication.Network.Players.Any(p => p.PlayerId != player.PlayerId && p.Name == player.Name)) return null;
         if (_players.Find(player.Name) is not { } state) return null;
         if (!state.Walking) return state;
         // Someone may have built there meanwhile: up to the next free place.
@@ -229,10 +228,14 @@ public sealed class DedicatedServer : IDisposable
 
     private const int MaxLift = 64;
 
+    // Bots own no names: their key is a new one every time.
+    private void Remember(ConnectedPlayer player, PlayerSimState state) =>
+        _players.Remember(player.Name, state, player.KeyId == _botIdentity.Id ? null : player.KeyId);
+
     private void RememberPlayers()
     {
         foreach (var player in Replication.Network.Players)
-            if (Replication.Players.StateOf(player.PlayerId) is { } state) _players.Remember(player.Name, state);
+            if (Replication.Players.StateOf(player.PlayerId) is { } state) Remember(player, state);
     }
 
     /// <summary>The chest file that belongs to an edits file.</summary>
@@ -289,6 +292,7 @@ public sealed class DedicatedServer : IDisposable
     {
         foreach (var bot in _bots) bot.Dispose();
         Replication.Dispose();
+        _botIdentity.Dispose();
         _session.Dispose();
     }
 }

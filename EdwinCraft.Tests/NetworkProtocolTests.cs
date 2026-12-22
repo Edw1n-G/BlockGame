@@ -14,6 +14,8 @@ public class NetworkProtocolTests
     public static TheoryData<Packet> Packets() => new()
     {
         new HelloPacket(Protocol.Version, "Edwin ü", 0x0123456789ABCDEFUL),
+        new ChallengePacket(new byte[ClientIdentity.ChallengeBytes]),
+        new ProofPacket(new byte[ClientIdentity.PublicKeyBytes], new byte[ClientIdentity.SignatureBytes]),
         new WelcomePacket(7, ulong.MaxValue, 3, World),
         new RejectPacket(RejectReason.ServerFull, "full"),
         new ReadyPacket(7),

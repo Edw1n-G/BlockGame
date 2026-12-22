@@ -14,8 +14,6 @@ namespace EdwinCraft.Player;
 /// </summary>
 public sealed class CharacterCast
 {
-    public const string Folder = "Characters";
-    public const string PlayerModelName = "player";
     /// <summary>Horizontal speed (blocks/s) above which the player figure runs instead of walking.</summary>
     public const float RunSpeed = 6.5f;
     /// <summary>Most the head follows the look pitch, in radians.</summary>
@@ -46,7 +44,20 @@ public sealed class CharacterCast
     public NpcPopulation? Npcs { get; }
     /// <summary>Every moving character but the local player (NPCs now, remote players later).</summary>
     public EntityWorld Entities { get; } = new();
+    // The NPCs of a server, by its ids; they are in Entities too.
+    private readonly Dictionary<int, RemoteNpc> _shared = [];
     private readonly List<EntitySnapshot> _snapshots = [];
+
+    /// <summary>On a server that moves the NPCs: where they are now. Null (also after the connection ended) leaves them to this game.</summary>
+    public Func<IEnumerable<NpcState>?>? ServerNpcs { get; set; }
+
+    /// <summary>A server's NPC was hit: it flashes red.</summary>
+    public RemoteNpc? HurtShared(int serverId)
+    {
+        var npc = _shared.GetValueOrDefault(serverId);
+        npc?.Hurt();
+        return npc;
+    }
     public IReadOnlyDictionary<string, CharacterModel> Models { get; }
 
     /// <param name="biomeAt">Biome of a column, for each kind's spawn biomes; null spawns every kind everywhere.</param>
@@ -58,8 +69,8 @@ public sealed class CharacterCast
         Func<Vector3, float, IEnumerable<Residence>>? housesNear = null, Func<Vector3, bool>? badWeather = null)
     {
         Models = models;
-        if (models.TryGetValue(PlayerModelName, out var playerModel)) _player = new CharacterAnimator(playerModel);
-        var kinds = models.Where(m => m.Key != PlayerModelName).OrderBy(m => m.Key, StringComparer.Ordinal).Select(m => m.Value).ToList();
+        if (models.TryGetValue(CharacterModel.PlayerName, out var playerModel)) _player = new CharacterAnimator(playerModel);
+        var kinds = CharacterModel.NpcKinds(models);
         if (kinds.Count == 0) return;
         // NPCs do not spawn on tree crowns.
         ushort leaves = registry.GetRoleBlock(BlockRoles.Leaves);
@@ -72,41 +83,40 @@ public sealed class CharacterCast
     }
 
     /// <summary>
-    /// Loads every character from the Characters folders of all content namespaces (a later namespace's file replaces
-    /// one with the same name); logs and skips a namespace whose files are broken.
-    /// </summary>
-    public static IReadOnlyDictionary<string, CharacterModel> LoadModels()
-    {
-        var models = new Dictionary<string, CharacterModel>();
-        foreach (string directory in EdwinCraft.Core.Content.ContentFolders.Folders(Folder))
-        {
-            try
-            {
-                foreach (var (name, model) in CharacterModel.LoadDirectory(directory)) models[name] = model;
-            }
-            catch (Exception e) when (e is FormatException or IOException)
-            {
-                Console.Error.WriteLine($"[Characters] {e.Message}");
-            }
-        }
-        return models;
-    }
-
-    /// <summary>
     /// Advances the NPCs (movement, animation, spawning) on the simulation tick; <paramref name="onVoice"/> gets NPCs
     /// that call out. Drawing interpolates between ticks (<see cref="FillDraws"/>).
     /// </summary>
-    public void Tick(float seconds, Vector3 playerFeet, bool npcsEnabled, Action<Npc>? onVoice = null)
+    public void Tick(float seconds, Vector3 playerFeet, bool npcsEnabled, Action<Entity>? onVoice = null)
     {
+        var shared = npcsEnabled ? ServerNpcs?.Invoke() : null;
+        FollowServer(shared ?? []);
         if (Npcs != null)
         {
-            if (npcsEnabled) Npcs.Update(seconds, playerFeet);
+            if (npcsEnabled && shared == null) Npcs.Update(seconds, playerFeet);
             else Npcs.Clear();
         }
         Entities.Tick(seconds);
-        if (Npcs == null || !npcsEnabled) return;
-        foreach (var npc in Npcs.Npcs)
+        foreach (var npc in Entities.All)
             if (npc.TakeVoiceCue(seconds, playerFeet)) onVoice?.Invoke(npc);
+    }
+
+    private void FollowServer(IEnumerable<NpcState> states)
+    {
+        var seen = new HashSet<int>();
+        foreach (var state in states)
+        {
+            // A kind this game has no file for stays invisible.
+            if (state.Kind == CharacterModel.PlayerName || !Models.TryGetValue(state.Kind, out var model)) continue;
+            seen.Add(state.Id);
+            if (_shared.TryGetValue(state.Id, out var known)) known.Follow(state);
+            else _shared[state.Id] = Entities.Add(new RemoteNpc(model, state));
+        }
+        if (seen.Count == _shared.Count) return;
+        foreach (int gone in _shared.Keys.Where(id => !seen.Contains(id)).ToList())
+        {
+            Entities.Remove(_shared[gone]);
+            _shared.Remove(gone);
+        }
     }
 
     /// <summary>Advances the player figure's animation every frame, from how the player moved.</summary>

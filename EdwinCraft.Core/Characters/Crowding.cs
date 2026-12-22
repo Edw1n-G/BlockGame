@@ -12,14 +12,14 @@ public static class Crowding
     public const float MaxSpeed = 1.5f, SpeedPerOverlap = 5f;
 
     /// <summary>Sets <see cref="Npc.Crowd"/> of every NPC for the next step.</summary>
-    /// <param name="playerFeet">The player pushes too, but is never pushed.</param>
-    public static void Update(IReadOnlyList<Npc> npcs, Vector3 playerFeet)
+    /// <param name="players">Feet of the players, who push too but are never pushed.</param>
+    public static void Update(IReadOnlyList<Npc> npcs, params IReadOnlyList<Vector3> players)
     {
         foreach (var npc in npcs) npc.Crowd = Vector2.Zero;
         for (int i = 0; i < npcs.Count; i++)
         {
             var a = npcs[i];
-            a.Crowd += Push(a.Body.Position, a.Yaw, a.Animator.Model.Body, playerFeet, 0, CharacterBody.Person);
+            foreach (var player in players) a.Crowd += Push(a.Body.Position, a.Yaw, a.Animator.Model.Body, player, 0, CharacterBody.Person);
             for (int j = i + 1; j < npcs.Count; j++)
             {
                 var b = npcs[j];

@@ -33,7 +33,7 @@ public class MultiplayerClientTests : EngineTestBase
     public void RemotePlayersAreDrawnWithThePlayerFigureUntilTheyLeave()
     {
         var models = CharacterModel.LoadDirectory(Path.Combine(AppContext.BaseDirectory, "Content", "Core", "Characters"))
-            .Where(m => m.Key == CharacterCast.PlayerModelName).ToDictionary();
+            .Where(m => m.Key == CharacterModel.PlayerName).ToDictionary();
         var cast = new CharacterCast(models, Session.World, Session.BlockRegistry);
         var draws = new List<CharacterDraw>();
         cast.UpdateRemotePlayers(0.1f, [(7, new Vector3(1, 2, 3), 90, true), (8, new Vector3(5, 2, 3), 0, false)]);
@@ -43,5 +43,33 @@ public class MultiplayerClientTests : EngineTestBase
         cast.UpdateRemotePlayers(0.1f, [(8, new Vector3(5.5f, 2, 3), 0, true)]);
         cast.FillDraws(draws, showPlayer: false, Vector3.Zero, Vector3.UnitZ);
         Assert.Equal(new Vector3(5.5f, 2, 3), Assert.Single(draws).Feet);
+    }
+
+    [Fact]
+    public void AServersNpcsReplaceTheOwnOnesUntilTheConnectionEnds()
+    {
+        var models = CharacterModel.LoadContent();
+        var cast = new CharacterCast(models, Session.World, Session.BlockRegistry);
+        List<NpcState>? states = [new(5, "cow", new Vector3(1, 2, 3), 0, NpcAction.Walk, 5, false), new(6, "from_a_mod", default, 0, NpcAction.Idle, 5, false)];
+        cast.ServerNpcs = () => states;
+        cast.Tick(1 / 60f, Vector3.Zero, npcsEnabled: true);
+        var cow = Assert.IsType<RemoteNpc>(Assert.Single(cast.Entities.All)); // No file for the other one.
+        Assert.Equal(5, cow.ServerId);
+
+        states[0] = states[0] with { Feet = new Vector3(1.05f, 2, 3) };
+        cast.Tick(1 / 60f, Vector3.Zero, npcsEnabled: true);
+        Assert.Same(cow, Assert.Single(cast.Entities.All));
+        Assert.Equal(1.05f, cow.Body.Position.X);
+        Assert.Same(cow, cast.HurtShared(5));
+        Assert.Equal(1, cow.HurtFlash);
+        Assert.Null(cast.HurtShared(99));
+
+        cast.Tick(1 / 60f, Vector3.Zero, npcsEnabled: false); // Switched off in the settings.
+        Assert.Empty(cast.Entities.All);
+        cast.Tick(1 / 60f, Vector3.Zero, npcsEnabled: true);
+        Assert.Single(cast.Entities.All);
+        states = null; // Connection lost: the own population takes over.
+        cast.Tick(1 / 60f, Vector3.Zero, npcsEnabled: true);
+        Assert.DoesNotContain(cast.Entities.All, e => e is RemoteNpc);
     }
 }

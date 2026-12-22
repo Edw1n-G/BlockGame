@@ -1,5 +1,6 @@
 using System.Numerics;
 using EdwinCraft.Core.Characters;
+using EdwinCraft.Core.Entities;
 using EdwinCraft.Player;
 
 namespace EdwinCraft.Systems;
@@ -7,8 +8,9 @@ namespace EdwinCraft.Systems;
 /// <summary>
 /// Punching: the break button hits an NPC or another player under the crosshair within <see cref="Reach"/> (an
 /// <see cref="IAimTarget"/>, so a nearer block or tree is hit instead). NPCs are hit here at once: knocked back, flash
-/// red, run away, and fall over after <see cref="Npc.MaxHealth"/> hits (they get up again). Other players are hit
-/// through the server (<see cref="Multiplayer.SendHit"/>), which checks reach and rate and knocks them back. The
+/// red, run away, and fall over after <see cref="Npc.MaxHealth"/> hits (they get up again). Other players, and the NPCs
+/// of a server, are hit through the server (<see cref="Multiplayer.SendHit"/>, <see cref="Multiplayer.SendNpcHit"/>),
+/// which checks reach and rate and knocks them back. The
 /// player's figure plays the punch clip. Works in walking and flying mode alike.
 /// </summary>
 public sealed class Combat : IAimTarget, IGameSystem
@@ -36,7 +38,9 @@ public sealed class Combat : IAimTarget, IGameSystem
         _playSound = playSound;
         player.AimTargets.Add(this);
         var mp = multiplayer();
-        if (mp != null) mp.PlayerHit += OnPlayerHit;
+        if (mp == null) return;
+        mp.PlayerHit += OnPlayerHit;
+        mp.NpcHit += OnNpcHit;
     }
 
     /// <summary>Punches thrown and landed this session (for the overlay and tests).</summary>
@@ -51,13 +55,13 @@ public sealed class Combat : IAimTarget, IGameSystem
         string? label = null;
         foreach (var entity in _cast.Entities.All)
         {
-            if (entity is not Npc npc || npc.KnockedOut) continue;
-            if (npc.Animator.Model.Body.Raycast(eye, direction, npc.Body.Position, npc.Yaw, limit, HitMargin) is { } t && t < best)
+            if (entity.KnockedOut) continue;
+            if (entity.Animator.Model.Body.Raycast(eye, direction, entity.Body.Position, entity.Yaw, limit, HitMargin) is { } t && t < best)
             {
                 best = t;
-                key = 1L << 40 | (uint)npc.Id;
-                label = $"NPC, {npc.Health}/{Npc.MaxHealth} health";
-                act = _ => PunchNpc(npc, eye);
+                key = 1L << 40 | (uint)entity.Id;
+                label = $"NPC, {entity.Health}/{Npc.MaxHealth} health";
+                act = _ => PunchNpc(entity, eye);
             }
         }
         if (_multiplayer() is { } mp)
@@ -75,14 +79,32 @@ public sealed class Combat : IAimTarget, IGameSystem
         return act == null ? null : new AimHit(best, key, 0, act, Cooldown, label);
     }
 
-    private void PunchNpc(Npc npc, Vector3 eye)
+    private void PunchNpc(Entity npc, Vector3 eye)
     {
         _cast.Punch();
+        if (npc is RemoteNpc shared)
+        {
+            // The server decides; the rest follows when it says that the hit counted.
+            _multiplayer()?.SendNpcHit(shared.ServerId);
+            return;
+        }
         if (!npc.Hit(eye, NpcDamage)) return;
         Landed++;
+        CryOut(npc, npc.Health);
+    }
+
+    private void OnNpcHit(int attacker, Entity npc)
+    {
+        if (attacker == _multiplayer()?.PlayerId) Landed++;
+        // Its state still shows the time before the hit.
+        CryOut(npc, npc.Health - (int)NpcDamage);
+    }
+
+    private void CryOut(Entity npc, int health)
+    {
         _playSound?.Invoke(npc.Body.Position + new Vector3(0, 1.2f, 0), PunchSound);
         // The first punch and the knock-out make it call out.
-        if (npc.KnockedOut || npc.Health == Npc.MaxHealth - 1)
+        if (health <= 0 || health == Npc.MaxHealth - 1)
             _playSound?.Invoke(npc.Body.Position + new Vector3(0, 1.5f, 0),
                 npc.Animator.Model.Npc.Voice ?? EdwinCraft.Audio.SoundLibrary.Voice(npc.Animator.Model.Name));
     }
@@ -103,6 +125,8 @@ public sealed class Combat : IAimTarget, IGameSystem
     public void Exit()
     {
         _player.AimTargets.Remove(this);
-        if (_multiplayer() is { } mp) mp.PlayerHit -= OnPlayerHit;
+        if (_multiplayer() is not { } mp) return;
+        mp.PlayerHit -= OnPlayerHit;
+        mp.NpcHit -= OnNpcHit;
     }
 }

@@ -29,6 +29,7 @@ public sealed class PlayerReplicationServer : IDisposable
                 foreach (var backlog in Blocks.Backlog(player)) network.Send(player, backlog);
             foreach (var backlog in Trees.Backlog(player)) network.Send(player, backlog);
             if (Clock != null) network.Send(player, Clock.PacketFor(player));
+            if (Npcs != null) network.Send(player, Npcs.KindsFor(player));
         };
         network.PlayerLeft += (player, _) =>
         {
@@ -45,6 +46,7 @@ public sealed class PlayerReplicationServer : IDisposable
             if (packet is InputBatchPacket batch) Players.Admit(player, batch);
             else if (packet is BlockEditsPacket edits) Blocks?.Admit(player, edits);
             else if (packet is HitPacket hit) Combat.Admit(player, hit);
+            else if (packet is NpcHitPacket npcHit) Npcs?.Admit(player, npcHit);
             else if (packet is TreeEditsPacket trees) Trees.Admit(player, trees);
             else if (packet is SleepPacket sleep) Clock?.Sleep(player, sleep);
             else if (packet is RespawnPacket respawn) Respawn(player, respawn);
@@ -75,6 +77,12 @@ public sealed class PlayerReplicationServer : IDisposable
 
     /// <summary>Makes this server's <paramref name="clock"/> the one of every player.</summary>
     public void EnableClock(WorldClock clock, float dayLengthSeconds) => Clock = new ServerClock(clock, dayLengthSeconds);
+
+    /// <summary>The NPCs everyone meets; null until <see cref="EnableNpcs"/> (then every player has their own).</summary>
+    public ServerNpcs? Npcs { get; private set; }
+
+    /// <summary>Runs <paramref name="population"/> on this server for all players.</summary>
+    public void EnableNpcs(Core.Characters.NpcPopulation population) => Npcs = new ServerNpcs(population, Players, Combat);
 
     public NetworkServer Network { get; }
     public ServerPlayers Players { get; }
@@ -107,6 +115,9 @@ public sealed class PlayerReplicationServer : IDisposable
             Trees.Advance(_tick.StepSeconds);
             if (Clock?.Advance(_tick.StepSeconds, Network.Players) == true)
                 foreach (var player in Network.Players) Network.Send(player, Clock.PacketFor(player));
+            Npcs?.Advance(_tick.StepSeconds, Network.Players);
+            if (Npcs != null && Players.Tick % ServerNpcs.SnapshotEveryTicks == 0)
+                foreach (var player in Network.Players) Network.Send(player, Npcs.SnapshotFor(player));
             if (Players.Tick % SnapshotEveryTicks == 0)
                 foreach (var player in Network.Players) Network.Send(player, Players.SnapshotFor(player));
         }
@@ -120,6 +131,11 @@ public sealed class PlayerReplicationServer : IDisposable
             foreach (var player in Network.Players)
             foreach (var (attacker, target) in hits)
                 Network.Send(player, new PlayerHitPacket(player.ConnectionGeneration, attacker, target, ServerCombat.Damage));
+        var npcHits = Npcs?.Drain() ?? [];
+        if (npcHits.Count > 0)
+            foreach (var player in Network.Players)
+            foreach (var (attacker, npc) in npcHits)
+                Network.Send(player, new NpcHurtPacket(player.ConnectionGeneration, attacker, npc));
         if (Blocks == null) return;
         var (accepted, corrections) = Blocks.Drain();
         foreach (var player in Network.Players)

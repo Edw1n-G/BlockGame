@@ -5,8 +5,8 @@ using EdwinCraft.Core.PhysicsSystem;
 namespace EdwinCraft.Core.Entities;
 
 /// <summary>
-/// Something that moves around the world with a body and a character model: an NPC today, remote players and animals
-/// later. Simulated on the tick by <see cref="EntityWorld"/>, drawn from <see cref="Snapshot"/> between two ticks.
+/// Something that moves around the world with a body and a character model: an <see cref="Npc"/>, or a
+/// <see cref="RemoteNpc"/> that a server moves. Simulated on the tick by <see cref="EntityWorld"/>, drawn from <see cref="Snapshot"/> between two ticks.
 /// Deliberately small: no component system, just the state every moving character shares.
 /// </summary>
 public abstract class Entity
@@ -57,6 +57,14 @@ public abstract class Entity
     public float HurtFlash { get; protected set; }
     /// <summary>0 standing .. 1 lying flat on the back (knocked out).</summary>
     public float Lying { get; protected set; }
+
+    /// <summary>Hits left before it is knocked out.</summary>
+    public virtual int Health => 0;
+    /// <summary>Whether it lies on the ground; then it cannot be hit.</summary>
+    public virtual bool KnockedOut => false;
+
+    /// <summary>True now and then while <paramref name="listener"/> is near enough to hear it call; the caller then plays its sound.</summary>
+    public virtual bool TakeVoiceCue(float seconds, Vector3 listener) => false;
 
     /// <summary>
     /// Hit by someone standing at <paramref name="attacker"/>: knocked back and up. Returns false when the entity

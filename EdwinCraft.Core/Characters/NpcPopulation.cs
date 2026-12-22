@@ -4,8 +4,8 @@ using EdwinCraft.Core.Entities;
 namespace EdwinCraft.Core.Characters;
 
 /// <summary>
-/// Keeps a handful of wandering NPCs around the player: spawns them into the <see cref="EntityWorld"/> on dry, loaded
-/// ground a short walk away and removes them once the player is far off. It does not move them: the entity world
+/// Keeps a handful of wandering NPCs around each player: spawns them into the <see cref="EntityWorld"/> on dry, loaded
+/// ground a short walk away and removes them once every player is far off. It does not move them: the entity world
 /// ticks every entity (<see cref="Crowding"/> only sets how they give way). Nothing is saved; NPCs are scenery for now.
 /// </summary>
 public sealed class NpcPopulation
@@ -40,6 +40,8 @@ public sealed class NpcPopulation
     public int MaxCount { get; set; } = DefaultMaxCount;
     /// <summary>Most animals around the player.</summary>
     public int MaxAnimals { get; set; } = DefaultMaxAnimals;
+    /// <summary>The models NPCs are picked from.</summary>
+    public IReadOnlyList<CharacterModel> Kinds => _kinds;
     public IReadOnlyList<Npc> Npcs => _npcs;
     /// <summary>Where spawned NPCs live (and are ticked).</summary>
     public EntityWorld Entities { get; }
@@ -69,27 +71,41 @@ public sealed class NpcPopulation
         _random = random ?? new Random();
     }
 
-    public void Update(float seconds, Vector3 playerFeet)
+    public void Update(float seconds, Vector3 playerFeet) => Update(seconds, [playerFeet]);
+
+    /// <param name="players">Feet of all players; those who stand together share the NPCs around them.</param>
+    public void Update(float seconds, IReadOnlyList<Vector3> players)
     {
         _npcs.RemoveAll(n =>
         {
-            if (HorizontalDistance(n.Body.Position, playerFeet) <= DespawnDistance) return false;
+            if (players.Any(p => HorizontalDistance(n.Body.Position, p) <= DespawnDistance)) return false;
             Entities.Remove(n);
             return true;
         });
-        Crowding.Update(_npcs, playerFeet);
+        Crowding.Update(_npcs, players);
         foreach (var npc in _npcs)
             if (npc.House is { } home) npc.SeeksShelter = IsShelterTime(home);
         _untilSpawn -= seconds;
         if (_untilSpawn > 0 || _kinds.Count == 0) return;
+        foreach (var player in players) SpawnAround(player);
+    }
+
+    private void SpawnAround(Vector3 playerFeet)
+    {
         if (_housesNear != null)
         {
             _untilSpawn = SpawnInterval;
             foreach (var house in _housesNear(playerFeet, HouseDistance))
                 if (!_npcs.Any(n => n.House?.Seed == house.Seed)) MoveIn(house);
         }
-        int animalRoom = MaxAnimals - _npcs.Count(n => n.Animator.Model.Npc.Animal);
-        int peopleRoom = MaxCount - _npcs.Count(n => !n.Animator.Model.Npc.Animal && n.House == null);
+        int animalRoom = MaxAnimals, peopleRoom = MaxCount;
+        foreach (var npc in _npcs)
+        {
+            // Those around another player far away do not count.
+            if (npc.House != null || HorizontalDistance(npc.Body.Position, playerFeet) > DespawnDistance) continue;
+            if (npc.Animator.Model.Npc.Animal) animalRoom--;
+            else peopleRoom--;
+        }
         if (animalRoom <= 0 && peopleRoom <= 0) return;
         _untilSpawn = SpawnInterval;
         if (FindSpawn(playerFeet) is { } feet && PickKind(feet, peopleRoom > 0, animalRoom > 0) is { } kind)

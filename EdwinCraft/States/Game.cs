@@ -1,3 +1,4 @@
+using EdwinCraft.Core.Characters;
 using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Engine;
@@ -232,7 +233,7 @@ public class Game : IStates
         _player.Wrapped += offset => _particles.Shift(offset);
         Func<int, int, EdwinCraft.Core.Terrain.Generation.Biome>? biomeAt = settings.Biomes
             ? (x, z) => EdwinCraft.Core.Terrain.Generation.Biomes.At(settings.Seed, x, z) : null;
-        _characters = new CharacterCast(CharacterCast.LoadModels(), world, registry, biomeAt,
+        _characters = new CharacterCast(CharacterModel.LoadContent(), world, registry, biomeAt,
             () => DayCycle.Nightness(_clock.Daylight) > 0.5f,
             _context.TerrainGenerator.Structures is { } structures ? structures.ResidencesNear : null,
             place => _clock.RainIntensity > 0.1f && EdwinCraft.Core.Common.Precipitation.At(
@@ -260,12 +261,12 @@ public class Game : IStates
         _systems.Add(new ImpactEffects(_player, world, registry, _particles));
         _systems.Add(new Combat(_player, _characters, () => _multiplayer, (position, sound) => _ambience?.PlayEffect(position, sound)));
 
-        _systems.Add(new Hand(_gl, _player, _inputManager, _characters.Models.GetValueOrDefault(CharacterCast.PlayerModelName), _playerRenderer, registry));
+        _systems.Add(new Hand(_gl, _player, _inputManager, _characters.Models.GetValueOrDefault(CharacterModel.PlayerName), _playerRenderer, registry));
         _systems.Add(new CarriedLight(_player, registry, _playerRenderer));
         _cameras = new CameraRig(_playerCamera, _playerRenderer, _playerMovement, world, _inputManager);
         _systems.Add(_cameras);
         _systems.Add(new DoorLeaves(world, registry, _playerRenderer, _player, () => (DebugCamera ?? _playerCamera).Position,
-            () => _characters?.Npcs?.Npcs ?? [], (position, sound) => _ambience?.PlayEffect(position, sound)));
+            () => _characters?.Entities.All ?? [], (position, sound) => _ambience?.PlayEffect(position, sound)));
         _systems.Add(new Fishes(world, registry, _playerRenderer, _player, () => (DebugCamera ?? _playerCamera).Position));
         _weather = new Weather(world, registry, _playerRenderer, _player,
             () => (DebugCamera ?? _playerCamera).Position, _clock, () => DebugCamera != null, biomeAt);

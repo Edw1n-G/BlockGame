@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Numerics;
 using System.Text;
+using EdwinCraft.Core.Characters;
 
 namespace EdwinCraft.Networking;
 
@@ -105,6 +106,39 @@ public static class PacketCodec
                 writer.Int(p.TargetId);
                 writer.Float(p.Damage);
                 break;
+            case NpcHitPacket p:
+                writer.UInt(p.ConnectionGeneration);
+                writer.Int(p.NpcId);
+                break;
+            case NpcHurtPacket p:
+                writer.UInt(p.ConnectionGeneration);
+                writer.Int(p.AttackerId);
+                writer.Int(p.NpcId);
+                break;
+            case NpcKindsPacket p:
+                if (p.Names.Count > Protocol.MaxNpcKinds) throw new ArgumentException($"at most {Protocol.MaxNpcKinds} NPC kinds");
+                writer.UInt(p.ConnectionGeneration);
+                writer.Byte((byte)p.Names.Count);
+                foreach (string name in p.Names) writer.String(name, Protocol.MaxKindNameLength);
+                break;
+            case NpcSnapshotPacket p:
+                if (p.Npcs.Count > Protocol.MaxNpcsPerSnapshot) throw new ArgumentException($"at most {Protocol.MaxNpcsPerSnapshot} NPCs per snapshot");
+                writer.UInt(p.ConnectionGeneration);
+                writer.UInt(p.ServerTick);
+                writer.Byte((byte)p.Npcs.Count);
+                foreach (var n in p.Npcs)
+                {
+                    writer.Int(n.Id);
+                    writer.Byte(n.Kind);
+                    writer.Float(n.Feet.X);
+                    writer.Float(n.Feet.Y);
+                    writer.Float(n.Feet.Z);
+                    // A full turn in 65,536 steps.
+                    writer.UShort(unchecked((ushort)(int)MathF.Round(n.Yaw / MathF.Tau * 65536f)));
+                    writer.Byte((byte)((int)n.Action | (n.KnockedOut ? 128 : 0)));
+                    writer.Byte(n.Health);
+                }
+                break;
             case WorldClockPacket p:
                 writer.UInt(p.ConnectionGeneration);
                 writer.Float(p.TimeOfDay);
@@ -149,6 +183,10 @@ public static class PacketCodec
             PacketId.Hit => reader.UInt(out uint hg) && reader.Int(out int target) ? new HitPacket(hg, target) : null,
             PacketId.PlayerHit => reader.UInt(out uint pg) && reader.Int(out int attacker) && reader.Int(out int hitTarget) && reader.Float(out float damage)
                 ? new PlayerHitPacket(pg, attacker, hitTarget, damage) : null,
+            PacketId.NpcHit => reader.UInt(out uint ng) && reader.Int(out int npc) ? new NpcHitPacket(ng, npc) : null,
+            PacketId.NpcHurt => reader.UInt(out uint qg) && reader.Int(out int puncher) && reader.Int(out int hurt) ? new NpcHurtPacket(qg, puncher, hurt) : null,
+            PacketId.NpcKinds => ReadNpcKinds(ref reader),
+            PacketId.NpcSnapshot => ReadNpcs(ref reader),
             PacketId.WorldClock => ReadWorldClock(ref reader),
             PacketId.Sleep => reader.UInt(out uint sg) ? new SleepPacket(sg) : null,
             PacketId.Respawn => ReadRespawn(ref reader),
@@ -283,6 +321,31 @@ public static class PacketCodec
             events[i] = new TreeEvent((TreeEventKind)kind, x, y, z, value);
         }
         return events;
+    }
+
+    private static NpcKindsPacket? ReadNpcKinds(ref PacketReader r)
+    {
+        if (!(r.UInt(out uint generation) && r.Byte(out byte count))) return null;
+        var names = new string[count];
+        for (int i = 0; i < count; i++)
+            if (!r.String(Protocol.MaxKindNameLength, out names[i])) return null;
+        return new NpcKindsPacket(generation, names);
+    }
+
+    private static NpcSnapshotPacket? ReadNpcs(ref PacketReader r)
+    {
+        if (!(r.UInt(out uint generation) && r.UInt(out uint tick) && r.Byte(out byte count))) return null;
+        if (count > Protocol.MaxNpcsPerSnapshot) { r.Fail($"{count} NPCs, at most {Protocol.MaxNpcsPerSnapshot}"); return null; }
+        var npcs = new WireNpc[count];
+        for (int i = 0; i < count; i++)
+        {
+            if (!(r.Int(out int id) && r.Byte(out byte kind) && r.Float(out float x) && r.Float(out float y) && r.Float(out float z)
+                  && r.UShort(out ushort yaw) && r.Byte(out byte flags) && r.Byte(out byte health)))
+                return null;
+            if ((flags & 127) > (int)NpcAction.Swim) { r.Fail($"unknown NPC action {flags & 127}"); return null; }
+            npcs[i] = new WireNpc(id, kind, new Vector3(x, y, z), yaw / 65536f * MathF.Tau, (NpcAction)(flags & 127), health, (flags & 128) != 0);
+        }
+        return new NpcSnapshotPacket(generation, tick, npcs);
     }
 
     private static WorldClockPacket? ReadWorldClock(ref PacketReader r)

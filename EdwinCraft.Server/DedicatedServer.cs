@@ -1,11 +1,13 @@
 using System.Diagnostics;
 using System.Numerics;
 using EdwinCraft.Core.Blocks;
+using EdwinCraft.Core.Characters;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Engine;
 using EdwinCraft.Core.Player;
 using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain;
+using EdwinCraft.Core.Terrain.Generation;
 using EdwinCraft.Networking;
 
 namespace EdwinCraft.Server;
@@ -22,6 +24,8 @@ public sealed record ServerOptions
     public double Seconds { get; init; }
     /// <summary>File the block edits are kept in, with files for trees and players beside it (loaded at start, saved every minute and at shutdown); null keeps them in memory only.</summary>
     public string? EditsFile { get; init; }
+    /// <summary>Whether people and animals live on this server; without, every player has their own.</summary>
+    public bool Npcs { get; init; } = true;
     /// <summary>Seconds between automatic saves of the edits.</summary>
     public double SaveSeconds { get; init; } = 60;
 }
@@ -68,11 +72,27 @@ public sealed class DedicatedServer : IDisposable
         var saved = options.EditsFile is { } edits ? ClockStore.Load(ClockStore.PathFor(edits)) : null;
         _worldClock = new WorldClock(settings, saved?.TimeOfDay ?? DayCycle.StartTime, saved?.WeatherSeconds ?? 0);
         Replication.EnableClock(_worldClock, settings.DayLengthSeconds);
+        if (options.Npcs) Replication.EnableNpcs(CreateNpcs(settings));
         Replication.Network.PlayerJoined += p => _log($"[Server] {p.Name} joined as player {p.PlayerId}.");
         Replication.Network.JoinRejected += why => _log($"[Server] Join rejected: {why}");
         Replication.Network.PlayerLeft += (p, cause) => _log($"[Server] {p.Name} left ({cause}).");
         Replication.StartOf = StartOf;
         Replication.PlayerLeaving += (player, state) => _players.Remember(player.Name, state);
+    }
+
+    // The same rules as in a local game (CharacterCast), on the server's own terrain and clocks.
+    private NpcPopulation CreateNpcs(GameSettings settings)
+    {
+        Biome BiomeAt(int x, int z) => Biomes.At(settings.Seed, x, z);
+        ushort leaves = _registry.GetRoleBlock(BlockRoles.Leaves);
+        return new NpcPopulation(CharacterModel.NpcKinds(CharacterModel.LoadContent()), _terrain.IsSolid, _terrain.IsFluid,
+            (x, y, z) => _terrain.IsSolid(x, y, z) && (leaves == 0 || _terrain.GetBlock(x, y, z) != leaves),
+            biomeAt: settings.Biomes ? BiomeAt : null,
+            isNight: () => DayCycle.Nightness(_worldClock.Daylight) > 0.5f,
+            housesNear: _session.TerrainGenerator.Structures is { } structures ? structures.ResidencesNear : null,
+            badWeather: place => _worldClock.RainIntensity > 0.1f && Precipitation.At(
+                settings.Biomes ? BiomeAt((int)MathF.Floor(place.X), (int)MathF.Floor(place.Z)) : Biome.Meadow, place.Y) != PrecipitationKind.None,
+            isSolidForPeople: (x, y, z) => _terrain.IsSolid(x, y, z) && !_registry.IsDoor(_terrain.GetBlock(x, y, z)));
     }
 
     public ServerOptions Options { get; }
@@ -201,7 +221,7 @@ public sealed class DedicatedServer : IDisposable
                 nextStatus += 10;
                 var players = Replication.Network.Players.ToList();
                 _log($"[Server] tick {Replication.Players.Tick}, {players.Count} players: " + string.Join(", ", players.Select(p =>
-                    $"{p.Name} at {Replication.Players.StateOf(p.PlayerId)?.Feet:F1}")) + $", lost commands {Replication.Players.LostCommands}, edited blocks {Replication.Blocks?.EditCount ?? 0}.");
+                    $"{p.Name} at {Replication.Players.StateOf(p.PlayerId)?.Feet:F1}")) + $", lost commands {Replication.Players.LostCommands}, edited blocks {Replication.Blocks?.EditCount ?? 0}, NPCs {Replication.Npcs?.Count ?? 0}.");
             }
             Thread.Sleep(1);
         }

@@ -4,6 +4,9 @@ using EdwinCraft.Core.PhysicsSystem;
 
 namespace EdwinCraft.Core.Characters;
 
+/// <summary>What an NPC is doing, as shown by its animation. The numbers go over the network.</summary>
+public enum NpcAction : byte { Idle = 0, Walk = 1, Run = 2, Fall = 3, Swim = 4 }
+
 /// <summary>
 /// A non-player character with retro-game behaviour: stand around, pick a direction, stroll for a few seconds,
 /// hop over what blocks the way, turn back at water and stay near home. Physics is the player's
@@ -17,8 +20,6 @@ public sealed class Npc : Entity
     public const float TurnRate = 5f;
     public const float MinIdleSeconds = 1.5f, MaxIdleSeconds = 5f;
     public const float MinWalkSeconds = 1.5f, MaxWalkSeconds = 4.5f;
-    /// <summary>Gap between an NPC's calls (cackle, giggle, ...) and how close the player must be to hear one.</summary>
-    public const float MinVoiceSeconds = 8f, MaxVoiceSeconds = 25f, VoiceDistance = 20f;
 
     private readonly Random _random;
     private readonly Func<int, int, int, bool> _isSolid, _isFluid;
@@ -26,7 +27,7 @@ public sealed class Npc : Entity
     private float _heading;
     private float _airSeconds;
     private float _blockedSeconds;
-    private float _voiceLeft;
+    private readonly VoiceTimer _voice;
 
     /// <summary>Hits an NPC takes before it is knocked out, how long it lies there and how long it runs away after a hit.</summary>
     public const int MaxHealth = 5;
@@ -38,8 +39,9 @@ public sealed class Npc : Entity
     private float _flee, _knockedOut;
 
     /// <summary>Hits left before the NPC is knocked out; refills while it lies on the ground.</summary>
-    public int Health { get; private set; } = MaxHealth;
-    public bool KnockedOut => _knockedOut > 0;
+    public override int Health => _health;
+    private int _health = MaxHealth;
+    public override bool KnockedOut => _knockedOut > 0;
 
     public override bool Hit(Vector3 attacker, float damage)
     {
@@ -49,7 +51,7 @@ public sealed class Npc : Entity
         _push = away * KnockbackSpeed;
         Body.Launch(KnockbackLift);
         HurtFlash = 1;
-        Health -= Math.Max(1, (int)MathF.Round(damage));
+        _health -= Math.Max(1, (int)MathF.Round(damage));
         if (Health <= 0)
         {
             _knockedOut = KnockedOutSeconds;
@@ -106,20 +108,10 @@ public sealed class Npc : Entity
         Home = feet;
         Yaw = _heading = (float)(random.NextDouble() * MathF.Tau);
         _stateLeft = Between(MinIdleSeconds, MaxIdleSeconds);
-        _voiceLeft = Between(2f, MaxVoiceSeconds);
+        _voice = new VoiceTimer(random);
     }
 
-    /// <summary>
-    /// True about every <see cref="MinVoiceSeconds"/> to <see cref="MaxVoiceSeconds"/> seconds while
-    /// <paramref name="listener"/> is within <see cref="VoiceDistance"/>; the caller then plays the NPC's sound.
-    /// </summary>
-    public bool TakeVoiceCue(float seconds, Vector3 listener)
-    {
-        _voiceLeft -= seconds;
-        if (_voiceLeft > 0) return false;
-        _voiceLeft = Between(MinVoiceSeconds, MaxVoiceSeconds);
-        return Vector3.Distance(listener, Body.Position) < VoiceDistance;
-    }
+    public override bool TakeVoiceCue(float seconds, Vector3 listener) => _voice.Take(seconds, Body.Position, listener);
 
     /// <summary>Advances the NPC by one step (same as <see cref="Entity.Tick"/>).</summary>
     public void Update(float seconds) => Tick(seconds);
@@ -135,11 +127,12 @@ public sealed class Npc : Entity
             Lying = Math.Min(1, Lying + seconds * 4);
             Body.Step(seconds, _push, false);
             Speed = 0;
-            Animator.Play("idle");
+            Action = NpcAction.Idle;
+            Play(Animator, Action);
             Animator.Update(seconds, 0);
             if (_knockedOut <= 0)
             {
-                Health = MaxHealth;
+                _health = MaxHealth;
                 _flee = FleeSeconds;
                 Walking = true;
                 _stateLeft = FleeSeconds;
@@ -197,12 +190,25 @@ public sealed class Npc : Entity
         if (_blockedSeconds > 1f) { _heading = PickHeading(); _blockedSeconds = 0; _detour = DetourSeconds; }
 
         _airSeconds = Body.OnGround || Body.InFluid ? 0 : _airSeconds + seconds;
-        if (Body.InFluid) Animator.Play("swim", "walk", "idle");
-        else if (_airSeconds > 0.15f) Animator.Play("fall", "jump", "idle");
-        else if (_flee > 0 && Speed > 0.3f) Animator.Play("run", "walk", "idle");
-        else if (Speed > 0.3f) Animator.Play("walk", "idle");
-        else Animator.Play("idle");
+        Action = Body.InFluid ? NpcAction.Swim : _airSeconds > 0.15f ? NpcAction.Fall
+            : Speed <= 0.3f ? NpcAction.Idle : _flee > 0 ? NpcAction.Run : NpcAction.Walk;
+        Play(Animator, Action);
         Animator.Update(seconds, Speed);
+    }
+
+    /// <summary>What it does now, which decides its clip.</summary>
+    public NpcAction Action { get; private set; }
+
+    internal static void Play(CharacterAnimator animator, NpcAction action)
+    {
+        switch (action)
+        {
+            case NpcAction.Swim: animator.Play("swim", "walk", "idle"); break;
+            case NpcAction.Fall: animator.Play("fall", "jump", "idle"); break;
+            case NpcAction.Run: animator.Play("run", "walk", "idle"); break;
+            case NpcAction.Walk: animator.Play("walk", "idle"); break;
+            default: animator.Play("idle"); break;
+        }
     }
 
     /// <summary>How far above or below its door someone with a house strolls.</summary>

@@ -4,7 +4,7 @@ using EdwinCraft.Core.Player;
 namespace EdwinCraft.Networking;
 
 /// <summary>
-/// The server's authority over punches between players. A hit counts when the target exists, the attacker's eyes are
+/// The server's authority over punches between players (<see cref="ServerNpcs"/> uses its checks for punches on NPCs). A hit counts when the target exists, the attacker's eyes are
 /// within <see cref="MaxHitReach"/> of the target's body and the attacker waited <see cref="Cooldown"/> since the last
 /// punch. A counted hit knocks the target back in the server simulation and goes out to everyone
 /// (<see cref="PlayerHitPacket"/>). Owner-thread only.
@@ -41,17 +41,25 @@ public sealed class ServerCombat
             return;
         }
         var center = target.Feet + new Vector3(0, 0.9f, 0);
-        bool rested = !_lastHit.TryGetValue(sender.PlayerId, out double last) || _now - last >= Cooldown - 1e-6;
-        if (Vector3.Distance(attacker.Eye, center) > MaxHitReach || !rested)
-        {
-            Rejected++;
-            return;
-        }
-        _lastHit[sender.PlayerId] = _now;
+        if (!Lands(sender.PlayerId, attacker.Eye, center)) return;
         var away = new Vector3(target.Feet.X - attacker.Feet.X, 0, target.Feet.Z - attacker.Feet.Z);
         away = away.LengthSquared() > 1e-6f ? Vector3.Normalize(away) : Vector3.UnitX;
         _players.Push(packet.TargetId, away * Knockback, Lift);
         _hits.Add((sender.PlayerId, packet.TargetId));
+    }
+
+    /// <summary>Whether a punch at <paramref name="target"/> counts: near enough, and not too soon after the attacker's last one.</summary>
+    /// <param name="size">How far the target's body reaches beyond a person's.</param>
+    internal bool Lands(int attacker, Vector3 eye, Vector3 target, float size = 0)
+    {
+        bool rested = !_lastHit.TryGetValue(attacker, out double last) || _now - last >= Cooldown - 1e-6;
+        if (Vector3.Distance(eye, target) > MaxHitReach + size || !rested)
+        {
+            Rejected++;
+            return false;
+        }
+        _lastHit[attacker] = _now;
+        return true;
     }
 
     public void Remove(int playerId) => _lastHit.Remove(playerId);

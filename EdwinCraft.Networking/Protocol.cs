@@ -7,7 +7,7 @@ namespace EdwinCraft.Networking;
 public static class Protocol
 {
     /// <summary>Raised whenever a packet layout or meaning changes.</summary>
-    public const ushort Version = 3;
+    public const ushort Version = 4;
 
     /// <summary>Transport connection key: filters out stray traffic before the handshake. Not a password.</summary>
     public const string ConnectionKey = "EdwinCraft";
@@ -30,6 +30,11 @@ public static class Protocol
     /// <summary>Most tree events in one packet.</summary>
     public const int MaxTreeEventsPerPacket = 512;
 
+    /// <summary>Most NPCs in one snapshot: a sequenced message is never split, so it has to fit one datagram.</summary>
+    public const int MaxNpcsPerSnapshot = 44;
+    /// <summary>Most NPC kinds a server may name, and the longest name.</summary>
+    public const int MaxNpcKinds = 255, MaxKindNameLength = 64;
+
     /// <summary>Channel 0, reliable ordered: handshake, player lifecycle, view and subscription control.</summary>
     public const byte ControlChannel = 0;
     /// <summary>Channel 1, sequenced: one stream per direction (client input batches, server player snapshots).</summary>
@@ -38,13 +43,16 @@ public static class Protocol
     public const byte WorldChannel = 2;
     /// <summary>Channel 3, reliable unordered: chunk snapshot segments.</summary>
     public const byte ChunkChannel = 3;
+    /// <summary>Channel 4, sequenced: server NPC snapshots, apart from the players' so that neither replaces the other.</summary>
+    public const byte NpcChannel = 4;
     /// <summary>Number of channels the transport opens.</summary>
-    public const int ChannelCount = 4;
+    public const int ChannelCount = 5;
 
     /// <summary>The channel and delivery each packet uses.</summary>
     public static (byte Channel, Delivery Delivery) Route(PacketId id) => id switch
     {
         PacketId.InputBatch or PacketId.PlayerSnapshot => (PlayerChannel, Delivery.Sequenced),
+        PacketId.NpcSnapshot => (NpcChannel, Delivery.Sequenced),
         PacketId.BlockEdits or PacketId.BlockChanges or PacketId.TreeEdits or PacketId.TreeChanges => (WorldChannel, Delivery.ReliableOrdered),
         _ => (ControlChannel, Delivery.ReliableOrdered),
     };
@@ -66,6 +74,10 @@ public enum PacketId : byte
     TreeChanges = 35,
     Hit = 48,
     PlayerHit = 49,
+    NpcHit = 50,
+    NpcHurt = 51,
+    NpcKinds = 52,
+    NpcSnapshot = 53,
     WorldClock = 64,
     Sleep = 65,
     Respawn = 66,

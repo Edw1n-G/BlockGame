@@ -1,0 +1,49 @@
+using System.Numerics;
+using EdwinCraft.Core.Entities;
+
+namespace EdwinCraft.Core.Characters;
+
+/// <summary>What a server says about one of its NPCs at one moment. <paramref name="Yaw"/> is in radians.</summary>
+public readonly record struct NpcState(int Id, string Kind, Vector3 Feet, float Yaw, NpcAction Action, int Health, bool KnockedOut);
+
+/// <summary>
+/// An NPC that a server moves: it stands where the server says and only animates here. It has no behaviour of its own
+/// and touches no blocks, so every player sees the same character do the same.
+/// </summary>
+public sealed class RemoteNpc : Entity
+{
+    private readonly VoiceTimer _voice = new(Random.Shared);
+    private NpcState _state;
+
+    public RemoteNpc(CharacterModel model, in NpcState state) : base(model, state.Feet, (_, _, _) => false, (_, _, _) => false)
+    {
+        _state = state;
+        Yaw = state.Yaw;
+        Lying = state.KnockedOut ? 1 : 0;
+    }
+
+    /// <summary>The server's id of it, which punches name.</summary>
+    public int ServerId => _state.Id;
+    public override int Health => _state.Health;
+    public override bool KnockedOut => _state.KnockedOut;
+
+    /// <summary>Where it is on the next tick.</summary>
+    public void Follow(in NpcState state) => _state = state;
+
+    /// <summary>Flashes red: the server counted a hit on it.</summary>
+    public void Hurt() => HurtFlash = 1;
+
+    public override bool TakeVoiceCue(float seconds, Vector3 listener) => _voice.Take(seconds, Body.Position, listener);
+
+    protected override void Simulate(float seconds)
+    {
+        HurtFlash = Math.Max(0, HurtFlash - seconds * 3);
+        Lying = KnockedOut ? Math.Min(1, Lying + seconds * 4) : Math.Max(0, Lying - seconds * 3);
+        var moved = _state.Feet - Body.Position;
+        Body.Position = _state.Feet;
+        Yaw = _state.Yaw;
+        float speed = seconds > 0 ? new Vector2(moved.X, moved.Z).Length() / seconds : 0;
+        Npc.Play(Animator, _state.Action);
+        Animator.Update(seconds, MathF.Min(speed, Animator.Model.WalkSpeed * Npc.FleeSpeedFactor));
+    }
+}

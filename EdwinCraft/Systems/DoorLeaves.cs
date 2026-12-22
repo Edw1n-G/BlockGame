@@ -1,7 +1,7 @@
 using System.Numerics;
 using EdwinCraft.Core.Blocks;
-using EdwinCraft.Core.Characters;
 using EdwinCraft.Core.Common;
+using EdwinCraft.Core.Entities;
 using EdwinCraft.Core.Terrain;
 using EdwinCraft.Graphics;
 using EdwinCraft.Graphics.Passes;
@@ -16,12 +16,12 @@ public sealed class DoorLeaves : IGameSystem
     private const string OpenSound = "door_open", CloseSound = "step_wood";
     private readonly PlayerCharacter _player;
     private readonly Func<Vector3> _viewer;
-    private readonly Func<IEnumerable<Npc>> _people;
+    private readonly Func<IEnumerable<Entity>> _people;
     private readonly Action<Vector3, string> _playSound;
     private readonly DoorSwings? _swings;
 
     public DoorLeaves(World world, BlockRegistry registry, Renderer renderer, PlayerCharacter player, Func<Vector3> viewer,
-        Func<IEnumerable<Npc>> npcs, Action<Vector3, string> playSound)
+        Func<IEnumerable<Entity>> npcs, Action<Vector3, string> playSound)
     {
         _player = player;
         _viewer = viewer;

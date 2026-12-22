@@ -58,6 +58,34 @@ public sealed class CharacterModel
         AllowTrailingCommas = true,
     };
 
+    /// <summary>Content folder of the character files, and the file that is the player's figure; every other one is an NPC kind.</summary>
+    public const string Folder = "Characters", PlayerName = "player";
+
+    /// <summary>
+    /// Loads every character from the Characters folders of all content namespaces (a later namespace's file replaces
+    /// one with the same name); logs and skips a namespace whose files are broken.
+    /// </summary>
+    public static IReadOnlyDictionary<string, CharacterModel> LoadContent()
+    {
+        var models = new Dictionary<string, CharacterModel>();
+        foreach (string directory in Content.ContentFolders.Folders(Folder))
+        {
+            try
+            {
+                foreach (var (name, model) in LoadDirectory(directory)) models[name] = model;
+            }
+            catch (Exception e) when (e is FormatException or IOException)
+            {
+                Console.Error.WriteLine($"[Characters] {e.Message}");
+            }
+        }
+        return models;
+    }
+
+    /// <summary>The models that are NPCs, by name.</summary>
+    public static IReadOnlyList<CharacterModel> NpcKinds(IReadOnlyDictionary<string, CharacterModel> models) =>
+        models.Where(m => m.Key != PlayerName).OrderBy(m => m.Key, StringComparer.Ordinal).Select(m => m.Value).ToList();
+
     /// <summary>Loads every *.json file in <paramref name="directory"/>, keyed by file name without extension.</summary>
     public static Dictionary<string, CharacterModel> LoadDirectory(string directory)
     {

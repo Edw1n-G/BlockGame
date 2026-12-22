@@ -266,10 +266,10 @@ public sealed class CharacterTests
         }
         for (int i = 0; i < 60 * 120; i++)
         {
-            if (npc.TakeVoiceCue(1 / 60f, new Vector3(Npc.VoiceDistance + 5, 0, 0))) far++;
+            if (npc.TakeVoiceCue(1 / 60f, new Vector3(VoiceTimer.Distance + 5, 0, 0))) far++;
         }
         // Two minutes with calls every 8 to 25 seconds.
-        Assert.InRange(near, 120 / (int)Npc.MaxVoiceSeconds, 120 / (int)Npc.MinVoiceSeconds + 1);
+        Assert.InRange(near, 120 / (int)VoiceTimer.MaxSeconds, 120 / (int)VoiceTimer.MinSeconds + 1);
         Assert.Equal(0, far);
     }
 

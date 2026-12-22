@@ -7,6 +7,7 @@ using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain;
 using EdwinCraft.Core.Terrain.Generation;
 using EdwinCraft.Player;
+using EdwinCraft.Core.Entities;
 
 namespace EdwinCraft.Systems;
 
@@ -44,7 +45,7 @@ public sealed class Ambience : IGameSystem
     }
 
     /// <summary>An NPC calls out (see <see cref="Npc.TakeVoiceCue"/>).</summary>
-    public void PlayVoice(Npc npc)
+    public void PlayVoice(Entity npc)
     {
         if (_settings.Sound) _sound.PlayVoice(npc.Body.Position + new Vector3(0, 1.5f, 0),
             npc.Animator.Model.Npc.Voice ?? SoundLibrary.Voice(npc.Animator.Model.Name));

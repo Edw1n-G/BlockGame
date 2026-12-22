@@ -60,7 +60,8 @@ public sealed class PendingJoin(NetworkClient client, string server, GameSetting
 /// <summary>
 /// Playing on a server: the server simulates the player on its own tick, this system sends one predicted command per
 /// 60 Hz tick (<see cref="PlayerReplicationClient"/>), puts the camera at the predicted eyes every frame (blended
-/// between ticks) and shows the other players with the player figure. Blocks the player changes (every change a
+/// between ticks) and shows the other players with the player figure and the
+/// server's NPCs (<see cref="ClientNpcs"/>). Blocks the player changes (every change a
 /// break or place makes through <see cref="Core.Rules.BlockRules"/>) go to the server, and the server's block changes
 /// are applied here; changes for chunks that are not loaded wait until they are. When the connection ends, local
 /// movement takes over again and the overlay says why.
@@ -77,6 +78,7 @@ public sealed class Multiplayer : IGameSystem
     private readonly List<BlockChange> _outgoing = new();
     // Server changes for cells whose chunk is not loaded yet, applied once it is.
     private readonly Dictionary<(int X, int Y, int Z), ushort> _waiting = new();
+    private readonly ClientNpcs _npcs = new();
     private bool _synced;
     private bool _ended;
 
@@ -93,6 +95,7 @@ public sealed class Multiplayer : IGameSystem
         rules.Changed += OnLocalChange;
         player.RespawnOnServer = SendRespawn;
         join.Client.PacketReceived += OnPacket;
+        if (cast != null) cast.ServerNpcs = ServerNpcs;
     }
 
     /// <summary>Server block changes applied so far, and ones still waiting for their chunk.</summary>
@@ -114,6 +117,22 @@ public sealed class Multiplayer : IGameSystem
     public void SendHit(int targetId)
     {
         if (!_ended && _replication.Network.Welcome is { } welcome) _replication.Network.Send(new HitPacket(welcome.ConnectionGeneration, targetId));
+    }
+
+    /// <summary>Raised when the server reports a punch on one of its NPCs: attacker id and the NPC.</summary>
+    public event Action<int, Core.Entities.Entity>? NpcHit;
+
+    /// <summary>Asks the server to count a punch on one of its NPCs.</summary>
+    public void SendNpcHit(int npcId)
+    {
+        if (!_ended && _replication.Network.Welcome is { } welcome) _replication.Network.Send(new NpcHitPacket(welcome.ConnectionGeneration, npcId));
+    }
+
+    // Null while this game has to bring its own NPCs.
+    private IEnumerable<Core.Characters.NpcState>? ServerNpcs()
+    {
+        if (_ended || !_npcs.Active) return null;
+        return _replication.Players is { NewestTick: { } tick } players ? _npcs.States(tick, players.TicksSinceNewest) : [];
     }
 
     private void SendRespawn((int X, int Y, int Z)? bed)
@@ -149,6 +168,13 @@ public sealed class Multiplayer : IGameSystem
 
     private void OnPacket(Packet packet)
     {
+        if (_npcs.OnPacket(packet)) return;
+        if (packet is NpcHurtPacket hurt)
+        {
+            if (hurt.AttackerId != PlayerId) _cast?.RemotePunch(hurt.AttackerId);
+            if (_cast?.HurtShared(hurt.NpcId) is { } npc) NpcHit?.Invoke(hurt.AttackerId, npc);
+            return;
+        }
         if (packet is WorldClockPacket clock)
         {
             ClockReceived?.Invoke(clock);
@@ -250,6 +276,7 @@ public sealed class Multiplayer : IGameSystem
     {
         _rules.Changed -= OnLocalChange;
         _player.RespawnOnServer = null;
+        if (_cast != null) _cast.ServerNpcs = null;
         _join.Client.PacketReceived -= OnPacket;
         _movement.NetworkDriven = false;
         var client = _join.Client;

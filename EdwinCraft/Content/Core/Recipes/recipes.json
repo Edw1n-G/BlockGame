@@ -31,5 +31,13 @@
   { "output": "core:polished_stone_slab", "count": 2, "inputs": { "core:polished_stone": 1 } },
   { "output": "core:sandstone_slab", "count": 2, "inputs": { "core:sandstone": 1 } },
   { "output": "core:roof_tiles_slab", "count": 2, "inputs": { "core:roof_tiles": 1 } },
-  { "output": "core:thatch_slab", "count": 2, "inputs": { "core:thatch": 1 } }
+  { "output": "core:thatch_slab", "count": 2, "inputs": { "core:thatch": 1 } },
+  { "output": "core:wood_planks_stairs", "count": 4, "inputs": { "core:wood_planks": 3 } },
+  { "output": "core:stone_stairs", "count": 4, "inputs": { "core:stone": 3 } },
+  { "output": "core:stone_bricks_stairs", "count": 4, "inputs": { "core:stone_bricks": 3 } },
+  { "output": "core:bricks_stairs", "count": 4, "inputs": { "core:bricks": 3 } },
+  { "output": "core:polished_stone_stairs", "count": 4, "inputs": { "core:polished_stone": 3 } },
+  { "output": "core:sandstone_stairs", "count": 4, "inputs": { "core:sandstone": 3 } },
+  { "output": "core:roof_tiles_stairs", "count": 4, "inputs": { "core:roof_tiles": 3 } },
+  { "output": "core:thatch_stairs", "count": 4, "inputs": { "core:thatch": 3 } }
 ]

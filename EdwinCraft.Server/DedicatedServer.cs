@@ -75,7 +75,7 @@ public sealed class DedicatedServer : IDisposable
         var network = new NetworkOptions { Port = options.Port, MaxPlayers = options.MaxPlayers };
         Fingerprint = BlockManifest.From(registry).Fingerprint;
         Replication = new PlayerReplicationServer(new NetworkServer(new LiteNetTransport(network, _log), network, Fingerprint, world),
-            new PlayerSimulation(_terrain.IsSolid, _terrain.IsFluid, settings.PlayerMoveSpeed, _terrain.SlabAt),
+            new PlayerSimulation(_terrain.IsSolid, _terrain.IsFluid, settings.PlayerMoveSpeed, _terrain.ShapeAt),
             _ => new PlayerSimState(spawnFeet, 0, false, 0, 0, true));
         Replication.EnableBlocks(_terrain.GetBlock, _terrain.SetBlock, registry.BlockCount);
         ushort bed = registry.GetRoleBlock(BlockRoles.Bed);
@@ -107,7 +107,7 @@ public sealed class DedicatedServer : IDisposable
             badWeather: place => _worldClock.RainIntensity > 0.1f && Precipitation.At(
                 settings.Biomes ? BiomeAt((int)MathF.Floor(place.X), (int)MathF.Floor(place.Z)) : Biome.Meadow, place.Y) != PrecipitationKind.None,
             isSolidForPeople: (x, y, z) => _terrain.IsSolid(x, y, z) && !_registry.IsDoor(_terrain.GetBlock(x, y, z)),
-            slabAt: _terrain.SlabAt);
+            shapeAt: _terrain.ShapeAt);
     }
 
     public ServerOptions Options { get; }
@@ -144,7 +144,7 @@ public sealed class DedicatedServer : IDisposable
         for (int i = 0; i < Options.Bots; i++)
         {
             var bot = new PlayerReplicationClient(new NetworkClient(new LiteNetTransport(new NetworkOptions()), new NetworkOptions(), Fingerprint),
-                _terrain.IsSolid, _terrain.IsFluid, slabAt: _terrain.SlabAt);
+                _terrain.IsSolid, _terrain.IsFluid, shapeAt: _terrain.ShapeAt);
             bot.Network.Connect("127.0.0.1", Replication.Network.Port, $"Bot{i + 1}");
             _bots.Add(bot);
         }

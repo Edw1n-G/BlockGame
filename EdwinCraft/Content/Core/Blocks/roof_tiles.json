@@ -11,6 +11,7 @@
     "isTransparent": false,
     "lightEmission": 0,
     "slab": "Roof Tile Slab",
+    "stairs": "Roof Tile Stairs",
     "sound": "stone"
   },
   "textures": {

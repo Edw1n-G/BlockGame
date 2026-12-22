@@ -49,7 +49,7 @@ internal sealed class HotbarIcons
         RgbaImage Face(int face) => Load(paths[registry.Get(blockId, face)]);
         if (registry.IsDoor(blockId)) return BlockIcon.RenderFlat(Size, Face(BlockRegistry.Front), 0.5f);
         return BlockIcon.Render(Size, Face(BlockRegistry.Top), Face(BlockRegistry.Front), Face(BlockRegistry.Right),
-            height: registry.SlabHalfOf(blockId) == SlabHalf.None ? 1 : 0.5f);
+            shape: registry.ShapeOf(blockId));
     }
 
     private RgbaImage Load(string path)

@@ -41,9 +41,9 @@ public static class BlockIcon
     /// <summary>
     /// Renders a <paramref name="size"/> x <paramref name="size"/> icon: top face as a rhombus in the upper half,
     /// the front face lower left and the right face lower right. Textures are sampled nearest-neighbour (PSX look);
-    /// edges are smoothed with <paramref name="samples"/> x <paramref name="samples"/> supersampling. A <paramref name="height"/> below 1 draws a lower box, such as a slab.
+    /// edges are smoothed with <paramref name="samples"/> x <paramref name="samples"/> supersampling. A <paramref name="shape"/> draws a slab or stairs.
     /// </summary>
-    public static RgbaImage Render(int size, RgbaImage top, RgbaImage left, RgbaImage right, int samples = 4, float height = 1)
+    public static RgbaImage Render(int size, RgbaImage top, RgbaImage left, RgbaImage right, int samples = 4, BlockShape shape = BlockShape.Whole)
     {
         if (size <= 0) throw new ArgumentOutOfRangeException(nameof(size));
         if (samples <= 0) throw new ArgumentOutOfRangeException(nameof(samples));
@@ -60,7 +60,7 @@ public static class BlockIcon
             {
                 float x = (px + (sx + 0.5f) / samples) / s;
                 float y = (py + (sy + 0.5f) / samples) / s;
-                if (!Sample(x, y, height, top, left, right, out var c, out float shade)) continue;
+                if (!Sample(x, y, shape, top, left, right, out var c, out float shade)) continue;
                 float alpha = c.A / 255f;
                 r += c.R * shade * alpha; g += c.G * shade * alpha; b += c.B * shade * alpha; a += alpha;
             }
@@ -74,31 +74,41 @@ public static class BlockIcon
         return new RgbaImage(size, size, pixels);
     }
 
-    // x, y in 0..1 of the icon. Top rhombus: (0.5,0) (1,0.25) (0.5,0.5) (0,0.25).
-    // Left face: (0,0.25) (0.5,0.5) (0.5,1) (0,0.75). Right face: (0.5,0.5) (1,0.25) (1,0.75) (0.5,1).
-    private static bool Sample(float x, float y, float height, RgbaImage top, RgbaImage left, RgbaImage right,
+    // x, y in 0..1 of the icon.
+    private static bool Sample(float x, float y, BlockShape shape, RgbaImage top, RgbaImage left, RgbaImage right,
         out (byte R, byte G, byte B, byte A) color, out float shade)
     {
-        // A lower box stands in the middle of the icon: its top is that much further down, its bottom that much higher.
-        y -= (1 - height) * 0.25f;
-        // Top: P = (0.5,0) + u*(0.5,0.25) + v*(-0.5,0.25)  =>  u = x - 0.5 + 2y, v = 2y - (x - 0.5).
-        float dx = x - 0.5f;
-        float u = dx + 2 * y, v = 2 * y - dx;
-        if (u >= 0 && u < 1 && v >= 0 && v < 1)
+        // A slab lies in the middle of the icon instead of low.
+        if (shape == BlockShape.LowerHalf) y += 0.125f;
+        // The step of stairs stands on the first box, so it is in front of it.
+        var boxes = BlockShapes.Boxes(shape);
+        for (int i = boxes.Length - 1; i >= 0; i--)
+            if (SampleBox(x, y, boxes[i], top, left, right, out color, out shade)) return true;
+        color = default; shade = 0; return false;
+    }
+
+    // A point (u, v) of the block's floor, u along +X and v along +Z, at height h is at x = 0.5 + (u - v) / 2,
+    // y = (u + v) / 4 + (1 - h) / 2. Seen are the top, the +Z side on the left and the +X side on the right.
+    private static bool SampleBox(float x, float y, in PhysicsSystem.AABB box, RgbaImage top, RgbaImage left, RgbaImage right,
+        out (byte R, byte G, byte B, byte A) color, out float shade)
+    {
+        float across = 2 * (x - 0.5f);
+        float down = 2 * (y - 0.5f * (1 - box.MaxY)), u = down + across / 2, v = down - across / 2;
+        if (u >= box.MinX && u < box.MaxX && v >= box.MinZ && v < box.MaxZ)
         {
             color = Texel(top, u, v); shade = TopShade; return true;
         }
-        if (x < 0.5f)
+        u = box.MaxZ + across;
+        float h = 1 - 2 * (y - 0.25f * (u + box.MaxZ));
+        if (u >= box.MinX && u < box.MaxX && h > box.MinY && h <= box.MaxY)
         {
-            // Left: P = (0,0.25) + u*(0.5,0.25) + v*(0,0.5)  =>  u = 2x, v = (y - 0.25 - x/2) * 2.
-            u = 2 * x; v = (y - 0.25f - x * 0.5f) * 2;
-            if (v >= 0 && v < height) { color = Texel(left, u, v + 1 - height); shade = LeftShade; return true; }
+            color = Texel(left, u, 1 - h); shade = LeftShade; return true;
         }
-        else
+        v = box.MaxX - across;
+        h = 1 - 2 * (y - 0.25f * (box.MaxX + v));
+        if (v > box.MinZ && v <= box.MaxZ && h > box.MinY && h <= box.MaxY)
         {
-            // Right: P = (0.5,0.5) + u*(0.5,-0.25) + v*(0,0.5)  =>  u = 2(x-0.5), v = (y - 0.5 + u/4) * 2.
-            u = 2 * dx; v = (y - 0.5f + u * 0.25f) * 2;
-            if (v >= 0 && v < height) { color = Texel(right, u, v + 1 - height); shade = RightShade; return true; }
+            color = Texel(right, 1 - v, 1 - h); shade = RightShade; return true;
         }
         color = default; shade = 0; return false;
     }

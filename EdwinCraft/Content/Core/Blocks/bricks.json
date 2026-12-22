@@ -11,6 +11,7 @@
     "isTransparent": false,
     "lightEmission": 0,
     "slab": "Brick Slab",
+    "stairs": "Brick Stairs",
     "sound": "stone"
   },
   "textures": {

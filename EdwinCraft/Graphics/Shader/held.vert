@@ -3,8 +3,9 @@
 // The block in the player's hand: a unit cube around the origin, placed by uModel in view space.
 uniform mat4 uModel;
 uniform mat4 uProjection;
-uniform float uSideHeight; // How much of the picture the sides show, from the bottom: half for a slab.
+uniform int uBox;
 uniform float uLayers[6]; // Texture layer per face, in the order of the corners below.
+#include "block_box.glsl"
 out vec3 fragTexture;
 out float fragLight;
 
@@ -24,7 +25,8 @@ void main()
 {
     int face = gl_VertexID / 6;
     int corner = quad[gl_VertexID % 6];
-    fragTexture = vec3(uvs[corner] * vec2(1.0, face >= 2 ? uSideHeight : 1.0), uLayers[face]);
+    vec3 position = boxCorner(uint(uBox), corners[face * 4 + corner]);
+    fragTexture = vec3(uBox == 0 ? uvs[corner] : boxUv(face, position), uLayers[face]);
     fragLight = light[face];
-    gl_Position = uProjection * uModel * vec4(corners[face * 4 + corner] - 0.5, 1.0);
+    gl_Position = uProjection * uModel * vec4(position - 0.5, 1.0);
 }

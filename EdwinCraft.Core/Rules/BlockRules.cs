@@ -67,8 +67,8 @@ public sealed class BlockRules
     /// <summary>Whether a broken block goes into a walking player's inventory (everything but fluids).</summary>
     public bool IsCollectable(ushort block) => block != 0 && !_registry.IsFluid(block);
 
-    /// <summary>The block a player gets for breaking or picking one: for an open door the closed one, for a hanging slab the lying one.</summary>
-    public ushort ItemOf(ushort block) => _registry.SlabOf(block) is { } slab ? slab.Bottom : _registry.IsDoor(block) && !_registry.IsSolid(block) ? _registry.OtherDoor(block) : block;
+    /// <summary>The block a player gets for breaking or picking one: for an open door the closed one, for a hanging slab the lying one, for stairs those with the plain name.</summary>
+    public ushort ItemOf(ushort block) => _registry.SlabOf(block) is { } slab ? slab.Bottom : _registry.StairsOf(block) is { } stairs ? stairs.Item : _registry.IsDoor(block) && !_registry.IsSolid(block) ? _registry.OtherDoor(block) : block;
 
     /// <summary>The door a block is part of, or null.</summary>
     public Door? DoorAt(int x, int y, int z) => Door.At(x, y, z, _world.GetBlockAt, _registry);
@@ -85,10 +85,10 @@ public sealed class BlockRules
     /// <summary>
     /// Where a player who aims at <paramref name="hit"/> puts <paramref name="block"/>, and what stands there then: outside
     /// the aimed face. A slab lies in the lower half or hangs in the upper one, whichever is aimed at, and makes a whole
-    /// block with a half that is already there. Null when something else fills that cell: the ray to the aimed face can
+    /// block with a half that is already there. Stairs lead up in the direction of <paramref name="facing"/>. Null when something else fills that cell: the ray to the aimed face can
     /// come past a slab or a door leaf.
     /// </summary>
-    public (int X, int Y, int Z, ushort Block)? PlacementAt(in BlockResult hit, ushort block)
+    public (int X, int Y, int Z, ushort Block)? PlacementAt(in BlockResult hit, ushort block, Vector3 facing = default)
     {
         int x = hit.HitPosition.X, y = hit.HitPosition.Y, z = hit.HitPosition.Z;
         var slab = _registry.SlabOf(block);
@@ -98,7 +98,7 @@ public sealed class BlockRules
         x += hit.HitNormal.X; y += hit.HitNormal.Y; z += hit.HitNormal.Z;
         ushort there = _world.GetBlockAt(x, y, z);
         bool free = there == 0 || _registry.IsFluid(there);
-        if (slab is not { } own) return free ? (x, y, z, block) : null;
+        if (slab is not { } own) return free ? (x, y, z, _registry.StairsOf(block)?.LeadingTo(facing) ?? block) : null;
         bool top = hit.HitNormal.Y < 0 || hit.HitNormal.Y == 0 && hit.HitHeight >= 0.5f;
         if (there == (top ? own.Bottom : own.Top)) return (x, y, z, own.Full);
         return free ? (x, y, z, top ? own.Top : own.Bottom) : null;

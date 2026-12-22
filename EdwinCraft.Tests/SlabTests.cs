@@ -41,7 +41,7 @@ public sealed class SlabTests : IDisposable
         _session.Raycaster.CastBlockRay(new(from.X, from.Y, from.Z), new Vector3D<float>(to.X - from.X, to.Y - from.Y, to.Z - from.Z), 10);
 
     private PlayerBody Body(float x, float y, float z) =>
-        new(new Vector3(x, y, z), _session.World.IsSolidForMovement, _session.World.IsFluid, slabAt: _session.World.SlabAt);
+        new(new Vector3(x, y, z), _session.World.IsSolidForMovement, _session.World.IsFluid, shapeAt: _session.World.ShapeAt);
 
     private static void Run(PlayerBody body, float seconds, Vector2 velocity = default, bool sneak = false)
     {
@@ -52,8 +52,8 @@ public sealed class SlabTests : IDisposable
     public void ABlockFileWithASlabGetsBothHalves()
     {
         var registry = _session.BlockRegistry;
-        Assert.Equal((_stone, SlabHalf.Bottom), (_slab.Full, _slab.Half));
-        Assert.Equal((SlabHalf.Top, "core:stone_slab_top"), (registry.SlabHalfOf(_slab.Top), registry.GetBlockName(_slab.Top)));
+        Assert.Equal((_stone, BlockShape.LowerHalf), (_slab.Full, registry.ShapeOf(_slab.Bottom)));
+        Assert.Equal((BlockShape.UpperHalf, "core:stone_slab_top"), (registry.ShapeOf(_slab.Top), registry.GetBlockName(_slab.Top)));
         Assert.Equal("Stone Slab", registry.GetDisplayName(_slab.Bottom));
         Assert.Equal(registry.GetHardness(_stone), registry.GetHardness(_slab.Top));
         Assert.Equal(registry.Get(_stone, BlockRegistry.Front), registry.Get(_slab.Bottom, BlockRegistry.Front));
@@ -159,7 +159,7 @@ public sealed class SlabTests : IDisposable
         int surface = terrain.SurfaceY(0, 0)!.Value;
         for (int x = -1; x <= 1; x++)
             for (int z = -1; z <= 1; z++) terrain.SetBlock(x, surface, z, _slab.Bottom);
-        var simulation = new PlayerSimulation(terrain.IsSolid, terrain.IsFluid, 10, terrain.SlabAt);
+        var simulation = new PlayerSimulation(terrain.IsSolid, terrain.IsFluid, 10, terrain.ShapeAt);
         var state = new PlayerSimState(new Vector3(0.5f, surface + 1, 0.5f), 0, false, 0, 0, true);
         for (int i = 0; i < 60; i++) state = simulation.Step(state, default, 0, walk: true);
         Assert.True(state.OnGround);

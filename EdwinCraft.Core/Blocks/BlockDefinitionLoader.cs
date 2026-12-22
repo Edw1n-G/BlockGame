@@ -51,6 +51,11 @@ public static class BlockDefinitionLoader
         /// for the player ("Stone Slab"); see <see cref="Blocks.Slab"/>.
         /// </summary>
         public string? Slab { get; set; }
+        /// <summary>
+        /// Gives the block stairs in four directions (<c>id_stairs</c> and three with the side of their step) and names them for
+        /// the player ("Stone Stairs"); see <see cref="Blocks.Stairs"/>.
+        /// </summary>
+        public string? Stairs { get; set; }
         /// <summary>How many blocks a fluid spreads over a floor when it runs into a gap; 0 (the default) keeps it still.</summary>
         public int Flow { get; set; }
         /// <summary>Seconds a fluid with <see cref="Flow"/> takes for each block.</summary>

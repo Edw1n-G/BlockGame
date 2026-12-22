@@ -48,6 +48,8 @@ centroid out float fragTiled;
 flat out int fragLevel;
 flat out int fragSkirt;
 
+#include "block_box.glsl"
+
 const float aoLookup[4] = float[4](1.0, 0.8, 0.6, 0.4);
 // Fixed light per face direction (top, bottom, +Z, -Z, -X, +X) so block edges stay readable.
 const float faceShade[6] = float[6](1.0, 0.55, 0.85, 0.85, 0.7, 0.7);
@@ -151,13 +153,9 @@ void main()
     vec3 blockPosition = vec3(faceData & 15u, (faceData >> 4) & 15u, (faceData >> 8) & 15u);
     vec3 inCell = corners[face * 4 + corner];
     vec2 uv = quadUVs[corner];
-    // Bits 12-13: a slab, 1 in the lower half of its cell, 2 in the upper one. Its sides show that half of the picture.
-    uint slab = (ao >> 12) & 3u;
-    if (slab != 0u)
-    {
-        inCell.y = inCell.y * 0.5 + (slab == 2u ? 0.5 : 0.0);
-        if (face >= 2) uv.y = inCell.y;
-    }
+    // Bits 12-14: a part of a slab or of stairs, which shows that part of the picture.
+    uint box = (ao >> 12) & 7u;
+    if (box != 0u) { inCell = boxCorner(box, inCell); uv = boxUv(face, inCell); }
     vec3 position = blockPosition + inCell;
     // A face belongs to the octant of its block (a boundary face to the block that emits it), so all six
     // vertices agree and the whole quad collapses to a point that rasterizes nothing.

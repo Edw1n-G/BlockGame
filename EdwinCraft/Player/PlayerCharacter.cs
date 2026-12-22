@@ -201,7 +201,7 @@ public class PlayerCharacter : IDisposable
         if (Body != null) { Body = null; return; }
         Health.ResetFall();
         var world = _world ?? World.Current;
-        Body = new PlayerBody(Camera.Position - new Vector3(0, PlayerBody.EyeHeight, 0), world.IsSolidForMovement, world.IsFluid, slabAt: world.SlabAt);
+        Body = new PlayerBody(Camera.Position - new Vector3(0, PlayerBody.EyeHeight, 0), world.IsSolidForMovement, world.IsFluid, shapeAt: world.ShapeAt);
     }
 
     /// <summary>A walking player whose feet fall below this height has left the world (for example
@@ -592,9 +592,9 @@ public class PlayerCharacter : IDisposable
                 DoorUsed?.Invoke(new Vector3(door.X, door.Y, door.Z), !door.Open);
                 return;
             }
-            if (Rules.PlacementAt(hit, SelectedBlockId) is not var (placeX, placeY, placeZ, block)) return;
+            if (Rules.PlacementAt(hit, SelectedBlockId, Camera.Front) is not var (placeX, placeY, placeZ, block)) return;
             // Walking players cannot place a block inside themselves, and nobody into a tree trunk.
-            if (Body?.Overlaps(placeX, placeY, placeZ, Registry.SlabHalfOf(block)) == true) return;
+            if (Body?.Overlaps(placeX, placeY, placeZ, Registry.ShapeOf(block)) == true) return;
             if (_world?.ExtraSolid?.Invoke(placeX, placeY, placeZ) == true) return;
             if (!Rules.Fits(placeX, placeY, placeZ, block)) return;
             // A tree or character in front of the block hides it: nothing to build on there.

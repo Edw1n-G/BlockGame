@@ -100,8 +100,8 @@ public sealed class Npc : Entity
     public float Speed { get; private set; }
 
     public Npc(CharacterModel model, Vector3 feet, Func<int, int, int, bool> isSolid, Func<int, int, int, bool> isFluid, Random random,
-        Func<int, int, int, Blocks.SlabHalf>? slabAt = null)
-        : base(model, feet, isSolid, isFluid, slabAt)
+        Func<int, int, int, Blocks.BlockShape>? shapeAt = null)
+        : base(model, feet, isSolid, isFluid, shapeAt)
     {
         _random = random;
         _isSolid = isSolid;

@@ -13,9 +13,9 @@ namespace EdwinCraft.Core.Entities;
 public abstract class Entity
 {
     protected Entity(CharacterModel model, Vector3 feet, Func<int, int, int, bool> isSolid, Func<int, int, int, bool> isFluid,
-        Func<int, int, int, SlabHalf>? slabAt = null)
+        Func<int, int, int, BlockShape>? shapeAt = null)
     {
-        Body = new PlayerBody(feet, isSolid, isFluid, model.Body.Width / 2, model.Body.Height, slabAt);
+        Body = new PlayerBody(feet, isSolid, isFluid, model.Body.Width / 2, model.Body.Height, shapeAt);
         PreviousPosition = feet;
         Animator = new CharacterAnimator(model);
         Animator.Play("idle");

@@ -11,6 +11,7 @@
     "isTransparent": false,
     "lightEmission": 0,
     "slab": "Sandstone Slab",
+    "stairs": "Sandstone Stairs",
     "sound": "stone"
   },
   "textures": {

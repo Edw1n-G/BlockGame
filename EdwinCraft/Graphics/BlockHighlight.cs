@@ -1,4 +1,5 @@
 using System.Numerics;
+using EdwinCraft.Core.Blocks;
 using Silk.NET.OpenGL;
 
 namespace EdwinCraft.Graphics;
@@ -25,7 +26,12 @@ public sealed class BlockHighlight : IDisposable
 
     private static readonly Vector3 OutlineColor = new(0.05f);
 
-    public void Draw(Matrix4x4 view, Matrix4x4 projection, Vector3 block, float height = 1) => Draw(view, projection, block, new Vector3(1, height, 1), OutlineColor);
+    /// <summary>Outlines the block at <paramref name="block"/>, box by box when it is a slab or stairs.</summary>
+    public void Draw(Matrix4x4 view, Matrix4x4 projection, Vector3 block, BlockShape shape = BlockShape.Whole)
+    {
+        foreach (var box in BlockShapes.Boxes(shape))
+            Draw(view, projection, block + new Vector3(box.MinX, box.MinY, box.MinZ), new Vector3(box.MaxX - box.MinX, box.MaxY - box.MinY, box.MaxZ - box.MinZ), OutlineColor);
+    }
 
     /// <summary>Outlines the box from <paramref name="corner"/> with edges of <paramref name="size"/>.</summary>
     public void Draw(Matrix4x4 view, Matrix4x4 projection, Vector3 corner, Vector3 size, Vector3 color)
@@ -58,19 +64,22 @@ public sealed class BlockHighlight : IDisposable
     }
 
     /// <summary>Darkens the block with cracks that spread as <paramref name="progress"/> (0..1) grows, while it is being mined.</summary>
-    public void DrawCracks(Matrix4x4 view, Matrix4x4 projection, Vector3 block, float progress, float height = 1)
+    public void DrawCracks(Matrix4x4 view, Matrix4x4 projection, Vector3 block, float progress, BlockShape shape = BlockShape.Whole)
     {
         _crackShader.Use();
         _crackShader.SetUniform("uView", view);
         _crackShader.SetUniform("uProjection", projection);
         _crackShader.SetUniform("uBlock", block);
-        _crackShader.SetUniform("uHeight", height);
         _crackShader.SetUniform("uProgress", Math.Clamp(progress, 0f, 1f));
         _gl.Enable(EnableCap.Blend);
         _gl.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
         _gl.DepthMask(false);
         _gl.BindVertexArray(_vao);
-        _gl.DrawArrays(PrimitiveType.Triangles, 0, 36);
+        foreach (byte box in BlockShapes.BoxCodes(shape))
+        {
+            _crackShader.SetUniform("uBox", (int)box);
+            _gl.DrawArrays(PrimitiveType.Triangles, 0, 36);
+        }
         _gl.DepthMask(true);
         _gl.Disable(EnableCap.Blend);
     }

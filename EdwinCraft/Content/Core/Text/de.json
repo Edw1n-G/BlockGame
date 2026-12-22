@@ -186,6 +186,7 @@
   "menu.join.name": "Name",
   "menu.join.name_invalid": "Dieser Name geht nicht. Bitte einen anderen eingeben.",
   "menu.join.name_taken": "Der Name „{0}“ gehört auf diesem Server schon jemandem. Bitte einen anderen eingeben.",
+  "menu.join.not_invited": "Der Server lässt gerade nur Spieler herein, die schon einmal da waren.",
   "menu.join.other_version": "Server und Spiel haben verschiedene Versionen: {0}",
   "menu.join.server": "Server (Adresse:Port)",
   "menu.quit": "Beenden",

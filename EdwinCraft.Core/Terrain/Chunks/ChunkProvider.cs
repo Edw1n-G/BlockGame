@@ -202,7 +202,7 @@ public class ChunkProvider : IDisposable, Lod.IEditedTerrain
 
             if (Chunkdata.TryRemove(coord, out var data) && data.HasEdits)
             {
-                Store?.Save(data);
+                if (data.HasUnsavedEdits) Store?.Save(data);
                 RefreshFarParents(coord);
             }
             _lifetime.Cancel(coord);
@@ -308,7 +308,7 @@ public class ChunkProvider : IDisposable, Lod.IEditedTerrain
         if (Store is { } store)
             lock (_lifetime.Gate)
                 foreach (var data in Chunkdata.Values)
-                    if (data.HasEdits) store.Save(data);
+                    if (data.HasUnsavedEdits) store.Save(data);
         Chunkdata.Clear();
         lock (_lifetime.Gate) _lifetime.ClearPending();
         QueuedForMeshing.Clear();

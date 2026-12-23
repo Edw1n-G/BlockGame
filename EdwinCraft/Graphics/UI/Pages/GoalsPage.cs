@@ -8,7 +8,7 @@ namespace EdwinCraft.Graphics.UI.Pages;
 
 /// <summary>What the player did in this world: numbers at the top, below them the goals with the next one marked.</summary>
 /// <param name="closed">Called once the page is closed.</param>
-internal sealed class GoalsPage(PlayerProgress progress, Inventory inventory, KeyBindings bindings, Action? closed = null) : IUiPage
+internal sealed class GoalsPage(PlayerProgress progress, Inventory inventory, KeyBindings bindings, bool canFly, Action? closed = null) : IUiPage
 {
     private const int Numbers = 6;
     private bool _toggled;
@@ -25,7 +25,7 @@ internal sealed class GoalsPage(PlayerProgress progress, Inventory inventory, Ke
         DrawNumbers(ui, progress.Stats);
         ui.AddSpace(8);
         ui.Label(T("goals.count", progress.Goals.Count(progress.IsReached), progress.Goals.Count));
-        ui.ColoredLabel(UiTheme.WeakText, T("goals.walking", KeyNames.List(bindings.For(Actions.ToggleWalkMode))));
+        if (canFly) ui.ColoredLabel(UiTheme.WeakText, T("goals.walking", KeyNames.List(bindings.For(Actions.ToggleWalkMode))));
         ui.AddSpace(4);
         var next = progress.Next;
         ScrollArea.Vertical.AutoShrink((false, false)).Show(ui, list =>

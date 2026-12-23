@@ -145,6 +145,8 @@ public class Game : IStates
         _chunkProvider = _context.ChunkProvider;
 
         _player = new PlayerCharacter(benchmark ? ScriptedMovementInput.StartPosition : PlayerStartPosition, _inputManager, _context.World, _context.Physics, _context.Rules);
+        _player.CanFly = settings.CanFly || benchmark;
+        _player.Health.Difficulty = settings.Difficulty;
         _playerCamera = _player.Camera;
         float startTime = savedWorld?.TimeOfDay ?? DayCycle.StartTime;
         if (_context.ChunkStore is { } store && PlayerSave.TryLoad(store.Directory) is { } saved)
@@ -206,7 +208,9 @@ public class Game : IStates
             Resume = TogglePause,
             ReturnToMenu = ReturnToMenu,
             ShowWorldGraph = () => NodeEditorSession.Active?.ShowWorldGraph(),
-            Teleport = Teleport,
+            Teleport = settings.CanFly ? Teleport : null,
+            // On a server the difficulty is not one player's choice.
+            SetDifficulty = _multiplayer == null ? difficulty => settings.Difficulty = _player.Health.Difficulty = difficulty : null,
             Quit = () => WindowSetup.Window.Close()
         };
         _uiManager = new UIManager(_context, _chunkRequestor, _hud, _inputManager.Bindings, _pages, pauseMenu,
@@ -606,7 +610,7 @@ public class Game : IStates
 
     private void OpenGoals(Action? closed = null)
     {
-        if (_progress != null) _pages?.Open(new GoalsPage(_progress.Progress, _player.Inventory, _inputManager.Bindings, closed));
+        if (_progress != null) _pages?.Open(new GoalsPage(_progress.Progress, _player.Inventory, _inputManager.Bindings, _player.CanFly, closed));
     }
 
     private void TogglePause()
@@ -644,7 +648,7 @@ public class Game : IStates
     {
         if (_player == null || NodeEditorSession.Active?.LiveTreeApplied == true || _context?.ChunkStore is not { } store) return;
         _player.CaptureSave().TrySave(store.Directory);
-        (_world with { TimeOfDay = _clock.TimeOfDay, WeatherSeconds = _clock.WeatherSeconds }).TrySave(store.Directory);
+        (_world with { Difficulty = _context.Settings.Difficulty, TimeOfDay = _clock.TimeOfDay, WeatherSeconds = _clock.WeatherSeconds }).TrySave(store.Directory);
         foreach (var system in _systems) system.Save();
     }
 

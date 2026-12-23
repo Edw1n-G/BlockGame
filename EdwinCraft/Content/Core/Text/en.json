@@ -438,5 +438,19 @@
   "talk.trade": "Trade",
   "talk.trades": "Trades:",
   "talk.trades.flying": "Trades (only while walking):",
-  "talk.wants": "for {0}"
+  "talk.wants": "for {0}",
+  "world.difficulty": "Difficulty:",
+  "world.difficulty.easy": "Easy",
+  "world.difficulty.easy.hint": "You lose only half as many hearts.",
+  "world.difficulty.hard": "Hard",
+  "world.difficulty.hard.hint": "You lose half again as many hearts, and only food heals.",
+  "world.difficulty.normal": "Normal",
+  "world.difficulty.normal.hint": "Falls, lava and drowning cost hearts, which slowly grow back.",
+  "world.difficulty.peaceful": "Peaceful",
+  "world.difficulty.peaceful.hint": "Nothing hurts you.",
+  "world.mode": "Game mode:",
+  "world.mode.free": "Free",
+  "world.mode.free.hint": "Walk and collect, or fly with all blocks.",
+  "world.mode.survival": "Survival",
+  "world.mode.survival.hint": "No flying and no teleport. This cannot be changed later."
 }

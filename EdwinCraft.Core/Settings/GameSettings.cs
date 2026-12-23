@@ -45,6 +45,8 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     
     // Movement
     public float PlayerMoveSpeed { get; set; } = 10f;
+    public bool CanFly { get; set; } = true;
+    public Difficulty Difficulty { get; set; } = Difficulty.Normal;
     public float MouseSensitivity { get; set; } = 0.1f;
     /// <summary>Moving the mouse up looks down.</summary>
     public bool InvertMouseY { get; set; }
@@ -186,6 +188,8 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
                 VerticalRenderDistance = this.VerticalRenderDistance,
                 MaxChunkMeshesInRam = this.MaxChunkMeshesInRam,
                 PlayerMoveSpeed = this.PlayerMoveSpeed,
+                CanFly = this.CanFly,
+                Difficulty = this.Difficulty,
                 MouseSensitivity = this.MouseSensitivity,
                 InvertMouseY = this.InvertMouseY,
                 FieldOfView = this.FieldOfView,

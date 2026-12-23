@@ -13,6 +13,8 @@ internal sealed class WorldsPage(GameSettings settings, WorldLibrary library, Ac
 {
     private IReadOnlyList<WorldEntry>? _worlds;
     private string _newName = "", _newSeed = "";
+    private bool _newCanFly = true;
+    private Difficulty _newDifficulty = Difficulty.Normal;
     private string? _message;
     // The world whose name is being typed, and the one whose deletion waits for a second click.
     private string? _renaming, _deleting;
@@ -72,6 +74,8 @@ internal sealed class WorldsPage(GameSettings settings, WorldLibrary library, Ac
             row.Label(T("menu.worlds.seed", WorldLibrary.MaxSeed));
             row.TextEditSingleline(ref _newSeed);
         });
+        WorldRules.DrawMode(ui, ref _newCanFly);
+        WorldRules.DrawDifficulty(ui, ref _newDifficulty);
         if (ui.Button(T("menu.worlds.create")).Clicked) Create();
         if (_message != null) ui.ColoredLabel(UiTheme.Info, _message);
     }
@@ -80,8 +84,12 @@ internal sealed class WorldsPage(GameSettings settings, WorldLibrary library, Ac
     {
         int? seed = _newSeed.Trim().Length == 0 ? library.FreeSeed(settings.Worldtype) : int.TryParse(_newSeed, out int typed) ? typed : 0;
         if (seed is not (>= 1 and <= WorldLibrary.MaxSeed)) _message = T("menu.worlds.bad_seed", WorldLibrary.MaxSeed);
-        else if (library.TryCreate(settings, seed.Value, _newName)) play();
-        else _message = T("menu.worlds.not_created", seed);
+        else
+        {
+            (settings.CanFly, settings.Difficulty) = (_newCanFly, _newDifficulty);
+            if (library.TryCreate(settings, seed.Value, _newName)) play();
+            else _message = T("menu.worlds.not_created", seed);
+        }
     }
 
     private void DrawWorld(Ui list, WorldEntry world) => list.Horizontal(row =>
@@ -117,6 +125,7 @@ internal sealed class WorldsPage(GameSettings settings, WorldLibrary library, Ac
         if (row.Button(T("menu.worlds.delete")).Clicked) (_deleting, _renaming) = (world.Directory, null);
         row.ColoredLabel(Color32.White, NameOf(world));
         row.ColoredLabel(Color32.FromGray(150), T("menu.worlds.entry", world.Seed, world.LastPlayedUtc.ToLocalTime()));
+        if (!world.CanFly) row.ColoredLabel(UiTheme.Info, T("world.mode.survival"));
         if (world.Worldtype != settings.Worldtype) row.ColoredLabel(Color32.FromGray(150), T("menu.worlds.other_graph"));
     });
 

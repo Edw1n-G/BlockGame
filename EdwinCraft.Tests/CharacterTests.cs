@@ -49,7 +49,7 @@ public sealed class CharacterTests
             var animator = new CharacterAnimator(model);
             var (min, max) = Bounds(model, animator.Pose);
             Assert.InRange(min.Y, -0.03f, 0.03f); // Feet on the ground at rest.
-            Assert.InRange(max.Y, 0.5f, PlayerBody.Height + 0.15f);
+            Assert.InRange(max.Y, model.Grown == null ? 0.5f : 0.3f, PlayerBody.Height + 0.15f);
             Assert.True(max.X - min.X < 1.2f, $"{name} is too wide");
         }
     }

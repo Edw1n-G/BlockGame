@@ -1,6 +1,6 @@
 // A hen: pecks, looks around in jerks, flaps when it falls or runs away.
 {
-  "npc": { "weight": 3, "biomes": ["meadow", "plains", "forest"], "animal": true, "herd": 5, "homeRadius": 8,
+  "npc": { "weight": 3, "biomes": ["meadow", "plains", "forest"], "animal": true, "herd": 5, "homeRadius": 8, "young": { "scale": 0.45, "head": 1.4 },
     // Some minutes after being fed she lays an egg.
     "product": { "block": "core:egg", "seconds": 150 } },
   "body": { "width": 0.35, "height": 0.65, "front": 0.3, "back": 0.3 },

@@ -75,6 +75,11 @@ public class HerdTests
     [InlineData("cow")]
     [InlineData("chicken")]
     [InlineData("critter")]
+    [InlineData("sheep")]
+    [InlineData("cow_young")]
+    [InlineData("chicken_young")]
+    [InlineData("critter_young")]
+    [InlineData("sheep_young")]
     public void AnimalBody_HoldsTheMesh(string name)
     {
         var (model, body) = (Shipped[name], Shipped[name].Body);
@@ -89,6 +94,8 @@ public class HerdTests
     [InlineData("cow")]
     [InlineData("chicken")]
     [InlineData("critter")]
+    [InlineData("sheep")]
+    [InlineData("cow_young")]
     public void AnimalsKeepNoseAndTailOutOfWalls_AndStillWander(string name)
     {
         static bool Yard(int x, int y, int z) => y < 0 || (y < 2 && (x is < 0 or > 4 || z is < 0 or > 4));
@@ -152,7 +159,7 @@ public class HerdTests
     [Fact]
     public void ShippedAnimals_LiveInHerds_AndHaveACall()
     {
-        foreach (string name in new[] { "cow", "chicken", "critter" })
+        foreach (string name in new[] { "cow", "chicken", "critter", "sheep" })
         {
             Assert.True(Shipped[name].Npc is { Animal: true, Herd: > 1 }, name);
             Assert.True(File.Exists(Path.Combine(AppContext.BaseDirectory, "Content", "Core", "Sounds", $"npc_{name}_0.wav")), name);
@@ -218,6 +225,7 @@ public class HerdTests
         Assert.False(cow.Feed()); // It runs away first.
         Pass(population, Npc.FleeSeconds + 0.5f, player);
         Assert.True(cow.Feed());
+        Assert.False(cow.Feed()); // It still has its mouth full.
         Assert.Equal(Npc.MaxHealth, cow.Health);
         player = cow.Body.Position + new Vector3(0, 0, 8);
         Pass(population, 8, player);
@@ -264,6 +272,108 @@ public class HerdTests
         }
         finally { File.Delete(file); }
         Assert.Empty(AnimalStore.Load(file));
+    }
+
+    private const string Family = """{ "animal": true, "young": { "scale": 0.5, "head": 1.5, "grows": 100 } }""";
+
+    private static NpcPopulation Restored(Func<int, int, int, bool> solid, CharacterModel cow, params TameAnimal[] animals)
+    {
+        var population = new NpcPopulation([cow, cow.Young!], solid, Nowhere, Ground, new Random(4)) { MaxAnimals = 0 };
+        population.RestoreTame(animals);
+        population.Update(1, Vector3.Zero);
+        return population;
+    }
+
+    [Fact]
+    public void YoungAreSmallerFiguresOfTheSameKind()
+    {
+        foreach (string name in new[] { "cow", "chicken", "critter", "sheep" })
+        {
+            var (grown, young) = (Shipped[name], Shipped[name + "_young"]);
+            Assert.Same(young, grown.Young);
+            Assert.Same(grown, young.Grown);
+            Assert.Null(young.Young);
+            Assert.Equal("npc_" + name, young.Npc.Voice);
+            Assert.True(young.Body.Height < grown.Body.Height * 0.7f);
+            Assert.True(young.HeadScale > 1);
+        }
+        foreach (string bad in new[] { """{ "scale": 1 }""", """{ "head": 3 }""", """{ "grows": 0 }""" })
+            Assert.Contains("young", Assert.Throws<FormatException>(() => Kind("cow", $$"""{ "young": {{bad}} }""")).Message);
+    }
+
+    [Fact]
+    public void TwoFedAnimalsHaveOneYoung_ThatStaysWithThemAndGrowsUp()
+    {
+        var cow = Kind("cow", Family);
+        var population = Restored(Ground, cow, new("cow", new Vector3(5.5f, 0, 5.5f)), new("cow", new Vector3(7.5f, 0, 5.5f)));
+        Assert.Equal(2, population.Npcs.Count);
+        var (one, two) = (population.Npcs[0], population.Npcs[1]);
+        var far = new Vector3(-20, 0, 0);
+        one.Feed();
+        Pass(population, 2, far);
+        Assert.Equal(2, population.Npcs.Count); // One alone has none.
+        two.Feed();
+        Pass(population, 30, far);
+        var calf = Assert.Single(population.Npcs, n => n.Animator.Model.Grown != null);
+        Assert.Equal(3, population.Tame.Count);
+        one.Feed();
+        two.Feed();
+        Pass(population, 30, far);
+        Assert.Equal(3, population.Npcs.Count); // They rest first.
+        Assert.True(new[] { one, two }.Min(n => Vector3.Distance(n.Body.Position, calf.Body.Position)) < 8);
+
+        float age = calf.Age;
+        Assert.InRange(age, 55, 65);
+        Assert.True(calf.Feed());
+        Assert.Equal(age + 10, calf.Age, 3);
+        Pass(population, 35, far);
+        Assert.Equal(3, population.Npcs.Count(n => n.Animator.Model == cow && n.IsTame));
+        Assert.Equal(3, population.Entities.Count);
+    }
+
+    [Fact]
+    public void YoungGrowWhileNobodyIsNear_AndKeepTheirAgeInTheSave()
+    {
+        var population = Restored(Ground, Kind("cow", Family), new TameAnimal("cow_young", new Vector3(500.5f, 0, 0.5f), 40));
+        for (int i = 0; i < 20; i++) population.Update(1, Vector3.Zero);
+        string file = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        try
+        {
+            AnimalStore.Save(file, population.Tame);
+            Assert.InRange(Assert.Single(AnimalStore.Load(file)).Age, 58, 62);
+        }
+        finally { File.Delete(file); }
+        for (int i = 0; i < 45; i++) population.Update(1, Vector3.Zero);
+        population.Update(1, new Vector3(500, 0, 0));
+        population.Update(1, new Vector3(500, 0, 0));
+        Assert.Equal("cow", Assert.Single(population.Npcs).Kind);
+    }
+
+    [Fact]
+    public void AYoungOneUnderALowRoofWaitsWithGrowing()
+    {
+        bool roof = true;
+        bool Solid(int x, int y, int z) => y < 0 || (roof && y == 1);
+        var cow = Kind("cow", Family);
+        var population = new NpcPopulation([cow, cow.Young!], Solid, Nowhere, Ground, new Random(4)) { MaxAnimals = 0 };
+        roof = false;
+        population.RestoreTame([new TameAnimal("cow_young", new Vector3(5.5f, 0, 5.5f), 99)]);
+        population.Update(1, Vector3.Zero);
+        roof = true;
+        Pass(population, 5, Vector3.Zero);
+        Assert.Equal("cow_young", Assert.Single(population.Npcs).Kind);
+        roof = false;
+        Pass(population, 2, Vector3.Zero);
+        Assert.Equal("cow", Assert.Single(population.Npcs).Kind);
+    }
+
+    [Fact]
+    public void WildHerdsHaveYoung_ButTheyNeverComeAlone()
+    {
+        var cow = Kind("cow", """{ "animal": true, "herd": 4, "young": {} }""");
+        var herds = Enumerable.Range(0, 60).Select(seed => Run(seed, 1, cow, cow.Young!).Npcs).ToList();
+        Assert.All(herds, h => Assert.Contains(h, n => n.Animator.Model == cow));
+        Assert.Contains(herds, h => h.Any(n => n.Animator.Model == cow.Young));
     }
 
     private static readonly Vector3 Near = new(5, 0, 0);

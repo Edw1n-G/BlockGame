@@ -13,6 +13,12 @@ public enum NpcTime { Any, Day, Night }
 public sealed record NpcProduct(string Block, float Seconds, string? Into);
 
 /// <summary>
+/// How the young of an animal differ from it (<see cref="CharacterModel.Young"/>): their size, how large the head is
+/// beside the rest, and the seconds until they are grown up.
+/// </summary>
+public sealed record YoungTraits(float Scale, float HeadScale, float GrowSeconds);
+
+/// <summary>
 /// How an NPC kind spawns and behaves, from the <c>"npc"</c> block of its character file (see docs/characters.md):
 /// how often it is picked, in which biomes and at what time of day, how far it strolls from where it appeared, and
 /// which sound is its call. A new NPC kind is a character file with this block, with no code changes.
@@ -37,11 +43,17 @@ public sealed record NpcTraits
     /// <summary>Most members that appear together; they share a home and run away together.</summary>
     public int Herd { get; init; } = 1;
 
+    /// <summary>What its young are like; null for kinds that have none.</summary>
+    public YoungTraits? Young { get; init; }
+
     /// <summary>What it gives and wants for it, as block names like in a crafting recipe.</summary>
     public IReadOnlyList<(string Output, int Count, (string Block, int Count)[] Inputs)> Trades { get; init; } = [];
 
     /// <summary>What it gives after being fed; null for nothing.</summary>
     public NpcProduct? Product { get; init; }
+
+    /// <summary>Sound name of the call of a kind that sets no <see cref="Voice"/>.</summary>
+    public static string VoiceOf(string kind) => "npc_" + kind;
 
     public bool SpawnsIn(Biome biome) => Biomes.Count == 0 || Biomes.Contains(biome);
 

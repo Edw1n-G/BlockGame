@@ -3,7 +3,8 @@
 
     python3 tools/blocks/paint_tools.py [output folder]
 
-Needs Pillow and numpy. The shapes are the letter pictures below: '/' handle, 'o' head, '+' its lit and '-' its dark edge.
+Needs Pillow and numpy. The shapes are the letter pictures below: '/' handle, 'o' head, '+' its lit and '-' its dark edge, '~' what
+is in a bucket.
 A dark outline is added around them.
 """
 import sys
@@ -91,11 +92,37 @@ MATERIAL_THINGS = {"iron_ingot": ((206, 208, 216), """
 ................
 """)}
 
+BUCKET = """
+................
+.....//////.....
+....//....//....
+...//......//...
+...+++++++++-...
+..+~~~~~~~~~~-..
+..++~~~~~~~~--..
+..o++++++++---..
+...+oooooooo-...
+...+oooooooo-...
+...+oooooooo-...
+....+oooooo-....
+....+oooooo-....
+....+-------....
+................
+................
+"""
+# File name and colour of what is in it; the empty one shows its dark inside.
+BUCKETS = {"bucket": (62, 62, 70), "bucket_water": (52, 104, 214), "bucket_lava": (240, 122, 30)}
+
+# In the hand a bucket is a small block, which shows only the middle of its pictures (4.8 to 11.2 dots across, the lowest
+# 6.4 dots of the sides): its wall with the lit edge on top, and from above the rim around what is in it.
+BUCKET_WALL = "\n".join(["+" * 16] * 11 + ["o" * 10 + "-" * 6] * 4 + ["-" * 16])
+BUCKET_TOP = "\n".join(["+" * 16] * 6 + ["+" * 6 + "~" * 4 + "-" * 6] * 4 + ["-" * 16] * 6)
+
 HANDLE = (134, 96, 58)
 MATERIALS = {"wooden": (176, 134, 84), "stone": (132, 132, 138), "iron": (214, 218, 226)}
 
 
-def paint(shape, head):
+def paint(shape, head, handle=HANDLE, content=(0, 0, 0)):
     rows = shape.split()
     size = len(rows)
     head = np.array(head, float)
@@ -104,8 +131,9 @@ def paint(shape, head):
         for x, dot in enumerate(row):
             if dot == ".":
                 continue
-            colour = {"/": np.array(HANDLE, float) * (1.12 if (x + y) % 2 else 0.9),
-                      "o": head, "+": np.minimum(head * 1.22, 255), "-": head * 0.72}[dot]
+            colour = {"/": np.array(handle, float) * (1.12 if (x + y) % 2 else 0.9),
+                      "o": head, "+": np.minimum(head * 1.22, 255), "-": head * 0.72,
+                      "~": np.array(content, float) * (1.15 if (x * 3 + y) % 4 == 0 else 1)}[dot]
             img[y, x] = (*colour, 255)
     drawn = img[..., 3] > 0
     near = np.zeros_like(drawn)
@@ -124,6 +152,11 @@ def main():
             Image.fromarray(np.clip(paint(shape, colour), 0, 255).astype(np.uint8), "RGBA").save(out / f"{material}_{kind}.png")
     for name, (colour, shape) in MATERIAL_THINGS.items():
         Image.fromarray(np.clip(paint(shape, colour), 0, 255).astype(np.uint8), "RGBA").save(out / f"{name}.png")
+    for name, content in BUCKETS.items():
+        for end, shape in (("", BUCKET), ("_top", BUCKET_TOP)):
+            picture = paint(shape, (176, 180, 190), handle=(120, 122, 130), content=content)
+            Image.fromarray(np.clip(picture, 0, 255).astype(np.uint8), "RGBA").save(out / f"{name}{end}.png")
+    Image.fromarray(np.clip(paint(BUCKET_WALL, (176, 180, 190)), 0, 255).astype(np.uint8), "RGBA").save(out / "bucket_wall.png")
 
 
 if __name__ == "__main__":

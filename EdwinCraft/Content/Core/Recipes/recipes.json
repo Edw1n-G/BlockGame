@@ -23,6 +23,8 @@
   { "output": "core:path", "count": 4, "inputs": { "core:dirt": 3, "core:stone": 1 } },
   { "output": "core:workbench", "count": 1, "inputs": { "core:wood_planks": 4 } },
   { "output": "core:furnace", "count": 1, "inputs": { "core:stone": 8 } },
+  // Takes a block of water or lava along.
+  { "output": "core:bucket", "count": 1, "station": "core:workbench", "inputs": { "core:iron_ingot": 3 } },
   { "output": "core:chest", "count": 1, "inputs": { "core:wood_planks": 8 } },
   { "output": "core:door", "count": 1, "station": "core:workbench", "inputs": { "core:wood_planks": 6 } },
   // Tools: the player works with the best one carried, see "tool" in the block files.

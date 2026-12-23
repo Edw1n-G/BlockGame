@@ -22,6 +22,8 @@ public class PlayerCharacter : IDisposable
     private BlockRules? _rules;
     /// <summary>Block rules of the player's world (from the engine context; built for the global world in older callers).</summary>
     private BlockRules Rules => _rules ??= new BlockRules(_world ?? World.Current, Registry);
+    private Buckets? _buckets;
+    private Buckets Buckets => _buckets ??= new Buckets(Registry, Rules, GetBlock);
 
     public Camera Camera { get; }
 
@@ -81,7 +83,7 @@ public class PlayerCharacter : IDisposable
     private static BlockRegistry Registry => BlockDefinitionLoader.Current;
 
     /// <summary>Blocks collected by breaking while walking; placing while walking uses them up.</summary>
-    public Inventory Inventory { get; } = Inventory.ForPlayer(id => Registry.CanStand(id));
+    public Inventory Inventory { get; } = Inventory.ForPlayer(id => Registry.CanHold(id));
 
     /// <summary>The selected bar slot, 0-based. Walking and flying each have their own bar and remember their own slot.</summary>
     public int SelectedSlot => IsWalking ? _carriedSlot : Hotbar.Selected;
@@ -563,8 +565,9 @@ public class PlayerCharacter : IDisposable
     public const float Reach = 5.0f;
 
     /// <summary>Casts the interaction ray from the player camera.</summary>
-    public BlockResult AimRay() => _physics != null
-        ? _physics.CastRay(MathHelper.ToGeneric(Camera.Position), MathHelper.ToGeneric(Camera.Front), Reach)
+    /// <param name="fluids">Whether it ends at a fluid too.</param>
+    public BlockResult AimRay(bool fluids = false) => _physics != null
+        ? _physics.CastRay(MathHelper.ToGeneric(Camera.Position), MathHelper.ToGeneric(Camera.Front), Reach, fluids)
         : Physics.Raycast(MathHelper.ToGeneric(Camera.Position), MathHelper.ToGeneric(Camera.Front), Reach);
 
     /// <summary>Selects the block under the crosshair for placing (middle click); a walking player must carry it. Returns whether one was picked.</summary>
@@ -658,6 +661,18 @@ public class PlayerCharacter : IDisposable
         return true;
     }
 
+    /// <summary>Raised after the player filled or emptied a bucket, with the block of fluid.</summary>
+    public event Action<Vector3>? BucketUsed;
+
+    /// <summary>A bucket in a walking player's hand is filled or poured out, once per click. Returns whether the click is used up.</summary>
+    private bool UseBucket(in BlockResult hit, bool repeated)
+    {
+        if (!IsWalking || _world == null || !Registry.IsBucket(SelectedBlockId)) return false;
+        if (repeated || AimedTarget() != null) return true;
+        if (Buckets.Use(Inventory, _carriedSlot, AimRay(fluids: true), hit) is var (x, y, z)) BucketUsed?.Invoke(new Vector3(x, y, z));
+        return true;
+    }
+
     private bool _placeUsedUp;
 
     private bool Use(Action<bool> use)
@@ -702,7 +717,7 @@ public class PlayerCharacter : IDisposable
                 DoorUsed?.Invoke(new Vector3(door.X, door.Y, door.Z), !door.Open);
                 return;
             }
-            if (Eat(repeated)) return;
+            if (UseBucket(hit, repeated) || Eat(repeated)) return;
             if (SelectedBlockId == 0) return;
             if (Rules.PlacementAt(hit, SelectedBlockId, Camera.Front) is not var (placeX, placeY, placeZ, block)) return;
             // Walking players cannot place a block inside themselves, and nobody into a tree trunk.
@@ -717,7 +732,7 @@ public class PlayerCharacter : IDisposable
             Rules.Place(placeX, placeY, placeZ, block);
             BlockPlaced?.Invoke(new Vector3(placeX, placeY, placeZ), block);
         }
-        else Eat(repeated);
+        else if (!UseBucket(hit, repeated)) Eat(repeated);
     }
 
     private ushort GetBlock(int x, int y, int z) =>

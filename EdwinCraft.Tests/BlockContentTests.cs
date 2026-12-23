@@ -138,6 +138,8 @@ public sealed class BlockContentTests : IDisposable
         while (made.FirstOrDefault(d => !had.Contains(d.Output) && d.Inputs.All(had.Contains)) is { Output: not null } next)
             had.Add(next.Output);
         if (had.Contains("core:furnace")) had.Add("core:furnace_lit");
+        // Water and lava lie in the world, whether or not one can carry them as a block.
+        had.UnionWith(Enumerable.Range(1, registry.BlockCount - 1).Where(id => registry.GetBucket((ushort)id) is { } full && had.Contains(registry.GetBlockName(full.Empty)!)).Select(id => registry.GetBlockName((ushort)id)!).ToList());
         had.UnionWith(had.Select(registry.GetBlockId).Where(registry.IsDoor).Select(id => registry.GetBlockName(registry.OtherDoor(id))!).ToList());
         had.UnionWith(had.Select(registry.GetBlockId).Where(id => registry.SlabOf(id) != null).Select(id => registry.GetBlockName(registry.SlabOf(id)!.Value.Top)!).ToList());
         had.UnionWith(Enumerable.Range(1, registry.BlockCount - 1).Where(id => registry.StairsOf((ushort)id) is { } stairs && had.Contains(registry.GetBlockName(stairs.Item)!)).Select(id => registry.GetBlockName((ushort)id)!).ToList());

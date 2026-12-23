@@ -74,9 +74,12 @@ public static class BlockDefinitionLoader
         public float Food { get; set; }
         /// <summary>Seconds one of the block keeps a furnace burning; 0 (the default) for what does not burn in one.</summary>
         public float Fuel { get; set; }
+        /// <summary>A loop in Sounds that is heard near the block for as long as it is there; none when absent.</summary>
         public string? Hum { get; set; }
         /// <summary>The block a player gets for breaking this one, when it is not the block itself (a burning furnace gives a cold one).</summary>
         public string? Gives { get; set; }
+        /// <summary>Makes it a full bucket: the fluid it pours out and the empty bucket that is left.</summary>
+        public BucketFile? Bucket { get; set; }
         /// <summary>How many blocks a fluid spreads over a floor when it runs into a gap; 0 (the default) keeps it still.</summary>
         public int Flow { get; set; }
         /// <summary>Seconds a fluid with <see cref="Flow"/> takes for each block.</summary>
@@ -89,6 +92,12 @@ public static class BlockDefinitionLoader
         public float[]? Scroll { get; set; }
         /// <summary>How far, in texture widths, the terrain shader sways the block's texels over time (ripples); 0 for none.</summary>
         public float Wobble { get; set; }
+    }
+
+    internal sealed class BucketFile
+    {
+        public string? Fluid { get; set; }
+        public string? Empty { get; set; }
     }
 
     internal sealed class BlockTextureFaces

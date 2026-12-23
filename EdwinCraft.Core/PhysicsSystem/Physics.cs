@@ -22,9 +22,10 @@ public class Physics : IPhysics
 
     public Raycaster Raycaster => _raycaster;
 
-    public BlockResult CastRay(Vector3D<float> start, Vector3D<float> dir, float maxDist)
+    /// <param name="fluids">Whether the ray ends at a fluid too.</param>
+    public BlockResult CastRay(Vector3D<float> start, Vector3D<float> dir, float maxDist, bool fluids = false)
     {
-        return _raycaster.CastBlockRay(start, dir, maxDist);
+        return _raycaster.CastBlockRay(start, dir, maxDist, fluids);
     }
 
     /// <inheritdoc/>

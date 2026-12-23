@@ -21,6 +21,7 @@ public class BlockRegistry : IDisposable
         public float Fuel { get; init; }
         public string? Hum { get; init; }
         public string? Gives { get; init; }
+        public (string Fluid, string Empty)? Bucket { get; init; }
         public bool Falls { get; init; }
         public int FlowRange { get; init; }
         public float FlowSeconds { get; init; }
@@ -334,6 +335,34 @@ public class BlockRegistry : IDisposable
         return blockId < _definitions.Count && _definitions[blockId].Gives is { } name && _blockIdByName.TryGetValue(name, out ushort id) ? id : blockId;
     }
 
+    private Dictionary<ushort, (ushort Fluid, ushort Empty)>? _buckets;
+    // Full buckets (properties.bucket) whose fluid and empty bucket exist.
+    private Dictionary<ushort, (ushort Fluid, ushort Empty)> FullBuckets
+    {
+        get
+        {
+            if (!_initialized) InitializeHeadless();
+            if (_buckets != null) return _buckets;
+            var buckets = new Dictionary<ushort, (ushort, ushort)>();
+            for (int id = 1; id < _definitions.Count; id++)
+                if (_definitions[id].Bucket is var (fluidName, emptyName) && _blockIdByName.TryGetValue(fluidName, out ushort fluid)
+                    && _blockIdByName.TryGetValue(emptyName, out ushort empty)) buckets[(ushort)id] = (fluid, empty);
+            return _buckets = buckets;
+        }
+    }
+
+    /// <summary>What a full bucket pours out and what is left of it then; null for everything else.</summary>
+    public (ushort Fluid, ushort Empty)? GetBucket(ushort blockId) => FullBuckets.TryGetValue(blockId, out var bucket) ? bucket : null;
+
+    /// <summary>Whether the item is a bucket, full or empty.</summary>
+    public bool IsBucket(ushort blockId) => blockId != 0 && (FullBuckets.ContainsKey(blockId) || FullBuckets.Values.Any(b => b.Empty == blockId));
+
+    /// <summary>Whether a player can have it in the hand: what can stand in the world, and buckets. Tools work from the backpack.</summary>
+    public bool CanHold(ushort blockId) => CanStand(blockId) || IsBucket(blockId);
+
+    /// <summary>What an empty bucket becomes with a fluid in it; 0 when it cannot hold that.</summary>
+    public ushort FilledBucket(ushort empty, ushort fluid) => FullBuckets.FirstOrDefault(b => b.Value == (fluid, empty)).Key;
+
     /// <summary>Largest <c>properties.flow</c>: a spill must stay smaller than a body that counts as endless.</summary>
     public const int MaxFlowRange = 7;
 
@@ -511,6 +540,7 @@ public class BlockRegistry : IDisposable
                 Fuel = Math.Max(0, block.Properties?.Fuel ?? 0),
                 Hum = NormalizeOptional(block.Properties?.Hum),
                 Gives = NormalizeOptional(block.Properties?.Gives),
+                Bucket = ReadBucket(block.Properties?.Bucket, fullPath),
                 Shape = block.Properties?.Small == true ? BlockShape.Small : BlockShape.Whole,
                 Falls = block.Properties?.Falls ?? false,
                 FlowRange = Math.Clamp(block.Properties?.Flow ?? 0, 0, MaxFlowRange),
@@ -581,9 +611,14 @@ public class BlockRegistry : IDisposable
             Fuel = 0,
             Hum = null,
             Gives = null,
+            Bucket = null,
             Shape = shape
         }));
     }
+
+    private static (string, string)? ReadBucket(BlockDefinitionLoader.BucketFile? file, string sourcePath) => file == null ? null
+        : NormalizeOptional(file.Fluid) is { } fluid && NormalizeOptional(file.Empty) is { } empty ? (fluid, empty)
+        : throw new InvalidDataException($"{sourcePath}: \"bucket\" needs a \"fluid\" and an \"empty\" bucket.");
 
     private ushort[] ResolveLayers(string blockId, BlockDefinitionLoader.BlockTextureFaces textures, string sourcePath)
     {

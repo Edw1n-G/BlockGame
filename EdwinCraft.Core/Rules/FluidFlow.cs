@@ -44,10 +44,12 @@ internal sealed class FluidFlow(BlockRegistry registry, Func<int, int, int, usho
         if (Source(cell) is { } source) Wait(new Step(cell, 0, 0, source), registry.GetFlowSeconds(At(source)));
     }
 
-    /// <summary>A fluid that has just been put at a cell; it falls when there is nothing under it.</summary>
+    /// <summary>A fluid that has just been put at a cell; it falls when there is nothing under it, and turns to stone beside another one.</summary>
     public void Placed(int x, int y, int z)
     {
-        if (block(x, y - 1, z) == 0) Open(x, y - 1, z);
+        var cell = new Cell(x, y, z);
+        if (stone != 0 && Meets(cell, At(cell))) set(x, y, z, stone);
+        else if (block(x, y - 1, z) == 0) Open(x, y - 1, z);
     }
 
     /// <summary>Runs the steps that are due and returns how many cells changed.</summary>

@@ -39,7 +39,8 @@ public enum Actions
     OpenChat,
     ShowPlayers,
     ToggleInventory,
-    ToggleGoals
+    ToggleGoals,
+    TogglePlaces
 }
 
 /// <summary>Maps keyboard and mouse input to semantic actions and registered callbacks.</summary>

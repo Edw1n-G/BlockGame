@@ -357,5 +357,19 @@
   "stats.metres": "{0:N0} m",
   "stats.minutes": "{0} Min.",
   "stats.placed": "Blöcke gesetzt",
-  "stats.play_time": "Spielzeit"
+  "stats.play_time": "Spielzeit",
+  "world.difficulty": "Schwierigkeit:",
+  "world.difficulty.easy": "Leicht",
+  "world.difficulty.easy.hint": "Du verlierst nur halb so viele Herzen.",
+  "world.difficulty.hard": "Schwer",
+  "world.difficulty.hard.hint": "Du verlierst anderthalbmal so viele Herzen, und nur Essen heilt.",
+  "world.difficulty.normal": "Normal",
+  "world.difficulty.normal.hint": "Stürze, Lava und Ertrinken kosten Herzen, die langsam nachwachsen.",
+  "world.difficulty.peaceful": "Friedlich",
+  "world.difficulty.peaceful.hint": "Nichts tut dir weh.",
+  "world.mode": "Spielmodus:",
+  "world.mode.free": "Frei",
+  "world.mode.free.hint": "Laufen und Sammeln, oder Fliegen mit allen Blöcken.",
+  "world.mode.survival": "Überleben",
+  "world.mode.survival.hint": "Kein Fliegen und kein Teleport. Das lässt sich später nicht ändern."
 }

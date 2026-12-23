@@ -18,6 +18,8 @@ public sealed class PauseMenu(HudState hud, GameSettings settings) : IUiElement
     public Action? Quit { get; init; }
     /// <summary>Teleports to typed coordinates; returns false when they cannot be read.</summary>
     public Func<string, bool>? Teleport { get; init; }
+    /// <summary>Changes how much the world hurts; null when that is not this player's choice.</summary>
+    public Action<Difficulty>? SetDifficulty { get; init; }
     private string _teleportText = "";
     private bool _teleportFailed;
 
@@ -38,6 +40,12 @@ public sealed class PauseMenu(HudState hud, GameSettings settings) : IUiElement
                     menu.Separator();
                     if (menu.Button(T("pause.goals")).Clicked) OpenGoals?.Invoke();
                     if (menu.Button(T("pause.controls")).Clicked) OpenControls?.Invoke();
+                    if (SetDifficulty != null)
+                    {
+                        menu.Separator();
+                        var difficulty = settings.Difficulty;
+                        if (WorldRules.DrawDifficulty(menu, ref difficulty)) SetDifficulty(difficulty);
+                    }
                     if (Teleport != null)
                     {
                         menu.Separator();

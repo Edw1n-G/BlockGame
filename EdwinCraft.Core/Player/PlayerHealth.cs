@@ -1,3 +1,5 @@
+using EdwinCraft.Core.Settings;
+
 namespace EdwinCraft.Core.Player;
 
 /// <summary>What hurt a player.</summary>
@@ -24,6 +26,9 @@ public sealed class PlayerHealth
     public const float RegenInterval = 3;
     /// <summary>Touching a damaging block (lava) hurts at once and then every this many seconds.</summary>
     public const float ContactInterval = 0.5f;
+
+    /// <summary>Changes all damage, and whether wounds heal by themselves.</summary>
+    public Difficulty Difficulty { get; set; } = Difficulty.Normal;
 
     public float Health { get; private set; } = Max;
     public float Air { get; private set; } = MaxAir;
@@ -108,7 +113,7 @@ public sealed class PlayerHealth
         else _contactClock = ContactInterval;
 
         // Regeneration.
-        if (Health < Max && SinceDamage >= RegenDelay && !IsDead)
+        if (Health < Max && SinceDamage >= RegenDelay && !IsDead && Difficulty != Difficulty.Hard)
         {
             _regenClock += seconds;
             while (_regenClock >= RegenInterval && Health < Max)
@@ -120,9 +125,10 @@ public sealed class PlayerHealth
         else _regenClock = 0;
     }
 
-    /// <summary>Lowers health by <paramref name="amount"/> half hearts (never below 0).</summary>
+    /// <summary>Lowers health by <paramref name="amount"/> half hearts (never below 0), more or less by <see cref="Difficulty"/>.</summary>
     public void TakeDamage(float amount, DamageCause cause = DamageCause.Other)
     {
+        amount *= Difficulty switch { Difficulty.Peaceful => 0, Difficulty.Easy => 0.5f, Difficulty.Hard => 1.5f, _ => 1 };
         if (amount <= 0 || IsDead) return;
         float lost = MathF.Min(amount, Health);
         Health -= lost;

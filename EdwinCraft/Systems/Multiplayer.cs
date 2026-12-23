@@ -37,6 +37,9 @@ public sealed class PendingJoin(NetworkClient client, string server, GameSetting
         settings.Biomes = world.Biomes;
         settings.Water = world.Water;
         settings.PlayerMoveSpeed = world.PlayerMoveSpeed;
+        // Servers have no such choices yet.
+        settings.CanFly = true;
+        settings.Difficulty = Difficulty.Normal;
         string folder = string.Concat(server.Select(c => char.IsLetterOrDigit(c) ? c : '_'));
         settings.SaveDirectory = Path.Combine(GameSettings.DefaultSaveDirectory, "multiplayer", folder);
     }
@@ -53,6 +56,8 @@ public sealed class PendingJoin(NetworkClient client, string server, GameSetting
         settings.Biomes = saved.Biomes;
         settings.Water = saved.Water;
         settings.PlayerMoveSpeed = saved.PlayerMoveSpeed;
+        settings.CanFly = saved.CanFly;
+        settings.Difficulty = saved.Difficulty;
         settings.SaveDirectory = saved.SaveDirectory;
     }
 }

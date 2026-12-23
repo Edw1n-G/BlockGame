@@ -169,13 +169,14 @@ public class PlayerCharacter : IDisposable
             Bed: Bed is { } bed ? [bed.X, bed.Y, bed.Z] : null, ToolWear: ToolWear.ToNames(Registry));
     }
 
-    /// <summary>What a server keeps for this player: inventory, health and bed.</summary>
+    /// <summary>What a server keeps for this player: inventory, health, bed and worn tools.</summary>
     public Networking.Belongings CaptureBelongings()
     {
         var stacks = new List<Networking.WireStack>();
         for (int slot = 0; slot < Inventory.Slots.Count; slot++)
             if (Inventory.Slots[slot] is { IsEmpty: false } stack) stacks.Add(new((ushort)slot, stack.Item, (ushort)stack.Count));
-        return new(stacks, (byte)_carriedSlot, Health.Health, Bed);
+        return new(stacks, (byte)_carriedSlot, Health.Health, Bed,
+            [.. ToolWear.Used.Select(u => new Networking.WireWear(u.Item, (ushort)Math.Min(u.Uses, ushort.MaxValue)))]);
     }
 
     /// <summary>Takes over what a server kept, instead of what this game had.</summary>
@@ -186,6 +187,7 @@ public class PlayerCharacter : IDisposable
         Health.Restore(kept.Health);
         _bedUnchecked = false;
         Bed = kept.Bed;
+        ToolWear.LoadNames(kept.Wear.Where(w => Registry.GetBlockName(w.Item) != null).ToDictionary(w => Registry.GetBlockName(w.Item)!, w => (int)w.Uses), Registry);
     }
 
     /// <summary>Turns the view to a direction in degrees.</summary>

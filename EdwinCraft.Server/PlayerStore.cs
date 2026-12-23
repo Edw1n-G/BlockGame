@@ -5,18 +5,20 @@ using EdwinCraft.Networking;
 
 namespace EdwinCraft.Server;
 
-/// <summary>What a player has, with blocks by name so that it survives changed block numbers. <c>Bed</c> is x, y, z or null.</summary>
-public sealed record SavedBelongings(List<SavedStack>? Stacks, int Slot, float Health, int[]? Bed)
+/// <summary>What a player has, with blocks by name so that it survives changed block numbers. <c>Bed</c> is x, y, z or null, <c>Wear</c> counts the uses of worn tools.</summary>
+public sealed record SavedBelongings(List<SavedStack>? Stacks, int Slot, float Health, int[]? Bed, Dictionary<string, int>? Wear = null)
 {
     public static SavedBelongings From(Belongings b, Func<ushort, string?> nameOf) => new(
         [.. b.Stacks.Where(s => nameOf(s.Item) != null).Select(s => new SavedStack(s.Slot, nameOf(s.Item)!, s.Count))], b.Slot, b.Health,
-        b.Bed is { } bed ? [bed.X, bed.Y, bed.Z] : null);
+        b.Bed is { } bed ? [bed.X, bed.Y, bed.Z] : null,
+        b.Wear.Count == 0 ? null : b.Wear.Where(w => nameOf(w.Item) != null).ToDictionary(w => nameOf(w.Item)!, w => (int)w.Uses));
 
     /// <summary>Blocks that no longer exist are left out.</summary>
     public Belongings ToWire(Func<string, ushort?> idOf) => new(
         [.. (Stacks ?? []).Where(s => s?.Item != null && s.Slot is >= 0 and < Protocol.MaxStacks && s.Count is > 0 and <= Inventory.MaxCount && idOf(s.Item) != null)
             .Select(s => new WireStack((ushort)s.Slot, idOf(s.Item)!.Value, (ushort)s.Count))],
-        (byte)Math.Clamp(Slot, 0, Inventory.HotbarSlots - 1), float.IsFinite(Health) ? Health : PlayerHealth.Max, Bed is [int x, int y, int z] ? (x, y, z) : null);
+        (byte)Math.Clamp(Slot, 0, Inventory.HotbarSlots - 1), float.IsFinite(Health) ? Health : PlayerHealth.Max, Bed is [int x, int y, int z] ? (x, y, z) : null,
+        [.. (Wear ?? []).Where(w => w.Value is > 0 and <= ushort.MaxValue && idOf(w.Key) != null).Select(w => new WireWear(idOf(w.Key)!.Value, (ushort)w.Value))]);
 }
 
 /// <summary>

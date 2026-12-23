@@ -208,7 +208,7 @@ public static class PacketCodec
                 writer.UInt(p.ConnectionGeneration);
                 writer.Byte((byte)(p.Belongings == null ? 0 : p.Belongings.Bed.HasValue ? 2 : 1));
                 if (p.Belongings is not { } b) break;
-                if (b.Stacks.Count > Protocol.MaxStacks) throw new ArgumentException($"at most {Protocol.MaxStacks} stacks");
+                if (b.Stacks.Count > Protocol.MaxStacks || b.Wear.Count > Protocol.MaxStacks) throw new ArgumentException($"at most {Protocol.MaxStacks} stacks and worn tools");
                 writer.UShort((ushort)b.Stacks.Count);
                 foreach (var stack in b.Stacks)
                 {
@@ -218,6 +218,12 @@ public static class PacketCodec
                 }
                 writer.Byte(b.Slot);
                 writer.Float(b.Health);
+                writer.UShort((ushort)b.Wear.Count);
+                foreach (var worn in b.Wear)
+                {
+                    writer.UShort(worn.Item);
+                    writer.UShort(worn.Uses);
+                }
                 if (b.Bed is not { } bed) break;
                 writer.Int(bed.X);
                 writer.Int(bed.Y);
@@ -446,14 +452,21 @@ public static class PacketCodec
             if (!(r.UShort(out ushort slot) && r.UShort(out ushort item) && r.UShort(out ushort number))) return null;
             stacks[i] = new WireStack(slot, item, number);
         }
-        if (!(r.Byte(out byte selected) && r.Float(out float health))) return null;
+        if (!(r.Byte(out byte selected) && r.Float(out float health) && r.UShort(out ushort worn))) return null;
+        if (worn > Protocol.MaxStacks) { r.Fail($"{worn} worn tools, at most {Protocol.MaxStacks}"); return null; }
+        var wear = new WireWear[worn];
+        for (int i = 0; i < worn; i++)
+        {
+            if (!(r.UShort(out ushort item) && r.UShort(out ushort uses))) return null;
+            wear[i] = new WireWear(item, uses);
+        }
         (int, int, int)? bed = null;
         if (kind == 2)
         {
             if (!(r.Int(out int x) && r.Int(out int y) && r.Int(out int z))) return null;
             bed = (x, y, z);
         }
-        return new BelongingsPacket(generation, new Belongings(stacks, selected, health, bed));
+        return new BelongingsPacket(generation, new Belongings(stacks, selected, health, bed, wear));
     }
 
     private static PlayerListPacket? ReadPlayerList(ref PacketReader r)

@@ -36,6 +36,7 @@ public class NetworkProtocolTests
         new BelongingsPacket(7, null),
         new BelongingsPacket(7, new Belongings([new WireStack(0, 3, 999), new WireStack(40, 65535, 1)], 8, 13.5f, null)),
         new BelongingsPacket(7, new Belongings([], 0, 20, (-5, 64, 1_000_000))),
+        new BelongingsPacket(7, new Belongings([], 0, 20, (1, 2, 3), [new WireWear(5, 499), new WireWear(65535, 1)])),
         new ChatSayPacket(7, "Hallo Welt äöü"),
         new ChatLinePacket(7, "Edwin", "Hallo"),
         new PlayerListPacket(7, [(3, "Edwin"), (12, "Ü")]),

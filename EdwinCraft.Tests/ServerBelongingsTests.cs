@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Numerics;
 using System.Text.Json;
+using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Player;
 using EdwinCraft.Input;
 using EdwinCraft.Networking;
@@ -10,7 +11,7 @@ using EdwinCraft.Systems;
 
 namespace EdwinCraft.Tests;
 
-/// <summary>Inventory, health and bed are kept by the server, by the player's name.</summary>
+/// <summary>Inventory, health, bed and worn tools are kept by the server, by the player's name.</summary>
 public class ServerBelongingsTests : EngineTestBase, IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("belongings-").FullName;
@@ -19,6 +20,8 @@ public class ServerBelongingsTests : EngineTestBase, IDisposable
         Dispose();
         Directory.Delete(_dir, recursive: true);
     }
+
+    private Tool Pickaxe => Session.BlockRegistry.Tools.First(t => t.Uses > 100);
 
     private static Belongings Some(params WireStack[] stacks) => new(stacks, 2, 13, (1, 2, 3));
 
@@ -67,8 +70,11 @@ public class ServerBelongingsTests : EngineTestBase, IDisposable
     [Fact]
     public void ImpossibleStacksAreNotStored()
     {
-        var checkedOnes = new Belongings([new(0, 1, 5), new(1, 1, 6), new(0, 2, 1), new(2, 99, 1), new(3, 0, 4), new(4, 3, 1000), new(5, 4, 0), new(6, 5, 999)], 200, 1e9f, null).Checked(10);
-        Assert.Equal([new WireStack(0, 1, 5), new WireStack(6, 5, 999)], checkedOnes.Stacks);
+        var checkedOnes = new Belongings([new(0, 1, 5), new(1, 1, 6), new(0, 2, 1), new(2, 99, 1), new(3, 0, 4), new(4, 3, 1000), new(5, 4, 0), new(6, 5, 999)], 200, 1e9f, null,
+            [new(3, 7), new(3, 9), new(99, 1), new(4, 0)]).Checked(10);
+        // A stack can be split, so the same block may lie in two slots.
+        Assert.Equal([new WireStack(0, 1, 5), new WireStack(1, 1, 6), new WireStack(6, 5, 999)], checkedOnes.Stacks);
+        Assert.Equal([new WireWear(3, 7)], checkedOnes.Wear);
         Assert.Equal((Inventory.HotbarSlots - 1, PlayerHealth.Max), (checkedOnes.Slot, checkedOnes.Health));
     }
 
@@ -76,11 +82,13 @@ public class ServerBelongingsTests : EngineTestBase, IDisposable
     public void ThePlayerTakesOverAndReportsTheSame()
     {
         using var player = new PlayerCharacter(Vector3.Zero, new InputManager());
-        var kept = new Belongings([new WireStack(3, 1, 12), new WireStack(20, 2, 999)], 3, 7.5f, (-5, 64, 9));
+        var kept = new Belongings([new WireStack(3, 1, 12), new WireStack(20, 2, 499), new WireStack(21, 2, 500)], 3, 7.5f, (-5, 64, 9), [new WireWear(Pickaxe.Id, 40)]);
         player.Inventory.Add(4, 50);
+        player.ToolWear.Use(Pickaxe, player.Inventory);
         player.RestoreBelongings(kept);
         Assert.True(player.CaptureBelongings().Same(kept));
         Assert.Equal(12, player.Inventory.Slots[3].Count);
+        Assert.Equal(1 - 40f / Pickaxe.Uses, player.ToolWear.Left(Pickaxe), 4);
     }
 
     [Fact]
@@ -89,7 +97,7 @@ public class ServerBelongingsTests : EngineTestBase, IDisposable
         string edits = Path.Combine(_dir, "edits.bin");
         using var owner = ClientIdentity.Create();
         using var other = ClientIdentity.Create();
-        var has = new Belongings([new WireStack(0, 1, 12), new WireStack(30, 2, 3)], 4, 9, (1, 2, 3));
+        var has = new Belongings([new WireStack(0, 1, 12), new WireStack(29, 2, 4), new WireStack(30, 2, 3)], 4, 9, (1, 2, 3), [new WireWear(Pickaxe.Id, 12)]);
         for (int run = 0; run < 2; run++)
         {
             using var server = new DedicatedServer(new ServerOptions { Port = 0, EditsFile = edits, Npcs = false }, _ => { });

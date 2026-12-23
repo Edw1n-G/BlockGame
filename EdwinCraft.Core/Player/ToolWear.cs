@@ -31,6 +31,9 @@ public sealed class ToolWear
     /// <summary>Makes the tool in use like new.</summary>
     public void Mend(Tool tool) => _used.Remove(tool.Id);
 
+    /// <summary>The worn tools and how often each was used, in the order of the block IDs; a copy.</summary>
+    public IReadOnlyList<(ushort Item, int Uses)> Used => [.. _used.OrderBy(u => u.Key).Select(u => (u.Key, u.Value))];
+
     /// <summary>Uses by tool name for saving; null when nothing is worn.</summary>
     public Dictionary<string, int>? ToNames(BlockRegistry registry) => _used.Count == 0 ? null
         : _used.Where(u => registry.GetBlockName(u.Key) != null).ToDictionary(u => registry.GetBlockName(u.Key)!, u => u.Value);

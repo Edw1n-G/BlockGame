@@ -81,7 +81,7 @@ internal sealed class VillagePlanner(StructurePlacement placement, TerrainGenera
         if (Houses(sites) < MinHouses) return null;
 
         // Fields come last, into the gaps, so that they move no house.
-        var gardens = structures.Where(s => terrain.Settings.VillageFields && s.Definition.Garden && s.Definition.Biomes.Contains(biome)).ToList();
+        var gardens = structures.Where(s => s.Definition.Garden && s.Definition.Biomes.Contains(biome)).ToList();
         int beside = sites.Count + (int)(Fraction(first.Seed, 2) * MaxGardens) + 1;
         if (gardens.Count > 0)
             foreach (var (hash, x, z) in spots)

@@ -6,13 +6,17 @@ using EdwinCraft.Core.Terrain.Generation;
 
 namespace EdwinCraft.Core.Terrain.Structures;
 
-/// <summary>A building at its place: lowest corner, floor height and quarter turns.</summary>
+/// <summary>A building at its place: lowest corner, height of its lowest layer (the floor unless it is sunk) and quarter turns.</summary>
 public sealed record StructureSite(Structure Structure, int X, int FloorY, int Z, int Turns, ulong Seed)
 {
     public int SizeX => Turns % 2 == 0 ? Structure.Definition.SizeX : Structure.Definition.SizeZ;
     public int SizeZ => Turns % 2 == 0 ? Structure.Definition.SizeZ : Structure.Definition.SizeX;
+    /// <summary>Height of the floor at ground level; sunk layers lie below it.</summary>
+    public int GroundY => FloorY + Structure.Definition.Sunk;
     /// <summary>Lowest block it may change.</summary>
-    public int MinY => FloorY - StructurePlacement.FoundationDepth;
+    public int MinY => Math.Min(FloorY, GroundY - Foundation);
+    /// <summary>Blocks below the floor that are filled where the ground is lower.</summary>
+    public int Foundation => StructurePlacement.FoundationDepth + Structure.Definition.Slope;
     /// <summary>Highest block it may change.</summary>
     public int MaxY => FloorY + Structure.Definition.SizeY - 1;
 
@@ -63,10 +67,12 @@ public sealed record StructureSite(Structure Structure, int X, int FloorY, int Z
     public IReadOnlyList<(ushort Block, int Count)> LootAt(int x, int y, int z)
     {
         var loot = new List<(ushort, int)>();
-        foreach (var (block, count, chance) in Structure.Loot)
+        for (int entry = 0; entry < Structure.Loot.Count; entry++)
         {
-            // One roll per entry and place: its upper half decides whether, its lower half how many.
-            ulong roll = TerrainGenerator.TreeHash((int)Seed ^ loot.Count * 7919 ^ block * 31, x * 64 + y, z);
+            var (block, count, chance) = Structure.Loot[entry];
+            // One roll per entry and place, by its line in the file: block ids shift when blocks are added, and a chest
+            // someone has looked into would hold other things after an update. Its upper half decides whether, its lower half how many.
+            ulong roll = TerrainGenerator.TreeHash((int)Seed ^ entry * 7919, x * 64 + y, z);
             if ((roll >> 40) / (float)(1 << 24) < chance) loot.Add((block, 1 + (int)(roll % (ulong)count)));
         }
         return loot;
@@ -107,10 +113,12 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
 {
     public const int RegionSize = 1 << RegionShift;
     private const int RegionShift = 7;
-    /// <summary>Share of regions that look for a place; many find none.</summary>
+    /// <summary>Share of regions that look for a place for a house; many find none.</summary>
     public const float Chance = 0.5f;
-    private const int Attempts = 8;
-    /// <summary>Blocks below the floor that are filled where the ground is lower.</summary>
+    /// <summary>Share of the regions left without a house that look for a place for a landmark.</summary>
+    public const float LandmarkChance = 0.5f;
+    private const int Attempts = 8, LandmarkAttempts = 24;
+    /// <summary>Blocks below the floor that are filled where the ground is lower, without the building's slope.</summary>
     public const int FoundationDepth = 5;
     /// <summary>How far the ground may rise above the floor behind or beside the front.</summary>
     private const int MaxCut = 4;
@@ -122,13 +130,17 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
     private const int Headroom = 6;
 
     private readonly ConcurrentDictionary<(int X, int Z), Lazy<StructureRegion>> _regions = new();
+    private readonly Structure[] _houses = [.. structures.Where(s => !s.Definition.Landmark)];
+    private readonly Structure[] _landmarks = terrain.Settings.Landmarks ? [.. structures.Where(s => s.Definition.Landmark)] : [];
 
     /// <summary>What stands in a region (<see cref="RegionSize"/> blocks, canonical coordinates).</summary>
     public StructureRegion InRegion(int x, int z) => (_regions.TryGetValue((x, z), out var known) ? known : Plan(x, z)).Value;
 
     // On its own: what the functions below hold on to would be made anew for every question, and each plant asks.
     private Lazy<StructureRegion> Plan(int x, int z) => _regions.GetOrAdd((x, z), region => new(() =>
-        Find(region.X, region.Z) is not { } site ? StructureRegion.Empty
+        // Landmarks take what the houses leave.
+        (Find(region.X, region.Z, _houses, 0x40B5E, Attempts, Chance)
+            ?? Find(region.X, region.Z, _landmarks, 0x1A7D3, LandmarkAttempts, LandmarkChance)) is not { } site ? StructureRegion.Empty
         : new VillagePlanner(this, terrain, structures).Plan(site) ?? new StructureRegion([site], StructureRegion.Empty.Path)));
 
     /// <summary>Whether a chunk of any level holds part of a building.</summary>
@@ -195,33 +207,37 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
         for (int x = Math.Max(cx, site.X); x < Math.Min(cx + 16, site.X + site.SizeX); x++)
         for (int z = Math.Max(cz, site.Z); z < Math.Min(cz + 16, site.Z + site.SizeZ); z++)
         {
+            int ground = site.GroundY;
             // Beside the floor only an overhanging roof is put up; the ground is neither filled nor cut there.
-            bool floor = site.At(x - site.X, 0, z - site.Z) >= 0;
+            bool floor = site.At(x - site.X, ground - site.FloorY, z - site.Z) >= 0;
             for (int y = Math.Max(cy, site.MinY); y <= Math.Min(cy + 15, site.MaxY); y++)
             {
                 ref ushort block = ref blocks[ChunkData.ToIndex(x - cx, y - cy, z - cz)];
-                if (y < site.FloorY)
+                int id = y < site.FloorY ? -1 : site.At(x - site.X, y - site.FloorY, z - site.Z);
+                if (y >= ground)
                 {
-                    if (floor && block == 0) block = site.Structure.Foundation;
+                    if (id > 0 || id == 0 && floor) block = (ushort)id;
                 }
-                else if (site.At(x - site.X, y - site.FloorY, z - site.Z) is >= 0 and var id && (floor || id > 0)) block = (ushort)id;
+                else if (id >= 0) block = (ushort)id; // A room under the earth.
+                else if (floor && block == 0 && y >= ground - site.Foundation) block = site.Structure.Foundation;
             }
         }
     }
 
     private static int Region(int block) => block >> RegionShift;
 
-    private StructureSite? Find(int regionX, int regionZ)
+    private StructureSite? Find(int regionX, int regionZ, Structure[] kinds, int salt, int attempts, float chance)
     {
+        if (kinds.Length == 0) return null;
         int seed = terrain.Settings.Seed;
-        for (int attempt = 0; attempt < Attempts; attempt++)
+        for (int attempt = 0; attempt < attempts; attempt++)
         {
-            ulong hash = TerrainGenerator.TreeHash(seed ^ 0x40B5E + attempt * 7919, regionX, regionZ);
-            if (attempt == 0 && (hash >> 40) / (float)(1 << 24) >= Chance) return null;
+            ulong hash = TerrainGenerator.TreeHash(seed ^ salt + attempt * 7919, regionX, regionZ);
+            if (attempt == 0 && (hash >> 40) / (float)(1 << 24) >= chance) return null;
             int x = regionX * RegionSize + (int)(hash % (RegionSize - StructureDefinition.MaxWidth));
             int z = regionZ * RegionSize + (int)((hash >> 8) % (RegionSize - StructureDefinition.MaxWidth));
             var biome = Biomes.At(terrain.Settings, x, z);
-            if (Pick(biome, (hash >> 16 & 0xFFFF) / 65536f) is not { } structure) continue;
+            if (Pick(kinds, biome, (hash >> 16 & 0xFFFF) / 65536f) is not { } structure) continue;
             int size = Math.Max(structure.Definition.SizeX, structure.Definition.SizeZ);
             if (!terrain.IsOnMap(x - Yard, z - Yard) || !terrain.IsOnMap(x + size + Yard, z + size + Yard)) continue;
             foreach (int ground in GroundAt(x + size / 2, z + size / 2))
@@ -230,11 +246,11 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
         return null;
     }
 
-    private Structure? Pick(Biome biome, float roll)
+    private static Structure? Pick(Structure[] kinds, Biome biome, float roll)
     {
-        float total = structures.Where(s => s.Definition.Biomes.Contains(biome)).Sum(s => s.Definition.Weight);
+        float total = kinds.Where(s => s.Definition.Biomes.Contains(biome)).Sum(s => s.Definition.Weight);
         float pick = roll * total;
-        foreach (var s in structures)
+        foreach (var s in kinds)
             if (s.Definition.Biomes.Contains(biome) && (pick -= s.Definition.Weight) < 0) return s;
         return null;
     }
@@ -263,8 +279,9 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
     internal StructureSite? Fit(StructureSite site, int size, int ground)
     {
         // Ground heights of a square that holds every turn, and the yard around it.
-        const int span = FoundationDepth + MaxCut + 2;
-        int low = ground - FoundationDepth, side = size + 2 * Yard;
+        int fill = site.Foundation, cut = MaxCut + site.Structure.Definition.Slope, span = fill + cut + 2;
+        int low = ground - fill, side = size + 2 * Yard;
+        if (!MayFit(site, low, low + span - 1)) return null;
         var cells = new (int, int, int)[side * side * span];
         for (int x = 0, i = 0; x < side; x++)
         for (int z = 0; z < side; z++)
@@ -292,19 +309,50 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
                     fits = HeightAt(turned.Front(along, away)) is { } y && y <= floor + 1;
             for (int x = 0; x < width && fits; x++)
                 for (int z = 0; z < depth && fits; z++)
-                    fits = Height(x, z) is { } y && y >= terrain.LowestSoilY && y >= floor - FoundationDepth && y <= floor + MaxCut;
-            if (fits && IsOpenAbove(turned, floor)) return turned with { FloorY = floor };
+                    fits = Height(x, z) is { } y && y >= terrain.LowestSoilY && y >= floor - fill && y <= floor + cut;
+            if (fits && IsOpenAbove(turned, floor) && IsRockBelow(turned, floor)) return turned with { FloorY = floor - site.Structure.Definition.Sunk };
         }
         return null;
+    }
+
+    /// <summary>
+    /// Nine columns that every turn covers, before all of them are looked at: most places fail here already. Never says
+    /// no to a place that would fit.
+    /// </summary>
+    private bool MayFit(StructureSite site, int low, int high)
+    {
+        int reach = Math.Min(site.SizeX, site.SizeZ) - 1;
+        var ends = new (int, int, int)[18];
+        for (int c = 0; c < 9; c++)
+        {
+            int x = site.X + c % 3 * reach / 2, z = site.Z + c / 3 * reach / 2;
+            (ends[c], ends[c + 9]) = ((x, low, z), (x, high, z));
+        }
+        var solid = Solid(ends);
+        for (int c = 0; c < 9; c++)
+            if (!solid[c] || solid[c + 9]) return false;
+        return true;
     }
 
     private bool IsOpenAbove(StructureSite site, int floor)
     {
         var above = new List<(int, int, int)>();
-        for (int y = floor + MaxCut + 1; y <= floor + site.Structure.Definition.SizeY + Headroom; y += 2)
+        for (int y = floor + MaxCut + site.Structure.Definition.Slope + 1; y <= floor + site.Structure.Definition.SizeY + Headroom; y += 2)
         for (int c = 0; c < 9; c++)
             above.Add((site.X + c % 3 * (site.SizeX - 1) / 2, y, site.Z + c / 3 * (site.SizeZ - 1) / 2));
         return !Solid([.. above]).Contains(true);
+    }
+
+    // The floating islands are thin in places: a sunk room must not hang out below.
+    private bool IsRockBelow(StructureSite site, int floor)
+    {
+        int sunk = site.Structure.Definition.Sunk;
+        if (sunk == 0) return true;
+        var below = new List<(int, int, int)>();
+        for (int y = floor - sunk - 1; y < floor - 1; y += 3)
+        for (int c = 0; c < 9; c++)
+            below.Add((site.X + c % 3 * (site.SizeX - 1) / 2, y, site.Z + c / 3 * (site.SizeZ - 1) / 2));
+        return !Solid([.. below]).Contains(false);
     }
 
     internal bool[] Solid((int X, int Y, int Z)[] cells)

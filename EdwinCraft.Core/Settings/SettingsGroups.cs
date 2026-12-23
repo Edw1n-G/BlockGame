@@ -24,8 +24,8 @@ public interface IWorldSettings
     bool Lava { get; }
     /// <summary>Houses and ruins (<c>Content/&lt;Namespace&gt;/Structures</c>) here and there.</summary>
     bool Structures { get; }
-    /// <summary>With <see cref="Structures"/>: fields beside the houses of a village.</summary>
-    bool VillageFields { get; }
+    /// <summary>Places to discover (structure files with <c>landmark</c>) where no house stands; needs <see cref="Structures"/>.</summary>
+    bool Landmarks { get; }
     /// <summary>Large rooms deep in the rock with a way down from the surface (<c>Content/&lt;Namespace&gt;/Caverns</c>); needs <see cref="Caves"/>.</summary>
     bool Caverns { get; }
     bool Biomes { get; }

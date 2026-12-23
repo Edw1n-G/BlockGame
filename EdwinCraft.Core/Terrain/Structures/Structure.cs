@@ -17,15 +17,20 @@ public sealed record LootEntry(string Block, int Count = 1, float Chance = 1);
 /// <param name="Square">Whether it stands in the middle of a village, in every biome.</param>
 /// <param name="Garden">Whether it is a field that villages of its biomes lay out beside the houses.</param>
 /// <param name="Loot">What its chests may hold when they are found; a server decides that alone.</param>
+/// <param name="Landmark">A place to discover rather than a house: only in worlds with <see cref="Settings.IWorldSettings.Landmarks"/>, where no house stands.</param>
+/// <param name="Sunk">How many of the lowest layers lie below the ground, for rooms under the earth.</param>
+/// <param name="Slope">How many blocks more than usual the ground below may rise or fall; large ones find no place without it.</param>
 /// <param name="Cells">Block names in order x, y, z; "" is air and null leaves the terrain as it is.</param>
 public sealed record StructureDefinition(string Name, float Weight, float Decay, IReadOnlySet<Biome> Biomes, string Foundation,
-    int SizeX, int SizeY, int SizeZ, string?[] Cells, bool Inhabited = false, bool Square = false, IReadOnlyList<LootEntry>? Loot = null, bool Garden = false)
+    int SizeX, int SizeY, int SizeZ, string?[] Cells, bool Inhabited = false, bool Square = false, IReadOnlyList<LootEntry>? Loot = null,
+    bool Garden = false, bool Landmark = false, int Sunk = 0, int Slope = 0)
 {
     /// <summary>Structure files: <c>Content/&lt;Namespace&gt;/Structures/*.json</c>, one building each.</summary>
     public const string Folder = "Structures";
     /// <summary>Largest width and depth, so a building fits between the borders of its region.</summary>
     public const int MaxWidth = 32;
     public const int MaxHeight = 32;
+    public const int MaxSlope = 8;
 
     private static StructureDefinition[]? _shipped;
     /// <summary>All structures of the content folder, loaded once.</summary>
@@ -38,6 +43,9 @@ public sealed record StructureDefinition(string Name, float Weight, float Decay,
         public bool Inhabited { get; set; }
         public bool Square { get; set; }
         public bool Garden { get; set; }
+        public bool Landmark { get; set; }
+        public int Sunk { get; set; }
+        public int Slope { get; set; }
         public string[]? Biomes { get; set; }
         public string? Foundation { get; set; }
         public Dictionary<string, string>? Blocks { get; set; }
@@ -95,11 +103,16 @@ public sealed record StructureDefinition(string Name, float Weight, float Decay,
             }
         }
         if (file.Loot?.Any(l => string.IsNullOrWhiteSpace(l?.Block) || l.Count is < 1 or > Player.Inventory.MaxCount) == true) throw Bad($"loot needs a block and a count of 1 to {Player.Inventory.MaxCount}");
+        if (file.Sunk < 0 || file.Sunk >= sizeY) throw Bad("sunk must leave a layer above the ground");
+        // Residents and villages reckon with a floor on the ground, and a ruin loses what stands on missing blocks.
+        if (file.Sunk > 0 && (!file.Landmark || file.Decay > 0)) throw Bad("only an intact landmark can be sunk");
+        if (file.Slope is < 0 or > MaxSlope) throw Bad($"slope must be 0 to {MaxSlope}");
+        if (file.Landmark && (file.Inhabited || file.Square)) throw Bad("a landmark has no resident and no village");
         var biomes = (file.Biomes ?? Enum.GetNames<Biome>())
             .Select(b => Enum.TryParse(b, true, out Biome biome) ? biome : throw Bad($"unknown biome {b}")).ToArray();
         return new StructureDefinition(name, Math.Max(0, file.Weight), Math.Clamp(file.Decay, 0, 1), Generation.Biomes.Named(biomes),
             file.Foundation.Trim().ToLowerInvariant(), sizeX, sizeY, sizeZ, cells, file.Inhabited, file.Square,
-            [.. (file.Loot ?? []).Select(l => l with { Block = l.Block.Trim().ToLowerInvariant() })], file.Garden);
+            [.. (file.Loot ?? []).Select(l => l with { Block = l.Block.Trim().ToLowerInvariant() })], file.Garden, file.Landmark, file.Sunk, file.Slope);
     }
 
     /// <summary>Everything that decides what is built, for comparing the content of a server and its clients.</summary>
@@ -108,7 +121,7 @@ public sealed record StructureDefinition(string Name, float Weight, float Decay,
         var invariant = System.Globalization.CultureInfo.InvariantCulture;
         text.Append(Name).Append(' ').Append(Weight.ToString("R", invariant)).Append(' ').Append(Decay.ToString("R", invariant))
             .Append(' ').AppendJoin(',', Biomes.Order()).Append(' ').Append(Foundation)
-            .Append(' ').Append(Inhabited).Append(' ').Append(Square).Append(' ').Append(Garden).Append(' ').Append(SizeX).Append('x').Append(SizeY).Append('x').Append(SizeZ).Append(' ')
+            .Append(' ').Append(Inhabited).Append(' ').Append(Square).Append(' ').Append(Garden).Append(' ').Append(Landmark).Append(' ').Append(Sunk).Append(' ').Append(Slope).Append(' ').Append(SizeX).Append('x').Append(SizeY).Append('x').Append(SizeZ).Append(' ')
             .AppendJoin(',', Cells.Select(c => c ?? "-")).Append('\n');
     }
 }

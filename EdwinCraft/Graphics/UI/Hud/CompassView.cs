@@ -36,7 +36,7 @@ internal sealed class CompassView(HudState hud) : IUiElement
 
         var way = PlaceTexts.WayTo(target, hud.PlayerPosition - new Vector3(0, PlayerBody.EyeHeight, 0));
         DrawTarget(painter, middle, top, Directions.Turn(looking, Directions.Of(way.X, way.Z)));
-        string height = MathF.Abs(way.Y) < SameHeight ? "" : $" {(way.Y > 0 ? "+" : "−")}{MathF.Abs(way.Y):N0}";
+        string height = MathF.Abs(way.Y) < SameHeight ? "" : $" {(way.Y > 0 ? "+" : "−")}{MathF.Abs(way.Y):0}";
         Text(painter, new EPos2(middle, top + Height + 12),
             $"{PlaceTexts.NameOf(target)}: {PlaceTexts.Distance(new Vector2(way.X, way.Z).Length())}{height}", 14, UiTheme.Accent);
     }

@@ -197,7 +197,7 @@
   "goals.first": "First goal: {0}",
   "goals.next": "Next: {0}",
   "goals.reached": "Done: {0}",
-  "goals.reached_many": "{0} goals reached",
+  "goals.reached_many": "{0} {0:plural:goal|goals} reached",
   "goals.title": "Goals and statistics",
   "goals.walking": "Goals count only while walking. {0} switches between walking and flying.",
   "hint.hold": "(hold)",

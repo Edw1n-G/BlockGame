@@ -43,7 +43,7 @@ public sealed record UserSettings
     public Dictionary<string, string>? KeyBindings { get; init; }
     public KeyboardFormat KeyboardFormat { get; init; }
     public bool KeyboardIso { get; init; }
-    /// <summary>UI language; null for <see cref="Content.UiText.DefaultLanguage"/>.</summary>
+    /// <summary>UI language; null when the player has not chosen one.</summary>
     public string? Language { get; init; }
 
     public const string FileName = "settings.json";
@@ -62,7 +62,7 @@ public sealed record UserSettings
         Worldtype = s.Worldtype == GameSettings.DefaultWorldtype ? null : s.Worldtype,
         KeyBindings = s.KeyBindings.Count == 0 ? null : new Dictionary<string, string>(s.KeyBindings),
         KeyboardFormat = s.KeyboardFormat, KeyboardIso = s.KeyboardIso,
-        Language = s.Language == Content.UiText.DefaultLanguage ? null : s.Language
+        Language = s.Language
     };
 
     public void ApplyTo(GameSettings s)
@@ -98,7 +98,7 @@ public sealed record UserSettings
         s.KeyBindings = KeyBindings is { } keys ? new Dictionary<string, string>(keys) : new Dictionary<string, string>();
         s.KeyboardFormat = Enum.IsDefined(KeyboardFormat) ? KeyboardFormat : KeyboardFormat.Full;
         s.KeyboardIso = KeyboardIso;
-        s.Language = string.IsNullOrWhiteSpace(Language) ? Content.UiText.DefaultLanguage : Language;
+        s.Language = string.IsNullOrWhiteSpace(Language) ? null : Language;
     }
 
     /// <summary>

@@ -94,6 +94,6 @@ public interface IClientSettings
     KeyboardFormat KeyboardFormat { get; }
     /// <summary>ISO keyboard (Europe) instead of ANSI (US) on the controls page.</summary>
     bool KeyboardIso { get; }
-    /// <summary>UI language (a file name in Content/&lt;namespace&gt;/Text).</summary>
-    string Language { get; }
+    /// <summary>UI language (a file name in Content/&lt;namespace&gt;/Text); null for the system's.</summary>
+    string? Language { get; }
 }

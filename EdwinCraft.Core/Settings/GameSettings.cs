@@ -150,8 +150,8 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     public KeyboardFormat KeyboardFormat { get; set; }
     /// <summary>Draws an ISO keyboard (Europe: tall Enter, a key left of Y/Z) instead of an ANSI one (US).</summary>
     public bool KeyboardIso { get; set; } = true;
-    /// <summary>UI language: the name of a file in Content/&lt;namespace&gt;/Text (see <see cref="Content.UiText"/>).</summary>
-    public string Language { get; set; } = Content.UiText.DefaultLanguage;
+    /// <summary>UI language: the name of a file in Content/&lt;namespace&gt;/Text (see <see cref="Content.UiText"/>); null for the system's.</summary>
+    public string? Language { get; set; }
     /// <summary>Rain showers on a fixed schedule (see Rain).</summary>
     public bool Weather { get; set; } = true;
     /// <summary>Wandering low-poly NPCs around the player.</summary>

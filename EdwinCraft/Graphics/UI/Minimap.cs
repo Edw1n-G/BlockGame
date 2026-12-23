@@ -58,7 +58,7 @@ internal sealed class Minimap
         if (dir.LengthSquared() > 1e-6f) dir = System.Numerics.Vector2.Normalize(dir) * 12;
         painter.Arrow(center - new EVec2(dir.X * 0.5f, dir.Y * 0.5f), new EVec2(dir.X, dir.Y), new Stroke(3, Color32.FromBlackAlpha(200)));
         painter.Arrow(center - new EVec2(dir.X * 0.5f, dir.Y * 0.5f), new EVec2(dir.X, dir.Y), new Stroke(1.5f, Color32.FromRgb(255, 220, 80)));
-        painter.Text(new EPos2(center.X, rect.Min.Y + 2), Align2.CenterTop, "N", new FontId(12, new FontFamily.Proportional()), Color32.FromGray(230));
+        painter.Text(new EPos2(center.X, rect.Min.Y + 2), Align2.CenterTop, PlaceTexts.Point(0), new FontId(12, new FontFamily.Proportional()), Color32.FromGray(230));
     }
 
     // Block reads are thread-safe (meshing reads the same chunks on workers); unloaded columns stay transparent.

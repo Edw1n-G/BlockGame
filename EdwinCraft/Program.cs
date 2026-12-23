@@ -9,6 +9,7 @@ public class Program
         try
         {
             if (EdwinCraft.Diagnostics.FrameBenchmarkCommand.Handle(args)) return;
+            if (EdwinCraft.Diagnostics.MissingTextsCommand.Handle(args)) return;
             CharacterPreview.Handle(args);
             TreePreview.Handle(args);
             // Benchmarks must not read or write the user's settings.

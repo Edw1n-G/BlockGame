@@ -12,6 +12,15 @@ public sealed record NpcKindsPacket(uint ConnectionGeneration, IReadOnlyList<str
     public override PacketId Id => PacketId.NpcKinds;
 }
 
+/// <summary>
+/// Server → client, reliable: which house some of the NPCs around the receiver live in
+/// (<see cref="Residence.Seed"/>), told once for each, because they never move.
+/// </summary>
+public sealed record NpcHomesPacket(uint ConnectionGeneration, IReadOnlyList<(int Npc, ulong House)> Homes) : Packet
+{
+    public override PacketId Id => PacketId.NpcHomes;
+}
+
 /// <summary>One NPC in a snapshot (20 bytes). <paramref name="Kind"/> is an index into <see cref="NpcKindsPacket.Names"/>, <paramref name="Yaw"/> is in radians.</summary>
 public readonly record struct WireNpc(int Id, byte Kind, Vector3 Feet, float Yaw, NpcAction Action, byte Health, bool KnockedOut, bool HasProduct = false);
 

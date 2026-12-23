@@ -154,10 +154,11 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
             case (ClientState.Synchronizing or ClientState.Playing, WorldClockPacket clock):
                 if (clock.ConnectionGeneration == Welcome!.ConnectionGeneration) PacketReceived?.Invoke(clock);
                 break;
-            case (ClientState.Synchronizing or ClientState.Playing, NpcKindsPacket or NpcSnapshotPacket or NpcHurtPacket):
+            case (ClientState.Synchronizing or ClientState.Playing, NpcKindsPacket or NpcHomesPacket or NpcSnapshotPacket or NpcHurtPacket):
                 uint generation = packet switch
                 {
                     NpcKindsPacket kinds => kinds.ConnectionGeneration,
+                    NpcHomesPacket homes => homes.ConnectionGeneration,
                     NpcSnapshotPacket npcs => npcs.ConnectionGeneration,
                     _ => ((NpcHurtPacket)packet).ConnectionGeneration,
                 };

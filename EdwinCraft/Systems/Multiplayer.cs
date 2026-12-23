@@ -37,6 +37,9 @@ public sealed class PendingJoin(NetworkClient client, string server, GameSetting
         settings.Biomes = world.Biomes;
         settings.Water = world.Water;
         settings.PlayerMoveSpeed = world.PlayerMoveSpeed;
+        // Servers have no such choices yet.
+        settings.CanFly = true;
+        settings.Difficulty = Difficulty.Normal;
         string folder = string.Concat(server.Select(c => char.IsLetterOrDigit(c) ? c : '_'));
         settings.SaveDirectory = Path.Combine(GameSettings.DefaultSaveDirectory, "multiplayer", folder);
     }
@@ -53,6 +56,8 @@ public sealed class PendingJoin(NetworkClient client, string server, GameSetting
         settings.Biomes = saved.Biomes;
         settings.Water = saved.Water;
         settings.PlayerMoveSpeed = saved.PlayerMoveSpeed;
+        settings.CanFly = saved.CanFly;
+        settings.Difficulty = saved.Difficulty;
         settings.SaveDirectory = saved.SaveDirectory;
     }
 }
@@ -248,7 +253,7 @@ public sealed class Multiplayer : IGameSystem
         }
         if (packet is PlayerHitPacket hit)
         {
-            if (hit.TargetId == PlayerId && _player.IsWalking) _player.Health.TakeDamage(hit.Damage);
+            if (hit.TargetId == PlayerId && _player.IsWalking) _player.Health.TakeDamage(hit.Damage, Core.Player.DamageCause.Hit);
             if (hit.AttackerId != PlayerId) _cast?.RemotePunch(hit.AttackerId);
             if (hit.TargetId != PlayerId) _cast?.RemoteHurt(hit.TargetId);
             PlayerHit?.Invoke(hit.AttackerId, hit.TargetId, hit.Damage);

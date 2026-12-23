@@ -246,11 +246,45 @@ public class PlayerCharacter : IDisposable
         double now = Clock();
         if (_lastJumpPress is { } last && now - last <= DoubleTapSeconds)
         {
-            ToggleWalkMode();
+            SwitchMode();
             _lastJumpPress = null; // A third press starts a new double tap.
             return;
         }
         _lastJumpPress = now;
+    }
+
+    /// <summary>
+    /// Whether the player may fly. Without it they always walk, and wherever they are put without a body they wait until
+    /// <see cref="Land"/> finds the ground.
+    /// </summary>
+    public bool CanFly { get; set; } = true;
+
+    private void SwitchMode()
+    {
+        if (CanFly) ToggleWalkMode();
+    }
+
+    /// <summary>Puts a player who may not fly onto the ground, once the chunks around are there.</summary>
+    public void Land()
+    {
+        var at = Camera.Position - new Vector3(0, PlayerBody.EyeHeight, 0);
+        if (!Landing.TryFind((int)MathF.Floor(at.X), (int)MathF.Floor(at.Y), (int)MathF.Floor(at.Z), (int)VoidY, CellAt, out var place)) return;
+        if (place is not { } feet)
+        {
+            // A world graph without any ground: only flying helps.
+            CanFly = true;
+            return;
+        }
+        SetPosition(new Vector3(feet.X + 0.5f, feet.Y + PlayerBody.EyeHeight, feet.Z + 0.5f));
+        ToggleWalkMode();
+    }
+
+    private LandingCell CellAt(int x, int y, int z)
+    {
+        var world = _world ?? World.Current;
+        if (world.Provider.GetChunkData(ChunkData.WorldToChunkCoord(x, y, z)) is null) return LandingCell.Unloaded;
+        if (Registry.GetContactDamage(GetBlock(x, y, z)) > 0) return LandingCell.Danger;
+        return world.IsFluid(x, y, z) ? LandingCell.Water : world.IsSolidForMovement(x, y, z) ? LandingCell.Ground : LandingCell.Free;
     }
 
     /// <summary>Switches between free flight and walking with gravity and collision.</summary>
@@ -309,8 +343,21 @@ public class PlayerCharacter : IDisposable
         Health.Update(seconds, body.Position.Y, body.OnGround, body.InFluid,
             world.IsFluid((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z)),
             ContactDamage(body.Position, eye));
-        if (Health.IsDead) Respawn();
+        if (!Health.IsDead) return;
+        if (Died is not { } died) Respawn();
+        else if (!_waitsForRespawn)
+        {
+            _waitsForRespawn = true;
+            died();
+        }
     }
+
+    /// <summary>
+    /// Called once when the player dies. While it is set, they stay dead until <see cref="Respawn"/> is called; without
+    /// it they respawn at once.
+    /// </summary>
+    public Action? Died { get; set; }
+    private bool _waitsForRespawn;
 
     /// <summary>
     /// Puts a dead player back with full health. With a bed that still stands, on top of it and walking; otherwise at
@@ -319,6 +366,7 @@ public class PlayerCharacter : IDisposable
     /// </summary>
     public void Respawn()
     {
+        _waitsForRespawn = false;
         if (RespawnOnServer is { } ask)
         {
             Health.Reset();
@@ -336,6 +384,9 @@ public class PlayerCharacter : IDisposable
 
     /// <summary>While playing on a server: asks it to bring the dead player back, at the given bed if there is one.</summary>
     public Action<(int X, int Y, int Z)?>? RespawnOnServer { get; set; }
+
+    /// <summary>Whether a dead player comes back at their bed, as far as that is known.</summary>
+    public bool WakesAtBed => Bed != null && BedStands() != false;
 
     private bool _bedUnchecked;
 
@@ -439,7 +490,7 @@ public class PlayerCharacter : IDisposable
         inputManager.SetActionBindings(Actions.DestroyBlock, DestroyBlock);
         inputManager.SetActionBindings(Actions.PlaceBlock, PlaceBlock);
         inputManager.SetActionBindings(Actions.PickBlock, () => PickBlock());
-        inputManager.SetActionBindings(Actions.ToggleWalkMode, ToggleWalkMode);
+        inputManager.SetActionBindings(Actions.ToggleWalkMode, SwitchMode);
         inputManager.SetActionBindings(Actions.Up, OnJumpPressed);
         for (int slot = 0; slot < 9; slot++)
         {

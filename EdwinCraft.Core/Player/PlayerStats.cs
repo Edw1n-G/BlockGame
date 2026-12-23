@@ -9,6 +9,8 @@ public sealed class PlayerStats
     private const double LongestStep = 5;
 
     public double PlaySeconds { get; set; }
+    /// <summary>Play time since the player last died.</summary>
+    public double SecondsAlive { get; set; }
     /// <summary>Way over the ground in blocks; climbing and falling do not count.</summary>
     public double Distance { get; set; }
     public long BlocksBroken { get; set; }

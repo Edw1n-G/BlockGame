@@ -42,6 +42,10 @@ public sealed record WorldManifest
     /// <summary>The biomes from savanna on; null in worlds made before them, which keep the first five.</summary>
     public bool? MoreBiomes { get; init; }
     public bool Water { get; init; }
+    /// <summary>Whether players may fly; null in worlds made before one could choose, where they may.</summary>
+    public bool? CanFly { get; init; }
+    /// <summary>Null in worlds made before one could choose, which are normal.</summary>
+    public Difficulty? Difficulty { get; init; }
     /// <summary>World time of day (see DayCycle), shared by everyone in the world.</summary>
     public float? TimeOfDay { get; init; }
     /// <summary>Seconds on the weather clock, so rain continues where it stopped.</summary>
@@ -66,6 +70,8 @@ public sealed record WorldManifest
         Biomes = settings.Biomes,
         MoreBiomes = settings.MoreBiomes,
         Water = settings.Water,
+        CanFly = settings.CanFly,
+        Difficulty = settings.Difficulty,
         TimeOfDay = timeOfDay,
         WeatherSeconds = weatherSeconds,
         CreatedUtc = createdUtc ?? DateTime.UtcNow
@@ -90,6 +96,8 @@ public sealed record WorldManifest
         settings.Biomes = Biomes;
         settings.MoreBiomes = MoreBiomes ?? false;
         settings.Water = Water;
+        settings.CanFly = CanFly ?? true;
+        settings.Difficulty = Difficulty is { } known && Enum.IsDefined(known) ? known : Settings.Difficulty.Normal;
     }
 
     /// <summary>

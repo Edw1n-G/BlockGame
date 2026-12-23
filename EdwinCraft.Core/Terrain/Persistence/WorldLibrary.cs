@@ -3,7 +3,7 @@ using EdwinCraft.Core.Settings;
 namespace EdwinCraft.Core.Terrain.Persistence;
 
 /// <summary>A saved world as the start menu lists it. <paramref name="Name"/> is null until the player gives it one.</summary>
-public sealed record WorldEntry(string Directory, int Seed, string Worldtype, string? Name, DateTime LastPlayedUtc);
+public sealed record WorldEntry(string Directory, int Seed, string Worldtype, string? Name, DateTime LastPlayedUtc, bool CanFly = true);
 
 /// <summary>
 /// The saved worlds below one folder: lists, creates, renames and deletes them. A world's name is in its
@@ -33,7 +33,7 @@ public sealed class WorldLibrary(string root)
             var last = Directory.EnumerateFiles(directory).Select(File.GetLastWriteTimeUtc).Max();
             // Renaming touches world.json only, which is no playing.
             if (File.Exists(Path.Combine(directory, PlayerSave.FileName))) last = File.GetLastWriteTimeUtc(Path.Combine(directory, PlayerSave.FileName));
-            worlds.Add(new WorldEntry(directory, seed, graph, manifest?.Name, last));
+            worlds.Add(new WorldEntry(directory, seed, graph, manifest?.Name, last, manifest?.CanFly ?? true));
         }
         worlds.Sort((a, b) => b.LastPlayedUtc.CompareTo(a.LastPlayedUtc));
         return worlds;

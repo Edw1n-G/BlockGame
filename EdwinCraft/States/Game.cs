@@ -92,7 +92,6 @@ public class Game : IStates
     private readonly HudState _hud = new();
     /// <summary>Time of day and weather clock; advanced on the simulation tick, saved in world.json.</summary>
     private WorldClock _clock = null!;
-    private System.Diagnostics.Stopwatch? _sinceDeath;
     // Short message in the middle of the screen (sleeping) and when it was shown.
     private string? _notice;
     private System.Diagnostics.Stopwatch? _sinceNotice;
@@ -152,6 +151,8 @@ public class Game : IStates
         _chunkProvider = _context.ChunkProvider;
 
         _player = new PlayerCharacter(benchmark ? ScriptedMovementInput.StartPosition : PlayerStartPosition, _inputManager, _context.World, _context.Physics, _context.Rules);
+        _player.CanFly = settings.CanFly || benchmark;
+        _player.Health.Difficulty = settings.Difficulty;
         _playerCamera = _player.Camera;
         float startTime = savedWorld?.TimeOfDay ?? DayCycle.StartTime;
         if (_context.ChunkStore is { } store && PlayerSave.TryLoad(store.Directory) is { } saved)
@@ -166,8 +167,6 @@ public class Game : IStates
         _player.CraftingStations = _recipes.Where(r => r.Station != 0).Select(r => r.Station).ToHashSet();
         _player.StationUsed += ToggleCrafting;
 
-        _sinceDeath = null;
-        _player.Respawned += () => _sinceDeath = System.Diagnostics.Stopwatch.StartNew();
         _notice = null;
         _player.Slept += OnSlept;
         _player.ToolBroke += OnToolBroke;
@@ -219,7 +218,9 @@ public class Game : IStates
             Resume = TogglePause,
             ReturnToMenu = ReturnToMenu,
             ShowWorldGraph = () => NodeEditorSession.Active?.ShowWorldGraph(),
-            Teleport = Teleport,
+            Teleport = settings.CanFly ? Teleport : null,
+            // On a server the difficulty is not one player's choice.
+            SetDifficulty = _multiplayer == null ? difficulty => settings.Difficulty = _player.Health.Difficulty = difficulty : null,
             Quit = () => WindowSetup.Window.Close()
         };
         _uiManager = new UIManager(_context, _chunkRequestor, _hud, _inputManager.Bindings, _pages, pauseMenu,
@@ -316,6 +317,7 @@ public class Game : IStates
             return true;
         });
         _systems.Add(_progress);
+        _player.Died = OnDied;
         _systems.Add(new ImpactEffects(_player, world, registry, _particles));
         _systems.Add(new EatingEffects(_player, registry, _particles));
         _conversations = new Conversations(registry, () => DayCycle.Nightness(_clock.Daylight) > 0.5f, () => _clock.RainIntensity > 0.1f);
@@ -434,12 +436,9 @@ public class Game : IStates
         if (_benchmark == null)
         {
             UpdateHud();
-            _uiIntegration.Run(ctx =>
-            {
-                _uiManager.Draw(ctx);
-                _inputManager.Typing = ctx.Ctx.TextEditFocused;
-            });
+            _uiIntegration.Run(ctx => _uiManager.Draw(ctx));
             _partTimer?.Stop(EdwinCraft.Diagnostics.GpuPart.Frame);
+            _inputManager.TypingText = _paused && _uiContext.TextEditFocused;
         }
         _screenshots?.AfterFrame();
         _benchmark?.DrawWork(_playerRenderer.Coverage!.Commands, _playerRenderer.Coverage.Faces);
@@ -464,7 +463,6 @@ public class Game : IStates
         hud.PlayerChunk = _playerCamera.GetChunkCoord(_playerCamera.Position);
         hud.IsWalking = _player.IsWalking;
         hud.Health = _player.Health;
-        hud.SecondsSinceDeath = _sinceDeath?.Elapsed.TotalSeconds;
         hud.Notice = _notice;
         hud.SecondsSinceNotice = _sinceNotice?.Elapsed.TotalSeconds;
         hud.Inventory = _player.IsWalking ? _player.Inventory : null;
@@ -646,6 +644,23 @@ public class Game : IStates
         TogglePause();
     }
 
+    /// <summary>Closes whatever is open and shows why the player died; they respawn when that page is closed, also by leaving the game.</summary>
+    private void OnDied()
+    {
+        _pages?.CloseAll();
+        if (_paused) TogglePause();
+        TogglePause();
+        _pages?.Open(new DeathPage(_player.Health.LastCause, _progress?.Progress.Stats.SecondsAlive ?? 0, _player.WakesAtBed, () =>
+        {
+            _player.Respawn();
+            if (_paused) TogglePause();
+        }, () =>
+        {
+            _pages.CloseAll();
+            ReturnToMenu();
+        }));
+    }
+
     /// <summary>J opens the goals and statistics from the game, which goes on once the page is closed.</summary>
     private void OpenGoalsFromGame()
     {
@@ -656,7 +671,7 @@ public class Game : IStates
 
     private void OpenGoals(Action? closed = null)
     {
-        if (_progress != null) _pages?.Open(new GoalsPage(_progress.Progress, _player.Inventory, _inputManager.Bindings, closed));
+        if (_progress != null) _pages?.Open(new GoalsPage(_progress.Progress, _player.Inventory, _inputManager.Bindings, _player.CanFly, closed));
     }
 
     private void TogglePause()
@@ -703,7 +718,7 @@ public class Game : IStates
     {
         if (_player == null || NodeEditorSession.Active?.LiveTreeApplied == true || _context?.ChunkStore is not { } store) return;
         _player.CaptureSave().TrySave(store.Directory);
-        (_world with { TimeOfDay = _clock.TimeOfDay, WeatherSeconds = _clock.WeatherSeconds }).TrySave(store.Directory);
+        (_world with { Difficulty = _context.Settings.Difficulty, TimeOfDay = _clock.TimeOfDay, WeatherSeconds = _clock.WeatherSeconds }).TrySave(store.Directory);
         foreach (var system in _systems) system.Save();
     }
 
@@ -719,6 +734,7 @@ public class Game : IStates
             _paused = false;
             _craftingOpen = false;
             _inventoryOpen = false;
+            if (_inputManager != null) _inputManager.TypingText = false;
             _pages?.CloseAll();
             _inputManager?.SetActionBindings(Actions.Close, () => WindowSetup.Window.Close());
             _benchmark?.Abort(_chunkProvider);

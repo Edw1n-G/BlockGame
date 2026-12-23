@@ -48,9 +48,18 @@ public interface ISessionRules
     /// <summary>Simulation ticks per second.</summary>
     int UpdateRate { get; }
     float PlayerMoveSpeed { get; }
+    /// <summary>Whether players may fly; without it they always walk. Kept with the world.</summary>
+    bool CanFly { get; }
+    /// <summary>How much the world hurts a walking player. Kept with the world.</summary>
+    Difficulty Difficulty { get; }
     /// <summary>Where worlds are saved; null saves nothing.</summary>
     string? SaveDirectory { get; }
 }
+
+/// <summary>
+/// How much the world hurts: nothing at all, half as much, normally, or half again as much and wounds only heal by eating.
+/// </summary>
+public enum Difficulty { Peaceful, Easy, Normal, Hard }
 
 /// <summary>Which blocks of keys a keyboard has: everything, no number pad, or only the main block.</summary>
 public enum KeyboardFormat { Full, Tenkeyless, Sixty }

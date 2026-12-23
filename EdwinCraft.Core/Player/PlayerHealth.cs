@@ -1,4 +1,9 @@
+using EdwinCraft.Core.Settings;
+
 namespace EdwinCraft.Core.Player;
+
+/// <summary>What hurt a player.</summary>
+public enum DamageCause { Other, Fall, Drowning, Burning, Hit }
 
 /// <summary>
 /// Survival basics for a walking player: health, fall damage, drowning, burning blocks (lava) and slow regeneration.
@@ -22,12 +27,18 @@ public sealed class PlayerHealth
     /// <summary>Touching a damaging block (lava) hurts at once and then every this many seconds.</summary>
     public const float ContactInterval = 0.5f;
 
+    /// <summary>Changes all damage, and whether wounds heal by themselves.</summary>
+    public Difficulty Difficulty { get; set; } = Difficulty.Normal;
+
     public float Health { get; private set; } = Max;
     public float Air { get; private set; } = MaxAir;
     public bool IsDead => Health <= 0;
 
     /// <summary>Seconds since the last damage; drives regeneration and the red damage flash.</summary>
     public float SinceDamage { get; private set; } = float.PositiveInfinity;
+
+    /// <summary>What the last damage came from; for the dead what they died of.</summary>
+    public DamageCause LastCause { get; private set; }
 
     /// <summary>Raised with the health lost (half hearts) whenever health drops.</summary>
     public event Action<float>? Damaged;
@@ -63,7 +74,7 @@ public sealed class PlayerHealth
             {
                 float blocks = start - feetY;
                 float damage = MathF.Floor(blocks - SafeFallBlocks);
-                if (damage > 0) TakeDamage(damage);
+                if (damage > 0) TakeDamage(damage, DamageCause.Fall);
             }
             _fallStartY = null;
         }
@@ -79,7 +90,7 @@ public sealed class PlayerHealth
                 while (_drownClock >= DrowningInterval && !IsDead)
                 {
                     _drownClock -= DrowningInterval;
-                    TakeDamage(DrowningDamage);
+                    TakeDamage(DrowningDamage, DamageCause.Drowning);
                 }
             }
         }
@@ -96,13 +107,13 @@ public sealed class PlayerHealth
             while (_contactClock >= ContactInterval && !IsDead)
             {
                 _contactClock -= ContactInterval;
-                TakeDamage(contactDamage * ContactInterval);
+                TakeDamage(contactDamage * ContactInterval, DamageCause.Burning);
             }
         }
         else _contactClock = ContactInterval;
 
         // Regeneration.
-        if (Health < Max && SinceDamage >= RegenDelay && !IsDead)
+        if (Health < Max && SinceDamage >= RegenDelay && !IsDead && Difficulty != Difficulty.Hard)
         {
             _regenClock += seconds;
             while (_regenClock >= RegenInterval && Health < Max)
@@ -114,12 +125,14 @@ public sealed class PlayerHealth
         else _regenClock = 0;
     }
 
-    /// <summary>Lowers health by <paramref name="amount"/> half hearts (never below 0).</summary>
-    public void TakeDamage(float amount)
+    /// <summary>Lowers health by <paramref name="amount"/> half hearts (never below 0), more or less by <see cref="Difficulty"/>.</summary>
+    public void TakeDamage(float amount, DamageCause cause = DamageCause.Other)
     {
+        amount *= Difficulty switch { Difficulty.Peaceful => 0, Difficulty.Easy => 0.5f, Difficulty.Hard => 1.5f, _ => 1 };
         if (amount <= 0 || IsDead) return;
         float lost = MathF.Min(amount, Health);
         Health -= lost;
+        LastCause = cause;
         SinceDamage = 0;
         _regenClock = 0;
         Damaged?.Invoke(lost);

@@ -120,4 +120,18 @@ public class PlayerHealthTests
         health.Restore(saved);
         Assert.Equal(expected, health.Health);
     }
+
+    [Fact]
+    public void RemembersWhatHurt()
+    {
+        var health = new PlayerHealth();
+        Fall(health, 20, 10);
+        Assert.Equal(DamageCause.Fall, health.LastCause);
+        health.Update(Step, 0, true, false, false, contactDamage: 4);
+        Assert.Equal(DamageCause.Burning, health.LastCause);
+        health.TakeDamage(100, DamageCause.Hit);
+        // The dead are not hurt again.
+        health.TakeDamage(1, DamageCause.Fall);
+        Assert.Equal(DamageCause.Hit, health.LastCause);
+    }
 }

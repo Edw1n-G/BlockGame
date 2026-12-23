@@ -39,6 +39,8 @@ internal sealed class WorldsPanel(GameSettings settings, WorldLibrary library, A
                     if (panel.Button(T("menu.worlds.new")).Clicked && library.FreeSeed(settings.Worldtype) is { } fresh)
                     {
                         settings.Seed = fresh;
+                        // Not those of the world played last; the page with all worlds offers a choice.
+                        (settings.CanFly, settings.Difficulty) = (true, Difficulty.Normal);
                         play();
                         return;
                     }

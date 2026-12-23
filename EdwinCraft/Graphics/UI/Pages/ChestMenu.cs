@@ -10,12 +10,12 @@ namespace EdwinCraft.Graphics.UI.Pages;
 public sealed record ChestView(Inventory Contents, ChestMove Move, FurnaceView? Furnace = null);
 
 /// <summary>An open chest above the player's backpack and bar; stacks move between them like inside the inventory.</summary>
-internal sealed class ChestMenu(HudState hud, SlotPainter slots, KeyBindings bindings, HotbarActions hotbar) : IUiElement
+internal sealed class ChestMenu(HudState hud, SlotPainter slots, ItemInfo info, KeyBindings bindings, HotbarActions hotbar) : IUiElement
 {
     /// <summary>Three rows of slots with the gaps between them; more scroll.</summary>
     private const float ThreeRows = 3 * SlotPainter.Size + 12;
 
-    private readonly StackHand _hand = new(hud, slots, hotbar);
+    private readonly StackHand _hand = new(hud, slots, info, hotbar);
 
     public void Draw(Context ctx)
     {

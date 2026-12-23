@@ -188,7 +188,7 @@
   "goals.first": "Erstes Ziel: {0}",
   "goals.next": "Als Nächstes: {0}",
   "goals.reached": "Geschafft: {0}",
-  "goals.reached_many": "{0} Ziele geschafft",
+  "goals.reached_many": "{0} {0:plural:Ziel|Ziele} geschafft",
   "goals.title": "Ziele und Statistik",
   "language.name": "Deutsch",
   "hud.died": "Du bist gestorben",

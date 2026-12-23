@@ -198,6 +198,7 @@ public class Game : IStates
 
         //Egui.NET
         _uiContext = new Context();
+        LanguageFonts.Add(_uiContext, EdwinCraft.Core.Content.UiText.Language);
         _uiIntegration = new GameEguiIntegration(gpu, _uiContext, WindowSetup.Window, inputContext, _inputManager);
 
         // The requestor subscribes to player chunk changes and schedules terrain requests.

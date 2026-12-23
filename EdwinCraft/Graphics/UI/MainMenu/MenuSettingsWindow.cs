@@ -105,15 +105,19 @@ internal sealed class MenuSettingsWindow(GameSettings settings, Func<string?> cl
             });
     }
 
-    /// <summary>One button per language; it holds at once and is saved with the other settings.</summary>
+    /// <summary>All languages in a list; a choice holds at once and is saved with the other settings.</summary>
     private void DrawLanguages(Ui ui) => ui.Horizontal(row =>
     {
         row.Label(T("menu.settings.language"));
-        foreach (var (language, name) in _languages)
+        string current = _languages.FirstOrDefault(l => l.Language == Language).Name ?? Language;
+        ComboBox.FromIdSalt(new Id("language")).SelectedText(current).ShowUi(row, list =>
         {
-            if (!UiTheme.Choice(row, name, language == Language) || language == Language) continue;
-            settings.Language = language;
-            Load(language);
-        }
+            foreach (var (language, name) in _languages)
+            {
+                if (!UiTheme.Choice(list, name, language == Language) || language == Language) continue;
+                settings.Language = language;
+                Load(language);
+            }
+        });
     });
 }

@@ -40,10 +40,10 @@ internal sealed class GoalsPage(PlayerProgress progress, Inventory inventory, Ke
         float width = row.AvailableWidth / Numbers - row.Spacing.ItemSpacing.X;
         Number(row, width, T("stats.play_time"), PlayTime(stats.PlaySeconds));
         Number(row, width, T("stats.distance"), stats.Distance < 1000 ? T("stats.metres", stats.Distance) : T("stats.kilometres", stats.Distance / 1000));
-        Number(row, width, T("stats.broken"), stats.BlocksBroken.ToString("N0"));
-        Number(row, width, T("stats.placed"), stats.BlocksPlaced.ToString("N0"));
-        Number(row, width, T("stats.eaten"), stats.Eaten.ToString("N0"));
-        Number(row, width, T("stats.deaths"), stats.Deaths.ToString("N0"));
+        Number(row, width, T("stats.broken"), stats.BlocksBroken.ToString("N0", Culture));
+        Number(row, width, T("stats.placed"), stats.BlocksPlaced.ToString("N0", Culture));
+        Number(row, width, T("stats.eaten"), stats.Eaten.ToString("N0", Culture));
+        Number(row, width, T("stats.deaths"), stats.Deaths.ToString("N0", Culture));
     }));
 
     private static void Number(Ui row, float width, string name, string value) => row.Vertical(cell =>

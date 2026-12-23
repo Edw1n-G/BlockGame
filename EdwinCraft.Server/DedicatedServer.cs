@@ -85,6 +85,7 @@ public sealed class DedicatedServer : IDisposable
             _ => new PlayerSimState(spawnFeet, 0, false, 0, 0, true));
         Replication.EnableBlocks(_terrain.GetBlock, _terrain.SetBlock, registry.BlockCount, registry.CanStand);
         Replication.EnableSlowChanges(registry, _terrain.GetBlock);
+        Replication.EnableFluids(registry, _terrain.GetBlock);
         ushort bed = registry.GetRoleBlock(BlockRoles.Bed);
         Replication.IsBed = (x, y, z) => bed != 0 && _terrain.GetBlock(x, y, z) == bed;
         if (registry.GetRoleBlock(BlockRoles.Chest) is var chest and not 0)

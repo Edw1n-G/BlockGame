@@ -4,7 +4,7 @@ namespace EdwinCraft.Core.Rules;
 
 /// <summary>
 /// Lets fluids run into cells that become empty, one cell at a time (<see cref="BlockRules"/> reports the cells and
-/// ticks it). A connected body of <see cref="EndlessCells"/> cells or more (sea, lava lake) never runs dry: it fills the
+/// ticks it; on a server the server does, for everyone). A connected body of <see cref="EndlessCells"/> cells or more (sea, lava lake) never runs dry: it fills the
 /// opening, falls down shafts and spreads up to the block's <c>flow</c> range over the floor. A smaller one keeps its
 /// amount: its highest cell moves to the bottom, so a pond drains through a hole and a puddle can be cleared away.
 /// Fluids are always whole blocks and never rise. Where one kind would touch another, stone forms.
@@ -12,11 +12,13 @@ namespace EdwinCraft.Core.Rules;
 /// <param name="block">Block of a cell, or null while its chunk is not loaded.</param>
 /// <param name="set">Changes a cell.</param>
 /// <param name="stone">What two kinds of fluid turn into; 0 leaves the cell empty.</param>
-internal sealed class FluidFlow(BlockRegistry registry, Func<int, int, int, ushort?> block, Action<int, int, int, ushort> set, ushort stone)
+/// <param name="changesPerSecond">Most cells that change per second.</param>
+public sealed class FluidFlow(BlockRegistry registry, Func<int, int, int, ushort?> block, Action<int, int, int, ushort> set, ushort stone,
+    double changesPerSecond = FluidFlow.ChangesPerSecond)
 {
     /// <summary>Cells a body needs to count as endless. A spill over a flat floor (at most 113 cells at range 7) stays below.</summary>
     public const int EndlessCells = 128;
-    /// <summary>Changes per second, below the 40 block edits a server accepts from one player.</summary>
+    /// <summary>Changes per second in a local game.</summary>
     public const int ChangesPerSecond = 30;
     // Changes that may be saved up between ticks, and how many cells wait at most.
     private const int Burst = 4, MaxWaiting = 4096;
@@ -37,6 +39,9 @@ internal sealed class FluidFlow(BlockRegistry registry, Func<int, int, int, usho
     private double _now, _budget;
     private long _order;
 
+    /// <summary>Whether anything still flows.</summary>
+    public bool Busy => _waiting.Count > 0;
+
     /// <summary>A cell that has just become empty.</summary>
     public void Open(int x, int y, int z)
     {
@@ -55,7 +60,7 @@ internal sealed class FluidFlow(BlockRegistry registry, Func<int, int, int, usho
     {
         if (_waiting.Count == 0) return 0;
         _now += seconds;
-        _budget = Math.Min(_budget + seconds * ChangesPerSecond, Burst);
+        _budget = Math.Min(_budget + seconds * changesPerSecond, Burst);
         int changed = 0;
         while (_budget >= 1 && _waiting.TryPeek(out var step, out var priority) && priority.Due <= _now)
         {

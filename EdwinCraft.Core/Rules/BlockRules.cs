@@ -38,11 +38,17 @@ public sealed class BlockRules
     /// </summary>
     public event Action<int, int, int, ushort>? Changed;
 
+    /// <summary>
+    /// Whether fluids run into gaps made here. Off while a server runs them: it goes on when the player who dug walks away
+    /// or leaves, and two players at one gap do not both let the water in.
+    /// </summary>
+    public bool FluidsFlow { get; set; } = true;
+
     private void Set(int x, int y, int z, ushort block)
     {
         _world.SetBlock(x, y, z, block);
         Changed?.Invoke(x, y, z, block);
-        if (block == 0) _flow.Open(x, y, z);
+        if (block == 0 && FluidsFlow) _flow.Open(x, y, z);
     }
 
     /// <summary>
@@ -172,7 +178,7 @@ public sealed class BlockRules
         if (!_registry.IsTransparent(block) && _grass != 0 && _dirt != 0 && _world.GetBlockAt(x, y - 1, z) == _grass)
             Set(x, y - 1, z, _dirt);
         Settle(x, y, z);
-        if (_registry.IsFluid(block)) _flow.Placed(x, y, z);
+        if (_registry.IsFluid(block) && FluidsFlow) _flow.Placed(x, y, z);
     }
 
     /// <summary>

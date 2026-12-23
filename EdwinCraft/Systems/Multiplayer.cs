@@ -94,6 +94,7 @@ public sealed class Multiplayer : IGameSystem
         _replication = new PlayerReplicationClient(join.Client, world.IsSolidForMovement, world.IsFluid, shapeAt: world.ShapeAt);
         movement.NetworkDriven = true;
         rules.Changed += OnLocalChange;
+        rules.FluidsFlow = false;
         player.RespawnOnServer = SendRespawn;
         join.Client.PacketReceived += OnPacket;
         if (cast != null) cast.ServerNpcs = ServerNpcs;
@@ -337,6 +338,7 @@ public sealed class Multiplayer : IGameSystem
     public void Exit()
     {
         _rules.Changed -= OnLocalChange;
+        _rules.FluidsFlow = true;
         _player.RespawnOnServer = null;
         if (_cast != null) _cast.ServerNpcs = null;
         _join.Client.PacketReceived -= OnPacket;

@@ -140,6 +140,45 @@ public sealed class PlayerReplicationServer : IDisposable
         blocks.Changed += e => changes.Notice(e.X, e.Y, e.Z, e.Block);
     }
 
+    /// <summary>Water and lava that run into gaps; null until <see cref="EnableFluids"/>.</summary>
+    public Core.Rules.FluidFlow? Fluids { get; private set; }
+
+    /// <summary>Cells that fluids change per second, for all players together.</summary>
+    public const double FluidChangesPerSecond = 120;
+    /// <summary>Fluids stop this far from every player, in blocks along each axis, like at the edge of the loaded world in a local game.</summary>
+    public const float FluidReach = 128;
+
+    /// <summary>Lets fluids run into the gaps that players make in this server's world. Call it after <see cref="EnableBlocks"/>.</summary>
+    public void EnableFluids(Core.Blocks.BlockRegistry registry, Func<int, int, int, ushort> getBlock)
+    {
+        var blocks = Blocks!;
+        var fluids = Fluids = new Core.Rules.FluidFlow(registry, (x, y, z) => IsNearAPlayer(x, y, z) ? getBlock(x, y, z) : null,
+            (x, y, z, block) => blocks.Change(new BlockChange(x, y, z, block)), registry.GetRoleBlock(Core.Blocks.BlockRoles.Stone), FluidChangesPerSecond);
+        blocks.Edited += e =>
+        {
+            FindFeet();
+            if (e.Block == 0) fluids.Open(e.X, e.Y, e.Z);
+            else if (registry.IsFluid(e.Block)) fluids.Placed(e.X, e.Y, e.Z);
+        };
+    }
+
+    // Where the players are, looked up once per tick: a step of the fluids asks for hundreds of cells.
+    private readonly List<System.Numerics.Vector3> _feet = new();
+
+    private void FindFeet()
+    {
+        _feet.Clear();
+        foreach (var player in Network.Players)
+            if (Players.StateOf(player.PlayerId) is { } state) _feet.Add(state.Feet);
+    }
+
+    private bool IsNearAPlayer(int x, int y, int z)
+    {
+        foreach (var feet in _feet)
+            if (Math.Abs(x - feet.X) <= FluidReach && Math.Abs(y - feet.Y) <= FluidReach && Math.Abs(z - feet.Z) <= FluidReach) return true;
+        return false;
+    }
+
     /// <summary>The time of day and weather everyone follows; null until <see cref="EnableClock"/> (then every player keeps an own time).</summary>
     public ServerClock? Clock { get; private set; }
 
@@ -183,6 +222,11 @@ public sealed class PlayerReplicationServer : IDisposable
             Players.Step();
             Blocks?.Advance(_tick.StepSeconds);
             SlowChanges?.Tick(_tick.StepSeconds);
+            if (Fluids is { Busy: true } fluids)
+            {
+                FindFeet();
+                fluids.Tick(_tick.StepSeconds);
+            }
             Chests?.Advance(_tick.StepSeconds);
             Combat.Advance(_tick.StepSeconds);
             Chat.Advance(_tick.StepSeconds);

@@ -56,6 +56,8 @@ public sealed class ServerBlocks
 
     /// <summary>Raised after a player's accepted or a restored edit changed the world.</summary>
     public event Action<BlockChange>? Changed;
+    /// <summary>Raised after a player's accepted edit changed the world; not for restored edits and the server's own changes.</summary>
+    public event Action<BlockChange>? Edited;
 
     /// <summary>A change the server makes by itself: kept and sent to everyone like an edit.</summary>
     public void Change(BlockChange change)
@@ -84,6 +86,7 @@ public sealed class ServerBlocks
                 _edits[(change.X, change.Y, change.Z)] = change.Block;
                 _accepted.Add((change.X, change.Y, change.Z));
                 Changed?.Invoke(change);
+                Edited?.Invoke(change);
             }
             else
             {

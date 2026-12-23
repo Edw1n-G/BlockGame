@@ -2,6 +2,7 @@
   "name": "Wheat Seeds",
   "tags": [
     "tag:block",
+    "tag:fodder",
     "tag:not_on_starting_hotbar"
   ],
   // Now and then in dug up grass. On dirt, grass or a field they become a plant.

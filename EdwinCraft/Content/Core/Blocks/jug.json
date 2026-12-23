@@ -1,0 +1,20 @@
+{
+  "name": "Jug",
+  "tags": [
+    "tag:block",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.1,
+    "isSolid": false,
+    "isTransparent": true,
+    "small": true,
+    "falls": true,
+    "sound": "stone"
+  },
+  "textures": {
+    "top": "core:jug_top",
+    "bottom": "core:jug",
+    "sides": "core:jug"
+  }
+}

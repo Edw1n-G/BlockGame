@@ -24,10 +24,13 @@ public sealed class ServerNpcs
     private readonly List<Vector3> _feet = [];
     private readonly List<bool> _food = [];
     private readonly Func<ushort, bool>? _isFood;
+    private readonly Func<ushort, string?>? _nameOf;
     private readonly List<(int Attacker, int Npc)> _hits = [];
 
-    public ServerNpcs(NpcPopulation population, ServerPlayers players, ServerCombat combat, Func<ushort, bool>? isFood = null)
+    public ServerNpcs(NpcPopulation population, ServerPlayers players, ServerCombat combat, Func<ushort, bool>? isFood = null,
+        Func<ushort, string?>? nameOf = null)
     {
+        _nameOf = nameOf;
         _isFood = isFood;
         _population = population;
         _players = players;
@@ -66,7 +69,7 @@ public sealed class ServerNpcs
                 var feet = npc.Body.Position;
                 float distance = new Vector2(feet.X - state.Feet.X, feet.Z - state.Feet.Z).Length();
                 if (distance <= ViewDistance && _kinds.TryGetValue(npc.Animator.Model, out byte kind))
-                    near.Add((distance, new WireNpc(npc.Id, kind, feet, npc.Yaw, npc.Action, (byte)Math.Clamp(npc.Health, 0, 255), npc.KnockedOut)));
+                    near.Add((distance, new WireNpc(npc.Id, kind, feet, npc.Yaw, npc.Action, (byte)Math.Clamp(npc.Health, 0, 255), npc.KnockedOut, npc.HasProduct)));
             }
         if (near.Count > Protocol.MaxNpcsPerSnapshot)
         {
@@ -88,8 +91,12 @@ public sealed class ServerNpcs
     public void Admit(ConnectedPlayer sender, NpcFeedPacket packet)
     {
         if (sender.ConnectionGeneration != packet.ConnectionGeneration || _players.StateOf(sender.PlayerId) is not { } giver) return;
-        if (_isFood?.Invoke(_players.HeldBy(sender.PlayerId)) != true || _population.Npcs.FirstOrDefault(n => n.Id == packet.NpcId) is not { } npc) return;
-        if (Reaches(sender, giver, npc)) npc.Feed();
+        if (_population.Npcs.FirstOrDefault(n => n.Id == packet.NpcId) is not { } npc) return;
+        ushort held = _players.HeldBy(sender.PlayerId);
+        bool fills = npc.Animator.Model.Npc.Product?.Into is { } into && _nameOf?.Invoke(held) == into;
+        if (!fills && _isFood?.Invoke(held) != true || !Reaches(sender, giver, npc)) return;
+        if (fills) npc.TakeProduct();
+        else npc.Feed();
     }
 
     // A hand reaches as far, and is as quick, as a fist.

@@ -228,7 +228,15 @@ public sealed class CharacterModel
             Weight = npc.Weight ?? 1, Biomes = biomes, Time = time,
             HomeRadius = npc.HomeRadius ?? NpcTraits.Default.HomeRadius, Voice = npc.Voice, Animal = npc.Animal ?? false, Resident = npc.Resident ?? false, Herd = npc.Herd ?? 1,
             Trades = [.. (npc.Trades ?? []).Select(Trade)],
+            Product = npc.Product == null ? null : Product(npc.Product, npc.Animal ?? false),
         };
+    }
+
+    private static NpcProduct Product(ProductFile product, bool animal)
+    {
+        if (!animal || string.IsNullOrWhiteSpace(product.Block) || !(product.Seconds > 0))
+            throw new FormatException("an npc product needs an animal, a block and seconds above 0");
+        return new NpcProduct(product.Block.Trim().ToLowerInvariant(), product.Seconds, string.IsNullOrWhiteSpace(product.Into) ? null : product.Into.Trim().ToLowerInvariant());
     }
 
     private static (string, int, (string, int)[]) Trade(TradeFile trade)
@@ -358,6 +366,14 @@ public sealed class CharacterModel
         public int? Herd { get; set; }
         public string? Voice { get; set; }
         public List<TradeFile>? Trades { get; set; }
+        public ProductFile? Product { get; set; }
+    }
+
+    private sealed class ProductFile
+    {
+        public string? Block { get; set; }
+        public float Seconds { get; set; }
+        public string? Into { get; set; }
     }
 
     private sealed class TradeFile

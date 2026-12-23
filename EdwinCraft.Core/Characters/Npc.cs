@@ -156,6 +156,21 @@ public sealed class Npc : Entity
         _health = MaxHealth;
         _fed = FedSeconds;
         IsTame = true;
+        ProductIn ??= Animator.Model.Npc.Product?.Seconds;
+        return true;
+    }
+
+    /// <summary>Seconds until it has something to give (<see cref="NpcTraits.Product"/>), 0 when it has; null until it is fed again.</summary>
+    public float? ProductIn { get; internal set; }
+
+    /// <summary>Whether it has something to give and is calm enough for that.</summary>
+    public bool HasProduct => ProductIn <= 0 && !KnockedOut && _flee <= 0;
+
+    /// <summary>Takes what it has to give; false when there is nothing now.</summary>
+    public bool TakeProduct()
+    {
+        if (!HasProduct) return false;
+        ProductIn = null;
         return true;
     }
 
@@ -228,6 +243,7 @@ public sealed class Npc : Entity
     protected override void Simulate(float seconds)
     {
         HurtFlash = Math.Max(0, HurtFlash - seconds * 3);
+        if (ProductIn is { } left) ProductIn = Math.Max(0, left - seconds);
         _push *= MathF.Exp(-KnockbackDecay * seconds);
         if (_knockedOut > 0)
         {

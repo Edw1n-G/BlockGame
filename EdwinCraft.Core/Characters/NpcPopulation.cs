@@ -98,6 +98,10 @@ public sealed class NpcPopulation
             if (npc.House is { } home) npc.SeeksShelter = IsShelterTime(home);
         bool night = _isNight?.Invoke() ?? false;
         foreach (var npc in _npcs) LookAround(npc, night, players, offerFood);
+        foreach (var npc in _npcs)
+            if (npc.HasProduct && npc.Body.OnGround && npc.Animator.Model.Npc.Product is { Into: null } product
+                && Lay?.Invoke((int)MathF.Floor(npc.Body.Position.X), (int)MathF.Floor(npc.Body.Position.Y + 0.01f), (int)MathF.Floor(npc.Body.Position.Z), product.Block) == true)
+                npc.TakeProduct();
         if (_timeOfDay != null) _village.Update(seconds, _npcs, _timeOfDay());
         _untilSpawn -= seconds;
         if (_untilSpawn > 0 || _kinds.Count == 0) return;
@@ -146,18 +150,21 @@ public sealed class NpcPopulation
             SpawnHerd(kind, feet, Math.Min(kind.Npc.Herd, kind.Npc.Animal ? animalRoom : peopleRoom));
     }
 
+    /// <summary>Puts the block with this name where an animal laid it; false when the cell is not free, then it tries on elsewhere.</summary>
+    public Func<int, int, int, string, bool>? Lay { get; set; }
+
     // Fed animals that no player is near to.
     private readonly List<TameAnimal> _away = [];
 
     /// <summary>Every animal someone fed, those around the players and those far from them; they do not count in <see cref="MaxAnimals"/>.</summary>
-    public IReadOnlyList<TameAnimal> Tame => [.. _away, .. _npcs.Where(n => n.IsTame).Select(n => new TameAnimal(n.Kind, n.Body.Position))];
+    public IReadOnlyList<TameAnimal> Tame => [.. _away, .. _npcs.Where(n => n.IsTame).Select(n => new TameAnimal(n.Kind, n.Body.Position, n.ProductIn))];
 
     /// <summary>Takes over saved animals; each appears when a player comes near.</summary>
     public void RestoreTame(IEnumerable<TameAnimal> animals) => _away.AddRange(animals);
 
     private void Remember(Npc npc)
     {
-        if (npc.IsTame) _away.Add(new TameAnimal(npc.Kind, npc.Body.Position));
+        if (npc.IsTame) _away.Add(new TameAnimal(npc.Kind, npc.Body.Position, npc.ProductIn));
     }
 
     private void ReturnTame(Vector3 playerFeet) => _away.RemoveAll(animal =>
@@ -167,7 +174,9 @@ public sealed class NpcPopulation
         if (GroundAt((int)MathF.Floor(animal.Feet.X), (int)MathF.Floor(animal.Feet.Z), (int)MathF.Floor(animal.Feet.Y) + 1, 6) is not { } feet) return false;
         // Exactly where it was, unless it was in the air.
         if (MathF.Abs(feet.Y - animal.Feet.Y) < 1) feet = animal.Feet;
-        Spawn(kind, feet).IsTame = true;
+        var npc = Spawn(kind, feet);
+        npc.IsTame = true;
+        if (kind.Npc.Product is { } product && animal.ProductIn is { } left) npc.ProductIn = Math.Clamp(left, 0, product.Seconds);
         return true;
     });
 

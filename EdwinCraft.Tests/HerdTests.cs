@@ -265,4 +265,82 @@ public class HerdTests
         finally { File.Delete(file); }
         Assert.Empty(AnimalStore.Load(file));
     }
+
+    private static readonly Vector3 Near = new(5, 0, 0);
+
+    private static NpcPopulation One(string product, List<string> laid, Func<bool> free)
+    {
+        var population = new NpcPopulation([Kind("hen", $$"""{ "animal": true, "product": {{product}} }""")], Ground, Nowhere, Ground, new Random(4))
+        {
+            MaxAnimals = 1,
+            Lay = (x, y, z, block) =>
+            {
+                if (!free()) return false;
+                laid.Add($"{block} at height {y}");
+                return true;
+            }
+        };
+        while (population.Npcs.Count == 0) population.Update(1, Vector3.Zero);
+        return population;
+    }
+
+    [Fact]
+    public void AFedHenLaysOneEgg_WhereThereIsRoom()
+    {
+        var laid = new List<string>();
+        bool free = true;
+        var population = One("""{ "block": "core:egg", "seconds": 20 }""", laid, () => free);
+        var hen = population.Npcs[0];
+        Pass(population, 30, Near);
+        Assert.Empty(laid);
+        Assert.True(hen.Feed());
+        Pass(population, 10, Near);
+        Assert.True(hen.Feed()); // Does not start the time again.
+        Pass(population, 8, Near);
+        Assert.Empty(laid);
+        free = false;
+        Pass(population, 10, Near);
+        Assert.Empty(laid);
+        free = true;
+        Pass(population, 30, Near);
+        Assert.Equal(["core:egg at height 0"], laid);
+    }
+
+    [Fact]
+    public void AFedCowKeepsHerMilkUntilSomeoneTakesIt_AlsoInASave()
+    {
+        var laid = new List<string>();
+        var population = One("""{ "block": "core:milk", "seconds": 5, "into": "core:jug" }""", laid, () => true);
+        var cow = population.Npcs[0];
+        Assert.False(cow.TakeProduct());
+        cow.Feed();
+        Pass(population, 2, Near);
+        string file = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        try
+        {
+            AnimalStore.Save(file, population.Tame);
+            Assert.InRange(Assert.Single(AnimalStore.Load(file)).ProductIn!.Value, 2.8f, 3.2f);
+        }
+        finally { File.Delete(file); }
+        Pass(population, 10, Near);
+        Assert.Empty(laid);
+        Assert.True(cow.TakeProduct());
+        Assert.False(cow.TakeProduct());
+        Assert.Null(Assert.Single(population.Tame).ProductIn);
+    }
+
+    [Theory]
+    [InlineData("""{ "animal": true, "product": { "block": "core:egg" } }""")]
+    [InlineData("""{ "product": { "block": "core:egg", "seconds": 5 } }""")]
+    public void ProductMistakes_AreReported(string npc) =>
+        Assert.Contains("product", Assert.Throws<FormatException>(() => Kind("hen", npc)).Message);
+
+    [Fact]
+    public void ShippedProductsAreRealBlocks()
+    {
+        using var session = new EdwinCraft.Core.Engine.EngineSession(new EdwinCraft.Core.Settings.GameSettings());
+        var products = Shipped.Values.Select(k => k.Npc.Product).OfType<NpcProduct>().ToList();
+        Assert.Equal(["core:egg", "core:milk"], products.Select(p => p.Block).Order());
+        Assert.All(products, p => Assert.True(session.BlockRegistry.TryGetBlockId(p.Block, out _) && (p.Into == null || session.BlockRegistry.TryGetBlockId(p.Into, out _))));
+    }
 }

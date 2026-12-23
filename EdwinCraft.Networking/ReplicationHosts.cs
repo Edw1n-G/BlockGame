@@ -111,7 +111,9 @@ public sealed class PlayerReplicationServer : IDisposable
 
     /// <summary>Runs <paramref name="population"/> on this server for all players.</summary>
     /// <param name="isFood">Whether a block in the hand of a player lures animals.</param>
-    public void EnableNpcs(Core.Characters.NpcPopulation population, Func<ushort, bool>? isFood = null) => Npcs = new ServerNpcs(population, Players, Combat, isFood);
+    /// <param name="nameOf">The name of a block, for what animals give into a jug.</param>
+    public void EnableNpcs(Core.Characters.NpcPopulation population, Func<ushort, bool>? isFood = null, Func<ushort, string?>? nameOf = null) =>
+        Npcs = new ServerNpcs(population, Players, Combat, isFood, nameOf);
 
     public NetworkServer Network { get; }
     public ServerPlayers Players { get; }

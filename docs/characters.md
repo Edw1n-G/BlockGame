@@ -214,6 +214,7 @@ Each NPC kind's `npc` block says where and when it appears; a kind without one s
 | `herd` | Most members that appear together, 1 to 8 (default 1). They stroll around one shared home, and a hit scares all of them. |
 | `voice` | Sound name of its call; default `npc_<name>`. |
 | `resident` | `true` when it may live in a house; default `false`. Every inhabited house gets one of these. |
+| `product` | What an animal gives after it was fed, e.g. `{ "block": "core:egg", "seconds": 150 }`: it lays the block on the ground. With `"into": "core:jug"` it waits until a player uses that block on it and gets the product for it. One feeding gives one product. |
 | `trades` | What it gives and wants for it, e.g. `[ { "gives": "core:apple", "count": 6, "wants": { "core:coal_ore": 2 } } ]`. |
 
 Shipped: villagers (most common) and the jester and official by day in open land, the witch in forests, meadows and snow,

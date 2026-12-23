@@ -70,7 +70,7 @@ public sealed class ClientNpcs
         foreach (var history in _npcs.Values)
         {
             var npc = Sample(history, tick, shown);
-            if (npc.Kind < _kinds.Count) yield return new NpcState(npc.Id, _kinds[npc.Kind], npc.Feet, npc.Yaw, npc.Action, npc.Health, npc.KnockedOut);
+            if (npc.Kind < _kinds.Count) yield return new NpcState(npc.Id, _kinds[npc.Kind], npc.Feet, npc.Yaw, npc.Action, npc.Health, npc.KnockedOut, npc.HasProduct);
         }
     }
 

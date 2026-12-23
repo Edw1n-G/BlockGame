@@ -9,7 +9,7 @@ namespace EdwinCraft.Systems;
 
 /// <summary>
 /// Feeding animals: the place button gives one the food in the hand (<see cref="Npc.Feed"/>). A walking player uses up
-/// one piece. The animals of a server are fed by the server (<see cref="Multiplayer.SendNpcFeed"/>).
+/// one piece. One that has milk fills the jug in the hand (<see cref="NpcProduct.Into"/>). The animals of a server are fed by the server (<see cref="Multiplayer.SendNpcFeed"/>).
 /// </summary>
 public sealed class Feeding(PlayerCharacter player, BlockRegistry registry, Func<Multiplayer?> multiplayer, Action<Vector3, string> playSound)
 {
@@ -17,7 +17,10 @@ public sealed class Feeding(PlayerCharacter player, BlockRegistry registry, Func
     public Action<bool>? UseOf(Entity entity)
     {
         ushort food = player.HeldBlockId;
-        if (entity.KnockedOut || !entity.Animator.Model.Npc.Animal || registry.GetFood(food) <= 0) return null;
+        if (entity.KnockedOut || !entity.Animator.Model.Npc.Animal) return null;
+        if (entity.Animator.Model.Npc.Product is { Into: { } into } product && registry.GetBlockName(food) == into)
+            return registry.TryGetBlockId(product.Block, out ushort filled) ? walking => Milk(entity, food, filled, walking) : null;
+        if (!registry.IsFodder(food)) return null;
         return walking =>
         {
             if (walking && player.Inventory.Count(food) == 0 || !Feed(entity)) return;
@@ -27,6 +30,21 @@ public sealed class Feeding(PlayerCharacter player, BlockRegistry registry, Func
             playSound(mouth, entity.Animator.Model.Npc.Voice ?? SoundLibrary.Voice(entity.Animator.Model.Name));
         };
     }
+
+    private void Milk(Entity animal, ushort jug, ushort filled, bool walking)
+    {
+        if (walking && player.Inventory.Count(jug) == 0 || !TakeProduct(animal)) return;
+        if (walking && player.Inventory.TryTake(jug)) player.Inventory.Add(filled);
+        playSound(animal.Body.Position + new Vector3(0, 0.4f, 0), "splash");
+    }
+
+    private bool TakeProduct(Entity animal) => animal switch
+    {
+        Npc own => own.TakeProduct(),
+        // The server says so in its next snapshot; until then a second click must not fill another jug.
+        RemoteNpc { HasProduct: true } shared when multiplayer()?.SendNpcFeed(shared.ServerId) == true => shared.TakeProduct(),
+        _ => false,
+    };
 
     private bool Feed(Entity animal) => animal switch
     {

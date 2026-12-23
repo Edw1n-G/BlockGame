@@ -132,6 +132,8 @@ public sealed class BlockContentTests : IDisposable
             .Select(role => registry.GetBlockName(registry.GetRoleBlock(role))!).ToHashSet();
         had.UnionWith(registry.Ores.Select(ore => registry.GetBlockName(ore.BlockId)!));
         had.UnionWith(EdwinCraft.Core.Vegetation.TreeSpecies.LoadAll().Select(tree => tree.Fruit).Where(fruit => fruit != ""));
+        // What fed animals give.
+        had.UnionWith(EdwinCraft.Core.Characters.CharacterModel.LoadContent().Values.Select(kind => kind.Npc.Product?.Block).OfType<string>());
         // What blocks give, what grows out of seeds and what is made of all that, until nothing new comes.
         for (int before = 0; before != had.Count;)
         {

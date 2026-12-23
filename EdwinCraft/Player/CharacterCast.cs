@@ -78,7 +78,7 @@ public sealed class CharacterCast
         Func<Vector3, float, IEnumerable<Residence>>? housesNear = null, Func<Vector3, bool>? badWeather = null, Func<float>? timeOfDay = null)
     {
         Models = models;
-        _isFood = block => registry.GetFood(block) > 0;
+        _isFood = registry.IsFodder;
         if (models.TryGetValue(CharacterModel.PlayerName, out var playerModel)) _player = new CharacterAnimator(playerModel);
         var kinds = CharacterModel.NpcKinds(models);
         if (kinds.Count == 0) return;
@@ -89,7 +89,16 @@ public sealed class CharacterCast
                 && world.IsSolidForMovement(x, y, z) && (leaves == 0 || world.GetBlockAt(x, y, z) != leaves),
             entities: Entities,
             // People open doors (DoorSwings shows it); animals stay out.
-            isSolidForPeople: (x, y, z) => world.IsSolidForMovement(x, y, z) && !registry.IsDoor(world.GetBlockAt(x, y, z)), biomeAt: biomeAt, isNight: isNight, housesNear: housesNear, badWeather: badWeather, shapeAt: world.ShapeAt, timeOfDay: timeOfDay);
+            isSolidForPeople: (x, y, z) => world.IsSolidForMovement(x, y, z) && !registry.IsDoor(world.GetBlockAt(x, y, z)), biomeAt: biomeAt, isNight: isNight, housesNear: housesNear, badWeather: badWeather, shapeAt: world.ShapeAt, timeOfDay: timeOfDay)
+        {
+            Lay = (x, y, z, name) =>
+            {
+                if (!world.Provider.IsChunkLoaded(EdwinCraft.Core.Terrain.ChunkData.WorldToChunkCoord(x, y, z)) || world.GetBlockAt(x, y, z) != 0
+                    || !registry.TryGetBlockId(name, out ushort laid)) return false;
+                world.SetBlock(x, y, z, laid);
+                return true;
+            }
+        };
     }
 
     /// <summary>

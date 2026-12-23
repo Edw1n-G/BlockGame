@@ -31,27 +31,6 @@ public class InputManagerTests
         Assert.Equal(3, calls);
     }
 
-    [Fact]
-    public void WhileTypingKeysAreLetters_ButTheMenuStillCloses()
-    {
-        var (manager, keyboard, mouse) = CreateInitializedManager();
-        var called = new List<Actions>();
-        foreach (var action in new[] { Actions.ToggleCrafting, Actions.Close, Actions.DestroyBlock })
-            manager.SetActionBindings(action, () => called.Add(action));
-        keyboard.PressKey(Key.W);
-        manager.Typing = true;
-        manager.KeyDown(keyboard, Key.E, 0);
-        Assert.Empty(called);
-        Assert.False(manager.IsActionPressed(Actions.Forward));
-        manager.KeyDown(keyboard, Key.Escape, 0);
-        mouse.RaiseDown(MouseButton.Left);
-        Assert.Equal([Actions.Close, Actions.DestroyBlock], called);
-        manager.Typing = false;
-        manager.KeyDown(keyboard, Key.E, 0);
-        Assert.Equal(Actions.ToggleCrafting, called[^1]);
-        Assert.True(manager.IsActionPressed(Actions.Forward));
-    }
-
     private static (InputManager manager, FakeKeyboard keyboard, FakeMouse mouse) CreateInitializedManager()
     {
         var manager = new InputManager();

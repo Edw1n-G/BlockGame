@@ -288,8 +288,21 @@ public class PlayerCharacter : IDisposable
         Health.Update(seconds, body.Position.Y, body.OnGround, body.InFluid,
             world.IsFluid((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z)),
             ContactDamage(body.Position, eye));
-        if (Health.IsDead) Respawn();
+        if (!Health.IsDead) return;
+        if (Died is not { } died) Respawn();
+        else if (!_waitsForRespawn)
+        {
+            _waitsForRespawn = true;
+            died();
+        }
     }
+
+    /// <summary>
+    /// Called once when the player dies. While it is set, they stay dead until <see cref="Respawn"/> is called; without
+    /// it they respawn at once.
+    /// </summary>
+    public Action? Died { get; set; }
+    private bool _waitsForRespawn;
 
     /// <summary>
     /// Puts a dead player back with full health. With a bed that still stands, on top of it and walking; otherwise at
@@ -298,6 +311,7 @@ public class PlayerCharacter : IDisposable
     /// </summary>
     public void Respawn()
     {
+        _waitsForRespawn = false;
         if (RespawnOnServer is { } ask)
         {
             Health.Reset();
@@ -315,6 +329,9 @@ public class PlayerCharacter : IDisposable
 
     /// <summary>While playing on a server: asks it to bring the dead player back, at the given bed if there is one.</summary>
     public Action<(int X, int Y, int Z)?>? RespawnOnServer { get; set; }
+
+    /// <summary>Whether a dead player comes back at their bed, as far as that is known.</summary>
+    public bool WakesAtBed => Bed != null && BedStands() != false;
 
     private bool _bedUnchecked;
 

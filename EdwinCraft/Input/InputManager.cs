@@ -36,7 +36,8 @@ public enum Actions
     ToggleLodColors,
     ToggleMinimap,
     ToggleCrafting,
-    ToggleInventory
+    ToggleInventory,
+    ToggleGoals
 }
 
 /// <summary>Maps keyboard and mouse input to semantic actions and registered callbacks.</summary>
@@ -105,8 +106,11 @@ public class InputManager
     /// </summary>
     public Action<InputButton>? RawInput { get; set; }
 
-    /// <summary>Whether the player is writing into a text field: keys are letters then, and only <see cref="Actions.Close"/> still works.</summary>
-    public bool Typing { get; set; }
+    /// <summary>
+    /// While a text field of a menu has the focus: keys write into it (Escape leaves it) and trigger no action, but the
+    /// mouse still does. Unlike <see cref="RawInput"/> nothing takes the keys instead.
+    /// </summary>
+    public bool TypingText { get; set; }
 
     /// <summary>Control-list rows with the current bindings (see <see cref="ActionCatalog.Rows"/>).</summary>
     public IReadOnlyList<(string Keys, string Label)> ControlRows(Func<ActionInfo, bool>? include = null) =>
@@ -134,7 +138,7 @@ public class InputManager
     
     // ==========================================================
     /// <summary>Whether a key or mouse button bound to the action is held (with its modifier, if it has one).</summary>
-    public bool IsActionPressed(Actions action) => Enabled && RawInput == null && !Typing && Bindings.IsHeld(action, _isDown);
+    public bool IsActionPressed(Actions action) => Enabled && RawInput == null && Bindings.IsHeld(action, _isDown);
 
     /// <summary>Whether a Shift key is held. For menus: the Egui package does not pass it on with clicks.</summary>
     public bool IsShiftHeld => Enabled && (IsDown(Key.ShiftLeft) || IsDown(Key.ShiftRight));
@@ -155,11 +159,11 @@ public class InputManager
             raw(button);
             return;
         }
+        if (TypingText && button.Key != null) return;
         foreach (var action in Bindings.TriggeredBy(button, _isDown))
         {
             // A callback can start a state change, which disables input for the rest.
             if (!Enabled) return;
-            if (Typing && button.Key != null && action != Actions.Close) continue;
             if (_actionBindings.TryGetValue(action, out var callback)) callback?.Invoke();
         }
     }

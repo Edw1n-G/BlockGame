@@ -75,6 +75,7 @@ public class Game : IStates
     private Multiplayer? _multiplayer;
     private Trees? _trees;
     private ChestStorage? _chests;
+    private ProgressTracker? _progress;
     private EdwinCraft.Graphics.Passes.CharacterPass? _characterPass;
 
     // The frame-rate independent simulation tick (GameSettings.UpdateRate, 60 Hz). Camera, input and visuals
@@ -88,7 +89,6 @@ public class Game : IStates
     private readonly HudState _hud = new();
     /// <summary>Time of day and weather clock; advanced on the simulation tick, saved in world.json.</summary>
     private WorldClock _clock = null!;
-    private System.Diagnostics.Stopwatch? _sinceDeath;
     // Short message in the middle of the screen (sleeping) and when it was shown.
     private string? _notice;
     private System.Diagnostics.Stopwatch? _sinceNotice;
@@ -159,8 +159,6 @@ public class Game : IStates
         _player.CraftingStations = _recipes.Where(r => r.Station != 0).Select(r => r.Station).ToHashSet();
         _player.StationUsed += ToggleCrafting;
 
-        _sinceDeath = null;
-        _player.Respawned += () => _sinceDeath = System.Diagnostics.Stopwatch.StartNew();
         _notice = null;
         _player.Slept += OnSlept;
         _player.ToolBroke += OnToolBroke;
@@ -202,6 +200,7 @@ public class Game : IStates
         _pages = new PageStack(_inputManager);
         var pauseMenu = new PauseMenu(_hud, settings)
         {
+            OpenGoals = () => OpenGoals(),
             OpenControls = () => _pages.Open(new ControlsPage(_inputManager.Bindings, settings)),
             KeepLiveTreeAsWorldGraph = () => NodeEditorSession.KeepLiveTreeAsWorldGraph(_context.Settings),
             Resume = TogglePause,
@@ -230,6 +229,7 @@ public class Game : IStates
         _inputManager.SetActionBindings(Actions.ToggleMinimap, () => Minimap.Visible = !Minimap.Visible);
         _inputManager.SetActionBindings(Actions.ToggleCrafting, ToggleCrafting);
         _inputManager.SetActionBindings(Actions.ToggleInventory, ToggleInventory);
+        _inputManager.SetActionBindings(Actions.ToggleGoals, OpenGoalsFromGame);
         // Escape pauses instead of closing the window; TryExit restores the close binding.
         _inputManager.SetActionBindings(Actions.Close, TogglePause);
         _inputManager.SetActionBindings(Actions.ToggleDebugUi, () => UIManager.ShowDebugUi = !UIManager.ShowDebugUi);
@@ -274,6 +274,14 @@ public class Game : IStates
             (position, sound) => _ambience?.PlayEffect(position, sound));
         _chests.Opened += () => { if (!_paused) TogglePause(); };
         _systems.Add(_chests);
+        _progress = new ProgressTracker(_player, registry, _context.ChunkStore?.Directory, text =>
+        {
+            if (_sinceNotice?.Elapsed.TotalSeconds < HudState.NoticeSeconds) return false;
+            ShowNotice(text);
+            return true;
+        });
+        _systems.Add(_progress);
+        _player.Died = OnDied;
         _systems.Add(new ImpactEffects(_player, world, registry, _particles));
         _systems.Add(new EatingEffects(_player, registry, _particles));
         _systems.Add(new Combat(_player, _characters, () => _multiplayer, (position, sound) => _ambience?.PlayEffect(position, sound)));
@@ -386,11 +394,8 @@ public class Game : IStates
         if (_benchmark == null)
         {
             UpdateHud();
-            _uiIntegration.Run(ctx =>
-            {
-                _uiManager.Draw(ctx);
-                _inputManager.Typing = ctx.Ctx.TextEditFocused;
-            });
+            _uiIntegration.Run(ctx => _uiManager.Draw(ctx));
+            _inputManager.TypingText = _paused && _uiContext.TextEditFocused;
         }
         var size = WindowSetup.Window.FramebufferSize;
         _screenshots?.AfterFrame(size.X, size.Y);
@@ -415,7 +420,6 @@ public class Game : IStates
         hud.PlayerChunk = _playerCamera.GetChunkCoord(_playerCamera.Position);
         hud.IsWalking = _player.IsWalking;
         hud.Health = _player.Health;
-        hud.SecondsSinceDeath = _sinceDeath?.Elapsed.TotalSeconds;
         hud.Notice = _notice;
         hud.SecondsSinceNotice = _sinceNotice?.Elapsed.TotalSeconds;
         hud.Inventory = _player.IsWalking ? _player.Inventory : null;
@@ -538,15 +542,19 @@ public class Game : IStates
         // On a server the clock belongs to everyone: it skips the night when all players sleep.
         bool asked = night && _multiplayer?.Sleep() == true;
         if (night && !asked) _clock.TimeOfDay = EdwinCraft.Core.Rules.Sleep.TimeAfterSleeping(_clock.TimeOfDay);
-        _notice = EdwinCraft.Core.Content.UiText.T(asked && _multiplayer!.HasOthers ? "hud.sleep_waiting" : night ? "hud.slept" : "hud.spawn_set");
+        ShowNotice(EdwinCraft.Core.Content.UiText.T(asked && _multiplayer!.HasOthers ? "hud.sleep_waiting" : night ? "hud.slept" : "hud.spawn_set"));
+    }
+
+    private void ShowNotice(string text)
+    {
+        _notice = text;
         _sinceNotice = System.Diagnostics.Stopwatch.StartNew();
     }
 
     private void OnToolBroke(Tool tool)
     {
         _ambience?.PlayEffect(_player.Camera.Position + _player.Camera.Front, "branch_snap");
-        _notice = EdwinCraft.Core.Content.UiText.T("hud.tool_broke", _context.BlockRegistry.GetDisplayName(tool.Id));
-        _sinceNotice = System.Diagnostics.Stopwatch.StartNew();
+        ShowNotice(EdwinCraft.Core.Content.UiText.T("hud.tool_broke", _context.BlockRegistry.GetDisplayName(tool.Id)));
     }
 
     /// <summary>E opens the crafting menu while walking (flying has every block) and closes it again.</summary>
@@ -569,6 +577,36 @@ public class Game : IStates
         _inventoryOpen = true;
         _craftingOpen = false;
         if (!_paused) TogglePause();
+    }
+
+    /// <summary>Closes whatever is open and shows why the player died; they respawn when that page is closed, also by leaving the game.</summary>
+    private void OnDied()
+    {
+        _pages?.CloseAll();
+        if (_paused) TogglePause();
+        TogglePause();
+        _pages?.Open(new DeathPage(_player.Health.LastCause, _progress?.Progress.Stats.SecondsAlive ?? 0, _player.WakesAtBed, () =>
+        {
+            _player.Respawn();
+            if (_paused) TogglePause();
+        }, () =>
+        {
+            _pages.CloseAll();
+            ReturnToMenu();
+        }));
+    }
+
+    /// <summary>J opens the goals and statistics from the game, which goes on once the page is closed.</summary>
+    private void OpenGoalsFromGame()
+    {
+        if (_paused) return;
+        TogglePause();
+        OpenGoals(() => { if (_paused) TogglePause(); });
+    }
+
+    private void OpenGoals(Action? closed = null)
+    {
+        if (_progress != null) _pages?.Open(new GoalsPage(_progress.Progress, _player.Inventory, _inputManager.Bindings, closed));
     }
 
     private void TogglePause()
@@ -622,6 +660,7 @@ public class Game : IStates
             _paused = false;
             _craftingOpen = false;
             _inventoryOpen = false;
+            if (_inputManager != null) _inputManager.TypingText = false;
             _pages?.CloseAll();
             _inputManager?.SetActionBindings(Actions.Close, () => WindowSetup.Window.Close());
             _benchmark?.Abort(_chunkProvider);

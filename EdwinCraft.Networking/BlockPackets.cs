@@ -16,7 +16,8 @@ public sealed record BlockEditsPacket(uint ConnectionGeneration, IReadOnlyList<B
 /// Server → client on the world channel: blocks as the server has them. Accepted edits of every player, corrections
 /// of this client's rejected edits, and after joining every edit made so far.
 /// </summary>
-public sealed record BlockChangesPacket(uint ConnectionGeneration, IReadOnlyList<BlockChange> Changes) : Packet
+/// <param name="Handled">How many of this client's own changes the server had looked at by then, see <see cref="OwnEdits"/>.</param>
+public sealed record BlockChangesPacket(uint ConnectionGeneration, uint Handled, IReadOnlyList<BlockChange> Changes) : Packet
 {
     public override PacketId Id => PacketId.BlockChanges;
 }

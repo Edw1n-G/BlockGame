@@ -98,6 +98,7 @@ public static class PacketCodec
                 WriteChanges(writer, p.ConnectionGeneration, p.Changes);
                 break;
             case BlockChangesPacket p:
+                writer.UInt(p.Handled);
                 WriteChanges(writer, p.ConnectionGeneration, p.Changes);
                 break;
             case TreeEditsPacket p:
@@ -243,7 +244,7 @@ public static class PacketCodec
             PacketId.InputBatch => ReadInputBatch(ref reader),
             PacketId.PlayerSnapshot => ReadSnapshot(ref reader),
             PacketId.BlockEdits => ReadChanges(ref reader, out uint eg) is { } edits ? new BlockEditsPacket(eg, edits) : null,
-            PacketId.BlockChanges => ReadChanges(ref reader, out uint cg) is { } changes ? new BlockChangesPacket(cg, changes) : null,
+            PacketId.BlockChanges => reader.UInt(out uint handled) && ReadChanges(ref reader, out uint cg) is { } changes ? new BlockChangesPacket(cg, handled, changes) : null,
             PacketId.TreeEdits => ReadTreeEvents(ref reader, out uint tg) is { } tree ? new TreeEditsPacket(tg, tree) : null,
             PacketId.TreeChanges => ReadTreeEvents(ref reader, out uint ug) is { } trees ? new TreeChangesPacket(ug, trees) : null,
             PacketId.ChestMove => reader.UInt(out uint mg) && reader.Int(out int mx) && reader.Int(out int my) && reader.Int(out int mz)

@@ -20,7 +20,7 @@ public class LargeWorldJoinTests
         server.PlayerJoined += player =>
         {
             for (int p = 0; p < packets; p++)
-                Assert.Equal(SendResult.Sent, server.Send(player, new BlockChangesPacket(player.ConnectionGeneration,
+                Assert.Equal(SendResult.Sent, server.Send(player, new BlockChangesPacket(player.ConnectionGeneration, 0,
                     [.. Enumerable.Range(0, Protocol.MaxBlockChangesPerPacket).Select(i => new BlockChange(i, p, 0, 1))])));
         };
         using var client = new NetworkClient(new LiteNetTransport(new NetworkOptions()), new NetworkOptions(), 5);
@@ -52,7 +52,7 @@ public class LargeWorldJoinTests
         Assert.NotNull(player);
 
         full.Full = true;
-        var packet = new BlockChangesPacket(player.ConnectionGeneration, new BlockChange[Protocol.MaxBlockChangesPerPacket]);
+        var packet = new BlockChangesPacket(player.ConnectionGeneration, 0, new BlockChange[Protocol.MaxBlockChangesPerPacket]);
         int sent = 0;
         while (server.Send(player, packet) == SendResult.Sent) sent++;
         Assert.InRange(sent * (long)PacketCodec.Encode(packet).Length, NetworkServer.MaxWaitingBytes / 2, NetworkServer.MaxWaitingBytes);

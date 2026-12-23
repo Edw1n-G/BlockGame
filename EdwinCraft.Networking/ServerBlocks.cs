@@ -27,8 +27,11 @@ public sealed class ServerBlocks
     private readonly Func<int, PlayerSimState?> _stateOf;
     private readonly Func<ushort, bool> _canStand;
     private readonly Dictionary<(int X, int Y, int Z), ushort> _edits = new();
-    private readonly List<BlockChange> _accepted = new();
-    private readonly Dictionary<int, List<BlockChange>> _corrections = new();
+    // Cells whose block changed, and cells per player that must be put right, since the last drain; the block is looked up
+    // then. A cell that changed twice goes out once, and a correction never carries a block that was replaced since.
+    private readonly HashSet<(int X, int Y, int Z)> _accepted = new();
+    private readonly Dictionary<int, HashSet<(int X, int Y, int Z)>> _corrections = new();
+    private readonly Dictionary<int, uint> _handled = new();
     private readonly Dictionary<int, (float Tokens, double At)> _buckets = new();
     private double _now;
 
@@ -53,6 +56,7 @@ public sealed class ServerBlocks
 
     public void Admit(ConnectedPlayer sender, BlockEditsPacket packet)
     {
+        _handled[sender.PlayerId] = HandledOf(sender.PlayerId) + (uint)packet.Changes.Count;
         if (_stateOf(sender.PlayerId) is not { } state) return;
         var eye = state.Eye;
         var bucket = _buckets.TryGetValue(sender.PlayerId, out var b) ? b : (EditBurst, _now);
@@ -67,13 +71,13 @@ public sealed class ServerBlocks
                 Changing?.Invoke(sender.PlayerId, change);
                 _setBlock(change.X, change.Y, change.Z, change.Block);
                 _edits[(change.X, change.Y, change.Z)] = change.Block;
-                _accepted.Add(change);
+                _accepted.Add((change.X, change.Y, change.Z));
             }
             else
             {
                 Rejected++;
                 if (!_corrections.TryGetValue(sender.PlayerId, out var list)) _corrections[sender.PlayerId] = list = new();
-                list.Add(change with { Block = _getBlock(change.X, change.Y, change.Z) });
+                list.Add((change.X, change.Y, change.Z));
             }
         }
         _buckets[sender.PlayerId] = (tokens, _now);
@@ -90,7 +94,11 @@ public sealed class ServerBlocks
     {
         _buckets.Remove(playerId);
         _corrections.Remove(playerId);
+        _handled.Remove(playerId);
     }
+
+    /// <summary>How many changes of this player were looked at so far, accepted or not.</summary>
+    public uint HandledOf(int playerId) => _handled.GetValueOrDefault(playerId);
 
     /// <summary>Every changed cell and its block, for saving.</summary>
     public IEnumerable<BlockChange> Edits => _edits.Select(e => new BlockChange(e.Key.X, e.Key.Y, e.Key.Z, e.Value));
@@ -108,22 +116,24 @@ public sealed class ServerBlocks
 
     /// <summary>Every edit so far, in packets, for a player who just joined.</summary>
     public IEnumerable<BlockChangesPacket> Backlog(ConnectedPlayer player) =>
-        Packets(player.ConnectionGeneration, _edits.Select(e => new BlockChange(e.Key.X, e.Key.Y, e.Key.Z, e.Value)));
+        Packets(player.ConnectionGeneration, HandledOf(player.PlayerId), _edits.Select(e => new BlockChange(e.Key.X, e.Key.Y, e.Key.Z, e.Value)));
 
-    /// <summary>Takes the edits accepted since the last call (for everyone) and the corrections per player.</summary>
+    /// <summary>Takes the cells changed since the last call (for everyone) and the corrections per player, with their blocks now.</summary>
     public (List<BlockChange> Accepted, Dictionary<int, List<BlockChange>> Corrections) Drain()
     {
-        var accepted = new List<BlockChange>(_accepted);
-        var corrections = new Dictionary<int, List<BlockChange>>(_corrections);
+        var accepted = _accepted.Select(Now).ToList();
+        var corrections = _corrections.ToDictionary(c => c.Key, c => c.Value.Select(Now).ToList());
         _accepted.Clear();
         _corrections.Clear();
         return (accepted, corrections);
+
+        BlockChange Now((int X, int Y, int Z) cell) => new(cell.X, cell.Y, cell.Z, _getBlock(cell.X, cell.Y, cell.Z));
     }
 
     /// <summary>Splits changes into packets of at most the protocol limit.</summary>
-    public static IEnumerable<BlockChangesPacket> Packets(uint generation, IEnumerable<BlockChange> changes)
+    public static IEnumerable<BlockChangesPacket> Packets(uint generation, uint handled, IEnumerable<BlockChange> changes)
     {
         foreach (var chunk in changes.Chunk(Protocol.MaxBlockChangesPerPacket))
-            yield return new BlockChangesPacket(generation, chunk);
+            yield return new BlockChangesPacket(generation, handled, chunk);
     }
 }

@@ -96,6 +96,11 @@ public sealed class DedicatedServer : IDisposable
         if (options.Npcs)
         {
             Replication.EnableNpcs(_npcs = CreateNpcs(settings), _registry.IsFodder, id => _registry.GetBlockName(id));
+            _npcs.Fields = FieldWork.In(_registry, _terrain.GetBlock, (x, y, z, plant) =>
+            {
+                Replication.Blocks!.Change(new BlockChange(x, y, z, plant));
+                Replication.SlowChanges!.Notice(x, y, z, plant);
+            });
             _npcs.Lay = (x, y, z, name) =>
             {
                 if (_terrain.GetBlock(x, y, z) != 0 || !_registry.TryGetBlockId(name, out ushort laid)) return false;
@@ -131,6 +136,8 @@ public sealed class DedicatedServer : IDisposable
     public ServerOptions Options { get; }
     public PlayerReplicationServer Replication { get; }
     public ulong Fingerprint { get; }
+    /// <summary>What the residents of villages do with their fields; null without NPCs.</summary>
+    public FieldWork? Fields => _npcs?.Fields;
     public Vector3 SpawnFeet { get; }
     public IReadOnlyList<PlayerReplicationClient> Bots => _bots;
 

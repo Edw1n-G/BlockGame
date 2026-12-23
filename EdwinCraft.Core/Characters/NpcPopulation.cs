@@ -214,6 +214,9 @@ public sealed class NpcPopulation
     /// <summary>Puts the block with this name where an animal laid it; false when the cell is not free, then it tries on elsewhere.</summary>
     public Func<int, int, int, string, bool>? Lay { get; set; }
 
+    /// <summary>What residents who have a field do with its plants; without it they do not work.</summary>
+    public FieldWork? Fields { get => _village.Fields; set => _village.Fields = value; }
+
     // Fed animals that no player is near to.
     private readonly List<TameAnimal> _away = [];
 

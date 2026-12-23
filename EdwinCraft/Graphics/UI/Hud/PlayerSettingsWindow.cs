@@ -34,6 +34,9 @@ internal sealed class PlayerSettingsWindow(GameSettings settings) : IUiElement
 
                 bool invert = settings.InvertMouseY;
                 if (ui.Checkbox(ref invert, T("settings.invert_mouse_y")).Changed) settings.InvertMouseY = invert;
+
+                bool hunger = settings.Hunger;
+                if (ui.Checkbox(ref hunger, T("settings.hunger")).Changed) settings.Hunger = hunger;
             });
     }
 }

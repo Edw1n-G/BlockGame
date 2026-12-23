@@ -25,6 +25,17 @@ public sealed class WorldManifestTests : IDisposable
     }
 
     [Fact]
+    public void WorldsFromBeforeHungerStayWithoutIt()
+    {
+        var settings = new GameSettings();
+        Assert.True(settings.Hunger);
+        (WorldManifest.From(settings) with { Hunger = null }).ApplyTo(settings);
+        Assert.False(settings.Hunger);
+        WorldManifest.From(new GameSettings()).ApplyTo(settings);
+        Assert.True(settings.Hunger);
+    }
+
+    [Fact]
     public void MissingBrokenOrNewerFilesLoadAsNull()
     {
         Assert.Null(WorldManifest.TryLoad(_dir.FullName));

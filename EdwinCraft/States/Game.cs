@@ -127,6 +127,9 @@ public class Game : IStates
         if (savedWorld is null && GameSettings.Current.MapSize == GameSettings.DefaultMapSize && GameSettings.Current.SaveDirectory is { } root &&
             Directory.Exists(ChunkStore.WorldDirectory(root, GameSettings.Current.Seed, GameSettings.Current.Worldtype)))
             GameSettings.Current.SetMapSize(GameSettings.LegacyMapSize);
+        // Hunger is for new worlds, whatever the world played last had; older ones keep the rules they were played with.
+        GameSettings.Current.Hunger = GameSettings.Current.SaveDirectory is not { } saves ||
+            !ChunkStore.HasSavedWorld(saves, GameSettings.Current.Seed, GameSettings.Current.Worldtype);
         savedWorld?.ApplyTo(GameSettings.Current);
         _world = savedWorld ?? WorldManifest.From(GameSettings.Current);
         // Wrap-around ("planet") world: configured before any chunk coordinate of this world exists.
@@ -472,6 +475,7 @@ public class Game : IStates
             else
             {
                 _playerMovement.MovementUpdate(deltaTime);
+                _player.Health.Hunger = _context.Settings.Hunger;
                 _player.UpdateHeldActions(deltaTime);
             }
             _particles?.Update(seconds, _context.World.IsSolidForMovement, _context.World.IsFluid);
@@ -586,7 +590,7 @@ public class Game : IStates
     {
         if (_player == null || NodeEditorSession.Active?.LiveTreeApplied == true || _context?.ChunkStore is not { } store) return;
         _player.CaptureSave().TrySave(store.Directory);
-        (_world with { TimeOfDay = _clock.TimeOfDay, WeatherSeconds = _clock.WeatherSeconds }).TrySave(store.Directory);
+        (_world with { Hunger = _context.Settings.Hunger, TimeOfDay = _clock.TimeOfDay, WeatherSeconds = _clock.WeatherSeconds }).TrySave(store.Directory);
         foreach (var system in _systems) system.Save();
     }
 

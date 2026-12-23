@@ -34,6 +34,8 @@ public sealed record WorldManifest
     public bool? Structures { get; init; }
     public bool Biomes { get; init; }
     public bool Water { get; init; }
+    /// <summary>Whether players get hungry; null in worlds made before hunger existed, which stay without it.</summary>
+    public bool? Hunger { get; init; }
     /// <summary>World time of day (see DayCycle), shared by everyone in the world.</summary>
     public float? TimeOfDay { get; init; }
     /// <summary>Seconds on the weather clock, so rain continues where it stopped.</summary>
@@ -55,6 +57,7 @@ public sealed record WorldManifest
         Structures = settings.Structures,
         Biomes = settings.Biomes,
         Water = settings.Water,
+        Hunger = settings.Hunger,
         TimeOfDay = timeOfDay,
         WeatherSeconds = weatherSeconds,
         CreatedUtc = createdUtc ?? DateTime.UtcNow
@@ -76,6 +79,7 @@ public sealed record WorldManifest
         settings.Structures = Structures ?? false;
         settings.Biomes = Biomes;
         settings.Water = Water;
+        settings.Hunger = Hunger ?? false;
     }
 
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };

@@ -154,6 +154,7 @@ public class Game : IStates
         _player = new PlayerCharacter(benchmark ? ScriptedMovementInput.StartPosition : PlayerStartPosition, _inputManager, _context.World, _context.Physics, _context.Rules);
         _player.CanFly = settings.CanFly || benchmark;
         _player.Health.Difficulty = settings.Difficulty;
+        _player.Health.Hunger = settings.Hunger;
         _playerCamera = _player.Camera;
         float startTime = savedWorld?.TimeOfDay ?? DayCycle.StartTime;
         if (_context.ChunkStore is { } store && PlayerSave.TryLoad(store.Directory) is { } saved)

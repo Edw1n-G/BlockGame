@@ -397,6 +397,7 @@ public class Game : IStates
         {
             UpdateHud();
             _uiIntegration.Run(ctx => _uiManager.Draw(ctx));
+            _inputManager.TypingText = _paused && _uiContext.TextEditFocused;
         }
         var size = WindowSetup.Window.FramebufferSize;
         _screenshots?.AfterFrame(size.X, size.Y);
@@ -645,6 +646,7 @@ public class Game : IStates
             _paused = false;
             _craftingOpen = false;
             _inventoryOpen = false;
+            if (_inputManager != null) _inputManager.TypingText = false;
             _pages?.CloseAll();
             _inputManager?.SetActionBindings(Actions.Close, () => WindowSetup.Window.Close());
             _benchmark?.Abort(_chunkProvider);

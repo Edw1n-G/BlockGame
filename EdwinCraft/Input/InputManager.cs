@@ -106,6 +106,12 @@ public class InputManager
     /// </summary>
     public Action<InputButton>? RawInput { get; set; }
 
+    /// <summary>
+    /// While a text field of a menu has the focus: keys write into it (Escape leaves it) and trigger no action, but the
+    /// mouse still does. Unlike <see cref="RawInput"/> nothing takes the keys instead.
+    /// </summary>
+    public bool TypingText { get; set; }
+
     /// <summary>Control-list rows with the current bindings (see <see cref="ActionCatalog.Rows"/>).</summary>
     public IReadOnlyList<(string Keys, string Label)> ControlRows(Func<ActionInfo, bool>? include = null) =>
         ActionCatalog.Rows(Bindings, include);
@@ -153,6 +159,7 @@ public class InputManager
             raw(button);
             return;
         }
+        if (TypingText && button.Key != null) return;
         foreach (var action in Bindings.TriggeredBy(button, _isDown))
         {
             // A callback can start a state change, which disables input for the rest.

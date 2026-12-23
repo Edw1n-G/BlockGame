@@ -39,6 +39,9 @@ public sealed class HudState
     /// <summary>How many lie in a slot of the walking player's bar; null for an empty slot and while flying.</summary>
     public int? CountOnBar(int slot) => Inventory?.Slots[slot] is { IsEmpty: false } stack ? stack.Count : null;
 
+    /// <summary>The place the player wants to find; null for none.</summary>
+    public Place? Target { get; set; }
+
     // Hotbar.
     public string SelectedBlockName { get; set; } = "";
     public ushort SelectedBlockId { get; set; }

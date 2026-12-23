@@ -45,6 +45,7 @@ public static class ActionCatalog
         new(Actions.HotbarSlot9, Key.Number9, null, "action.hotbar", ActionCategory.Blocks, "hint.wheel", "action.hotbar.slot"),
         new(Actions.ToggleCrafting, Key.E, null, "action.crafting", ActionCategory.Blocks),
         new(Actions.ToggleInventory, Key.I, null, "action.inventory", ActionCategory.Blocks),
+        new(Actions.ToggleGoals, Key.J, null, "action.goals", ActionCategory.View),
         new(Actions.ToggleMinimap, Key.M, null, "action.minimap", ActionCategory.View),
         new(Actions.Zoom, Key.C, null, "action.zoom", ActionCategory.View, "hint.hold"),
         new(Actions.ToggleThirdPerson, Key.F5, null, "action.third_person", ActionCategory.View),

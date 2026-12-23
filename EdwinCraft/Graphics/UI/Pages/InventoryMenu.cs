@@ -5,9 +5,9 @@ using static EdwinCraft.Core.Content.UiText;
 namespace EdwinCraft.Graphics.UI.Pages;
 
 /// <summary>The walking player's inventory: the backpack above the bar.</summary>
-internal sealed class InventoryMenu(HudState hud, SlotPainter slots, KeyBindings bindings, HotbarActions hotbar) : IUiElement
+internal sealed class InventoryMenu(HudState hud, SlotPainter slots, ItemInfo info, KeyBindings bindings, HotbarActions hotbar) : IUiElement
 {
-    private readonly StackHand _hand = new(hud, slots, hotbar);
+    private readonly StackHand _hand = new(hud, slots, info, hotbar);
 
     public void Draw(Context ctx)
     {

@@ -11,7 +11,9 @@
     "lightEmission": 13,
     // Breaking it gives a cold one.
     "gives": "core:furnace",
-    "sound": "stone"
+    "sound": "stone",
+    // Its fire crackles.
+    "hum": "fire_loop"
   },
   // Its job comes from roles.json ("furnace_lit"): what a furnace is while its fire burns.
   "textures": {

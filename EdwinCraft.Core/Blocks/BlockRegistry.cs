@@ -19,6 +19,7 @@ public class BlockRegistry : IDisposable
         public float ContactDamage { get; init; }
         public float Food { get; init; }
         public float Fuel { get; init; }
+        public string? Hum { get; init; }
         public string? Gives { get; init; }
         public bool Falls { get; init; }
         public int FlowRange { get; init; }
@@ -508,6 +509,7 @@ public class BlockRegistry : IDisposable
                 ContactDamage = Math.Max(0, block.Properties?.ContactDamage ?? 0),
                 Food = Math.Max(0, block.Properties?.Food ?? 0),
                 Fuel = Math.Max(0, block.Properties?.Fuel ?? 0),
+                Hum = NormalizeOptional(block.Properties?.Hum),
                 Gives = NormalizeOptional(block.Properties?.Gives),
                 Shape = block.Properties?.Small == true ? BlockShape.Small : BlockShape.Whole,
                 Falls = block.Properties?.Falls ?? false,
@@ -577,6 +579,7 @@ public class BlockRegistry : IDisposable
             Ore = null,
             // Two slabs from one block must not burn twice as long.
             Fuel = 0,
+            Hum = null,
             Gives = null,
             Shape = shape
         }));
@@ -660,6 +663,13 @@ public class BlockRegistry : IDisposable
     {
         if (!_initialized) InitializeHeadless();
         return blockId < _definitions.Count ? _definitions[blockId].Sound : null;
+    }
+
+    /// <summary>The loop heard near the block for as long as it is there (<c>properties.hum</c>, a file in Sounds), or null.</summary>
+    public string? GetHum(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].Hum : null;
     }
 
     /// <summary>The colour tint the shader gives the block's top texture (<c>properties.tint</c>: "grass" or "leaves"), or null.</summary>

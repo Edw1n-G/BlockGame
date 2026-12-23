@@ -35,7 +35,7 @@ public sealed class BlockContentTests : IDisposable
         Assert.Null(r.GetSoundMaterial(Id("core:grass")));
         Assert.Equal(Id("core:grass"), r.FirstWithTint("grass"));
         Assert.Equal(Id("core:tree_leaves"), r.FirstWithTint("leaves"));
-        Assert.Equal("Tree Leaves", r.GetDisplayName(Id("core:tree_leaves")));
+        Assert.Equal("Blätter", r.GetDisplayName(Id("core:tree_leaves")));
     }
 
     [Fact]

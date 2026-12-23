@@ -10,6 +10,7 @@ namespace EdwinCraft.Graphics.UI.MainMenu;
 /// <summary>The start menu's settings: view distance and what the next world is made of.</summary>
 internal sealed class MenuSettingsWindow(GameSettings settings, Func<string?> clipboard) : IUiElement
 {
+    private readonly IReadOnlyList<(string Language, string Name)> _languages = Languages();
     private bool _confirmReset;
     private string? _worldtypeText;
     private string? _worldtypeMessage;
@@ -20,9 +21,11 @@ internal sealed class MenuSettingsWindow(GameSettings settings, Func<string?> cl
     {
         if (!Visible) return;
         new Egui.Containers.Window(T("menu.settings.title"))
+            .Id(new Id("menu-settings")) // The title changes with the language.
             .Resizable((false, false))
             .Show(ctx, ui =>
             {
+                DrawLanguages(ui);
                 int dist = settings.RenderDistance;
                 if (ui.Add(new Egui.Widgets.Slider<int>(ref dist, GameSettings.MinimumRenderDistance, 40).Text(T("menu.settings.render_distance"))).Changed)
                 {
@@ -101,4 +104,16 @@ internal sealed class MenuSettingsWindow(GameSettings settings, Func<string?> cl
                 }
             });
     }
+
+    /// <summary>One button per language; it holds at once and is saved with the other settings.</summary>
+    private void DrawLanguages(Ui ui) => ui.Horizontal(row =>
+    {
+        row.Label(T("menu.settings.language"));
+        foreach (var (language, name) in _languages)
+        {
+            if (!UiTheme.Choice(row, name, language == Language) || language == Language) continue;
+            settings.Language = language;
+            Load(language);
+        }
+    });
 }

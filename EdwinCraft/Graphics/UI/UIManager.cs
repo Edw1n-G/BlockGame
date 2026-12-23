@@ -45,12 +45,13 @@ public sealed class UIManager
         _pauseMenu = pauseMenu;
         var settings = engine.Settings;
         var icons = new HotbarIcons();
-        _craftingMenu = new CraftingMenu(hud, engine.BlockRegistry, icons, bindings);
+        var info = new ItemInfo(engine.BlockRegistry, hud);
+        _craftingMenu = new CraftingMenu(hud, engine.BlockRegistry, icons, info, bindings);
         _furnaceMenu = new FurnaceMenu(hud, engine.BlockRegistry, icons, bindings);
         var slots = new SlotPainter(engine.BlockRegistry, icons);
-        _chestMenu = new ChestMenu(hud, slots, bindings, hotbar);
-        _inventoryMenu = new InventoryMenu(hud, slots, bindings, hotbar);
-        _blockCatalog = new BlockCatalog(hud, slots, bindings, hotbar);
+        _chestMenu = new ChestMenu(hud, slots, info, bindings, hotbar);
+        _inventoryMenu = new InventoryMenu(hud, slots, info, bindings, hotbar);
+        _blockCatalog = new BlockCatalog(hud, slots, info, bindings, hotbar);
         _bar = [new HotbarView(hud, slots), new ToolsView(hud, engine.BlockRegistry, icons)];
         _always = [new SurvivalView(hud)];
         _debug =

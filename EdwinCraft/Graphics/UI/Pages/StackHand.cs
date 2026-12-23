@@ -8,9 +8,10 @@ namespace EdwinCraft.Graphics.UI.Pages;
 /// The slots of an open menu and the stack that the mouse holds: draws them and turns clicks and drags into moves
 /// (<see cref="SlotMover"/> has the rules). Used between <see cref="Begin"/> and <see cref="End"/> each frame.
 /// </summary>
-internal sealed class StackHand(HudState hud, SlotPainter slots, HotbarActions hotbar)
+internal sealed class StackHand(HudState hud, SlotPainter slots, ItemInfo info, HotbarActions hotbar)
 {
     private readonly SlotMover _mover = new();
+    private readonly SearchField _search = new();
     private readonly List<(Rect Rect, int Slot, bool InChest)> _drawn = new();
     private ulong _lastFrame;
     private Inventory? _chest;
@@ -36,10 +37,11 @@ internal sealed class StackHand(HudState hud, SlotPainter slots, HotbarActions h
         for (int first = Inventory.HotbarSlots; first < carried.Slots.Count; first += Inventory.RowSlots) CarriedRow(ctx, parent, carried, first, move);
     }
 
-    /// <summary>The heading of the backpack with a button that sorts it.</summary>
+    /// <summary>The heading of the backpack with a search, which fades every other item, and a button that sorts it.</summary>
     public void BackpackHeading(Ui row, Inventory carried)
     {
         row.Label(T("inventory.backpack"));
+        _search.Draw(row);
         if (!row.Button(T("inventory.sort")).Clicked) return;
         _mover.Drop();
         carried.SortBackpack();
@@ -108,9 +110,9 @@ internal sealed class StackHand(HudState hud, SlotPainter slots, HotbarActions h
         // The held part is drawn at the mouse, so its slot shows the rest.
         int left = source ? Math.Max(0, stack.Count - held!.Value.Amount) : stack.Count;
         var response = slots.Draw(ctx, row, stack.Item, left > 0 ? left : null, Sense.ClickAndDrag, onBar ? slot + 1 : null,
-            source || held == null && onBar && slot == hud.SelectedSlot, faded: source && left == 0);
+            source || held == null && onBar && slot == hud.SelectedSlot, faded: source && left == 0 || !_search.IsEmpty && !info.Matches(stack.Item, _search.Text));
         _drawn.Add((response.Rect, slot, inChest));
-        if (!stack.IsEmpty && held == null) response.OnHoverText(slots.NameOf(stack.Item));
+        if (held == null) info.OnHover(response, stack.Item);
         if (response.DragStoppedBy(PointerButton.Primary)) _released = true;
         return response;
     }

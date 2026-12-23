@@ -54,6 +54,17 @@ public sealed class ServerBlocks
     /// <summary>Raised with the player just before an accepted edit changes the world.</summary>
     public event Action<int, BlockChange>? Changing;
 
+    /// <summary>Raised after a player's accepted edit changed the world; not for restored edits and the server's own changes.</summary>
+    public event Action<BlockChange>? Edited;
+
+    /// <summary>A change the server makes by itself: kept and sent to everyone like an edit.</summary>
+    public void Change(BlockChange change)
+    {
+        _setBlock(change.X, change.Y, change.Z, change.Block);
+        _edits[(change.X, change.Y, change.Z)] = change.Block;
+        _accepted.Add((change.X, change.Y, change.Z));
+    }
+
     public void Admit(ConnectedPlayer sender, BlockEditsPacket packet)
     {
         _handled[sender.PlayerId] = HandledOf(sender.PlayerId) + (uint)packet.Changes.Count;
@@ -72,6 +83,7 @@ public sealed class ServerBlocks
                 _setBlock(change.X, change.Y, change.Z, change.Block);
                 _edits[(change.X, change.Y, change.Z)] = change.Block;
                 _accepted.Add((change.X, change.Y, change.Z));
+                Edited?.Invoke(change);
             }
             else
             {

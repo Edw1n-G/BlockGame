@@ -164,6 +164,8 @@ public sealed class ChunkStore : IDisposable
                 // The disk takes files again, or took this one all along.
                 else if (failed.Count > 0) failed.RemoveWhere(c => WritePending(c, report: false));
             }
+            // An error here must not end the thread, and with it the game and every save that still waits.
+            catch (Exception ex) { Console.Error.WriteLine($"[ChunkStore] Something could not be saved: {ex}"); }
             finally { Interlocked.Decrement(ref _outstanding); }
         }
         // Nothing comes after this: the last chance for what is still missing.

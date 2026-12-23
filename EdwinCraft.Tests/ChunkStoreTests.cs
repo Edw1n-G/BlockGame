@@ -56,6 +56,18 @@ public sealed class ChunkStoreTests : IDisposable
     }
 
     [Fact]
+    public void AnErrorInOtherWorkDoesNotKeepLaterChunksFromTheDisk()
+    {
+        var store = new ChunkStore(_root, _registry);
+        var chunk = new ChunkData(new ChunkCoord(1, 2, 3, 0), MixedBlocks());
+        store.Enqueue(() => throw new ObjectDisposedException("a stream"));
+        store.Save(chunk);
+        store.Flush();
+        Assert.True(File.Exists(store.PathFor(chunk.Coord)));
+        store.Dispose();
+    }
+
+    [Fact]
     public void FileRoundTripsMixedSolidAndAirChunks()
     {
         var solid = new ushort[ChunkData.BlockCount];

@@ -65,6 +65,11 @@ public sealed class SafeFileTests : IDisposable
         queue.Dequeue()();
         Assert.Equal("ok 1", Read());
 
+        // A writer may close the stream, as a BinaryWriter does.
+        SafeFile.WriteLater(queue.Enqueue, () => SafeFile.Write(PathInFolder, s => { using var writer = new BinaryWriter(s); writer.Write("ok 1b"u8); }));
+        queue.Dequeue()();
+        Assert.Equal("ok 1b", Read());
+
         // Direct again, also after a save that failed.
         Assert.Throws<InvalidOperationException>(() => SafeFile.WriteLater(queue.Enqueue, () => throw new InvalidOperationException()));
         Write(state);

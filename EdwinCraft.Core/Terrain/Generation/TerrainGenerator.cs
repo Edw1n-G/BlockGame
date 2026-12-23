@@ -649,7 +649,9 @@ public class TerrainGenerator
                 ushort ground = blocks[ChunkData.ToIndex(x, y, z)];
                 if (ground == 0) continue;
                 if (ground != _sandId && ground != sand || y + height > 15 || chunkStartY + y < SeaLevel) break;
-                if (Structures?.Blocks(chunkStartX + x, chunkStartY + y + 1, chunkStartZ + z, 0) == true) break;
+                // Not in a doorway or a cavern's mouth.
+                if (Structures?.Blocks(chunkStartX + x, chunkStartY + y + 1, chunkStartZ + z, 2) == true) break;
+                if (Caverns?.Blocks(chunkStartX + x, chunkStartY + y + 1, chunkStartZ + z, 1) == true) break;
                 bool clear = true;
                 for (int h = 1; h <= height && clear; h++)
                 {

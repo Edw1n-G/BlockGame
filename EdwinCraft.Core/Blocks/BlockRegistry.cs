@@ -45,7 +45,7 @@ public class BlockRegistry : IDisposable
         public string? Bears { get; init; }
         // Set once all blocks have their IDs.
         public SlowChange? Becomes { get; set; }
-        public BlockGift? Gives { get; set; }
+        public BlockGift? Gift { get; set; }
         public IReadOnlyList<BlockDrop>? Drops { get; set; }
         public ushort Plant { get; set; }
         public ushort Seed { get; set; }
@@ -341,7 +341,7 @@ public class BlockRegistry : IDisposable
     public BlockGift? GiftOf(ushort blockId)
     {
         if (!_initialized) InitializeHeadless();
-        return blockId < _definitions.Count ? _definitions[blockId].Gives : null;
+        return blockId < _definitions.Count ? _definitions[blockId].Gift : null;
     }
 
     /// <summary>The dry and the wet form of a field (<c>properties.wet</c>), asked for either of them; null for other blocks.</summary>
@@ -714,8 +714,8 @@ public class BlockRegistry : IDisposable
                 throw new InvalidDataException($"{sourcePath}: \"becomes\" needs \"seconds\" above 0 and a tag \"over\".");
             definition.Becomes = new SlowChange(Named(next.Block, "becomes"), next.Seconds, NormalizeId(next.Over), next.Near == null ? null : NormalizeId(next.Near));
         }
-        if (properties.Gives is { } gift)
-            definition.Gives = new BlockGift(Named(gift.Block, "gives"), Named(gift.Into, "gives"), Named(gift.Leaves, "gives"));
+        if (properties.Gift is { } gift)
+            definition.Gift = new BlockGift(Named(gift.Block, "gift"), Named(gift.Into, "gift"), Named(gift.Leaves, "gift"));
         if (properties.Drops is { } drops)
             definition.Drops = drops.Select(d => d.Count is >= 1 and <= Player.Inventory.MaxCount
                 ? new BlockDrop(Named(d.Block, "drops"), d.Count, Math.Clamp(d.Chance, 0, 1))
@@ -768,7 +768,7 @@ public class BlockRegistry : IDisposable
             // Two slabs from one block must not burn twice as long.
             Fuel = 0,
             Hum = null,
-            Gives = null,
+            Gift = null,
             // The whole block's drops would make two of it out of two halves.
             Drops = null,
             Becomes = null,

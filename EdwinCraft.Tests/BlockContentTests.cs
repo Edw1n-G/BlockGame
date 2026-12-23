@@ -131,6 +131,8 @@ public sealed class BlockContentTests : IDisposable
         var had = BlockRoles.All.Where(role => role is not (BlockRoles.Bed or BlockRoles.Lava or BlockRoles.Water or BlockRoles.Furnace or BlockRoles.FurnaceLit or BlockRoles.FishingRod))
             .Select(role => registry.GetBlockName(registry.GetRoleBlock(role))!).ToHashSet();
         had.UnionWith(registry.Ores.Select(ore => registry.GetBlockName(ore.BlockId)!));
+        // Some ores give what is in them, not themselves.
+        had.UnionWith(registry.Ores.Select(ore => registry.GetBlockName(registry.GetGiven(ore.BlockId))!));
         had.UnionWith(EdwinCraft.Core.Vegetation.TreeSpecies.LoadAll().Select(tree => tree.Fruit).Where(fruit => fruit != ""));
         // What fed animals give.
         had.UnionWith(EdwinCraft.Core.Characters.CharacterModel.LoadContent().Values.Select(kind => kind.Npc.Product?.Block).OfType<string>());

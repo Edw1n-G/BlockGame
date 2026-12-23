@@ -36,7 +36,7 @@ internal sealed class CraftingMenu(HudState hud, BlockRegistry registry, HotbarI
                     // the search field does not move away while one types.
                     Egui.Containers.ScrollArea.Vertical.AutoShrink((false, false)).MaxHeight(ctx.ContentRect.Height * 0.5f).Show(menu, list =>
                     {
-                        bool any = _repairs.Draw(ctx, list, _onlyPossible, Matches);
+                        bool any = _repairs.Draw(ctx, list, _onlyPossible, tool => info.Matches(tool, _search.Text));
                         foreach (var recipe in hud.Recipes)
                         {
                             if (!_search.IsEmpty && !Found(recipe)) continue;
@@ -53,9 +53,7 @@ internal sealed class CraftingMenu(HudState hud, BlockRegistry registry, HotbarI
 
     /// <summary>A recipe is found by what it makes and by what it uses.</summary>
     private bool Found(Recipe recipe) =>
-        Matches(recipe.Output) || recipe.Inputs.Any(input => Matches(input.Block));
-
-    private bool Matches(ushort block) => info.Matches(block, _search.Text);
+        info.Matches(recipe.Output, _search.Text) || recipe.Inputs.Any(input => info.Matches(input.Block, _search.Text));
 
     private void Row(Context ctx, Ui list, Recipe recipe, Inventory? inventory, int most, bool atStation) => list.Horizontal(row =>
     {

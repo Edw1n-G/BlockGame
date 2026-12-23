@@ -11,7 +11,7 @@
     "isSolid": true,
     "isTransparent": false,
     "pollinates": 1.5,
-    "gives": { "block": "core:honey", "into": "core:jug", "leaves": "core:bee_hive" },
+    "gift": { "block": "core:honey", "into": "core:jug", "leaves": "core:bee_hive" },
     "drops": [
       { "block": "core:bee_hive" }
     ],

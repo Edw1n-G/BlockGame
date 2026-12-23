@@ -108,7 +108,7 @@ public static class BlockDefinitionLoader
         /// <summary>How fast plants near this block grow: 1.5 is half again as fast (bees).</summary>
         public float Pollinates { get; set; } = 1;
         /// <summary>What a player gets who uses the block with a certain thing in the hand (see <see cref="BlockGift"/>).</summary>
-        public GiftFile? Gives { get; set; }
+        public GiftFile? Gift { get; set; }
         /// <summary>For saplings: the fruit its tree shall have.</summary>
         public string? Bears { get; set; }
         /// <summary>For fields: the block this one is while there is water near it.</summary>

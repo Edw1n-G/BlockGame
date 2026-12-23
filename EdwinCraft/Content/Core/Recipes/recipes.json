@@ -64,6 +64,9 @@
   { "output": "core:iron_pickaxe", "count": 1, "station": "core:workbench", "inputs": { "core:iron_ingot": 3, "core:wood_planks": 2 } },
   { "output": "core:iron_axe", "count": 1, "station": "core:workbench", "inputs": { "core:iron_ingot": 3, "core:wood_planks": 2 } },
   { "output": "core:iron_shovel", "count": 1, "station": "core:workbench", "inputs": { "core:iron_ingot": 1, "core:wood_planks": 2 } },
+  { "output": "core:diamond_pickaxe", "count": 1, "station": "core:workbench", "inputs": { "core:diamond": 3, "core:wood_planks": 2 } },
+  { "output": "core:diamond_axe", "count": 1, "station": "core:workbench", "inputs": { "core:diamond": 3, "core:wood_planks": 2 } },
+  { "output": "core:diamond_shovel", "count": 1, "station": "core:workbench", "inputs": { "core:diamond": 1, "core:wood_planks": 2 } },
   // For the wool of a fed sheep.
   { "output": "core:shears", "count": 1, "station": "core:workbench", "inputs": { "core:iron_ingot": 2 } },
   { "output": "core:bed", "count": 1, "station": "core:workbench", "inputs": { "core:wood_planks": 3, "core:wool": 2 } },

@@ -79,7 +79,7 @@ public sealed class BlockRules
 
     /// <summary>
     /// What a walking player gets for breaking the block at (x, y, z), to be asked before <see cref="Break"/>: what its file's
-    /// <c>drops</c> say or the block itself (<see cref="ItemOf"/>), and the same for a plant that stands on it.
+    /// <c>drops</c> say or one of the block itself (<see cref="YieldOf"/>), and the same for a plant that stands on it.
     /// </summary>
     public IReadOnlyList<(ushort Block, int Count)> Yield(int x, int y, int z)
     {
@@ -91,7 +91,7 @@ public sealed class BlockRules
         void Collect(ushort block)
         {
             if (!IsCollectable(block)) return;
-            if (_registry.DropsOf(block) is not { } drops) { gained.Add((ItemOf(block), 1)); return; }
+            if (_registry.DropsOf(block) is not { } drops) { gained.Add((YieldOf(block), 1)); return; }
             foreach (var drop in drops)
                 if (_random.NextSingle() < drop.Chance) gained.Add((drop.Block, _random.Next(drop.Count) + 1));
         }
@@ -133,8 +133,14 @@ public sealed class BlockRules
     /// <summary>Tag of the blocks one can sow on without tilling them.</summary>
     public const string FieldTag = "tag:field";
 
-    /// <summary>The block a player gets for breaking or picking one: for an open door the closed one, for a hanging slab the lying one, for stairs those with the plain name, for a plant its seeds, else what the block's file says (<see cref="BlockRegistry.GetGiven"/>).</summary>
-    public ushort ItemOf(ushort block) => _registry.SeedOf(block) is var seed and not 0 ? seed : _registry.SlabOf(block) is { } slab ? slab.Bottom : _registry.StairsOf(block) is { } stairs ? stairs.Item : _registry.IsDoor(block) && !_registry.IsSolid(block) ? _registry.OtherDoor(block) : _registry.GetGiven(block);
+    /// <summary>
+    /// The form in which a player holds a block: for an open door the closed one, for a hanging slab the lying one, for stairs those
+    /// with the plain name, for a plant its seeds, for a burning furnace the cold one. An ore stays an ore, also when breaking it gives something else.
+    /// </summary>
+    public ushort ItemOf(ushort block) => _registry.SeedOf(block) is var seed and not 0 ? seed : _registry.SlabOf(block) is { } slab ? slab.Bottom : _registry.StairsOf(block) is { } stairs ? stairs.Item : _registry.IsDoor(block) && !_registry.IsSolid(block) ? _registry.OtherDoor(block) : _registry.GetGiven(block) is var given && _registry.CanStand(given) ? given : block;
+
+    /// <summary>What a player gets for breaking a block: its <see cref="ItemOf"/>, or the material its file names (<see cref="BlockRegistry.GetGiven"/>), like the diamond in an ore.</summary>
+    public ushort YieldOf(ushort block) => _registry.GetGiven(ItemOf(block));
 
     /// <summary>The door a block is part of, or null.</summary>
     public Door? DoorAt(int x, int y, int z) => Door.At(x, y, z, _world.GetBlockAt, _registry);

@@ -108,7 +108,29 @@ MATERIAL_THINGS = {"iron_ingot": ((206, 208, 216), """
 ................
 ................
 ................
+"""),
+                   "diamond": ((96, 214, 222), """
+................
+................
+................
+....++++++++....
+...+oo++++oo-...
+..+oo++++++oo-..
+..++++++++++--..
+..-ooo++++oo--..
+...-oo+++oo--...
+....-oo++o--....
+.....-o+o--.....
+......-o--......
+.......--.......
+................
+................
+................
 """)}
+
+# Ore: grains of this colour in the picture of the stone, at these dots of 16 (column, row).
+ORES = {"diamond_ore": ((104, 226, 232), [(2, 3), (3, 3), (3, 4), (10, 2), (11, 3), (10, 3), (6, 7), (7, 7), (7, 8), (12, 9), (13, 9),
+                                          (12, 10), (3, 11), (4, 12), (3, 12), (9, 13), (10, 12)])}
 
 BUCKET = """
 ................
@@ -137,7 +159,7 @@ BUCKET_WALL = "\n".join(["+" * 16] * 11 + ["o" * 10 + "-" * 6] * 4 + ["-" * 16])
 BUCKET_TOP = "\n".join(["+" * 16] * 6 + ["+" * 6 + "~" * 4 + "-" * 6] * 4 + ["-" * 16] * 6)
 
 HANDLE = (134, 96, 58)
-MATERIALS = {"wooden": (176, 134, 84), "stone": (132, 132, 138), "iron": (214, 218, 226)}
+MATERIALS = {"wooden": (176, 134, 84), "stone": (132, 132, 138), "iron": (214, 218, 226), "diamond": (96, 214, 222)}
 
 
 def paint(shape, head, handle=HANDLE, content=(0, 0, 0)):
@@ -163,6 +185,20 @@ def paint(shape, head, handle=HANDLE, content=(0, 0, 0)):
     return np.kron(img, np.ones((2, 2, 1)))
 
 
+def paint_ore(stone, colour, grains):
+    """Grains with a lit upper left and a dark lower right, in the stone's own picture."""
+    img = np.array(stone.convert("RGBA"), float)
+    for x, y in grains:
+        dot = img[y * 2:y * 2 + 2, x * 2:x * 2 + 2, :3]
+        dot[:] = colour
+        dot[0, 0] = np.minimum(np.array(colour) * 1.25 + 20, 255)
+        dot[1, 1] = np.array(colour) * 0.6
+        # Its shadow in the stone below, unless another grain lies there.
+        if (x, y + 1) not in grains:
+            img[y * 2 + 2, x * 2:x * 2 + 2, :3] *= 0.55
+    return img
+
+
 def main():
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else TEXTURES
     for material, colour in MATERIALS.items():
@@ -170,6 +206,9 @@ def main():
             Image.fromarray(np.clip(paint(shape, colour), 0, 255).astype(np.uint8), "RGBA").save(out / f"{material}_{kind}.png")
     for name, (colour, shape) in MATERIAL_THINGS.items():
         Image.fromarray(np.clip(paint(shape, colour), 0, 255).astype(np.uint8), "RGBA").save(out / f"{name}.png")
+    for name, (colour, grains) in ORES.items():
+        picture = paint_ore(Image.open(TEXTURES / "stone.png"), colour, grains)
+        Image.fromarray(np.clip(picture, 0, 255).astype(np.uint8), "RGBA").save(out / f"{name}.png")
     for name, content in BUCKETS.items():
         for end, shape in (("", BUCKET), ("_top", BUCKET_TOP)):
             picture = paint(shape, (176, 180, 190), handle=(120, 122, 130), content=content)

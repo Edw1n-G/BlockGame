@@ -67,10 +67,12 @@ public sealed record StructureSite(Structure Structure, int X, int FloorY, int Z
     public IReadOnlyList<(ushort Block, int Count)> LootAt(int x, int y, int z)
     {
         var loot = new List<(ushort, int)>();
-        foreach (var (block, count, chance) in Structure.Loot)
+        for (int entry = 0; entry < Structure.Loot.Count; entry++)
         {
-            // One roll per entry and place: its upper half decides whether, its lower half how many.
-            ulong roll = TerrainGenerator.TreeHash((int)Seed ^ loot.Count * 7919 ^ block * 31, x * 64 + y, z);
+            var (block, count, chance) = Structure.Loot[entry];
+            // One roll per entry and place, by its line in the file: block ids shift when blocks are added, and a chest
+            // someone has looked into would hold other things after an update. Its upper half decides whether, its lower half how many.
+            ulong roll = TerrainGenerator.TreeHash((int)Seed ^ entry * 7919, x * 64 + y, z);
             if ((roll >> 40) / (float)(1 << 24) < chance) loot.Add((block, 1 + (int)(roll % (ulong)count)));
         }
         return loot;

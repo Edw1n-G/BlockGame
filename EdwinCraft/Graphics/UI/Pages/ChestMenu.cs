@@ -30,9 +30,9 @@ internal sealed class ChestMenu(HudState hud, SlotPainter slots, KeyBindings bin
                     Rows(menu, "chest-slots", list => _hand.Chest(ctx, list, chest.Contents, chest.Move));
                     menu.Horizontal(row =>
                     {
-                        row.Label(T("chest.inventory"));
                         if (row.Button(T("chest.take_everything")).Clicked)
                             foreach (var (block, count) in chest.Contents.Items) chest.Move(block, -count);
+                        _hand.BackpackHeading(row, inventory);
                     });
                     Rows(menu, "carried-slots", list => _hand.Backpack(ctx, list, inventory, chest.Move));
                     menu.Separator();

@@ -52,7 +52,7 @@ public class BedTests
 
         // Flying (creative) builds on the bed as on any block.
         player.SelectSlot(0);
-        input.OnMouseClick(mouse, MouseButton.Right, Vector2.Zero);
+        input.OnMouseDown(mouse, MouseButton.Right);
         Assert.Equal(0, slept);
         Assert.Null(player.Bed);
         Assert.NotEqual(0, session.World.GetBlockAt(8, 1, 8));
@@ -60,7 +60,7 @@ public class BedTests
 
         // Walking uses it: no block is placed, the bed becomes the respawn point.
         player.ToggleWalkMode();
-        input.OnMouseClick(mouse, MouseButton.Right, Vector2.Zero);
+        input.OnMouseDown(mouse, MouseButton.Right);
         Assert.Equal(1, slept);
         Assert.Equal((8, 0, 8), player.Bed);
         Assert.Equal(0, session.World.GetBlockAt(8, 1, 8));

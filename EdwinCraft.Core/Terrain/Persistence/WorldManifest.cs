@@ -16,6 +16,8 @@ public sealed record WorldManifest
     public const int CurrentVersion = 1;
 
     public int Version { get; init; } = CurrentVersion;
+    /// <summary>What the player calls the world; null for no name.</summary>
+    public string? Name { get; init; }
     public int Seed { get; init; }
     /// <summary>The full encoded FastNoise2 node tree (the folder name only holds its hash).</summary>
     public string Worldtype { get; init; } = "";

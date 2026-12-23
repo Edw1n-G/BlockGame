@@ -82,7 +82,7 @@ public sealed class UIManager
             .Show(ctx, ui => { ui.Label("+"); });
         foreach (var element in _always) element.Draw(ctx);
         // The inventory and the chest show the bar themselves.
-        if (!_hud.InventoryOpen && _hud.Chest == null)
+        if (!_hud.InventoryOpen && (_hud.Chest == null || _hud.Chest.Furnace != null))
             foreach (var element in _bar) element.Draw(ctx);
         if (_hud.HasPlayer)
             _minimap.Draw(ctx, _engine.World, _engine.BlockRegistry, _hud.PlayerPosition, _hud.PlayerFront);

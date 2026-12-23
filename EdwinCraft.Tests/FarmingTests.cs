@@ -157,7 +157,7 @@ public sealed class FarmingTests : IDisposable
         player.ToggleWalkMode();
         player.SelectBlock("core:wheat_seeds");
         player.Inventory.Add(Id("wheat_seeds"), 1);
-        input.OnMouseClick(mouse, MouseButton.Right, Vector2.Zero);
+        input.OnMouseDown(mouse, MouseButton.Right);
         Assert.Equal(0, player.Inventory.Count(Id("wheat_seeds")));
         var (x, z) = (from i in Enumerable.Range(0, 256) where World.GetBlockAt(i / 16, 1, i % 16) != 0 select (i / 16, i % 16)).Single();
         World.SetBlock(x, 1, z, Id("wheat_ripe"));
@@ -202,11 +202,11 @@ public sealed class FarmingTests : IDisposable
         player.Health.TakeDamage(10);
         var aim = player.AimRay().HitPosition;
         World.SetBlock(aim.X, aim.Y, aim.Z, Id("stove"));
-        input.OnMouseClick(mouse, MouseButton.Right, Vector2.Zero);
+        input.OnMouseDown(mouse, MouseButton.Right);
         Assert.Equal((Id("apple"), 10f), (World.GetBlockAt(aim.X, aim.Y + 1, aim.Z), player.Health.Health));
         World.SetBlock(aim.X, aim.Y + 1, aim.Z, 0);
         World.SetBlock(aim.X, aim.Y, aim.Z, Id("dirt"));
-        input.OnMouseClick(mouse, MouseButton.Right, Vector2.Zero);
+        input.OnMouseDown(mouse, MouseButton.Right);
         Assert.Equal(14f, player.Health.Health);
     }
 

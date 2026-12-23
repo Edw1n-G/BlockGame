@@ -1,4 +1,5 @@
 using EdwinCraft.Core.Settings;
+using EdwinCraft.Core.Terrain.Persistence;
 using EdwinCraft.Graphics.UI;
 using EdwinCraft.Graphics.UI.Controls;
 using EdwinCraft.Graphics.UI.MainMenu;
@@ -47,7 +48,9 @@ public class Menu : IStates
         _pages = new PageStack(inputManager);
         _join = new JoinPanel(GameSettings.Current, Play);
         _settingsWindow = new MenuSettingsWindow(GameSettings.Current, inputManager.GetClipboardText);
-        _elements = [new WorldsPanel(GameSettings.Current, Play), _join, _settingsWindow, new ControlsHint(inputManager)];
+        var library = new WorldLibrary(GameSettings.Current.SaveDirectory ?? GameSettings.DefaultSaveDirectory);
+        var worlds = new WorldsPanel(GameSettings.Current, library, Play, () => _pages.Open(new WorldsPage(GameSettings.Current, library, Play)));
+        _elements = [worlds, _join, _settingsWindow, new ControlsHint(inputManager)];
 
         //Egui.NET
         var uiContext = new Context();

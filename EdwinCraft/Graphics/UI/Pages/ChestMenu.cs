@@ -41,6 +41,7 @@ internal sealed class ChestMenu(HudState hud, SlotPainter slots, ItemInfo info, 
         _hand.End(ctx, inventory, chest.Move);
     }
 
-    private static void Rows(Ui menu, string id, Action<Ui> content) =>
+    /// <summary>Rows of slots of which three are seen at once.</summary>
+    internal static void Rows(Ui menu, string id, Action<Ui> content) =>
         Egui.Containers.ScrollArea.Vertical.IdSalt(id).MaxHeight(ThreeRows).Show(menu, content);
 }

@@ -48,8 +48,8 @@ public sealed class UIManager
         var icons = new HotbarIcons();
         _craftingMenu = new CraftingMenu(hud, engine.BlockRegistry, icons, bindings);
         var slots = new SlotPainter(engine.BlockRegistry, icons);
+        _furnaceMenu = new FurnaceMenu(hud, engine.BlockRegistry, slots, bindings, hotbar);
         _chestMenu = new ChestMenu(hud, slots, bindings, hotbar);
-        _furnaceMenu = new FurnaceMenu(hud, engine.BlockRegistry, icons, bindings);
         _conversationMenu = new ConversationMenu(hud, engine.BlockRegistry, icons, bindings);
         _inventoryMenu = new InventoryMenu(hud, slots, bindings, hotbar);
         _blockCatalog = new BlockCatalog(hud, slots, bindings, hotbar);
@@ -81,8 +81,8 @@ public sealed class UIManager
             .Anchor(Align2.CenterCenter, new EVec2(0, 0))
             .Show(ctx, ui => { ui.Label("+"); });
         foreach (var element in _always) element.Draw(ctx);
-        // The inventory and the chest show the bar themselves.
-        if (!_hud.InventoryOpen && (_hud.Chest == null || _hud.Chest.Furnace != null))
+        // The inventory, the chest and the furnace show the bar themselves.
+        if (!_hud.InventoryOpen && _hud.Chest == null)
             foreach (var element in _bar) element.Draw(ctx);
         if (_hud.HasPlayer)
             _minimap.Draw(ctx, _engine.World, _engine.BlockRegistry, _hud.PlayerPosition, _hud.PlayerFront);

@@ -46,15 +46,21 @@ internal sealed class StackHand(HudState hud, SlotPainter slots, HotbarActions h
     }
 
     /// <summary>The slots of the open chest, at least three rows.</summary>
-    public void Chest(Context ctx, Ui parent, Inventory contents, ChestMove move)
+    public void Chest(Context ctx, Ui parent, Inventory contents, ChestMove move) =>
+        ChestSlots(ctx, parent, contents, Enumerable.Range(0, Math.Max(3 * Inventory.RowSlots, contents.Slots.Count)), Inventory.RowSlots, move);
+
+    /// <summary>Some slots of the open chest in rows of <paramref name="perRow"/>; one past its last stack is an empty one.</summary>
+    /// <param name="overlay">Draws on top of a slot, given its place and its item.</param>
+    public void ChestSlots(Context ctx, Ui parent, Inventory contents, IEnumerable<int> which, int perRow, ChestMove move, Action<Ui, Rect, ushort>? overlay = null)
     {
-        int count = Math.Max(3 * Inventory.RowSlots, contents.Slots.Count);
-        for (int first = 0; first < count; first += Inventory.RowSlots)
+        foreach (int[] slotsOfRow in which.Chunk(perRow).ToArray())
             parent.Horizontal(row =>
             {
-                for (int slot = first; slot < first + Inventory.RowSlots; slot++)
+                foreach (int slot in slotsOfRow)
                 {
+                    ushort item = At(contents, slot).Item;
                     var response = Slot(ctx, row, contents, slot, true, false);
+                    if (item != 0) overlay?.Invoke(row, response.Rect, item);
                     if (response.SecondaryClicked)
                     {
                         if (_mover.Held == null) _mover.Take(contents, slot, half: true, inChest: true);

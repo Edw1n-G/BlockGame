@@ -8,14 +8,15 @@ namespace EdwinCraft.Graphics.UI.Pages;
 /// <summary>The part of the crafting menu that makes worn tools like new: one row per worn tool, nothing at all without one.</summary>
 internal sealed class RepairRows(HudState hud, BlockRegistry registry, HotbarIcons icons)
 {
-    /// <summary>Draws the rows; returns whether there were any.</summary>
-    public bool Draw(Context ctx, Ui list, bool onlyPossible)
+    /// <summary>Draws the rows of the tools that <paramref name="matches"/> lets through; returns whether there were any.</summary>
+    public bool Draw(Context ctx, Ui list, bool onlyPossible, Func<ushort, bool> matches)
     {
         if (hud.Inventory is not { } inventory || hud.ToolWear is not { } wear) return false;
         bool any = false;
         // A list of its own, since a repair changes what it is made from.
         foreach (var repair in ToolRepair.For(registry.Tools, inventory, wear, hud.Recipes).ToArray())
         {
+            if (!matches(repair.Tool.Id)) continue;
             bool atStation = repair.Station == 0 || hud.Stations.Contains(repair.Station);
             bool can = atStation && repair.CanDo(inventory);
             if (onlyPossible && !can) continue;

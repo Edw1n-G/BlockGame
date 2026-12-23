@@ -7,6 +7,7 @@
   { "output": "core:water", "count": 1, "inputs": { "core:snow": 1 } },
   { "output": "core:lantern", "count": 1, "inputs": { "core:wood_planks": 3, "core:tree_leaves": 1 } },
   { "output": "core:lantern", "count": 4, "inputs": { "core:coal_ore": 1, "core:wood_planks": 1 } },
+  { "output": "core:lantern", "count": 4, "inputs": { "core:charcoal": 1, "core:wood_planks": 1 } },
   { "output": "core:iron_block", "count": 1, "station": "core:workbench", "inputs": { "core:iron_ingot": 4 } },
   { "output": "core:bed", "count": 1, "station": "core:workbench", "inputs": { "core:wood_planks": 3, "core:tree_leaves": 3 } },
   { "output": "core:tree_sapling", "count": 1, "inputs": { "core:tree_leaves": 4, "core:dirt": 1 } },
@@ -29,6 +30,8 @@
   { "output": "core:path", "count": 4, "inputs": { "core:dirt": 3, "core:stone": 1 } },
   { "output": "core:workbench", "count": 1, "inputs": { "core:wood_planks": 4 } },
   { "output": "core:furnace", "count": 1, "inputs": { "core:stone": 8 } },
+  // Takes a block of water or lava along.
+  { "output": "core:bucket", "count": 1, "station": "core:workbench", "inputs": { "core:iron_ingot": 3 } },
   { "output": "core:chest", "count": 1, "inputs": { "core:wood_planks": 8 } },
   { "output": "core:stove", "count": 1, "station": "core:workbench", "inputs": { "core:bricks": 4, "core:stone": 4 } },
   // Bakes to bread on a stove.

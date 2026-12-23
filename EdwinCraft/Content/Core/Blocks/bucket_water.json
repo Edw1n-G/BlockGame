@@ -1,0 +1,18 @@
+{
+  "name": "Water Bucket",
+  "tags": [
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    // Right click pours it out and leaves the empty bucket.
+    "bucket": { "fluid": "core:water", "empty": "core:bucket" },
+    "carriedOnly": true,
+    "small": true
+  },
+  "textures": {
+    // The front is its picture in the menus; the rest is seen in the hand.
+    "front": "core:bucket_water",
+    "top": "core:bucket_water_top",
+    "sides": "core:bucket_wall"
+  }
+}

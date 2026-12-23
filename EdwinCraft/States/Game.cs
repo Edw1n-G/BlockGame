@@ -434,7 +434,11 @@ public class Game : IStates
         if (_benchmark == null)
         {
             UpdateHud();
-            _uiIntegration.Run(ctx => _uiManager.Draw(ctx));
+            _uiIntegration.Run(ctx =>
+            {
+                _uiManager.Draw(ctx);
+                _inputManager.Typing = ctx.Ctx.TextEditFocused;
+            });
             _partTimer?.Stop(EdwinCraft.Diagnostics.GpuPart.Frame);
         }
         _screenshots?.AfterFrame();

@@ -19,7 +19,8 @@ public class Raycaster
     }
 
     /// <summary>Casts an Amanatides-Woo voxel ray from world coordinates, up to the requested distance.</summary>
-    public BlockResult CastBlockRay(Vector3D<float> start, Vector3D<float> direction, float maxDistance)
+    /// <param name="fluids">Whether it ends at a fluid too, instead of passing through.</param>
+    public BlockResult CastBlockRay(Vector3D<float> start, Vector3D<float> direction, float maxDistance, bool fluids = false)
     {
         direction = Vector3D.Normalize(direction);
 
@@ -50,7 +51,7 @@ public class Raycaster
             ushort blockId = _chunkProvider.GetBlockAt(x, y, z);
 
             // Every nonzero block ID except fluids is treated as solid.
-            if (blockId != 0 && (blockId >= _fluid.Length || !_fluid[blockId]) && !PassesDoor(x, y, z, blockId, start, direction, maxDistance)
+            if (blockId != 0 && (fluids || blockId >= _fluid.Length || !_fluid[blockId]) && !PassesDoor(x, y, z, blockId, start, direction, maxDistance)
                 && MeetsShape(x, y, z, blockId, start, direction, distanceTravelled, maxDistance, ref hitNormal, out float height))
             {
                 return new BlockResult

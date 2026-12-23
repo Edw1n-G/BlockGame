@@ -3,5 +3,6 @@
 [
   { "input": "core:iron_ore", "output": "core:iron_ingot", "seconds": 8 },
   { "input": "core:sand", "output": "core:glass", "seconds": 4 },
+  { "input": "core:tree_log", "output": "core:charcoal", "seconds": 8 },
   { "input": "core:dirt", "output": "core:bricks", "seconds": 4 }
 ]

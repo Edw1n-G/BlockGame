@@ -46,6 +46,7 @@ public sealed class Ambience : IGameSystem
         _clock = clock;
         player.BlockBroken += (position, id) => { if (settings.Sound) sound.PlayBreak(position, registry.GetSoundMaterial(id)); };
         player.BlockPlaced += (position, _) => { if (settings.Sound) sound.PlayPlace(position); };
+        player.BucketUsed += position => PlayEffect(position + new Vector3(0.5f), SoundLibrary.Bucket);
         player.Ate += _ => { if (settings.Sound) sound.PlayEating(player.Camera.Position); };
     }
 

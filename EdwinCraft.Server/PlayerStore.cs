@@ -60,6 +60,12 @@ public sealed class PlayerStore
     /// <summary>What the player had; null when nothing is known.</summary>
     public SavedBelongings? BelongingsOf(string name) => Entry(name)?.Belongings;
 
+    /// <summary>Whether somebody was here under this name.</summary>
+    public bool Knows(string name) => Entry(name) != null;
+
+    /// <summary>Deletes everything about a name; false when there is nothing.</summary>
+    public bool Forget(string name) => _players.RemoveAll(p => PlayerNames.Same(p.Name, name)) > 0;
+
     /// <summary>Whether the name is free or belongs to <paramref name="key"/>.</summary>
     public bool MayUse(string name, string key) => Entry(name)?.Key is not { } owner || owner == key;
 

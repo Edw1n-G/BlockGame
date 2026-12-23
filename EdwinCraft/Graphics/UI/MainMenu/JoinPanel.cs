@@ -48,6 +48,7 @@ internal sealed class JoinPanel(GameSettings settings, Action play) : IUiElement
     {
         RejectReason.NameTaken => T("menu.join.name_taken", _playerName.Trim()),
         RejectReason.InvalidName => T("menu.join.name_invalid"),
+        RejectReason.NotInvited => T("menu.join.not_invited"),
         RejectReason.ServerFull => T("menu.join.full"),
         RejectReason.ProtocolMismatch or RejectReason.ContentMismatch => T("menu.join.other_version", client.FailureReason ?? "?"),
         _ => T("menu.join.failed", client.FailureReason ?? "?"),

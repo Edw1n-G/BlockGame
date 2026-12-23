@@ -47,6 +47,7 @@ public class Menu : IStates
         
         _pages = new PageStack(inputManager);
         _join = new JoinPanel(GameSettings.Current, Play);
+        _join.TakeLost();
         _settingsWindow = new MenuSettingsWindow(GameSettings.Current, inputManager.GetClipboardText);
         var library = new WorldLibrary(GameSettings.Current.SaveDirectory ?? GameSettings.DefaultSaveDirectory);
         var worlds = new WorldsPanel(GameSettings.Current, library, Play, () => _pages.Open(new WorldsPage(GameSettings.Current, library, Play)));

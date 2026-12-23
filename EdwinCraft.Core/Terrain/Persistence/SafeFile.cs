@@ -21,12 +21,13 @@ public static class SafeFile
             Replace(path, write);
             return;
         }
-        // What is saved may change as soon as this returns, so only the file waits.
-        var contents = new MemoryStream();
-        write(contents);
+        // What is saved may change as soon as this returns, so only the file waits. Not the stream: a writer may have closed it.
+        var gathered = new MemoryStream();
+        write(gathered);
+        byte[] contents = gathered.ToArray();
         queue(() =>
         {
-            try { Replace(path, contents.WriteTo); }
+            try { Replace(path, stream => stream.Write(contents)); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 Console.Error.WriteLine($"[Saves] Could not save {path}: {e.Message}");

@@ -76,6 +76,7 @@ public class Game : IStates
     private Trees? _trees;
     private ChestStorage? _chests;
     private ProgressTracker? _progress;
+    private PlaceKeeper? _places;
     private EdwinCraft.Graphics.Passes.CharacterPass? _characterPass;
 
     // The frame-rate independent simulation tick (GameSettings.UpdateRate, 60 Hz). Camera, input and visuals
@@ -203,6 +204,7 @@ public class Game : IStates
         var pauseMenu = new PauseMenu(_hud, settings)
         {
             OpenGoals = () => OpenGoals(),
+            OpenPlaces = () => OpenPlaces(),
             OpenControls = () => _pages.Open(new ControlsPage(_inputManager.Bindings, settings)),
             KeepLiveTreeAsWorldGraph = () => NodeEditorSession.KeepLiveTreeAsWorldGraph(_context.Settings),
             Resume = TogglePause,
@@ -233,7 +235,8 @@ public class Game : IStates
         _inputManager.SetActionBindings(Actions.ToggleMinimap, () => Minimap.Visible = !Minimap.Visible);
         _inputManager.SetActionBindings(Actions.ToggleCrafting, ToggleCrafting);
         _inputManager.SetActionBindings(Actions.ToggleInventory, ToggleInventory);
-        _inputManager.SetActionBindings(Actions.ToggleGoals, OpenGoalsFromGame);
+        _inputManager.SetActionBindings(Actions.ToggleGoals, () => OpenFromGame(OpenGoals));
+        _inputManager.SetActionBindings(Actions.TogglePlaces, () => OpenFromGame(OpenPlaces));
         // Escape pauses instead of closing the window; TryExit restores the close binding.
         _inputManager.SetActionBindings(Actions.Close, TogglePause);
         _inputManager.SetActionBindings(Actions.ToggleDebugUi, () => UIManager.ShowDebugUi = !UIManager.ShowDebugUi);
@@ -285,6 +288,8 @@ public class Game : IStates
             return true;
         });
         _systems.Add(_progress);
+        _places = new PlaceKeeper(_player, _context.ChunkStore?.Directory);
+        _systems.Add(_places);
         _player.Died = OnDied;
         _systems.Add(new ImpactEffects(_player, world, registry, _particles));
         _systems.Add(new EatingEffects(_player, registry, _particles));
@@ -448,6 +453,7 @@ public class Game : IStates
         hud.NodeEditorStatus = NodeEditorSession.Active?.Status;
         hud.LiveTree = NodeEditorSession.LiveTree;
         hud.ShowingWorldGraph = NodeEditorSession.Active?.ShowingWorldGraph == true;
+        hud.Target = _places?.Places.Target;
         hud.ServerStatus = _multiplayer?.Status;
     }
 
@@ -586,6 +592,7 @@ public class Game : IStates
     /// <summary>Closes whatever is open and shows why the player died; they respawn when that page is closed, also by leaving the game.</summary>
     private void OnDied()
     {
+        _places?.Died(PlayerFeet);
         _pages?.CloseAll();
         if (_paused) TogglePause();
         TogglePause();
@@ -600,12 +607,24 @@ public class Game : IStates
         }));
     }
 
-    /// <summary>J opens the goals and statistics from the game, which goes on once the page is closed.</summary>
-    private void OpenGoalsFromGame()
+    /// <summary>A key opens a page from the game, which goes on once the page is closed.</summary>
+    private void OpenFromGame(Action<Action?> open)
     {
         if (_paused) return;
         TogglePause();
-        OpenGoals(() => { if (_paused) TogglePause(); });
+        open(() => { if (_paused) TogglePause(); });
+    }
+
+    private void OpenPlaces(Action? closed = null)
+    {
+        if (_places != null) _pages?.Open(new PlacesPage(_places.Places, PlayerFeet, _inputManager.Bindings, _player.CanFly ? TravelTo : null, closed));
+    }
+
+    private void TravelTo(Place place)
+    {
+        _player.Teleport(new Vector3(place.X + 0.5f, place.Y + EdwinCraft.Core.PhysicsSystem.PlayerBody.EyeHeight, place.Z + 0.5f));
+        _pages?.CloseAll();
+        if (_paused) TogglePause();
     }
 
     private void OpenGoals(Action? closed = null)
@@ -681,6 +700,7 @@ public class Game : IStates
             _multiplayer = null;
             _trees = null;
             _chests = null;
+            _places = null;
             _weather = null;
             _density = null;
             _ambience = null;

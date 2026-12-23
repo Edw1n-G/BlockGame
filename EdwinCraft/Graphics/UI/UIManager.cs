@@ -53,7 +53,7 @@ public sealed class UIManager
         _inventoryMenu = new InventoryMenu(hud, slots, info, bindings, hotbar);
         _blockCatalog = new BlockCatalog(hud, slots, info, bindings, hotbar);
         _bar = [new HotbarView(hud, slots), new ToolsView(hud, engine.BlockRegistry, icons)];
-        _always = [new SurvivalView(hud)];
+        _always = [new SurvivalView(hud), new CompassView(hud)];
         _debug =
         [
             new ThroughputView(engine.ChunkProvider),

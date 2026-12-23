@@ -34,6 +34,40 @@ public sealed class ChunkStoreTests : IDisposable
     }
 
     [Fact]
+    public void OtherWorkRunsOnTheWriterInOrderAndBeforeTheStoreCloses()
+    {
+        var threads = new List<int>();
+        bool chunkWasThere = false;
+        var store = new ChunkStore(_root, _registry);
+        var chunk = new ChunkData(new ChunkCoord(1, 2, 3, 0), MixedBlocks());
+        store.Save(chunk);
+        store.Enqueue(() =>
+        {
+            chunkWasThere = File.Exists(store.PathFor(chunk.Coord));
+            threads.Add(Environment.CurrentManagedThreadId);
+        });
+        store.Flush();
+        Assert.True(chunkWasThere);
+        store.Enqueue(() => { Thread.Sleep(20); threads.Add(Environment.CurrentManagedThreadId); });
+        store.Dispose();
+        Assert.Equal(2, threads.Count);
+        Assert.Equal(threads[0], threads[1]);
+        Assert.NotEqual(Environment.CurrentManagedThreadId, threads[0]);
+    }
+
+    [Fact]
+    public void AnErrorInOtherWorkDoesNotKeepLaterChunksFromTheDisk()
+    {
+        var store = new ChunkStore(_root, _registry);
+        var chunk = new ChunkData(new ChunkCoord(1, 2, 3, 0), MixedBlocks());
+        store.Enqueue(() => throw new ObjectDisposedException("a stream"));
+        store.Save(chunk);
+        store.Flush();
+        Assert.True(File.Exists(store.PathFor(chunk.Coord)));
+        store.Dispose();
+    }
+
+    [Fact]
     public void FileRoundTripsMixedSolidAndAirChunks()
     {
         var solid = new ushort[ChunkData.BlockCount];

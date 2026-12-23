@@ -53,4 +53,31 @@ public sealed class SafeFileTests : IDisposable
         SafeFile.WriteThrough(PathInFolder, s => s.Write("ok 2"u8));
         Assert.Equal("ok 2", Read());
     }
+
+    [Fact]
+    public void LaterWritesKeepWhatWasSavedAndLeaveTheFileToTheQueue()
+    {
+        var queue = new Queue<Action>();
+        string state = "ok 1";
+        SafeFile.WriteLater(queue.Enqueue, () => Write(state));
+        state = "ok 2";
+        Assert.Null(Read());
+        queue.Dequeue()();
+        Assert.Equal("ok 1", Read());
+
+        // A writer may close the stream, as a BinaryWriter does.
+        SafeFile.WriteLater(queue.Enqueue, () => SafeFile.Write(PathInFolder, s => { using var writer = new BinaryWriter(s); writer.Write("ok 1b"u8); }));
+        queue.Dequeue()();
+        Assert.Equal("ok 1b", Read());
+
+        // Direct again, also after a save that failed.
+        Assert.Throws<InvalidOperationException>(() => SafeFile.WriteLater(queue.Enqueue, () => throw new InvalidOperationException()));
+        Write(state);
+        Assert.Empty(queue);
+        Assert.Equal("ok 2", Read());
+
+        // A file the disk refuses is only reported.
+        SafeFile.WriteLater(queue.Enqueue, () => SafeFile.Write(Path.Combine(_folder, "missing", "b.txt"), s => s.Write("ok"u8)));
+        queue.Dequeue()();
+    }
 }

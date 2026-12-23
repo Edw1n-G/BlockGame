@@ -99,7 +99,7 @@ public sealed class NpcPopulation
         bool night = _isNight?.Invoke() ?? false;
         foreach (var npc in _npcs) LookAround(npc, night, players, offerFood);
         foreach (var npc in _npcs)
-            if (npc.HasProduct && npc.Body.OnGround && npc.Animator.Model.Npc.Product is { Into: null } product
+            if (npc.HasProduct && npc.Body.OnGround && npc.Animator.Model.Npc.Product is { Tool: null } product
                 && Lay?.Invoke((int)MathF.Floor(npc.Body.Position.X), (int)MathF.Floor(npc.Body.Position.Y + 0.01f), (int)MathF.Floor(npc.Body.Position.Z), product.Block) == true)
                 npc.TakeProduct();
         Families(seconds);

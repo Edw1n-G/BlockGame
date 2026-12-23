@@ -36,6 +36,10 @@
   { "output": "core:batter", "count": 2, "inputs": { "core:egg": 1, "core:milk": 1, "core:wheat": 1 } },
   // For the milk of a fed cow.
   { "output": "core:jug", "count": 2, "inputs": { "core:bricks": 1 } },
+  // For the wool of a fed sheep.
+  { "output": "core:shears", "count": 1, "inputs": { "core:iron_block": 1 } },
+  { "output": "core:bed", "count": 1, "inputs": { "core:wood_planks": 3, "core:wool": 2 } },
+  { "output": "core:wool_slab", "count": 2, "inputs": { "core:wool": 1 } },
   { "output": "core:door", "count": 1, "inputs": { "core:wood_planks": 6 } },
   // Two halves on each other make the whole block again, so nothing is won or lost.
   { "output": "core:wood_planks_slab", "count": 2, "inputs": { "core:wood_planks": 1 } },

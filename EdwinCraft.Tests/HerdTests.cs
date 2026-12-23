@@ -442,6 +442,8 @@ public class HerdTests
     [Theory]
     [InlineData("""{ "animal": true, "product": { "block": "core:egg" } }""")]
     [InlineData("""{ "product": { "block": "core:egg", "seconds": 5 } }""")]
+    [InlineData("""{ "animal": true, "product": { "block": "core:wool", "seconds": 5, "into": "core:jug", "with": "core:shears" } }""")]
+    [InlineData("""{ "animal": true, "product": { "block": "core:egg", "seconds": 5, "count": 2 } }""")]
     public void ProductMistakes_AreReported(string npc) =>
         Assert.Contains("product", Assert.Throws<FormatException>(() => Kind("hen", npc)).Message);
 
@@ -450,7 +452,8 @@ public class HerdTests
     {
         using var session = new EdwinCraft.Core.Engine.EngineSession(new EdwinCraft.Core.Settings.GameSettings());
         var products = Shipped.Values.Select(k => k.Npc.Product).OfType<NpcProduct>().ToList();
-        Assert.Equal(["core:egg", "core:milk"], products.Select(p => p.Block).Order());
-        Assert.All(products, p => Assert.True(session.BlockRegistry.TryGetBlockId(p.Block, out _) && (p.Into == null || session.BlockRegistry.TryGetBlockId(p.Into, out _))));
+        Assert.Equal(["core:egg", "core:milk", "core:wool"], products.Select(p => p.Block).Order());
+        Assert.All(Shipped.Values.Select(k => k.Young).OfType<CharacterModel>(), young => Assert.Null(young.Npc.Product));
+        Assert.All(products, p => Assert.True(session.BlockRegistry.TryGetBlockId(p.Block, out _) && (p.Tool == null || session.BlockRegistry.TryGetBlockId(p.Tool, out _))));
     }
 }

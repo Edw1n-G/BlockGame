@@ -267,7 +267,11 @@ public sealed class CharacterModel
     {
         if (!animal || string.IsNullOrWhiteSpace(product.Block) || !(product.Seconds > 0))
             throw new FormatException("an npc product needs an animal, a block and seconds above 0");
-        return new NpcProduct(product.Block.Trim().ToLowerInvariant(), product.Seconds, string.IsNullOrWhiteSpace(product.Into) ? null : product.Into.Trim().ToLowerInvariant());
+        static string? Name(string? block) => string.IsNullOrWhiteSpace(block) ? null : block.Trim().ToLowerInvariant();
+        var made = new NpcProduct(Name(product.Block)!, product.Seconds, Name(product.Into), Name(product.With), product.Count);
+        if (made is { Into: not null, With: not null } || made.Count < 1 || made.Count > 1 && made.With == null)
+            throw new FormatException("an npc product has either into or with, and a count above 1 only with the latter");
+        return made;
     }
 
     private static YoungTraits YoungTraitsOf(YoungFile young)
@@ -414,6 +418,8 @@ public sealed class CharacterModel
         public string? Block { get; set; }
         public float Seconds { get; set; }
         public string? Into { get; set; }
+        public string? With { get; set; }
+        public int Count { get; set; } = 1;
     }
 
     private sealed class YoungFile

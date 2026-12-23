@@ -580,6 +580,32 @@ def pancakes_top(rng):
     return img
 
 
+def wool(rng):
+    img = surface(rng, (226, 220, 208), 0.05)
+    for _ in range(70):  # curls
+        y, x, tone = rng.integers(SIZE), rng.integers(SIZE), rng.uniform(0.94, 1.08)
+        for dy, dx, light in ((0, 0, 1.06), (0, 1, 1.08), (1, 2, 1.0), (2, 1, 0.84), (2, 0, 0.86), (1, -1, 0.92)):
+            img[(y + dy) % SIZE, (x + dx) % SIZE] = np.array((228, 222, 210), float) * light * tone
+    return img
+
+
+def shears(rng):
+    img = surface(rng, (160, 164, 172), 0.06)
+    img[20:22] *= 1.25
+    img[26:] = surface(rng, (92, 62, 40), 0.1)[26:]
+    img[26] *= 0.7
+    return img
+
+
+def shears_top(rng):
+    img = surface(rng, (92, 62, 40), 0.10)
+    for i in range(12):  # two crossed blades
+        for x, tone in ((10 + i, 1.0), (21 - i, 0.86)):
+            img[10 + i, x - 1:x + 1] = np.array((186, 190, 198), float) * tone
+    img[15:17, 15:17] = (70, 72, 78)
+    return img
+
+
 PICTURES = [wheat_sprouts, wheat_sprouts_top, wheat_young, wheat_young_top, wheat_green, wheat_green_top, wheat_ripe, wheat_ripe_top,
             field, wet_field, compost, compost_top, wet_compost, compost_heap, wheat_seeds, wheat, wheat_top, stove_side, stove_top, dough, dough_top,
             bread, bread_top, baked_apple, baked_apple_top, potato_sprouts, potato_sprouts_top, potato_young,
@@ -587,7 +613,7 @@ PICTURES = [wheat_sprouts, wheat_sprouts_top, wheat_young, wheat_young_top, whea
             carrot_sprouts, carrot_sprouts_top, carrot_young, carrot_young_top, carrot_ripe, carrot_ripe_top, carrot, carrot_top,
             raw_apple_pie, raw_apple_pie_top, apple_pie, apple_pie_top, raw_berry_pie, raw_berry_pie_top, berry_pie, berry_pie_top,
             raw_stew, raw_stew_top, stew, stew_top, egg, egg_top, fried_egg, fried_egg_top, jug, jug_top, milk, milk_top,
-            batter, batter_top, pancakes, pancakes_top]
+            batter, batter_top, pancakes, pancakes_top, wool, shears, shears_top]
 
 
 def main():

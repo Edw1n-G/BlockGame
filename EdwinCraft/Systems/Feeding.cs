@@ -9,7 +9,7 @@ namespace EdwinCraft.Systems;
 
 /// <summary>
 /// Feeding animals: the place button gives one the food in the hand (<see cref="Npc.Feed"/>). A walking player uses up
-/// one piece. One that has milk fills the jug in the hand (<see cref="NpcProduct.Into"/>). The animals of a server are fed by the server (<see cref="Multiplayer.SendNpcFeed"/>).
+/// one piece. One that has milk fills the jug in the hand, one with wool is shorn (<see cref="NpcProduct.Tool"/>). The animals of a server are fed by the server (<see cref="Multiplayer.SendNpcFeed"/>).
 /// </summary>
 public sealed class Feeding(PlayerCharacter player, BlockRegistry registry, Func<Multiplayer?> multiplayer, Action<Vector3, string> playSound)
 {
@@ -18,8 +18,8 @@ public sealed class Feeding(PlayerCharacter player, BlockRegistry registry, Func
     {
         ushort food = player.HeldBlockId;
         if (entity.KnockedOut || !entity.Animator.Model.Npc.Animal) return null;
-        if (entity.Animator.Model.Npc.Product is { Into: { } into } product && registry.GetBlockName(food) == into)
-            return registry.TryGetBlockId(product.Block, out ushort filled) ? walking => Milk(entity, food, filled, walking) : null;
+        if (entity.Animator.Model.Npc.Product is { Tool: { } tool } product && registry.GetBlockName(food) == tool)
+            return registry.TryGetBlockId(product.Block, out ushort given) ? walking => Take(entity, product, food, given, walking) : null;
         if (!registry.IsFodder(food)) return null;
         return walking =>
         {
@@ -31,11 +31,11 @@ public sealed class Feeding(PlayerCharacter player, BlockRegistry registry, Func
         };
     }
 
-    private void Milk(Entity animal, ushort jug, ushort filled, bool walking)
+    private void Take(Entity animal, NpcProduct product, ushort tool, ushort given, bool walking)
     {
-        if (walking && player.Inventory.Count(jug) == 0 || !TakeProduct(animal)) return;
-        if (walking && player.Inventory.TryTake(jug)) player.Inventory.Add(filled);
-        playSound(animal.Body.Position + new Vector3(0, 0.4f, 0), "splash");
+        if (walking && player.Inventory.Count(tool) == 0 || !TakeProduct(animal)) return;
+        if (walking && (product.With != null || player.Inventory.TryTake(tool))) player.Inventory.Add(given, Random.Shared.Next(product.Count) + 1);
+        playSound(animal.Body.Position + new Vector3(0, 0.4f, 0), product.With != null ? "break_leaves" : SoundLibrary.Splash);
     }
 
     private bool TakeProduct(Entity animal) => animal switch

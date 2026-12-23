@@ -8,9 +8,14 @@ public enum NpcTime { Any, Day, Night }
 /// <summary>
 /// What an animal gives some time after it was fed: <paramref name="Block"/>, after <paramref name="Seconds"/>. It lays it
 /// on the ground, or, with <paramref name="Into"/>, waits for a player who holds that block and gets the product for it
-/// (milk into a jug). Blocks are named as in recipes.
+/// (milk into a jug), or, with <paramref name="With"/>, for one who holds that and keeps it (shears), who gets 1 to
+/// <paramref name="Count"/>. Blocks are named as in recipes.
 /// </summary>
-public sealed record NpcProduct(string Block, float Seconds, string? Into);
+public sealed record NpcProduct(string Block, float Seconds, string? Into = null, string? With = null, int Count = 1)
+{
+    /// <summary>What a player needs in the hand to take it; null for what is laid on the ground.</summary>
+    public string? Tool => Into ?? With;
+}
 
 /// <summary>
 /// How the young of an animal differ from it (<see cref="CharacterModel.Young"/>): their size, how large the head is

@@ -31,6 +31,13 @@
   { "output": "core:stove", "count": 1, "station": "core:workbench", "inputs": { "core:bricks": 4, "core:stone": 4 } },
   // Bakes to bread on a stove.
   { "output": "core:dough", "count": 1, "inputs": { "core:wheat": 2 } },
+  // Rots to compost, on which plants grow faster.
+  { "output": "core:compost_heap", "count": 2, "inputs": { "core:dirt": 1, "core:tree_leaves": 6 } },
+  { "output": "core:compost_heap", "count": 2, "inputs": { "core:dirt": 1, "core:wheat_seeds": 8 } },
+  // These get done on a stove, too.
+  { "output": "core:raw_apple_pie", "count": 2, "inputs": { "core:dough": 1, "core:apple": 2 } },
+  { "output": "core:raw_berry_pie", "count": 2, "inputs": { "core:dough": 1, "core:berries": 3 } },
+  { "output": "core:raw_stew", "count": 2, "inputs": { "core:potato": 3, "core:carrot": 3 } },
   { "output": "core:door", "count": 1, "station": "core:workbench", "inputs": { "core:wood_planks": 6 } },
   // Tools: the player works with the best one carried, see "tool" in the block files.
   { "output": "core:wooden_pickaxe", "count": 1, "inputs": { "core:wood_planks": 4 } },

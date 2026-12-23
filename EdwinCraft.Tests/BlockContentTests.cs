@@ -145,6 +145,7 @@ public sealed class BlockContentTests : IDisposable
                 foreach (var drop in registry.DropsOf(id) ?? []) had.Add(registry.GetBlockName(drop.Block)!);
                 if (registry.PlantOf(id) is var plant and not 0) had.Add(registry.GetBlockName(plant)!);
                 if (registry.SlowChangeOf(id) is { } next) had.Add(registry.GetBlockName(next.Into)!);
+                if (registry.MoistureOf(id) is { } field) had.Add(registry.GetBlockName(field.Wet)!);
             }
             had.UnionWith(made.Where(d => d.Inputs.All(had.Contains)).Select(d => d.Output).ToList());
         }

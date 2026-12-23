@@ -1,4 +1,4 @@
-// A small patch of potatoes with a ditch in the middle.
+// A small patch, one half potatoes and one half carrots, with a ditch between them.
 {
   // Only beside the houses of a village.
   "weight": 0,
@@ -10,7 +10,8 @@
     "p": "core:path",
     "w": "core:water",
     "f": "core:wet_field",
-    "r": "core:potato_ripe"
+    "r": "core:potato_ripe",
+    "c": "core:carrot_ripe"
   },
   "layers": [
     [
@@ -24,11 +25,11 @@
     ],
     [
       ".......",
-      ".rr.rr.",
-      ".rr.rr.",
-      ".rr.rr.",
-      ".rr.rr.",
-      ".rr.rr.",
+      ".rr.cc.",
+      ".rr.cc.",
+      ".rr.cc.",
+      ".rr.cc.",
+      ".rr.cc.",
       "......."
     ]
   ]

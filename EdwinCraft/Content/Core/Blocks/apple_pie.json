@@ -1,0 +1,21 @@
+{
+  "name": "Apple Pie",
+  "tags": [
+    "tag:block",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.1,
+    "isSolid": false,
+    "isTransparent": true,
+    "small": true,
+    "falls": true,
+    "food": 16,
+    "sound": "leaves"
+  },
+  "textures": {
+    "top": "core:apple_pie_top",
+    "bottom": "core:apple_pie",
+    "sides": "core:apple_pie"
+  }
+}

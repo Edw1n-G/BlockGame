@@ -15,7 +15,8 @@
     "drops": [
       { "block": "core:grass" },
       { "block": "core:wheat_seeds", "chance": 0.15 },
-      { "block": "core:potato", "chance": 0.04 }
+      { "block": "core:potato", "chance": 0.04 },
+      { "block": "core:carrot", "chance": 0.04 }
     ]
   },
   "textures": {

@@ -27,7 +27,6 @@ public sealed class SlowChanges(BlockRegistry registry, Func<int, int, int, usho
     // Every known cell once, the longest not looked at first; forgotten cells drop out when their turn comes.
     private readonly Queue<(int X, int Y, int Z)> _round = new();
     private readonly HashSet<(int X, int Y, int Z)> _queued = [];
-    private readonly ushort _field = registry.GetRoleBlock(BlockRoles.Field), _wetField = registry.GetRoleBlock(BlockRoles.WetField);
     private readonly ushort _water = registry.GetRoleBlock(BlockRoles.Water);
     private double _now, _sinceLook = LookSeconds;
     private int _left;
@@ -115,8 +114,8 @@ public sealed class SlowChanges(BlockRegistry registry, Func<int, int, int, usho
 
     private int Water(int x, int y, int z, ref ushort ground)
     {
-        if (_field == 0 || _wetField == 0 || ground != _field && ground != _wetField) return 0;
-        ushort right = WaterNear(x, y, z) ? _wetField : _field;
+        if (registry.MoistureOf(ground) is not var (dry, wet)) return 0;
+        ushort right = WaterNear(x, y, z) ? wet : dry;
         if (right == ground) return 0;
         set(x, y, z, ground = right);
         return 1;

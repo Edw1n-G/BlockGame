@@ -69,6 +69,8 @@ public sealed class FarmingTests : IDisposable
         World.SetBlock(5, 0, 5, Id("stone"));
         Assert.Equal(Id("wheat_seeds"), rules.PlacementAt(Down(5, 5), Id("wheat_seeds"))!.Value.Block);
         Assert.Equal(Id("wheat_seeds"), rules.ItemOf(Id("wheat_green")));
+        // Aiming at a plant: holding the button on after sowing puts nothing beside it.
+        Assert.Null(rules.PlacementAt(Down(3, 3), Id("wheat_seeds")));
     }
 
     [Fact]
@@ -91,6 +93,31 @@ public sealed class FarmingTests : IDisposable
         Run(changes, whole * 1.25 / 2);
         Assert.Equal(Id("wheat_ripe"), World.GetBlockAt(2, 1, 2));
         Assert.Equal(0, changes.Count); // nothing left to look at
+    }
+
+    [Fact]
+    public void AHeapOfLeavesRotsToCompost_OnWhichPlantsGrowFaster()
+    {
+        var rules = new BlockRules(World, Registry);
+        var changes = Changes();
+        rules.Changed += changes.Notice;
+        World.SetBlock(12, 0, 12, Id("water"));
+        rules.Place(2, 1, 2, Id("compost_heap"));
+        rules.Place(12, 1, 9, Id("compost_heap"));
+        Run(changes, 180 * 1.25 + 2);
+        Assert.Equal((Id("compost"), Id("compost")), (World.GetBlockAt(2, 1, 2), World.GetBlockAt(12, 1, 9)));
+
+        World.SetBlock(12, 0, 9, Id("compost"));
+        World.SetBlock(12, 1, 9, 0);
+        var above = _session.Raycaster.CastBlockRay(new(2.5f, 4, 2.5f), new Vector3D<float>(0, -1, 0), 6);
+        Assert.Equal((2, 2, 2, Id("wheat_sprouts")), rules.PlacementAt(above, Id("wheat_seeds")));
+        rules.Place(2, 2, 2, Id("wheat_sprouts"));
+        Sow(rules, 12, 9);
+        Run(changes, 2);
+        Assert.Equal((Id("compost"), Id("wet_compost")), (World.GetBlockAt(2, 1, 2), World.GetBlockAt(12, 0, 9)));
+        Assert.True(Registry.GetPace(Id("wet_compost")) > Registry.GetPace(Id("wet_field")));
+        Assert.True(Registry.GetPace(Id("compost")) > Registry.GetPace(Id("field")));
+        Assert.Equal(Id("compost"), Assert.Single(rules.Yield(12, 0, 9), f => f.Block == Id("compost")).Block);
     }
 
     [Fact]
@@ -171,6 +198,9 @@ public sealed class FarmingTests : IDisposable
     [InlineData("dough", "bread")]
     [InlineData("apple", "baked_apple")]
     [InlineData("potato", "baked_potato")]
+    [InlineData("raw_apple_pie", "apple_pie")]
+    [InlineData("raw_berry_pie", "berry_pie")]
+    [InlineData("raw_stew", "stew")]
     public void FoodGetsDoneOnAStove_NotBesideIt(string raw, string done)
     {
         var rules = new BlockRules(World, Registry);
@@ -183,7 +213,7 @@ public sealed class FarmingTests : IDisposable
         rules.Place(4, 2, 4, Id(raw));
         Assert.Null(rules.PlacementAt(side, Id(raw)));
         rules.Place(6, 1, 6, Id(raw));
-        Run(changes, 30);
+        Run(changes, 50);
         Assert.Equal((Id(done), Id(raw)), (World.GetBlockAt(4, 2, 4), World.GetBlockAt(6, 1, 6)));
         Assert.True(Registry.GetFood(Id(done)) > Registry.GetFood(Id(raw)));
     }
@@ -210,19 +240,32 @@ public sealed class FarmingTests : IDisposable
         Assert.Equal(14f, player.Health.Health);
     }
 
-    [Fact]
-    public void APotatoIsItsOwnSeed()
+    [Theory]
+    [InlineData("potato", 4)]
+    [InlineData("carrot", 3)]
+    public void SomeVegetablesAreTheirOwnSeed(string vegetable, int most)
     {
         var rules = new BlockRules(World, Registry);
         var changes = Changes();
         rules.Changed += changes.Notice;
-        Sow(rules, 4, 4, "potato");
-        Assert.Equal(Id("potato_sprouts"), World.GetBlockAt(4, 1, 4));
+        Sow(rules, 4, 4, vegetable);
+        Assert.Equal(Id(vegetable + "_sprouts"), World.GetBlockAt(4, 1, 4));
         Run(changes, 650);
-        Assert.Equal(Id("potato_ripe"), World.GetBlockAt(4, 1, 4));
+        Assert.Equal(Id(vegetable + "_ripe"), World.GetBlockAt(4, 1, 4));
         var found = Enumerable.Range(0, 100).Select(_ => Assert.Single(rules.Yield(4, 1, 4))).ToList();
-        Assert.All(found, f => Assert.Equal(Id("potato"), f.Block));
-        Assert.Equal((1, 4), (found.Min(f => f.Count), found.Max(f => f.Count)));
+        Assert.All(found, f => Assert.Equal(Id(vegetable), f.Block));
+        Assert.Equal((1, most), (found.Min(f => f.Count), found.Max(f => f.Count)));
+    }
+
+    [Fact]
+    public void ADishFillsMoreThanItsPartsAlone()
+    {
+        // Best a player can make of one thing: as it is or done on a stove.
+        float Best(ushort block) => Math.Max(Registry.GetFood(block),
+            Registry.SlowChangeOf(block) is { Over: "tag:heat" } done ? Registry.GetFood(done.Into) : 0);
+        var dishes = Crafting.Resolve(name => Registry.TryGetBlockId(name, out ushort id) ? id : null).Where(r => r.Inputs.Count > 1 && Best(r.Output) > 0).ToList();
+        Assert.Equal(3, dishes.Count);
+        Assert.All(dishes, r => Assert.True(Best(r.Output) * r.Count > r.Inputs.Sum(i => Best(i.Block) * i.Count), Registry.GetBlockName(r.Output)));
     }
 
     [Fact]

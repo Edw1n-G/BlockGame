@@ -1,0 +1,21 @@
+{
+  "name": "Vegetable Stew",
+  "tags": [
+    "tag:block",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.1,
+    "isSolid": false,
+    "isTransparent": true,
+    "small": true,
+    "falls": true,
+    "food": 18,
+    "sound": "stone"
+  },
+  "textures": {
+    "top": "core:stew_top",
+    "bottom": "core:stew",
+    "sides": "core:stew"
+  }
+}

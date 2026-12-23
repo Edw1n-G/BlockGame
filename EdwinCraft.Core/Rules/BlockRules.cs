@@ -138,6 +138,8 @@ public sealed class BlockRules
         int x = hit.HitPosition.X, y = hit.HitPosition.Y, z = hit.HitPosition.Z;
         // With something on the stove already, holding on must not put the next piece on the floor before it.
         if (ChangesOn(hit, block)) return Cooks(hit, block) ? (x, y + 1, z, block) : null;
+        // Nor a heap of seeds beside the plant that was just sown.
+        if (_registry.PlantOf(block) != 0 && _registry.SeedOf(_world.GetBlockAt(x, y, z)) != 0) return null;
         var slab = _registry.SlabOf(block);
         // On the inner side of a slab the gap is in the same cell.
         if (slab is { } on && hit.HitNormal.Y != 0 && _world.GetBlockAt(x, y, z) == (hit.HitNormal.Y > 0 ? on.Bottom : on.Top))

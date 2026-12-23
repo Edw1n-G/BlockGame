@@ -1,0 +1,23 @@
+{
+  "name": "Compost",
+  "tags": [
+    "tag:block",
+    "tag:mineable_shovel",
+    "tag:dirt",
+    "tag:field",
+    "tag:not_on_starting_hotbar"
+  ],
+  // Rotted leaves: plants on it grow twice as fast, three times with water near. It can be dug up and used again.
+  "properties": {
+    "hardness": 0.6,
+    "isSolid": true,
+    "isTransparent": false,
+    "pace": 2,
+    "wet": "core:wet_compost"
+  },
+  "textures": {
+    "top": "core:compost_top",
+    "bottom": "core:compost",
+    "sides": "core:compost"
+  }
+}

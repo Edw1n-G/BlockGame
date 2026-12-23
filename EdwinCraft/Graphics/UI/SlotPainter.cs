@@ -16,8 +16,6 @@ internal sealed class SlotPainter(BlockRegistry registry, HotbarIcons icons)
 
     public static readonly Color32 Highlight = Color32.FromRgb(255, 220, 80);
 
-    public string NameOf(ushort item) => item == 0 ? "" : registry.GetDisplayName(item);
-
     /// <summary>A dark square with the item's icon and, when given, its count in the lower right and its key in the upper left corner.</summary>
     public Response Draw(Context ctx, Ui row, ushort item, int? count, Sense sense, int? key = null, bool selected = false, bool faded = false)
     {

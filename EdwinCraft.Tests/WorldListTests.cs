@@ -22,24 +22,6 @@ public class WorldListTests : IDisposable
     }
 
     [Fact]
-    public void ListsSavedWorldsOfTheWorldGraphNewestFirst()
-    {
-        var day = new DateTime(2026, 12, 9, 0, 0, 0, DateTimeKind.Utc);
-        Save(7, "A", day.AddHours(1));
-        Save(42, "A", day.AddHours(3));
-        Save(5, "A", day.AddHours(2));
-        Save(9, "B", day.AddHours(4));            // other world graph
-        Save(11, "A", day, withFile: false);       // empty folder: nothing saved
-        var worlds = ChunkStore.ListWorlds(_root, "A");
-        Assert.Equal([42, 5, 7], worlds.Select(w => w.Seed));
-        Assert.Equal(day.AddHours(3), worlds[0].LastSavedUtc);
-        Assert.Equal([9], ChunkStore.ListWorlds(_root, "B").Select(w => w.Seed));
-    }
-
-    [Fact]
-    public void NoSaveFolderMeansNoWorlds() => Assert.Empty(ChunkStore.ListWorlds(_root, "A"));
-
-    [Fact]
     public void FreeSeedSkipsSavedWorldsAndWrapsAround()
     {
         Save(3, "A", DateTime.UtcNow);

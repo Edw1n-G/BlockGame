@@ -1,5 +1,8 @@
 namespace EdwinCraft.Core.Player;
 
+/// <summary>What hurt a player.</summary>
+public enum DamageCause { Other, Fall, Drowning, Burning, Hit }
+
 /// <summary>
 /// Survival basics for a walking player: health, fall damage, drowning, burning blocks (lava) and slow regeneration.
 /// Flying is free of damage. Health is in half hearts (20 = ten hearts). Pure logic, driven once per walking step.
@@ -28,6 +31,9 @@ public sealed class PlayerHealth
 
     /// <summary>Seconds since the last damage; drives regeneration and the red damage flash.</summary>
     public float SinceDamage { get; private set; } = float.PositiveInfinity;
+
+    /// <summary>What the last damage came from; for the dead what they died of.</summary>
+    public DamageCause LastCause { get; private set; }
 
     /// <summary>Raised with the health lost (half hearts) whenever health drops.</summary>
     public event Action<float>? Damaged;
@@ -63,7 +69,7 @@ public sealed class PlayerHealth
             {
                 float blocks = start - feetY;
                 float damage = MathF.Floor(blocks - SafeFallBlocks);
-                if (damage > 0) TakeDamage(damage);
+                if (damage > 0) TakeDamage(damage, DamageCause.Fall);
             }
             _fallStartY = null;
         }
@@ -79,7 +85,7 @@ public sealed class PlayerHealth
                 while (_drownClock >= DrowningInterval && !IsDead)
                 {
                     _drownClock -= DrowningInterval;
-                    TakeDamage(DrowningDamage);
+                    TakeDamage(DrowningDamage, DamageCause.Drowning);
                 }
             }
         }
@@ -96,7 +102,7 @@ public sealed class PlayerHealth
             while (_contactClock >= ContactInterval && !IsDead)
             {
                 _contactClock -= ContactInterval;
-                TakeDamage(contactDamage * ContactInterval);
+                TakeDamage(contactDamage * ContactInterval, DamageCause.Burning);
             }
         }
         else _contactClock = ContactInterval;
@@ -115,11 +121,12 @@ public sealed class PlayerHealth
     }
 
     /// <summary>Lowers health by <paramref name="amount"/> half hearts (never below 0).</summary>
-    public void TakeDamage(float amount)
+    public void TakeDamage(float amount, DamageCause cause = DamageCause.Other)
     {
         if (amount <= 0 || IsDead) return;
         float lost = MathF.Min(amount, Health);
         Health -= lost;
+        LastCause = cause;
         SinceDamage = 0;
         _regenClock = 0;
         Damaged?.Invoke(lost);

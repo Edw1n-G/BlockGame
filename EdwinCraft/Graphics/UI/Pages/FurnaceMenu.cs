@@ -14,13 +14,13 @@ public sealed record FurnaceView(Smelting Smelting, Func<(bool Burning, FurnaceF
 /// An open furnace above the player's backpack and bar: what is to be melted, the fuel and what is done have slots of their
 /// own. Stacks move like in a chest; the furnace itself sorts them and gives back what does not fit.
 /// </summary>
-internal sealed class FurnaceMenu(HudState hud, BlockRegistry registry, SlotPainter slots, KeyBindings bindings, HotbarActions hotbar) : IUiElement
+internal sealed class FurnaceMenu(HudState hud, BlockRegistry registry, SlotPainter slots, ItemInfo info, KeyBindings bindings, HotbarActions hotbar) : IUiElement
 {
     private const int SlotsPerGroup = 3;
     private const float GroupGap = 20;
     private static readonly Color32 Faint = Color32.FromGray(150), Flame = Color32.FromRgb(255, 150, 50);
 
-    private readonly StackHand _hand = new(hud, slots, hotbar);
+    private readonly StackHand _hand = new(hud, slots, info, hotbar);
 
     public void Draw(Context ctx)
     {

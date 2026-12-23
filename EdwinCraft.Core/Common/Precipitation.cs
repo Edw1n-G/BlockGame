@@ -10,6 +10,6 @@ public static class Precipitation
 {
     public static PrecipitationKind At(Biome biome, float y) =>
         biome == Biome.Snowy || y > TerrainGenerator.SnowLine ? PrecipitationKind.Snow
-        : biome == Biome.Desert ? PrecipitationKind.None
+        : Biomes.Family(biome) == Biome.Desert ? PrecipitationKind.None
         : PrecipitationKind.Rain;
 }

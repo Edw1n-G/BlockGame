@@ -82,7 +82,7 @@ public sealed class CavernPlacement(TerrainGenerator terrain, IReadOnlyList<Cave
             float Roll(int salt) => (TerrainGenerator.TreeHash((int)hash, salt, attempt) >> 40) / (float)(1 << 24);
             // Around the middle of the region, so its rooms stay inside.
             var middle = new Vector3(regionX * RegionSize + 64 + Roll(1) * 64, 0, regionZ * RegionSize + 64 + Roll(2) * 64);
-            var biome = terrain.Settings.Biomes ? Biomes.At(seed, (int)MathF.Floor(middle.X), (int)MathF.Floor(middle.Z)) : Biome.Meadow;
+            var biome = Biomes.At(terrain.Settings, (int)MathF.Floor(middle.X), (int)MathF.Floor(middle.Z));
             if (Pick(biome, Roll(3)) is not { } cavern) continue;
             var d = cavern.Definition;
             middle.Y = d.MinY + Roll(4) * (d.MaxY - d.MinY);

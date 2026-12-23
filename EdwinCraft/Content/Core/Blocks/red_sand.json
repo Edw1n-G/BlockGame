@@ -1,0 +1,22 @@
+{
+  "name": "Red Sand",
+  "tags": [
+    "tag:block",
+    "tag:mineable_shovel",
+    "tag:sand",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.5,
+    "isSolid": true,
+    "isTransparent": false,
+    "lightEmission": 0,
+    "falls": true,
+    "sound": "sand"
+  },
+  "textures": {
+    "top": "core:red_sand",
+    "bottom": "core:red_sand",
+    "sides": "core:red_sand"
+  }
+}

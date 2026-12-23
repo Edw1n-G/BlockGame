@@ -290,6 +290,93 @@ def glowing_mushroom(rng):
     return img
 
 
+def litter(rng, ground, bits, count):
+    """Ground strewn with small bits in several colours."""
+    img = surface(rng, ground, 0.14)
+    for _ in range(count):
+        y, x, turn = rng.integers(SIZE), rng.integers(SIZE), rng.integers(2)
+        colour = np.array(bits[rng.integers(len(bits))], float) * rng.uniform(0.86, 1.12)
+        for i in range(3):
+            img[(y + (i if turn else i % 2)) % SIZE, (x + (i % 2 if turn else i)) % SIZE] = colour * (1.08 - 0.10 * i)
+    return img
+
+
+def on_dirt(rng, top):
+    """The side of a block of earth with an uneven fringe of what lies on it."""
+    img = np.asarray(Image.open(TEXTURES / "dirt.png").convert("RGB"), float).copy()
+    for x in range(SIZE):
+        depth = 5 + round(1.5 * np.sin(x * 2 * np.pi / 16) + rng.uniform(-1.6, 1.6))
+        img[:depth, x] = top[:depth, x]
+        img[depth, x] *= 0.72
+    return img
+
+
+def dry_grass(rng):
+    img = surface(rng, (178, 148, 86), 0.14)
+    for _ in range(70):  # stalks lying over each other
+        y, x, tone = rng.integers(SIZE), rng.integers(SIZE), rng.uniform(0.78, 1.24)
+        for i in range(rng.integers(2, 5)):
+            img[(y + i) % SIZE, (x + i // 2) % SIZE] *= tone
+    return img
+
+
+def dry_grass_side(rng):
+    return on_dirt(rng, dry_grass(np.random.default_rng(5)))
+
+
+def fallen_leaves(rng):
+    return litter(rng, (122, 112, 58), ((206, 104, 38), (222, 152, 50), (174, 58, 36), (150, 92, 44)), 110)
+
+
+def fallen_leaves_side(rng):
+    return on_dirt(rng, fallen_leaves(np.random.default_rng(5)))
+
+
+def petals(rng):
+    return litter(rng, (120, 150, 62), ((246, 188, 208), (252, 216, 226), (232, 152, 184)), 62)
+
+
+def petals_side(rng):
+    return on_dirt(rng, petals(np.random.default_rng(5)))
+
+
+def mud(rng):
+    img = surface(rng, (92, 74, 56), 0.16)
+    for _ in range(6):  # puddles
+        y, x, w, h = rng.integers(SIZE), rng.integers(SIZE), rng.integers(3, 8), rng.integers(2, 4)
+        for dy in range(h):
+            for dx in range(w):
+                img[(y + dy) % SIZE, (x + dx) % SIZE] *= 0.72 if dy else 1.30
+    return img
+
+
+def red_sand(rng):
+    return surface(rng, (196, 108, 62), 0.09)
+
+
+def layered_rock(rng, colour):
+    img = surface(rng, colour, 0.09)
+    for y in range(SIZE):  # thin bands of the old sea floor
+        img[y] *= 1 + 0.07 * np.sin(y * 2 * np.pi * 3 / SIZE) + rng.uniform(-0.05, 0.05)
+    return img
+
+
+def red_rock(rng):
+    return layered_rock(rng, (164, 72, 48))
+
+
+def orange_rock(rng):
+    return layered_rock(rng, (198, 116, 60))
+
+
+def pale_rock(rng):
+    return layered_rock(rng, (222, 188, 148))
+
+
+def brown_rock(rng):
+    return layered_rock(rng, (112, 66, 52))
+
+
 # Fruits show only the middle of their pictures: rows and columns 9 to 22, on the sides the lower rows 19 to 31.
 def round_side(rng, colour, shine):
     img = surface(rng, colour, 0.10)
@@ -343,7 +430,9 @@ def berry(img, y, x, rng):
 
 PICTURES = [apple_side, apple_top, berries_side, berries_top, stone_bricks, polished_stone, bricks, snow_bricks, sandstone_side, sandstone_top, charred_planks, plaster,
             roof_tiles, thatch, iron_lamp, iron_grate, path, door_top, door_bottom, door,
-            dripstone, violet_crystal, teal_crystal, ice, moss, mushroom_stem, glowing_mushroom]
+            dripstone, violet_crystal, teal_crystal, ice, moss, mushroom_stem, glowing_mushroom,
+            dry_grass, dry_grass_side, fallen_leaves, fallen_leaves_side, petals, petals_side, mud,
+            red_sand, red_rock, orange_rock, pale_rock, brown_rock]
 
 
 def main():

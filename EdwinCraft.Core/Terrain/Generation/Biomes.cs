@@ -1,6 +1,8 @@
+using EdwinCraft.Core.Settings;
+
 namespace EdwinCraft.Core.Terrain.Generation;
 
-/// <summary>Surface biomes: they change the top blocks and tree density, not the terrain shape (that stays the node tree's).</summary>
+/// <summary>Surface biomes: they change the top blocks and the plants, not the terrain shape (that stays the node tree's).</summary>
 public enum Biome : byte
 {
     /// <summary>The original look: grass, a tree in every 48 columns.</summary>
@@ -12,7 +14,23 @@ public enum Biome : byte
     /// <summary>Sand on top and below, no plants.</summary>
     Desert,
     /// <summary>Snow on top at every height, a few trees.</summary>
-    Snowy
+    Snowy,
+
+    // The biomes below exist in worlds with GameSettings.MoreBiomes. Each is a part of one above (Biomes.Family) and
+    // looks as its file says (BiomeSurface).
+
+    /// <summary>Warm plains: dry grass, scattered flat-topped trees.</summary>
+    Savanna,
+    /// <summary>The driest desert: red sand over layers of coloured rock.</summary>
+    Badlands,
+    /// <summary>Warm, wet forest: giant trees over dense undergrowth.</summary>
+    Jungle,
+    /// <summary>Forest on mud, with drooping trees.</summary>
+    Swamp,
+    /// <summary>Cool forest in autumn colours.</summary>
+    Autumn,
+    /// <summary>Meadow with trees in blossom.</summary>
+    Blossom
 }
 
 /// <summary>
@@ -22,8 +40,9 @@ public enum Biome : byte
 public static class Biomes
 {
     /// <summary>Blocks per noise cell: biome regions are roughly this size.</summary>
-    public const float TemperatureScale = 384f, MoistureScale = 288f;
+    public const float TemperatureScale = 384f, MoistureScale = 288f, VarietyScale = 448f;
 
+    /// <summary>The biome in worlds without <see cref="IWorldSettings.MoreBiomes"/>.</summary>
     public static Biome At(int seed, int x, int z)
     {
         float temperature = Fractal(seed, x / TemperatureScale, z / TemperatureScale);
@@ -31,7 +50,47 @@ public static class Biomes
         return Classify(temperature, moisture);
     }
 
-    /// <summary>Temperature and moisture in 0..1 to a biome. Thresholds give each biome a few tens of percent of the map.</summary>
+    /// <summary>The biome of a column in the world these settings describe.</summary>
+    public static Biome At(IWorldSettings settings, int x, int z)
+    {
+        if (!settings.Biomes) return Biome.Meadow;
+        int seed = settings.Seed;
+        if (!settings.MoreBiomes) return At(seed, x, z);
+        float temperature = Fractal(seed, x / TemperatureScale, z / TemperatureScale);
+        float moisture = Fractal(seed ^ 0x5bd1e995, x / MoistureScale, z / MoistureScale);
+        var family = Classify(temperature, moisture);
+        if (family == Biome.Snowy) return family;
+        if (family == Biome.Forest && temperature > 0.57f) return Biome.Jungle;
+        // The split follows a field of its own: more bands of the same two would only give narrow strips.
+        if (Fractal(seed ^ 0x2C1B3C6D, x / VarietyScale, z / VarietyScale) < 0.5f) return family;
+        return family switch
+        {
+            Biome.Desert => Biome.Badlands,
+            Biome.Plains => Biome.Savanna,
+            Biome.Meadow => Biome.Blossom,
+            _ => temperature < 0.47f ? Biome.Autumn : Biome.Swamp
+        };
+    }
+
+    /// <summary>The first five are their own family; the others are parts of one of them and take over its houses, people, weather and sounds.</summary>
+    public static Biome Family(Biome biome) => biome switch
+    {
+        Biome.Savanna => Biome.Plains,
+        Biome.Badlands => Biome.Desert,
+        Biome.Jungle or Biome.Swamp or Biome.Autumn => Biome.Forest,
+        Biome.Blossom => Biome.Meadow,
+        _ => biome
+    };
+
+    /// <summary>The biomes a content file means: a name also stands for the family's other members, which may be named alone, too.</summary>
+    public static HashSet<Biome> Named(IEnumerable<Biome> names)
+    {
+        var named = names.ToHashSet();
+        named.UnionWith(Enum.GetValues<Biome>().Where(b => named.Contains(Family(b))).ToList());
+        return named;
+    }
+
+    /// <summary>Temperature and moisture in 0..1 to a biome family. Thresholds give each biome a few tens of percent of the map.</summary>
     public static Biome Classify(float temperature, float moisture)
     {
         if (temperature < 0.36f) return Biome.Snowy;
@@ -42,7 +101,7 @@ public static class Biomes
     }
 
     /// <summary>One column in this many tries to grow a tree; 0 means none.</summary>
-    public static int TreeChance(Biome biome) => biome switch
+    public static int TreeChance(Biome biome) => Family(biome) switch
     {
         Biome.Forest => 14,
         Biome.Plains => 200,
@@ -52,7 +111,7 @@ public static class Biomes
     };
 
     /// <summary>One column in this many tries to grow a bush; 0 means none.</summary>
-    public static int BushChance(Biome biome) => biome switch
+    public static int BushChance(Biome biome) => Family(biome) switch
     {
         Biome.Plains => 18,
         Biome.Desert or Biome.Snowy => 0,

@@ -21,14 +21,14 @@ full-grown tree; the player is 1.8 tall. Out-of-range values are clamped.
 | `branches`, `branchAngle`, `branchAngleVariation`, `branchLength`, `branchUpturn` | main branches: count, angle from the trunk (degrees), length as share of the height, upward bend |
 | `twigs`, `twigAngle`, `twigLength` | side twigs per branch |
 | `lean`, `wobble` | how much trunk and branches bend at random |
-| `leafSize`, `leafDensity`, `leaves` | leaf card size (m), cards per metre of twig, `broad` or `needle` |
+| `leafSize`, `leafDensity`, `leaves` | leaf card size (m), cards per metre of twig, `broad`, `needle` or `blossom` (no green in the texture, so any `leafColor` shows as it is) |
 | `bark`, `barkColor`, `leafColor` | `oak`, `birch` or `spruce` bark texture and tints |
 | `growMinutes` | real minutes (in loaded chunks) from sapling to full-grown |
 | `fruit`, `fruitPerHundredLeaves` | block that the fruit of a grown tree gives when its branch is cut (`core:apple`), and how many hang per hundred leaf clusters |
 | `fruitSize`, `fruitColor`, `fruitPieces` | width (m) and colour of a hanging fruit, and how many hang together as one (berries) |
-| `biomes` | `{ "forest": 0.4, ... }` chance per cell (8×8 for trees, 4×4 for shrubs) to hold this species |
+| `biomes` | `{ "forest": 0.4, ... }` chance per cell (8×8 for trees, 4×4 for shrubs) to hold this species. At most 17 species have a picture for the distance (`PlantSprites.MaxCount`) |
 
-Shipped: oak (17 m), birch (15 m), spruce (21 m), pine (23 m, crown only at the top when old) and a bush shrub (1.7 m, replaces the generator's leaf-block bushes when natural trees are on). Young trees keep branches lower on the trunk; the crown base rises to `crownBase` as they mature.
+Shipped: oak (17 m), birch (15 m), spruce (21 m), pine (23 m, crown only at the top when old), acacia (9 m, flat crown), kapok (30 m) and fig (13 m) in jungles, willow (12 m, hanging branches), maple (15 m) and golden birch in autumn forests, cherry (8 m, in blossom), and as shrubs fern, dry bush and a bush (1.7 m, replaces the generator's leaf-block bushes when natural trees are on). Young trees keep branches lower on the trunk; the crown base rises to `crownBase` as they mature.
 
 ## Growth
 

@@ -10,7 +10,7 @@
     "isTransparent": true,
     "small": true,
     "falls": true,
-    "food": 8,
+    "food": 6,
     "sound": "dirt"
   },
   "textures": {

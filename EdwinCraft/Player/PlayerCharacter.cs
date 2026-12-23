@@ -598,6 +598,20 @@ public class PlayerCharacter : IDisposable
         return true;
     }
 
+    /// <summary>
+    /// Asked first when the place button is pressed or held (then true) with a block in the hand: whoever returns true
+    /// has done something else with it, like throwing a fishing line.
+    /// </summary>
+    public event Func<ushort, bool, bool>? UseHeld;
+
+    private bool UsesHeld(bool repeated)
+    {
+        if (UseHeld == null || HeldBlockId is not (not 0 and var held)) return false;
+        foreach (var use in UseHeld.GetInvocationList().Cast<Func<ushort, bool, bool>>())
+            if (use(held, repeated)) return true;
+        return false;
+    }
+
     private bool _placeUsedUp;
 
     private bool Use(Action<bool> use)
@@ -612,7 +626,7 @@ public class PlayerCharacter : IDisposable
         // Holding on after picking a fruit must not build with what is in the hand.
         if (repeated && _placeUsedUp) return;
         _placeUsedUp = !repeated && AimedTarget() is { Use: { } use } && Use(use);
-        if (_placeUsedUp) return;
+        if (_placeUsedUp || UsesHeld(repeated)) return;
         BlockResult hit = AimRay();
 
         if (hit.Hit)

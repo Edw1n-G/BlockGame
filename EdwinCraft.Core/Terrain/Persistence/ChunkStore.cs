@@ -20,7 +20,8 @@ public sealed class ChunkStore : IDisposable
     // The far nodes holding a saved chunk, on the levels that mip edits in.
     private readonly ConcurrentDictionary<ChunkCoord, byte> _savedNodes = new();
     private const int MaxIndexedLevel = LodMipper.MaxEditLevel;
-    private readonly BlockingCollection<ChunkCoord> _queue = new();
+    // Chunks to write, and with an action other work for the writer.
+    private readonly BlockingCollection<(ChunkCoord Chunk, Action? Work)> _queue = new();
     private readonly Thread _writer;
     private readonly BlockRegistry _registry;
     private int _disposed;
@@ -87,7 +88,15 @@ public sealed class ChunkStore : IDisposable
         _pending[chunk.Coord] = new Snapshot(chunk.Blocks);
         Index(chunk.Coord);
         Interlocked.Increment(ref _outstanding);
-        _queue.Add(chunk.Coord);
+        _queue.Add((chunk.Coord, null));
+    }
+
+    /// <summary>Runs <paramref name="work"/>, which handles its own errors, on the writer thread after everything queued before it.</summary>
+    public void Enqueue(Action work)
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        Interlocked.Increment(ref _outstanding);
+        _queue.Add((default, work));
     }
 
     /// <summary>Returns stored chunk data, or null when the chunk was never saved.</summary>
@@ -146,11 +155,12 @@ public sealed class ChunkStore : IDisposable
     {
         // Chunks the disk refused, for example because a virus scanner or a backup held the file.
         var failed = new HashSet<ChunkCoord>();
-        foreach (var coord in _queue.GetConsumingEnumerable())
+        foreach (var (coord, work) in _queue.GetConsumingEnumerable())
         {
             try
             {
-                if (!WritePending(coord, report: !failed.Contains(coord))) failed.Add(coord);
+                if (work != null) work();
+                else if (!WritePending(coord, report: !failed.Contains(coord))) failed.Add(coord);
                 // The disk takes files again, or took this one all along.
                 else if (failed.Count > 0) failed.RemoveWhere(c => WritePending(c, report: false));
             }

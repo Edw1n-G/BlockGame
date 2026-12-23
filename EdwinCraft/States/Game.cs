@@ -556,7 +556,7 @@ public class Game : IStates
         if (_context.Settings.AutosaveSeconds > 0 && _sinceAutosave >= _context.Settings.AutosaveSeconds)
         {
             _sinceAutosave = 0;
-            SavePlayer();
+            if (_context.ChunkStore is { } store) SafeFile.WriteLater(store.Enqueue, SaveState);
             _chunkProvider.SaveEditedChunks();
         }
     }
@@ -689,6 +689,13 @@ public class Game : IStates
 
     /// <summary>Saves the player (player.json), the world's description and clock (world.json) and every system's state.</summary>
     private void SavePlayer()
+    {
+        // An autosave may still be writing the same files.
+        _context?.ChunkStore?.Flush();
+        SaveState();
+    }
+
+    private void SaveState()
     {
         if (_player == null || NodeEditorSession.Active?.LiveTreeApplied == true || _context?.ChunkStore is not { } store) return;
         _player.CaptureSave().TrySave(store.Directory);

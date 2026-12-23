@@ -78,6 +78,7 @@ public class Game : IStates
     private Trees? _trees;
     private ChestStorage? _chests;
     private Conversations? _conversations;
+    private ProgressTracker? _progress;
     private EdwinCraft.Graphics.Passes.CharacterPass? _characterPass;
 
     // The frame-rate independent simulation tick (GameSettings.UpdateRate, 60 Hz). Camera, input and visuals
@@ -212,6 +213,7 @@ public class Game : IStates
         _pages = new PageStack(_inputManager);
         var pauseMenu = new PauseMenu(_hud, settings)
         {
+            OpenGoals = () => OpenGoals(),
             OpenControls = () => _pages.Open(new ControlsPage(_inputManager.Bindings, settings)),
             KeepLiveTreeAsWorldGraph = () => NodeEditorSession.KeepLiveTreeAsWorldGraph(_context.Settings),
             Resume = TogglePause,
@@ -241,6 +243,7 @@ public class Game : IStates
         _inputManager.SetActionBindings(Actions.ToggleCrafting, ToggleCrafting);
         _inputManager.SetActionBindings(Actions.OpenChat, OpenChat);
         _inputManager.SetActionBindings(Actions.ToggleInventory, ToggleInventory);
+        _inputManager.SetActionBindings(Actions.ToggleGoals, OpenGoalsFromGame);
         // Escape pauses instead of closing the window; TryExit restores the close binding.
         _inputManager.SetActionBindings(Actions.Close, TogglePause);
         _inputManager.SetActionBindings(Actions.ToggleDebugUi, () => UIManager.ShowDebugUi = !UIManager.ShowDebugUi);
@@ -306,6 +309,13 @@ public class Game : IStates
             (position, sound) => _ambience?.PlayEffect(position, sound));
         _chests.Opened += () => { if (!_paused) TogglePause(); };
         _systems.Add(_chests);
+        _progress = new ProgressTracker(_player, registry, _context.ChunkStore?.Directory, text =>
+        {
+            if (_sinceNotice?.Elapsed.TotalSeconds < HudState.NoticeSeconds) return false;
+            ShowNotice(text);
+            return true;
+        });
+        _systems.Add(_progress);
         _systems.Add(new ImpactEffects(_player, world, registry, _particles));
         _systems.Add(new EatingEffects(_player, registry, _particles));
         _conversations = new Conversations(registry, () => DayCycle.Nightness(_clock.Daylight) > 0.5f, () => _clock.RainIntensity > 0.1f);
@@ -588,15 +598,19 @@ public class Game : IStates
         // On a server the clock belongs to everyone: it skips the night when all players sleep.
         bool asked = night && _multiplayer?.Sleep() == true;
         if (night && !asked) _clock.TimeOfDay = EdwinCraft.Core.Rules.Sleep.TimeAfterSleeping(_clock.TimeOfDay);
-        _notice = EdwinCraft.Core.Content.UiText.T(asked && _multiplayer!.HasOthers ? "hud.sleep_waiting" : night ? "hud.slept" : "hud.spawn_set");
+        ShowNotice(EdwinCraft.Core.Content.UiText.T(asked && _multiplayer!.HasOthers ? "hud.sleep_waiting" : night ? "hud.slept" : "hud.spawn_set"));
+    }
+
+    private void ShowNotice(string text)
+    {
+        _notice = text;
         _sinceNotice = System.Diagnostics.Stopwatch.StartNew();
     }
 
     private void OnToolBroke(Tool tool)
     {
         _ambience?.PlayEffect(_player.Camera.Position + _player.Camera.Front, "branch_snap");
-        _notice = EdwinCraft.Core.Content.UiText.T("hud.tool_broke", _context.BlockRegistry.GetDisplayName(tool.Id));
-        _sinceNotice = System.Diagnostics.Stopwatch.StartNew();
+        ShowNotice(EdwinCraft.Core.Content.UiText.T("hud.tool_broke", _context.BlockRegistry.GetDisplayName(tool.Id)));
     }
 
     /// <summary>E opens the crafting menu while walking (flying has every block) and closes it again.</summary>
@@ -626,6 +640,19 @@ public class Game : IStates
         if (_paused || _chat is not { } chat) return;
         chat.Open();
         TogglePause();
+    }
+
+    /// <summary>J opens the goals and statistics from the game, which goes on once the page is closed.</summary>
+    private void OpenGoalsFromGame()
+    {
+        if (_paused) return;
+        TogglePause();
+        OpenGoals(() => { if (_paused) TogglePause(); });
+    }
+
+    private void OpenGoals(Action? closed = null)
+    {
+        if (_progress != null) _pages?.Open(new GoalsPage(_progress.Progress, _player.Inventory, _inputManager.Bindings, closed));
     }
 
     private void TogglePause()

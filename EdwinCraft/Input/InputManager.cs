@@ -38,7 +38,8 @@ public enum Actions
     ToggleCrafting,
     OpenChat,
     ShowPlayers,
-    ToggleInventory
+    ToggleInventory,
+    ToggleGoals
 }
 
 /// <summary>Maps keyboard and mouse input to semantic actions and registered callbacks.</summary>

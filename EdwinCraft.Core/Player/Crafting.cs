@@ -58,10 +58,13 @@ public static class Crafting
     }
 
     /// <summary>The recipes whose blocks all exist, in <see cref="Definitions"/> order.</summary>
-    public static IReadOnlyList<Recipe> Resolve(Func<string, ushort?> idOf)
+    public static IReadOnlyList<Recipe> Resolve(Func<string, ushort?> idOf) => Resolve(Definitions, idOf);
+
+    /// <summary>Those of <paramref name="definitions"/> whose blocks all exist.</summary>
+    public static IReadOnlyList<Recipe> Resolve(IEnumerable<(string Output, int Count, (string Block, int Count)[] Inputs)> definitions, Func<string, ushort?> idOf)
     {
         var recipes = new List<Recipe>();
-        foreach (var (output, count, inputs) in Definitions)
+        foreach (var (output, count, inputs) in definitions)
         {
             if (idOf(output) is not { } outputId || outputId == 0) continue;
             var resolved = new List<(ushort, int)>();

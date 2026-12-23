@@ -1,6 +1,7 @@
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Terrain;
 using EdwinCraft.Core.Terrain.Chunks;
+using EdwinCraft.Core.Terrain.Lod;
 
 namespace EdwinCraft.Core.Jobs;
 
@@ -26,9 +27,12 @@ public class ChunkLoadOrGenerateJob : IJob
             if (newChunk is null)
             {
                 long start = System.Diagnostics.Stopwatch.GetTimestamp();
+                // Far chunks are asked for by their parent, whose samples often show that there is only air or rock.
+                bool? solid = ChunkCoord.LodLevel > 0 && context.Provider.Chunkdata.TryGetValue(LodTree.ParentOf(ChunkCoord, ChunkCoord.LodLevel + 1), out var parent)
+                    ? parent.PlainOctants.Of(ChunkCoord) : null;
                 newChunk = context.Provider.Settings.IsSmoothLevel(ChunkCoord.LodLevel)
-                    ? context.TerrainGen.GenerateSmoothChunk(ChunkCoord, context.Provider)
-                    : context.TerrainGen.GenerateChunk(ChunkCoord, context.Provider);
+                    ? context.TerrainGen.GenerateSmoothChunk(ChunkCoord, context.Provider, solid)
+                    : context.TerrainGen.GenerateChunk(ChunkCoord, context.Provider, solid);
                 context.Provider.Metrics.GeneratedFromTree(System.Diagnostics.Stopwatch.GetTimestamp() - start);
             }
             context.Provider.Metrics.Generated();

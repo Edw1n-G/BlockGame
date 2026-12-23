@@ -25,6 +25,19 @@ public sealed class WorldManifestTests : IDisposable
     }
 
     [Fact]
+    public void AWorldKeepsItsChoiceOfHunger_WhichIsOnAtFirst()
+    {
+        var settings = new GameSettings();
+        Assert.True(settings.Hunger);
+        (WorldManifest.From(settings) with { Hunger = false }).ApplyTo(settings);
+        Assert.False(settings.Hunger);
+        (WorldManifest.From(settings) with { Hunger = null }).ApplyTo(settings);
+        Assert.True(settings.Hunger);
+        WorldManifest.From(new GameSettings()).ApplyTo(settings);
+        Assert.True(settings.Hunger);
+    }
+
+    [Fact]
     public void MissingBrokenOrNewerFilesLoadAsNull()
     {
         Assert.Null(WorldManifest.TryLoad(_dir.FullName));
@@ -41,6 +54,17 @@ public sealed class WorldManifestTests : IDisposable
         var loaded = WorldManifest.TryLoad(_dir.FullName)!;
         Assert.Equal(0.25f, loaded.TimeOfDay!.Value, 5);
         Assert.Null(loaded.WeatherSeconds);
+    }
+
+    [Fact]
+    public void WorldsMadeByOlderVersionsGetEverythingNew()
+    {
+        // Older files also said what they had to go without; that no longer counts.
+        File.WriteAllText(Path.Combine(_dir.FullName, WorldManifest.FileName),
+            """{"Version":1,"Seed":1,"MapSize":250,"Trees":true,"Caves":true,"Biomes":true,"Water":true,"Ores":false,"Caverns":false}""");
+        var settings = new GameSettings();
+        WorldManifest.TryLoad(_dir.FullName)!.ApplyTo(settings);
+        Assert.True(settings is { NaturalTrees: true, Ores: true, Lava: true, Structures: true, Landmarks: true, Caverns: true, MoreBiomes: true, Hunger: true });
     }
 
     public void Dispose() => _dir.Delete(true);

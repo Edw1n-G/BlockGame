@@ -25,8 +25,11 @@ uniform float uGrassLayer;
 uniform float uDaylight;
 #include "carried_light.glsl"
 #include "add_light.glsl"
+#include "sun_shadow.glsl"
+#include "light_grid.glsl"
 
 out vec3 fragColor;
+flat out vec3 fragLight; // of the first corner of each triangle
 out float fragHorizontalDistance;
 
 uint pcg(uint v)
@@ -71,8 +74,8 @@ float density(float d)
 
 void main()
 {
-    ivec4 item = blocks[gl_BaseInstance + gl_InstanceID];
-    int bladeVertices = uDetailed ? 15 : 3;
+    ivec4 item = blocks[gl_InstanceIndex];
+    int bladeVertices = uDetailed ? 7 : 3;
     int blade = gl_VertexID / bladeVertices, corner = gl_VertexID % bladeVertices;
 
     // Hash the canonical block, so blades keep their place when the player crosses the border of a wrap-around world.
@@ -87,7 +90,7 @@ void main()
     float share = density(distance);
     // Blades leave one after the other, each shrinking into the ground, so nothing pops.
     float grown = clamp((share * float(NEAR_BLADES) - float(blade)) / 3.0, 0.0, 1.0);
-    if (grown <= 0.0) { gl_Position = vec4(0.0, 0.0, 0.0, 1.0); fragColor = vec3(0.0); fragHorizontalDistance = 0.0; return; }
+    if (grown <= 0.0) { gl_Position = vec4(0.0, 0.0, 0.0, 1.0); fragColor = fragLight = vec3(0.0); fragHorizontalDistance = 0.0; return; }
 
     vec2 world = vec2(cell) + spot;
     float patches = valueNoise(world / 5.0, 0.0);
@@ -96,14 +99,7 @@ void main()
     // t: height along the blade, side: -1 left edge, 1 right edge, 0 tip.
     float t, side;
     if (!uDetailed) { t = corner == 2 ? 1.0 : 0.0; side = corner == 2 ? 0.0 : corner == 0 ? -1.0 : 1.0; }
-    else if (corner >= 12) { t = corner == 14 ? 1.0 : 0.72; side = corner == 14 ? 0.0 : corner == 12 ? -1.0 : 1.0; }
-    else
-    {
-        const vec2 quad[6] = vec2[6](vec2(-1, 0), vec2(1, 0), vec2(1, 1), vec2(-1, 0), vec2(1, 1), vec2(-1, 1));
-        vec2 q = quad[corner % 6];
-        side = q.x;
-        t = (float(corner / 6) + q.y) * 0.36;
-    }
+    else { t = corner == 6 ? 1.0 : float(corner / 2) * 0.36; side = corner == 6 ? 0.0 : float(corner % 2) * 2.0 - 1.0; }
 
     // Wider where fewer blades stand, and never much thinner than a pixel, which would flicker.
     float width = 0.03 * mix(0.8, 1.2, variation) * min(inversesqrt(max(share, 0.05)), 2.0);
@@ -134,8 +130,16 @@ void main()
     uint light = uint(item.w);
     vec4 ao = vec4(aoLookup[light & 3u], aoLookup[(light >> 2) & 3u], aoLookup[(light >> 4) & 3u], aoLookup[(light >> 6) & 3u]);
     color *= mix(mix(ao.w, ao.z, spot.x), mix(ao.x, ao.y, spot.x), spot.y);
-    float blockLight = float((light >> 8) & 15u) / 15.0;
-    vec3 lit = max(vec3(uDaylight), blockLight * blockLight * vec3(1.0, 0.82, 0.55) * 1.1);
-    fragColor = color * addLight(lit, carriedLight(root, vec3(0.0, 0.5, 0.0)));
+    fragColor = color;
     fragHorizontalDistance = length(position.xz);
+
+    // A blade is lit evenly, by the light at its root. Only the corners that triangles start with ask for it (see
+    // GrassRenderer.Indices): the ray to the sun costs more than all the rest.
+    fragLight = vec3(0.0);
+    if (uDetailed ? corner != 3 && corner != 5 : corner != 0) return;
+    float blockLight = float((light >> 8) & 15u) / 15.0;
+    float daylight = uDaylight * sunAt(root + vec3(0.0, 0.05, 0.0), SHADOW_OF_WORLD | SHADOW_OF_CHARACTERS);
+    vec2 grid = gridLight(root + vec3(0.0, 0.5, 0.0));
+    vec3 lit = max(vec3(daylightAt(daylight, grid)), lanternLight(blockLight));
+    fragLight = addLight(lit, carriedLight(root, vec3(0.0, 0.5, 0.0)));
 }

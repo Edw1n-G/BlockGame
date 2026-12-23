@@ -5,6 +5,7 @@
     "tag:not_on_starting_hotbar"
   ],
   "properties": {
+    "smoothness": 0.6,
     "hardness": 0.1,
     // Lies on the floor and is walked over; oaks drop it ("fruit" in Trees/oak.json).
     "isSolid": false,
@@ -13,6 +14,7 @@
     "falls": true,
     // Half hearts it gives back when eaten.
     "food": 4,
+    "becomes": { "block": "core:baked_apple", "seconds": 15, "over": "tag:heat" },
     "sound": "leaves"
   },
   "textures": {

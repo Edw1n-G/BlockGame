@@ -1,5 +1,7 @@
+using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Player;
 using EdwinCraft.Core.Common;
+using EdwinCraft.Diagnostics;
 using System.Numerics;
 
 namespace EdwinCraft.Graphics.UI;
@@ -17,6 +19,8 @@ public sealed class HudState
     public double FrameMilliseconds { get; set; }
     /// <summary>Longest gap between two frames in the last second: shows hitches that the average hides.</summary>
     public double WorstFrameMilliseconds { get; set; }
+    /// <summary>Time the graphics card works on a frame; null when it is not measured.</summary>
+    public GpuTimes? GpuTimes { get; set; }
 
     // Player.
     /// <summary>Whether a player exists (false in frame benchmarks before the first frame).</summary>
@@ -27,30 +31,58 @@ public sealed class HudState
     /// <summary>Walking is survival (health, inventory); flying is creative.</summary>
     public bool IsWalking { get; set; }
     public PlayerHealth? Health { get; set; }
-    /// <summary>Seconds since the player last died; null before the first death.</summary>
-    public double? SecondsSinceDeath { get; set; }
-    /// <summary>A short message shown in the middle of the screen for a few seconds (after sleeping); null for none.</summary>
+    /// <summary>How long a <see cref="Notice"/> is shown.</summary>
+    public const double NoticeSeconds = 3;
+    /// <summary>A short message shown in the middle of the screen (after sleeping, a goal reached); null for none.</summary>
     public string? Notice { get; set; }
     /// <summary>Seconds since <see cref="Notice"/> was set.</summary>
     public double? SecondsSinceNotice { get; set; }
     /// <summary>The walking player's inventory; null while flying (unlimited blocks).</summary>
     public Inventory? Inventory { get; set; }
-    /// <summary>How many of a block the walking player carries; null while flying.</summary>
-    public int? CarriedCount(ushort blockId) => Inventory?.Count(blockId);
+    /// <summary>How many lie in a slot of the walking player's bar; null for an empty slot and while flying.</summary>
+    public int? CountOnBar(int slot) => Inventory?.Slots[slot] is { IsEmpty: false } stack ? stack.Count : null;
+
+    /// <summary>The place the player wants to find; null for none.</summary>
+    public Place? Target { get; set; }
 
     // Hotbar.
     public string SelectedBlockName { get; set; } = "";
     public ushort SelectedBlockId { get; set; }
+    /// <summary>The selected hotbar slot, 0-based.</summary>
+    public int SelectedSlot { get; set; }
+    /// <summary>All nine slots; block ID 0 for an empty one.</summary>
     public IReadOnlyList<(int Key, ushort BlockId, string Label)> Hotbar { get; set; } = [];
+    /// <summary>The best carried tool of each kind while walking.</summary>
+    public IReadOnlyList<Tool> Tools { get; set; } = [];
+    /// <summary>The one of <see cref="Tools"/> the player is working with right now; null for none.</summary>
+    public Tool? ToolInUse { get; set; }
+    /// <summary>How worn the tools are; null before a world is open.</summary>
+    public ToolWear? ToolWear { get; set; }
     public IReadOnlyList<Recipe> Recipes { get; set; } = [];
+    /// <summary>Workbenches and the like that stood near the player when the crafting menu was opened.</summary>
+    public IReadOnlySet<ushort> Stations { get; set; } = new HashSet<ushort>();
 
     // Menus.
     /// <summary>Whether the pause menu is open: movement, block actions and time stop, the mouse is free.</summary>
     public bool Paused { get; set; }
     /// <summary>Whether the open pause screen is the crafting menu (E) instead of the pause menu.</summary>
     public bool CraftingOpen { get; set; }
+    /// <summary>Whether the open pause screen is the inventory (I).</summary>
+    public bool InventoryOpen { get; set; }
+    /// <summary>The blocks a flying player can choose from.</summary>
+    public IReadOnlyList<ushort> Choices { get; set; } = [];
     /// <summary>The chest shown instead of the pause menu; null for none.</summary>
     public Pages.ChestView? Chest { get; set; }
+    /// <summary>The conversation shown instead of the pause menu; null for none.</summary>
+    public Pages.ConversationView? Conversation { get; set; }
+
+    /// <summary>The chat while playing on a server; null in single player.</summary>
+    public Systems.Chat? Chat { get; set; }
+
+    /// <summary>Names and list of the players on the server; null in single player.</summary>
+    public Systems.OtherPlayers? OtherPlayers { get; set; }
+    /// <summary>Whether the list of players is open (key held).</summary>
+    public bool ShowPlayers { get; set; }
 
     // World.
     /// <summary>Time of day (see <see cref="EdwinCraft.Core.Common.DayCycle"/>).</summary>

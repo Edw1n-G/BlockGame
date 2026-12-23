@@ -1,0 +1,14 @@
+{
+    "name": "Iron Axe",
+    "tags": [
+        "tag:tool",
+        "tag:not_on_starting_hotbar"
+    ],
+    "properties": {
+        // Breaks blocks tagged "tag:mineable_axe" this many times faster while a walking player carries it; worn out after "uses" blocks.
+        "tool": { "kind": "axe", "speed": 4, "uses": 500 }
+    },
+    "textures": {
+        "sides": "core:iron_axe"
+    }
+}

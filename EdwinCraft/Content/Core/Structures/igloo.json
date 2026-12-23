@@ -15,7 +15,9 @@
     { "block": "core:berries", "count": 6, "chance": 0.8 },
     { "block": "core:coal_ore", "count": 5, "chance": 0.6 },
     { "block": "core:wood_planks", "count": 8, "chance": 0.5 },
-    { "block": "core:lantern", "count": 2, "chance": 0.4 }
+    { "block": "core:lantern", "count": 2, "chance": 0.4 },
+    { "block": "core:stone_pickaxe", "count": 1, "chance": 0.35 },
+    { "block": "core:iron_shovel", "count": 1, "chance": 0.1 }
   ],
   "layers": [
     [

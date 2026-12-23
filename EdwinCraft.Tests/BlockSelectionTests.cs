@@ -30,7 +30,7 @@ public class BlockSelectionTests
             Assert.DoesNotContain(':', slots[i].Label);
             Assert.DoesNotContain('_', slots[i].Label);
         }
-        Assert.Contains(slots, s => s.Label == "Stone" && registry.GetBlockName(s.BlockId) == "core:stone");
+        Assert.Contains(slots, s => s.Label == "Stein" && registry.GetBlockName(s.BlockId) == "core:stone");
     }
 
     [Fact]
@@ -97,24 +97,29 @@ public class BlockSelectionTests
         ushort first = start[0];
         input.KeyDown(null!, Key.Number1, 0);
         Assert.Equal(first, player.SelectedBlockId);
-        // The wheel steps through all blocks by ID, wrapping around.
+        // The wheel steps by ID through all blocks, but not tools and materials, wrapping around.
+        ushort Beside(int id, int step)
+        {
+            do id = (id - 1 + step + placeable) % placeable + 1; while (!registry.CanStand((ushort)id));
+            return (ushort)id;
+        }
         player.CycleBlock(-1);
-        Assert.Equal(first == 1 ? placeable : first - 1, player.SelectedBlockId);
+        Assert.Equal(Beside(first, -1), player.SelectedBlockId);
         player.CycleBlock(1);
         Assert.Equal(first, player.SelectedBlockId);
         input.OnMouseWheel(mouse, new ScrollWheel(0, -1));
-        Assert.Equal(first == placeable ? 1 : first + 1, player.SelectedBlockId);
+        Assert.Equal(Beside(first, 1), player.SelectedBlockId);
         input.KeyDown(null!, Key.Number9, 0);
         Assert.Equal(start[8], player.SelectedBlockId);
 
         ushort snow = registry.GetBlockId("core:snow");
         player.SelectSlot(SlotOf(player, snow));
-        input.OnMouseClick(mouse, MouseButton.Right, Vector2.Zero);
+        input.OnMouseDown(mouse, MouseButton.Right);
         Assert.Equal(snow, session.World.GetBlockAt(8, 0, 8));
 
         // Middle click picks the aimed block (the snow just placed).
         player.SelectSlot(0);
-        input.OnMouseClick(mouse, MouseButton.Middle, Vector2.Zero);
+        input.OnMouseDown(mouse, MouseButton.Middle);
         Assert.Equal(snow, player.SelectedBlockId);
         player.Camera.Rotate(0, -178); // Look straight up at the sky.
         Assert.False(player.PickBlock());
@@ -140,13 +145,13 @@ public class BlockSelectionTests
 
         // Leaves let light through: the grass stays.
         player.SelectSlot(SlotOf(player, registry.GetBlockId("core:tree_leaves")));
-        input.OnMouseClick(mouse, MouseButton.Right, Vector2.Zero);
+        input.OnMouseDown(mouse, MouseButton.Right);
         Assert.Equal(grass, session.World.GetBlockAt(8, -1, 8));
 
         // Stone on top (placed on the leaves' neighbour column) covers the grass.
         player.Camera.Position = new Vector3(5.5f, 2, 5.5f);
         player.SelectSlot(SlotOf(player, registry.GetBlockId("core:stone")));
-        input.OnMouseClick(mouse, MouseButton.Right, Vector2.Zero);
+        input.OnMouseDown(mouse, MouseButton.Right);
         Assert.Equal(registry.GetBlockId("core:stone"), session.World.GetBlockAt(5, 0, 5));
         Assert.Equal(dirt, session.World.GetBlockAt(5, -1, 5));
     }

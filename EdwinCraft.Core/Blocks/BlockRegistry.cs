@@ -18,6 +18,12 @@ public class BlockRegistry : IDisposable
         public bool IsFluid { get; init; }
         public float ContactDamage { get; init; }
         public float Food { get; init; }
+        public float Smoothness { get; init; }
+        public float Metal { get; init; }
+        public float Fuel { get; init; }
+        public string? Hum { get; init; }
+        public string? Gives { get; init; }
+        public (string Fluid, string Empty)? Bucket { get; init; }
         public bool Falls { get; init; }
         public int FlowRange { get; init; }
         public float FlowSeconds { get; init; }
@@ -30,6 +36,20 @@ public class BlockRegistry : IDisposable
         public BlockShape Shape { get; init; }
         public Slab? Slab { get; init; }
         public Stairs? Stairs { get; init; }
+        public Tool? Tool { get; init; }
+        public bool CarriedOnly { get; init; }
+        public bool Layered { get; init; }
+        public float Pace { get; init; } = 1;
+        public float Pollinates { get; init; } = 1;
+        public string? Sows { get; init; }
+        public string? Bears { get; init; }
+        // Set once all blocks have their IDs.
+        public SlowChange? Becomes { get; set; }
+        public BlockGift? Gift { get; set; }
+        public IReadOnlyList<BlockDrop>? Drops { get; set; }
+        public ushort Plant { get; set; }
+        public ushort Seed { get; set; }
+        public (ushort Dry, ushort Wet)? Moisture { get; set; }
     }
 
     private readonly Dictionary<string, ushort> _blockIdByName = new(StringComparer.OrdinalIgnoreCase);
@@ -138,8 +158,10 @@ public class BlockRegistry : IDisposable
         _seeThroughTable = null;
         _fluidTable = null;
         _ores = null;
+        _tools = null;
         _doorTable = null;
         _shapeTable = null;
+        _layeredTable = null;
     }
 
     /// <summary>Returns the texture layer for a block face; face indices must be in 0..5.</summary>
@@ -180,6 +202,35 @@ public class BlockRegistry : IDisposable
         return blockId < _definitions.Count ? _definitions[blockId].LightEmission : (byte)0;
     }
 
+    /// <summary>
+    /// How strongly each texture layer shines by itself, 0..1: the light of the blocks that show it. A texture that is also
+    /// on a block without light does not shine.
+    /// </summary>
+    internal float[] LayerGlow()
+    {
+        var glow = new float[TexturePaths.Count];
+        var dark = new bool[glow.Length];
+        foreach (var block in _definitions)
+            foreach (ushort layer in block.Layers)
+            {
+                if (layer >= glow.Length || block.Tags.Contains("tag:air")) continue;
+                if (block.LightEmission == 0) dark[layer] = true;
+                glow[layer] = Math.Max(glow[layer], block.LightEmission / (float)MaxLight);
+            }
+        for (int i = 0; i < glow.Length; i++) if (dark[i]) glow[i] = 0;
+        return glow;
+    }
+
+    /// <summary>How smooth each texture layer is and whether it is metal (<c>properties.smoothness</c>, <c>properties.metal</c>).</summary>
+    internal (float Smoothness, float Metal)[] LayerMaterials()
+    {
+        var materials = new (float Smoothness, float Metal)[TexturePaths.Count];
+        foreach (var block in _definitions)
+            foreach (ushort layer in block.Layers)
+                if (layer < materials.Length && block.Smoothness > materials[layer].Smoothness) materials[layer] = (block.Smoothness, block.Metal);
+        return materials;
+    }
+
     private OreVein[]? _ores;
     /// <summary>Blocks that generate as veins in stone (block JSON <c>"ore"</c>), in block ID order.</summary>
     public IReadOnlyList<OreVein> Ores
@@ -189,6 +240,24 @@ public class BlockRegistry : IDisposable
             if (!_initialized) InitializeHeadless();
             return _ores ??= _definitions.Where(d => d.Ore != null).Select(d => d.Ore!).ToArray();
         }
+    }
+
+    private Tool[]? _tools;
+    /// <summary>All tools (block JSON <c>properties.tool</c>), in ID order.</summary>
+    public IReadOnlyList<Tool> Tools
+    {
+        get
+        {
+            if (!_initialized) InitializeHeadless();
+            return _tools ??= _definitions.Where(d => d.Tool != null).Select(d => d.Tool!).ToArray();
+        }
+    }
+
+    /// <summary>Whether an ID can stand in the world: it is known and neither a <see cref="Tool"/> nor a material like an ingot (<c>properties.carriedOnly</c>). Air can, since that is how a block is broken.</summary>
+    public bool CanStand(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count && !_definitions[blockId].CarriedOnly;
     }
 
     private ushort[]? _seeThroughBlocks;
@@ -235,6 +304,80 @@ public class BlockRegistry : IDisposable
 
     /// <summary>What a door turns into when it is used (<c>properties.door</c>); 0 for other blocks.</summary>
     public ushort OtherDoor(ushort blockId) => DoorTable is var table && blockId < table.Length ? table[blockId] : (ushort)0;
+
+    private bool[]? _layeredTable;
+    /// <summary>By ID: whether faces between two blocks of this kind are kept (<c>properties.layered</c>).</summary>
+    internal bool[] LayeredTable
+    {
+        get
+        {
+            if (!_initialized) InitializeHeadless();
+            return _layeredTable ??= _definitions.Select(d => d.Layered).ToArray();
+        }
+    }
+
+    /// <summary>What a block turns into by itself, or null.</summary>
+    public SlowChange? SlowChangeOf(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].Becomes : null;
+    }
+
+    /// <summary>How fast the block on top of this one changes by itself (<c>properties.pace</c>).</summary>
+    public float GetPace(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].Pace : 1;
+    }
+
+    /// <summary>How much faster plants near this block grow (<c>properties.pollinates</c>).</summary>
+    public float GetPollination(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].Pollinates : 1;
+    }
+
+    /// <summary>What a block gives to a player who uses it (<c>properties.gives</c>), or null.</summary>
+    public BlockGift? GiftOf(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].Gift : null;
+    }
+
+    /// <summary>The dry and the wet form of a field (<c>properties.wet</c>), asked for either of them; null for other blocks.</summary>
+    public (ushort Dry, ushort Wet)? MoistureOf(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].Moisture : null;
+    }
+
+    /// <summary>What a broken block gives instead of itself, or null.</summary>
+    public IReadOnlyList<BlockDrop>? DropsOf(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].Drops : null;
+    }
+
+    /// <summary>The plant that seeds grow into (<c>properties.sows</c>), in its first stage; 0 for what is no seed.</summary>
+    public ushort PlantOf(ushort seed)
+    {
+        if (!_initialized) InitializeHeadless();
+        return seed < _definitions.Count ? _definitions[seed].Plant : (ushort)0;
+    }
+
+    /// <summary>For a sapling of a fruit tree the fruit (<c>properties.bears</c>), else null.</summary>
+    public string? FruitOfSapling(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].Bears : null;
+    }
+
+    /// <summary>What a plant on a field, in any stage, was sown with; 0 for other blocks.</summary>
+    public ushort SeedOf(ushort plant)
+    {
+        if (!_initialized) InitializeHeadless();
+        return plant < _definitions.Count ? _definitions[plant].Seed : (ushort)0;
+    }
 
     private BlockShape[]? _shapeTable;
     /// <summary>By ID: the part of its cell a block fills.</summary>
@@ -295,6 +438,51 @@ public class BlockRegistry : IDisposable
         if (!_initialized) InitializeHeadless();
         return blockId < _definitions.Count ? _definitions[blockId].Food : 0;
     }
+
+    /// <summary>Seconds one of the block keeps a furnace burning (<c>properties.fuel</c>); 0 when it does not burn.</summary>
+    public float GetFuel(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].Fuel : 0;
+    }
+
+    /// <summary>The block a player gets for breaking this one (<c>properties.gives</c>); the block itself when its file names none.</summary>
+    public ushort GetGiven(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count && _definitions[blockId].Gives is { } name && _blockIdByName.TryGetValue(name, out ushort id) ? id : blockId;
+    }
+
+    /// <summary>Whether animals eat the block: food, and what only they like (<c>tag:fodder</c>).</summary>
+    public bool IsFodder(ushort blockId) => GetFood(blockId) > 0 || HasTag(blockId, "tag:fodder");
+
+    private Dictionary<ushort, (ushort Fluid, ushort Empty)>? _buckets;
+    // Full buckets (properties.bucket) whose fluid and empty bucket exist.
+    private Dictionary<ushort, (ushort Fluid, ushort Empty)> FullBuckets
+    {
+        get
+        {
+            if (!_initialized) InitializeHeadless();
+            if (_buckets != null) return _buckets;
+            var buckets = new Dictionary<ushort, (ushort, ushort)>();
+            for (int id = 1; id < _definitions.Count; id++)
+                if (_definitions[id].Bucket is var (fluidName, emptyName) && _blockIdByName.TryGetValue(fluidName, out ushort fluid)
+                    && _blockIdByName.TryGetValue(emptyName, out ushort empty)) buckets[(ushort)id] = (fluid, empty);
+            return _buckets = buckets;
+        }
+    }
+
+    /// <summary>What a full bucket pours out and what is left of it then; null for everything else.</summary>
+    public (ushort Fluid, ushort Empty)? GetBucket(ushort blockId) => FullBuckets.TryGetValue(blockId, out var bucket) ? bucket : null;
+
+    /// <summary>Whether the item is a bucket, full or empty.</summary>
+    public bool IsBucket(ushort blockId) => blockId != 0 && (FullBuckets.ContainsKey(blockId) || FullBuckets.Values.Any(b => b.Empty == blockId));
+
+    /// <summary>Whether a player can have it in the hand: what can stand in the world, and buckets. Tools work from the backpack.</summary>
+    public bool CanHold(ushort blockId) => CanStand(blockId) || IsBucket(blockId);
+
+    /// <summary>What an empty bucket becomes with a fluid in it; 0 when it cannot hold that.</summary>
+    public ushort FilledBucket(ushort empty, ushort fluid) => FullBuckets.FirstOrDefault(b => b.Value == (fluid, empty)).Key;
 
     /// <summary>Largest <c>properties.flow</c>: a spill must stay smaller than a body that counts as endless.</summary>
     public const int MaxFlowRange = 7;
@@ -465,12 +653,23 @@ public class BlockRegistry : IDisposable
                 IsSolid = (block.Properties?.IsSolid ?? true) && !tags.Contains("tag:fluid"),
                 IsTransparent = block.Properties?.IsTransparent ?? block.Properties?.Door != null,
                 // Around a door leaf and a small block one sees the floor and the walls.
-                SeeThrough = block.Properties?.Door != null || block.Properties?.Small == true || (block.Properties?.SeeThrough ?? tags.Contains("tag:fluid")),
+                SeeThrough = block.Properties?.Door != null || block.Properties?.Small == true || block.Properties?.Low == true || (block.Properties?.SeeThrough ?? tags.Contains("tag:fluid")),
                 Door = NormalizeOptional(block.Properties?.Door),
                 IsFluid = tags.Contains("tag:fluid"),
                 ContactDamage = Math.Max(0, block.Properties?.ContactDamage ?? 0),
                 Food = Math.Max(0, block.Properties?.Food ?? 0),
-                Shape = block.Properties?.Small == true ? BlockShape.Small : BlockShape.Whole,
+                Smoothness = Math.Clamp(block.Properties?.Smoothness ?? 0, 0, 1),
+                Metal = Math.Clamp(block.Properties?.Metal ?? 0, 0, 1),
+                Fuel = Math.Max(0, block.Properties?.Fuel ?? 0),
+                Hum = NormalizeOptional(block.Properties?.Hum),
+                Gives = NormalizeOptional(block.Properties?.Gives),
+                Bucket = ReadBucket(block.Properties?.Bucket, fullPath),
+                Shape = block.Properties?.Small == true ? BlockShape.Small : block.Properties?.Low == true ? BlockShape.LowerHalf : BlockShape.Whole,
+                Layered = block.Properties?.Layered ?? false,
+                Pace = Math.Max(0, block.Properties?.Pace ?? 1),
+                Pollinates = Math.Max(1, block.Properties?.Pollinates ?? 1),
+                Sows = NormalizeOptional(block.Properties?.Sows),
+                Bears = NormalizeOptional(block.Properties?.Bears),
                 Falls = block.Properties?.Falls ?? false,
                 FlowRange = Math.Clamp(block.Properties?.Flow ?? 0, 0, MaxFlowRange),
                 FlowSeconds = Math.Max(0.05f, block.Properties?.FlowSeconds ?? 0),
@@ -478,7 +677,9 @@ public class BlockRegistry : IDisposable
                 Tint = NormalizeOptional(block.Properties?.Tint),
                 Scroll = ReadScroll(block.Properties?.Scroll, fullPath),
                 Wobble = Math.Clamp(block.Properties?.Wobble ?? 0, 0, MaxWobble),
-                Ore = block.Ore == null ? null : OreVein.From(id, block.Ore, fullPath)
+                Ore = block.Ore == null ? null : OreVein.From(id, blockId, block.Ore, fullPath),
+                Tool = block.Properties?.Tool is { } tool ? Tool.From(id, tool, fullPath) : null,
+                CarriedOnly = block.Properties?.CarriedOnly == true || block.Properties?.Tool != null
             });
 
             _blockIdByName[blockId] = id;
@@ -489,6 +690,36 @@ public class BlockRegistry : IDisposable
             if (NormalizeDisplayName(block.Properties?.Slab) is { } name) RegisterSlab(_blockIdByName[blockId], name, fullPath);
         foreach (var (blockId, fullPath, block) in blocks)
             if (NormalizeDisplayName(block.Properties?.Stairs) is { } name) RegisterStairs(_blockIdByName[blockId], name, fullPath);
+        foreach (var (blockId, fullPath, block) in blocks)
+            if (block.Properties is { } properties) ResolveLinks(_definitions[_blockIdByName[blockId]], properties, fullPath);
+        for (int id = 1; id < _definitions.Count; id++)
+            for (ushort stage = _definitions[id].Plant; stage != 0 && _definitions[stage].Seed == 0; stage = _definitions[stage].Becomes?.Into ?? 0)
+                _definitions[stage].Seed = (ushort)id;
+    }
+
+    // Other blocks a block file names.
+    private void ResolveLinks(BlockDefinition definition, BlockDefinitionLoader.BlockProperties properties, string sourcePath)
+    {
+        ushort Named(string? name, string property) => name != null && _blockIdByName.TryGetValue(NormalizeId(name), out ushort id) && id != 0 ? id
+            : throw new InvalidDataException($"{sourcePath}: \"{property}\" names the unknown block '{name}'.");
+        if (definition.Sows is { } plant) definition.Plant = Named(plant, "sows");
+        if (properties.Wet != null)
+        {
+            ushort wet = Named(properties.Wet, "wet");
+            definition.Moisture = _definitions[wet].Moisture = (_blockIdByName[definition.Name], wet);
+        }
+        if (properties.Becomes is { } next)
+        {
+            if (!(next.Seconds > 0) || string.IsNullOrWhiteSpace(next.Over))
+                throw new InvalidDataException($"{sourcePath}: \"becomes\" needs \"seconds\" above 0 and a tag \"over\".");
+            definition.Becomes = new SlowChange(Named(next.Block, "becomes"), next.Seconds, NormalizeId(next.Over), next.Near == null ? null : NormalizeId(next.Near));
+        }
+        if (properties.Gift is { } gift)
+            definition.Gift = new BlockGift(Named(gift.Block, "gift"), Named(gift.Into, "gift"), Named(gift.Leaves, "gift"));
+        if (properties.Drops is { } drops)
+            definition.Drops = drops.Select(d => d.Count is >= 1 and <= Player.Inventory.MaxCount
+                ? new BlockDrop(Named(d.Block, "drops"), d.Count, Math.Clamp(d.Chance, 0, 1))
+                : throw new InvalidDataException($"{sourcePath}: \"drops\" needs counts of 1 to {Player.Inventory.MaxCount}.")).ToArray();
     }
 
     private void RegisterSlab(ushort full, string displayName, string sourcePath)
@@ -534,9 +765,22 @@ public class BlockRegistry : IDisposable
             SeeThrough = true,
             IsTransparent = shape == BlockShape.UpperHalf || whole.IsTransparent,
             Ore = null,
+            // Two slabs from one block must not burn twice as long.
+            Fuel = 0,
+            Hum = null,
+            Gift = null,
+            // The whole block's drops would make two of it out of two halves.
+            Drops = null,
+            Becomes = null,
+            Sows = null,
+            Bucket = null,
             Shape = shape
         }));
     }
+
+    private static (string, string)? ReadBucket(BlockDefinitionLoader.BucketFile? file, string sourcePath) => file == null ? null
+        : NormalizeOptional(file.Fluid) is { } fluid && NormalizeOptional(file.Empty) is { } empty ? (fluid, empty)
+        : throw new InvalidDataException($"{sourcePath}: \"bucket\" needs a \"fluid\" and an \"empty\" bucket.");
 
     private ushort[] ResolveLayers(string blockId, BlockDefinitionLoader.BlockTextureFaces textures, string sourcePath)
     {
@@ -618,6 +862,13 @@ public class BlockRegistry : IDisposable
         return blockId < _definitions.Count ? _definitions[blockId].Sound : null;
     }
 
+    /// <summary>The loop heard near the block for as long as it is there (<c>properties.hum</c>, a file in Sounds), or null.</summary>
+    public string? GetHum(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].Hum : null;
+    }
+
     /// <summary>The colour tint the shader gives the block's top texture (<c>properties.tint</c>: "grass" or "leaves"), or null.</summary>
     public string? GetTint(ushort blockId)
     {
@@ -666,11 +917,15 @@ public class BlockRegistry : IDisposable
         return 0;
     }
 
-    /// <summary>The name players see (block JSON <c>"name"</c>), or the short registry name when the file has none.</summary>
+    /// <summary>
+    /// The name players see: the chosen language's text "block.&lt;namespace:name&gt;", else the block JSON's <c>"name"</c>,
+    /// else the short registry name.
+    /// </summary>
     public string GetDisplayName(ushort blockId)
     {
         if (!_initialized) InitializeHeadless();
         if (blockId >= _definitions.Count) return "?";
+        if (Content.UiText.Own("block." + _definitions[blockId].Name) is { } translated) return translated;
         string name = _definitions[blockId].DisplayName;
         return name.Length > 0 ? name : DefaultDisplayName(_definitions[blockId].Name);
     }

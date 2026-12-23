@@ -45,6 +45,8 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     
     // Movement
     public float PlayerMoveSpeed { get; set; } = 10f;
+    public bool CanFly { get; set; } = true;
+    public Difficulty Difficulty { get; set; } = Difficulty.Normal;
     public float MouseSensitivity { get; set; } = 0.1f;
     /// <summary>Moving the mouse up looks down.</summary>
     public bool InvertMouseY { get; set; }
@@ -82,6 +84,9 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
 
     /// <summary>Root folder for saved worlds; null disables saving (tests and benchmarks).</summary>
     public string? SaveDirectory { get; set; }
+    /// <summary>The name and server ("host:port") last typed to join a server; null for the defaults.</summary>
+    public string? PlayerName { get; set; }
+    public string? ServerAddress { get; set; }
 
     /// <summary>Grow trees on grass during generation.</summary>
     public bool Trees { get; set; } = true;
@@ -98,19 +103,25 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     public bool Lava { get; set; } = true;
     /// <summary>Put up houses and ruins from <c>Content/&lt;Namespace&gt;/Structures</c>.</summary>
     public bool Structures { get; set; } = true;
+    /// <summary>With <see cref="Structures"/>: places to discover, such as temples and old mines, where no house stands.</summary>
+    public bool Landmarks { get; set; } = true;
+    /// <summary>With <see cref="Caves"/>: dig large caverns from <c>Content/&lt;Namespace&gt;/Caverns</c> with a way down from the surface.</summary>
+    public bool Caverns { get; set; } = true;
 
     /// <summary>Surface biomes (meadow, forest, plains, desert, snowy): top blocks and tree density per region (<c>Biomes</c>).</summary>
     public bool Biomes { get; set; } = true;
+    /// <summary>With <see cref="Biomes"/>: also the biomes from savanna on (see <c>Biomes.Family</c>).</summary>
+    public bool MoreBiomes { get; set; } = true;
 
     /// <summary>Fill air below <c>TerrainGenerator.SeaLevel</c> with water.</summary>
     public bool Water { get; set; } = true;
 
-    /// <summary>Per-user default save root used by the game.</summary>
+    /// <summary>Per-user default save root used by the game. The folder need not exist yet.</summary>
     public static string DefaultSaveDirectory =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EdwinCraft", "saves");
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
+            Environment.SpecialFolderOption.DoNotVerify), "EdwinCraft", "saves");
     
     // Graphics
-    public int Msaa { get; set; } = 2;
     /// <summary>Horizontal distance fog at the render distance edge.</summary>
     public bool Fog { get; set; } = true;
     /// <summary>Advance the time of day; when off, it stays at noon-like full daylight.</summary>
@@ -125,6 +136,18 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     public int GrassDistance { get; set; } = DefaultGrassDistance;
     public const int DefaultGrassDistance = 64;
     public const int MaxGrassDistance = 128;
+    /// <summary>
+    /// Whether the sun casts shadows, as far as there is terrain. Needs a graphics card that can trace rays; on others the
+    /// setting does nothing.
+    /// </summary>
+    public bool SunShadows { get; set; } = true;
+    /// <summary>Samples per pixel that smooth the edges of blocks and blades: 1 (off), 2, 4 or 8. The PS1 look has none.</summary>
+    public int Antialiasing { get; set; } = 4;
+    public const int MaxAntialiasing = 8;
+    /// <summary>Whether what is brighter than white (lava, lamps, the sun) glows into its surroundings. The PS1 look has none.</summary>
+    public bool Glow { get; set; } = true;
+    /// <summary>Whether blocks have small bumps and metal, water and glass mirror the sky and the sun. The PS1 look has none.</summary>
+    public bool Shine { get; set; } = true;
     /// <summary>PS1-style look: the world is drawn at 240 lines and shown with 15-bit color and ordered dithering.</summary>
     public bool RetroLook { get; set; }
     /// <summary>Short sounds when blocks are broken or placed (silent when no audio device exists).</summary>
@@ -148,12 +171,14 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     public KeyboardFormat KeyboardFormat { get; set; }
     /// <summary>Draws an ISO keyboard (Europe: tall Enter, a key left of Y/Z) instead of an ANSI one (US).</summary>
     public bool KeyboardIso { get; set; } = true;
-    /// <summary>UI language: the name of a file in Content/&lt;namespace&gt;/Text (see <see cref="Content.UiText"/>).</summary>
-    public string Language { get; set; } = Content.UiText.DefaultLanguage;
+    /// <summary>UI language: the name of a file in Content/&lt;namespace&gt;/Text (see <see cref="Content.UiText"/>); null for the system's.</summary>
+    public string? Language { get; set; }
     /// <summary>Rain showers on a fixed schedule (see Rain).</summary>
     public bool Weather { get; set; } = true;
     /// <summary>Wandering low-poly NPCs around the player.</summary>
     public bool Npcs { get; set; } = true;
+    /// <summary>Walking players get hungry and food fills them up; off, food heals directly. Each world keeps its own choice (world.json).</summary>
+    public bool Hunger { get; set; } = true;
     /// <summary>Seconds between autosaves of edited chunks and the player; 0 saves only on exit.</summary>
     public float AutosaveSeconds { get; set; } = 30;
     /// <summary>Length of a full day-night cycle in seconds.</summary>
@@ -186,6 +211,8 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
                 VerticalRenderDistance = this.VerticalRenderDistance,
                 MaxChunkMeshesInRam = this.MaxChunkMeshesInRam,
                 PlayerMoveSpeed = this.PlayerMoveSpeed,
+                CanFly = this.CanFly,
+                Difficulty = this.Difficulty,
                 MouseSensitivity = this.MouseSensitivity,
                 InvertMouseY = this.InvertMouseY,
                 FieldOfView = this.FieldOfView,
@@ -194,21 +221,29 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
                 MapSize = this.MapSize,
                 WrapWorld = this.WrapWorld,
                 SaveDirectory = this.SaveDirectory,
+                PlayerName = this.PlayerName,
+                ServerAddress = this.ServerAddress,
                 Trees = this.Trees,
                 NaturalTrees = this.NaturalTrees,
                 Caves = this.Caves,
                 Ores = this.Ores,
                 Lava = this.Lava,
                 Structures = this.Structures,
+                Landmarks = this.Landmarks,
+                Caverns = this.Caverns,
                 Biomes = this.Biomes,
+                MoreBiomes = this.MoreBiomes,
                 Water = this.Water,
-                Msaa = this.Msaa,
                 Fog = this.Fog,
                 DayNight = this.DayNight,
                 SeeThroughWater = this.SeeThroughWater,
                 SkyGradient = this.SkyGradient,
                 Clouds = this.Clouds,
                 GrassDistance = this.GrassDistance,
+                SunShadows = this.SunShadows,
+                Antialiasing = this.Antialiasing,
+                Glow = this.Glow,
+                Shine = this.Shine,
                 RetroLook = this.RetroLook,
                 Sound = this.Sound,
                 Music = this.Music,
@@ -220,6 +255,7 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
                 Language = this.Language,
                 Weather = this.Weather,
                 Npcs = this.Npcs,
+                Hunger = this.Hunger,
                 AutosaveSeconds = this.AutosaveSeconds,
                 DayLengthSeconds = this.DayLengthSeconds,
                 FrameRate = this.FrameRate,
@@ -253,6 +289,15 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
         lock (_lock)
         {
             GrassDistance = Math.Clamp(blocks, 0, MaxGrassDistance);
+        }
+    }
+
+    /// <summary>Takes the next lower number of samples there is.</summary>
+    public void SetAntialiasing(int samples)
+    {
+        lock (_lock)
+        {
+            Antialiasing = 1 << System.Numerics.BitOperations.Log2((uint)Math.Clamp(samples, 1, MaxAntialiasing));
         }
     }
 
@@ -327,14 +372,6 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
         lock (_lock)
         {
             MapSize = Math.Max(10, size);
-        }
-    }
-
-    public void SetMsaa(int aa)
-    {
-        lock (_lock)
-        {
-            Msaa = aa;
         }
     }
 

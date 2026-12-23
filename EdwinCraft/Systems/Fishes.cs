@@ -21,8 +21,16 @@ public sealed class Fishes : IGameSystem
         _world = world;
         _viewer = viewer;
         _water = registry.GetRoleBlock(BlockRoles.Water);
-        renderer.AddPass(new FishPass(renderer.Gl, _schools));
+        renderer.AddPass(new FishPass(renderer.Gpu, _schools));
         player.Wrapped += _schools.Shift;
+    }
+
+    /// <summary>Whether any fish is within <paramref name="distance"/> of a place.</summary>
+    public bool Near(Vector3 place, float distance)
+    {
+        foreach (ref readonly var fish in _schools.Fishes)
+            if (Vector3.DistanceSquared(fish.Position, place) < distance * distance) return true;
+        return false;
     }
 
     public void Update(float seconds)

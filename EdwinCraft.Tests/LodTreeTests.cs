@@ -133,8 +133,8 @@ public class LodTreeTests
     public void GpuRequestsDecodeToTheNodeTheShaderPacked()
     {
         // keyXZ and keyYL as packXZ and packYL in lod.comp write them.
-        var request = new GlLodCuller.Request { KeyXZ = 0xFFFFu | (7u << 16), KeyYL = 0xFFFEu | (5u << 16) | GlLodCuller.ChildrenBit, Priority = 3 };
-        Assert.Equal(new LodRequest(new ChunkCoord(-1, -2, 7, 5), true, 3), GlLodCuller.Unpack(request));
+        var request = new LodCuller.Request { KeyXZ = 0xFFFFu | (7u << 16), KeyYL = 0xFFFEu | (5u << 16) | LodCuller.ChildrenBit, Priority = 3 };
+        Assert.Equal(new LodRequest(new ChunkCoord(-1, -2, 7, 5), true, 3), LodCuller.Unpack(request));
     }
 
     [Fact]

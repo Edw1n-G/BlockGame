@@ -2,7 +2,7 @@ using EdwinCraft.Input;
 using EdwinCraft.Window;
 using Silk.NET.Input;
 using Silk.NET.Maths;
-using Silk.NET.OpenGL;
+using EdwinCraft.Graphics.Vulkan;
 
 namespace EdwinCraft.States
 {
@@ -13,7 +13,7 @@ namespace EdwinCraft.States
         
         private IStates _currentState = null!;
         
-        private GL _gl = null!;
+        private Gpu _gpu = null!;
         
         private IInputContext _inputContext = null!;
         private InputManager _inputManager = null!;
@@ -25,8 +25,8 @@ namespace EdwinCraft.States
 
         public StateManager()
         {
-            _enterState = state => state.Enter(_gl, _inputContext, _inputManager, this);
-            _disposeWindowResources = () => { _inputContext?.Dispose(); _gl?.Dispose(); };
+            _enterState = state => state.Enter(_gpu, _inputContext, _inputManager, this);
+            _disposeWindowResources = () => { _inputContext?.Dispose(); _gpu?.Dispose(); };
         }
 
         internal StateManager(IStates initial, Action<IStates> enterState, Action? disposeWindowResources = null)
@@ -38,14 +38,15 @@ namespace EdwinCraft.States
         
         public void Run()
         {
+            VulkanDevice.RequireVulkan();
             WindowSetup.CreateWindow();
         
             WindowSetup.Window.Load += onLoad;
-            WindowSetup.Window.Render += onRender;
+            WindowSetup.Window.Render += DrawFrame;
             WindowSetup.Window.Update += onUpdate;
             WindowSetup.Window.FramebufferResize += onFramebufferResize;
             // Closing can fire inside Render or input callbacks. Defer disposal until
-            // the loop has unwound, retaining the native context throughout retries.
+            // the loop has unwound, retaining the graphics card throughout retries.
             WindowSetup.Window.Closing += () =>
             {
                 _closing = true;
@@ -56,22 +57,38 @@ namespace EdwinCraft.States
 
         private void onLoad()
         {
-            _gl = WindowSetup.Window.CreateOpenGL();
+            var surface = WindowSetup.Window.VkSurface ?? throw VulkanException.Unsupported("Vulkan is not available. Please update the graphics driver.");
+            _gpu = new Gpu(surface) { VSync = EdwinCraft.Core.Settings.GameSettings.Current.VSync };
+            EdwinCraft.Core.Settings.GameSettings.Current.OnVSyncChanged += on => _gpu.VSync = on;
+            Console.WriteLine($"[Graphics] {_gpu.Device.Description}");
+            EdwinCraft.Diagnostics.CrashReport.Graphics = _gpu.Device.Description;
             _inputContext = WindowSetup.Window.CreateInput();
             
             _inputManager = new InputManager();
             _inputManager.Initialize(_inputContext);
             _inputManager.Bindings.Apply(EdwinCraft.Core.Settings.GameSettings.Current.KeyBindings);
-            EdwinCraft.Core.Content.UiText.Load(EdwinCraft.Core.Settings.GameSettings.Current.Language);
+            EdwinCraft.Core.Content.UiText.Load(EdwinCraft.Core.Settings.GameSettings.Current.Language
+                ?? EdwinCraft.Core.Content.UiText.ForSystem(System.Globalization.CultureInfo.CurrentUICulture));
             
             PrintedKeys.Install(WindowSetup.Window);
             WindowSetup.BindWindowActions(_inputManager);
             
             _currentState = new Menu();
-            _currentState.Enter(_gl, _inputContext, _inputManager, this);
+            _currentState.Enter(_gpu, _inputContext, _inputManager, this);
             if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options != null) StateChange(new Game());
             else if (CharacterPreview.Options != null) StateChange(new CharacterPreview());
             else if (TreePreview.Options != null) StateChange(new TreePreview());
+        }
+
+        private void DrawFrame(double delta)
+        {
+            // Between two states the window keeps the last picture.
+            if (_exiting || _closing) return;
+            var size = WindowSetup.Window.FramebufferSize;
+            _gpu.Samples = EdwinCraft.Core.Settings.GameSettings.Current.Antialiasing;
+            _gpu.BeginFrame(size.X, size.Y);
+            onRender(delta);
+            _gpu.EndFrame();
         }
 
         internal void onRender(double delta)
@@ -115,6 +132,19 @@ namespace EdwinCraft.States
             _disposeWindowResources();
             _closed = true;
             return true;
+        }
+
+        /// <summary>Saves the world when an error is about to end the program.</summary>
+        public void SaveAfterError()
+        {
+            try
+            {
+                _currentState?.SaveAfterError();
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"The world could not be saved: {ex}");
+            }
         }
 
         /// <summary>Schedules a state transition for the end of the update callback.</summary>

@@ -1,0 +1,21 @@
+{
+  "name": "Pale Rock",
+  "tags": [
+    "tag:block",
+    "tag:mineable_pickaxe",
+    "tag:earth",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 1.5,
+    "isSolid": true,
+    "isTransparent": false,
+    "lightEmission": 0,
+    "sound": "stone"
+  },
+  "textures": {
+    "top": "core:pale_rock",
+    "bottom": "core:pale_rock",
+    "sides": "core:pale_rock"
+  }
+}

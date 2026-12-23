@@ -12,16 +12,18 @@ public class WindowSetup
     /// <summary>Frame cap for the game loop; null while Silk paces the loop (frame benchmarks).</summary>
     internal static FramePacer? Pacer { get; private set; }
     
+    /// <summary>Wait per frame while the window is minimized; the world goes on.</summary>
+    internal const int MinimizedFrameMs = 50;
+
     public static void CreateWindow()
     {
         WindowOptions options = WindowOptions.Default;
-        options.API = new GraphicsAPI(ContextAPI.OpenGL, ContextProfile.Core, ContextFlags.ForwardCompatible, new APIVersion(4, 6));
+        options.API = new GraphicsAPI(ContextAPI.Vulkan, new APIVersion(1, 3));
         options.Size = new Vector2D<int>(800, 600);
-        // The world is multisampled in its own framebuffer (SceneTarget), so the window needs no samples.
-        options.Samples = 0;
         options.Title = "EdwinCraft";
         
-        options.VSync = GameSettings.Current.VSync;
+        // Waiting for the screen is up to the graphics card's own code (Gpu.VSync).
+        options.VSync = false;
         if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options is { } benchmark)
         {
             options.Size = new Vector2D<int>(benchmark.WindowSize.Width, benchmark.WindowSize.Height);
@@ -55,12 +57,14 @@ public class WindowSetup
 
     internal static void Run(IWindow window, Func<bool> tryShutdown, FramePacer? pacer = null)
     {
-        // The parameterless Silk Run extension resets the native context on return.
-        // Own that boundary so a timed-out state exit can safely retry GL cleanup.
+        // The parameterless Silk Run extension resets the window on return.
+        // Own that boundary so a timed-out state exit can safely retry freeing graphics memory.
         window.Initialize();
         window.Run(() =>
         {
             pacer?.WaitForNextFrame();
+            // Minimized, no picture is shown and so none waits for the screen: the game would run as fast as it can for nothing.
+            if (window.FramebufferSize is { X: 0 } or { Y: 0 }) Thread.Sleep(MinimizedFrameMs);
             window.DoEvents();
             if (!window.IsClosing) window.DoUpdate();
             if (!window.IsClosing) window.DoRender();
@@ -86,7 +90,6 @@ public class WindowSetup
     {
         if (Window == null) return;
     
-        Window.VSync = VSync;
         if (Pacer != null) Pacer.VSync = VSync;
     }
     

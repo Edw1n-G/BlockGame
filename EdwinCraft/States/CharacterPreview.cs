@@ -7,7 +7,7 @@ using EdwinCraft.Player;
 using EdwinCraft.Window;
 using Silk.NET.Input;
 using Silk.NET.Maths;
-using Silk.NET.OpenGL;
+using EdwinCraft.Graphics.Vulkan;
 
 namespace EdwinCraft.States;
 
@@ -27,7 +27,11 @@ public sealed class CharacterPreview : IStates
     /// <summary>Clips G cycles through; a model without one plays idle.</summary>
     public static readonly string[] ClipOrder = ["idle", "walk", "run", "fall", "swim", "fly"];
 
-    private GL _gl = null!;
+    private Gpu _gpu = null!;
+    private HdrPostProcess _hdr = null!;
+    // Empty here, but the shaders read them.
+    private LightWaysTexture? _lightWays;
+    private LightGridTexture? _lightGrid;
     private InputManager _input = null!;
     private CharacterRenderer? _renderer;
     private string _directory = "";
@@ -72,11 +76,14 @@ public sealed class CharacterPreview : IStates
         return Path.Combine(EdwinCraft.Core.Blocks.BlockRegistry.ResolveContentRoot(), "Core", CharacterModel.Folder);
     }
 
-    public void Enter(GL gl, IInputContext inputContext, InputManager inputManager, StateManager manager)
+    public void Enter(Gpu gpu, IInputContext inputContext, InputManager inputManager, StateManager manager)
     {
-        _gl = gl;
+        _gpu = gpu;
+        _hdr = new HdrPostProcess(gpu);
+        _lightWays = new LightWaysTexture(gpu);
+        _lightGrid = new LightGridTexture(gpu);
         _input = inputManager;
-        _renderer = new CharacterRenderer(gl);
+        _renderer = new CharacterRenderer(gpu);
         _directory = FindCharacterFolder();
         inputManager.UnlockMouse();
         inputManager.SetActionBindings(Actions.ToggleWalkMode, () => { _clip = (_clip + 1) % ClipOrder.Length; Play(); });
@@ -137,17 +144,23 @@ public sealed class CharacterPreview : IStates
 
     public void Render(double delta)
     {
+        _hdr.Begin();
+        Draw();
+        _hdr.End(glow: false);
+        if (Options?.ShotPath is { } path && ++_frames >= 2) // The first frame may still hold window setup garbage on some drivers.
+        {
+            Save(path);
+            WindowSetup.Window.Close();
+        }
+    }
+
+    private void Draw()
+    {
         var size = WindowSetup.Window.FramebufferSize;
-        _gl.Enable(EnableCap.DepthTest);
-        _gl.Enable(EnableCap.CullFace);
-        _gl.CullFace(GLEnum.Back);
-        _gl.FrontFace(FrontFaceDirection.Ccw);
-        _gl.Viewport(0, 0, (uint)size.X, (uint)size.Y);
-        _gl.ClearColor(0.11f, 0.12f, 0.16f, 1);
-        _gl.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
+        _gpu.Clear(new(HdrPostProcess.ToLinear(new Vector3(0.11f, 0.12f, 0.16f)), 1));
         if (_cast.Count == 0 || _renderer == null) return;
 
-        if (Options?.ShotPath is { } path)
+        if (Options?.ShotPath != null)
         {
             // Rows of models, columns front, three-quarter, side and back.
             float[] yaws = [0, -MathF.PI * 0.25f, -MathF.PI * 0.5f, MathF.PI];
@@ -159,14 +172,9 @@ public sealed class CharacterPreview : IStates
                 animator.Seek(Options.Time);
                 for (int col = 0; col < yaws.Length; col++)
                 {
-                    _gl.Viewport(col * cellW, size.Y - (row + 1) * cellH, (uint)cellW, (uint)cellH);
+                    _gpu.SetArea(col * cellW, row * cellH, (uint)cellW, (uint)cellH);
                     DrawOne(animator, yaws[col], Options.Distance, Options.LookY, (float)cellW / cellH);
                 }
-            }
-            if (++_frames >= 2) // The first frame may still hold window setup garbage on some drivers.
-            {
-                Save(path, size.X, size.Y);
-                WindowSetup.Window.Close();
             }
             return;
         }
@@ -182,35 +190,38 @@ public sealed class CharacterPreview : IStates
         float distance = _distance + (_cast.Count - 1) * spacing * 0.6f;
         var eye = new Vector3(0, 1.3f, distance);
         var view = Matrix4x4.CreateLookAt(eye, new Vector3(0, 0.9f, 0), Vector3.UnitY);
-        var projection = Matrix4x4.CreatePerspectiveFieldOfView(MathF.PI / 4, (float)size.X / Math.Max(1, size.Y), 0.05f, 100f);
-        _renderer.Draw(draws, eye, view, projection, 1, Vector3.Zero, 0, 0);
+        var projection = DepthConvention.Reverse(Matrix4x4.CreatePerspectiveFieldOfView(MathF.PI / 4, (float)size.X / Math.Max(1, size.Y), 0.05f, 100f));
+        _renderer.Draw(draws, eye, view, projection, SceneLight.Day, Vector3.Zero, 0, 0);
     }
 
     private void DrawOne(CharacterAnimator animator, float yaw, float distance, float lookY, float aspect)
     {
         var eye = new Vector3(0, lookY + distance * 0.07f, distance);
         var view = Matrix4x4.CreateLookAt(eye, new Vector3(0, lookY, 0), Vector3.UnitY);
-        var projection = Matrix4x4.CreatePerspectiveFieldOfView(MathF.PI / 4.5f, aspect, 0.05f, 100f);
-        _renderer!.Draw([new CharacterDraw(animator.Model, Vector3.Zero, yaw, animator.Pose)], eye, view, projection, 1, Vector3.Zero, 0, 0);
+        var projection = DepthConvention.Reverse(Matrix4x4.CreatePerspectiveFieldOfView(MathF.PI / 4.5f, aspect, 0.05f, 100f));
+        _renderer!.Draw([new CharacterDraw(animator.Model, Vector3.Zero, yaw, animator.Pose)], eye, view, projection, SceneLight.Day, Vector3.Zero, 0, 0);
     }
 
-    private unsafe void Save(string path, int width, int height)
+    private void Save(string path)
     {
-        byte[] pixels = new byte[width * height * 4];
-        _gl.PixelStore(PixelStoreParameter.PackAlignment, 1);
-        fixed (byte* data = pixels)
-            _gl.ReadPixels(0, 0, (uint)width, (uint)height, PixelFormat.Rgba, PixelType.UnsignedByte, data);
+        var screen = _gpu.Screen;
+        var (width, height) = ((int)screen.Width, (int)screen.Height);
+        byte[] pixels = _gpu.ReadPixels(screen);
         for (int i = 3; i < pixels.Length; i += 4) pixels[i] = 255;
-        PngWriter.FlipRows(pixels, width, height);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllBytes(path, PngWriter.Encode(pixels, width, height));
         Console.WriteLine($"[Characters] Wrote {path}");
     }
 
-    public void FramebufferResize(Vector2D<int> newSize) => _gl.Viewport(newSize);
+    public void FramebufferResize(Vector2D<int> newSize) { }
 
     public bool TryExit()
     {
+        _hdr.Dispose();
+        _lightWays?.Dispose();
+        _lightWays = null;
+        _lightGrid?.Dispose();
+        _lightGrid = null;
         _renderer?.Dispose();
         _renderer = null;
         return true;

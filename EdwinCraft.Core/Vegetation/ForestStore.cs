@@ -1,9 +1,11 @@
+using EdwinCraft.Core.Terrain.Persistence;
+
 namespace EdwinCraft.Core.Vegetation;
 
 /// <summary>
 /// Saves a <see cref="Forest"/> as <c>trees.bin</c> in a world's save folder: the vegetation tiles already planted
 /// and every tree in them (cell, species name, seed, maturity, cut branch keys, picked fruit). Little-endian binary with a version number;
-/// a missing or broken file just means the trees are placed again from the seed.
+/// when the file and the version before it are missing or broken, the trees are placed again from the seed.
 /// </summary>
 public static class ForestStore
 {
@@ -15,16 +17,17 @@ public static class ForestStore
     // Version 1 kept the decided placement cells per 16×16 column instead of planted tiles.
     private const int ColumnVersion = 1;
 
+    private sealed record Contents(List<VegetationTile> Planted, List<((int, int), int)> OldDecided,
+        List<(int, int, int, string, uint, float, uint[], (uint, float)[])> Trees);
+
     public static void Save(Forest forest, string directory)
     {
         Directory.CreateDirectory(directory);
-        string path = Path.Combine(directory, FileName);
-        string temp = path + ".tmp";
         var regions = forest.RegionsToSave.ToList();
         var names = regions.SelectMany(r => r.Trees).Select(t => t.Species.Name).Distinct().ToList();
-        using (var stream = File.Create(temp))
-        using (var writer = new BinaryWriter(stream))
+        SafeFile.Write(Path.Combine(directory, FileName), stream =>
         {
+            using var writer = new BinaryWriter(stream);
             writer.Write(Magic);
             writer.Write(Version);
             writer.Write(names.Count);
@@ -65,21 +68,31 @@ public static class ForestStore
                     }
                 }
             }
-        }
-        File.Move(temp, path, overwrite: true);
+        });
     }
 
     /// <summary>Loads saved regions into <paramref name="forest"/>; false when there is no readable file.</summary>
     public static bool TryLoad(Forest forest, string directory)
     {
         string path = Path.Combine(directory, FileName);
-        if (!File.Exists(path)) return false;
         try
         {
-            using var reader = new BinaryReader(File.OpenRead(path));
-            if (reader.ReadUInt32() != Magic) return false;
+            if (SafeFile.Read(path, Read) is not { } saved) return false;
+            forest.Restore(saved.Planted, saved.OldDecided, saved.Trees);
+            return true;
+        }
+        catch (InvalidDataException e)
+        {
+            Console.Error.WriteLine($"[Trees] {e.Message}; trees are placed again");
+            return false;
+        }
+
+        static Contents? Read(Stream stream)
+        {
+            using var reader = new BinaryReader(stream);
+            if (reader.ReadUInt32() != Magic) return null;
             int version = reader.ReadInt32();
-            if (version is not (Version or FruitlessVersion or ColumnVersion)) return false;
+            if (version is not (Version or FruitlessVersion or ColumnVersion)) return null;
             var names = new string[reader.ReadInt32()];
             for (int i = 0; i < names.Length; i++) names[i] = reader.ReadString();
             var planted = new List<VegetationTile>();
@@ -110,13 +123,7 @@ public static class ForestStore
                     trees.Add((x, y, z, species, seed, maturity, removed, picked));
                 }
             }
-            forest.Restore(planted, oldDecided, trees);
-            return true;
-        }
-        catch (Exception e) when (e is IOException or EndOfStreamException or IndexOutOfRangeException)
-        {
-            Console.Error.WriteLine($"[Trees] {path} could not be read ({e.Message}); trees are placed again");
-            return false;
+            return new Contents(planted, oldDecided, trees);
         }
     }
 }

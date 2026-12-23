@@ -10,7 +10,7 @@ using EdwinCraft.Core.Vegetation;
 using EdwinCraft.Graphics;
 using EdwinCraft.Graphics.Passes;
 using EdwinCraft.Player;
-using Silk.NET.OpenGL;
+using EdwinCraft.Graphics.Vulkan;
 
 namespace EdwinCraft.Systems;
 
@@ -52,7 +52,7 @@ public sealed class Trees : IGameSystem, IAimTarget
         public ushort Leaves, Log;
     }
 
-    private readonly GL _gl;
+    private readonly Gpu _gpu;
     private readonly EngineContext _context;
     private readonly PlayerCharacter _player;
     private readonly BlockParticles? _particles;
@@ -63,6 +63,7 @@ public sealed class Trees : IGameSystem, IAimTarget
     private readonly List<Falling> _falling = [];
     private readonly List<(TreeBatchMesh, Matrix4x4)> _draws = [];
     private readonly ushort _log, _leaves, _sapling;
+    private readonly BlockRegistry _registry;
     private readonly float _logHardness;
     private float _time;
     private int _inFlight;
@@ -74,9 +75,9 @@ public sealed class Trees : IGameSystem, IAimTarget
 
     public Forest Forest { get; }
 
-    public Trees(GL gl, EngineContext context, PlayerCharacter player, Renderer renderer, BlockParticles? particles, bool multiplayer)
+    public Trees(Gpu gpu, EngineContext context, PlayerCharacter player, Renderer renderer, BlockParticles? particles, bool multiplayer)
     {
-        _gl = gl;
+        _gpu = gpu;
         _context = context;
         _player = player;
         _particles = particles;
@@ -84,9 +85,10 @@ public sealed class Trees : IGameSystem, IAimTarget
         var registry = context.BlockRegistry;
         _log = registry.GetRoleBlock(BlockRoles.Log);
         _leaves = registry.GetRoleBlock(BlockRoles.Leaves);
+        _registry = registry;
         _sapling = registry.GetRoleBlock(BlockRoles.Sapling);
         _logHardness = _log != 0 ? registry.GetHardness(_log) : 2;
-        Func<int, int, Biome> biomeAt = settings.Biomes ? (x, z) => Biomes.At(settings.Seed, x, z) : (_, _) => Biome.Meadow;
+        Func<int, int, Biome> biomeAt = (x, z) => Biomes.At(settings, x, z);
         var species = TreeSpecies.LoadAll();
         var generator = new VegetationGenerator(context.TerrainGenerator, species);
         _terrain = context.NoiseCalculator.CurrentNodeTree;
@@ -106,8 +108,8 @@ public sealed class Trees : IGameSystem, IAimTarget
             _sharedTrunks = new SharedTrunks(context.JobScheduler, generator, species, biomeAt,
                 (x, y, z) => ground.BlockIfLoaded(x, y, z) is not { } block || ground.IsSolid(block));
         context.World.ExtraSolid = _sharedTrunks != null ? _sharedTrunks.IsTrunkCell : Forest.IsTrunkCell;
-        _renderer = new TreeRenderer(gl);
-        _far = new FarVegetation(gl, context, Forest, _renderer, generator);
+        _renderer = new TreeRenderer(gpu);
+        _far = new FarVegetation(gpu, context, Forest, _renderer, generator);
         _pass = new TreePass(this);
         renderer.AddPass(_pass);
         player.AimTargets.Add(this);
@@ -355,10 +357,12 @@ public sealed class Trees : IGameSystem, IAimTarget
         var pickable = FruitAt(hit, eye, direction, maxDistance);
         // Thick wood takes longer: a full-grown trunk several seconds, a twig with leaves a moment.
         float diameter = branch.Radii[0] * 2;
-        float seconds = Core.Player.BlockMining.BreakSeconds(_logHardness) * Math.Clamp(diameter / 0.3f, 0.2f, MaxThickness);
+        var tool = Core.Player.Toolbox.For(_log, _player.Inventory, _context.BlockRegistry);
+        float seconds = Core.Player.BlockMining.BreakSeconds(_logHardness, tool?.Speed ?? 1) * Math.Clamp(diameter / 0.3f, 0.2f, MaxThickness);
         return new AimHit(hit.Distance, KeyOf(hit), seconds, walking => Cut(hit, walking, eye), Label: Describe(hit) + (pickable != null ? ", fruit to pick" : ""),
             Strike: () => Strike(hit, eye + direction * hit.Distance, direction),
-            Use: pickable is { } fruit ? walking => Pick(hit.Tree, fruit, walking, eye) : null);
+            Use: pickable is { } fruit ? walking => Pick(hit.Tree, fruit, walking, eye) : null,
+            Tool: tool);
     }
 
     /// <summary>How far behind the first leaf or twig a fruit may hang and still be picked.</summary>
@@ -471,12 +475,13 @@ public sealed class Trees : IGameSystem, IAimTarget
     // A placed sapling becomes a young tree at once, or goes back into the inventory when nothing can grow there.
     private void OnBlockPlaced(Vector3 position, ushort block)
     {
-        if (_sapling == 0 || block != _sapling) return;
+        string? fruit = _registry.FruitOfSapling(block);
+        if (fruit == null && (_sapling == 0 || block != _sapling)) return;
         int x = (int)position.X, y = (int)position.Y, z = (int)position.Z;
         _context.World.SetBlock(x, y, z, 0);
-        uint roll = (uint)Random.Shared.Next();
-        if (Forest.Plant(x, y, z, roll)) Send(new TreeEvent(TreeEventKind.Plant, x, y, z, roll));
-        else if (_player.IsWalking) _player.Inventory.Add(_sapling);
+        uint? rolled = fruit == null ? (uint)Random.Shared.Next() : Forest.RollFor(fruit, x, z, Random.Shared);
+        if (rolled is { } roll && Forest.Plant(x, y, z, roll)) Send(new TreeEvent(TreeEventKind.Plant, x, y, z, roll));
+        else if (_player.IsWalking) _player.Inventory.Add(block);
     }
 
     // ---- drawing ----
@@ -494,6 +499,8 @@ public sealed class Trees : IGameSystem, IAimTarget
         return new TreeHighlight(batch.Mesh, index, hit.Branch, last, 0.35f - progress * 0.6f);
     }
 
+    private static Matrix4x4 Turned(Falling f) => Matrix4x4.CreateFromAxisAngle(f.Axis, FallAngle(f.Time));
+
     private void Draw(in FrameContext frame)
     {
         _draws.Clear();
@@ -503,13 +510,13 @@ public sealed class Trees : IGameSystem, IAimTarget
                 _draws.Add((mesh, Matrix4x4.Identity));
         foreach (var f in _falling)
             if (f.Mesh.IsVisibleTurned(frame.CullingFrustum, frame.CullingPosition))
-                _draws.Add((f.Mesh, Matrix4x4.CreateFromAxisAngle(f.Axis, FallAngle(f.Time))));
+                _draws.Add((f.Mesh, Turned(f)));
         _renderer.FadeEnd = Radius;
         _renderer.FadeCenter = _eye;
         _renderer.FadeVertical = VerticalScale;
         float wind = 1 + 1.6f * Math.Clamp(RainIntensity?.Invoke() ?? 0, 0, 1);
-        _renderer.Draw(_draws, frame.ViewerPosition, frame.View, frame.Projection, frame.Daylight, frame.FogColor, frame.FogStart, frame.FogEnd,
-            (float)(_time % 3600), wind, Highlight(), frame.Occlusion, frame.CarriedLights);
+        _renderer.Draw(_draws, frame.ViewerPosition, frame.View, frame.Projection, frame.Light, frame.FogColor, frame.FogStart, frame.FogEnd,
+            (float)(_time % 3600), wind, Highlight(), frame.Occlusion);
         _far.Draw(frame, _eye, Radius, VerticalScale);
     }
 
@@ -535,10 +542,17 @@ public sealed class Trees : IGameSystem, IAimTarget
     }
 
     /// <summary>Trees after the terrain and before the characters.</summary>
-    private sealed class TreePass(Trees owner) : IRenderPass
+    private sealed class TreePass(Trees owner) : IRenderPass, IShadowCaster
     {
         public int Order => 350;
         public void Draw(in FrameContext frame) => owner.Draw(frame);
+        public void CastShadows(SunShadows shadows)
+        {
+            foreach (var batch in owner._batches.Values)
+                if (batch.Mesh is { } mesh) TreeRenderer.CastShadow(shadows, mesh, Matrix4x4.Identity);
+            foreach (var f in owner._falling) TreeRenderer.CastShadow(shadows, f.Mesh, Turned(f));
+            owner._far.CastShadows(shadows, owner._eye, owner.Radius, owner.VerticalScale);
+        }
         public void Dispose()
         {
             owner._far.Dispose();

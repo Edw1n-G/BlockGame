@@ -56,6 +56,14 @@ internal sealed class PlayerInformationView(HudState hud, GameSettings settings,
                             gridUi.Label(T("info.worst_frame_ms"));
                             gridUi.Label(hud.WorstFrameMilliseconds.ToString("0.00"));
                             gridUi.EndRow();
+                            if (hud.GpuTimes is { } gpu)
+                            {
+                                Milliseconds(gridUi, T("info.gpu_ms"), gpu.Frame);
+                                Milliseconds(gridUi, T("info.gpu_terrain"), gpu.Terrain);
+                                Milliseconds(gridUi, T("info.gpu_shadows"), gpu.Shadows);
+                                Milliseconds(gridUi, T("info.gpu_grass"), gpu.Grass);
+                                Milliseconds(gridUi, T("info.gpu_objects"), gpu.Objects);
+                            }
 
                             gridUi.Label(T("info.block"));
                             gridUi.Label(hud.SelectedBlockName);
@@ -104,5 +112,12 @@ internal sealed class PlayerInformationView(HudState hud, GameSettings settings,
                         });
                 });
             });
+    }
+
+    private static void Milliseconds(Ui ui, string label, double? value)
+    {
+        ui.Label(label);
+        ui.Label(value?.ToString("0.00") ?? "-");
+        ui.EndRow();
     }
 }

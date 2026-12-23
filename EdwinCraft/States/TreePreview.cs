@@ -8,7 +8,7 @@ using EdwinCraft.Player;
 using EdwinCraft.Window;
 using Silk.NET.Input;
 using Silk.NET.Maths;
-using Silk.NET.OpenGL;
+using EdwinCraft.Graphics.Vulkan;
 
 namespace EdwinCraft.States;
 
@@ -28,7 +28,11 @@ public sealed class TreePreview : IStates
     public static readonly float[] Stages = [0.03f, 0.15f, 0.35f, 0.6f, 1f, 1.5f];
     private const float Spacing = 15f;
 
-    private GL _gl = null!;
+    private Gpu _gpu = null!;
+    private HdrPostProcess _hdr = null!;
+    // Empty here, but the shaders read them.
+    private LightWaysTexture? _lightWays;
+    private LightGridTexture? _lightGrid;
     private TreeRenderer? _trees;
     private CharacterRenderer? _characters;
     private CharacterAnimator? _player;
@@ -58,11 +62,14 @@ public sealed class TreePreview : IStates
         return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
     }
 
-    public void Enter(GL gl, IInputContext inputContext, InputManager inputManager, StateManager manager)
+    public void Enter(Gpu gpu, IInputContext inputContext, InputManager inputManager, StateManager manager)
     {
-        _gl = gl;
-        _trees = new TreeRenderer(gl);
-        _characters = new CharacterRenderer(gl);
+        _gpu = gpu;
+        _hdr = new HdrPostProcess(gpu);
+        _lightWays = new LightWaysTexture(gpu);
+        _lightGrid = new LightGridTexture(gpu);
+        _trees = new TreeRenderer(gpu);
+        _characters = new CharacterRenderer(gpu);
         inputManager.UnlockMouse();
         if (Options is { } o) WindowSetup.Window.Size = new Vector2D<int>(o.Width, o.Height);
         var models = CharacterModel.LoadContent();
@@ -133,19 +140,26 @@ public sealed class TreePreview : IStates
 
     public void Render(double delta)
     {
+        _hdr.Begin();
+        Draw();
+        _hdr.End(glow: false);
+        if (Options?.ShotPath is { } path && ++_frames >= 2) // The first frame may still hold window setup garbage on some drivers.
+        {
+            Save(path);
+            WindowSetup.Window.Close();
+        }
+    }
+
+    private void Draw()
+    {
         var size = WindowSetup.Window.FramebufferSize;
-        _gl.Enable(EnableCap.DepthTest);
-        _gl.DepthFunc(DepthFunction.Less);
-        _gl.Enable(EnableCap.CullFace);
-        _gl.Viewport(0, 0, (uint)size.X, (uint)size.Y);
-        _gl.ClearColor(0.55f, 0.7f, 0.86f, 1);
-        _gl.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
+        _gpu.Clear(new(HdrPostProcess.ToLinear(new Vector3(0.55f, 0.7f, 0.86f)), 1));
         if (_rows.Count == 0 || _trees == null) return;
         int rowHeight = size.Y / _rows.Count;
         float width = (Stages.Length - 1) * Spacing + 12;
         for (int row = 0; row < _rows.Count; row++)
         {
-            _gl.Viewport(0, size.Y - (row + 1) * rowHeight, (uint)size.X, (uint)rowHeight);
+            _gpu.SetArea(0, row * rowHeight, (uint)size.X, (uint)rowHeight);
             float aspect = (float)size.X / rowHeight;
             float fov = MathF.PI / 7;
             float fitHeight = MathF.Max(_rows[row].Height * 1.08f, width / aspect);
@@ -153,41 +167,39 @@ public sealed class TreePreview : IStates
             var center = new Vector3((Stages.Length - 1) * Spacing / 2, fitHeight / 2 - 0.5f, 0);
             var eye = center + new Vector3(0, fitHeight * 0.05f, distance);
             var view = Matrix4x4.CreateLookAt(eye, center, Vector3.UnitY);
-            var projection = Matrix4x4.CreatePerspectiveFieldOfView(fov, aspect, 0.5f, distance * 3);
-            _trees.Draw([(_rows[row].Mesh, Matrix4x4.Identity)], eye, view, projection, 1, Vector3.Zero, 0, 0,
+            var projection = DepthConvention.Reverse(Matrix4x4.CreatePerspectiveFieldOfView(fov, aspect, 0.5f, distance * 3));
+            _trees.Draw([(_rows[row].Mesh, Matrix4x4.Identity)], eye, view, projection, SceneLight.Day, Vector3.Zero, 0, 0,
                 Options?.ShotPath != null ? 0 : _time, 1, null);
             if (_player != null && _characters != null)
             {
                 var draws = new List<CharacterDraw>();
                 for (int i = 0; i < Stages.Length; i++)
                     draws.Add(new CharacterDraw(_player.Model, new Vector3(i * Spacing + 3f, 0, 1.5f), -0.4f, _player.Pose));
-                _characters.Draw(draws, eye, view, projection, 1, Vector3.Zero, 0, 0);
+                _characters.Draw(draws, eye, view, projection, SceneLight.Day, Vector3.Zero, 0, 0);
             }
-        }
-        if (Options?.ShotPath is { } path && ++_frames >= 2)
-        {
-            Save(path, size.X, size.Y);
-            WindowSetup.Window.Close();
         }
     }
 
-    private unsafe void Save(string path, int width, int height)
+    private void Save(string path)
     {
-        byte[] pixels = new byte[width * height * 4];
-        _gl.PixelStore(PixelStoreParameter.PackAlignment, 1);
-        fixed (byte* data = pixels)
-            _gl.ReadPixels(0, 0, (uint)width, (uint)height, PixelFormat.Rgba, PixelType.UnsignedByte, data);
+        var screen = _gpu.Screen;
+        var (width, height) = ((int)screen.Width, (int)screen.Height);
+        byte[] pixels = _gpu.ReadPixels(screen);
         for (int i = 3; i < pixels.Length; i += 4) pixels[i] = 255;
-        PngWriter.FlipRows(pixels, width, height);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllBytes(path, PngWriter.Encode(pixels, width, height));
         Console.WriteLine($"[Trees] Wrote {path}");
     }
 
-    public void FramebufferResize(Vector2D<int> newSize) => _gl.Viewport(newSize);
+    public void FramebufferResize(Vector2D<int> newSize) { }
 
     public bool TryExit()
     {
+        _hdr.Dispose();
+        _lightWays?.Dispose();
+        _lightWays = null;
+        _lightGrid?.Dispose();
+        _lightGrid = null;
         foreach (var (mesh, _) in _rows) _trees?.Delete(mesh);
         _rows.Clear();
         _trees?.Dispose();

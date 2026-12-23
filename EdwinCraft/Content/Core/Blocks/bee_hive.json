@@ -1,0 +1,22 @@
+{
+  "name": "Bee Hive",
+  "tags": [
+    "tag:block",
+    "tag:hive",
+    "tag:not_on_starting_hotbar"
+  ],
+  // Fills with honey on soil while there are crops close by, which grow faster for it.
+  "properties": {
+    "hardness": 1,
+    "isSolid": true,
+    "isTransparent": false,
+    "pollinates": 1.5,
+    "becomes": { "block": "core:full_bee_hive", "seconds": 300, "over": "tag:dirt", "near": "tag:plant" },
+    "sound": "wood"
+  },
+  "textures": {
+    "top": "core:bee_hive_top",
+    "bottom": "core:bee_hive_top",
+    "sides": "core:bee_hive"
+  }
+}

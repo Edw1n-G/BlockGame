@@ -35,7 +35,7 @@ public sealed class BlockContentTests : IDisposable
         Assert.Null(r.GetSoundMaterial(Id("core:grass")));
         Assert.Equal(Id("core:grass"), r.FirstWithTint("grass"));
         Assert.Equal(Id("core:tree_leaves"), r.FirstWithTint("leaves"));
-        Assert.Equal("Tree Leaves", r.GetDisplayName(Id("core:tree_leaves")));
+        Assert.Equal("Blätter", r.GetDisplayName(Id("core:tree_leaves")));
     }
 
     [Fact]
@@ -128,12 +128,36 @@ public sealed class BlockContentTests : IDisposable
         using var session = new EngineSession(new GameSettings());
         var registry = session.BlockRegistry;
         // What a new world holds: the blocks with a job in it (a bed and lava are not lying around) the ores and the fruit of its trees.
-        var had = BlockRoles.All.Where(role => role is not (BlockRoles.Bed or BlockRoles.Lava or BlockRoles.Water))
+        var had = BlockRoles.All.Where(role => role is not (BlockRoles.Bed or BlockRoles.Lava or BlockRoles.Water or BlockRoles.Furnace or BlockRoles.FurnaceLit or BlockRoles.FishingRod))
             .Select(role => registry.GetBlockName(registry.GetRoleBlock(role))!).ToHashSet();
         had.UnionWith(registry.Ores.Select(ore => registry.GetBlockName(ore.BlockId)!));
+        // Some ores give what is in them, not themselves.
+        had.UnionWith(registry.Ores.Select(ore => registry.GetBlockName(registry.GetGiven(ore.BlockId))!));
         had.UnionWith(EdwinCraft.Core.Vegetation.TreeSpecies.LoadAll().Select(tree => tree.Fruit).Where(fruit => fruit != ""));
-        while (Crafting.Definitions.FirstOrDefault(d => !had.Contains(d.Output) && d.Inputs.All(input => had.Contains(input.Block))) is { Output: not null } next)
-            had.Add(next.Output);
+        // What fed animals give.
+        had.UnionWith(EdwinCraft.Core.Characters.CharacterModel.LoadContent().Values.Select(kind => kind.Npc.Product?.Block).OfType<string>());
+        had.UnionWith(EdwinCraft.Core.Terrain.Caverns.CavernDefinition.Shipped.SelectMany(c => c.Growths.SelectMany(g => new[] { g.Block, g.Stem })
+            .Append(c.Floor).Append(c.Wall).Append(c.Light)).Where(block => block != ""));
+        had.UnionWith(EdwinCraft.Core.Terrain.Generation.BiomeSurfaceDefinition.Shipped.SelectMany(s => s.Layers.Select(l => l.Block).Append(s.Top).Append(s.Patch).Append(s.Under)).Where(block => block != ""));
+        // What blocks give, what grows out of seeds, what a furnace melts and what is made of all that, until nothing new comes.
+        var made = Crafting.Definitions.Select(d => (d.Output, Inputs: d.Inputs.Select(i => i.Block).Concat(d.Station is { } station ? [station] : Array.Empty<string>()).ToArray())).Concat(Smelting.Load(registry).Recipes
+            .Select(r => (Output: registry.GetBlockName(r.Output)!, Inputs: new[] { registry.GetBlockName(r.Input)!, "core:furnace" }))).ToList();
+        for (int before = 0; before != had.Count;)
+        {
+            before = had.Count;
+            foreach (ushort id in had.Select(registry.GetBlockId).ToList())
+            {
+                foreach (var drop in registry.DropsOf(id) ?? []) had.Add(registry.GetBlockName(drop.Block)!);
+                if (registry.GiftOf(id) is { } gift) had.Add(registry.GetBlockName(gift.Block)!);
+                if (registry.PlantOf(id) is var plant and not 0) had.Add(registry.GetBlockName(plant)!);
+                if (registry.SlowChangeOf(id) is { } next) had.Add(registry.GetBlockName(next.Into)!);
+                if (registry.MoistureOf(id) is { } field) had.Add(registry.GetBlockName(field.Wet)!);
+            }
+            had.UnionWith(made.Where(d => d.Inputs.All(had.Contains)).Select(d => d.Output).ToList());
+        }
+        if (had.Contains("core:furnace")) had.Add("core:furnace_lit");
+        // Water and lava lie in the world, whether or not one can carry them as a block.
+        had.UnionWith(Enumerable.Range(1, registry.BlockCount - 1).Where(id => registry.GetBucket((ushort)id) is { } full && had.Contains(registry.GetBlockName(full.Empty)!)).Select(id => registry.GetBlockName((ushort)id)!).ToList());
         had.UnionWith(had.Select(registry.GetBlockId).Where(registry.IsDoor).Select(id => registry.GetBlockName(registry.OtherDoor(id))!).ToList());
         had.UnionWith(had.Select(registry.GetBlockId).Where(id => registry.SlabOf(id) != null).Select(id => registry.GetBlockName(registry.SlabOf(id)!.Value.Top)!).ToList());
         had.UnionWith(Enumerable.Range(1, registry.BlockCount - 1).Where(id => registry.StairsOf((ushort)id) is { } stairs && had.Contains(registry.GetBlockName(stairs.Item)!)).Select(id => registry.GetBlockName((ushort)id)!).ToList());

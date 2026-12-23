@@ -14,10 +14,9 @@ layout(std430, binding = 1) readonly buffer JobBuffer { ivec4 jobs[]; };
 // Near blocks from 0, far ones from uCapacity.
 layout(std430, binding = 2) writeonly buffer BlockBuffer { ivec4 blocks[]; };
 // Arguments of two indirect draws (near, far) with one instance per block.
-struct DrawCommand { uint count; uint instanceCount; uint first; uint baseInstance; };
+struct DrawCommand { uint indexCount; uint instanceCount; uint firstIndex; int vertexOffset; uint firstInstance; };
 layout(std430, binding = 3) buffer DrawBuffer { DrawCommand draws[2]; };
 
-uniform int uFirstJob;
 uniform int uCapacity;
 uniform int uGrassLayer;
 uniform vec4 uPlanes[6]; // relative to the culling camera: normal and distance
@@ -30,7 +29,7 @@ uniform bool uOcclusion; // whether the depth pyramid holds this frame's terrain
 
 void main()
 {
-    ivec4 job = jobs[uFirstJob + int(gl_WorkGroupID.x)];
+    ivec4 job = jobs[gl_WorkGroupID.x];
     uint item = gl_LocalInvocationIndex;
     if (item > (uint(job.w) >> 24)) return;
     uint record = (uint(job.w) & 0xFFFFFFu) + item;

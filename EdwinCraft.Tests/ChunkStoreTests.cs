@@ -34,6 +34,40 @@ public sealed class ChunkStoreTests : IDisposable
     }
 
     [Fact]
+    public void OtherWorkRunsOnTheWriterInOrderAndBeforeTheStoreCloses()
+    {
+        var threads = new List<int>();
+        bool chunkWasThere = false;
+        var store = new ChunkStore(_root, _registry);
+        var chunk = new ChunkData(new ChunkCoord(1, 2, 3, 0), MixedBlocks());
+        store.Save(chunk);
+        store.Enqueue(() =>
+        {
+            chunkWasThere = File.Exists(store.PathFor(chunk.Coord));
+            threads.Add(Environment.CurrentManagedThreadId);
+        });
+        store.Flush();
+        Assert.True(chunkWasThere);
+        store.Enqueue(() => { Thread.Sleep(20); threads.Add(Environment.CurrentManagedThreadId); });
+        store.Dispose();
+        Assert.Equal(2, threads.Count);
+        Assert.Equal(threads[0], threads[1]);
+        Assert.NotEqual(Environment.CurrentManagedThreadId, threads[0]);
+    }
+
+    [Fact]
+    public void AnErrorInOtherWorkDoesNotKeepLaterChunksFromTheDisk()
+    {
+        var store = new ChunkStore(_root, _registry);
+        var chunk = new ChunkData(new ChunkCoord(1, 2, 3, 0), MixedBlocks());
+        store.Enqueue(() => throw new ObjectDisposedException("a stream"));
+        store.Save(chunk);
+        store.Flush();
+        Assert.True(File.Exists(store.PathFor(chunk.Coord)));
+        store.Dispose();
+    }
+
+    [Fact]
     public void FileRoundTripsMixedSolidAndAirChunks()
     {
         var solid = new ushort[ChunkData.BlockCount];
@@ -107,6 +141,57 @@ public sealed class ChunkStoreTests : IDisposable
             Assert.False(reopened.HasSaved(new ChunkCoord(-3, 4, 5, 1)));
             Assert.False(reopened.HasSaved(new ChunkCoord(99, 4, 5, 0)));
         }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ChunksTheDiskRefusedAreWrittenLater(bool anotherIsSaved)
+    {
+        var coord = new ChunkCoord(1, 2, 3, 0);
+        string blocker;
+        using (var store = new ChunkStore(_root, _registry))
+        {
+            // A folder in the way of the temporary file makes writing fail, as a scanner holding the file would.
+            blocker = store.PathFor(coord) + ".tmp";
+            Directory.CreateDirectory(blocker);
+            store.Save(new ChunkData(coord, MixedBlocks()));
+            store.Flush();
+            Assert.NotNull(store.LastWriteError);
+            Assert.False(File.Exists(store.PathFor(coord)));
+            Directory.Delete(blocker);
+            if (anotherIsSaved)
+            {
+                store.Save(new ChunkData(new ChunkCoord(4, 5, 6, 0), MixedBlocks()));
+                store.Flush();
+                Assert.True(File.Exists(store.PathFor(coord)));
+            }
+        }
+        using var reopened = new ChunkStore(_root, _registry);
+        Assert.Equal(MixedBlocks(), reopened.TryLoad(coord)!.Blocks);
+    }
+
+    [Fact]
+    public void ChunksSavedOnceAreNotWrittenAgainWithoutNewEdits()
+    {
+        using var store = new ChunkStore(_root, _registry);
+        var unloaded = new ChunkCoord(0, 0, 0, 0);
+        var kept = new ChunkCoord(1, 0, 0, 0);
+        using (var provider = new ChunkProvider(NullChunkGpuMeshFactory.Instance) { Store = store })
+        {
+            provider.Chunkdata[unloaded] = new ChunkData(unloaded);
+            provider.Chunkdata[kept] = new ChunkData(kept);
+            Assert.True(provider.ModifyBlock(1, 2, 3, Id("core:dirt")));
+            Assert.True(provider.ModifyBlock(16, 0, 0, Id("core:stone")));
+            Assert.Equal(2, provider.SaveEditedChunks());
+            store.Flush();
+            File.Delete(store.PathFor(unloaded));
+            File.Delete(store.PathFor(kept));
+            provider.UnloadChunk(unloaded);
+        }
+        store.Flush();
+        Assert.False(File.Exists(store.PathFor(unloaded)));
+        Assert.False(File.Exists(store.PathFor(kept)));
     }
 
     [Fact]

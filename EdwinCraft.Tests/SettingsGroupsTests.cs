@@ -21,10 +21,14 @@ public class SettingsGroupsTests
         }
     }
 
+    // Parts of the generator that every world has, also one from before they existed. Only benchmarks and tests switch them off.
+    private static readonly string[] InEveryWorld = [nameof(IWorldSettings.NaturalTrees), nameof(IWorldSettings.Ores), nameof(IWorldSettings.Lava),
+        nameof(IWorldSettings.Structures), nameof(IWorldSettings.Landmarks), nameof(IWorldSettings.Caverns), nameof(IWorldSettings.MoreBiomes)];
+
     [Fact]
-    public void WorldManifestStoresEveryWorldSetting()
+    public void WorldManifestStoresEveryOtherWorldSetting()
     {
-        foreach (var property in typeof(IWorldSettings).GetProperties())
+        foreach (var property in typeof(IWorldSettings).GetProperties().Where(p => !InEveryWorld.Contains(p.Name)))
             Assert.True(typeof(EdwinCraft.Core.Terrain.Persistence.WorldManifest).GetProperty(property.Name) != null,
                 $"world.json does not store IWorldSettings.{property.Name}");
     }

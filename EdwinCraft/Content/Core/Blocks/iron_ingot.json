@@ -1,0 +1,13 @@
+{
+  "name": "Iron Ingot",
+  "tags": [
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    // A material for recipes: carried and stored, never placed.
+    "carriedOnly": true
+  },
+  "textures": {
+    "sides": "core:iron_ingot"
+  }
+}

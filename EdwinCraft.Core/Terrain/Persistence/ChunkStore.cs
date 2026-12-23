@@ -20,14 +20,15 @@ public sealed class ChunkStore : IDisposable
     // The far nodes holding a saved chunk, on the levels that mip edits in.
     private readonly ConcurrentDictionary<ChunkCoord, byte> _savedNodes = new();
     private const int MaxIndexedLevel = LodMipper.MaxEditLevel;
-    private readonly BlockingCollection<ChunkCoord> _queue = new();
+    // Chunks to write, and with an action other work for the writer.
+    private readonly BlockingCollection<(ChunkCoord Chunk, Action? Work)> _queue = new();
     private readonly Thread _writer;
     private readonly BlockRegistry _registry;
     private int _disposed;
     private int _outstanding;
 
     public string Directory { get; }
-    /// <summary>Last write failure, kept for diagnostics; failed chunks stay pending in memory.</summary>
+    /// <summary>Last write failure, kept for diagnostics; failed chunks stay pending in memory and are tried again.</summary>
     public Exception? LastWriteError { get; private set; }
 
     // Name-based palette keeps saves valid when block IDs are reassigned by content changes.
@@ -60,31 +61,6 @@ public sealed class ChunkStore : IDisposable
         return true;
     }
 
-    /// <summary>A saved world of one world graph: its seed and when it was last saved.</summary>
-    public readonly record struct SavedWorld(int Seed, DateTime LastSavedUtc);
-
-    /// <summary>
-    /// Saved worlds (with edits or a player state) of <paramref name="worldtype"/> below <paramref name="root"/>,
-    /// most recently saved first. Worlds of other world graphs are left out, since their graph can't be recovered from the folder name.
-    /// </summary>
-    public static IReadOnlyList<SavedWorld> ListWorlds(string root, string worldtype)
-    {
-        var worlds = new List<SavedWorld>();
-        if (!System.IO.Directory.Exists(root)) return worlds;
-        string suffix = "-" + Path.GetFileName(WorldDirectory(root, 0, worldtype))["world-0-".Length..];
-        foreach (string directory in System.IO.Directory.EnumerateDirectories(root, "world-*"))
-        {
-            string name = Path.GetFileName(directory);
-            if (!name.EndsWith(suffix, StringComparison.Ordinal)) continue;
-            if (!int.TryParse(name.AsSpan("world-".Length, name.Length - "world-".Length - suffix.Length), out int seed)) continue;
-            if (!HasSavedWorld(root, seed, worldtype)) continue;
-            var newest = System.IO.Directory.EnumerateFiles(directory).Select(File.GetLastWriteTimeUtc).DefaultIfEmpty().Max();
-            worlds.Add(new SavedWorld(seed, newest));
-        }
-        worlds.Sort((a, b) => b.LastSavedUtc.CompareTo(a.LastSavedUtc));
-        return worlds;
-    }
-
     /// <summary>The smallest seed in [1, <paramref name="maxSeed"/>] without a saved world, starting the search at <paramref name="start"/>; null when all are taken.</summary>
     public static int? FreeSeed(string root, string worldtype, int start, int maxSeed)
     {
@@ -112,7 +88,15 @@ public sealed class ChunkStore : IDisposable
         _pending[chunk.Coord] = new Snapshot(chunk.Blocks);
         Index(chunk.Coord);
         Interlocked.Increment(ref _outstanding);
-        _queue.Add(chunk.Coord);
+        _queue.Add((chunk.Coord, null));
+    }
+
+    /// <summary>Runs <paramref name="work"/>, which handles its own errors, on the writer thread after everything queued before it.</summary>
+    public void Enqueue(Action work)
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        Interlocked.Increment(ref _outstanding);
+        _queue.Add((default, work));
     }
 
     /// <summary>Returns stored chunk data, or null when the chunk was never saved.</summary>
@@ -121,11 +105,10 @@ public sealed class ChunkStore : IDisposable
         if (coord.LodLevel != 0) return null;
         if (_pending.TryGetValue(coord, out var pending))
             return pending.Blocks is null ? new ChunkData(coord) : new ChunkData(coord, (ushort[])pending.Blocks.Clone());
-        string path = PathFor(coord);
-        if (!File.Exists(path)) return null;
+        if (!_saved.ContainsKey(coord)) return null;
         try
         {
-            using var stream = File.OpenRead(path);
+            using var stream = File.OpenRead(PathFor(coord));
             ushort[]? blocks = ChunkFile.Read(stream, _registry);
             return blocks is null ? new ChunkData(coord) : new ChunkData(coord, blocks);
         }
@@ -170,35 +153,49 @@ public sealed class ChunkStore : IDisposable
 
     private void WriteLoop()
     {
-        foreach (var coord in _queue.GetConsumingEnumerable())
+        // Chunks the disk refused, for example because a virus scanner or a backup held the file.
+        var failed = new HashSet<ChunkCoord>();
+        foreach (var (coord, work) in _queue.GetConsumingEnumerable())
         {
             try
             {
-                WritePending(coord);
+                if (work != null) work();
+                else if (!WritePending(coord, report: !failed.Contains(coord))) failed.Add(coord);
+                // The disk takes files again, or took this one all along.
+                else if (failed.Count > 0) failed.RemoveWhere(c => WritePending(c, report: false));
             }
+            // An error here must not end the thread, and with it the game and every save that still waits.
+            catch (Exception ex) { Console.Error.WriteLine($"[ChunkStore] Something could not be saved: {ex}"); }
             finally { Interlocked.Decrement(ref _outstanding); }
         }
+        // Nothing comes after this: the last chance for what is still missing.
+        for (int i = 0; i < LastAttempts && failed.Count > 0; i++)
+        {
+            Thread.Sleep(LastAttemptDelayMs);
+            failed.RemoveWhere(c => WritePending(c, report: false));
+        }
+        if (failed.Count > 0) Console.Error.WriteLine($"[ChunkStore] {failed.Count} changed chunks could not be saved: {LastWriteError?.Message}");
     }
 
-    private void WritePending(ChunkCoord coord)
+    private const int LastAttempts = 10, LastAttemptDelayMs = 100;
+
+    /// <summary>Whether nothing of this chunk waits any more.</summary>
+    private bool WritePending(ChunkCoord coord, bool report)
     {
-        if (!_pending.TryGetValue(coord, out var snapshot)) return;
+        if (!_pending.TryGetValue(coord, out var snapshot)) return true;
         try
         {
-            string path = PathFor(coord);
-            string temp = path + ".tmp";
-            using (var stream = File.Create(temp))
-                ChunkFile.Write(stream, snapshot.Blocks, _registry);
-            // Replace atomically so a crash never leaves a half-written chunk file.
-            File.Move(temp, path, overwrite: true);
+            SafeFile.WriteThrough(PathFor(coord), stream => ChunkFile.Write(stream, snapshot.Blocks, _registry));
             // A newer save may have replaced the snapshot while this one was written.
             _pending.TryRemove(new KeyValuePair<ChunkCoord, Snapshot>(coord, snapshot));
+            return true;
         }
         catch (Exception ex)
         {
             // The snapshot stays pending, so the session keeps the edits even if the disk refuses them.
             LastWriteError = ex;
-            Console.Error.WriteLine($"[ChunkStore] Could not save {coord}: {ex.Message}");
+            if (report) Console.Error.WriteLine($"[ChunkStore] Could not save {coord}, trying again later: {ex.Message}");
+            return false;
         }
     }
 

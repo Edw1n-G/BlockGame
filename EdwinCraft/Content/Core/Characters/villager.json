@@ -2,7 +2,19 @@
 // for a choppy retro feel. Preview with: EdwinCraft --characters
 {
   // Spawning (see docs/characters.md): chance among the kinds that fit, biomes, day/night, stroll distance.
-  "npc": { "weight": 3, "biomes": ["meadow", "plains", "forest"], "time": "day", "resident": true },
+  "npc": { "weight": 3, "biomes": ["meadow", "plains", "forest"], "time": "day", "resident": true, "trades": [
+    // What it gives and wants for it.
+    { "gives": "core:apple", "count": 6, "wants": { "core:coal_ore": 2 } },
+    { "gives": "core:apple", "count": 3, "wants": { "core:berries": 4 } },
+    { "gives": "core:tree_sapling", "count": 2, "wants": { "core:wood_planks": 8 } },
+    { "gives": "core:thatch", "count": 8, "wants": { "core:lantern": 1 } }
+  ], "errands": [
+    // Favours it asks for, a new one each day; the texts are npc.villager.errand.0, .1, ...
+    { "gives": "core:lantern", "count": 2, "wants": { "core:tree_log": 6 } },
+    { "gives": "core:apple", "count": 8, "wants": { "core:tree_sapling": 2 } },
+    { "gives": "core:bed", "count": 1, "wants": { "core:berries": 6 } },
+    { "gives": "core:chest", "count": 1, "wants": { "core:glass": 4 } }
+  ] },
   "walkSpeed": 1.6,
   "mesh": "villager.glb",
   // fall and swim come from Clips/humanoid.json unless defined below.

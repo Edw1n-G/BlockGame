@@ -9,10 +9,9 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <!-- The server needs block names, roles and behaviour, buildings, trees, and the size and habits of NPCs; never textures' pixels or sounds. -->
-        <Content Include="../EdwinCraft/Content/**/Blocks/*.json" Link="Content/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-        <Content Include="../EdwinCraft/Content/**/Trees/*.json" Link="Content/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-        <Content Include="../EdwinCraft/Content/**/Structures/*.json" Link="Content/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+        <!-- The server needs block names, roles and behaviour, the ground of biomes, buildings, caverns, trees, and the size and habits of NPCs; never textures' pixels or sounds. -->
+        <!-- All data files, so none that Core reads is missing here (without Smelting/ furnaces took no ore). -->
+        <Content Include="../EdwinCraft/Content/**/*.json" Exclude="../EdwinCraft/Content/**/Characters/**" Link="Content/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
         <Content Include="../EdwinCraft/Content/**/Characters/**/*.*" Link="Content/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
         <Content Include="../EdwinCraft/Content/**/Textures/*.png" Link="Content/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>

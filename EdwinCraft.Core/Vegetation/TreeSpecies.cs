@@ -17,7 +17,7 @@ public enum TreeForm
 public enum BarkKind { Oak, Birch, Spruce }
 
 /// <summary>Leaf card texture layer of <see cref="TreeTextures"/>.</summary>
-public enum LeafKind { Broad, Needle }
+public enum LeafKind { Broad, Needle, Blossom }
 
 /// <summary>Where a species grows: trees share the 8×8 tree cells, shrubs fill their own denser grid between the trees.</summary>
 public enum TreeLayer { Tree, Shrub }

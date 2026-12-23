@@ -10,6 +10,8 @@ out vec3 fragTexture;
 out float fragLight;
 out float fragHorizontalDistance;
 out vec3 fragCarriedLight;
+out vec3 fragPlace;
+flat out vec3 fragNormal;
 #include "carried_light.glsl"
 
 #include "cube_corners.glsl"
@@ -28,6 +30,8 @@ void main()
     fragLight = n.y > 0.5 ? 1.0 : n.y < -0.5 ? 0.5 : mix(0.65, 0.8, n.z * n.z);
     vec4 relative = uModel * vec4(corner - 0.5, 1.0);
     fragHorizontalDistance = length(relative.xz);
+    fragPlace = relative.xyz;
+    fragNormal = n;
     fragCarriedLight = carriedLight(relative.xyz, vec3(0.0));
     gl_Position = uProjection * uView * relative;
 }

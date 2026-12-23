@@ -47,6 +47,8 @@ public sealed class CharacterCast
     public Func<ushort>? PlayerHolds { get; set; }
     private readonly Dictionary<int, ushort> _remoteHeld = new();
 
+    private readonly Func<ushort, bool> _isFood;
+
     public NpcPopulation? Npcs { get; }
     /// <summary>Every moving character but the local player (NPCs now, remote players later).</summary>
     public EntityWorld Entities { get; } = new();
@@ -69,12 +71,14 @@ public sealed class CharacterCast
     /// <param name="biomeAt">Biome of a column, for each kind's spawn biomes; null spawns every kind everywhere.</param>
     /// <param name="isNight">Whether it is night now, for day and night kinds; null counts as day.</param>
     /// <param name="housesNear">Houses that get a person each; see <see cref="NpcPopulation"/>.</param>
+    /// <param name="timeOfDay">What the day of people in villages follows; see <see cref="NpcPopulation"/>.</param>
     /// <param name="badWeather">Whether it rains or snows on a place; see <see cref="NpcPopulation"/>.</param>
     public CharacterCast(IReadOnlyDictionary<string, CharacterModel> models, World world, BlockRegistry registry,
         Func<int, int, EdwinCraft.Core.Terrain.Generation.Biome>? biomeAt = null, Func<bool>? isNight = null,
-        Func<Vector3, float, IEnumerable<Residence>>? housesNear = null, Func<Vector3, bool>? badWeather = null)
+        Func<Vector3, float, IEnumerable<Residence>>? housesNear = null, Func<Vector3, bool>? badWeather = null, Func<float>? timeOfDay = null)
     {
         Models = models;
+        _isFood = registry.IsFodder;
         if (models.TryGetValue(CharacterModel.PlayerName, out var playerModel)) _player = new CharacterAnimator(playerModel);
         var kinds = CharacterModel.NpcKinds(models);
         if (kinds.Count == 0) return;
@@ -85,7 +89,16 @@ public sealed class CharacterCast
                 && world.IsSolidForMovement(x, y, z) && (leaves == 0 || world.GetBlockAt(x, y, z) != leaves),
             entities: Entities,
             // People open doors (DoorSwings shows it); animals stay out.
-            isSolidForPeople: (x, y, z) => world.IsSolidForMovement(x, y, z) && !registry.IsDoor(world.GetBlockAt(x, y, z)), biomeAt: biomeAt, isNight: isNight, housesNear: housesNear, badWeather: badWeather, shapeAt: world.ShapeAt);
+            isSolidForPeople: (x, y, z) => world.IsSolidForMovement(x, y, z) && !registry.IsDoor(world.GetBlockAt(x, y, z)), biomeAt: biomeAt, isNight: isNight, housesNear: housesNear, badWeather: badWeather, shapeAt: world.ShapeAt, timeOfDay: timeOfDay)
+        {
+            Lay = (x, y, z, name) =>
+            {
+                if (!world.Provider.IsChunkLoaded(EdwinCraft.Core.Terrain.ChunkData.WorldToChunkCoord(x, y, z)) || world.GetBlockAt(x, y, z) != 0
+                    || !registry.TryGetBlockId(name, out ushort laid)) return false;
+                world.SetBlock(x, y, z, laid);
+                return true;
+            }
+        };
     }
 
     /// <summary>
@@ -98,7 +111,7 @@ public sealed class CharacterCast
         FollowServer(shared ?? []);
         if (Npcs != null)
         {
-            if (npcsEnabled && shared == null) Npcs.Update(seconds, playerFeet);
+            if (npcsEnabled && shared == null) Npcs.Update(seconds, [playerFeet], [_isFood(PlayerHolds?.Invoke() ?? 0)]);
             else Npcs.Clear();
         }
         Entities.Tick(seconds);
@@ -186,11 +199,12 @@ public sealed class CharacterCast
     }
 
     /// <summary>Replaces <paramref name="draws"/> with this frame's characters; NPCs are drawn <paramref name="tickAlpha"/> of the way to their next tick.</summary>
+    /// <param name="showPlayer">Whether the player's own figure is seen; in first person only its shadow is.</param>
     public void FillDraws(List<CharacterDraw> draws, bool showPlayer, Vector3 playerFeet, Vector3 look, float tickAlpha = 1)
     {
         draws.Clear();
-        if (showPlayer && _player != null)
-            draws.Add(new CharacterDraw(_player.Model, playerFeet, CharacterAnimator.YawOf(look.X, look.Z), _player.Pose, Held: PlayerHolds?.Invoke() ?? 0));
+        if (_player != null)
+            draws.Add(new CharacterDraw(_player.Model, playerFeet, CharacterAnimator.YawOf(look.X, look.Z), _player.Pose, Held: PlayerHolds?.Invoke() ?? 0, Hidden: !showPlayer));
         foreach (var (id, remote) in _remote)
             draws.Add(new CharacterDraw(remote.Animator.Model, remote.Feet, remote.Yaw, remote.Animator.Pose, _remoteFlash.GetValueOrDefault(id), Held: _remoteHeld.GetValueOrDefault(id)));
         Entities.Snapshot(_snapshots, tickAlpha);

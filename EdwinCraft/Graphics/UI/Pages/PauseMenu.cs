@@ -13,9 +13,15 @@ public sealed class PauseMenu(HudState hud, GameSettings settings) : IUiElement
     public Action? ShowWorldGraph { get; init; }
     /// <summary>Opens the controls page.</summary>
     public Action? OpenControls { get; init; }
+    /// <summary>Opens the page with goals and statistics.</summary>
+    public Action? OpenGoals { get; init; }
+    /// <summary>Opens the list of places.</summary>
+    public Action? OpenPlaces { get; init; }
     public Action? Quit { get; init; }
     /// <summary>Teleports to typed coordinates; returns false when they cannot be read.</summary>
     public Func<string, bool>? Teleport { get; init; }
+    /// <summary>Changes how much the world hurts; null when that is not this player's choice.</summary>
+    public Action<Difficulty>? SetDifficulty { get; init; }
     private string _teleportText = "";
     private bool _teleportFailed;
 
@@ -34,7 +40,15 @@ public sealed class PauseMenu(HudState hud, GameSettings settings) : IUiElement
                     if (menu.Button(T("pause.main_menu")).Clicked) ReturnToMenu?.Invoke();
                     if (menu.Button(T("pause.quit")).Clicked) Quit?.Invoke();
                     menu.Separator();
+                    if (menu.Button(T("pause.goals")).Clicked) OpenGoals?.Invoke();
+                    if (menu.Button(T("pause.places")).Clicked) OpenPlaces?.Invoke();
                     if (menu.Button(T("pause.controls")).Clicked) OpenControls?.Invoke();
+                    if (SetDifficulty != null)
+                    {
+                        menu.Separator();
+                        var difficulty = settings.Difficulty;
+                        if (WorldRules.DrawDifficulty(menu, ref difficulty)) SetDifficulty(difficulty);
+                    }
                     if (Teleport != null)
                     {
                         menu.Separator();

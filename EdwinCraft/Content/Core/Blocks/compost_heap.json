@@ -1,0 +1,21 @@
+{
+  "name": "Compost Heap",
+  "tags": [
+    "tag:block",
+    "tag:mineable_shovel",
+    "tag:not_on_starting_hotbar"
+  ],
+  // Rots to compost on dirt, grass or a field.
+  "properties": {
+    "hardness": 0.4,
+    "isSolid": true,
+    "isTransparent": false,
+    "becomes": { "block": "core:compost", "seconds": 180, "over": "tag:dirt" },
+    "sound": "leaves"
+  },
+  "textures": {
+    "top": "core:compost_heap",
+    "bottom": "core:compost_heap",
+    "sides": "core:compost_heap"
+  }
+}

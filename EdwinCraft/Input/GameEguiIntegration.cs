@@ -1,35 +1,60 @@
 using System.Collections.Immutable;
+using EdwinCraft.Graphics.UI;
+using EdwinCraft.Graphics.Vulkan;
 using Egui;
-using Egui.Silk.NET;
 using Silk.NET.Input;
 using Silk.NET.Windowing;
 
 namespace EdwinCraft.Input;
 
-/// <summary>Wraps the package integration and suppresses Egui pointer movement while the game locks the mouse.</summary>
+/// <summary>
+/// Wraps the package integration, suppresses Egui pointer movement while the game locks the mouse and spares Egui work
+/// then: nothing can be clicked and little changes, so it runs <see cref="RunsPerSecond"/> times and its last picture is
+/// drawn in the frames between.
+/// </summary>
 public sealed class GameEguiIntegration : IDisposable
 {
-    private readonly SilkGlIntegration _integration;
+    private readonly EguiPainter _integration;
     private readonly InputManager _inputManager;
+    private readonly IWindow _window;
+    private Silk.NET.Maths.Vector2D<int> _size;
+    private long _lastRun;
+
+    /// <summary>How often the UI is made anew while playing. Making it takes the processor longer than the world does.</summary>
+    internal const double RunsPerSecond = 30;
 
     public GameEguiIntegration(
+        Gpu gpu,
         Context context,
         IWindow window,
         IInputContext input,
         InputManager inputManager)
     {
-        _integration = new SilkGlIntegration(context, window, input);
+        _integration = new EguiPainter(gpu, context, window, input);
         _inputManager = inputManager;
+        _window = window;
     }
 
     public void Run(Action<Ui> uiAction)
     {
         var events = _integration._rawInput.Events;
         if (!events.IsDefaultOrEmpty)
-            _integration._rawInput.Events = Prepare(events, _inputManager.IsMouseLocked);
+            _integration._rawInput.Events = events = Prepare(events, _inputManager.IsMouseLocked);
 
+        var size = _window.FramebufferSize;
+        double seconds = System.Diagnostics.Stopwatch.GetElapsedTime(_lastRun).TotalSeconds;
+        if (!NeedsRun(_inputManager.IsMouseLocked, !events.IsDefaultOrEmpty, size != _size, seconds))
+        {
+            _integration.DrawAgain();
+            return;
+        }
+        (_size, _lastRun) = (size, System.Diagnostics.Stopwatch.GetTimestamp());
         _integration.Run(uiAction);
     }
+
+    /// <summary>Whether the UI has to be made anew; otherwise the last picture still does.</summary>
+    internal static bool NeedsRun(bool mouseLocked, bool input, bool resized, double secondsSinceLast) =>
+        !mouseLocked || input || resized || secondsSinceLast >= 1 / RunsPerSecond;
 
     /// <summary>
     /// The collected input as Egui should see it: no pointer moves while the mouse is locked, and wheel turns as moves.

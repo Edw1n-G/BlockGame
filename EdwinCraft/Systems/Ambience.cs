@@ -28,8 +28,10 @@ public sealed class Ambience : IGameSystem
     private readonly Footsteps _footsteps = new();
     private readonly JumpSounds _jumps = new();
     private readonly Surroundings _surroundings = new();
+    private readonly NearbyHums _hums = new();
     private long _lastInWater = System.Diagnostics.Stopwatch.GetTimestamp(); // no splash when a world starts in the water
     private bool _paused;
+    private float _seconds;
 
     /// <param name="biomeAt">Biome of a column, which decides whether a shower is rain, snow or neither; null without biomes.</param>
     public Ambience(SoundPlayer sound, GameSettings settings, World world, BlockRegistry registry, PlayerCharacter player, WorldClock clock,
@@ -44,6 +46,7 @@ public sealed class Ambience : IGameSystem
         _clock = clock;
         player.BlockBroken += (position, id) => { if (settings.Sound) sound.PlayBreak(position, registry.GetSoundMaterial(id)); };
         player.BlockPlaced += (position, _) => { if (settings.Sound) sound.PlayPlace(position); };
+        player.BucketUsed += position => PlayEffect(position + new Vector3(0.5f), SoundLibrary.Bucket);
         player.Ate += _ => { if (settings.Sound) sound.PlayEating(player.Camera.Position); };
     }
 
@@ -60,7 +63,11 @@ public sealed class Ambience : IGameSystem
         if (_settings.Sound) _sound.PlayVoice(position, sound);
     }
 
-    public void Update(float seconds) => _sound.UpdateMusic(seconds, _settings.Music && _settings.Sound);
+    public void Update(float seconds)
+    {
+        _seconds = seconds;
+        _sound.UpdateMusic(seconds, _settings.Music && _settings.Sound);
+    }
 
     public void BeforeRender(Camera viewer, bool paused)
     {
@@ -77,6 +84,8 @@ public sealed class Ambience : IGameSystem
         _sound.SetRain(RainLoudness(rain, Precipitation.At(_biomeAt?.Invoke((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Z)) ?? Biome.Meadow, eye.Y), on,
             _world.IsFluid((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z))));
         HearRoom(eye);
+        if (!paused) _hums.Update(eye, _seconds, HumAt);
+        _sound.SetHums(on ? _hums.Heard : []);
         PlayFootsteps();
         PlayJumps();
     }
@@ -90,6 +99,8 @@ public sealed class Ambience : IGameSystem
 
     // Not World.IsSolidForMovement: that takes chunks that are not loaded for solid, and the open sky would echo.
     private bool IsWall(int x, int y, int z) => _world.GetBlockAt(x, y, z) is var block && block != 0 && _registry.IsSolid(block);
+
+    private string? HumAt(int x, int y, int z) => _world.GetBlockAt(x, y, z) is var block && block != 0 ? _registry.GetHum(block) : null;
 
     /// <summary>
     /// How loud the rain loop plays: the rain intensity, much quieter for snow, and

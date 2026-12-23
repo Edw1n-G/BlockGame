@@ -1,0 +1,21 @@
+{
+  "name": "Orange Rock",
+  "tags": [
+    "tag:block",
+    "tag:mineable_pickaxe",
+    "tag:earth",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 1.5,
+    "isSolid": true,
+    "isTransparent": false,
+    "lightEmission": 0,
+    "sound": "stone"
+  },
+  "textures": {
+    "top": "core:orange_rock",
+    "bottom": "core:orange_rock",
+    "sides": "core:orange_rock"
+  }
+}

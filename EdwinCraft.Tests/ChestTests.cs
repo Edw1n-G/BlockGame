@@ -77,7 +77,8 @@ public sealed class ChestTests : IDisposable
         }
 
         var placement = session.TerrainGenerator.Structures!;
-        int filled = 0, found = 0;
+        var tools = session.BlockRegistry.Tools.Select(t => t.Id).ToHashSet();
+        int filled = 0, found = 0, withTool = 0;
         for (int rx = -4; rx < 4; rx++)
         for (int rz = -4; rz < 4; rz++)
         foreach (var site in placement.InRegion(rx, rz).Sites)
@@ -97,9 +98,12 @@ public sealed class ChestTests : IDisposable
                 foreach (var (block, count) in loot) Assert.InRange(count, 1, site.Structure.Loot.Single(l => l.Block == block).Count);
                 found++;
                 if (loot.Count > 0) filled++;
+                if (loot.Any(l => tools.Contains(l.Block))) withTool++;
             }
         Assert.True(found > 5, $"{found} chests");
         Assert.True(filled > found / 2, $"{filled} of {found} hold something");
+        // A find now and then, not in every house.
+        Assert.InRange(withTool, 1, found * 3 / 4);
     }
 
     [Fact]

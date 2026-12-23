@@ -27,6 +27,8 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
     private readonly Func<double> _clock;
     private PeerHandle _server;
     private double _deadline;
+    private readonly ClientIdentity _identity;
+    private bool _proved;
 
     public ClientState State { get; private set; } = ClientState.Disconnected;
     /// <summary>The server's welcome once the handshake succeeded.</summary>
@@ -35,12 +37,16 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
     public string? FailureReason { get; private set; }
     /// <summary>The server's reject reason when it turned this client away.</summary>
     public RejectReason? Rejection { get; private set; }
+    /// <summary>What the server said when it ended the connection; null when it did not (cut off, or still connected).</summary>
+    public GoodbyeReason? Goodbye { get; private set; }
 
     /// <summary>A gameplay packet of the current connection arrived (player snapshots, later world data).</summary>
     public event Action<Packet>? PacketReceived;
 
-    public NetworkClient(INetworkTransport transport, NetworkOptions options, ulong contentFingerprint, Func<double>? clock = null)
+    /// <param name="identity">Proves the player's name; null is a new one for this client only.</param>
+    public NetworkClient(INetworkTransport transport, NetworkOptions options, ulong contentFingerprint, Func<double>? clock = null, ClientIdentity? identity = null)
     {
+        _identity = identity ?? ClientIdentity.Create();
         _transport = transport;
         _options = options.Validate();
         _contentFingerprint = contentFingerprint;
@@ -57,6 +63,8 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
         Welcome = null;
         FailureReason = null;
         Rejection = null;
+        Goodbye = null;
+        _proved = false;
         State = ClientState.Connecting;
         _deadline = _clock() + _options.ConnectTimeoutSeconds;
         _server = _transport.Connect(host, port);
@@ -82,7 +90,7 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
     public void Disconnect()
     {
         if (State is ClientState.Disconnected or ClientState.Failed or ClientState.Disconnecting) return;
-        if (Welcome != null) SendRaw(new GoodbyePacket(Welcome.ConnectionGeneration, "leaving"));
+        if (Welcome != null) SendRaw(new GoodbyePacket(Welcome.ConnectionGeneration, GoodbyeReason.Leaving, "leaving"));
         State = ClientState.Disconnecting;
         _transport.Disconnect(_server);
     }
@@ -120,7 +128,11 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
         }
         switch (State, packet)
         {
-            case (ClientState.Handshaking, WelcomePacket welcome):
+            case (ClientState.Handshaking, ChallengePacket challenge) when !_proved:
+                _proved = true;
+                SendRaw(new ProofPacket(_identity.PublicKey, _identity.Sign(challenge.Challenge, _name)));
+                break;
+            case (ClientState.Handshaking, WelcomePacket welcome) when _proved:
                 Welcome = welcome;
                 State = ClientState.Synchronizing;
                 SendRaw(new ReadyPacket(welcome.ConnectionGeneration));
@@ -131,6 +143,7 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
                 break;
             case (ClientState.Synchronizing or ClientState.Playing, GoodbyePacket bye) when bye.ConnectionGeneration == Welcome!.ConnectionGeneration:
                 FailureReason = $"the server said goodbye: {bye.Detail}";
+                Goodbye = bye.Reason;
                 State = ClientState.Disconnecting;
                 _transport.Disconnect(_server);
                 break;
@@ -154,10 +167,20 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
             case (ClientState.Synchronizing or ClientState.Playing, WorldClockPacket clock):
                 if (clock.ConnectionGeneration == Welcome!.ConnectionGeneration) PacketReceived?.Invoke(clock);
                 break;
-            case (ClientState.Synchronizing or ClientState.Playing, NpcKindsPacket or NpcSnapshotPacket or NpcHurtPacket):
+            case (ClientState.Synchronizing or ClientState.Playing, ChatLinePacket line):
+                if (line.ConnectionGeneration == Welcome!.ConnectionGeneration) PacketReceived?.Invoke(line);
+                break;
+            case (ClientState.Synchronizing or ClientState.Playing, PlayerListPacket list):
+                if (list.ConnectionGeneration == Welcome!.ConnectionGeneration) PacketReceived?.Invoke(list);
+                break;
+            case (ClientState.Synchronizing or ClientState.Playing, BelongingsPacket belongings):
+                if (belongings.ConnectionGeneration == Welcome!.ConnectionGeneration) PacketReceived?.Invoke(belongings);
+                break;
+            case (ClientState.Synchronizing or ClientState.Playing, NpcKindsPacket or NpcHomesPacket or NpcSnapshotPacket or NpcHurtPacket):
                 uint generation = packet switch
                 {
                     NpcKindsPacket kinds => kinds.ConnectionGeneration,
+                    NpcHomesPacket homes => homes.ConnectionGeneration,
                     NpcSnapshotPacket npcs => npcs.ConnectionGeneration,
                     _ => ((NpcHurtPacket)packet).ConnectionGeneration,
                 };

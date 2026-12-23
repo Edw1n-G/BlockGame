@@ -84,3 +84,43 @@ public class CraftingTests
         Assert.Contains(recipes, r => registry.GetBlockName(r.Output) == "core:wood_planks");
     }
 }
+
+public class CraftingStationTests
+{
+    private static readonly Recipe Tool = new(1, 1, [(2, 3), (3, 1)], Station: 9), Plank = new(3, 4, [(4, 1)]);
+
+    [Fact]
+    public void AStationCountsWithinReach()
+    {
+        IReadOnlySet<ushort> At(int x, int y, int z) =>
+            Crafting.StationsNear(10, 20, -30, [Tool, Plank], (bx, by, bz) => (bx, by, bz) == (x, y, z) ? (ushort)9 : (ushort)5);
+        const int reach = Crafting.StationReach;
+        Assert.Equal([(ushort)9], At(10 + reach, 20 - reach, -30));
+        Assert.Empty(At(10 + reach + 1, 20, -30));
+        Assert.Empty(Crafting.StationsNear(0, 0, 0, [Plank], (_, _, _) => 9));
+    }
+
+    [Fact]
+    public void MostCraftsStopsAtTheScarcestInputAndAtTheRoom()
+    {
+        var inventory = new Inventory();
+        Assert.Equal(0, Crafting.MostCrafts(inventory, Tool));
+        inventory.Add(2, 10);
+        inventory.Add(3, 9);
+        Assert.Equal(3, Crafting.MostCrafts(inventory, Tool));
+        inventory.Add(4, 999);
+        Assert.Equal((999 - 9) / 4, Crafting.MostCrafts(inventory, Plank));
+        for (int i = 0; i < 3; i++) Assert.True(Crafting.TryCraft(inventory, Tool));
+        Assert.False(Crafting.TryCraft(inventory, Tool));
+    }
+
+    [Fact]
+    public void TheWorkbenchItselfAndTheFirstToolsNeedNone()
+    {
+        var recipes = Crafting.Definitions;
+        string bench = recipes.Select(r => r.Station).OfType<string>().Distinct().Single();
+        Assert.Null(recipes.Single(r => r.Output == bench).Station);
+        Assert.All(recipes.Where(r => r.Output.StartsWith("core:wooden_")), r => Assert.Null(r.Station));
+        Assert.All(recipes.Where(r => r.Output.StartsWith("core:iron_")), r => Assert.Equal(bench, r.Station));
+    }
+}

@@ -1,7 +1,12 @@
+using EdwinCraft.Core.Settings;
+
 namespace EdwinCraft.Core.Player;
 
+/// <summary>What hurt a player.</summary>
+public enum DamageCause { Other, Fall, Drowning, Burning, Hit }
+
 /// <summary>
-/// Survival basics for a walking player: health, fall damage, drowning, burning blocks (lava) and slow regeneration.
+/// Survival basics for a walking player: health, fall damage, drowning, burning blocks (lava), slow regeneration and, if switched on, hunger.
 /// Flying is free of damage. Health is in half hearts (20 = ten hearts). Pure logic, driven once per walking step.
 /// </summary>
 public sealed class PlayerHealth
@@ -21,20 +26,42 @@ public sealed class PlayerHealth
     public const float RegenInterval = 3;
     /// <summary>Touching a damaging block (lava) hurts at once and then every this many seconds.</summary>
     public const float ContactInterval = 0.5f;
+    /// <summary>Seconds in which a walking player gets one half food point hungrier.</summary>
+    public const float HungerInterval = 40;
+    /// <summary>Food (half points) each half heart of regeneration uses up.</summary>
+    public const float RegenFood = 0.5f;
+    /// <summary>With this much food or less, health no longer comes back by itself.</summary>
+    public const float HungryBelow = 6;
+    /// <summary>Without any food one half heart is lost this often, but never below <see cref="StarvedHealth"/>.</summary>
+    public const float StarvingInterval = 5;
+    public const float StarvedHealth = 4;
+
+    /// <summary>Changes all damage, and whether wounds heal by themselves.</summary>
+    public Difficulty Difficulty { get; set; } = Difficulty.Normal;
 
     public float Health { get; private set; } = Max;
     public float Air { get; private set; } = MaxAir;
     public bool IsDead => Health <= 0;
 
+    /// <summary>Whether the player gets hungry. Off: food heals directly and <see cref="Food"/> stays as it is.</summary>
+    public bool Hunger { get; set; }
+    /// <summary>How well fed the player is, in half points like the hearts (20 = full).</summary>
+    public float Food { get; private set; } = Max;
+    /// <summary>Whether eating does any good now.</summary>
+    public bool CanEat => !IsDead && (Hunger ? Food <= Max - 1 : Health < Max);
+
     /// <summary>Seconds since the last damage; drives regeneration and the red damage flash.</summary>
     public float SinceDamage { get; private set; } = float.PositiveInfinity;
+
+    /// <summary>What the last damage came from; for the dead what they died of.</summary>
+    public DamageCause LastCause { get; private set; }
 
     /// <summary>Raised with the health lost (half hearts) whenever health drops.</summary>
     public event Action<float>? Damaged;
 
     private float? _fallStartY;
     private bool _wasOnGround = true;
-    private float _drownClock, _regenClock;
+    private float _drownClock, _regenClock, _starveClock;
     private float _contactClock = ContactInterval;
 
     /// <summary>
@@ -63,7 +90,7 @@ public sealed class PlayerHealth
             {
                 float blocks = start - feetY;
                 float damage = MathF.Floor(blocks - SafeFallBlocks);
-                if (damage > 0) TakeDamage(damage);
+                if (damage > 0) TakeDamage(damage, DamageCause.Fall);
             }
             _fallStartY = null;
         }
@@ -79,7 +106,7 @@ public sealed class PlayerHealth
                 while (_drownClock >= DrowningInterval && !IsDead)
                 {
                     _drownClock -= DrowningInterval;
-                    TakeDamage(DrowningDamage);
+                    TakeDamage(DrowningDamage, DamageCause.Drowning);
                 }
             }
         }
@@ -96,36 +123,65 @@ public sealed class PlayerHealth
             while (_contactClock >= ContactInterval && !IsDead)
             {
                 _contactClock -= ContactInterval;
-                TakeDamage(contactDamage * ContactInterval);
+                TakeDamage(contactDamage * ContactInterval, DamageCause.Burning);
             }
         }
         else _contactClock = ContactInterval;
 
+        if (Hunger) GetHungry(seconds);
+
         // Regeneration.
-        if (Health < Max && SinceDamage >= RegenDelay && !IsDead)
+        if (Health < Max && (!Hunger || Food > HungryBelow) && SinceDamage >= RegenDelay && !IsDead && Difficulty != Difficulty.Hard)
         {
             _regenClock += seconds;
             while (_regenClock >= RegenInterval && Health < Max)
             {
                 _regenClock -= RegenInterval;
                 Health = MathF.Min(Max, Health + 1);
+                if (Hunger) Food = MathF.Max(0, Food - RegenFood);
             }
         }
         else _regenClock = 0;
     }
 
-    /// <summary>Lowers health by <paramref name="amount"/> half hearts (never below 0).</summary>
-    public void TakeDamage(float amount)
+    private void GetHungry(float seconds)
     {
+        if (IsDead) return;
+        Food = MathF.Max(0, Food - seconds / HungerInterval);
+        if (Food > 0 || Health <= StarvedHealth)
+        {
+            _starveClock = 0;
+            return;
+        }
+        _starveClock += seconds;
+        while (_starveClock >= StarvingInterval && Health > StarvedHealth)
+        {
+            _starveClock -= StarvingInterval;
+            TakeDamage(MathF.Min(1, Health - StarvedHealth));
+        }
+    }
+
+    /// <summary>Lowers health by <paramref name="amount"/> half hearts (never below 0), more or less by <see cref="Difficulty"/>.</summary>
+    public void TakeDamage(float amount, DamageCause cause = DamageCause.Other)
+    {
+        amount *= Difficulty switch { Difficulty.Peaceful => 0, Difficulty.Easy => 0.5f, Difficulty.Hard => 1.5f, _ => 1 };
         if (amount <= 0 || IsDead) return;
         float lost = MathF.Min(amount, Health);
         Health -= lost;
+        LastCause = cause;
         SinceDamage = 0;
         _regenClock = 0;
         Damaged?.Invoke(lost);
     }
 
-    /// <summary>Gives back <paramref name="amount"/> half hearts (food); the dead stay dead.</summary>
+    /// <summary>Eats something worth <paramref name="amount"/>: it fills the player up, or heals at once while hunger is off.</summary>
+    public void Eat(float amount)
+    {
+        if (!Hunger) Heal(amount);
+        else if (amount > 0 && !IsDead) Food = MathF.Min(Max, Food + amount);
+    }
+
+    /// <summary>Gives back <paramref name="amount"/> half hearts; the dead stay dead.</summary>
     public void Heal(float amount)
     {
         if (amount > 0 && !IsDead) Health = MathF.Min(Max, Health + amount);
@@ -138,21 +194,23 @@ public sealed class PlayerHealth
         _wasOnGround = true;
     }
 
-    /// <summary>Full health and air, as after a respawn.</summary>
+    /// <summary>Full health, food and air, as after a respawn.</summary>
     public void Reset()
     {
         Health = Max;
+        Food = Max;
         Air = MaxAir;
         SinceDamage = float.PositiveInfinity;
-        _drownClock = _regenClock = 0;
+        _drownClock = _regenClock = _starveClock = 0;
         _contactClock = ContactInterval;
         ResetFall();
     }
 
-    /// <summary>Restores saved health; out-of-range or non-finite values give full health, and a saved 0 is not kept dead.</summary>
-    public void Restore(float? health)
+    /// <summary>Restores saved health and food; out-of-range or non-finite values give full ones, and a saved health of 0 is not kept dead.</summary>
+    public void Restore(float? health, float? food = null)
     {
         Reset();
         if (health is { } h && float.IsFinite(h) && h > 0) Health = MathF.Min(Max, h);
+        if (food is { } f && float.IsFinite(f) && f >= 0) Food = MathF.Min(Max, f);
     }
 }

@@ -70,10 +70,10 @@ public class CarriedLightTests
         ushort glowing = (ushort)Enumerable.Range(1, session.BlockRegistry.BlockCount - 1)
             .First(id => session.BlockRegistry.GetLightEmission((ushort)id) > 0 && !session.BlockRegistry.IsFluid((ushort)id));
         player.SelectBlock(session.BlockRegistry.GetBlockName(glowing)!);
-        Assert.Equal(glowing, player.HeldBlockId); // flying: every block is there
+        Assert.Equal(glowing, player.SelectedBlockId); // flying: every block is there
         player.ToggleWalkMode();
-        Assert.Equal(0, player.HeldBlockId);
+        Assert.Equal(0, player.SelectedBlockId);
         player.Inventory.Add(glowing);
-        Assert.Equal(glowing, player.HeldBlockId);
+        Assert.Equal(glowing, player.SelectedBlockId);
     }
 }

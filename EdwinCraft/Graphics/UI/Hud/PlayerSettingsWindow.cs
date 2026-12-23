@@ -9,11 +9,11 @@ internal sealed class PlayerSettingsWindow(GameSettings settings) : IUiElement
 {
     public void Draw(Context ctx)
     {
-        new Egui.Containers.Window("PlayerSettings")
+        new Egui.Containers.Window(T("settings.player"))
+            .Id(new Id("player-settings"))
             .Resizable((false, false))
             .Show(ctx, ui =>
             {
-                ui.Heading(T("settings.player"));
                 float speed = settings.PlayerMoveSpeed;
                 if (ui.Add(new Egui.Widgets.Slider<float>(ref speed, 1f, 100f).Text(T("settings.player_speed"))).Changed)
                 {
@@ -34,6 +34,9 @@ internal sealed class PlayerSettingsWindow(GameSettings settings) : IUiElement
 
                 bool invert = settings.InvertMouseY;
                 if (ui.Checkbox(ref invert, T("settings.invert_mouse_y")).Changed) settings.InvertMouseY = invert;
+
+                bool hunger = settings.Hunger;
+                if (ui.Checkbox(ref hunger, T("settings.hunger")).Changed) settings.Hunger = hunger;
             });
     }
 }

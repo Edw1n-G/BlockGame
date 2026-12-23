@@ -74,6 +74,12 @@ public class PlayerMovement : IDisposable
             return;
         }
 
+        if (player && !_player.CanFly)
+        {
+            _player.Land();
+            return;
+        }
+
         var offset = PlayerMotion.FlightOffset(command, _settings.PlayerMoveSpeed, (float)deltaTime);
         if (offset == Vector3.Zero) return;
         if (player) _player.Move(offset);

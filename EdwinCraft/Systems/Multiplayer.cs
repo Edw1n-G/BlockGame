@@ -37,6 +37,9 @@ public sealed class PendingJoin(NetworkClient client, string server, GameSetting
         settings.Biomes = world.Biomes;
         settings.Water = world.Water;
         settings.PlayerMoveSpeed = world.PlayerMoveSpeed;
+        // Servers have no such choices yet.
+        settings.CanFly = true;
+        settings.Difficulty = Difficulty.Normal;
         string folder = string.Concat(server.Select(c => char.IsLetterOrDigit(c) ? c : '_'));
         settings.SaveDirectory = Path.Combine(GameSettings.DefaultSaveDirectory, "multiplayer", folder);
     }
@@ -53,6 +56,8 @@ public sealed class PendingJoin(NetworkClient client, string server, GameSetting
         settings.Biomes = saved.Biomes;
         settings.Water = saved.Water;
         settings.PlayerMoveSpeed = saved.PlayerMoveSpeed;
+        settings.CanFly = saved.CanFly;
+        settings.Difficulty = saved.Difficulty;
         settings.SaveDirectory = saved.SaveDirectory;
     }
 }
@@ -63,8 +68,8 @@ public sealed class PendingJoin(NetworkClient client, string server, GameSetting
 /// between ticks) and shows the other players with the player figure and the
 /// server's NPCs (<see cref="ClientNpcs"/>). Blocks the player changes (every change a
 /// break or place makes through <see cref="Core.Rules.BlockRules"/>) go to the server, and the server's block changes
-/// are applied here; changes for chunks that are not loaded wait until they are. When the connection ends, local
-/// movement takes over again and the overlay says why.
+/// are applied here; changes for chunks that are not loaded wait until they are. When the connection ends,
+/// <see cref="Lost"/> takes the game back to the menu: anything done after that would be missing on the server.
 /// </summary>
 public sealed class Multiplayer : IGameSystem
 {
@@ -76,8 +81,9 @@ public sealed class Multiplayer : IGameSystem
     private readonly World _world;
     private readonly Core.Rules.BlockRules _rules;
     private readonly List<BlockChange> _outgoing = new();
+    private readonly OwnEdits _ownEdits = new();
     // Server changes for cells whose chunk is not loaded yet, applied once it is.
-    private readonly Dictionary<(int X, int Y, int Z), ushort> _waiting = new();
+    private readonly WaitingBlocks _waiting = new();
     private readonly ClientNpcs _npcs = new();
     private bool _synced;
     private bool _ended;
@@ -93,6 +99,7 @@ public sealed class Multiplayer : IGameSystem
         _replication = new PlayerReplicationClient(join.Client, world.IsSolidForMovement, world.IsFluid, shapeAt: world.ShapeAt);
         movement.NetworkDriven = true;
         rules.Changed += OnLocalChange;
+        rules.FluidsFlow = false;
         player.RespawnOnServer = SendRespawn;
         join.Client.PacketReceived += OnPacket;
         if (cast != null) cast.ServerNpcs = ServerNpcs;
@@ -104,7 +111,9 @@ public sealed class Multiplayer : IGameSystem
 
     private void OnLocalChange(int x, int y, int z, ushort block)
     {
-        if (!_ended) _outgoing.Add(new BlockChange(x, y, z, block));
+        if (_ended) return;
+        _outgoing.Add(new BlockChange(x, y, z, block));
+        _ownEdits.Made(x, y, z);
     }
 
     /// <summary>Raised when the server reports a punch: attacker id, target id, damage.</summary>
@@ -128,12 +137,19 @@ public sealed class Multiplayer : IGameSystem
         if (!_ended && _replication.Network.Welcome is { } welcome) _replication.Network.Send(new NpcHitPacket(welcome.ConnectionGeneration, npcId));
     }
 
+    /// <summary>Asks the server to feed one of its animals with the food in the hand; false once the connection ended.</summary>
+    public bool SendNpcFeed(int npcId) =>
+        !_ended && _replication.Network.Welcome is { } welcome && _replication.Network.Send(new NpcFeedPacket(welcome.ConnectionGeneration, npcId)) == SendResult.Sent;
+
     // Null while this game has to bring its own NPCs.
     private IEnumerable<Core.Characters.NpcState>? ServerNpcs()
     {
         if (_ended || !_npcs.Active) return null;
         return _replication.Players is { NewestTick: { } tick } players ? _npcs.States(tick, players.TicksSinceNewest) : [];
     }
+
+    /// <summary>Raised once when the connection ended without this player leaving.</summary>
+    public event Action<LostConnection>? Lost;
 
     private void SendRespawn((int X, int Y, int Z)? bed)
     {
@@ -157,6 +173,21 @@ public sealed class Multiplayer : IGameSystem
         !_ended && _replication.Network.Welcome is { } welcome &&
         _replication.Network.Send(new ChestMovePacket(welcome.ConnectionGeneration, x, y, z, block, amount)) == SendResult.Sent;
 
+    /// <summary>Raised once after joining, with what the server kept for this player.</summary>
+    public event Action<BelongingsPacket>? BelongingsReceived;
+
+    /// <summary>Tells the server what this player has now; false when it could not be sent.</summary>
+    public bool SendBelongings(Belongings belongings) => !_ended && _replication.Network.Welcome is { } welcome &&
+        _replication.Network.Send(new BelongingsPacket(welcome.ConnectionGeneration, belongings)) == SendResult.Sent;
+
+    /// <summary>Raised for every chat line, this player's own included, and whenever someone joins or leaves.</summary>
+    public event Action<ChatLinePacket>? ChatReceived;
+    public event Action<PlayerListPacket>? PlayersChanged;
+
+    /// <summary>Says something to everyone; false once the connection ended.</summary>
+    public bool SendChat(string text) => !_ended && _replication.Network.Welcome is { } welcome &&
+        _replication.Network.Send(new ChatSayPacket(welcome.ConnectionGeneration, text)) == SendResult.Sent;
+
     /// <summary>Whether the server still runs the world, also while this player has a menu open.</summary>
     public bool Connected => !_ended;
 
@@ -173,6 +204,10 @@ public sealed class Multiplayer : IGameSystem
         _replication.Network.Send(new SleepPacket(welcome.ConnectionGeneration));
         return true;
     }
+
+    /// <summary>The other players as they are shown now.</summary>
+    public IEnumerable<(int Id, Vector3 Feet)> Others => _ended ? [] : _others;
+    private IReadOnlyList<(int Id, Vector3 Feet)> _others = [];
 
     /// <summary>Whether someone else is on the server.</summary>
     public bool HasOthers => _replication.Players?.RemotePlayers().Count > 0;
@@ -191,6 +226,21 @@ public sealed class Multiplayer : IGameSystem
             ClockReceived?.Invoke(clock);
             return;
         }
+        if (packet is BelongingsPacket belongings)
+        {
+            BelongingsReceived?.Invoke(belongings);
+            return;
+        }
+        if (packet is ChatLinePacket line)
+        {
+            ChatReceived?.Invoke(line);
+            return;
+        }
+        if (packet is PlayerListPacket list)
+        {
+            PlayersChanged?.Invoke(list);
+            return;
+        }
         if (packet is ChestContentsPacket chest)
         {
             ChestAnswered?.Invoke(chest);
@@ -203,30 +253,26 @@ public sealed class Multiplayer : IGameSystem
         }
         if (packet is PlayerHitPacket hit)
         {
-            if (hit.TargetId == PlayerId && _player.IsWalking) _player.Health.TakeDamage(hit.Damage);
+            if (hit.TargetId == PlayerId && _player.IsWalking) _player.Health.TakeDamage(hit.Damage, Core.Player.DamageCause.Hit);
             if (hit.AttackerId != PlayerId) _cast?.RemotePunch(hit.AttackerId);
             if (hit.TargetId != PlayerId) _cast?.RemoteHurt(hit.TargetId);
             PlayerHit?.Invoke(hit.AttackerId, hit.TargetId, hit.Damage);
             return;
         }
         if (packet is not BlockChangesPacket changes) return;
-        foreach (var change in changes.Changes) _waiting[(change.X, change.Y, change.Z)] = change.Block;
-        ApplyWaiting();
+        foreach (var change in changes.Changes)
+            if (_ownEdits.Accepts(change, changes.Handled)) _waiting.Add(change);
+        _applyWaiting = true;
     }
 
     // Applies server changes whose chunk is loaded; straight to the world, so they are not sent back.
     private void ApplyWaiting()
     {
-        if (_waiting.Count == 0) return;
-        List<(int, int, int)>? done = null;
-        foreach (var ((x, y, z), block) in _waiting)
+        _waiting.Take(_world.Provider.IsChunkLoaded, (x, y, z, block) =>
         {
-            if (!_world.Provider.IsChunkLoaded(ChunkData.WorldToChunkCoord(x, y, z))) continue;
             if (_world.GetBlockAt(x, y, z) != block) _world.SetBlock(x, y, z, block);
-            (done ??= new()).Add((x, y, z));
             BlocksApplied++;
-        }
-        if (done != null) foreach (var cell in done) _waiting.Remove(cell);
+        });
     }
 
     /// <summary>One line for the overlay: server, players and corrections, or why the connection ended.</summary>
@@ -245,25 +291,26 @@ public sealed class Multiplayer : IGameSystem
     public void Update(float seconds)
     {
         if (_ended) return;
-        _replication.Held = _player.HeldBlockId;
+        _replication.Held = _player.SelectedBlockId;
         _replication.Update(seconds, Sample);
         if (_outgoing.Count > 0 && _replication.Network.Welcome is { } welcome)
         {
-            foreach (var chunk in _outgoing.Chunk(Protocol.MaxBlockChangesPerPacket))
-                _replication.Network.Send(new BlockEditsPacket(welcome.ConnectionGeneration, chunk));
-            _outgoing.Clear();
+            // What does not go out now stays for the next frame: the server counts the changes, so none may be left out.
+            foreach (var chunk in _outgoing.Chunk(Protocol.MaxBlockChangesPerPacket).ToList())
+            {
+                if (_replication.Network.Send(new BlockEditsPacket(welcome.ConnectionGeneration, chunk)) != SendResult.Sent) break;
+                _outgoing.RemoveRange(0, chunk.Length);
+            }
         }
-        // Chunks load over time: about four times a second, apply what was waiting for them.
+        // Once for all packets of this frame (joining brings hundreds), and as chunks load over time, about four times a second.
         _sinceWaitingCheck += seconds;
-        if (_sinceWaitingCheck >= 0.25f) { _sinceWaitingCheck = 0; ApplyWaiting(); }
+        if (_applyWaiting || _sinceWaitingCheck >= 0.25f) { _sinceWaitingCheck = 0; _applyWaiting = false; ApplyWaiting(); }
         if (_join.Client.State is ClientState.Failed or ClientState.Disconnected)
         {
-            // The server is gone: play on locally.
             _ended = true;
-            _movement.NetworkDriven = false;
-            _player.RespawnOnServer = null;
             _cast?.UpdateRemotePlayers(seconds, []);
             Console.WriteLine($"[Multiplayer] {Status}");
+            Lost?.Invoke(new LostConnection(_join.Server, _join.Client.Goodbye));
             return;
         }
         if (_replication.Players is not { HasState: true } players) return;
@@ -271,10 +318,13 @@ public sealed class Multiplayer : IGameSystem
         var feet = Vector3.Lerp(players.PreviousPredicted.Feet, players.Predicted.Feet, alpha);
         _player.Follow(players.Predicted, feet, seconds, moved: players.Epoch != _epoch);
         _epoch = players.Epoch;
-        _cast?.UpdateRemotePlayers(seconds, players.RemotePlayers().Select(p => (p.PlayerId, p.Position, p.YawDegrees, p.Walking, p.Held)).ToList());
+        var others = players.RemotePlayers();
+        _others = [.. others.Select(p => (p.PlayerId, p.Position))];
+        _cast?.UpdateRemotePlayers(seconds, others.Select(p => (p.PlayerId, p.Position, p.YawDegrees, p.Walking, p.Held)).ToList());
     }
 
     private float _sinceWaitingCheck;
+    private bool _applyWaiting;
     private byte _epoch;
 
     private PlayerReplicationClient.TickInput Sample()
@@ -293,11 +343,18 @@ public sealed class Multiplayer : IGameSystem
     public void Exit()
     {
         _rules.Changed -= OnLocalChange;
+        _rules.FluidsFlow = true;
         _player.RespawnOnServer = null;
         if (_cast != null) _cast.ServerNpcs = null;
         _join.Client.PacketReceived -= OnPacket;
         _movement.NetworkDriven = false;
         var client = _join.Client;
+        // Disconnecting drops what is still queued, such as the last change of the inventory.
+        for (int i = 0; i < 5 && client.State == ClientState.Playing; i++)
+        {
+            client.Update();
+            Thread.Sleep(10);
+        }
         client.Disconnect();
         // Give the goodbye a moment to leave before the socket closes.
         var watch = System.Diagnostics.Stopwatch.StartNew();

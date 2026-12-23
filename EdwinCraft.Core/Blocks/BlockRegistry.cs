@@ -40,10 +40,12 @@ public class BlockRegistry : IDisposable
         public bool CarriedOnly { get; init; }
         public bool Layered { get; init; }
         public float Pace { get; init; } = 1;
+        public float Pollinates { get; init; } = 1;
         public string? Sows { get; init; }
         public string? Bears { get; init; }
         // Set once all blocks have their IDs.
         public SlowChange? Becomes { get; set; }
+        public BlockGift? Gives { get; set; }
         public IReadOnlyList<BlockDrop>? Drops { get; set; }
         public ushort Plant { get; set; }
         public ushort Seed { get; set; }
@@ -326,6 +328,20 @@ public class BlockRegistry : IDisposable
     {
         if (!_initialized) InitializeHeadless();
         return blockId < _definitions.Count ? _definitions[blockId].Pace : 1;
+    }
+
+    /// <summary>How much faster plants near this block grow (<c>properties.pollinates</c>).</summary>
+    public float GetPollination(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].Pollinates : 1;
+    }
+
+    /// <summary>What a block gives to a player who uses it (<c>properties.gives</c>), or null.</summary>
+    public BlockGift? GiftOf(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].Gives : null;
     }
 
     /// <summary>The dry and the wet form of a field (<c>properties.wet</c>), asked for either of them; null for other blocks.</summary>
@@ -651,6 +667,7 @@ public class BlockRegistry : IDisposable
                 Shape = block.Properties?.Small == true ? BlockShape.Small : block.Properties?.Low == true ? BlockShape.LowerHalf : BlockShape.Whole,
                 Layered = block.Properties?.Layered ?? false,
                 Pace = Math.Max(0, block.Properties?.Pace ?? 1),
+                Pollinates = Math.Max(1, block.Properties?.Pollinates ?? 1),
                 Sows = NormalizeOptional(block.Properties?.Sows),
                 Bears = NormalizeOptional(block.Properties?.Bears),
                 Falls = block.Properties?.Falls ?? false,
@@ -695,8 +712,10 @@ public class BlockRegistry : IDisposable
         {
             if (!(next.Seconds > 0) || string.IsNullOrWhiteSpace(next.Over))
                 throw new InvalidDataException($"{sourcePath}: \"becomes\" needs \"seconds\" above 0 and a tag \"over\".");
-            definition.Becomes = new SlowChange(Named(next.Block, "becomes"), next.Seconds, NormalizeId(next.Over));
+            definition.Becomes = new SlowChange(Named(next.Block, "becomes"), next.Seconds, NormalizeId(next.Over), next.Near == null ? null : NormalizeId(next.Near));
         }
+        if (properties.Gives is { } gift)
+            definition.Gives = new BlockGift(Named(gift.Block, "gives"), Named(gift.Into, "gives"), Named(gift.Leaves, "gives"));
         if (properties.Drops is { } drops)
             definition.Drops = drops.Select(d => d.Count is >= 1 and <= Player.Inventory.MaxCount
                 ? new BlockDrop(Named(d.Block, "drops"), d.Count, Math.Clamp(d.Chance, 0, 1))

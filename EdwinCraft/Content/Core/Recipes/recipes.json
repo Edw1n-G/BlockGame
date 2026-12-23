@@ -45,6 +45,9 @@
   { "output": "core:raw_berry_pie", "count": 2, "inputs": { "core:dough": 1, "core:berries": 3 } },
   { "output": "core:raw_stew", "count": 2, "inputs": { "core:potato": 3, "core:carrot": 3 } },
   { "output": "core:batter", "count": 2, "inputs": { "core:egg": 1, "core:milk": 1, "core:wheat": 1 } },
+  { "output": "core:raw_honey_cake", "count": 2, "inputs": { "core:honey": 1, "core:dough": 1, "core:egg": 1 } },
+  // The berries lure the bees.
+  { "output": "core:bee_hive", "count": 1, "inputs": { "core:wood_planks": 4, "core:wheat": 2, "core:berries": 3 } },
   { "output": "core:fishing_rod", "count": 1, "inputs": { "core:wood_planks": 2, "core:tree_leaves": 4 } },
   // Becomes an apple tree for sure; a plain sapling follows its biome.
   { "output": "core:apple_sapling", "count": 1, "inputs": { "core:tree_sapling": 1, "core:apple": 2 } },

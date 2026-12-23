@@ -204,6 +204,7 @@ public sealed class FarmingTests : IDisposable
     [InlineData("batter", "pancakes")]
     [InlineData("egg", "fried_egg")]
     [InlineData("fish", "cooked_fish")]
+    [InlineData("raw_honey_cake", "honey_cake")]
     public void FoodGetsDoneOnAStove_NotBesideIt(string raw, string done)
     {
         var rules = new BlockRules(World, Registry);
@@ -267,8 +268,49 @@ public sealed class FarmingTests : IDisposable
         float Best(ushort block) => Math.Max(Registry.GetFood(block),
             Registry.SlowChangeOf(block) is { Over: "tag:heat" } done ? Registry.GetFood(done.Into) : 0);
         var dishes = Crafting.Resolve(name => Registry.TryGetBlockId(name, out ushort id) ? id : null).Where(r => r.Inputs.Count > 1 && Best(r.Output) > 0).ToList();
-        Assert.Equal(4, dishes.Count);
+        Assert.Equal(5, dishes.Count);
         Assert.All(dishes, r => Assert.True(Best(r.Output) * r.Count > r.Inputs.Sum(i => Best(i.Block) * i.Count), Registry.GetBlockName(r.Output)));
+    }
+
+    [Fact]
+    public void AHiveFillsOnlyBesideCrops_AndAJugTakesTheHoney()
+    {
+        var rules = new BlockRules(World, Registry);
+        var changes = Changes();
+        rules.Changed += changes.Notice;
+        rules.Place(4, 1, 4, Id("bee_hive"));
+        Run(changes, 500);
+        Assert.Equal(Id("bee_hive"), World.GetBlockAt(4, 1, 4));
+        World.SetBlock(8, 1, 4, Id("wheat_ripe"));
+        Run(changes, 200);
+        Assert.Equal((Id("bee_hive"), (ushort)0), (World.GetBlockAt(4, 1, 4), rules.Harvest(4, 1, 4, Id("jug"))));
+        Run(changes, 200);
+        Assert.Equal(Id("full_bee_hive"), World.GetBlockAt(4, 1, 4));
+        Assert.Equal(0, rules.Harvest(4, 1, 4, Id("shears")));
+        Assert.Equal((Id("honey"), Id("bee_hive")), (rules.Harvest(4, 1, 4, Id("jug")), World.GetBlockAt(4, 1, 4)));
+        Run(changes, 400); // and again
+        Assert.Equal(Id("full_bee_hive"), World.GetBlockAt(4, 1, 4));
+    }
+
+    [Fact]
+    public void BeesMakePlantsGrowFaster()
+    {
+        double Ripe(bool bees)
+        {
+            var rules = new BlockRules(World, Registry);
+            var changes = Changes();
+            rules.Changed += changes.Notice;
+            World.SetBlock(4, 1, 4, 0);
+            World.SetBlock(6, 1, 4, bees ? Id("bee_hive") : (ushort)0);
+            Sow(rules, 4, 4);
+            for (double t = 0; t < 2000; t += 0.5)
+            {
+                changes.Tick(0.5);
+                if (World.GetBlockAt(4, 1, 4) == Id("wheat_ripe")) return t;
+            }
+            return double.NaN;
+        }
+        Assert.Equal(1.5, Ripe(false) / Ripe(true), 0.05);
     }
 
     [Fact]

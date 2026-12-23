@@ -106,10 +106,26 @@ public sealed class BlockRules
 
     // Whichever side of a stove one aims at, food goes on top of it.
     private bool Cooks(in BlockResult hit, ushort item) =>
-        ChangesOn(hit, item) && _world.GetBlockAt(hit.HitPosition.X, hit.HitPosition.Y + 1, hit.HitPosition.Z) == 0;
+        CooksOn(hit, item) && _world.GetBlockAt(hit.HitPosition.X, hit.HitPosition.Y + 1, hit.HitPosition.Z) == 0;
+
+    /// <summary>
+    /// Uses the block at (x, y, z) with <paramref name="held"/> in the hand (<see cref="BlockGift"/>), like a full hive with a
+    /// jug. Returns what the player gets for it, or 0.
+    /// </summary>
+    public ushort Harvest(int x, int y, int z, ushort held)
+    {
+        if (held == 0 || _registry.GiftOf(_world.GetBlockAt(x, y, z)) is not { } gift || gift.Into != held) return 0;
+        Set(x, y, z, gift.Leaves);
+        return gift.Block;
+    }
+
+    /// <summary>Tag of what food gets done on.</summary>
+    public const string HeatTag = "tag:heat";
 
     private bool ChangesOn(in BlockResult hit, ushort item) => _registry.SlowChangeOf(item) is { } change
         && _registry.HasTag(_world.GetBlockAt(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z), change.Over);
+
+    private bool CooksOn(in BlockResult hit, ushort item) => _registry.SlowChangeOf(item) is { Over: HeatTag } && ChangesOn(hit, item);
 
     // Seeds grow on tilled soil and on what becomes that when they are sown.
     private bool IsSoil(ushort block) => _field != 0 && block != 0 && (block == _dirt || block == _grass || _registry.HasTag(block, FieldTag));
@@ -143,7 +159,7 @@ public sealed class BlockRules
         if (!_registry.CanStand(block)) return null;
         int x = hit.HitPosition.X, y = hit.HitPosition.Y, z = hit.HitPosition.Z;
         // With something on the stove already, holding on must not put the next piece on the floor before it.
-        if (ChangesOn(hit, block)) return Cooks(hit, block) ? (x, y + 1, z, block) : null;
+        if (CooksOn(hit, block)) return Cooks(hit, block) ? (x, y + 1, z, block) : null;
         // Nor a heap of seeds beside the plant that was just sown.
         if (_registry.PlantOf(block) != 0 && _registry.SeedOf(_world.GetBlockAt(x, y, z)) != 0) return null;
         var slab = _registry.SlabOf(block);

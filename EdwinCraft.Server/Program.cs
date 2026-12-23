@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using EdwinCraft.Server;
 
 // Dedicated EdwinCraft server: dotnet run --project EdwinCraft.Server -- [--port N] [--seed N] [--max-players N] [--bots N] [--seconds N] [--edits FILE|none] [--npcs 0|1] [--known-players-only 0|1]
@@ -39,10 +40,20 @@ options = options with { EditsFile = edits == "none" ? null : edits ?? $"server-
 using var server = new DedicatedServer(options);
 if (!server.Start()) return 1;
 using var stop = new CancellationTokenSource();
-Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
+// Every way a server is usually ended saves the world: Ctrl+C, SIGTERM (systemd, Docker, kill, Windows shutting down) and
+// SIGHUP (the terminal or console window closes). Windows ends the process as soon as the handler returns, so it waits.
+var stopped = new ManualResetEventSlim();
+var signals = new[] { PosixSignal.SIGINT, PosixSignal.SIGTERM, PosixSignal.SIGHUP }.Select(signal => PosixSignalRegistration.Create(signal, context =>
+{
+    context.Cancel = true;
+    stop.Cancel();
+    if (signal != PosixSignal.SIGINT) stopped.Wait(TimeSpan.FromSeconds(8));
+})).ToList();
 var console = new ServerConsole(server, stop.Cancel, Console.WriteLine);
 console.Listen(Console.In);
 Console.WriteLine("[Server] Type \"help\" for the commands.");
 server.Run(stop.Token, console.Update);
 server.Shutdown();
+stopped.Set();
+foreach (var signal in signals) signal.Dispose();
 return 0;

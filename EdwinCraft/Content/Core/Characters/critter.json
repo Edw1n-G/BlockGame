@@ -1,7 +1,7 @@
 // A spotted four-legged critter. Shows that models need not be people: any tree of bones works.
 {
   // Spawning (see docs/characters.md): chance among the kinds that fit, biomes, day/night, stroll distance.
-  "npc": { "weight": 2, "animal": true, "herd": 3, "homeRadius": 14 },
+  "npc": { "weight": 2, "animal": true, "herd": 3, "homeRadius": 14, "young": { "scale": 0.5, "head": 1.2 } },
   "body": { "width": 0.5, "height": 0.8, "front": 0.65, "back": 0.36 },
   "walkSpeed": 1.3,
   "mesh": "critter.glb",

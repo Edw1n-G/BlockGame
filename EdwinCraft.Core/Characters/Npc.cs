@@ -5,7 +5,7 @@ using EdwinCraft.Core.PhysicsSystem;
 namespace EdwinCraft.Core.Characters;
 
 /// <summary>What an NPC is doing, as shown by its animation. The numbers go over the network.</summary>
-public enum NpcAction : byte { Idle = 0, Walk = 1, Run = 2, Fall = 3, Swim = 4, Talk = 5, Sleep = 6 }
+public enum NpcAction : byte { Idle = 0, Walk = 1, Run = 2, Fall = 3, Swim = 4, Talk = 5, Sleep = 6, Work = 7 }
 
 /// <summary>
 /// A non-player character with retro-game behaviour: stand around, pick a direction, stroll for a few seconds,
@@ -126,6 +126,8 @@ public sealed class Npc : Entity
     public const float WakeDistance = 2.5f;
     /// <summary>How long an animal goes on following whoever fed it.</summary>
     public const float FedSeconds = 60f;
+    /// <summary>How long it eats and takes nothing else, so that several clicks do not waste food.</summary>
+    public const float ChewSeconds = 8f;
     private const float MinDrowsySeconds = 2f, MaxDrowsySeconds = 25f;
     private float _lured, _fed, _drowsy;
     private Vector3 _food;
@@ -148,15 +150,38 @@ public sealed class Npc : Entity
     public bool IsTame { get; internal set; }
     private const float TameRadius = 5f;
 
+    /// <summary>Seconds a young one has lived.</summary>
+    public float Age { get; internal set; }
+    /// <summary>The part of its youth that a meal saves a young one.</summary>
+    public const float MealGrowth = 0.1f;
+    /// <summary>How long an animal that had young has no more, and how near two of them must be.</summary>
+    public const float FamilyRestSeconds = 300f, MateDistance = 4f;
+    private float _familyRest;
+
+    /// <summary>Whether it would have young with another one like it: grown up, just fed and without young of late.</summary>
+    internal bool WantsYoung => Animator.Model.Young != null && IsFed && _familyRest <= 0 && !KnockedOut;
+    internal void HadYoung() => _familyRest = FamilyRestSeconds;
+
+    /// <summary>Goes on as the grown-up that <paramref name="young"/> has become.</summary>
+    internal void GrewFrom(Npc young)
+    {
+        (Yaw, _heading, Home, IsTame, _fed) = (young.Yaw, young.Yaw, young.Home, young.IsTame, young._fed);
+        _familyRest = FamilyRestSeconds;
+        if (young.Herd.Count == 0) return;
+        Herd = [.. young.Herd.Select(n => n == young ? this : n)];
+        foreach (var mate in Herd) mate.Herd = Herd;
+    }
+
     /// <summary>Gives it food: it is well again and stays with the player for a while. False when it cannot eat now.</summary>
     public bool Feed()
     {
-        if (!Animator.Model.Npc.Animal || KnockedOut || _flee > 0) return false;
+        if (!Animator.Model.Npc.Animal || KnockedOut || _flee > 0 || _fed > FedSeconds - ChewSeconds) return false;
         WakeUp();
         _health = MaxHealth;
         _fed = FedSeconds;
         IsTame = true;
         ProductIn ??= Animator.Model.Npc.Product?.Seconds;
+        if (Animator.Model.Grown?.Npc.Young is { } youth) Age += youth.GrowSeconds * MealGrowth;
         return true;
     }
 
@@ -201,6 +226,50 @@ public sealed class Npc : Entity
         Walking = false;
         _heading = Yaw;
         _stateLeft = Math.Max(_stateLeft, 0.5f);
+    }
+
+    /// <summary>Seconds it works on one plant.</summary>
+    public const float WorkSeconds = 3f;
+    private FieldTask? _task;
+    private float _workLeft;
+
+    /// <summary>The plant it goes to or works on (<see cref="VillageLife"/>).</summary>
+    public FieldTask? Task
+    {
+        get => _task;
+        internal set => (_task, _workLeft, IsWorking, WorkDone) = (value, WorkSeconds, false, false);
+    }
+    /// <summary>Whether it stands at that plant and works.</summary>
+    public bool IsWorking { get; private set; }
+    /// <summary>Whether it is done with the plant and may get another.</summary>
+    internal bool WorkDone { get; private set; }
+    /// <summary>Whether there was no way to the field; it does not try again on that day.</summary>
+    internal bool CannotWork { get; private set; }
+    internal void StopWork()
+    {
+        Task = null;
+        CannotWork = false;
+    }
+
+    private void DoWork(in FieldTask task, float seconds)
+    {
+        if (IsWorking && FlatDistance(task.Spot) > 1) IsWorking = false;
+        if (!IsWorking)
+        {
+            if (_goal != task.Spot) _noWay = 0;
+            IsWorking = WalkTo(task.Spot, comesBack: true);
+            if (_noWay > 0)
+            {
+                Task = null;
+                (CannotWork, _noWay) = (true, 0);
+                return;
+            }
+        }
+        if (!IsWorking) return;
+        Walking = false;
+        Face(task.Plant);
+        // It stops while it greets someone.
+        if (_greets <= 0) WorkDone |= (_workLeft -= seconds) <= 0;
     }
 
     /// <summary>Its place among people who meet, by day (<see cref="VillageLife"/>); null while it is at home.</summary>
@@ -268,6 +337,8 @@ public sealed class Npc : Entity
         _flee = Math.Max(0, _flee - seconds);
         _noWay = Math.Max(0, _noWay - seconds);
         _greets = Math.Max(0, _greets - seconds);
+        _familyRest = Math.Max(0, _familyRest - seconds);
+        if (Animator.Model.Grown != null) Age += seconds;
         _greetsAgain = Math.Max(0, _greetsAgain - seconds);
         if (_health < MaxHealth && (_recovers -= seconds) <= 0) (_health, _recovers) = (_health + 1, RecoverSeconds);
         _stateLeft -= seconds;
@@ -334,7 +405,7 @@ public sealed class Npc : Entity
 
         _airSeconds = Body.OnGround || Body.InFluid ? 0 : _airSeconds + seconds;
         Action = Body.InFluid ? NpcAction.Swim : _airSeconds > 0.15f ? NpcAction.Fall
-            : Speed <= 0.3f ? IsAsleep ? NpcAction.Sleep : _greets > 1.5f || Talks && IsMeeting ? NpcAction.Talk : NpcAction.Idle : _flee > 0 ? NpcAction.Run : NpcAction.Walk;
+            : Speed <= 0.3f ? IsAsleep ? NpcAction.Sleep : _greets > 1.5f || Talks && IsMeeting ? NpcAction.Talk : IsWorking ? NpcAction.Work : NpcAction.Idle : _flee > 0 ? NpcAction.Run : NpcAction.Walk;
         Play(Animator, Action);
         Animator.Update(seconds, Speed);
     }
@@ -350,6 +421,7 @@ public sealed class Npc : Entity
             case NpcAction.Fall: animator.Play("fall", "jump", "idle"); break;
             case NpcAction.Run: animator.Play("run", "walk", "idle"); break;
             case NpcAction.Sleep: animator.Play("sleep", "idle"); break;
+            case NpcAction.Work: animator.Play("work", "idle"); break;
             case NpcAction.Talk: animator.Play("talk", "idle"); break;
             case NpcAction.Walk: animator.Play("walk", "idle"); break;
             default: animator.Play("idle"); break;
@@ -404,7 +476,8 @@ public sealed class Npc : Entity
         else
         {
             _atDoor = false;
-            if (Meeting is { } meeting && meeting != _missed) Attend(meeting);
+            if (Task is { } task) DoWork(task, seconds);
+            else if (Meeting is { } meeting && meeting != _missed) Attend(meeting);
             else if (_goesHome || FlatDistance(house.Garden) > GardenDistance) _goesHome = !WalkTo(house.Garden);
         }
     }

@@ -28,7 +28,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from pipeline import build  # noqa: E402
 
-SPECS = ["player", "villager", "critter", "witch", "jester", "vampire", "official", "cow", "chicken"]
+SPECS = ["player", "villager", "critter", "witch", "jester", "vampire", "official", "cow", "chicken", "sheep"]
 
 
 def spec(name):

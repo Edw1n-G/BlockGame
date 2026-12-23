@@ -93,9 +93,9 @@ public sealed class ServerNpcs
         if (sender.ConnectionGeneration != packet.ConnectionGeneration || _players.StateOf(sender.PlayerId) is not { } giver) return;
         if (_population.Npcs.FirstOrDefault(n => n.Id == packet.NpcId) is not { } npc) return;
         ushort held = _players.HeldBy(sender.PlayerId);
-        bool fills = npc.Animator.Model.Npc.Product?.Into is { } into && _nameOf?.Invoke(held) == into;
-        if (!fills && _isFood?.Invoke(held) != true || !Reaches(sender, giver, npc)) return;
-        if (fills) npc.TakeProduct();
+        bool takes = npc.Animator.Model.Npc.Product?.Tool is { } tool && _nameOf?.Invoke(held) == tool;
+        if (!takes && _isFood?.Invoke(held) != true || !Reaches(sender, giver, npc)) return;
+        if (takes) npc.TakeProduct();
         else npc.Feed();
     }
 

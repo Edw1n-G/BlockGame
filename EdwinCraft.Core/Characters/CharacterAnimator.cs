@@ -103,7 +103,8 @@ public sealed class CharacterAnimator
             _local[i] = (rotation, move);
             if (i == Model.LookPart && LookPitch != 0) rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitX, LookPitch) * rotation;
             if (i == _forearm && _hold > 0) rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -HoldAngle * _hold) * rotation;
-            var local = Matrix4x4.CreateFromQuaternion(rotation) * Matrix4x4.CreateTranslation(parts[i].Pivot + move);
+            var size = i == Model.HeadPart ? Matrix4x4.CreateScale(Model.HeadScale) : Matrix4x4.Identity;
+            var local = size * Matrix4x4.CreateFromQuaternion(rotation) * Matrix4x4.CreateTranslation(parts[i].Pivot + move);
             Pose[i] = parts[i].Parent >= 0 ? local * Pose[parts[i].Parent] : local;
         }
     }

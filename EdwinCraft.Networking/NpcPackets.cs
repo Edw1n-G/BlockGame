@@ -27,7 +27,7 @@ public sealed record NpcHitPacket(uint ConnectionGeneration, int NpcId) : Packet
     public override PacketId Id => PacketId.NpcHit;
 }
 
-/// <summary>Client → server: the sender uses what they hold on an animal: food is given to it, a jug is filled (<see cref="NpcProduct.Into"/>). The server checks the hand (as told in the last input) and the reach.</summary>
+/// <summary>Client → server: the sender uses what they hold on an animal: food is given to it, a jug is filled, wool is shorn (<see cref="NpcProduct.Tool"/>). The server checks the hand (as told in the last input) and the reach.</summary>
 public sealed record NpcFeedPacket(uint ConnectionGeneration, int NpcId) : Packet
 {
     public override PacketId Id => PacketId.NpcFeed;

@@ -21,6 +21,7 @@ public class BlockRegistry : IDisposable
         public float Smoothness { get; init; }
         public float Metal { get; init; }
         public float Fuel { get; init; }
+        public string? Hum { get; init; }
         public string? Gives { get; init; }
         public bool Falls { get; init; }
         public int FlowRange { get; init; }
@@ -596,6 +597,7 @@ public class BlockRegistry : IDisposable
                 Smoothness = Math.Clamp(block.Properties?.Smoothness ?? 0, 0, 1),
                 Metal = Math.Clamp(block.Properties?.Metal ?? 0, 0, 1),
                 Fuel = Math.Max(0, block.Properties?.Fuel ?? 0),
+                Hum = NormalizeOptional(block.Properties?.Hum),
                 Gives = NormalizeOptional(block.Properties?.Gives),
                 Shape = block.Properties?.Small == true ? BlockShape.Small : block.Properties?.Low == true ? BlockShape.LowerHalf : BlockShape.Whole,
                 Layered = block.Properties?.Layered ?? false,
@@ -691,6 +693,7 @@ public class BlockRegistry : IDisposable
             Ore = null,
             // Two slabs from one block must not burn twice as long.
             Fuel = 0,
+            Hum = null,
             Gives = null,
             // The whole block's drops would make two of it out of two halves.
             Drops = null,
@@ -778,6 +781,13 @@ public class BlockRegistry : IDisposable
     {
         if (!_initialized) InitializeHeadless();
         return blockId < _definitions.Count ? _definitions[blockId].Sound : null;
+    }
+
+    /// <summary>The loop heard near the block for as long as it is there (<c>properties.hum</c>, a file in Sounds), or null.</summary>
+    public string? GetHum(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].Hum : null;
     }
 
     /// <summary>The colour tint the shader gives the block's top texture (<c>properties.tint</c>: "grass" or "leaves"), or null.</summary>

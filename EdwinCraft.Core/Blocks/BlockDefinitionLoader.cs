@@ -104,6 +104,7 @@ public static class BlockDefinitionLoader
         public float Metal { get; set; }
         /// <summary>Seconds one of the block keeps a furnace burning; 0 (the default) for what does not burn in one.</summary>
         public float Fuel { get; set; }
+        public string? Hum { get; set; }
         /// <summary>The block a player gets for breaking this one, when it is not the block itself (a burning furnace gives a cold one).</summary>
         public string? Gives { get; set; }
         /// <summary>How many blocks a fluid spreads over a floor when it runs into a gap; 0 (the default) keeps it still.</summary>

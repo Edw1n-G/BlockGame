@@ -18,6 +18,7 @@ public sealed class ClientNpcs
     private const float MaxStep = 8;
 
     private readonly Dictionary<int, List<(uint Tick, WireNpc State)>> _npcs = [];
+    private readonly Dictionary<int, ulong> _homes = [];
     private IReadOnlyList<string>? _kinds;
     private uint? _newest;
     private readonly PlaybackDelay _delay = new(InterpolationDelayTicks);
@@ -33,6 +34,9 @@ public sealed class ClientNpcs
         {
             case NpcKindsPacket kinds:
                 _kinds = kinds.Names;
+                return true;
+            case NpcHomesPacket packetOfHomes:
+                foreach (var (npc, house) in packetOfHomes.Homes) _homes[npc] = house;
                 return true;
             case NpcSnapshotPacket snapshot:
                 Remember(snapshot);
@@ -70,7 +74,8 @@ public sealed class ClientNpcs
         foreach (var history in _npcs.Values)
         {
             var npc = Sample(history, tick, shown);
-            if (npc.Kind < _kinds.Count) yield return new NpcState(npc.Id, _kinds[npc.Kind], npc.Feet, npc.Yaw, npc.Action, npc.Health, npc.KnockedOut, npc.HasProduct);
+            if (npc.Kind < _kinds.Count) yield return new NpcState(npc.Id, _kinds[npc.Kind], npc.Feet, npc.Yaw, npc.Action, npc.Health, npc.KnockedOut, npc.HasProduct,
+                _homes.TryGetValue(npc.Id, out ulong house) ? house : null);
         }
     }
 

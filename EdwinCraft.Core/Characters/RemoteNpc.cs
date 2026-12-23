@@ -4,7 +4,7 @@ using EdwinCraft.Core.Entities;
 namespace EdwinCraft.Core.Characters;
 
 /// <summary>What a server says about one of its NPCs at one moment. <paramref name="Yaw"/> is in radians.</summary>
-public readonly record struct NpcState(int Id, string Kind, Vector3 Feet, float Yaw, NpcAction Action, int Health, bool KnockedOut, bool HasProduct = false);
+public readonly record struct NpcState(int Id, string Kind, Vector3 Feet, float Yaw, NpcAction Action, int Health, bool KnockedOut, bool HasProduct = false, ulong? House = null);
 
 /// <summary>
 /// An NPC that a server moves: it stands where the server says and only animates here. It has no behaviour of its own
@@ -24,6 +24,8 @@ public sealed class RemoteNpc : Entity
 
     /// <summary>The server's id of it, which punches name.</summary>
     public int ServerId => _state.Id;
+    /// <summary>The <see cref="Residence.Seed"/> of the house it lives in; null for others, and until the server has said so.</summary>
+    public ulong? House => _state.House;
     /// <summary>Whether it is running away.</summary>
     public bool IsRunning => _state.Action == NpcAction.Run;
     /// <summary>Whether it has something to give, see <see cref="Npc.HasProduct"/>.</summary>

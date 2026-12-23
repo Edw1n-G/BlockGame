@@ -7,7 +7,7 @@ namespace EdwinCraft.Networking;
 public static class Protocol
 {
     /// <summary>Raised whenever a packet layout or meaning changes.</summary>
-    public const ushort Version = 12;
+    public const ushort Version = 13;
 
     /// <summary>Transport connection key: filters out stray traffic before the handshake. Not a password.</summary>
     public const string ConnectionKey = "EdwinCraft";
@@ -37,6 +37,8 @@ public static class Protocol
     public const int MaxNpcsPerSnapshot = 44;
     /// <summary>Most NPC kinds a server may name, and the longest name.</summary>
     public const int MaxNpcKinds = 255, MaxKindNameLength = 64;
+    /// <summary>Most residents in one <see cref="PacketId.NpcHomes"/> packet.</summary>
+    public const int MaxNpcHomes = 64;
 
     /// <summary>Channel 0, reliable ordered: handshake, player lifecycle, view and subscription control.</summary>
     public const byte ControlChannel = 0;
@@ -85,6 +87,7 @@ public enum PacketId : byte
     NpcKinds = 52,
     NpcSnapshot = 53,
     NpcFeed = 54,
+    NpcHomes = 55,
     WorldClock = 64,
     Sleep = 65,
     Respawn = 66,

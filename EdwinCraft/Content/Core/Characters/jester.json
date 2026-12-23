@@ -2,7 +2,11 @@
 // both hands up, and dances on the spot when idle. Mesh: jester.glb from tools/characters/build_characters.py.
 {
   // Spawning (see docs/characters.md): chance among the kinds that fit, biomes, day/night, stroll distance.
-  "npc": { "weight": 1, "biomes": ["meadow", "plains", "desert"], "time": "day" },
+  "npc": { "weight": 1, "biomes": ["meadow", "plains", "desert"], "time": "day", "trades": [
+    // What it gives and wants for it.
+    { "gives": "core:tree_sapling", "count": 1, "wants": { "core:apple": 1 } },
+    { "gives": "core:lantern", "count": 1, "wants": { "core:berries": 3 } }
+  ] },
   "walkSpeed": 2.2,
   "mesh": "jester.glb",
   // swim comes from Clips/humanoid.json.

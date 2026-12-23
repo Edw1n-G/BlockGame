@@ -128,6 +128,10 @@ public static class PacketCodec
                 writer.UInt(p.ConnectionGeneration);
                 writer.Int(p.NpcId);
                 break;
+            case NpcFeedPacket p:
+                writer.UInt(p.ConnectionGeneration);
+                writer.Int(p.NpcId);
+                break;
             case NpcHurtPacket p:
                 writer.UInt(p.ConnectionGeneration);
                 writer.Int(p.AttackerId);
@@ -205,6 +209,7 @@ public static class PacketCodec
             PacketId.Hit => reader.UInt(out uint hg) && reader.Int(out int target) ? new HitPacket(hg, target) : null,
             PacketId.PlayerHit => reader.UInt(out uint pg) && reader.Int(out int attacker) && reader.Int(out int hitTarget) && reader.Float(out float damage)
                 ? new PlayerHitPacket(pg, attacker, hitTarget, damage) : null,
+            PacketId.NpcFeed => reader.UInt(out uint fg) && reader.Int(out int fed) ? new NpcFeedPacket(fg, fed) : null,
             PacketId.NpcHit => reader.UInt(out uint ng) && reader.Int(out int npc) ? new NpcHitPacket(ng, npc) : null,
             PacketId.NpcHurt => reader.UInt(out uint qg) && reader.Int(out int puncher) && reader.Int(out int hurt) ? new NpcHurtPacket(qg, puncher, hurt) : null,
             PacketId.NpcKinds => ReadNpcKinds(ref reader),
@@ -388,7 +393,7 @@ public static class PacketCodec
             if (!(r.Int(out int id) && r.Byte(out byte kind) && r.Float(out float x) && r.Float(out float y) && r.Float(out float z)
                   && r.UShort(out ushort yaw) && r.Byte(out byte flags) && r.Byte(out byte health)))
                 return null;
-            if ((flags & 127) > (int)NpcAction.Swim) { r.Fail($"unknown NPC action {flags & 127}"); return null; }
+            if ((flags & 127) > (int)NpcAction.Sleep) { r.Fail($"unknown NPC action {flags & 127}"); return null; }
             npcs[i] = new WireNpc(id, kind, new Vector3(x, y, z), yaw / 65536f * MathF.Tau, (NpcAction)(flags & 127), health, (flags & 128) != 0);
         }
         return new NpcSnapshotPacket(generation, tick, npcs);

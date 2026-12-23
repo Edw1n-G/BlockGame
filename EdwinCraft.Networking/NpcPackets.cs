@@ -27,6 +27,12 @@ public sealed record NpcHitPacket(uint ConnectionGeneration, int NpcId) : Packet
     public override PacketId Id => PacketId.NpcHit;
 }
 
+/// <summary>Client → server: the sender gives an animal the food in their hand. The server checks the hand (as told in the last input) and the reach.</summary>
+public sealed record NpcFeedPacket(uint ConnectionGeneration, int NpcId) : Packet
+{
+    public override PacketId Id => PacketId.NpcFeed;
+}
+
 /// <summary>Server → every client: <paramref name="AttackerId"/> hit an NPC; everyone shows the punch and the red flash.</summary>
 public sealed record NpcHurtPacket(uint ConnectionGeneration, int AttackerId, int NpcId) : Packet
 {

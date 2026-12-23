@@ -60,7 +60,7 @@ public static class SoundLibrary
     public const string Place = "place", Splash = "splash", Land = "land", Eat = "eat", RainLoop = "rain_loop", CricketLoop = "crickets_loop", BirdLoop = "birds_loop", WindLoop = "wind_loop";
 
     /// <summary>Sound name of an NPC kind's voice, e.g. <c>npc_witch</c>.</summary>
-    public static string Voice(string kind) => "npc_" + kind;
+    public static string Voice(string kind) => EdwinCraft.Core.Characters.NpcTraits.VoiceOf(kind);
 
     /// <summary>All variants of a sound, at least one.</summary>
     public static IReadOnlyList<SoundClip> Load(string name)

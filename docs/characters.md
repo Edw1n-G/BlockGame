@@ -165,15 +165,15 @@ named clips in the same format as `clips`. A character lists the libraries it us
 library clip it does not define itself. Library keys for parts the character does not have are skipped (the robed
 witch has no `legL`, the jester has `thighL` instead), while its own clips must only name its parts.
 
-Shipped: `Clips/humanoid.json` with `fall` and `swim`, used by every human NPC (the villager and the official take
-both, the others only `swim`). Add a clip there once and every humanoid NPC gets it.
+Shipped: `Clips/humanoid.json` with `fall`, `swim`, `talk` and `punch`, used by every human NPC (for the
+clips it does not define itself). Add a clip there once and every humanoid NPC gets it.
 
 ### Clip names the game plays
 
 | Character | Clips (first one the model has is used) |
 | --- | --- |
 | Player | `idle`; `walk`; `run` (sprinting, faster than 6.5 blocks/s); `fall`/`jump` (in the air); `swim`; `fly` (fly mode); `punch` (one-shot when the player punches, from the shared `humanoid` clips; also shown on remote players) |
-| NPC | `idle`; `walk`; `fall`/`jump`; `swim` (falls back to `walk`) |
+| NPC | `idle`; `walk`; `fall`/`jump`; `swim` (falls back to `walk`); `talk` (villagers who meet; falls back to `idle`); `sleep` (animals at night; falls back to `idle`) |
 
 Every model needs at least `idle`; missing clips fall back as listed.
 
@@ -181,18 +181,19 @@ Every model needs at least `idle`; missing clips fall back as listed.
 
 Deliberately simple, like older games: an NPC stands for 1.5-5 s, then picks a direction and strolls for 1.5-4.5 s,
 turning smoothly. Ledges of one block are climbed, higher walls make it hop and then pick another direction, it turns
-back before stepping into water, and beyond its `homeRadius` (default 10 blocks) from where it appeared it heads home. Up to six people and ten animals are kept
+back before stepping into water, and beyond its `homeRadius` (default 10 blocks) from where it appeared it heads home. Whoever lives in a house
+searches for a real way home (`WaySearch`) instead. Up to six people and ten animals are kept
 12-36 blocks around the player on dry, loaded ground (not on leaves); those farther than 72 blocks are removed. NPCs are
 not saved. The "NPCs" checkbox in the settings switches them off.
 
 NPCs call out now and then (every 8-25 s, only within 20 blocks of the player): the game plays
 `Content/Core/Sounds/npc_<name>.wav` (or its variants `npc_<name>_0.wav`, `_1.wav`, ...) at the NPC's head.
 Kinds without such a file stay silent. The shipped voices (witch cackle, jester bells and giggle, vampire hiss,
-official clearing his throat, and the calls of cow, chicken and pig) are ElevenLabs sound effects.
+official clearing his throat, and the calls of cow, sheep, chicken and pig) are ElevenLabs sound effects.
 
 Shipped NPC kinds: `villager`, `critter`, `witch` (hunched over a staff, limps), `jester` (prances with high knees and
 raised hands, dances when idle), `vampire` (stiff glide, only the head turns), `official` (brisk walk, checks his
-watch) and two farm animals: `cow` (grazes, swishes its tail) and `chicken` (pecks, flaps when it runs or falls). The
+watch) and three farm animals: `cow` (grazes, swishes its tail), `sheep` and `chicken` (pecks, flaps when it runs or falls). The
 `critter` is a spotted pig.
 
 ### Spawning
@@ -212,10 +213,20 @@ Each NPC kind's `npc` block says where and when it appears; a kind without one s
 | `animal` | Animals have their own limit (ten around the player), so they never take the place of people (default false). |
 | `herd` | Most members that appear together, 1 to 8 (default 1). They stroll around one shared home, and a hit scares all of them. |
 | `voice` | Sound name of its call; default `npc_<name>`. |
+| `errands` | Favours a resident asks for, one a day, written like `trades`. Each needs a text `npc.<name>.errand.0`, `.1`, ... in `Text/de.json`. |
+| `young` | The animal has young: `{ "scale": 0.55, "head": 1.25, "grows": 1200 }` (see "Young animals"). |
 | `resident` | `true` when it may live in a house; default `false`. Every inhabited house gets one of these. |
+| `trades` | What it gives and wants for it, e.g. `[ { "gives": "core:apple", "count": 6, "wants": { "core:coal_ore": 2 } } ]`. |
+
+#### Young animals
+
+A kind with a `young` block also exists as `<name>_young`: the same mesh and clips at `scale` (default 0.5) with the part
+named `head` enlarged by `head` (1 to 2, default 1.3), and the parent's voice. After `grows` seconds (default 1200) it
+becomes the grown-up. There is no file for it; `EdwinCraft --characters` shows it like any other. Young never spawn alone:
+one in five members of a wild herd is young, and two fed animals of a kind have one (see "NPCs" in Documentation.md).
 
 Shipped: villagers (most common) and the jester and official by day in open land, the witch in forests, meadows and snow,
-the vampire only at night, cows in meadows and plains, chickens there and in forests, critters everywhere. A spot that no kind fits stays empty.
+the vampire only at night, cows in meadows and plains, sheep there and in the snow, chickens in meadows, plains and forests, critters everywhere. A spot that no kind fits stays empty.
 
 ## Making a new NPC
 
@@ -226,7 +237,8 @@ the vampire only at night, cows in meadows and plains, chickens there and in for
    `tools/characters/common.py`, the mesh/rig/paint/export steps in `tools/characters/pipeline.py`. Keep the feet at
    y = 0 and the figure about 1.8 high. Build it with `blender -b --python tools/characters/build_characters.py -- <name>`
    and point `mesh` at the new `.glb`. List `"sharedClips": ["humanoid"]` to get the shared `fall` and `swim`.
-3. Give it an `npc` block (above) so it spawns where it fits.
+3. Give it an `npc` block (above) so it spawns where it fits. People also need the texts `npc.<name>.name` and
+   `npc.<name>.0`, `.1`, ... (what they say) in `Text/de.json`.
 4. Run `EdwinCraft --characters` and keep it open while you edit; it reloads on save. In the game the new kind
    spawns alongside the others. `CharacterTests` checks that every shipped file loads, stands on its feet, fits the body
    and follows the PS1 rules.

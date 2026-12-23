@@ -1,5 +1,6 @@
 using System.Numerics;
 using EdwinCraft.Core.Characters;
+using EdwinCraft.Core.Player;
 
 namespace EdwinCraft.Networking;
 
@@ -21,10 +22,13 @@ public sealed class ServerNpcs
     private readonly Dictionary<CharacterModel, byte> _kinds = [];
     private readonly string[] _names;
     private readonly List<Vector3> _feet = [];
+    private readonly List<bool> _food = [];
+    private readonly Func<ushort, bool>? _isFood;
     private readonly List<(int Attacker, int Npc)> _hits = [];
 
-    public ServerNpcs(NpcPopulation population, ServerPlayers players, ServerCombat combat)
+    public ServerNpcs(NpcPopulation population, ServerPlayers players, ServerCombat combat, Func<ushort, bool>? isFood = null)
     {
+        _isFood = isFood;
         _population = population;
         _players = players;
         _combat = combat;
@@ -38,9 +42,14 @@ public sealed class ServerNpcs
     public void Advance(double seconds, IEnumerable<ConnectedPlayer> players)
     {
         _feet.Clear();
+        _food.Clear();
         foreach (var player in players)
-            if (_players.StateOf(player.PlayerId) is { } state) _feet.Add(state.Feet);
-        _population.Update((float)seconds, _feet);
+            if (_players.StateOf(player.PlayerId) is { } state)
+            {
+                _feet.Add(state.Feet);
+                _food.Add(_isFood?.Invoke(_players.HeldBy(player.PlayerId)) ?? false);
+            }
+        _population.Update((float)seconds, _feet, _food);
         _population.Entities.Tick((float)seconds);
     }
 
@@ -72,10 +81,23 @@ public sealed class ServerNpcs
         if (sender.ConnectionGeneration != packet.ConnectionGeneration || _players.StateOf(sender.PlayerId) is not { } attacker) return;
         // It may have gone, or fallen over, while the packet was on its way.
         if (_population.Npcs.FirstOrDefault(n => n.Id == packet.NpcId) is not { KnockedOut: false } npc) return;
+        if (!Reaches(sender, attacker, npc)) return;
+        if (npc.Hit(attacker.Eye, Damage)) _hits.Add((sender.PlayerId, npc.Id));
+    }
+
+    public void Admit(ConnectedPlayer sender, NpcFeedPacket packet)
+    {
+        if (sender.ConnectionGeneration != packet.ConnectionGeneration || _players.StateOf(sender.PlayerId) is not { } giver) return;
+        if (_isFood?.Invoke(_players.HeldBy(sender.PlayerId)) != true || _population.Npcs.FirstOrDefault(n => n.Id == packet.NpcId) is not { } npc) return;
+        if (Reaches(sender, giver, npc)) npc.Feed();
+    }
+
+    // A hand reaches as far, and is as quick, as a fist.
+    private bool Reaches(ConnectedPlayer player, in PlayerSimState state, Npc npc)
+    {
         var body = npc.Animator.Model.Body;
         float reach = MathF.Max(body.Front, body.Back) - CharacterBody.Person.Front;
-        if (!_combat.Lands(sender.PlayerId, attacker.Eye, npc.Body.Position + new Vector3(0, body.Height / 2, 0), MathF.Max(0, reach))) return;
-        if (npc.Hit(attacker.Eye, Damage)) _hits.Add((sender.PlayerId, npc.Id));
+        return _combat.Lands(player.PlayerId, state.Eye, npc.Body.Position + new Vector3(0, body.Height / 2, 0), MathF.Max(0, reach));
     }
 
     /// <summary>What one punch takes from an NPC (hits).</summary>

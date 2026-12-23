@@ -75,6 +75,7 @@ public class Game : IStates
     private Multiplayer? _multiplayer;
     private Trees? _trees;
     private ChestStorage? _chests;
+    private Conversations? _conversations;
     private EdwinCraft.Graphics.Passes.CharacterPass? _characterPass;
 
     // The frame-rate independent simulation tick (GameSettings.UpdateRate, 60 Hz). Camera, input and visuals
@@ -240,7 +241,8 @@ public class Game : IStates
             _context.TerrainGenerator.Structures is { } structures ? structures.ResidencesNear : null,
             place => _clock.RainIntensity > 0.1f && EdwinCraft.Core.Common.Precipitation.At(
                 biomeAt?.Invoke((int)MathF.Floor(place.X), (int)MathF.Floor(place.Z)) ?? EdwinCraft.Core.Terrain.Generation.Biome.Meadow,
-                place.Y) != EdwinCraft.Core.Common.PrecipitationKind.None);
+                place.Y) != EdwinCraft.Core.Common.PrecipitationKind.None,
+            () => _clock.TimeOfDay);
 
         _characters.PlayerHolds = () => _player.HeldBlockId;
 
@@ -262,13 +264,23 @@ public class Game : IStates
             _systems.Add(_trees);
         }
 
+        if (_multiplayer == null && _characters.Npcs is { } population && _context.ChunkStore?.Directory is { } worldDirectory)
+            _systems.Add(new AnimalSaves(population, worldDirectory));
         _chests = new ChestStorage(_player, registry, _context.ChunkStore?.Directory, _context.TerrainGenerator.Structures, _multiplayer,
             (position, sound) => _ambience?.PlayEffect(position, sound));
         _chests.Opened += () => { if (!_paused) TogglePause(); };
         _systems.Add(_chests);
         _systems.Add(new ImpactEffects(_player, world, registry, _particles));
         _systems.Add(new EatingEffects(_player, registry, _particles));
-        _systems.Add(new Combat(_player, _characters, () => _multiplayer, (position, sound) => _ambience?.PlayEffect(position, sound)));
+        _conversations = new Conversations(registry, () => DayCycle.Nightness(_clock.Daylight) > 0.5f, () => _clock.RainIntensity > 0.1f,
+            () => (long)(_clock.WeatherSeconds / _clock.DayLengthSeconds), _multiplayer == null ? _context.ChunkStore?.Directory : null);
+        _conversations.Opened += () => { if (!_paused) TogglePause(); };
+        _systems.Add(_conversations);
+        var feeding = new Feeding(_player, registry, () => _multiplayer, (position, sound) => _ambience?.PlayEffect(position, sound));
+        _systems.Add(new Combat(_player, _characters, () => _multiplayer, (position, sound) => _ambience?.PlayEffect(position, sound)) 
+        {
+            UseOf = entity => _conversations?.UseOf(entity) ?? feeding.UseOf(entity)
+        });
 
         _systems.Add(new Hand(_gl, _player, _inputManager, _characters.Models.GetValueOrDefault(CharacterModel.PlayerName), _playerRenderer, registry));
         _systems.Add(new CarriedLight(_player, world, registry, _playerRenderer, () => _characters?.RemoteHands ?? []));
@@ -414,6 +426,7 @@ public class Game : IStates
         hud.Paused = _paused;
         hud.CraftingOpen = _craftingOpen;
         hud.Chest = _chests?.Open;
+        hud.Conversation = _conversations?.Open;
         hud.TimeOfDay = _clock.TimeOfDay;
         hud.RainIntensity = _clock.RainIntensity;
         hud.AimedBlock = _aimedBlock;
@@ -527,7 +540,7 @@ public class Game : IStates
 
     private void ToggleCrafting()
     {
-        if (_paused) { if (_craftingOpen || _chests?.Open != null) TogglePause(); return; }
+        if (_paused) { if (_craftingOpen || _chests?.Open != null || _conversations?.Open != null) TogglePause(); return; }
         if (_benchmark != null || !_player.IsWalking) return;
         _craftingOpen = true;
         TogglePause();
@@ -540,6 +553,7 @@ public class Game : IStates
         {
             _craftingOpen = false;
             _chests?.Close();
+            _conversations?.Close();
         }
         _player.InteractionEnabled = !_paused;
         if (_paused) _inputManager.UnlockMouse();
@@ -598,6 +612,7 @@ public class Game : IStates
             _multiplayer = null;
             _trees = null;
             _chests = null;
+            _conversations = null;
             _weather = null;
             _density = null;
             _ambience = null;

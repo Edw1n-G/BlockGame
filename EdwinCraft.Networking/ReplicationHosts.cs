@@ -48,6 +48,7 @@ public sealed class PlayerReplicationServer : IDisposable
             else if (packet is BlockEditsPacket edits) Blocks?.Admit(player, edits);
             else if (packet is HitPacket hit) Combat.Admit(player, hit);
             else if (packet is NpcHitPacket npcHit) Npcs?.Admit(player, npcHit);
+            else if (packet is NpcFeedPacket feed) Npcs?.Admit(player, feed);
             else if (packet is TreeEditsPacket trees) Trees.Admit(player, trees);
             else if (packet is ChestMovePacket chest) Chests?.Admit(player, chest);
             else if (packet is SleepPacket sleep) Clock?.Sleep(player, sleep);
@@ -98,7 +99,8 @@ public sealed class PlayerReplicationServer : IDisposable
     public ServerNpcs? Npcs { get; private set; }
 
     /// <summary>Runs <paramref name="population"/> on this server for all players.</summary>
-    public void EnableNpcs(Core.Characters.NpcPopulation population) => Npcs = new ServerNpcs(population, Players, Combat);
+    /// <param name="isFood">Whether a block in the hand of a player lures animals.</param>
+    public void EnableNpcs(Core.Characters.NpcPopulation population, Func<ushort, bool>? isFood = null) => Npcs = new ServerNpcs(population, Players, Combat, isFood);
 
     public NetworkServer Network { get; }
     public ServerPlayers Players { get; }

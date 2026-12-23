@@ -1,3 +1,5 @@
+using System.Numerics;
+using EdwinCraft.Core.Characters;
 using EdwinCraft.Core.Terrain.Generation;
 
 namespace EdwinCraft.Core.Terrain.Structures;
@@ -7,6 +9,18 @@ namespace EdwinCraft.Core.Terrain.Structures;
 public sealed record StructureRegion(IReadOnlyList<StructureSite> Sites, IReadOnlyDictionary<(int X, int Z), int> Path)
 {
     public static readonly StructureRegion Empty = new([], new Dictionary<(int, int), int>());
+
+    /// <summary>The houses someone lives in. Several of them are a village and know where it meets.</summary>
+    public IReadOnlyList<Residence> Residences { get; } = FindResidences(Sites);
+
+    private static IReadOnlyList<Residence> FindResidences(IReadOnlyList<StructureSite> sites)
+    {
+        var homes = sites.Select(s => s.Residence).OfType<Residence>().ToArray();
+        if (homes.Length < 2) return homes;
+        var well = sites.FirstOrDefault(s => s.Structure.Definition.Square);
+        var square = well == null ? homes[0].Garden : new Vector3(well.X + well.SizeX / 2f, well.FloorY + 1, well.Z + well.SizeZ / 2f);
+        return Array.ConvertAll(homes, h => h with { Square = square });
+    }
 
     /// <summary>Whether a box of blocks (last ones included) holds part of a building or path.</summary>
     public bool Meets(int minX, int minY, int minZ, int maxX, int maxY, int maxZ)

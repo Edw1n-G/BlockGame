@@ -10,37 +10,57 @@ namespace EdwinCraft.Graphics.UI.Pages;
 internal sealed class CraftingMenu(HudState hud, BlockRegistry registry, HotbarIcons icons, KeyBindings bindings) : IUiElement
 {
     private static readonly Color32 Faint = Color32.FromGray(150);
+    private const float Width = 420;
     private readonly RepairRows _repairs = new(hud, registry, icons);
     private bool _onlyPossible;
+    private string _search = "";
+    private ulong _lastFrame;
 
     public void Draw(Context ctx)
     {
         var inventory = hud.Inventory;
+        // A menu that was closed starts with all recipes again.
+        ulong frame = ctx.CumulativeFrameNr;
+        bool opened = frame > _lastFrame + 1;
+        if (opened) _search = "";
+        _lastFrame = frame;
         new Egui.Containers.Area("Crafting")
             .Anchor(Align2.CenterCenter, new EVec2(0, -40))
             .Show(ctx, ui => new Egui.Containers.Frame { Fill = Color32.FromBlackAlpha(220), InnerMargin = Margin.Same(14) }
                 .Show(ui, menu =>
                 {
+                    menu.SetWidth(Width);
                     menu.Heading(T("crafting.title"));
                     menu.Label(T("crafting.hint", KeyNames.List([.. bindings.For(Actions.ToggleCrafting), .. bindings.For(Actions.Close)])));
-                    menu.Checkbox(ref _onlyPossible, T("crafting.only_possible"));
-                    menu.Separator();
-                    // More recipes than fit on a small window: the list scrolls, the heading stays.
-                    Egui.Containers.ScrollArea.Vertical.MaxHeight(ctx.ContentRect.Height * 0.6f).Show(menu, list =>
+                    menu.Horizontal(row =>
                     {
-                        bool any = _repairs.Draw(ctx, list, _onlyPossible);
+                        var field = row.Add(Egui.Widgets.TextEdit.Singleline(ref _search).HintText(T("controls.search")).DesiredWidth(150));
+                        // It would still have the keyboard from last time, and the key that opened the menu would not close it.
+                        if (opened) field.SurrenderFocus();
+                        row.Checkbox(ref _onlyPossible, T("crafting.only_possible"));
+                    });
+                    menu.Separator();
+                    // More recipes than fit on a small window: the list scrolls, the heading stays. It keeps its size, so
+                    // the search field does not move away while one types.
+                    Egui.Containers.ScrollArea.Vertical.AutoShrink((false, false)).MaxHeight(ctx.ContentRect.Height * 0.5f).Show(menu, list =>
+                    {
+                        bool any = _repairs.Draw(ctx, list, _onlyPossible, Matches);
                         foreach (var recipe in hud.Recipes)
                         {
+                            if (!Matches(recipe.Output) && !recipe.Inputs.Any(input => Matches(input.Block))) continue;
                             bool atStation = recipe.Station == 0 || hud.Stations.Contains(recipe.Station);
                             int most = inventory != null && atStation ? Crafting.MostCrafts(inventory, recipe) : 0;
                             if (_onlyPossible && most == 0) continue;
                             any = true;
                             Row(ctx, list, recipe, inventory, most, atStation);
                         }
-                        if (!any) list.ColoredLabel(Faint, T("crafting.nothing_possible"));
+                        if (!any) list.ColoredLabel(Faint, T(_search.Trim() == "" ? "crafting.nothing_possible" : "crafting.nothing_found"));
                     });
                 }));
     }
+
+    // What can be made and what can be made from it: both help with a thing one has just found.
+    private bool Matches(ushort block) => registry.GetDisplayName(block).Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase);
 
     private void Row(Context ctx, Ui list, Recipe recipe, Inventory? inventory, int most, bool atStation) => list.Horizontal(row =>
     {

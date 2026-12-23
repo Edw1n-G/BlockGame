@@ -386,7 +386,11 @@ public class Game : IStates
         if (_benchmark == null)
         {
             UpdateHud();
-            _uiIntegration.Run(ctx => _uiManager.Draw(ctx));
+            _uiIntegration.Run(ctx =>
+            {
+                _uiManager.Draw(ctx);
+                _inputManager.Typing = ctx.Ctx.TextEditFocused;
+            });
         }
         var size = WindowSetup.Window.FramebufferSize;
         _screenshots?.AfterFrame(size.X, size.Y);

@@ -79,15 +79,12 @@ public class MoreBiomesTests
     }
 
     [Fact]
-    public void OldWorldsKeepTheFirstFive()
+    public void WithoutMoreBiomesThereAreTheFirstFive()
     {
         var settings = new GameSettings { Seed = 1 };
         Assert.True(settings.MoreBiomes && settings.Clone().MoreBiomes);
-        new WorldManifest { Seed = 1, Biomes = true }.ApplyTo(settings);
-        Assert.False(settings.MoreBiomes);
+        settings.MoreBiomes = false;
         for (int x = -3000; x < 3000; x += 53) Assert.Equal(Biomes.At(1, x, 2 * x), Biomes.At(settings, x, 2 * x));
-        WorldManifest.UseEveryFeature(settings);
-        Assert.True(settings.MoreBiomes);
         settings.Biomes = false;
         Assert.Equal(Biome.Meadow, Biomes.At(settings, 100, 100));
         Assert.False(EdwinCraft.Diagnostics.FrameBenchmarkOptions.Parse(["--benchmark", "--render-distance", "12"]).Settings().MoreBiomes);

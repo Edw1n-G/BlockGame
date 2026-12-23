@@ -7,7 +7,8 @@ namespace EdwinCraft.Core.Terrain.Persistence;
 /// <c>world.json</c> in a world's save folder: everything that shapes the world's terrain and its shared state, so a
 /// world always reopens the way it was created, whatever the start menu shows now. The folder name (seed plus a hash
 /// of the graph) only finds the world; this file describes it. Worlds saved before the file existed get one, from the
-/// settings of the session that opens them, on their next save.
+/// settings of the session that opens them, on their next save. What later versions add to the generator is not in it:
+/// every world gets it wherever nobody has built.
 /// </summary>
 public sealed record WorldManifest
 {
@@ -25,22 +26,8 @@ public sealed record WorldManifest
     /// <summary>Planet world: crossing the border leads to the opposite side.</summary>
     public bool WrapWorld { get; init; }
     public bool Trees { get; init; }
-    /// <summary>Mesh trees that grow and can be felled instead of block trees; null in worlds made before them, which get them too (their unedited chunks are generated again without block trees).</summary>
-    public bool? NaturalTrees { get; init; }
     public bool Caves { get; init; }
-    /// <summary>Ore veins; missing (null) in worlds made before ores existed, which stay without them.</summary>
-    public bool? Ores { get; init; }
-    /// <summary>Lava in deep caves; null in worlds made before lava existed, which stay without it.</summary>
-    public bool? Lava { get; init; }
-    /// <summary>Houses and ruins; null in worlds made before they existed, which stay without them.</summary>
-    public bool? Structures { get; init; }
-    /// <summary>Null in worlds from before landmarks existed: they stay without them.</summary>
-    public bool? Landmarks { get; init; }
-    /// <summary>Large caverns; null in worlds made before them, which stay without them.</summary>
-    public bool? Caverns { get; init; }
     public bool Biomes { get; init; }
-    /// <summary>The biomes from savanna on; null in worlds made before them, which keep the first five.</summary>
-    public bool? MoreBiomes { get; init; }
     public bool Water { get; init; }
     /// <summary>Whether players may fly; null in worlds made before one could choose, where they may.</summary>
     public bool? CanFly { get; init; }
@@ -62,15 +49,8 @@ public sealed record WorldManifest
         MapSize = settings.MapSize,
         WrapWorld = settings.WrapWorld,
         Trees = settings.Trees,
-        NaturalTrees = settings.NaturalTrees,
         Caves = settings.Caves,
-        Ores = settings.Ores,
-        Lava = settings.Lava,
-        Structures = settings.Structures,
-        Landmarks = settings.Landmarks,
-        Caverns = settings.Caverns,
         Biomes = settings.Biomes,
-        MoreBiomes = settings.MoreBiomes,
         Water = settings.Water,
         CanFly = settings.CanFly,
         Difficulty = settings.Difficulty,
@@ -89,27 +69,13 @@ public sealed record WorldManifest
         if (MapSize > 0) settings.SetMapSize(MapSize);
         settings.WrapWorld = WrapWorld;
         settings.Trees = Trees;
-        settings.NaturalTrees = NaturalTrees ?? true;
         settings.Caves = Caves;
-        settings.Ores = Ores ?? false;
-        settings.Lava = Lava ?? false;
-        settings.Structures = Structures ?? false;
-        settings.Landmarks = Landmarks ?? false;
-        settings.Caverns = Caverns ?? false;
         settings.Biomes = Biomes;
-        settings.MoreBiomes = MoreBiomes ?? false;
         settings.Water = Water;
         settings.CanFly = CanFly ?? true;
         settings.Difficulty = Difficulty is { } known && Enum.IsDefined(known) ? known : Settings.Difficulty.Normal;
         settings.Hunger = Hunger ?? true;
     }
-
-    /// <summary>
-    /// Switches on what <see cref="ApplyTo"/> leaves out of worlds made before it existed. No menu offers these, so a
-    /// new world has them all, whichever world was open before.
-    /// </summary>
-    public static void UseEveryFeature(GameSettings settings) =>
-        settings.NaturalTrees = settings.Ores = settings.Lava = settings.Structures = settings.Landmarks = settings.Caverns = settings.MoreBiomes = true;
 
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 

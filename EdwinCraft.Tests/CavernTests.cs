@@ -137,15 +137,10 @@ public class CavernTests
     }
 
     [Fact]
-    public void OnForNewWorldsOffForOldOnesAndBenchmarks()
+    public void OnExceptForBenchmarks()
     {
-        var settings = new GameSettings();
-        Assert.True(settings.Caverns);
+        Assert.True(new GameSettings().Caverns);
         Assert.False(new GameSettings { Caverns = false }.Clone().Caverns);
-        new WorldManifest { Seed = 1 }.ApplyTo(settings);
-        Assert.False(settings.Caverns);
-        WorldManifest.From(new GameSettings()).ApplyTo(settings);
-        Assert.True(settings.Caverns);
         Assert.False(EdwinCraft.Diagnostics.FrameBenchmarkOptions.Parse(["--benchmark", "--render-distance", "12"]).Settings().Caverns);
         Assert.False(EdwinCraft.Benchmarks.Workloads.WorkloadCatalog.Settings().Caverns);
         using var without = new EngineSession(new GameSettings { Caverns = false });

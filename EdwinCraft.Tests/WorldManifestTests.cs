@@ -57,13 +57,14 @@ public sealed class WorldManifestTests : IDisposable
     }
 
     [Fact]
-    public void ANewWorldHasEveryFeatureAfterAnOldOneWasOpen()
+    public void WorldsMadeByOlderVersionsGetEverythingNew()
     {
+        // Older files also said what they had to go without; that no longer counts.
+        File.WriteAllText(Path.Combine(_dir.FullName, WorldManifest.FileName),
+            """{"Version":1,"Seed":1,"MapSize":250,"Trees":true,"Caves":true,"Biomes":true,"Water":true,"Ores":false,"Caverns":false}""");
         var settings = new GameSettings();
-        new WorldManifest { Seed = 1 }.ApplyTo(settings);
-        Assert.False(settings.Structures || settings.Ores || settings.Lava || settings.Caverns);
-        WorldManifest.UseEveryFeature(settings);
-        Assert.True(settings is { Structures: true, Ores: true, Lava: true, Caverns: true, NaturalTrees: true });
+        WorldManifest.TryLoad(_dir.FullName)!.ApplyTo(settings);
+        Assert.True(settings is { NaturalTrees: true, Ores: true, Lava: true, Structures: true, Landmarks: true, Caverns: true, MoreBiomes: true, Hunger: true });
     }
 
     public void Dispose() => _dir.Delete(true);

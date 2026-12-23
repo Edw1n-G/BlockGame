@@ -39,17 +39,12 @@ public class CaveTests
     }
 
     [Fact]
-    public void LavaIsOnForNewWorldsOffForBenchmarksAndOffForOldWorldFiles()
+    public void LavaIsOnExceptForBenchmarks()
     {
         Assert.True(new GameSettings().Lava);
         Assert.False(new GameSettings { Lava = false }.Clone().Lava);
         Assert.False(EdwinCraft.Diagnostics.FrameBenchmarkOptions.Parse(["--benchmark", "--render-distance", "12"]).Settings().Lava);
         Assert.False(EdwinCraft.Benchmarks.Workloads.WorkloadCatalog.Settings().Lava);
-        var settings = new GameSettings();
-        new EdwinCraft.Core.Terrain.Persistence.WorldManifest { Seed = 1 }.ApplyTo(settings);
-        Assert.False(settings.Lava);
-        EdwinCraft.Core.Terrain.Persistence.WorldManifest.From(new GameSettings()).ApplyTo(settings);
-        Assert.True(settings.Lava);
     }
 
     [Fact]
@@ -129,17 +124,11 @@ public class CaveTests
     }
 
     [Fact]
-    public void OresAreOnForNewWorldsOffForBenchmarksAndOffForOldWorldFiles()
+    public void OresAreOnExceptForBenchmarks()
     {
         Assert.True(new GameSettings().Ores);
         Assert.False(new GameSettings { Ores = false }.Clone().Ores);
         Assert.False(EdwinCraft.Diagnostics.FrameBenchmarkOptions.Parse(["--benchmark", "--render-distance", "12"]).Settings().Ores);
         Assert.False(EdwinCraft.Benchmarks.Workloads.WorkloadCatalog.Settings().Ores);
-        // A world.json from before ores has no "Ores" field: that world keeps generating without them.
-        var settings = new GameSettings();
-        new EdwinCraft.Core.Terrain.Persistence.WorldManifest { Seed = 1 }.ApplyTo(settings);
-        Assert.False(settings.Ores);
-        EdwinCraft.Core.Terrain.Persistence.WorldManifest.From(new GameSettings()).ApplyTo(settings);
-        Assert.True(settings.Ores);
     }
 }

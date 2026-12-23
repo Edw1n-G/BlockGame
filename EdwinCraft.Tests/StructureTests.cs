@@ -211,17 +211,12 @@ public class StructureTests
     }
 
     [Fact]
-    public void OnlyNewWorldsGetHouses_AndServersCompareThem()
+    public void HousesCanBeSwitchedOff_AndServersCompareThem()
     {
         Assert.True(new GameSettings().Structures);
         Assert.False(EdwinCraft.Benchmarks.Workloads.WorkloadCatalog.Settings().Structures);
-        var settings = new GameSettings();
-        (WorldManifest.From(settings) with { Structures = null }).ApplyTo(settings);
-        Assert.False(settings.Structures);
-        using var session = new EngineSession(settings);
+        using var session = new EngineSession(new GameSettings { Structures = false });
         Assert.Null(session.TerrainGenerator.Structures);
-        (WorldManifest.From(new GameSettings()) with { Landmarks = null }).ApplyTo(settings);
-        Assert.True(settings.Structures && !settings.Landmarks);
         Assert.Contains("igloo", BlockManifest.From(session.BlockRegistry).CanonicalText);
     }
 

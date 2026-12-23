@@ -27,14 +27,14 @@ public class WorldLibraryTests : IDisposable
     {
         var library = new WorldLibrary(_root);
         Assert.Empty(library.List("A"));
-        var settings = new GameSettings { Worldtype = "A", Seed = 3, Ores = false };
+        var settings = new GameSettings { Worldtype = "A", Seed = 3, Caves = false };
         Assert.True(library.TryCreate(settings, 70, "  Meine Burg "));
         Assert.Equal(70, settings.Seed);
         Assert.Empty(library.List("A"));
         Play(70, "A", 1);
         var world = Assert.Single(library.List("A"));
         Assert.Equal((70, "A", "Meine Burg", Day.AddHours(1)), (world.Seed, world.Worldtype, world.Name, world.LastPlayedUtc));
-        Assert.False(WorldManifest.TryLoad(world.Directory)!.Ores);
+        Assert.False(WorldManifest.TryLoad(world.Directory)!.Caves);
         // The seed is taken now, and only for this graph.
         Assert.False(library.TryCreate(settings, 70, "Zweite"));
         Assert.False(library.TryCreate(settings, 0, null));

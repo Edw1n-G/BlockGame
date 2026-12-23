@@ -5,7 +5,8 @@ namespace EdwinCraft.Core.Settings;
 // belongs to exactly one group (checked by SettingsGroupsTests): add a new setting to one of them.
 
 /// <summary>
-/// What a world is. Fixed when the world is created and saved in world.json (<see cref="Persistence.WorldManifest"/>);
+/// What a world is. What one chooses for a world is saved in world.json (<see cref="Persistence.WorldManifest"/>); the
+/// other parts of the generator are in every world, also in one from before they existed. It is
 /// the same for every player in it, so a server sends it to its clients. Terrain generation reads only this.
 /// </summary>
 public interface IWorldSettings

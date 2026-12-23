@@ -95,7 +95,7 @@ public sealed class DedicatedServer : IDisposable
         var saved = options.EditsFile is { } edits ? ClockStore.Load(ClockStore.PathFor(edits)) : null;
         _worldClock = new WorldClock(settings, saved?.TimeOfDay ?? DayCycle.StartTime, saved?.WeatherSeconds ?? 0);
         Replication.EnableClock(_worldClock, settings.DayLengthSeconds);
-        if (options.Npcs) Replication.EnableNpcs(_npcs = CreateNpcs(settings));
+        if (options.Npcs) Replication.EnableNpcs(_npcs = CreateNpcs(settings), block => _registry.GetFood(block) > 0);
         if (_trunks is { } trunks)
             Replication.Trees.Kept += trunks.Apply;
         Replication.Network.PlayerJoined += p => _log($"[Server] {p.Name} joined as player {p.PlayerId}.");
@@ -143,11 +143,12 @@ public sealed class DedicatedServer : IDisposable
                 Replication.Trees.Restore(treeEvents);
                 Replication.Trees.RestorePicked(picked);
                 Replication.Trees.RestoreAges(ages);
-                if (Replication.Chests is { } chests) 
+                if (Replication.Chests is { } chests)
                 {
                     ChestStore.Load(ChestsPathFor(file), chests.Chests, _registry);
                     if (chests.Furnaces is { } furnaces) FurnaceStore.Load(FurnacesPathFor(file), furnaces, _registry);
                 }
+                _npcs?.RestoreTame(AnimalStore.Load(AnimalsPathFor(file)));
                 _players = PlayerStore.Load(PlayerStore.PathFor(file));
                 _log($"[Server] Loaded {edits.Count} edited blocks from {file}, {Replication.Trees.Count} tree changes and {_players.Count} players.");
             }
@@ -249,6 +250,7 @@ public sealed class DedicatedServer : IDisposable
     }
 
     /// <summary>The chest file that belongs to an edits file.</summary>
+    public static string AnimalsPathFor(string editsFile) => editsFile + "." + AnimalStore.FileName;
     public static string ChestsPathFor(string editsFile) => editsFile + "." + ChestStore.FileName;
 
     /// <summary>The file with the fires of the furnaces that belongs to an edits file.</summary>
@@ -262,6 +264,7 @@ public sealed class DedicatedServer : IDisposable
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(editsFile))!);
         TreeStore.Save(TreeStore.PathFor(editsFile), Replication.Trees.History, Replication.Trees.Picked, Replication.Trees.Ages);
+        if (_npcs != null) AnimalStore.Save(AnimalsPathFor(editsFile), _npcs.Tame);
         if (Replication.Chests is { } chests)
         {
             ChestStore.Save(ChestsPathFor(editsFile), chests.Chests, _registry);

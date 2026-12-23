@@ -91,6 +91,7 @@ public enum PacketId : byte
     NpcHurt = 51,
     NpcKinds = 52,
     NpcSnapshot = 53,
+    NpcFeed = 54,
     WorldClock = 64,
     Sleep = 65,
     Respawn = 66,

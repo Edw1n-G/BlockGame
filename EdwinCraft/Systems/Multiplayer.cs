@@ -128,6 +128,10 @@ public sealed class Multiplayer : IGameSystem
         if (!_ended && _replication.Network.Welcome is { } welcome) _replication.Network.Send(new NpcHitPacket(welcome.ConnectionGeneration, npcId));
     }
 
+    /// <summary>Asks the server to feed one of its animals with the food in the hand; false once the connection ended.</summary>
+    public bool SendNpcFeed(int npcId) =>
+        !_ended && _replication.Network.Welcome is { } welcome && _replication.Network.Send(new NpcFeedPacket(welcome.ConnectionGeneration, npcId)) == SendResult.Sent;
+
     // Null while this game has to bring its own NPCs.
     private IEnumerable<Core.Characters.NpcState>? ServerNpcs()
     {

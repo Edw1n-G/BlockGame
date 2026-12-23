@@ -295,6 +295,8 @@ public class Game : IStates
             _systems.Add(_trees);
         }
 
+        if (_multiplayer == null && _characters.Npcs is { } population && _context.ChunkStore?.Directory is { } worldDirectory)
+            _systems.Add(new AnimalSaves(population, worldDirectory));
         _chests = new ChestStorage(_player, world, registry, _context.ChunkStore?.Directory, _context.TerrainGenerator.Structures, _multiplayer,
             (position, sound) => _ambience?.PlayEffect(position, sound));
         _chests.Opened += () => { if (!_paused) TogglePause(); };
@@ -305,7 +307,11 @@ public class Game : IStates
         _conversations.Opened += () => { if (!_paused) TogglePause(); };
         _systems.Add(_conversations);
         _systems.Add(new CookingEffects(_player, world, registry, _particles, (position, sound) => _ambience?.PlayEffect(position, sound)));
-        _systems.Add(new Combat(_player, _characters, () => _multiplayer, (position, sound) => _ambience?.PlayEffect(position, sound)) { UseOf = _conversations.UseOf });
+        var feeding = new Feeding(_player, registry, () => _multiplayer, (position, sound) => _ambience?.PlayEffect(position, sound));
+        _systems.Add(new Combat(_player, _characters, () => _multiplayer, (position, sound) => _ambience?.PlayEffect(position, sound))
+        {
+            UseOf = entity => _conversations?.UseOf(entity) ?? feeding.UseOf(entity)
+        });
 
         _systems.Add(new Hand(_gpu, _player, _inputManager, _characters.Models.GetValueOrDefault(CharacterModel.PlayerName), _playerRenderer, registry));
         _systems.Add(new CarriedLight(_player, world, registry, _playerRenderer, () => _characters?.RemoteHands ?? []));

@@ -24,6 +24,8 @@ public sealed class RemoteNpc : Entity
 
     /// <summary>The server's id of it, which punches name.</summary>
     public int ServerId => _state.Id;
+    /// <summary>Whether it is running away.</summary>
+    public bool IsRunning => _state.Action == NpcAction.Run;
     public override int Health => _state.Health;
     public override bool KnockedOut => _state.KnockedOut;
 
@@ -33,7 +35,7 @@ public sealed class RemoteNpc : Entity
     /// <summary>Flashes red: the server counted a hit on it.</summary>
     public void Hurt() => HurtFlash = 1;
 
-    public override bool TakeVoiceCue(float seconds, Vector3 listener) => _voice.Take(seconds, Body.Position, listener);
+    public override bool TakeVoiceCue(float seconds, Vector3 listener) => _state.Action != NpcAction.Sleep && _voice.Take(seconds, Body.Position, listener);
 
     protected override void Simulate(float seconds)
     {

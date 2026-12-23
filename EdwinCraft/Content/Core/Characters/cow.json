@@ -16,6 +16,16 @@
                 { "time": 1.5, "rotate": [0, 0, 0] }, { "time": 4.5, "rotate": [0, 0, 0] }, { "time": 5.0, "rotate": [0, 0, -26] },
                 { "time": 5.5, "rotate": [0, 0, 14] }, { "time": 6.0, "rotate": [0, 0, 0] } ]
     } },
+    // Lies on its folded legs and breathes.
+    "sleep": { "length": 4, "keys": {
+      "body": [ { "time": 0, "move": [0, -0.45, 0] }, { "time": 2.0, "move": [0, -0.435, 0] } ],
+      "head": [ { "time": 0, "rotate": [34, 48, 0] } ],
+      "legFL": [ { "time": 0, "rotate": [-84, 0, 6] } ],
+      "legFR": [ { "time": 0, "rotate": [-84, 0, -6] } ],
+      "legBL": [ { "time": 0, "rotate": [-78, 0, 8] } ],
+      "legBR": [ { "time": 0, "rotate": [-78, 0, -8] } ],
+      "tail": [ { "time": 0, "rotate": [42, 0, 24] } ]
+    } },
     "walk": { "length": 1.1, "speed": 1.0, "keys": {
       "body":  [ { "time": 0, "move": [0, 0, 0], "rotate": [0, 0, 1.5] }, { "time": 0.275, "move": [0, 0.015, 0] },
                  { "time": 0.55, "move": [0, 0, 0], "rotate": [0, 0, -1.5] }, { "time": 0.825, "move": [0, 0.015, 0] } ],

@@ -19,6 +19,13 @@
       "legR": [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 2.55, "rotate": [0, 0, 0] }, { "time": 2.75, "rotate": [-28, 0, 0] },
                 { "time": 3.35, "rotate": [-28, 0, 0] }, { "time": 3.6, "rotate": [0, 0, 0] } ]
     } },
+    // Lies on its folded legs and breathes.
+    "sleep": { "length": 2.4, "keys": {
+      "body": [ { "time": 0, "move": [0, -0.15, 0] }, { "time": 1.2, "move": [0, -0.144, 0] } ],
+      "head": [ { "time": 0, "rotate": [25, 115, 0] } ],
+      "legL": [ { "time": 0, "rotate": [102, 0, 0] } ],
+      "legR": [ { "time": 0, "rotate": [102, 0, 0] } ]
+    } },
     "walk": { "length": 0.44, "speed": 1.2, "keys": {
       "body": [ { "time": 0, "rotate": [0, 0, 5] }, { "time": 0.22, "rotate": [0, 0, -5] } ],
       "head": [ { "time": 0, "move": [0, 0, 0.025] }, { "time": 0.11, "move": [0, 0, -0.02] }, { "time": 0.22, "move": [0, 0, 0.025] }, { "time": 0.33, "move": [0, 0, -0.02] } ],

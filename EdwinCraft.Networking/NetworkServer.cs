@@ -202,6 +202,9 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
             case (Stage.Joined, NpcHitPacket npcHit) when npcHit.ConnectionGeneration == state.Player!.ConnectionGeneration:
                 PacketReceived?.Invoke(state.Player, npcHit);
                 break;
+            case (Stage.Joined, NpcFeedPacket feed) when feed.ConnectionGeneration == state.Player!.ConnectionGeneration:
+                PacketReceived?.Invoke(state.Player, feed);
+                break;
             case (Stage.Joined, TreeEditsPacket trees) when trees.ConnectionGeneration == state.Player!.ConnectionGeneration:
                 PacketReceived?.Invoke(state.Player, trees);
                 break;
@@ -220,7 +223,7 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
             case (Stage.Joined, BelongingsPacket belongings) when belongings.ConnectionGeneration == state.Player!.ConnectionGeneration:
                 PacketReceived?.Invoke(state.Player, belongings);
                 break;
-            case (Stage.Joined, InputBatchPacket or BlockEditsPacket or HitPacket or NpcHitPacket or TreeEditsPacket or ChestMovePacket or SleepPacket or RespawnPacket or ChatSayPacket or BelongingsPacket):
+            case (Stage.Joined, InputBatchPacket or BlockEditsPacket or HitPacket or NpcHitPacket or NpcFeedPacket or TreeEditsPacket or ChestMovePacket or SleepPacket or RespawnPacket or ChatSayPacket or BelongingsPacket):
                 break; // Left over from an earlier connection generation: ignore.
             default:
                 Reject(state, RejectReason.ProtocolViolation, $"unexpected {packet!.Id} during {state.Stage}");

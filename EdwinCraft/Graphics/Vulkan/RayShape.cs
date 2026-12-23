@@ -14,10 +14,14 @@ public readonly record struct RayTriangles(BufferSlice Vertices, uint Stride, ui
 public sealed unsafe class RayShape : IDisposable
 {
     private readonly Gpu _gpu;
-    private readonly GpuBuffer _storage;
+    private GpuBuffer _storage;
     private AccelerationStructureKHR _handle;
 
-    internal ulong Address { get; }
+    /// <summary>Changes when the shape is made compact, so it only holds for the frame.</summary>
+    internal ulong Address { get; private set; }
+    /// <summary>Index in the kept part of <see cref="RayScene"/>; -1 when it is not there.</summary>
+    internal int KeptAt { get; set; } = -1;
+    internal bool IsDisposed => _handle.Handle == 0;
 
     private RayShape(Gpu gpu, ulong size)
     {
@@ -68,7 +72,35 @@ public sealed unsafe class RayShape : IDisposable
             fixed (AccelerationStructureBuildGeometryInfoKHR* data = builds)
                 gpu.Device.AccelerationStructures!.CmdBuildAccelerationStructures(gpu.BeginCopy(), (uint)builds.Length, data, rangeStarts);
         }
+        gpu.Rays.CompactLater(built);
         return built;
+    }
+
+    /// <summary>
+    /// Has the card write down how much memory the shapes really need, which is about half of what a build has to ask for.
+    /// </summary>
+    internal static void AskSizes(Gpu gpu, ReadOnlySpan<RayShape> shapes, QueryPool pool)
+    {
+        var handles = stackalloc AccelerationStructureKHR[shapes.Length];
+        for (int i = 0; i < shapes.Length; i++) handles[i] = shapes[i]._handle;
+        var commands = gpu.BeginCopy();
+        gpu.Device.Vk.CmdResetQueryPool(commands, pool, 0, (uint)shapes.Length);
+        gpu.Device.AccelerationStructures!.CmdWriteAccelerationStructuresProperties(commands, (uint)shapes.Length, handles,
+            QueryType.AccelerationStructureCompactedSizeKhr, pool, 0);
+    }
+
+    /// <summary>Moves the shape to memory of its real size.</summary>
+    internal void Compact(ulong size)
+    {
+        var storage = new GpuBuffer(_gpu, size);
+        var (handle, address) = RayBuild.Create(_gpu, storage, AccelerationStructureTypeKHR.BottomLevelKhr);
+        var info = new CopyAccelerationStructureInfoKHR
+        {
+            SType = StructureType.CopyAccelerationStructureInfoKhr, Src = _handle, Dst = handle, Mode = CopyAccelerationStructureModeKHR.CompactKhr
+        };
+        _gpu.Device.AccelerationStructures!.CmdCopyAccelerationStructure(_gpu.BeginCopy(), &info);
+        Release();
+        (_storage, _handle, Address) = (storage, handle, address);
     }
 
     private static AccelerationStructureGeometryKHR Describe(Gpu gpu, in RayTriangles part)
@@ -92,6 +124,12 @@ public sealed unsafe class RayShape : IDisposable
     public void Dispose()
     {
         if (_handle.Handle == 0) return;
+        _gpu.Rays?.Drop(this);
+        Release();
+    }
+
+    private void Release()
+    {
         RayBuild.DisposeLater(_gpu, _handle);
         _handle = default;
         _storage.Dispose();
@@ -123,7 +161,9 @@ internal static unsafe class RayBuild
     internal static AccelerationStructureBuildGeometryInfoKHR Info(AccelerationStructureTypeKHR type, AccelerationStructureGeometryKHR* geometries, uint count) => new()
     {
         SType = StructureType.AccelerationStructureBuildGeometryInfoKhr, Type = type, Mode = BuildAccelerationStructureModeKHR.BuildKhr,
-        Flags = BuildAccelerationStructureFlagsKHR.PreferFastTraceBitKhr, GeometryCount = count, PGeometries = geometries
+        Flags = BuildAccelerationStructureFlagsKHR.PreferFastTraceBitKhr |
+            (type == AccelerationStructureTypeKHR.BottomLevelKhr ? BuildAccelerationStructureFlagsKHR.AllowCompactionBitKhr : 0),
+        GeometryCount = count, PGeometries = geometries
     };
 
     internal static AccelerationStructureBuildSizesInfoKHR Measure(Gpu gpu, AccelerationStructureBuildGeometryInfoKHR info, uint* counts)

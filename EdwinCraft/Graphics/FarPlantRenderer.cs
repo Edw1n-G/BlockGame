@@ -117,6 +117,37 @@ public sealed unsafe class FarPlantRenderer : IDisposable
         return (start, slot);
     }
 
+    /// <summary>
+    /// The shape that casts the shadows of a tile's plants: a pyramid without a base for each, relative to the middle of the
+    /// tile. Null on a card that cannot trace rays.
+    /// </summary>
+    public RayShape? BuildShape(VegetationTile tile, ReadOnlySpan<FarPlant> plants)
+    {
+        if (_gpu.Rays == null || plants.IsEmpty) return null;
+        var corners = new Vector3[plants.Length * 5];
+        var indices = new uint[plants.Length * 12];
+        for (int i = 0; i < plants.Length; i++)
+        {
+            var (x, y, z) = plants[i].Cell(tile);
+            var extents = _extents[plants[i].Sprite] * plants[i].Height;
+            Pyramid(new Vector3(x, y, z) + new Vector3(0.5f, 0, 0.5f) - MiddleOf(tile), extents.X, extents.Z, corners.AsSpan(i * 5, 5));
+            for (int side = 0; side < 4; side++)
+                (indices[i * 12 + side * 3], indices[i * 12 + side * 3 + 1], indices[i * 12 + side * 3 + 2]) = ((uint)(i * 5), (uint)(i * 5 + 1 + side), (uint)(i * 5 + 1 + (side + 1) % 4));
+        }
+        return RayShape.Build(_gpu, new RayTriangles(_gpu.Upload<Vector3>(corners), 3 * sizeof(float), (uint)corners.Length, _gpu.Upload<uint>(indices), (uint)indices.Length));
+    }
+
+    internal static Vector3 MiddleOf(VegetationTile tile) => (new Vector3(tile.X, tile.Y, tile.Z) + new Vector3(0.5f)) * VegetationTile.Size;
+
+    // The tip, then the four corners around the lower crown. Narrower than the crown, which lets light through.
+    private static void Pyramid(Vector3 foot, float halfWidth, float top, Span<Vector3> corners)
+    {
+        const float width = 0.8f, bottom = 0.25f;
+        corners[0] = foot + new Vector3(0, top, 0);
+        for (int i = 0; i < 4; i++)
+            corners[1 + i] = foot + new Vector3(i is 0 or 3 ? -halfWidth * width : halfWidth * width, top * bottom, i < 2 ? -halfWidth * width : halfWidth * width);
+    }
+
     public void Remove(int start, int count, int slot)
     {
         _space.Free(start, Rounded(count));
@@ -177,7 +208,7 @@ public sealed unsafe class FarPlantRenderer : IDisposable
         _shader.SetUniform("uNearVertical", nearVertical);
         _shader.SetUniform("uFarEnd", farEnd);
         _shader.SetUniform("uDepthPull", depthPull);
-        _shader.SetUniform("uDaylight", frame.Daylight);
+        frame.Light.SetOn(_shader);
         _shader.SetUniform("uFogColor", frame.FogColor);
         _shader.SetUniform("uFogStart", frame.FogStart);
         _shader.SetUniform("uFogEnd", frame.FogEnd);

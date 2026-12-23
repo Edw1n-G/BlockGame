@@ -26,6 +26,8 @@ public sealed unsafe class GpuMemory(VulkanDevice device) : IDisposable
         internal (uint Type, bool Image) Pool;
         internal readonly bool[] Used = new bool[BlockBytes / UnitBytes];
         internal int UsedUnits;
+        /// <summary>Since the last <see cref="Free"/> there was no gap for this many units, so there is none for more either.</summary>
+        internal int NoGap = int.MaxValue;
     }
 
     private readonly List<Block> _blocks = [];
@@ -72,6 +74,7 @@ public sealed unsafe class GpuMemory(VulkanDevice device) : IDisposable
         int units = (int)(allocation.Size / UnitBytes);
         block.Used.AsSpan((int)(allocation.Offset / UnitBytes), units).Clear();
         block.UsedUnits -= units;
+        block.NoGap = int.MaxValue;
         if (block.UsedUnits > 0) return;
         _blocks.Remove(block);
         Release(block.Memory, BlockBytes);
@@ -80,13 +83,14 @@ public sealed unsafe class GpuMemory(VulkanDevice device) : IDisposable
     /// <summary>First free place for that many units at a multiple of <paramref name="step"/>; -1 without one.</summary>
     private static int FindGap(Block block, int units, int step)
     {
-        if (block.Used.Length - block.UsedUnits < units) return -1;
+        if (block.Used.Length - block.UsedUnits < units || units >= block.NoGap) return -1;
         for (int start = 0; start + units <= block.Used.Length;)
         {
             int used = block.Used.AsSpan(start, units).LastIndexOf(true);
             if (used < 0) return start;
             start = (start + used + step) / step * step;
         }
+        if (step == 1) block.NoGap = units;
         return -1;
     }
 

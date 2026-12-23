@@ -140,15 +140,13 @@ public sealed class CharacterRenderer : IDisposable
     }
 
     /// <summary>
-    /// Adds the characters near the player to the frame's shadows. Each part is a rigid shape that moves with its bone, so
+    /// Adds the characters to the frame's shadows. Each part is a rigid shape that moves with its bone, so
     /// no triangle has to be posed anew; the skin between two bones bends a little differently, which a shadow does not show.
     /// </summary>
     public void CastShadows(SunShadows shadows, IReadOnlyList<CharacterDraw> characters)
     {
         foreach (var c in characters)
         {
-            var (_, _, _, _, radius) = MeshFor(c.Model);
-            if (!shadows.Reaches(c.Feet, radius * c.Model.Scale * 2)) continue;
             if (!_shapes.TryGetValue(c.Model, out var shapes)) _shapes[c.Model] = shapes = BuildShapes(c.Model);
             var placement = Placement(c, Vector3.Zero);
             foreach (var (part, shape) in shapes)

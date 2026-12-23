@@ -1,7 +1,7 @@
 #version 460 core
 
 // Turns block faces of a chunk (see Lod0Mesher) into the corners of the shape that rays can meet: four per face, relative
-// to the chunk. Runs once per mesh page run, see ChunkRayShapes.
+// to the chunk, in its cells. Runs once per mesh page run, see ChunkRayShapes.
 layout(local_size_x = 64) in;
 
 layout(std430, binding = 0) readonly buffer FaceBuffer { uint faceWords[]; };
@@ -12,6 +12,7 @@ layout(std430, binding = 2) readonly buffer ClearBuffer { uint clearLayers[]; };
 uniform int uFirstFace;
 uniform int uFirstTarget; // Where the first face goes, in faces.
 uniform int uFaces;
+uniform int uHidden; // A bit per octant that finer chunks show instead, as in shader.vert.
 
 #include "cube_corners.glsl"
 #include "block_box.glsl"
@@ -25,6 +26,8 @@ void main()
     uint layer = (data >> 15) & 65535u, box = (more >> 12) & 7u;
     vec3 block = vec3(data & 15u, (data >> 4) & 15u, (data >> 8) & 15u);
     bool solid = (clearLayers[layer >> 5] >> (layer & 31u) & 1u) == 0u;
+    int octant = ((data & 8u) != 0u ? 4 : 0) | ((data & 128u) != 0u ? 2 : 0) | ((data & 2048u) != 0u ? 1 : 0);
+    solid = solid && (uHidden >> octant & 1) == 0;
     for (int i = 0; i < 4; i++)
     {
         // All corners in one place: nothing for a ray to meet.

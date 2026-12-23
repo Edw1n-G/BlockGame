@@ -49,9 +49,8 @@ internal sealed class EngineSettingsWindow(HudState hud, GameSettings settings, 
                 int grass = settings.GrassDistance;
                 if (ui.Add(new Egui.Widgets.Slider<int>(ref grass, 0, GameSettings.MaxGrassDistance).Text(T("settings.grass_distance"))).Changed)
                     settings.SetGrassDistance(grass);
-                int shadows = settings.ShadowDistance;
-                if (ui.Add(new Egui.Widgets.Slider<int>(ref shadows, 0, GameSettings.MaxShadowDistance).Text(T("settings.shadow_distance"))).Changed)
-                    settings.SetShadowDistance(shadows);
+                bool shadows = settings.SunShadows;
+                if (ui.Checkbox(ref shadows, T("settings.sun_shadows")).Changed) settings.SunShadows = shadows;
                 ui.Horizontal(ui =>
                 {
                     ui.Label(T("settings.antialiasing"));

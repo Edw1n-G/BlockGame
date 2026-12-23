@@ -12,16 +12,16 @@ internal sealed class MeshRequestCoordinator
     private readonly object _dispatchGate = new();
     private int _inFlight, _farInFlight;
     /// <summary>
-    /// Far meshes that may wait, run or await upload. Dispatch runs once per 60 Hz update, so this also bounds how fast far
-    /// terrain appears (about 30,000 chunks per second). They are small (some 15 KB), so it is not part of the RAM setting.
+    /// Far meshes that may wait, run or await upload. Dispatch runs with every update and frame, so this also bounds how fast
+    /// far terrain appears (at least 30,000 chunks per second). They are small (some 15 KB), so it is not part of the RAM setting.
     /// </summary>
     internal const int FarLimit = 512;
     internal int InFlight { get { lock (_dispatchGate) return _inFlight; } }
     public ConcurrentDictionary<ChunkCoord, long> Queued { get; } = new();
     public ConcurrentQueue<MeshRequest> Pending { get; } = new();
     /// <summary>
-    /// Far-terrain (LOD 1 and up) requests: dispatched only while no LOD0 request waits and under their own limit, so
-    /// far terrain never delays the terrain around the player.
+    /// Far-terrain (LOD 1 and up) requests: under their own limit and behind LOD0 meshes, but they do not wait for all of
+    /// those. A world that loads shows its coarse levels early, and the finer ones need them.
     /// </summary>
     public ConcurrentQueue<MeshRequest> FarPending { get; } = new();
     /// <summary>Remeshes caused by block edits; dispatched ahead of streaming work and outside the RAM limit.</summary>
@@ -110,14 +110,14 @@ internal sealed class MeshRequestCoordinator
             lock (_dispatchGate)
             {
                 int far = farUploads?.Count ?? 0;
-                if (!Pending.IsEmpty || _farInFlight + far >= FarLimit ||
+                if (_farInFlight + far >= FarLimit ||
                     !FarPending.TryDequeue(out request)) return;
                 if (!Queued.TryGetValue(request.Coord, out long current) || current != request.Generation) continue;
                 _inFlight++;
                 _farInFlight++;
             }
             var job = new MeshGenerateJob(request, provider, ReleaseFar);
-            // Far meshes wait behind nearby generation; the far rings are background work.
+            // Shares the workers with nearby generation; nearby meshes come first.
             if (scheduler is null || !scheduler.Enqueue(job, JobPriority.Streaming)) job.Discard(null);
         }
     }

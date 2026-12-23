@@ -162,8 +162,7 @@ public sealed class TreeRenderer : IDisposable
     /// <summary>Adds a batch to the frame's shadows, with the extra model transform it is drawn with.</summary>
     public static void CastShadow(SunShadows shadows, TreeBatchMesh mesh, in Matrix4x4 model)
     {
-        if (mesh.Shape != null && shadows.Reaches(mesh.Origin + (mesh.BoundsMin + mesh.BoundsMax) / 2, (mesh.BoundsMax - mesh.BoundsMin).Length() / 2))
-            shadows.Add(mesh.Shape, model, mesh.Origin, ShadowKind.World);
+        if (mesh.Shape != null) shadows.Add(mesh.Shape, model, mesh.Origin, ShadowKind.World);
     }
 
     public void Delete(TreeBatchMesh mesh)

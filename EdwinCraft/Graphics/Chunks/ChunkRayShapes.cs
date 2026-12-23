@@ -4,32 +4,50 @@ using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Terrain;
 using EdwinCraft.Core.Terrain.Chunks;
+using EdwinCraft.Core.Terrain.Lod;
 using EdwinCraft.Core.Terrain.Meshing;
+using EdwinCraft.Core.Settings;
 using EdwinCraft.Graphics.Vulkan;
 
 namespace EdwinCraft.Graphics.Chunks;
 
 /// <summary>
-/// The full-detail chunks around the player as shapes rays can meet. Follows the resident meshes: only a chunk whose mesh
-/// changed or that came into reach is built, nearest first and only some per frame. Water and glass let light through and
-/// are left out. Graphics thread only.
+/// The blocky terrain as shapes rays can meet: every LOD0 chunk that is resident, and the coarser chunks up to
+/// <see cref="LastLevel"/> as <c>lod.comp</c> chose them for the picture, without the octants their children show. Only what
+/// is new or changed is built, nearest first and only some per frame. Water and glass let light through and are left out.
+/// So are the faces that no ray towards the sun can enter the ground by, see <see cref="EntryFaces"/>. Graphics thread only.
 /// </summary>
 internal sealed class ChunkRayShapes : IDisposable
 {
-    private const int ChunkSize = ChunkData.ChunkSize;
+    /// <summary>
+    /// Coarsest level with shapes. The next one is smooth and has several times as many triangles, too many for the memory
+    /// of most cards, and begins so far away (see <see cref="ReachOf"/>) that the shadows can fade out unseen.
+    /// </summary>
+    private const int LastLevel = GameSettings.FirstSmoothLodLevel - 1;
     /// <summary>What a frame builds at most; every single chunk has fewer faces than this.</summary>
-    private const int ChunksPerFrame = 32, FacesPerFrame = 1 << 16;
+    private const int ChunksPerFrame = 64, FacesPerFrame = 1 << 16;
     private const int CornerBytes = 3 * sizeof(float);
 
     private readonly Gpu _gpu;
     private readonly ChunkMeshFactory _meshes;
     private readonly Shader _program;
     private readonly GpuBuffer _clearLayers, _corners, _indices;
-    private readonly Dictionary<ChunkCoord, RayShape> _shapes = [];
-    private readonly HashSet<ChunkCoord> _waiting = [];
-    private (ChunkCoord Center, int Reach)? _area;
+    private readonly Dictionary<ChunkCoord, Entry> _shapes = [];
+    // Chunks to look at again, with the octants to leave out.
+    private readonly Dictionary<ChunkCoord, byte> _waiting = [];
+    private readonly List<ChunkCoord> _gone = [];
+    private bool _started;
+    private CameraOrigin _anchor;
+    /// <summary>The <see cref="LodCuller.DrawnVersion"/> that was last looked at.</summary>
+    private long _drawnVersion;
 
-    internal IReadOnlyDictionary<ChunkCoord, RayShape> Shapes => _shapes;
+    private sealed class Entry(RayShape shape, byte hidden, long drawnVersion)
+    {
+        public RayShape Shape { get; } = shape;
+        public byte Hidden { get; } = hidden;
+        public long DrawnVersion { get; set; } = drawnVersion;
+    }
+
 
     internal ChunkRayShapes(Gpu gpu, ChunkMeshFactory meshes, BlockRegistry blocks)
     {
@@ -60,97 +78,136 @@ internal sealed class ChunkRayShapes : IDisposable
         return layers;
     }
 
-    /// <summary>Brings the shapes within <paramref name="radius"/> blocks of <paramref name="player"/> up to date.</summary>
-    /// <param name="changed">Chunks whose mesh was published, replaced or removed since the last call.</param>
-    internal void Update(ChunkProvider provider, IReadOnlyList<ChunkCoord> changed, ChunkCoord player, float radius)
+    /// <summary>Brings the shapes up to date with the meshes and the far chunks <paramref name="culler"/> last drew.</summary>
+    /// <param name="anchor">What places in the <see cref="RayScene"/> are relative to.</param>
+    internal void Update(ChunkProvider provider, LodCuller culler, Vector3 player, in CameraOrigin anchor)
     {
-        int reach = (int)MathF.Ceiling(radius / ChunkSize);
-        if (_area != (player, reach)) Move(player, reach);
-        foreach (var coord in changed)
-            if (coord.LodLevel == 0 && Distance(coord, player) <= reach * reach) _waiting.Add(coord);
-        if (_waiting.Count > 0) BuildNearest(provider.LoadedChunks, player);
+        if (_anchor != anchor)
+        {
+            _anchor = anchor;
+            foreach (var (coord, entry) in _shapes) Place(coord, entry.Shape);
+        }
+        var loaded = provider.LoadedChunks;
+        if (!_started)
+        {
+            _started = true;
+            foreach (var coord in loaded.Keys) if (coord.LodLevel == 0) _waiting[coord] = 0;
+        }
+        foreach (var coord in culler.Changes)
+            if (coord.LodLevel == 0) _waiting[coord] = 0;
+            else if (_shapes.TryGetValue(coord, out var entry)) _waiting[coord] = entry.Hidden;
+        if (culler.DrawnVersion != _drawnVersion) FollowDrawn(culler);
+        if (_waiting.Count > 0) BuildNearest(loaded, player);
+    }
+
+    private void FollowDrawn(LodCuller culler)
+    {
+        _drawnVersion = culler.DrawnVersion;
+        // What waits for its first shape may not be drawn any more.
+        _gone.Clear();
+        foreach (var coord in _waiting.Keys) if (coord.LodLevel > 0 && !_shapes.ContainsKey(coord)) _gone.Add(coord);
+        foreach (var coord in _gone) _waiting.Remove(coord);
+        foreach (var (coord, hidden) in culler.Drawn)
+        {
+            if (coord.LodLevel > LastLevel) continue;
+            if (_shapes.TryGetValue(coord, out var entry)) entry.DrawnVersion = _drawnVersion;
+            if (entry?.Hidden != hidden) _waiting[coord] = hidden;
+        }
+        _gone.Clear();
+        foreach (var (coord, entry) in _shapes) if (coord.LodLevel > 0 && entry.DrawnVersion != _drawnVersion) _gone.Add(coord);
+        foreach (var coord in _gone)
+        {
+            Remove(coord);
+            _waiting.Remove(coord);
+        }
     }
 
     /// <summary>Forgets every shape; the next <see cref="Update"/> starts over.</summary>
     internal void Clear()
     {
-        foreach (var shape in _shapes.Values) shape.Dispose();
+        foreach (var entry in _shapes.Values) entry.Shape.Dispose();
         _shapes.Clear();
         _waiting.Clear();
-        _area = null;
+        _started = false;
+        _drawnVersion = -1;
     }
 
-    private void Move(ChunkCoord player, int reach)
+    private void Remove(ChunkCoord coord)
     {
-        _area = (player, reach);
-        foreach (var coord in _shapes.Keys.Where(c => Distance(c, player) > reach * reach).ToList())
-        {
-            _shapes.Remove(coord, out var shape);
-            shape!.Dispose();
-        }
-        _waiting.RemoveWhere(c => Distance(c, player) > reach * reach);
-        for (int x = -reach; x <= reach; x++)
-        for (int y = -reach; y <= reach; y++)
-        for (int z = -reach; z <= reach; z++)
-        {
-            if (x * x + y * y + z * z > reach * reach) continue;
-            var coord = new ChunkCoord(player.X + x, player.Y + y, player.Z + z, 0);
-            if (!_shapes.ContainsKey(coord)) _waiting.Add(coord);
-        }
+        if (_shapes.Remove(coord, out var old)) old.Shape.Dispose();
     }
 
-    private static int Distance(ChunkCoord a, ChunkCoord b)
-    {
-        int x = WorldWrap.ChunkDelta(a.X - b.X, 0), y = a.Y - b.Y, z = WorldWrap.ChunkDelta(a.Z - b.Z, 0);
-        return x * x + y * y + z * z;
-    }
-
-    private void BuildNearest(IReadOnlyDictionary<ChunkCoord, BaseMesher> loaded, ChunkCoord player)
+    private void BuildNearest(IReadOnlyDictionary<ChunkCoord, BaseMesher> loaded, Vector3 player)
     {
         // Chunks without a mesh cost nothing; one that gets a mesh later comes back as changed.
-        var meshes = new List<(ChunkCoord Coord, ChunkMesh Mesh)>();
-        foreach (var coord in _waiting)
+        var meshes = new List<(ChunkCoord Coord, ChunkMesh Mesh, byte Hidden, float Distance)>();
+        foreach (var (coord, hidden) in _waiting)
         {
-            if (loaded.TryGetValue(coord, out var mesher) && mesher.GpuMesh is ChunkMesh mesh) meshes.Add((coord, mesh));
-            else if (_shapes.Remove(coord, out var old)) old.Dispose();
+            if (loaded.TryGetValue(coord, out var mesher) && mesher.GpuMesh is ChunkMesh mesh && EntryFaces(mesh) is var (first, end) && end > first) meshes.Add((coord, mesh, hidden, LodTree.Distance(coord, player)));
+            else Remove(coord);
         }
         _waiting.Clear();
-        if (meshes.Count > ChunksPerFrame) meshes.Sort((a, b) => Distance(a.Coord, player).CompareTo(Distance(b.Coord, player)));
+        if (meshes.Count > ChunksPerFrame) meshes.Sort((a, b) => a.Distance.CompareTo(b.Distance));
 
         int faces = 0, count = 0;
         var parts = new List<RayTriangles[]>();
         _program.SetBuffer(1, _corners);
         _program.SetBuffer(2, _clearLayers);
-        foreach (var (_, mesh) in meshes)
+        foreach (var (_, mesh, hidden, _) in meshes)
         {
-            int own = mesh.Allocation.FaceCount;
+            var (first, end) = EntryFaces(mesh);
+            int own = end - first;
             if (count == ChunksPerFrame || faces + own > FacesPerFrame) break;
             parts.Add([new(_corners.Slice((ulong)(faces * 4 * CornerBytes), (ulong)(own * 4 * CornerBytes)), CornerBytes, (uint)own * 4, _indices, (uint)own * 6)]);
+            _program.SetUniform("uHidden", (int)hidden);
+            int runStart = 0;
             foreach (var run in mesh.Allocation.Runs)
             {
+                int from = Math.Max(first - runStart, 0), used = Math.Min(end - runStart, run.UsedFaces) - from;
+                runStart += run.UsedFaces;
+                if (used <= 0) continue;
                 _program.SetBuffer(0, _meshes.FaceBuffer(run.SlabId));
-                _program.SetUniform("uFirstFace", run.FirstPage * _meshes.Allocator.FacesPerPage);
+                _program.SetUniform("uFirstFace", run.FirstPage * _meshes.Allocator.FacesPerPage + from);
                 _program.SetUniform("uFirstTarget", faces);
-                _program.SetUniform("uFaces", run.UsedFaces);
-                _gpu.Dispatch(_program, (uint)(run.UsedFaces + 63) / 64);
-                faces += run.UsedFaces;
+                _program.SetUniform("uFaces", used);
+                _gpu.Dispatch(_program, (uint)(used + 63) / 64);
+                faces += used;
             }
             count++;
         }
-        foreach (var (coord, _) in CollectionsMarshal.AsSpan(meshes)[count..]) _waiting.Add(coord);
+        foreach (var (coord, _, hidden, _) in CollectionsMarshal.AsSpan(meshes)[count..]) _waiting.Add(coord, hidden);
         var built = RayShape.BuildAll(_gpu, parts);
         for (int i = 0; i < count; i++)
         {
-            if (_shapes.Remove(meshes[i].Coord, out var old)) old.Dispose();
-            _shapes.Add(meshes[i].Coord, built[i]);
+            Remove(meshes[i].Coord);
+            _shapes.Add(meshes[i].Coord, new(built[i], meshes[i].Hidden, _drawnVersion));
+            Place(meshes[i].Coord, built[i]);
         }
     }
 
-    /// <summary>Lowest corner of a chunk at its copy nearest <paramref name="player"/>, as the terrain shader places it.</summary>
-    internal static Vector3 CornerOf(ChunkCoord coord, Vector3 player)
+    /// <summary>
+    /// The records of a mesh that a ray towards the sun can enter the ground by. It enters every hill through a face that
+    /// looks away from the sun; the sun is above the horizon and always somewhat towards +Z (<see cref="DayCycle.SunDirection"/>), so tops
+    /// and +Z faces never do. They are the first two groups (see <see cref="FaceGroups"/>); skirts come last.
+    /// </summary>
+    internal static (int First, int End) EntryFaces(ChunkMesh mesh) => EntryFaces(mesh.Groups, mesh.Allocation.FaceCount);
+
+    internal static (int First, int End) EntryFaces(FaceGroups groups, int faces) => groups.IsGrouped ? (groups.Start(2), groups.Start(6)) : (0, faces);
+
+    /// <summary>How far around the camera all terrain has shapes, in blocks.</summary>
+    internal static float ReachOf(LodTree? tree, int renderDistance) =>
+        tree is not { Top: > 0 } ? renderDistance * ChunkData.ChunkSize
+        : tree.Top > LastLevel ? Math.Min(tree.RefineDistances[LastLevel + 1], tree.ViewDistance) : tree.ViewDistance;
+
+    // From the chunk's cells to the scene, at its copy nearest the anchor, which is near the player.
+    private void Place(ChunkCoord coord, RayShape shape)
     {
-        var half = new Vector3(ChunkSize / 2);
-        return WorldWrap.NearestImage(new Vector3(coord.X, coord.Y, coord.Z) * ChunkSize + half, player) - half;
+        float size = LodTree.Size(coord.LodLevel);
+        var half = new Vector3(size / 2);
+        var corner = WorldWrap.NearestImage(new Vector3(coord.X, coord.Y, coord.Z) * size + half, _anchor.Position) - half;
+        var place = Matrix4x4.CreateScale(size / ChunkData.ChunkSize);
+        place.Translation = _anchor.Relative(corner);
+        _gpu.Rays!.Keep(shape, place, (byte)ShadowKind.World);
     }
 
     public void Dispose()

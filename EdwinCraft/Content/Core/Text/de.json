@@ -389,7 +389,7 @@
   "settings.see_through_water": "See-through Water",
   "settings.antialiasing": "Smooth Edges (MSAA)",
   "settings.antialiasing.off": "Off",
-  "settings.shadow_distance": "Sun Shadows (blocks, 0 = off, needs ray tracing)",
+  "settings.sun_shadows": "Sun Shadows (needs ray tracing)",
   "settings.sky_gradient": "Sky Gradient",
   "settings.sound": "Block Sounds",
   "settings.time_of_day": "Time of Day (h)",

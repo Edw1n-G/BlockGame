@@ -1,12 +1,15 @@
-// Shadows of the sun near the player, see SunShadows.cs. Without a card that can trace rays uSunShadow stays 0 and
+// Shadows of the sun, see SunShadows.cs. Without a card that can trace rays uSunShadow stays 0 and
 // everything is as bright as the daylight.
 uniform float uSunShadow;    // Share of the daylight that shade takes; 0 at night, in the rain and when switched off.
 uniform vec3 uSunDirection;  // Towards the sun, unit length.
 uniform vec3 uShadowCenter;  // The player relative to the viewing camera.
-uniform float uShadowRadius;
+uniform vec3 uShadowOrigin;  // The viewing camera where the shapes are laid out.
+uniform float uShadowRadius; // They fade out over the outer half.
+uniform float uFarPlantShadows; // Horizontal distance from the player at which the shadows of tree meshes end.
+const float LONGEST_SHADOW = 3000.0;
 
 // What casts a shadow; must match SunShadows.cs.
-const uint SHADOW_OF_WORLD = 1u, SHADOW_OF_CHARACTERS = 2u;
+const uint SHADOW_OF_WORLD = 1u, SHADOW_OF_CHARACTERS = 2u, SHADOW_OF_FAR_PLANTS = 4u;
 
 #ifdef RAY_QUERY
 #extension GL_EXT_ray_query : require
@@ -24,7 +27,7 @@ bool leafAt(int triangle, vec2 weights)
 bool sunHidden(vec3 from, uint casters)
 {
     rayQueryEXT ray;
-    rayQueryInitializeEXT(ray, uShadowCasters, gl_RayFlagsTerminateOnFirstHitEXT, casters, from, 0.0, uSunDirection, 2.0 * uShadowRadius);
+    rayQueryInitializeEXT(ray, uShadowCasters, gl_RayFlagsTerminateOnFirstHitEXT, casters, uShadowOrigin + from, 0.0, uSunDirection, min(2.0 * uShadowRadius, LONGEST_SHADOW));
     while (rayQueryProceedEXT(ray))
         if (leafAt(rayQueryGetIntersectionPrimitiveIndexEXT(ray, false), rayQueryGetIntersectionBarycentricsEXT(ray, false)))
             rayQueryConfirmIntersectionEXT(ray);
@@ -37,19 +40,26 @@ bool sunHidden(vec3 from, uint casters)
 float sunAt(vec3 from, uint casters)
 {
 #ifdef RAY_QUERY
-    float near = 1.0 - smoothstep(0.75, 1.0, distance(from, uShadowCenter) / max(uShadowRadius, 1.0));
+    float near = 1.0 - smoothstep(0.5, 1.0, distance(from, uShadowCenter) / max(uShadowRadius, 1.0));
     if (uSunShadow > 0.0 && near > 0.0 && sunHidden(from, casters)) return 1.0 - uSunShadow * near;
 #endif
     return 1.0;
 }
 
-// The same for a surface: what faces away from the sun is in the shade at every distance.
+// What casts shadows on the ground at a point: far plants have a rough shape there only for where the tree meshes end.
+uint groundCasters(vec3 at)
+{
+    uint casters = SHADOW_OF_WORLD | SHADOW_OF_CHARACTERS;
+    return distance(at.xz, uShadowCenter.xz) > uFarPlantShadows ? casters | SHADOW_OF_FAR_PLANTS : casters;
+}
+
+// The same for a surface. What faces away from the sun is in the shade.
 float sunOn(vec3 at, vec3 normal, uint casters)
 {
     if (uSunShadow <= 0.0) return 1.0;
     float towards = dot(normal, uSunDirection);
     if (towards <= 0.0) return 1.0 - uSunShadow; // As dark as it gets: no ray has to look.
     float turned = 1.0 - uSunShadow * (1.0 - smoothstep(0.0, 0.12, towards));
-    // A little off the surface, so it does not shade itself.
-    return min(turned, sunAt(at + normal * 0.01, casters));
+    // A little off the surface, so it does not shade itself; more far away, where cells are larger and numbers less exact.
+    return min(turned, sunAt(at + normal * (0.01 + 0.0005 * length(at)), casters));
 }

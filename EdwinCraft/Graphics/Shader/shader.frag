@@ -126,7 +126,7 @@ void main()
     // Half a block out of the face: the middle of the cell the light comes through.
     vec2 grid = gridLight(relative + 0.5 * fragNormal);
     // Where the sky does not reach, no ray has to look for the sun.
-    float sun = grid.x > 0.0 ? sunOn(relative, fragNormal, SHADOW_OF_WORLD | SHADOW_OF_CHARACTERS) : 1.0;
+    float sun = grid.x > 0.0 ? sunOn(relative, fragNormal, groundCasters(relative)) : 1.0;
     float daylight = uDaylight * sun;
     // Lantern light comes with the mesh here, so it also shows beyond the grid.
     vec3 light = max(vec3(daylightAt(daylight, grid)), lanternLight(blockLight));

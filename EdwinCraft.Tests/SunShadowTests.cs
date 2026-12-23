@@ -3,6 +3,8 @@ using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Characters;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Settings;
+using EdwinCraft.Core.Terrain.Lod;
+using EdwinCraft.Core.Terrain.Meshing;
 using EdwinCraft.Graphics;
 using EdwinCraft.Graphics.Chunks;
 
@@ -52,14 +54,33 @@ public class SunShadowTests : EngineTestBase
     }
 
     [Fact]
-    public void ReachIsKeptWithinItsLimitsAndSaved()
+    public void NoRayTowardsTheSunEntersTheGroundByTheFacesLeftOut()
     {
-        var settings = new GameSettings();
-        settings.SetShadowDistance(10_000);
-        Assert.Equal(GameSettings.MaxShadowDistance, settings.ShadowDistance);
-        settings.SetShadowDistance(48);
+        // The first two groups look up and towards +Z.
+        for (float time = 0; time < 1; time += 0.001f)
+            if (SceneLight.ShadeAt(time, rain: 0) > 0)
+                Assert.True(DayCycle.SunDirection(time) is { Y: > 0, Z: > 0 });
+        var groups = new FaceGroups([0, 10, 25, 40, 41, 60, 80]);
+        Assert.Equal((25, 80), ChunkRayShapes.EntryFaces(groups, faces: 90));
+        Assert.Equal((0, 90), ChunkRayShapes.EntryFaces(default, faces: 90));
+    }
+
+    [Fact]
+    public void ShadowsReachToTheEndOfTheBlockyTerrain()
+    {
+        var settings = new GameSettings { MapSize = 1000, WrapWorld = false };
+        Assert.Equal(settings.Lod1Distance * 128, ChunkRayShapes.ReachOf(new LodTree(settings), settings.RenderDistance));
+        settings.SetViewDistance(1000);
+        Assert.Equal(1000, ChunkRayShapes.ReachOf(new LodTree(settings), settings.RenderDistance));
+        Assert.Equal(320, ChunkRayShapes.ReachOf(null, 20));
+    }
+
+    [Fact]
+    public void TheSwitchIsSaved()
+    {
+        Assert.True(new GameSettings().SunShadows);
         var loaded = new GameSettings();
-        UserSettings.From(settings).ApplyTo(loaded);
-        Assert.Equal(48, loaded.ShadowDistance);
+        UserSettings.From(new GameSettings { SunShadows = false }).ApplyTo(loaded);
+        Assert.False(loaded.SunShadows);
     }
 }

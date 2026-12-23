@@ -88,7 +88,7 @@ public interface IClientSettings
     bool SkyGradient { get; }
     bool Clouds { get; }
     int GrassDistance { get; }
-    int ShadowDistance { get; }
+    bool SunShadows { get; }
     int Antialiasing { get; }
     bool Glow { get; }
     bool Shine { get; }

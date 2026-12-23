@@ -137,12 +137,10 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     public const int DefaultGrassDistance = 64;
     public const int MaxGrassDistance = 128;
     /// <summary>
-    /// How far around the player the sun casts shadows, in blocks; 0 casts none. Needs a graphics card that can trace
-    /// rays; on others the setting does nothing.
+    /// Whether the sun casts shadows, as far as there is terrain. Needs a graphics card that can trace rays; on others the
+    /// setting does nothing.
     /// </summary>
-    public int ShadowDistance { get; set; } = DefaultShadowDistance;
-    public const int DefaultShadowDistance = 96;
-    public const int MaxShadowDistance = 256;
+    public bool SunShadows { get; set; } = true;
     /// <summary>Samples per pixel that smooth the edges of blocks and blades: 1 (off), 2, 4 or 8. The PS1 look has none.</summary>
     public int Antialiasing { get; set; } = 4;
     public const int MaxAntialiasing = 8;
@@ -242,7 +240,7 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
                 SkyGradient = this.SkyGradient,
                 Clouds = this.Clouds,
                 GrassDistance = this.GrassDistance,
-                ShadowDistance = this.ShadowDistance,
+                SunShadows = this.SunShadows,
                 Antialiasing = this.Antialiasing,
                 Glow = this.Glow,
                 Shine = this.Shine,
@@ -300,14 +298,6 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
         lock (_lock)
         {
             Antialiasing = 1 << System.Numerics.BitOperations.Log2((uint)Math.Clamp(samples, 1, MaxAntialiasing));
-        }
-    }
-
-    public void SetShadowDistance(int blocks)
-    {
-        lock (_lock)
-        {
-            ShadowDistance = Math.Clamp(blocks, 0, MaxShadowDistance);
         }
     }
 

@@ -30,6 +30,10 @@ public sealed class SceneLight
     /// <summary>The player relative to the viewing camera: shadows reach <see cref="ShadowRadius"/> blocks around there.</summary>
     public Vector3 ShadowCenter { get; set; }
     public float ShadowRadius { get; set; }
+    /// <summary>The viewing camera in the space of the <see cref="Vulkan.RayScene"/>.</summary>
+    public Vector3 ShadowOrigin { get; set; }
+    /// <summary>From this distance on the ground takes the shadows of far plants, where those of tree meshes end.</summary>
+    public float FarPlantShadows { get; set; }
     /// <summary>Lowest corner of the <see cref="EdwinCraft.Core.Terrain.LightGrid"/> relative to the viewing camera.</summary>
     public Vector3 GridCorner { get; set; }
     /// <summary>The player relative to the viewing camera: the grid counts up to <see cref="GridReach"/> blocks from there.</summary>
@@ -59,7 +63,8 @@ public sealed class SceneLight
     /// <summary>Takes everything but the lights in players' hands from <paramref name="other"/>.</summary>
     public void SetWorld(SceneLight other)
     {
-        (Daylight, SunShadow, SunDirection, ShadowCenter, ShadowRadius) = (other.Daylight, other.SunShadow, other.SunDirection, other.ShadowCenter, other.ShadowRadius);
+        (Daylight, SunShadow, SunDirection) = (other.Daylight, other.SunShadow, other.SunDirection);
+        (ShadowCenter, ShadowRadius, ShadowOrigin, FarPlantShadows) = (other.ShadowCenter, other.ShadowRadius, other.ShadowOrigin, other.FarPlantShadows);
         (Shine, SunShine, SkyZenith) = (other.Shine, other.SunShine, other.SkyZenith);
         (GridCorner, GridCenter, GridReach) = (other.GridCorner, other.GridCenter, other.GridReach);
     }
@@ -81,6 +86,8 @@ public sealed class SceneLight
         shader.SetUniform("uSkyZenith", SkyZenith);
         shader.SetUniform("uShadowCenter", ShadowCenter);
         shader.SetUniform("uShadowRadius", ShadowRadius);
+        shader.SetUniform("uShadowOrigin", ShadowOrigin);
+        shader.SetUniform("uFarPlantShadows", FarPlantShadows);
         shader.SetUniform("uLightGrid", new Vector4(GridCorner, GridReach));
         shader.SetUniform("uLightGridCenter", GridCenter);
     }

@@ -21,7 +21,8 @@ public class CoreAvailability
         }
         else
         {
-            _taskCores = AvailableCores / 2 + 4;
+            // All but two cores: a world loads as fast as they can build it. Small machines get a few more workers than that.
+            _taskCores = Math.Max(AvailableCores, AvailableCores / 2 + 4);
         }
     }
 

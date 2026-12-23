@@ -17,7 +17,7 @@ struct LodNode { uint keyXZ; uint keyYL; uint runStart; uint runCount; uint star
 struct DrawCommand { uint count; uint instanceCount; uint first; uint baseInstance; };
 layout(std430, binding = 1) readonly buffer NodeBuffer { LodNode nodes[]; };
 // The far nodes to draw, see lod.comp; bit 31: a finer level may be next to the node, so draw its skirts.
-layout(std430, binding = 2) readonly buffer DrawnBuffer { uint drawnGroups; uint drawnY; uint drawnZ; uint drawnCount; uint drawnItems[]; };
+layout(std430, binding = 2) readonly buffer DrawnBuffer { uint drawnGroups; uint drawnY; uint drawnZ; uint drawnCount; uvec2 drawnItems[]; };
 // A mesh's records are split over runs: slab index, first record in the slab, record count.
 layout(std430, binding = 3) readonly buffer RunBuffer { uvec4 runs[]; };
 layout(std430, binding = 4) writeonly buffer CommandBuffer { DrawCommand commands[]; };
@@ -70,7 +70,7 @@ void main()
     uint index = gl_GlobalInvocationID.x;
     if (index >= (uFar ? drawnCount : uint(uNearCount))) return;
     bool needsSkirts = true;
-    if (uFar) { needsSkirts = (drawnItems[index] & NEEDS_SKIRTS) != 0u; index = drawnItems[index] & ~NEEDS_SKIRTS; }
+    if (uFar) { uint item = drawnItems[index].x; needsSkirts = (item & NEEDS_SKIRTS) != 0u; index = item & ~NEEDS_SKIRTS; }
     bool wasVisible = uPass != ALL && visibleNodes[index] != 0u;
     if (uPass == LAST_VISIBLE && !wasVisible) return;
     // Every early return below means "not visible".

@@ -31,6 +31,8 @@ public sealed class FarVegetation : IDisposable
         public float StoredAt;
         // Above the tile's bottom: from the lowest ground to the highest tip.
         public float Bottom, Top;
+        /// <summary>What casts the plants' shadows; null on a card that cannot trace rays.</summary>
+        public RayShape? Shape;
     }
 
     // Crowns reach over the edge of their tile.
@@ -151,6 +153,7 @@ public sealed class FarVegetation : IDisposable
         (tile.Start, tile.Slot) = place;
         tile.Count = plants.Length;
         _filled[key] = tile;
+        tile.Shape = _renderer.BuildShape(key, plants);
         foreach (var p in plants)
         {
             float ground = p.Cell(key).Y - key.Y * VegetationTile.Size;
@@ -162,7 +165,9 @@ public sealed class FarVegetation : IDisposable
     private void Drop(VegetationTile key)
     {
         _tiles.Remove(key);
-        if (_filled.Remove(key, out var tile)) _renderer.Remove(tile.Start, tile.Count, tile.Slot);
+        if (!_filled.Remove(key, out var tile)) return;
+        _renderer.Remove(tile.Start, tile.Count, tile.Slot);
+        tile.Shape?.Dispose();
     }
 
     /// <summary>Draws the tiles in the player's view, from where the tree meshes end.</summary>
@@ -170,28 +175,45 @@ public sealed class FarVegetation : IDisposable
     {
         float radius = Radius;
         if (radius <= nearEnd) return;
-        const float size = VegetationTile.Size, half = size / 2;
         _renderer.Begin();
         foreach (var (key, tile) in _filled)
         {
-            var center = WorldWrap.NearestImage(new Vector3(key.X * size + half, key.Y * size, key.Z * size + half), player);
-            var middle = center + new Vector3(0, (tile.Bottom + tile.Top) / 2, 0);
-            var extents = new Vector3(half + CrownReach, (tile.Top - tile.Bottom) / 2, half + CrownReach);
-            var away = Vector3.Abs(middle - player);
-            // Wholly covered by the meshes, or wholly beyond the end.
-            var most = away + extents;
-            if (MathF.Max(new Vector2(most.X, most.Z).Length(), most.Y * nearVertical) < nearEnd - TreeRenderer.FadeBand) continue;
-            if (Vector3.Max(away - extents, Vector3.Zero).Length() > radius) continue;
+            if (InReach(key, tile, player, nearEnd, nearVertical, radius) is not var (middle, extents)) continue;
             if (!frame.CullingFrustum.IntersectsBox(middle, extents)) continue;
             _renderer.Draw(tile.Start, tile.Count, middle - player, extents);
         }
         _renderer.End(frame, player, nearEnd, nearVertical, radius, _context.Settings.Lod1Distance);
     }
 
+    // Middle and half size of what a tile draws, unless the meshes cover all of it or it lies beyond the end.
+    private static (Vector3 Middle, Vector3 Extents)? InReach(VegetationTile key, Tile tile, Vector3 player, float nearEnd, float nearVertical, float radius)
+    {
+        const float size = VegetationTile.Size, half = size / 2;
+        var center = WorldWrap.NearestImage(new Vector3(key.X * size + half, key.Y * size, key.Z * size + half), player);
+        var middle = center + new Vector3(0, (tile.Bottom + tile.Top) / 2, 0);
+        var extents = new Vector3(half + CrownReach, (tile.Top - tile.Bottom) / 2, half + CrownReach);
+        var away = Vector3.Abs(middle - player);
+        var most = away + extents;
+        if (MathF.Max(new Vector2(most.X, most.Z).Length(), most.Y * nearVertical) < nearEnd - TreeRenderer.FadeBand) return null;
+        return Vector3.Max(away - extents, Vector3.Zero).Length() > radius ? null : (middle, extents);
+    }
+
+    /// <summary>Adds the plants beyond the tree meshes to the frame's shadows.</summary>
+    public void CastShadows(SunShadows shadows, Vector3 player, float nearEnd, float nearVertical)
+    {
+        float radius = Math.Min(Radius, shadows.Reach);
+        if (radius <= nearEnd) return;
+        shadows.StartFarPlants(nearEnd - TreeRenderer.FadeBand / 2);
+        foreach (var (key, tile) in _filled)
+            if (tile.Shape is { } shape && InReach(key, tile, player, nearEnd, nearVertical, radius) != null)
+                shadows.Add(shape, Matrix4x4.Identity, FarPlantRenderer.MiddleOf(key), ShadowKind.FarPlants);
+    }
+
     public void Dispose()
     {
         _forest.RegionChanged -= OnRegionChanged;
         _loader.Clear();
+        foreach (var tile in _filled.Values) tile.Shape?.Dispose();
         _renderer.Dispose();
     }
 }

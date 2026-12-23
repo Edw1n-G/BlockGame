@@ -45,7 +45,6 @@ public sealed class DoorPass(Gpu gpu, DoorSwings doors, BlockRegistry registry, 
     {
         foreach (var (door, swing) in doors.Doors)
         {
-            if (!shadows.Reaches(door.Hinge, 2)) continue;
             _cube ??= BuildCube();
             for (int part = 0; part < door.Height; part++) shadows.Add(_cube, Leaf(door, swing, part), door.Hinge, ShadowKind.World);
         }

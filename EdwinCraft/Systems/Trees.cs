@@ -551,6 +551,7 @@ public sealed class Trees : IGameSystem, IAimTarget
             foreach (var batch in owner._batches.Values)
                 if (batch.Mesh is { } mesh) TreeRenderer.CastShadow(shadows, mesh, Matrix4x4.Identity);
             foreach (var f in owner._falling) TreeRenderer.CastShadow(shadows, f.Mesh, Turned(f));
+            owner._far.CastShadows(shadows, owner._eye, owner.Radius, owner.VerticalScale);
         }
         public void Dispose()
         {

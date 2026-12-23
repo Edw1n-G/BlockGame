@@ -37,8 +37,15 @@ internal sealed unsafe class LodCuller : IDisposable
     // Read back: the counters of both passes, then the request count and the requests.
     private const int ResultBytes = 2 * TotalsBytes + RequestBytes + MaxRequests * RequestBytes;
 
+    // The drawn list of lod.comp: dispatch size and count, then two words per node. Bit 14 of the second is OVER_NEAR.
+    private const int DrawnHead = 4 * sizeof(uint), DrawnBytes = 2 * sizeof(uint);
+    private const uint SkirtsNeeded = 1u << 31, OverNear = 1u << 14;
+
     /// <summary>Which nodes a run of the shader draws; the values match cull.comp.</summary>
     internal enum Pass { All = 0, LastVisible = 1, NewlyVisible = 2 }
+
+    /// <summary>A far chunk the last frame drew, and the octants its children covered (bit order as in <see cref="LodTree.Children"/>).</summary>
+    internal readonly record struct DrawnNode(ChunkCoord Coord, byte Hidden);
 
     /// <summary>What the occlusion test needs: the culling camera's relative view-projection and the size of the target.</summary>
     internal readonly record struct Target(Matrix4x4 ViewProjection, uint Width, uint Height, Vector2 SnapGrid);
@@ -52,6 +59,14 @@ internal sealed unsafe class LodCuller : IDisposable
     private readonly GpuBuffer[] _queues = new GpuBuffer[2];
     private GpuBuffer _runBuffer;
     private readonly GpuBuffer _requestBuffer, _results;
+    // The start of the drawn list, read back while someone wants it.
+    private GpuBuffer? _drawnResults;
+    private int _drawnRead;
+    private uint _drawnSum;
+    private int _drawnMost;
+    // Another chunk may be behind an index of the list.
+    private bool _nodesChanged;
+    private readonly List<DrawnNode> _drawn = new();
     // Per pass, so the second pass never writes commands the first pass's draws still read.
     private readonly GpuBuffer?[] _commandBuffers = new GpuBuffer?[2];
     private readonly GpuBuffer[] _countBuffers = new GpuBuffer[2];
@@ -89,6 +104,15 @@ internal sealed unsafe class LodCuller : IDisposable
     internal IReadOnlyList<ChunkCoord> Changes => _changes;
     /// <summary>Nodes missing in the last finished frame.</summary>
     internal ReadOnlySpan<LodRequest> Requests => CollectionsMarshal.AsSpan(_requests);
+    /// <summary>Whether <see cref="Drawn"/> is kept up to date.</summary>
+    internal bool WantsDrawn { get; set; }
+    /// <summary>
+    /// Far chunks the last finished frame drew. Those that shared their ground with LOD0 chunks, as happens while a world
+    /// loads, are left out.
+    /// </summary>
+    internal ReadOnlySpan<DrawnNode> Drawn => CollectionsMarshal.AsSpan(_drawn);
+    /// <summary>Counts up when <see cref="Drawn"/> changes.</summary>
+    internal long DrawnVersion { get; private set; }
     /// <summary>Frames whose requests arrived; stands still while nothing new is known.</summary>
     internal long ResultFrames { get; private set; }
 
@@ -163,7 +187,7 @@ internal sealed unsafe class LodCuller : IDisposable
             // A queue holds at most one level's nodes, the drawn list those of all far levels.
             int farNodes = grid.Count - grid.Levels[0].Count, largest = 0;
             foreach (var level in grid.Levels) largest = Math.Max(largest, level.Count);
-            _drawnBuffer = Zeroed(_drawnBuffer, (4 + farNodes) * sizeof(uint));
+            _drawnBuffer = Zeroed(_drawnBuffer, DrawnHead + farNodes * DrawnBytes);
             for (int i = 0; i < 2; i++) _queues[i] = Zeroed(_queues[i], (4 + largest) * sizeof(uint));
         }
         if (_slots.Waiting > 0) _slots.TakeWaiting(_changes);
@@ -187,6 +211,7 @@ internal sealed unsafe class LodCuller : IDisposable
         }
         else Write(_runBuffer, _runs, _changedRuns);
         Write(_nodeBuffer, _nodes, _changedNodes.Select(index => KeyValuePair.Create(index, 1)));
+        _nodesChanged |= _changedNodes.Count > 0;
         _changedRuns.Clear();
         _changedNodes.Clear();
     }
@@ -347,14 +372,7 @@ internal sealed unsafe class LodCuller : IDisposable
         if (tree.Top == 0) return;
 
         SetView(_walk, frustum, camera);
-        var grid = tree.Grid;
-        Span<int> levels = stackalloc int[grid.Levels.Length * 4];
-        for (int i = 0; i < grid.Levels.Length; i++)
-        {
-            var level = grid.Levels[i];
-            (levels[i * 4], levels[i * 4 + 1], levels[i * 4 + 2], levels[i * 4 + 3]) = (level.Base, level.SizeX, level.SizeY, level.SizeZ);
-        }
-        _walk.SetUniform4("uLevels", levels);
+        SetLevels(_walk, tree.Grid);
         _walk.SetUniform("uRefine", tree.RefineDistances);
         _walk.SetUniform("uTop", tree.Top);
         _walk.SetUniform("uRootRadius", tree.RootRadius);
@@ -385,6 +403,18 @@ internal sealed unsafe class LodCuller : IDisposable
         }
     }
 
+    /// <summary>The uniform of <c>lod_nodes.glsl</c>.</summary>
+    private static void SetLevels(Shader program, LodGrid grid)
+    {
+        Span<int> levels = stackalloc int[grid.Levels.Length * 4];
+        for (int i = 0; i < grid.Levels.Length; i++)
+        {
+            var level = grid.Levels[i];
+            (levels[i * 4], levels[i * 4 + 1], levels[i * 4 + 2], levels[i * 4 + 3]) = (level.Base, level.SizeX, level.SizeY, level.SizeZ);
+        }
+        program.SetUniform4("uLevels", levels);
+    }
+
     // An empty queue: no groups (x 0, y 1, z 1) and no items.
     private static void ClearQueue(GpuBuffer buffer) => buffer.Write<uint>([0, 1, 1, 0]);
 
@@ -408,6 +438,7 @@ internal sealed unsafe class LodCuller : IDisposable
     {
         terrain.SetBuffer(1, _nodeBuffer);
         terrain.SetBuffer(2, _hiddenBuffer);
+        SetLevels(terrain, _slots!.Grid);
         for (int i = 0; i < _slabs.Count; i++)
         {
             if (_slabs[i] is not { } slabId) continue;
@@ -423,6 +454,17 @@ internal sealed unsafe class LodCuller : IDisposable
         for (int set = 0; set < 2; set++) _gpu.Copy(_countBuffers[set].Slice(0, TotalsBytes), _results.Slice((ulong)set * TotalsBytes, TotalsBytes));
         _gpu.Copy(_requestBuffer, _results.Slice(2 * TotalsBytes, _requestBuffer.Size));
         _resultsFrame = _gpu.Frame;
+        _drawnRead = 0;
+        if (!WantsDrawn) return;
+        // Room for more than the last time; a list that outgrows it is whole one frame later.
+        _drawnRead = Math.Min(_drawnMost * 2 + 4096, (int)(_drawnBuffer.Size - DrawnHead) / DrawnBytes);
+        ulong size = (ulong)(DrawnHead + _drawnRead * DrawnBytes);
+        if (_drawnResults == null || _drawnResults.Size < size)
+        {
+            _drawnResults?.Dispose();
+            _drawnResults = GpuBuffer.ForReading(_gpu, size * 2);
+        }
+        _gpu.Copy(_drawnBuffer.Slice(0, size), _drawnResults);
     }
 
     private void ReadResults()
@@ -431,19 +473,40 @@ internal sealed unsafe class LodCuller : IDisposable
         _resultsFrame = 0;
         var totals = _results.Read<Totals>(2);
         (FrameChunks, FrameCommands, FrameFaces) = ((int)(totals[0].Nodes + totals[1].Nodes), (int)(totals[0].Commands + totals[1].Commands), (long)totals[0].Faces + totals[1].Faces);
-        int count = (int)Math.Min(_results.Read<uint>(1, 2 * TotalsBytes)[0], MaxRequests);
+        var head = _results.Read<uint>(2, 2 * TotalsBytes);
+        int count = (int)Math.Min(head[0], MaxRequests);
         _requests.Clear();
         foreach (ref readonly var request in _results.Read<Request>(count, 2 * TotalsBytes + RequestBytes)) _requests.Add(Unpack(request));
+        if (_drawnRead > 0 && (head[1] != _drawnSum || _nodesChanged)) ReadDrawn(head[1]);
         ResultFrames++;
     }
 
+    private void ReadDrawn(uint sum)
+    {
+        int all = (int)_drawnResults!.Read<uint>(4)[3], count = Math.Min(all, _drawnRead);
+        _drawnMost = all;
+        // A list that was cut off is read again.
+        (_drawnSum, _nodesChanged) = (sum, count < all);
+        DrawnVersion++;
+        _drawn.Clear();
+        var items = _drawnResults.Read<uint>(count * 2, DrawnHead);
+        for (int i = 0; i < items.Length; i += 2)
+        {
+            uint index = items[i] & ~SkirtsNeeded, hidden = items[i + 1];
+            // The entry may have been cleared since.
+            if ((hidden & OverNear) == 0 && index < _nodes.Length && _nodes[index] is { KeyYL: >= OccupiedBit } node)
+                _drawn.Add(new(CoordOf(node.KeyXZ, node.KeyYL), (byte)hidden));
+        }
+    }
+
     internal static LodRequest Unpack(in Request request) =>
-        new(new ChunkCoord((short)request.KeyXZ, (short)request.KeyYL, (short)(request.KeyXZ >> 16), (byte)((request.KeyYL >> 16) & 15)),
-            (request.KeyYL & ChildrenBit) != 0, request.Priority);
+        new(CoordOf(request.KeyXZ, request.KeyYL), (request.KeyYL & ChildrenBit) != 0, request.Priority);
+
+    private static ChunkCoord CoordOf(uint keyXZ, uint keyYL) => new((short)keyXZ, (short)keyYL, (short)(keyXZ >> 16), (byte)((keyYL >> 16) & 15));
 
     public void Dispose()
     {
-        GpuBuffer?[] buffers = [_nodeBuffer, _hiddenBuffer, _visibleBuffer, _refinedBuffer, _drawnBuffer, _runBuffer, _requestBuffer, _results, .. _queues, .. _commandBuffers, .. _countBuffers];
+        GpuBuffer?[] buffers = [_nodeBuffer, _hiddenBuffer, _visibleBuffer, _refinedBuffer, _drawnBuffer, _runBuffer, _requestBuffer, _results, _drawnResults, .. _queues, .. _commandBuffers, .. _countBuffers];
         foreach (var buffer in buffers) buffer?.Dispose();
         _program.Dispose();
         _walk.Dispose();

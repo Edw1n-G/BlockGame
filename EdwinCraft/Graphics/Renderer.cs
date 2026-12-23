@@ -216,6 +216,8 @@ public class Renderer : IDisposable
     /// over the next frames instead. It was 5 ms, counted from the start of the frame.
     /// </summary>
     public const double UploadBudgetMilliseconds = 2.0;
+    /// <summary>Part of it that far terrain gets while nearby terrain still fills the rest.</summary>
+    private const double FarUploadMilliseconds = 0.5;
 
     /// <summary>Uploads meshes within <see cref="UploadBudgetMilliseconds"/>, draws visible chunks, and disposes retired meshes.</summary>
     public void Render()
@@ -268,9 +270,15 @@ public class Renderer : IDisposable
         bool uploadsBlocked = !UploadAll(ChunkProvider.UrgentUploadQueue);
         long uploadsStart = Stopwatch.GetTimestamp();
         long deadline = uploadsStart + (long)(UploadBudgetMilliseconds / 1000.0 * Stopwatch.Frequency);
-        // Nearby terrain first; far terrain gets what is left of the budget.
-        if (!uploadsBlocked && UploadWithin(ChunkProvider.UploadQueue, deadline, MeshUse.Near))
-            UploadWithin(ChunkProvider.FarUploadQueue, deadline, MeshUse.Far);
+        // Nearby terrain first; far terrain gets what is left of the budget, but never nothing.
+        if (!uploadsBlocked)
+        {
+            UploadWithin(ChunkProvider.UploadQueue, deadline, MeshUse.Near);
+            long farDeadline = Stopwatch.GetTimestamp() + (long)(FarUploadMilliseconds / 1000.0 * Stopwatch.Frequency);
+            UploadWithin(ChunkProvider.FarUploadQueue, Math.Max(deadline, farDeadline), MeshUse.Far);
+        }
+        // The uploads made room for the next meshes: a loading world need not wait for the next update.
+        ChunkProvider.RequestMeshes();
 
         var coverage = Coverage;
         var target = _gpu.Target;
@@ -279,9 +287,9 @@ public class Renderer : IDisposable
         var origin = _activeShader.Origin;
         _light.SetCarried(CarriedLights, origin);
         _lightGrid.Update(ChunkProvider, culler.Changes, _camera.Position, origin, _light);
-        bool shadows = _shadows != null && settings.ShadowDistance > 0;
+        bool shadows = _shadows != null && settings.SunShadows;
         if (shadows) PartTimer?.Start(GpuPart.Shadows);
-        _shadows?.Update(ChunkProvider, culler.Changes, _camera.Position, Math.Min(settings.ShadowDistance, settings.RenderDistance * 16), origin,
+        _shadows?.Update(ChunkProvider, culler, _camera.Position, settings.SunShadows ? ChunkRayShapes.ReachOf(FarTerrain?.Tree, settings.RenderDistance) : 0, origin,
             _passes.OfType<IShadowCaster>(), _light, time, RainIntensity);
         if (shadows) PartTimer?.Stop(GpuPart.Shadows);
         _light.SetOn(_activeShader.Shader);

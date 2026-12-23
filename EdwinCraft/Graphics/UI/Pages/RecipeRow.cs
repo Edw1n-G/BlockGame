@@ -8,17 +8,19 @@ namespace EdwinCraft.Graphics.UI.Pages;
 /// <summary>One line of a list of recipes or trades: a button, what one gets, and what it uses up beside what one has.</summary>
 internal sealed class RecipeRow(BlockRegistry registry, HotbarIcons icons)
 {
+    /// <summary>Draws it; true when the button was pressed and the player got the output.</summary>
     /// <param name="inventory">What the player carries; null while flying, when nothing can be made.</param>
     /// <param name="usesKey">Text around the list of what it uses up.</param>
-    public void Draw(Context ctx, Ui list, Inventory? inventory, Recipe recipe, string buttonText, string usesKey)
+    public bool Draw(Context ctx, Ui list, Inventory? inventory, Recipe recipe, string buttonText, string usesKey)
     {
+        bool done = false;
         bool can = inventory != null && Crafting.CanCraft(inventory, recipe);
         list.Horizontal(row =>
         {
             // The button comes first so all buttons line up; greyed out when something is missing.
             row.AddEnabledUi(can, button =>
             {
-                if (button.Button(buttonText).Clicked) Crafting.TryCraft(inventory!, recipe);
+                if (button.Button(buttonText).Clicked) done = Crafting.TryCraft(inventory!, recipe);
             });
             var (rect, _) = row.AllocateExactSize(new EVec2(HotbarIcons.Size, HotbarIcons.Size), Sense.Hover);
             if (icons.Get(ctx, registry, recipe.Output) is { } icon)
@@ -31,6 +33,7 @@ internal sealed class RecipeRow(BlockRegistry registry, HotbarIcons icons)
                 text.ColoredLabel(Color32.FromGray(170), T(usesKey, string.Join(" + ", parts)));
             });
         });
+        return done;
     }
 
     private string BlockLabel(ushort id)

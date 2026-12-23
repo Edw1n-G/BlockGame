@@ -9,7 +9,13 @@ namespace EdwinCraft.Graphics.UI.Pages;
 /// <summary>Someone the player talks to, as the menu shows it.</summary>
 /// <param name="Trades">What they give (output) and want for it (inputs).</param>
 /// <param name="GoOn">Makes them say something else.</param>
-public sealed record ConversationView(string Name, string Line, IReadOnlyList<Recipe> Trades, Action GoOn);
+/// <param name="Errand">What they ask for today; null for nothing.</param>
+public sealed record ConversationView(string Name, string Line, IReadOnlyList<Recipe> Trades, Action GoOn, ErrandView? Errand = null);
+
+/// <summary>A favour someone asks for.</summary>
+/// <param name="Deal">What they want (inputs) and give (output).</param>
+/// <param name="Done">Tells them that they got it.</param>
+public sealed record ErrandView(string Line, Recipe Deal, Action Done);
 
 /// <summary>What someone says and trades.</summary>
 internal sealed class ConversationMenu(HudState hud, BlockRegistry registry, HotbarIcons icons, KeyBindings bindings) : IUiElement
@@ -30,6 +36,13 @@ internal sealed class ConversationMenu(HudState hud, BlockRegistry registry, Hot
                     menu.Label(talk.Line);
                     if (menu.Button(T("talk.go_on")).Clicked) talk.GoOn();
                     menu.Separator();
+                    if (talk.Errand is { } errand)
+                    {
+                        menu.Label(T(hud.Inventory == null ? "talk.errand.flying" : "talk.errand"));
+                        menu.Label(errand.Line);
+                        if (_row.Draw(ctx, menu, hud.Inventory, errand.Deal, T("talk.hand_over"), "talk.wants")) errand.Done();
+                        menu.Separator();
+                    }
                     if (talk.Trades.Count > 0)
                     {
                         menu.Label(T(hud.Inventory == null ? "talk.trades.flying" : "talk.trades"));

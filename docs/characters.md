@@ -213,6 +213,7 @@ Each NPC kind's `npc` block says where and when it appears; a kind without one s
 | `animal` | Animals have their own limit (ten around the player), so they never take the place of people (default false). |
 | `herd` | Most members that appear together, 1 to 8 (default 1). They stroll around one shared home, and a hit scares all of them. |
 | `voice` | Sound name of its call; default `npc_<name>`. |
+| `errands` | Favours a resident asks for, one a day, written like `trades`. Each needs a text `npc.<name>.errand.0`, `.1`, ... in `Text/de.json`. |
 | `young` | The animal has young: `{ "scale": 0.55, "head": 1.25, "grows": 1200 }` (see "Young animals"). |
 | `resident` | `true` when it may live in a house; default `false`. Every inhabited house gets one of these. |
 | `product` | What an animal gives after it was fed, e.g. `{ "block": "core:egg", "seconds": 150 }`: it lays the block on the ground. With `"into": "core:jug"` it waits until a player uses that block on it and gets the product for it; with `"with": "core:shears"` the block in the hand is kept and gives 1 to `count` pieces. One feeding gives one product. |

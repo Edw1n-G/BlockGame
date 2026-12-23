@@ -260,6 +260,7 @@ public sealed class CharacterModel
             Young = npc.Young == null ? null : YoungTraitsOf(npc.Young),
             Trades = [.. (npc.Trades ?? []).Select(Trade)],
             Product = npc.Product == null ? null : Product(npc.Product, npc.Animal ?? false),
+            Errands = [.. (npc.Errands ?? []).Select(Trade)],
         };
     }
 
@@ -285,7 +286,7 @@ public sealed class CharacterModel
     private static (string, int, (string, int)[]) Trade(TradeFile trade)
     {
         if (string.IsNullOrWhiteSpace(trade.Gives) || trade.Count < 1 || trade.Wants is not { Count: > 0 } wants || wants.Values.Any(w => w < 1))
-            throw new FormatException("an npc trade needs gives, a count above 0 and wants");
+            throw new FormatException("an npc trade or errand needs gives, a count above 0 and wants");
         return (trade.Gives.Trim().ToLowerInvariant(), trade.Count, wants.Select(w => (w.Key.Trim().ToLowerInvariant(), w.Value)).ToArray());
     }
 
@@ -409,6 +410,7 @@ public sealed class CharacterModel
         public int? Herd { get; set; }
         public string? Voice { get; set; }
         public List<TradeFile>? Trades { get; set; }
+        public List<TradeFile>? Errands { get; set; }
         public YoungFile? Young { get; set; }
         public ProductFile? Product { get; set; }
     }

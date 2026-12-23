@@ -103,6 +103,7 @@ public class StructureTests
         using var session = new EngineSession(new GameSettings { Seed = 1 });
         var generator = session.TerrainGenerator;
         var sites = Sites(session);
+        Assert.DoesNotContain(sites, s => s.Structure.Definition.Garden && generator.Structures!.InRegion(s.X >> 7, s.Z >> 7).Path.Count == 0);
         Assert.InRange(sites.Count, 8, 128);
         Assert.True(sites.Select(s => s.Structure.Definition.Name).Distinct().Count() >= 4);
         foreach (var site in sites)
@@ -156,12 +157,13 @@ public class StructureTests
         var generator = session.TerrainGenerator;
         ushort pathBlock = session.BlockRegistry.GetRoleBlock(BlockRoles.Path);
         var plants = new VegetationGenerator(generator, TreeSpecies.LoadAll());
-        int villages = 0;
+        int villages = 0, gardens = 0;
         for (int rx = -10; rx < 10; rx++) for (int rz = -10; rz < 10; rz++)
         {
             var region = generator.Structures!.InRegion(rx, rz);
             if (region.Path.Count == 0) { Assert.True(region.Sites.Length <= 1); continue; }
             villages++;
+            gardens += region.Sites.Count(s => s.Structure.Definition.Garden);
             Assert.InRange(region.Sites.Count(s => s.Residence is not null), VillagePlanner.MinHouses, VillagePlanner.MaxHouses);
             foreach (var a in region.Sites)
                 foreach (var b in region.Sites)
@@ -189,6 +191,7 @@ public class StructureTests
                     Assert.False(region.Path.TryGetValue((plant.X, plant.Z), out int y) && y + 1 == plant.Y, $"plant on the path at {plant.X} {plant.Z}");
         }
         Assert.InRange(villages, 5, 100);
+        Assert.InRange(gardens, villages / 3, villages * VillagePlanner.MaxGardens);
     }
 
     [Fact]

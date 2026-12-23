@@ -43,6 +43,8 @@ internal sealed class VillagePlanner(StructurePlacement placement, TerrainGenera
     /// <summary>Share of inhabited houses that try to become a village; steep ground stops many.</summary>
     public const float Chance = 0.6f;
     public const int MinHouses = 3, MaxHouses = 6;
+    /// <summary>Most fields beside the houses.</summary>
+    public const int MaxGardens = 3;
     /// <summary>How far from the square a house's corner may be, and the ground kept free between two buildings.</summary>
     private const int Radius = 34, Gap = 4;
     /// <summary>Largest difference between the floor of the first house and any other.</summary>
@@ -78,8 +80,24 @@ internal sealed class VillagePlanner(StructurePlacement placement, TerrainGenera
         }
         if (Houses(sites) < MinHouses) return null;
 
+        // Fields come last, into the gaps, so that they move no house.
+        var gardens = structures.Where(s => s.Definition.Garden && s.Definition.Biomes.Contains(biome)).ToList();
+        int beside = sites.Count + (int)(Fraction(first.Seed, 2) * MaxGardens) + 1;
+        if (gardens.Count > 0)
+            foreach (var (hash, x, z) in spots)
+            {
+                if (sites.Count >= beside) break;
+                TryAdd(sites, gardens[(int)((hash >> 30) % (ulong)gardens.Count)], x, z, squareX, squareZ, hash ^ 0x6A);
+            }
+
         var ground = new PathGround(placement, terrain, sites);
         var ways = ground.From(first);
+        if (sites.Any(s => s.Structure.Definition.Inhabited && !ways.Reaches(s)) && sites.RemoveAll(s => s.Structure.Definition.Garden) > 0)
+        {
+            // Perhaps a field is in the way.
+            ground = new PathGround(placement, terrain, sites);
+            ways = ground.From(first);
+        }
         sites.RemoveAll(s => !ways.Reaches(s));
         if (Houses(sites) < MinHouses) return null;
         if (centre is not null && sites.Contains(centre)) ways = ground.From(centre);

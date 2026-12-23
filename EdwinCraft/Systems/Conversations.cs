@@ -10,8 +10,7 @@ namespace EdwinCraft.Systems;
 /// <summary>
 /// Talking to people: the place button on one opens what they say and what they trade (<see cref="NpcTraits.Trades"/>).
 /// Someone who was hit does not trade until they have recovered. Inventories belong to each player's own game, so this
-/// is the same on a server. Residents also ask for favours (<see cref="Errands"/>), but not on servers, where this game
-/// does not know who lives where.
+/// is the same on a server. Residents also ask each player for favours (<see cref="Errands"/>).
 /// </summary>
 public sealed class Conversations : IGameSystem
 {
@@ -79,12 +78,13 @@ public sealed class Conversations : IGameSystem
 
     private ErrandView? ErrandOf(Entity entity)
     {
-        if (entity is not Npc { House: { } house, Health: Npc.MaxHealth }) return null;
+        ulong? home = entity switch { Npc npc => npc.House?.Seed, RemoteNpc shared => shared.House, _ => null };
+        if (home is not { } house || entity.Health != Npc.MaxHealth) return null;
         var (model, day) = (entity.Animator.Model, _day());
-        if (_errands.For(house.Seed, model.Npc.Errands.Count, day) is not { } index || Resolve([model.Npc.Errands[index]]) is not [var deal]) return null;
+        if (_errands.For(house, model.Npc.Errands.Count, day) is not { } index || Resolve([model.Npc.Errands[index]]) is not [var deal]) return null;
         return new ErrandView(UiText.T(SmallTalk.ErrandKey(model.Name, index)), deal, () =>
         {
-            _errands.Complete(house.Seed, day);
+            _errands.Complete(house, day);
             int thanks = 0;
             while (UiText.All.ContainsKey($"{SmallTalk.Thanks}.{thanks}")) thanks++;
             Open = Open! with { Line = UiText.T($"{SmallTalk.Thanks}.{_random.Next(thanks)}"), Errand = null };

@@ -162,6 +162,16 @@ public class ConversationTests
             talks = new Conversations(session.BlockRegistry, () => false, () => false, () => day, folder);
             talks.UseOf(resident)!(true);
             Assert.Null(talks.Open!.Errand);
+
+            // The one a server moves asks for the same, once the server has said where they live.
+            talks = new Conversations(session.BlockRegistry, () => false, () => false, () => day);
+            var state = new NpcState(5, "villager", default, 0, NpcAction.Idle, Npc.MaxHealth, false);
+            var shared = new RemoteNpc(People["villager"], state);
+            talks.UseOf(shared)!(true);
+            Assert.Null(talks.Open!.Errand);
+            shared.Follow(state with { House = 77 });
+            talks.UseOf(shared)!(true);
+            Assert.NotNull(talks.Open!.Errand);
         }
         finally { Directory.Delete(folder, true); }
     }

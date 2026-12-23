@@ -328,7 +328,7 @@ public class Game : IStates
         _systems.Add(new ImpactEffects(_player, world, registry, _particles));
         _systems.Add(new EatingEffects(_player, registry, _particles));
         _conversations = new Conversations(registry, () => DayCycle.Nightness(_clock.Daylight) > 0.5f, () => _clock.RainIntensity > 0.1f,
-            () => (long)(_clock.WeatherSeconds / _clock.DayLengthSeconds), _multiplayer == null ? _context.ChunkStore?.Directory : null);
+            () => (long)(_clock.WeatherSeconds / _clock.DayLengthSeconds), _context.ChunkStore?.Directory);
         _conversations.Opened += () => { if (!_paused) TogglePause(); };
         _systems.Add(_conversations);
         _systems.Add(new CookingEffects(_player, world, registry, _particles, (position, sound) => _ambience?.PlayEffect(position, sound)));

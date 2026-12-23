@@ -152,6 +152,17 @@ public static class PacketCodec
                 writer.Byte((byte)p.Names.Count);
                 foreach (string name in p.Names) writer.String(name, Protocol.MaxKindNameLength);
                 break;
+            case NpcHomesPacket p:
+                if (p.Homes.Count > Protocol.MaxNpcHomes) throw new ArgumentException($"at most {Protocol.MaxNpcHomes} homes per packet");
+                writer.UInt(p.ConnectionGeneration);
+                writer.Byte((byte)p.Homes.Count);
+                foreach (var (npc, house) in p.Homes)
+                {
+                    writer.Int(npc);
+                    writer.UInt((uint)(house >> 32));
+                    writer.UInt((uint)house);
+                }
+                break;
             case NpcSnapshotPacket p:
                 if (p.Npcs.Count > Protocol.MaxNpcsPerSnapshot) throw new ArgumentException($"at most {Protocol.MaxNpcsPerSnapshot} NPCs per snapshot");
                 writer.UInt(p.ConnectionGeneration);
@@ -269,6 +280,7 @@ public static class PacketCodec
             PacketId.NpcHit => reader.UInt(out uint ng) && reader.Int(out int npc) ? new NpcHitPacket(ng, npc) : null,
             PacketId.NpcHurt => reader.UInt(out uint qg) && reader.Int(out int puncher) && reader.Int(out int hurt) ? new NpcHurtPacket(qg, puncher, hurt) : null,
             PacketId.NpcKinds => ReadNpcKinds(ref reader),
+            PacketId.NpcHomes => ReadNpcHomes(ref reader),
             PacketId.NpcSnapshot => ReadNpcs(ref reader),
             PacketId.WorldClock => ReadWorldClock(ref reader),
             PacketId.Sleep => reader.UInt(out uint sg) ? new SleepPacket(sg) : null,
@@ -489,6 +501,19 @@ public static class PacketCodec
         for (int i = 0; i < count; i++)
             if (!r.String(Protocol.MaxKindNameLength, out names[i])) return null;
         return new NpcKindsPacket(generation, names);
+    }
+
+    private static NpcHomesPacket? ReadNpcHomes(ref PacketReader r)
+    {
+        if (!(r.UInt(out uint generation) && r.Byte(out byte count))) return null;
+        if (count > Protocol.MaxNpcHomes) { r.Fail($"{count} homes, at most {Protocol.MaxNpcHomes}"); return null; }
+        var homes = new (int, ulong)[count];
+        for (int i = 0; i < count; i++)
+        {
+            if (!(r.Int(out int npc) && r.UInt(out uint high) && r.UInt(out uint low))) return null;
+            homes[i] = (npc, (ulong)high << 32 | low);
+        }
+        return new NpcHomesPacket(generation, homes);
     }
 
     // One byte holds what an NPC does and these.

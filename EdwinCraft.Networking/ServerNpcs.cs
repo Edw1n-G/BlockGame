@@ -59,6 +59,23 @@ public sealed class ServerNpcs
     /// <summary>Tells a joining player that the server has the NPCs, and which kinds.</summary>
     public NpcKindsPacket KindsFor(ConnectedPlayer player) => new(player.ConnectionGeneration, _names);
 
+    // What each player has been told about homes; a player who joins again has a new generation and hears it again.
+    private readonly Dictionary<(int Player, uint Generation), HashSet<int>> _told = [];
+
+    /// <summary>The homes of the residents in a snapshot that its receiver has not heard of yet; null when there are none.</summary>
+    public NpcHomesPacket? HomesFor(ConnectedPlayer viewer, NpcSnapshotPacket snapshot)
+    {
+        var key = (viewer.PlayerId, viewer.ConnectionGeneration);
+        if (!_told.TryGetValue(key, out var told)) _told[key] = told = [];
+        var shown = snapshot.Npcs.Select(n => n.Id).ToHashSet();
+        var homes = _population.Npcs.Where(n => n.House != null && shown.Contains(n.Id) && !told.Contains(n.Id))
+            .Take(Protocol.MaxNpcHomes).Select(n => (n.Id, n.House!.Value.Seed)).ToList();
+        foreach (var (npc, _) in homes) told.Add(npc);
+        return homes.Count == 0 ? null : new NpcHomesPacket(viewer.ConnectionGeneration, homes);
+    }
+
+    public void Forget(ConnectedPlayer player) => _told.Remove((player.PlayerId, player.ConnectionGeneration));
+
     /// <summary>The NPCs around a player, the nearest ones when there are too many for one packet.</summary>
     public NpcSnapshotPacket SnapshotFor(ConnectedPlayer viewer)
     {

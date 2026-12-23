@@ -47,6 +47,7 @@ public sealed class PlayerReplicationServer : IDisposable
             Chat.Remove(player.PlayerId);
             Trees.Remove(player.PlayerId);
             Chests?.Remove(player.PlayerId);
+            Npcs?.Forget(player);
             Clock?.Remove(player.PlayerId);
             _respawnedAt.Remove(player.PlayerId);
             _belongings.Remove(player.PlayerId);
@@ -235,7 +236,12 @@ public sealed class PlayerReplicationServer : IDisposable
                 foreach (var player in Network.Players) Network.Send(player, Clock.PacketFor(player));
             Npcs?.Advance(_tick.StepSeconds, Network.Players);
             if (Npcs != null && Players.Tick % ServerNpcs.SnapshotEveryTicks == 0)
-                foreach (var player in Network.Players) Network.Send(player, Npcs.SnapshotFor(player));
+                foreach (var player in Network.Players)
+                {
+                    var snapshot = Npcs.SnapshotFor(player);
+                    if (Npcs.HomesFor(player, snapshot) is { } homes) Network.Send(player, homes);
+                    Network.Send(player, snapshot);
+                }
             if (Players.Tick % SnapshotEveryTicks == 0)
                 foreach (var player in Network.Players) Network.Send(player, Players.SnapshotFor(player));
         }

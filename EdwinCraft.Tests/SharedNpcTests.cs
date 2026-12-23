@@ -153,6 +153,30 @@ public class SharedNpcTests
     }
 
     [Fact]
+    public void PlayersHearOnceWhoLivesWhere()
+    {
+        var house = new Residence(0xFEDCBA9876543210, new(5.5f, 0, 1.5f), new(5.5f, 0, 4.5f), new(5.5f, 0, 9.5f));
+        var population = new NpcPopulation([Kind("cow", "{ \"animal\": true }"), Kind("villager", "{ \"resident\": true }")], Floor, Dry, Floor, new Random(5), housesNear: (_, _) => [house]);
+        var (npcs, _, _, joined) = Server(population, Vector3.Zero, new Vector3(3, 0, 0));
+        for (int i = 0; i < 60 * 20; i++) npcs.Advance(1 / 60.0, joined);
+        var resident = population.Npcs.Single(n => n.House != null);
+        Assert.True(population.Npcs.Count > 1);
+        var snapshot = npcs.SnapshotFor(joined[0]);
+        var homes = npcs.HomesFor(joined[0], snapshot)!;
+        Assert.Equal([(resident.Id, house.Seed)], homes.Homes);
+        Assert.Null(npcs.HomesFor(joined[0], snapshot));
+        Assert.NotNull(npcs.HomesFor(joined[1], snapshot));
+        npcs.Forget(joined[0]);
+        Assert.NotNull(npcs.HomesFor(joined[0], snapshot));
+
+        var client = new ClientNpcs();
+        client.OnPacket(npcs.KindsFor(joined[0]));
+        client.OnPacket(homes);
+        client.OnPacket(snapshot);
+        Assert.All(client.States(snapshot.ServerTick, 0), s => Assert.Equal(s.Id == resident.Id ? house.Seed : null, s.House));
+    }
+
+    [Fact]
     public void AnimalsEatFromAHandWithFoodInReach()
     {
         const ushort apple = 9, stone = 4, jug = 5;

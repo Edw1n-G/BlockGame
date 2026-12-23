@@ -1,0 +1,21 @@
+{
+  "name": "Egg",
+  "tags": [
+    "tag:block",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.1,
+    "isSolid": false,
+    "isTransparent": true,
+    "small": true,
+    "falls": true,
+    "becomes": { "block": "core:fried_egg", "seconds": 12, "over": "tag:heat" },
+    "sound": "stone"
+  },
+  "textures": {
+    "top": "core:egg_top",
+    "bottom": "core:egg",
+    "sides": "core:egg"
+  }
+}

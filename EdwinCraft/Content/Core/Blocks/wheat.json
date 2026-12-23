@@ -2,6 +2,7 @@
   "name": "Wheat",
   "tags": [
     "tag:block",
+    "tag:fodder",
     "tag:not_on_starting_hotbar"
   ],
   "properties": {

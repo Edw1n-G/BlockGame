@@ -1,0 +1,21 @@
+{
+  "name": "Fried Egg",
+  "tags": [
+    "tag:block",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.1,
+    "isSolid": false,
+    "isTransparent": true,
+    "small": true,
+    "falls": true,
+    "food": 7,
+    "sound": "leaves"
+  },
+  "textures": {
+    "top": "core:fried_egg_top",
+    "bottom": "core:fried_egg",
+    "sides": "core:fried_egg"
+  }
+}

@@ -144,19 +144,25 @@ public class SharedNpcTests
         npc.Follow(state with { Health = 0, KnockedOut = true });
         for (int i = 0; i < 60; i++) npc.Tick(1 / 60f);
         Assert.Equal((0f, 1f, true), (npc.HurtFlash, npc.Lying, npc.KnockedOut));
+
+        // Milk is taken once, also while the server's older news still shows it.
+        npc.Follow(state with { HasProduct = true });
+        Assert.True(npc.TakeProduct());
+        npc.Tick(1 / 60f);
+        Assert.False(npc.TakeProduct());
     }
 
     [Fact]
     public void AnimalsEatFromAHandWithFoodInReach()
     {
-        const ushort apple = 9, stone = 4;
-        var population = Population(Kind("cow", """{ "animal": true }"""));
+        const ushort apple = 9, stone = 4, jug = 5;
+        var population = Population(Kind("cow", """{ "animal": true, "product": { "block": "core:milk", "seconds": 1, "into": "core:jug" } }"""));
         population.MaxAnimals = 1;
         var players = new ServerPlayers(new PlayerSimulation(Floor, null, 10f), _ => new PlayerSimState(Vector3.Zero, 0, true, 0, 0, true));
         var player = Player(1);
         players.Add(player);
         var combat = new ServerCombat(players);
-        var npcs = new ServerNpcs(population, players, combat, block => block == apple);
+        var npcs = new ServerNpcs(population, players, combat, block => block == apple, block => block == jug ? "core:jug" : null);
         while (npcs.Count == 0) npcs.Advance(1 / 60.0, [player]);
         var cow = population.Npcs[0];
         bool Feeds(ushort held)
@@ -172,6 +178,17 @@ public class SharedNpcTests
         npcs.Admit(player, new NpcFeedPacket(6, cow.Id)); // Old connection.
         Assert.False(cow.IsFed);
         Assert.True(Feeds(apple));
+
+        // A second later everyone sees that she has milk, until a jug takes it.
+        bool Milk() => npcs.SnapshotFor(player).Npcs.Single(n => n.Id == cow.Id).HasProduct;
+        Assert.False(Milk());
+        for (int i = 0; i < 90; i++) npcs.Advance(1 / 60.0, [player]);
+        Assert.True(Milk());
+        players.Teleport(1, cow.Body.Position + new Vector3(1.5f, 0, 0));
+        Feeds(stone);
+        Assert.True(Milk());
+        Feeds(jug);
+        Assert.False(Milk());
     }
 
     [Fact]

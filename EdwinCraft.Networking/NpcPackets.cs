@@ -13,7 +13,7 @@ public sealed record NpcKindsPacket(uint ConnectionGeneration, IReadOnlyList<str
 }
 
 /// <summary>One NPC in a snapshot (20 bytes). <paramref name="Kind"/> is an index into <see cref="NpcKindsPacket.Names"/>, <paramref name="Yaw"/> is in radians.</summary>
-public readonly record struct WireNpc(int Id, byte Kind, Vector3 Feet, float Yaw, NpcAction Action, byte Health, bool KnockedOut);
+public readonly record struct WireNpc(int Id, byte Kind, Vector3 Feet, float Yaw, NpcAction Action, byte Health, bool KnockedOut, bool HasProduct = false);
 
 /// <summary>Server → client on its own sequenced channel: the NPCs around the receiver at <paramref name="ServerTick"/>. One that is missing is gone.</summary>
 public sealed record NpcSnapshotPacket(uint ConnectionGeneration, uint ServerTick, IReadOnlyList<WireNpc> Npcs) : Packet
@@ -27,7 +27,7 @@ public sealed record NpcHitPacket(uint ConnectionGeneration, int NpcId) : Packet
     public override PacketId Id => PacketId.NpcHit;
 }
 
-/// <summary>Client → server: the sender gives an animal the food in their hand. The server checks the hand (as told in the last input) and the reach.</summary>
+/// <summary>Client → server: the sender uses what they hold on an animal: food is given to it, a jug is filled (<see cref="NpcProduct.Into"/>). The server checks the hand (as told in the last input) and the reach.</summary>
 public sealed record NpcFeedPacket(uint ConnectionGeneration, int NpcId) : Packet
 {
     public override PacketId Id => PacketId.NpcFeed;

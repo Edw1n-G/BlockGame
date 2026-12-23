@@ -428,6 +428,9 @@ public class BlockRegistry : IDisposable
         return blockId < _definitions.Count && _definitions[blockId].Gives is { } name && _blockIdByName.TryGetValue(name, out ushort id) ? id : blockId;
     }
 
+    /// <summary>Whether animals eat the block: food, and what only they like (<c>tag:fodder</c>).</summary>
+    public bool IsFodder(ushort blockId) => GetFood(blockId) > 0 || HasTag(blockId, "tag:fodder");
+
     /// <summary>Largest <c>properties.flow</c>: a spill must stay smaller than a body that counts as endless.</summary>
     public const int MaxFlowRange = 7;
 

@@ -201,6 +201,8 @@ public sealed class FarmingTests : IDisposable
     [InlineData("raw_apple_pie", "apple_pie")]
     [InlineData("raw_berry_pie", "berry_pie")]
     [InlineData("raw_stew", "stew")]
+    [InlineData("batter", "pancakes")]
+    [InlineData("egg", "fried_egg")]
     public void FoodGetsDoneOnAStove_NotBesideIt(string raw, string done)
     {
         var rules = new BlockRules(World, Registry);
@@ -264,7 +266,7 @@ public sealed class FarmingTests : IDisposable
         float Best(ushort block) => Math.Max(Registry.GetFood(block),
             Registry.SlowChangeOf(block) is { Over: "tag:heat" } done ? Registry.GetFood(done.Into) : 0);
         var dishes = Crafting.Resolve(name => Registry.TryGetBlockId(name, out ushort id) ? id : null).Where(r => r.Inputs.Count > 1 && Best(r.Output) > 0).ToList();
-        Assert.Equal(3, dishes.Count);
+        Assert.Equal(4, dishes.Count);
         Assert.All(dishes, r => Assert.True(Best(r.Output) * r.Count > r.Inputs.Sum(i => Best(i.Block) * i.Count), Registry.GetBlockName(r.Output)));
     }
 

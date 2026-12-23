@@ -496,13 +496,98 @@ def stew_top(rng):
     return pot_top(rng, (178, 104, 44), ((240, 134, 44), (238, 206, 132), (110, 150, 60)))
 
 
+def egg(rng):
+    img = surface(rng, (232, 206, 172), 0.03)
+    for _ in range(40):
+        img[rng.integers(SIZE), rng.integers(SIZE)] *= 0.84
+    img[29:] *= 0.86
+    img[19:21] *= 1.06
+    return img
+
+
+def egg_top(rng):
+    return egg(rng)[::-1]
+
+
+def fried_egg(rng):
+    img = surface(rng, (246, 240, 226), 0.04)
+    img[27:] = surface(rng, (196, 142, 82), 0.12)[27:]
+    return img
+
+
+def fried_egg_top(rng):
+    img = surface(rng, (248, 244, 232), 0.03)
+    y, x = np.mgrid[0:SIZE, 0:SIZE] - 15.5
+    r = np.hypot(x, y)
+    img[r < 4.2] = (248, 178, 42)
+    img[13, 13:15] = (255, 226, 130)
+    img[(abs(y) > 5.6) | (abs(x) > 5.6)] *= (0.92, 0.8, 0.62)
+    return img
+
+
+def jug(rng):
+    img = surface(rng, (188, 116, 78), 0.07)
+    img[19:21] *= 1.2
+    img[21] *= 0.72
+    for x in range(9, 23):
+        img[25 + (x // 2) % 2, x] = (232, 214, 180)
+    img[30:] *= 0.82
+    return img
+
+
+def jug_top(rng):
+    img = surface(rng, (196, 122, 82), 0.06)
+    y, x = np.mgrid[0:SIZE, 0:SIZE] - 15.5
+    img[np.hypot(x, y) < 5] = (58, 34, 26)
+    return img
+
+
+def milk(rng):
+    return jug(rng)
+
+
+def milk_top(rng):
+    img = jug_top(rng)
+    y, x = np.mgrid[0:SIZE, 0:SIZE] - 15.5
+    img[np.hypot(x, y) < 5] = (246, 244, 236)
+    img[14, 13:16] = (255, 255, 255)
+    return img
+
+
+def batter(rng):
+    return pot(rng) * (1.05, 1.0, 1.0)
+
+
+def batter_top(rng):
+    img = pot_top(rng, (240, 216, 150), ((248, 228, 168),))
+    return img
+
+
+def pancakes(rng):
+    img = surface(rng, (206, 146, 72), 0.06)
+    for y in range(20, 32, 3):  # one on another
+        img[y] = np.array((244, 214, 146), float) * rng.uniform(0.94, 1.04)
+        img[(y + 1) % SIZE] *= 0.72
+    return img
+
+
+def pancakes_top(rng):
+    img = surface(rng, (212, 150, 72), 0.10)
+    y, x = np.mgrid[0:SIZE, 0:SIZE] - 15.5
+    img[(np.maximum(abs(x), abs(y)) > 5.5)] *= (1.12, 1.24, 1.4)
+    img[14:18, 14:18] = (252, 230, 128)  # butter
+    img[17, 14:18] = (226, 192, 92)
+    return img
+
+
 PICTURES = [wheat_sprouts, wheat_sprouts_top, wheat_young, wheat_young_top, wheat_green, wheat_green_top, wheat_ripe, wheat_ripe_top,
             field, wet_field, compost, compost_top, wet_compost, compost_heap, wheat_seeds, wheat, wheat_top, stove_side, stove_top, dough, dough_top,
             bread, bread_top, baked_apple, baked_apple_top, potato_sprouts, potato_sprouts_top, potato_young,
             potato_young_top, potato_ripe, potato_ripe_top, potato, potato_top, baked_potato, baked_potato_top,
             carrot_sprouts, carrot_sprouts_top, carrot_young, carrot_young_top, carrot_ripe, carrot_ripe_top, carrot, carrot_top,
             raw_apple_pie, raw_apple_pie_top, apple_pie, apple_pie_top, raw_berry_pie, raw_berry_pie_top, berry_pie, berry_pie_top,
-            raw_stew, raw_stew_top, stew, stew_top]
+            raw_stew, raw_stew_top, stew, stew_top, egg, egg_top, fried_egg, fried_egg_top, jug, jug_top, milk, milk_top,
+            batter, batter_top, pancakes, pancakes_top]
 
 
 def main():

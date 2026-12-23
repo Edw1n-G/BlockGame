@@ -4,7 +4,7 @@ using EdwinCraft.Core.Entities;
 namespace EdwinCraft.Core.Characters;
 
 /// <summary>What a server says about one of its NPCs at one moment. <paramref name="Yaw"/> is in radians.</summary>
-public readonly record struct NpcState(int Id, string Kind, Vector3 Feet, float Yaw, NpcAction Action, int Health, bool KnockedOut);
+public readonly record struct NpcState(int Id, string Kind, Vector3 Feet, float Yaw, NpcAction Action, int Health, bool KnockedOut, bool HasProduct = false);
 
 /// <summary>
 /// An NPC that a server moves: it stands where the server says and only animates here. It has no behaviour of its own
@@ -26,6 +26,21 @@ public sealed class RemoteNpc : Entity
     public int ServerId => _state.Id;
     /// <summary>Whether it is running away.</summary>
     public bool IsRunning => _state.Action == NpcAction.Run;
+    /// <summary>Whether it has something to give, see <see cref="Npc.HasProduct"/>.</summary>
+    public bool HasProduct => _state.HasProduct && _taken <= 0;
+
+    /// <summary>Seconds after taking it until the server's word counts again: older news of it may still be on the way.</summary>
+    private const float TakenSeconds = 2;
+    private float _taken;
+
+    /// <summary>Takes what it has to give, ahead of the server's news.</summary>
+    public bool TakeProduct()
+    {
+        if (!HasProduct) return false;
+        _taken = TakenSeconds;
+        return true;
+    }
+
     public override int Health => _state.Health;
     public override bool KnockedOut => _state.KnockedOut;
 
@@ -39,6 +54,7 @@ public sealed class RemoteNpc : Entity
 
     protected override void Simulate(float seconds)
     {
+        _taken = Math.Max(0, _taken - seconds);
         HurtFlash = Math.Max(0, HurtFlash - seconds * 3);
         Lying = KnockedOut ? Math.Min(1, Lying + seconds * 4) : Math.Max(0, Lying - seconds * 3);
         var moved = _state.Feet - Body.Position;

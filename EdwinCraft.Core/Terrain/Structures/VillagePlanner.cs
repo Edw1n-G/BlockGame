@@ -19,7 +19,16 @@ public sealed record StructureRegion(IReadOnlyList<StructureSite> Sites, IReadOn
         if (homes.Length < 2) return homes;
         var well = sites.FirstOrDefault(s => s.Structure.Definition.Square);
         var square = well == null ? homes[0].Garden : new Vector3(well.X + well.SizeX / 2f, well.FloorY + 1, well.Z + well.SizeZ / 2f);
-        return Array.ConvertAll(homes, h => h with { Square = square });
+        homes = Array.ConvertAll(homes, h => h with { Square = square });
+        foreach (var site in sites.Where(s => s.Structure.Definition.Garden))
+        {
+            var field = new VillageField(site.X, site.Z, site.X + site.SizeX - 1, site.Z + site.SizeZ - 1, site.FloorY + 1);
+            // The nearest one who has none yet works on it.
+            int farmer = Enumerable.Range(0, homes.Length).Where(i => homes[i].Field == null)
+                .OrderBy(i => Vector3.DistanceSquared(homes[i].Door, field.Centre)).FirstOrDefault(-1);
+            if (farmer >= 0) homes[farmer] = homes[farmer] with { Field = field };
+        }
+        return homes;
     }
 
     /// <summary>Whether a box of blocks (last ones included) holds part of a building or path.</summary>

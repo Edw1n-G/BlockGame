@@ -319,6 +319,25 @@ public sealed class FarmingTests : IDisposable
         }
     }
 
+    [Fact]
+    public void OnAServerWhatAResidentSowsGrowsForEveryone()
+    {
+        using var server = new DedicatedServer(new ServerOptions { Port = 0 }, _ => { });
+        var (x, y, z) = ((int)server.SpawnFeet.X + 2, (int)server.SpawnFeet.Y + 20, (int)server.SpawnFeet.Z);
+        var blocks = server.Replication.Blocks!;
+        blocks.Restore([new BlockChange(x, y - 1, z, Id("field")), new BlockChange(x, y, z, Id("wheat_ripe"))]);
+        blocks.Drain();
+        Assert.True(server.Fields!.IsRipe(x, y, z));
+        server.Fields.Reap(x, y, z);
+        Assert.Contains(blocks.Drain().Accepted, c => c == new BlockChange(x, y, z, Id("wheat_sprouts")));
+        Assert.True(server.Fields.IsPlant(x, y, z) && !server.Fields.IsRipe(x, y, z));
+        // Too early: it stays as it is.
+        server.Fields.Reap(x, y, z);
+        Assert.Empty(blocks.Drain().Accepted);
+        Run(server.Replication.SlowChanges!, 1000);
+        Assert.True(server.Fields.IsRipe(x, y, z));
+    }
+
     public void Dispose()
     {
         _scope.Dispose();

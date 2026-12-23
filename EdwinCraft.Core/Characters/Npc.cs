@@ -5,7 +5,7 @@ using EdwinCraft.Core.PhysicsSystem;
 namespace EdwinCraft.Core.Characters;
 
 /// <summary>What an NPC is doing, as shown by its animation. The numbers go over the network.</summary>
-public enum NpcAction : byte { Idle = 0, Walk = 1, Run = 2, Fall = 3, Swim = 4, Talk = 5, Sleep = 6 }
+public enum NpcAction : byte { Idle = 0, Walk = 1, Run = 2, Fall = 3, Swim = 4, Talk = 5, Sleep = 6, Work = 7 }
 
 /// <summary>
 /// A non-player character with retro-game behaviour: stand around, pick a direction, stroll for a few seconds,
@@ -228,6 +228,50 @@ public sealed class Npc : Entity
         _stateLeft = Math.Max(_stateLeft, 0.5f);
     }
 
+    /// <summary>Seconds it works on one plant.</summary>
+    public const float WorkSeconds = 3f;
+    private FieldTask? _task;
+    private float _workLeft;
+
+    /// <summary>The plant it goes to or works on (<see cref="VillageLife"/>).</summary>
+    public FieldTask? Task
+    {
+        get => _task;
+        internal set => (_task, _workLeft, IsWorking, WorkDone) = (value, WorkSeconds, false, false);
+    }
+    /// <summary>Whether it stands at that plant and works.</summary>
+    public bool IsWorking { get; private set; }
+    /// <summary>Whether it is done with the plant and may get another.</summary>
+    internal bool WorkDone { get; private set; }
+    /// <summary>Whether there was no way to the field; it does not try again on that day.</summary>
+    internal bool CannotWork { get; private set; }
+    internal void StopWork()
+    {
+        Task = null;
+        CannotWork = false;
+    }
+
+    private void DoWork(in FieldTask task, float seconds)
+    {
+        if (IsWorking && FlatDistance(task.Spot) > 1) IsWorking = false;
+        if (!IsWorking)
+        {
+            if (_goal != task.Spot) _noWay = 0;
+            IsWorking = WalkTo(task.Spot, comesBack: true);
+            if (_noWay > 0)
+            {
+                Task = null;
+                (CannotWork, _noWay) = (true, 0);
+                return;
+            }
+        }
+        if (!IsWorking) return;
+        Walking = false;
+        Face(task.Plant);
+        // It stops while it greets someone.
+        if (_greets <= 0) WorkDone |= (_workLeft -= seconds) <= 0;
+    }
+
     /// <summary>Its place among people who meet, by day (<see cref="VillageLife"/>); null while it is at home.</summary>
     public Meeting? Meeting { get; internal set; }
     /// <summary>Whether it stands at that place.</summary>
@@ -361,7 +405,7 @@ public sealed class Npc : Entity
 
         _airSeconds = Body.OnGround || Body.InFluid ? 0 : _airSeconds + seconds;
         Action = Body.InFluid ? NpcAction.Swim : _airSeconds > 0.15f ? NpcAction.Fall
-            : Speed <= 0.3f ? IsAsleep ? NpcAction.Sleep : _greets > 1.5f || Talks && IsMeeting ? NpcAction.Talk : NpcAction.Idle : _flee > 0 ? NpcAction.Run : NpcAction.Walk;
+            : Speed <= 0.3f ? IsAsleep ? NpcAction.Sleep : _greets > 1.5f || Talks && IsMeeting ? NpcAction.Talk : IsWorking ? NpcAction.Work : NpcAction.Idle : _flee > 0 ? NpcAction.Run : NpcAction.Walk;
         Play(Animator, Action);
         Animator.Update(seconds, Speed);
     }
@@ -377,6 +421,7 @@ public sealed class Npc : Entity
             case NpcAction.Fall: animator.Play("fall", "jump", "idle"); break;
             case NpcAction.Run: animator.Play("run", "walk", "idle"); break;
             case NpcAction.Sleep: animator.Play("sleep", "idle"); break;
+            case NpcAction.Work: animator.Play("work", "idle"); break;
             case NpcAction.Talk: animator.Play("talk", "idle"); break;
             case NpcAction.Walk: animator.Play("walk", "idle"); break;
             default: animator.Play("idle"); break;
@@ -431,7 +476,8 @@ public sealed class Npc : Entity
         else
         {
             _atDoor = false;
-            if (Meeting is { } meeting && meeting != _missed) Attend(meeting);
+            if (Task is { } task) DoWork(task, seconds);
+            else if (Meeting is { } meeting && meeting != _missed) Attend(meeting);
             else if (_goesHome || FlatDistance(house.Garden) > GardenDistance) _goesHome = !WalkTo(house.Garden);
         }
     }

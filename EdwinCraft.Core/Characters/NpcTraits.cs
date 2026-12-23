@@ -57,6 +57,9 @@ public sealed record NpcTraits
     /// <summary>What it gives after being fed; null for nothing.</summary>
     public NpcProduct? Product { get; init; }
 
+    /// <summary>Favours it asks for when it lives in a house, and what it gives for them (<see cref="Characters.Errands"/>).</summary>
+    public IReadOnlyList<(string Output, int Count, (string Block, int Count)[] Inputs)> Errands { get; init; } = [];
+
     /// <summary>Sound name of the call of a kind that sets no <see cref="Voice"/>.</summary>
     public static string VoiceOf(string kind) => "npc_" + kind;
 

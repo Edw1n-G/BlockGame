@@ -8,6 +8,11 @@
     { "gives": "core:berries", "count": 4, "wants": { "core:thorny_cactus": 1 } },
     { "gives": "core:iron_lamp", "count": 1, "wants": { "core:lantern": 4 } },
     { "gives": "core:glass", "count": 4, "wants": { "core:snow": 4, "core:berries": 2 } }
+  ], "errands": [
+    // Favours it asks for, a new one each day; the texts are npc.witch.errand.0, .1, ...
+    { "gives": "core:iron_lamp", "count": 3, "wants": { "core:thorny_cactus": 2 } },
+    { "gives": "core:tree_sapling", "count": 4, "wants": { "core:berries": 8 } },
+    { "gives": "core:glass", "count": 8, "wants": { "core:coal_ore": 3 } }
   ] },
   "walkSpeed": 0.9,
   "mesh": "witch.glb",

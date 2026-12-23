@@ -98,6 +98,8 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     public bool Lava { get; set; } = true;
     /// <summary>Put up houses and ruins from <c>Content/&lt;Namespace&gt;/Structures</c>.</summary>
     public bool Structures { get; set; } = true;
+    /// <summary>With <see cref="Structures"/>: places to discover, such as temples and old mines, where no house stands.</summary>
+    public bool Landmarks { get; set; } = true;
     /// <summary>With <see cref="Caves"/>: dig large caverns from <c>Content/&lt;Namespace&gt;/Caverns</c> with a way down from the surface.</summary>
     public bool Caverns { get; set; } = true;
 
@@ -204,6 +206,7 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
                 Ores = this.Ores,
                 Lava = this.Lava,
                 Structures = this.Structures,
+                Landmarks = this.Landmarks,
                 Caverns = this.Caverns,
                 Biomes = this.Biomes,
                 MoreBiomes = this.MoreBiomes,

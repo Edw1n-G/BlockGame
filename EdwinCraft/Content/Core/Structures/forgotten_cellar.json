@@ -1,0 +1,128 @@
+// What is left of a house: a few stones, and a cellar nobody has emptied.
+{
+  "landmark": true,
+  "sunk": 5,
+  "weight": 0.25,
+  "biomes": ["forest", "plains", "autumn", "meadow"],
+  "foundation": "core:stone_bricks",
+  "blocks": {
+    "s": "core:stone_bricks",
+    "m": "core:mossy_stone_bricks",
+    "p": "core:polished_stone",
+    "x": "core:stone_bricks_stairs",
+    "w": "core:wood_planks",
+    "k": "core:tree_log",
+    "l": "core:lantern",
+    "t": "core:chest"
+  },
+  // What a chest may hold when it is found.
+  "loot": [
+    { "block": "core:apple", "count": 8, "chance": 0.8 },
+    { "block": "core:berries", "count": 6, "chance": 0.6 },
+    { "block": "core:lantern", "count": 2, "chance": 0.6 },
+    { "block": "core:iron_grate", "count": 5, "chance": 0.4 },
+    { "block": "core:glass", "count": 6, "chance": 0.5 },
+    { "block": "core:iron_block", "count": 1, "chance": 0.4 }
+  ],
+  "layers": [
+    [
+      "sssssmsss",
+      "spppppppm",
+      "sppppppps",
+      "sppppppps",
+      "sppppppps",
+      "sppppppps",
+      "spppppppm",
+      "mppppppps",
+      "ssmsssmss"
+    ],
+    [
+      "smssmssss",
+      "s.....kks",
+      "m.s.....s",
+      "s.s.....m",
+      "s.s.....s",
+      "s.......s",
+      "s.x.....s",
+      "s....wwwm",
+      "sssmmssss"
+    ],
+    [
+      "mmssmssms",
+      "s......ls",
+      "m.s.....s",
+      "m.s.....s",
+      "s.s.....s",
+      "s.x.....s",
+      "m.......m",
+      "m....k.ts",
+      "mssssssss"
+    ],
+    [
+      "msssmsssm",
+      "m.......s",
+      "m.s.....s",
+      "s.s.....m",
+      "s.x.....m",
+      "m.......s",
+      "m.......s",
+      "s.......s",
+      "ssmssssss"
+    ],
+    [
+      "sssmmssss",
+      "smsssssss",
+      "sssmssmms",
+      "smxsmmsss",
+      "ms.smmssm",
+      "ss.smmsss",
+      "sm.ssmsmm",
+      "ssmsmsmms",
+      "smsmsmsms"
+    ],
+    [
+      "smsmmmsms",
+      "sssmsmmms",
+      "smxsssmsm",
+      "ms.msssss",
+      "ss.msmmss",
+      "ss.smmsmm",
+      "ms.ssmmss",
+      "ssssmsssm",
+      "ssmssssss"
+    ],
+    [
+      "mm....mss",
+      "s.......m",
+      "........s",
+      "........s",
+      "s.......s",
+      "s.......m",
+      "s.......s",
+      "........s",
+      "mm.m.m.sm"
+    ],
+    [
+      "......ss.",
+      "m........",
+      ".........",
+      "........s",
+      "s........",
+      "........s",
+      "m........",
+      "........m",
+      "ss.m.s.s."
+    ],
+    [
+      ".........",
+      ".........",
+      ".........",
+      ".........",
+      "s........",
+      ".........",
+      ".........",
+      "........s",
+      "s....s.s."
+    ]
+  ]
+}

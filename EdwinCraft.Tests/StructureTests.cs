@@ -102,7 +102,7 @@ public class StructureTests
     {
         using var session = new EngineSession(new GameSettings { Seed = 1 });
         var generator = session.TerrainGenerator;
-        var sites = Sites(session);
+        var sites = Sites(session).Where(s => !s.Structure.Definition.Landmark).ToList();
         Assert.InRange(sites.Count, 8, 128);
         Assert.True(sites.Select(s => s.Structure.Definition.Name).Distinct().Count() >= 4);
         foreach (var site in sites)
@@ -196,7 +196,7 @@ public class StructureTests
     {
         using var session = new EngineSession(new GameSettings { Seed = 1 });
         using var bare = new EngineSession(new GameSettings { Seed = 1, Structures = false });
-        var site = Sites(session).First(s => s.Structure.Definition.Decay == 0 && s.SizeX > 7);
+        var site = Sites(session).First(s => s.Structure.Definition is { Decay: 0, Landmark: false } && s.SizeX > 7);
         for (int level = 1; level <= 3; level++)
         {
             int size = 16 << level;
@@ -217,7 +217,68 @@ public class StructureTests
         Assert.False(settings.Structures);
         using var session = new EngineSession(settings);
         Assert.Null(session.TerrainGenerator.Structures);
+        (WorldManifest.From(new GameSettings()) with { Landmarks = null }).ApplyTo(settings);
+        Assert.True(settings.Structures && !settings.Landmarks);
         Assert.Contains("igloo", BlockManifest.From(session.BlockRegistry).CanonicalText);
+    }
+
+    [Fact]
+    public void EveryLandmarkChestCanBeWalkedTo_ExceptTheOneUnderTheStoneCircle()
+    {
+        using var session = new EngineSession(new GameSettings());
+        var registry = session.BlockRegistry;
+        ushort chest = registry.GetRoleBlock(BlockRoles.Chest);
+        foreach (var structure in Structure.Resolve(StructureDefinition.Shipped, registry).Where(s => s.Definition.Landmark))
+        {
+            var d = structure.Definition;
+            // On level ground: what the file leaves alone is earth below and air above.
+            int At(int x, int y, int z)
+            {
+                int id = x >= 0 && z >= 0 && x < d.SizeX && z < d.SizeZ && y >= 0 && y < d.SizeY ? structure.At(x, y, z, 0) : -1;
+                return id >= 0 ? id : y <= d.Sunk ? 1 : 0;
+            }
+            bool Free(int x, int y, int z) => At(x, y, z) is var id && (id == 0 || registry.GetBlockName((ushort)id)!.StartsWith("core:door"));
+            var start = (X: d.SizeX / 2, Y: d.Sunk + 1, Z: -1);
+            var seen = new HashSet<(int X, int Y, int Z)> { start };
+            var next = new Queue<(int X, int Y, int Z)>(seen);
+            while (next.TryDequeue(out var at))
+                foreach (var (dx, dz) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+                {
+                    int x = at.X + dx, y = at.Y, z = at.Z + dz;
+                    if (x < -1 || z < -1 || x > d.SizeX || z > d.SizeZ) continue;
+                    if (!Free(x, y, z) && Free(at.X, y + 2, at.Z)) y++;
+                    if (!Free(x, y, z) || !Free(x, y + 1, z)) continue;
+                    while (y > 0 && Free(x, y - 1, z)) y--;
+                    if (at.Y - y <= 1 && seen.Add((x, y, z))) next.Enqueue((x, y, z));
+                }
+            int chests = 0;
+            for (int x = 0; x < d.SizeX; x++) for (int y = 0; y < d.SizeY; y++) for (int z = 0; z < d.SizeZ; z++)
+            {
+                if (At(x, y, z) != chest) continue;
+                chests++;
+                bool reached = seen.Any(s => Math.Abs(s.X - x) + Math.Abs(s.Z - z) == 1 && Math.Abs(s.Y - y) <= 1);
+                Assert.True(reached == (d.Name != "stone_circle"), $"{d.Name}: chest at {x},{y},{z}");
+            }
+            Assert.True(chests > 0, d.Name);
+        }
+    }
+
+    [Fact]
+    public void LandmarksStandOnlyWhereNoHouseDoes_AndTheirRoomsLieInTheRock()
+    {
+        using var session = new EngineSession(new GameSettings { Seed = 1 });
+        using var bare = new EngineSession(new GameSettings { Seed = 1, Landmarks = false });
+        var sites = Sites(session, 16);
+        var landmarks = sites.Where(s => s.Structure.Definition.Landmark).ToList();
+        // The same houses at the same places.
+        Assert.Equal(Sites(bare, 16).Select(s => (s.X, s.FloorY, s.Z, s.Structure.Definition.Name)),
+            sites.Except(landmarks).Select(s => (s.X, s.FloorY, s.Z, s.Structure.Definition.Name)));
+        Assert.True(landmarks.Count >= 40, $"{landmarks.Count} landmarks");
+        Assert.True(landmarks.DistinctBy(s => s.Structure.Definition.Name).Count() >= 8,
+            string.Join(' ', landmarks.CountBy(s => s.Structure.Definition.Name)));
+        foreach (var site in landmarks.Where(s => s.Structure.Definition.Sunk > 0).Take(6))
+            for (int x = 0; x < site.SizeX; x++) for (int z = 0; z < site.SizeZ; z++) for (int y = 0; y < site.Structure.Definition.SizeY; y++)
+                if (site.At(x, y, z) is > 0 and var id) Assert.Equal(id, Block(session.TerrainGenerator, site.X + x, site.FloorY + y, site.Z + z));
     }
 
     private readonly Dictionary<ChunkCoord, ChunkData> _chunks = [];

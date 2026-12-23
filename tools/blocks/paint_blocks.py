@@ -263,6 +263,16 @@ def ice(rng):
     return img
 
 
+def mossy_stone_bricks(rng):
+    """The same bricks with moss that starts in the joints and creeps over some of them."""
+    img = masonry(rng, (112, 112, 116), (52, 52, 56), 4, 16)
+    green = surface(rng, (86, 122, 52), 0.16)
+    patches = noise(rng, 8) + 0.6 * noise(rng, 4) + 0.3 * noise(rng, 1)
+    joint = img.mean(axis=2) < 75
+    grown = (patches > 0.22) | (joint & (patches > -0.25))
+    return np.where(grown[..., None], green, img)
+
+
 def moss(rng):
     img = surface(rng, (86, 122, 52), 0.16)
     for _ in range(90):  # little tufts
@@ -430,7 +440,7 @@ def berry(img, y, x, rng):
 
 PICTURES = [apple_side, apple_top, berries_side, berries_top, stone_bricks, polished_stone, bricks, snow_bricks, sandstone_side, sandstone_top, charred_planks, plaster,
             roof_tiles, thatch, iron_lamp, iron_grate, path, door_top, door_bottom, door,
-            dripstone, violet_crystal, teal_crystal, ice, moss, mushroom_stem, glowing_mushroom,
+            dripstone, violet_crystal, teal_crystal, ice, moss, mossy_stone_bricks, mushroom_stem, glowing_mushroom,
             dry_grass, dry_grass_side, fallen_leaves, fallen_leaves_side, petals, petals_side, mud,
             red_sand, red_rock, orange_rock, pale_rock, brown_rock]
 

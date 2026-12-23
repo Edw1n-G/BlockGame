@@ -32,6 +32,8 @@ public sealed record WorldManifest
     public bool? Lava { get; init; }
     /// <summary>Houses and ruins; null in worlds made before they existed, which stay without them.</summary>
     public bool? Structures { get; init; }
+    /// <summary>Null in worlds from before landmarks existed: they stay without them.</summary>
+    public bool? Landmarks { get; init; }
     /// <summary>Large caverns; null in worlds made before them, which stay without them.</summary>
     public bool? Caverns { get; init; }
     public bool Biomes { get; init; }
@@ -57,6 +59,7 @@ public sealed record WorldManifest
         Ores = settings.Ores,
         Lava = settings.Lava,
         Structures = settings.Structures,
+        Landmarks = settings.Landmarks,
         Caverns = settings.Caverns,
         Biomes = settings.Biomes,
         MoreBiomes = settings.MoreBiomes,
@@ -80,6 +83,7 @@ public sealed record WorldManifest
         settings.Ores = Ores ?? false;
         settings.Lava = Lava ?? false;
         settings.Structures = Structures ?? false;
+        settings.Landmarks = Landmarks ?? false;
         settings.Caverns = Caverns ?? false;
         settings.Biomes = Biomes;
         settings.MoreBiomes = MoreBiomes ?? false;
@@ -91,7 +95,7 @@ public sealed record WorldManifest
     /// new world has them all, whichever world was open before.
     /// </summary>
     public static void UseEveryFeature(GameSettings settings) =>
-        settings.NaturalTrees = settings.Ores = settings.Lava = settings.Structures = settings.Caverns = settings.MoreBiomes = true;
+        settings.NaturalTrees = settings.Ores = settings.Lava = settings.Structures = settings.Landmarks = settings.Caverns = settings.MoreBiomes = true;
 
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 

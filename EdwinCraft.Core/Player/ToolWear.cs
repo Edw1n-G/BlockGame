@@ -28,6 +28,9 @@ public sealed class ToolWear
         return inventory.TryTake(tool.Id);
     }
 
+    /// <summary>Makes the tool in use like new.</summary>
+    public void Mend(Tool tool) => _used.Remove(tool.Id);
+
     /// <summary>Uses by tool name for saving; null when nothing is worn.</summary>
     public Dictionary<string, int>? ToNames(BlockRegistry registry) => _used.Count == 0 ? null
         : _used.Where(u => registry.GetBlockName(u.Key) != null).ToDictionary(u => registry.GetBlockName(u.Key)!, u => u.Value);

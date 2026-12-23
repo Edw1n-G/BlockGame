@@ -218,6 +218,7 @@ public static class PacketCodec
                 }
                 writer.Byte(b.Slot);
                 writer.Float(b.Health);
+                writer.Float(b.Food);
                 writer.UShort((ushort)b.Wear.Count);
                 foreach (var worn in b.Wear)
                 {
@@ -452,7 +453,7 @@ public static class PacketCodec
             if (!(r.UShort(out ushort slot) && r.UShort(out ushort item) && r.UShort(out ushort number))) return null;
             stacks[i] = new WireStack(slot, item, number);
         }
-        if (!(r.Byte(out byte selected) && r.Float(out float health) && r.UShort(out ushort worn))) return null;
+        if (!(r.Byte(out byte selected) && r.Float(out float health) && r.Float(out float food) && r.UShort(out ushort worn))) return null;
         if (worn > Protocol.MaxStacks) { r.Fail($"{worn} worn tools, at most {Protocol.MaxStacks}"); return null; }
         var wear = new WireWear[worn];
         for (int i = 0; i < worn; i++)
@@ -466,7 +467,7 @@ public static class PacketCodec
             if (!(r.Int(out int x) && r.Int(out int y) && r.Int(out int z))) return null;
             bed = (x, y, z);
         }
-        return new BelongingsPacket(generation, new Belongings(stacks, selected, health, bed, wear));
+        return new BelongingsPacket(generation, new Belongings(stacks, selected, health, bed, wear, food));
     }
 
     private static PlayerListPacket? ReadPlayerList(ref PacketReader r)

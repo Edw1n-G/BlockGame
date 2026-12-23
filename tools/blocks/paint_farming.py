@@ -606,6 +606,63 @@ def shears_top(rng):
     return img
 
 
+def fishing_rod(rng):
+    img = surface(rng, (142, 98, 56), 0.12)
+    img[22:24] *= 0.7
+    img[27, 9:23] = (232, 232, 226)  # line
+    return img
+
+
+def fishing_rod_top(rng):
+    img = surface(rng, (104, 142, 170), 0.06)
+    for i in range(13):  # rod, line and float
+        img[21 - i, 10 + i // 2:12 + i // 2] = (112, 72, 38)
+    for i in range(9):
+        img[9 + i, 17 + i // 3] = (238, 238, 232)
+    img[18:20, 19:21] = (206, 48, 40)
+    img[20, 19:21] = (244, 244, 240)
+    return img
+
+
+def fish(rng, colour=(110, 146, 168), belly=(206, 216, 218)):
+    img = surface(rng, colour, 0.08)
+    img[26:] = surface(rng, belly, 0.05)[26:]
+    for y in range(20, 26, 2):  # scales
+        img[y, 9 + y % 4 // 2:23:2] *= 0.8
+    img[22:24, 20:22] = (24, 26, 30)
+    return img
+
+
+def fish_top(rng, colour=(98, 132, 156), fin=(74, 104, 130)):
+    img = surface(rng, colour, 0.08)
+    img[9:23, 15:17] = fin
+    for y in range(10, 23, 2):
+        img[y, 9 + y % 4 // 2:23:2] *= 0.82
+    return img
+
+
+def cooked_fish(rng):
+    img = fish(rng, (176, 116, 62), (222, 178, 118))
+    return img
+
+
+def cooked_fish_top(rng):
+    img = fish_top(rng, (184, 122, 64), (120, 72, 38))
+    for x in (11, 19):
+        img[11:21, x] *= 0.6
+    return img
+
+
+def apple_sapling(rng):
+    img = np.array(Image.open(TEXTURES / "tree_sapling.png").convert("RGBA"), float)
+    for y, x in ((9, 10), (13, 20), (6, 17)):
+        for dy in range(3):
+            for dx in range(3):
+                if (dy, dx) not in ((0, 0), (2, 2)):
+                    img[y + dy, x + dx] = (214 - 24 * dy, 44, 38, 255)
+    return img
+
+
 PICTURES = [wheat_sprouts, wheat_sprouts_top, wheat_young, wheat_young_top, wheat_green, wheat_green_top, wheat_ripe, wheat_ripe_top,
             field, wet_field, compost, compost_top, wet_compost, compost_heap, wheat_seeds, wheat, wheat_top, stove_side, stove_top, dough, dough_top,
             bread, bread_top, baked_apple, baked_apple_top, potato_sprouts, potato_sprouts_top, potato_young,
@@ -613,7 +670,8 @@ PICTURES = [wheat_sprouts, wheat_sprouts_top, wheat_young, wheat_young_top, whea
             carrot_sprouts, carrot_sprouts_top, carrot_young, carrot_young_top, carrot_ripe, carrot_ripe_top, carrot, carrot_top,
             raw_apple_pie, raw_apple_pie_top, apple_pie, apple_pie_top, raw_berry_pie, raw_berry_pie_top, berry_pie, berry_pie_top,
             raw_stew, raw_stew_top, stew, stew_top, egg, egg_top, fried_egg, fried_egg_top, jug, jug_top, milk, milk_top,
-            batter, batter_top, pancakes, pancakes_top, wool, shears, shears_top]
+            batter, batter_top, pancakes, pancakes_top, wool, shears, shears_top,
+            fishing_rod, fishing_rod_top, fish, fish_top, cooked_fish, cooked_fish_top, apple_sapling]
 
 
 def main():

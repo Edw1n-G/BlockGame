@@ -132,6 +132,8 @@ public class Game : IStates
         if (savedWorld is null && GameSettings.Current.MapSize == GameSettings.DefaultMapSize && GameSettings.Current.SaveDirectory is { } root &&
             Directory.Exists(ChunkStore.WorldDirectory(root, GameSettings.Current.Seed, GameSettings.Current.Worldtype)))
             GameSettings.Current.SetMapSize(GameSettings.LegacyMapSize);
+        // New worlds have hunger, whatever the world played last had.
+        GameSettings.Current.Hunger = true;
         savedWorld?.ApplyTo(GameSettings.Current);
         // An old world opened before switched the later features off, and a server's world always has them.
         if (!benchmark && (savedWorld is null || PendingJoin.Next is not null)) WorldManifest.UseEveryFeature(GameSettings.Current);
@@ -337,7 +339,9 @@ public class Game : IStates
         _systems.Add(_cameras);
         _systems.Add(new DoorLeaves(world, registry, _playerRenderer, _player, () => (DebugCamera ?? _playerCamera).Position,
             () => _characters?.Entities.All ?? [], (position, sound) => _ambience?.PlayEffect(position, sound)));
-        _systems.Add(new Fishes(world, registry, _playerRenderer, _player, () => (DebugCamera ?? _playerCamera).Position));
+        var fishes = new Fishes(world, registry, _playerRenderer, _player, () => (DebugCamera ?? _playerCamera).Position);
+        _systems.Add(fishes);
+        _systems.Add(new Fishing(_player, world, registry, _particles, fishes.Near, (position, sound) => _ambience?.PlayEffect(position, sound)));
         _weather = new Weather(world, registry, _playerRenderer, _player,
             () => (DebugCamera ?? _playerCamera).Position, _clock, () => DebugCamera != null, biomeAt);
         _systems.Add(_weather);
@@ -528,6 +532,7 @@ public class Game : IStates
             else
             {
                 _playerMovement.MovementUpdate(deltaTime);
+                _player.Health.Hunger = _context.Settings.Hunger;
                 _player.UpdateHeldActions(deltaTime);
             }
             _particles?.Update(seconds, _context.World.IsSolidForMovement, _context.World.IsFluid);
@@ -722,7 +727,7 @@ public class Game : IStates
     {
         if (_player == null || NodeEditorSession.Active?.LiveTreeApplied == true || _context?.ChunkStore is not { } store) return;
         _player.CaptureSave().TrySave(store.Directory);
-        (_world with { Difficulty = _context.Settings.Difficulty, TimeOfDay = _clock.TimeOfDay, WeatherSeconds = _clock.WeatherSeconds }).TrySave(store.Directory);
+        (_world with { Hunger = _context.Settings.Hunger, Difficulty = _context.Settings.Difficulty, TimeOfDay = _clock.TimeOfDay, WeatherSeconds = _clock.WeatherSeconds }).TrySave(store.Directory);
         foreach (var system in _systems) system.Save();
     }
 

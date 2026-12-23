@@ -203,6 +203,7 @@ public sealed class FarmingTests : IDisposable
     [InlineData("raw_stew", "stew")]
     [InlineData("batter", "pancakes")]
     [InlineData("egg", "fried_egg")]
+    [InlineData("fish", "cooked_fish")]
     public void FoodGetsDoneOnAStove_NotBesideIt(string raw, string done)
     {
         var rules = new BlockRules(World, Registry);

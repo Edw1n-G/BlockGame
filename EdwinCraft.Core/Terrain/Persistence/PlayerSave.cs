@@ -13,7 +13,7 @@ namespace EdwinCraft.Core.Terrain.Persistence;
 public sealed record PlayerSave(float X, float Y, float Z, float Yaw, float Pitch, bool Walking, string? SelectedBlock, float? TimeOfDay = null, float? Health = null,
     Dictionary<string, int>? Inventory = null, string?[]? Hotbar = null, int[]? Bed = null,
     List<Player.SavedStack>? Stacks = null, int? Slot = null,
-    Dictionary<string, int>? ToolWear = null)
+    Dictionary<string, int>? ToolWear = null, float? Food = null)
 {
     public const string FileName = "player.json";
 

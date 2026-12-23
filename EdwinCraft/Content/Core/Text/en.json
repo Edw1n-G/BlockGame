@@ -402,6 +402,7 @@
   "settings.fov": "Field of View",
   "settings.glow": "Glow (lava, lamps, sun)",
   "settings.grass_distance": "Grass Distance (blocks, 0 = off)",
+  "settings.hunger": "Hunger",
   "settings.invert_mouse_y": "Invert Mouse Y",
   "settings.lod": "Far Terrain (LOD)",
   "settings.lod_distance": "Far Terrain Detail",

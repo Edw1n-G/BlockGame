@@ -16,9 +16,9 @@ internal sealed class HotbarView(HudState hud, SlotPainter slots) : IUiElement
                     {
                         bool selected = key - 1 == hud.SelectedSlot;
                         var rect = slots.Draw(ctx, row, id, hud.CountOnBar(key - 1), Sense.Hover, key, selected).Rect;
-                        // The selected block's name floats above its slot (painted, so it never wraps or resizes the bar).
+                        // The selected block's name floats above its slot and the hearts (painted, so it never wraps or resizes the bar).
                         if (selected)
-                            row.Painter.Text(new EPos2((rect.Min.X + rect.Max.X) / 2, rect.Min.Y - 10), Align2.CenterBottom, label,
+                            row.Painter.Text(new EPos2((rect.Min.X + rect.Max.X) / 2, rect.Min.Y - 10 - SurvivalView.RowsHeight(hud)), Align2.CenterBottom, label,
                                 new FontId(14, new FontFamily.Proportional()), SlotPainter.Highlight);
                     }
                 })));

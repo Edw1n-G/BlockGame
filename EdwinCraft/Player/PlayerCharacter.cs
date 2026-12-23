@@ -168,7 +168,7 @@ public class PlayerCharacter : IDisposable
         var eye = Body?.EyePosition ?? Camera.Position;
         return new(eye.X, eye.Y, eye.Z, Camera.Yaw, Camera.Pitch, IsWalking, Registry.GetBlockName(ChosenBlockId), Health: Health.Health,
             Stacks: Inventory.ToStacks(Registry.GetBlockName), Slot: _carriedSlot, Hotbar: Hotbar.ToNames(Registry.GetBlockName),
-            Bed: Bed is { } bed ? [bed.X, bed.Y, bed.Z] : null, ToolWear: ToolWear.ToNames(Registry));
+            Bed: Bed is { } bed ? [bed.X, bed.Y, bed.Z] : null, ToolWear: ToolWear.ToNames(Registry), Food: Health.Food);
     }
 
     /// <summary>What a server keeps for this player: inventory, health, bed and worn tools.</summary>
@@ -178,7 +178,7 @@ public class PlayerCharacter : IDisposable
         for (int slot = 0; slot < Inventory.Slots.Count; slot++)
             if (Inventory.Slots[slot] is { IsEmpty: false } stack) stacks.Add(new((ushort)slot, stack.Item, (ushort)stack.Count));
         return new(stacks, (byte)_carriedSlot, Health.Health, Bed,
-            [.. ToolWear.Used.Select(u => new Networking.WireWear(u.Item, (ushort)Math.Min(u.Uses, ushort.MaxValue)))]);
+            [.. ToolWear.Used.Select(u => new Networking.WireWear(u.Item, (ushort)Math.Min(u.Uses, ushort.MaxValue)))], MathF.Ceiling(Health.Food));
     }
 
     /// <summary>Takes over what a server kept, instead of what this game had.</summary>
@@ -186,7 +186,7 @@ public class PlayerCharacter : IDisposable
     {
         Inventory.LoadStacks(kept.Stacks.Where(s => Registry.GetBlockName(s.Item) != null).Select(s => new SavedStack(s.Slot, Registry.GetBlockName(s.Item)!, s.Count)), IdOf);
         _carriedSlot = Math.Min((int)kept.Slot, Inventory.HotbarSlots - 1);
-        Health.Restore(kept.Health);
+        Health.Restore(kept.Health, kept.Food);
         _bedUnchecked = false;
         Bed = kept.Bed;
         ToolWear.LoadNames(kept.Wear.Where(w => Registry.GetBlockName(w.Item) != null).ToDictionary(w => Registry.GetBlockName(w.Item)!, w => (int)w.Uses), Registry);
@@ -204,7 +204,7 @@ public class PlayerCharacter : IDisposable
         Hotbar.LoadNames(save.Hotbar, IdOf);
         if (save.SelectedBlock != null) SelectBlock(save.SelectedBlock);
         if (save.Walking) ToggleWalkMode();
-        Health.Restore(save.Health);
+        Health.Restore(save.Health, save.Food);
         if (save.Stacks != null) Inventory.LoadStacks(save.Stacks, IdOf);
         else Inventory.LoadNames(save.Inventory, IdOf, save.Hotbar);
         ToolWear.LoadNames(save.ToolWear, Registry);
@@ -719,17 +719,17 @@ public class PlayerCharacter : IDisposable
     public event Action<ushort>? Ate;
 
     /// <summary>
-    /// A hurt walking player eats the food in the hand instead of placing it, one piece per click. Returns whether the
+    /// A hurt walking player (or a hungry one, with hunger on) eats the food in the hand instead of placing it, one piece per click. Returns whether the
     /// click is used up.
     /// </summary>
     private bool Eat(bool repeated)
     {
         ushort block = SelectedBlockId;
         if (!IsWalking || Registry.GetFood(block) is not (> 0 and var food)) return false;
-        // The last bite may heal completely; holding on would then put the next piece on the ground.
+        // The last bite may be enough; holding on would then put the next piece on the ground.
         if (repeated) return true;
-        if (Health.Health >= PlayerHealth.Max || !Inventory.TryTake(block, preferred: _carriedSlot)) return false;
-        Health.Heal(food);
+        if (!Health.CanEat || !Inventory.TryTake(block, preferred: _carriedSlot)) return false;
+        Health.Eat(food);
         Ate?.Invoke(block);
         return true;
     }
@@ -746,6 +746,20 @@ public class PlayerCharacter : IDisposable
         return true;
     }
 
+    /// <summary>
+    /// Asked first when the place button is pressed or held (then true) with a block in the hand: whoever returns true
+    /// has done something else with it, like throwing a fishing line.
+    /// </summary>
+    public event Func<ushort, bool, bool>? UseHeld;
+
+    private bool UsesHeld(bool repeated)
+    {
+        if (UseHeld == null || SelectedBlockId is not (not 0 and var held)) return false;
+        foreach (var use in UseHeld.GetInvocationList().Cast<Func<ushort, bool, bool>>())
+            if (use(held, repeated)) return true;
+        return false;
+    }
+
     private bool _placeUsedUp;
 
     private bool Use(Action<bool> use)
@@ -760,7 +774,7 @@ public class PlayerCharacter : IDisposable
         // Holding on after picking a fruit must not build with what is in the hand.
         if (repeated && _placeUsedUp) return;
         _placeUsedUp = !repeated && AimedTarget() is { Use: { } use } && Use(use);
-        if (_placeUsedUp) return;
+        if (_placeUsedUp || UsesHeld(repeated)) return;
         BlockResult hit = AimRay();
 
         if (hit.Hit)

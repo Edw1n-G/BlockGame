@@ -113,6 +113,18 @@ public static class TreePlacement
         ForPlanting(biome, trees, roll) is { } species
             ? new GeneratedPlant(WorldWrap.Block(x), y, WorldWrap.Block(z), species, roll * 2654435761u ^ 0x9E37u, maturity) : null;
 
+    /// <summary>A roll for <see cref="Planted"/> that gives a tree with this fruit; null when none grows in the biome.</summary>
+    public static uint? RollFor(string fruit, Biome biome, IReadOnlyList<TreeSpecies> trees, Random random)
+    {
+        if (!trees.Any(s => s.Fruit == fruit && s.DensityIn(biome) > 0)) return null;
+        for (int tries = 0; tries < 10_000; tries++)
+        {
+            uint roll = (uint)random.Next();
+            if (ForPlanting(biome, trees, roll)?.Fruit == fruit) return roll;
+        }
+        return null;
+    }
+
     /// <summary>The species for a sapling planted at a column: weighted by the biome's chances, else the first species.</summary>
     public static TreeSpecies? ForPlanting(Biome biome, IReadOnlyList<TreeSpecies> species, uint roll)
     {

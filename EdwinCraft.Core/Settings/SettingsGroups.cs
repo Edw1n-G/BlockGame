@@ -52,6 +52,8 @@ public interface ISessionRules
     bool CanFly { get; }
     /// <summary>How much the world hurts a walking player. Kept with the world.</summary>
     Difficulty Difficulty { get; }
+    /// <summary>Whether walking players get hungry. Kept with the world.</summary>
+    bool Hunger { get; }
     /// <summary>Where worlds are saved; null saves nothing.</summary>
     string? SaveDirectory { get; }
 }

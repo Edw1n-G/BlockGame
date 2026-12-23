@@ -41,6 +41,7 @@ public class BlockRegistry : IDisposable
         public bool Layered { get; init; }
         public float Pace { get; init; } = 1;
         public string? Sows { get; init; }
+        public string? Bears { get; init; }
         // Set once all blocks have their IDs.
         public SlowChange? Becomes { get; set; }
         public IReadOnlyList<BlockDrop>? Drops { get; set; }
@@ -348,6 +349,13 @@ public class BlockRegistry : IDisposable
         return seed < _definitions.Count ? _definitions[seed].Plant : (ushort)0;
     }
 
+    /// <summary>For a sapling of a fruit tree the fruit (<c>properties.bears</c>), else null.</summary>
+    public string? FruitOfSapling(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].Bears : null;
+    }
+
     /// <summary>What a plant on a field, in any stage, was sown with; 0 for other blocks.</summary>
     public ushort SeedOf(ushort plant)
     {
@@ -644,6 +652,7 @@ public class BlockRegistry : IDisposable
                 Layered = block.Properties?.Layered ?? false,
                 Pace = Math.Max(0, block.Properties?.Pace ?? 1),
                 Sows = NormalizeOptional(block.Properties?.Sows),
+                Bears = NormalizeOptional(block.Properties?.Bears),
                 Falls = block.Properties?.Falls ?? false,
                 FlowRange = Math.Clamp(block.Properties?.Flow ?? 0, 0, MaxFlowRange),
                 FlowSeconds = Math.Max(0.05f, block.Properties?.FlowSeconds ?? 0),

@@ -42,9 +42,11 @@ public static class BlockRoles
     public const string Path = "path";
     /// <summary>Tilled soil: what dirt and grass turn into when something is sown on them.</summary>
     public const string Field = "field";
+    /// <summary>What a player throws a line with, and what bites (see <c>Player.Angling</c>).</summary>
+    public const string FishingRod = "fishing_rod", Fish = "fish";
     /// <summary>Block a new player holds before choosing one.</summary>
     public const string StartingBlock = "starting_block";
 
     /// <summary>Every role the engine reads, for checks and documentation.</summary>
-    public static IReadOnlyList<string> All { get; } = [Dirt, Grass, Stone, Snow, Sand, Log, Leaves, Cactus, Water, Lava, Bed, Chest, Furnace, FurnaceLit, Sapling, Path, Field, StartingBlock];
+    public static IReadOnlyList<string> All { get; } = [Dirt, Grass, Stone, Snow, Sand, Log, Leaves, Cactus, Water, Lava, Bed, Chest, Furnace, FurnaceLit, Sapling, Path, Field, FishingRod, Fish, StartingBlock];
 }

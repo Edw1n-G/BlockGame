@@ -293,6 +293,14 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
             return low + top;
         }
 
+        bool HangsOver((int X, int Z) place)
+        {
+            int column = ((place.X + Yard) * side + place.Z + Yard) * span, top = 0;
+            while (top < span && solid[column + top]) top++;
+            while (top < span && !solid[column + top]) top++;
+            return top < span;
+        }
+
         for (int turn = 0; turn < 4; turn++)
         {
             var turned = site with { Turns = (site.Turns + turn) % 4 };
@@ -304,6 +312,9 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
             for (int along = 1; along < front - 1 && fits; along++)
                 for (int away = 1; away <= Yard && fits; away++)
                     fits = HeightAt(turned.Front(along, away)) is { } y && y <= floor + 1;
+            // Rock may hang over the way in.
+            for (int away = 1; away <= Yard && fits; away++)
+                fits = !HangsOver(turned.Front(front / 2, away));
             for (int x = 0; x < width && fits; x++)
                 for (int z = 0; z < depth && fits; z++)
                     fits = Height(x, z) is { } y && y >= terrain.LowestSoilY && y >= floor - fill && y <= floor + cut;

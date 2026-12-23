@@ -189,11 +189,11 @@ not saved. The "NPCs" checkbox in the settings switches them off.
 NPCs call out now and then (every 8-25 s, only within 20 blocks of the player): the game plays
 `Content/Core/Sounds/npc_<name>.wav` (or its variants `npc_<name>_0.wav`, `_1.wav`, ...) at the NPC's head.
 Kinds without such a file stay silent. The shipped voices (witch cackle, jester bells and giggle, vampire hiss,
-official clearing his throat, and the calls of cow, chicken and pig) are ElevenLabs sound effects.
+official clearing his throat, and the calls of cow, sheep, chicken and pig) are ElevenLabs sound effects.
 
 Shipped NPC kinds: `villager`, `critter`, `witch` (hunched over a staff, limps), `jester` (prances with high knees and
 raised hands, dances when idle), `vampire` (stiff glide, only the head turns), `official` (brisk walk, checks his
-watch) and two farm animals: `cow` (grazes, swishes its tail) and `chicken` (pecks, flaps when it runs or falls). The
+watch) and three farm animals: `cow` (grazes, swishes its tail), `sheep` and `chicken` (pecks, flaps when it runs or falls). The
 `critter` is a spotted pig.
 
 ### Spawning
@@ -213,11 +213,19 @@ Each NPC kind's `npc` block says where and when it appears; a kind without one s
 | `animal` | Animals have their own limit (ten around the player), so they never take the place of people (default false). |
 | `herd` | Most members that appear together, 1 to 8 (default 1). They stroll around one shared home, and a hit scares all of them. |
 | `voice` | Sound name of its call; default `npc_<name>`. |
+| `young` | The animal has young: `{ "scale": 0.55, "head": 1.25, "grows": 1200 }` (see "Young animals"). |
 | `resident` | `true` when it may live in a house; default `false`. Every inhabited house gets one of these. |
 | `trades` | What it gives and wants for it, e.g. `[ { "gives": "core:apple", "count": 6, "wants": { "core:coal_ore": 2 } } ]`. |
 
+#### Young animals
+
+A kind with a `young` block also exists as `<name>_young`: the same mesh and clips at `scale` (default 0.5) with the part
+named `head` enlarged by `head` (1 to 2, default 1.3), and the parent's voice. After `grows` seconds (default 1200) it
+becomes the grown-up. There is no file for it; `EdwinCraft --characters` shows it like any other. Young never spawn alone:
+one in five members of a wild herd is young, and two fed animals of a kind have one (see "NPCs" in Documentation.md).
+
 Shipped: villagers (most common) and the jester and official by day in open land, the witch in forests, meadows and snow,
-the vampire only at night, cows in meadows and plains, chickens there and in forests, critters everywhere. A spot that no kind fits stays empty.
+the vampire only at night, cows in meadows and plains, sheep there and in the snow, chickens in meadows, plains and forests, critters everywhere. A spot that no kind fits stays empty.
 
 ## Making a new NPC
 

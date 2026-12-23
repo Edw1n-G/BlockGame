@@ -98,6 +98,7 @@ public sealed class NpcPopulation
             if (npc.House is { } home) npc.SeeksShelter = IsShelterTime(home);
         bool night = _isNight?.Invoke() ?? false;
         foreach (var npc in _npcs) LookAround(npc, night, players, offerFood);
+        Families(seconds);
         if (_timeOfDay != null) _village.Update(seconds, _npcs, _timeOfDay());
         _untilSpawn -= seconds;
         if (_untilSpawn > 0 || _kinds.Count == 0) return;
@@ -118,6 +119,66 @@ public sealed class NpcPopulation
         }
         npc.Rests = animal && night && !disturbed;
     }
+
+    /// <summary>So many fed animals around one that has just been fed keep it from having young.</summary>
+    public const int CrowdedHerd = 16;
+    /// <summary>Young ones stay this near to the nearest grown-up of their kind, and look this far for one.</summary>
+    private const float ParentRadius = 2.5f, ParentDistance = 16f;
+    /// <summary>One in so many members of a herd in the wild is young.</summary>
+    private const int WildYoung = 5;
+    private float _untilFamilies;
+
+    // Once a second: young ones follow their elders and grow up, and two fed animals of a kind have young.
+    private void Families(float seconds)
+    {
+        if ((_untilFamilies -= seconds) > 0) return;
+        float passed = MathF.Max(1, seconds);
+        _untilFamilies = 1;
+        // Those far away grow too.
+        for (int i = 0; i < _away.Count; i++)
+            if (KindOf(_away[i]) is { Grown: not null }) _away[i] = _away[i] with { Age = _away[i].Age + passed };
+        foreach (var npc in _npcs.ToArray())
+        {
+            if (npc.Animator.Model.Grown is { } grown)
+            {
+                if (npc.Age >= grown.Npc.Young!.GrowSeconds && HasRoom(grown, npc.Body.Position)) GrowUp(npc, grown);
+                else if (Nearest(npc, ParentDistance, n => n.Animator.Model == grown) is { } parent)
+                    (npc.Home, npc.HomeRadiusOverride) = (parent.Body.Position, ParentRadius);
+                else npc.HomeRadiusOverride = null;
+            }
+            else if (npc.WantsYoung && Nearest(npc, Npc.MateDistance, n => n.WantsYoung && n.Animator.Model == npc.Animator.Model) is { } mate
+                && _npcs.Count(n => n.IsTame && HorizontalDistance(n.Body.Position, npc.Body.Position) < ParentDistance) < CrowdedHerd)
+            {
+                npc.HadYoung();
+                mate.HadYoung();
+                Spawn(npc.Animator.Model.Young!, npc.Body.Position).IsTame = true;
+            }
+        }
+    }
+
+    private Npc? Nearest(Npc to, float within, Func<Npc, bool> fits) => _npcs
+        .Where(n => n != to && fits(n) && Vector3.Distance(n.Body.Position, to.Body.Position) <= within)
+        .MinBy(n => Vector3.DistanceSquared(n.Body.Position, to.Body.Position));
+
+    // Whether a body of this kind touches no wall here; under a low roof a young one waits.
+    private bool HasRoom(CharacterModel kind, Vector3 feet)
+    {
+        float half = kind.Body.Width / 2;
+        for (int x = (int)MathF.Floor(feet.X - half); x <= (int)MathF.Floor(feet.X + half); x++)
+            for (int z = (int)MathF.Floor(feet.Z - half); z <= (int)MathF.Floor(feet.Z + half); z++)
+                for (int y = (int)MathF.Floor(feet.Y + 0.01f); y <= (int)MathF.Floor(feet.Y + kind.Body.Height); y++)
+                    if (_isSolid(x, y, z)) return false;
+        return true;
+    }
+
+    private void GrowUp(Npc young, CharacterModel kind)
+    {
+        Entities.Remove(young);
+        _npcs.Remove(young);
+        Spawn(kind, young.Body.Position).GrewFrom(young);
+    }
+
+    private CharacterModel? KindOf(TameAnimal animal) => _kinds.FirstOrDefault(k => k.Name == animal.Kind);
 
     private void SpawnAround(Vector3 playerFeet)
     {
@@ -150,24 +211,27 @@ public sealed class NpcPopulation
     private readonly List<TameAnimal> _away = [];
 
     /// <summary>Every animal someone fed, those around the players and those far from them; they do not count in <see cref="MaxAnimals"/>.</summary>
-    public IReadOnlyList<TameAnimal> Tame => [.. _away, .. _npcs.Where(n => n.IsTame).Select(n => new TameAnimal(n.Kind, n.Body.Position))];
+    public IReadOnlyList<TameAnimal> Tame => [.. _away, .. _npcs.Where(n => n.IsTame).Select(n => AsTame(n))];
 
     /// <summary>Takes over saved animals; each appears when a player comes near.</summary>
     public void RestoreTame(IEnumerable<TameAnimal> animals) => _away.AddRange(animals);
 
     private void Remember(Npc npc)
     {
-        if (npc.IsTame) _away.Add(new TameAnimal(npc.Kind, npc.Body.Position));
+        if (npc.IsTame) _away.Add(AsTame(npc));
     }
+
+    private static TameAnimal AsTame(Npc npc) => new(npc.Kind, npc.Body.Position, npc.Age);
 
     private void ReturnTame(Vector3 playerFeet) => _away.RemoveAll(animal =>
     {
-        if (HorizontalDistance(animal.Feet, playerFeet) > HouseDistance || _kinds.FirstOrDefault(k => k.Name == animal.Kind) is not { } kind) return false;
+        if (HorizontalDistance(animal.Feet, playerFeet) > HouseDistance || KindOf(animal) is not { } kind) return false;
         // Its chunk may not be loaded yet.
         if (GroundAt((int)MathF.Floor(animal.Feet.X), (int)MathF.Floor(animal.Feet.Z), (int)MathF.Floor(animal.Feet.Y) + 1, 6) is not { } feet) return false;
         // Exactly where it was, unless it was in the air.
         if (MathF.Abs(feet.Y - animal.Feet.Y) < 1) feet = animal.Feet;
-        Spawn(kind, feet).IsTame = true;
+        var npc = Spawn(kind, feet);
+        (npc.IsTame, npc.Age) = (true, animal.Age);
         return true;
     });
 
@@ -212,7 +276,7 @@ public sealed class NpcPopulation
         {
             int x = (int)MathF.Floor(feet.X) + _random.Next(-HerdSpread, HerdSpread + 1), z = (int)MathF.Floor(feet.Z) + _random.Next(-HerdSpread, HerdSpread + 1);
             if (GroundAt(x, z, (int)MathF.Floor(feet.Y) + HerdSpread, 2 * HerdSpread) is { } spot && !herd.Any(n => n.Body.Position == spot))
-                herd.Add(Spawn(kind, spot));
+                herd.Add(Spawn(kind.Young != null && _random.Next(WildYoung) == 0 ? kind.Young : kind, spot));
         }
         if (herd.Count == 1) return;
         foreach (var member in herd) (member.Herd, member.Home) = (herd, feet);
@@ -246,7 +310,7 @@ public sealed class NpcPopulation
         }
         return _kinds.Last(Fits);
 
-        bool Fits(CharacterModel kind) => (kind.Npc.Animal ? animals : people)
+        bool Fits(CharacterModel kind) => kind.Grown == null && (kind.Npc.Animal ? animals : people)
             && (biome is not { } b || kind.Npc.SpawnsIn(b)) && kind.Npc.SpawnsAt(night);
     }
 

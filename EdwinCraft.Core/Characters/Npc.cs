@@ -126,6 +126,8 @@ public sealed class Npc : Entity
     public const float WakeDistance = 2.5f;
     /// <summary>How long an animal goes on following whoever fed it.</summary>
     public const float FedSeconds = 60f;
+    /// <summary>How long it eats and takes nothing else, so that several clicks do not waste food.</summary>
+    public const float ChewSeconds = 8f;
     private const float MinDrowsySeconds = 2f, MaxDrowsySeconds = 25f;
     private float _lured, _fed, _drowsy;
     private Vector3 _food;
@@ -148,14 +150,37 @@ public sealed class Npc : Entity
     public bool IsTame { get; internal set; }
     private const float TameRadius = 5f;
 
+    /// <summary>Seconds a young one has lived.</summary>
+    public float Age { get; internal set; }
+    /// <summary>The part of its youth that a meal saves a young one.</summary>
+    public const float MealGrowth = 0.1f;
+    /// <summary>How long an animal that had young has no more, and how near two of them must be.</summary>
+    public const float FamilyRestSeconds = 300f, MateDistance = 4f;
+    private float _familyRest;
+
+    /// <summary>Whether it would have young with another one like it: grown up, just fed and without young of late.</summary>
+    internal bool WantsYoung => Animator.Model.Young != null && IsFed && _familyRest <= 0 && !KnockedOut;
+    internal void HadYoung() => _familyRest = FamilyRestSeconds;
+
+    /// <summary>Goes on as the grown-up that <paramref name="young"/> has become.</summary>
+    internal void GrewFrom(Npc young)
+    {
+        (Yaw, _heading, Home, IsTame, _fed) = (young.Yaw, young.Yaw, young.Home, young.IsTame, young._fed);
+        _familyRest = FamilyRestSeconds;
+        if (young.Herd.Count == 0) return;
+        Herd = [.. young.Herd.Select(n => n == young ? this : n)];
+        foreach (var mate in Herd) mate.Herd = Herd;
+    }
+
     /// <summary>Gives it food: it is well again and stays with the player for a while. False when it cannot eat now.</summary>
     public bool Feed()
     {
-        if (!Animator.Model.Npc.Animal || KnockedOut || _flee > 0) return false;
+        if (!Animator.Model.Npc.Animal || KnockedOut || _flee > 0 || _fed > FedSeconds - ChewSeconds) return false;
         WakeUp();
         _health = MaxHealth;
         _fed = FedSeconds;
         IsTame = true;
+        if (Animator.Model.Grown?.Npc.Young is { } youth) Age += youth.GrowSeconds * MealGrowth;
         return true;
     }
 
@@ -252,6 +277,8 @@ public sealed class Npc : Entity
         _flee = Math.Max(0, _flee - seconds);
         _noWay = Math.Max(0, _noWay - seconds);
         _greets = Math.Max(0, _greets - seconds);
+        _familyRest = Math.Max(0, _familyRest - seconds);
+        if (Animator.Model.Grown != null) Age += seconds;
         _greetsAgain = Math.Max(0, _greetsAgain - seconds);
         if (_health < MaxHealth && (_recovers -= seconds) <= 0) (_health, _recovers) = (_health + 1, RecoverSeconds);
         _stateLeft -= seconds;

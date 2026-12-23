@@ -195,6 +195,23 @@ public class StructureTests
     }
 
     [Fact]
+    public void VillagesOfOlderWorldsStayWithoutFields()
+    {
+        using var now = new EngineSession(new GameSettings { Seed = 1 });
+        using var before = new EngineSession(new GameSettings { Seed = 1, VillageFields = false });
+        int fields = 0;
+        for (int rx = -5; rx < 5; rx++) for (int rz = -5; rz < 5; rz++)
+        {
+            var old = before.TerrainGenerator.Structures!.InRegion(rx, rz).Sites;
+            var sites = now.TerrainGenerator.Structures!.InRegion(rx, rz).Sites;
+            fields += sites.Length - old.Length;
+            Assert.DoesNotContain(old, s => s.Structure.Definition.Garden);
+            Assert.Equal(sites.Where(s => !s.Structure.Definition.Garden).Select(s => (s.X, s.Z, s.Structure.Definition.Name)), old.Select(s => (s.X, s.Z, s.Structure.Definition.Name)));
+        }
+        Assert.True(fields > 0);
+    }
+
+    [Fact]
     public void FarTerrainShowsTheHouse()
     {
         using var session = new EngineSession(new GameSettings { Seed = 1 });

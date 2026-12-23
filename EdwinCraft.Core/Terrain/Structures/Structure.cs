@@ -96,8 +96,8 @@ public sealed record StructureDefinition(string Name, float Weight, float Decay,
         }
         if (file.Loot?.Any(l => string.IsNullOrWhiteSpace(l?.Block) || l.Count is < 1 or > Player.Inventory.MaxCount) == true) throw Bad($"loot needs a block and a count of 1 to {Player.Inventory.MaxCount}");
         var biomes = (file.Biomes ?? Enum.GetNames<Biome>())
-            .Select(b => Enum.TryParse(b, true, out Biome biome) ? biome : throw Bad($"unknown biome {b}")).ToHashSet();
-        return new StructureDefinition(name, Math.Max(0, file.Weight), Math.Clamp(file.Decay, 0, 1), biomes,
+            .Select(b => Enum.TryParse(b, true, out Biome biome) ? biome : throw Bad($"unknown biome {b}")).ToArray();
+        return new StructureDefinition(name, Math.Max(0, file.Weight), Math.Clamp(file.Decay, 0, 1), Generation.Biomes.Named(biomes),
             file.Foundation.Trim().ToLowerInvariant(), sizeX, sizeY, sizeZ, cells, file.Inhabited, file.Square,
             [.. (file.Loot ?? []).Select(l => l with { Block = l.Block.Trim().ToLowerInvariant() })], file.Garden);
     }

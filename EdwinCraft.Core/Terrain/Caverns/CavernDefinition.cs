@@ -96,8 +96,8 @@ public sealed record CavernDefinition(string Name, float Weight, IReadOnlySet<Bi
                 throw Bad($"a growth is 1 to {MaxGrowth} blocks long");
         }
         var biomes = (file.Biomes ?? Enum.GetNames<Biome>())
-            .Select(b => Enum.TryParse(b, true, out Biome biome) ? biome : throw Bad($"unknown biome {b}")).ToHashSet();
-        return new CavernDefinition(name, Math.Max(0, file.Weight), biomes, file.MinY, file.MaxY,
+            .Select(b => Enum.TryParse(b, true, out Biome biome) ? biome : throw Bad($"unknown biome {b}")).ToArray();
+        return new CavernDefinition(name, Math.Max(0, file.Weight), Generation.Biomes.Named(biomes), file.MinY, file.MaxY,
             Clean(file.Floor), Math.Clamp(file.FloorShare, 0, 1), Clean(file.Wall), Math.Clamp(file.WallShare, 0, 1), Clean(file.Pool), Math.Clamp(file.PoolLevel, -4, 0), Clean(file.Light),
             [.. (file.Growths ?? []).Select(g => g with { Block = Clean(g.Block), Stem = Clean(g.Stem), Chance = Math.Clamp(g.Chance, 0, 1) })]);
     }

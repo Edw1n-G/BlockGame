@@ -618,7 +618,7 @@ public class BlockRegistry : IDisposable
                 Tint = NormalizeOptional(block.Properties?.Tint),
                 Scroll = ReadScroll(block.Properties?.Scroll, fullPath),
                 Wobble = Math.Clamp(block.Properties?.Wobble ?? 0, 0, MaxWobble),
-                Ore = block.Ore == null ? null : OreVein.From(id, block.Ore, fullPath),
+                Ore = block.Ore == null ? null : OreVein.From(id, blockId, block.Ore, fullPath),
                 Tool = block.Properties?.Tool is { } tool ? Tool.From(id, tool, fullPath) : null,
                 CarriedOnly = block.Properties?.CarriedOnly == true || block.Properties?.Tool != null
             });

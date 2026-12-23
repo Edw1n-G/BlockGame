@@ -42,7 +42,7 @@ public static class TreePlacement
     private static float DensestTotal(IReadOnlyList<TreeSpecies> species)
     {
         float most = 0;
-        for (var biome = Biome.Meadow; biome <= Biome.Snowy; biome++)
+        for (var biome = Biome.Meadow; biome <= Biome.Blossom; biome++)
         {
             float total = 0;
             for (int i = 0; i < species.Count; i++) total += species[i].DensityIn(biome);

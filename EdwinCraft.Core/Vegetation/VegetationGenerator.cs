@@ -51,8 +51,7 @@ public sealed class VegetationGenerator
         _trees = species.Where(s => s.Layer == TreeLayer.Tree).ToArray();
         _shrubs = species.Where(s => s.Layer == TreeLayer.Shrub).ToArray();
         _seed = terrain.Settings.Seed;
-        int seed = _seed;
-        _biomeAt = terrain.Settings.Biomes ? (x, z) => Biomes.At(seed, x, z) : (_, _) => Biome.Meadow;
+        _biomeAt = (x, z) => Biomes.At(terrain.Settings, x, z);
     }
 
     /// <summary>Every plant of a tile, in a fixed order.</summary>

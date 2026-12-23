@@ -1,0 +1,30 @@
+// A giant of the jungle: a thick trunk, bare for most of its height, above all other crowns.
+// Sizes are in blocks (1 block = 1 m; the player is 1.8 tall) for a full-grown plant. Format: docs/trees.md.
+{
+  "form": "broadleaf",
+  "height": 30,
+  "sizeVariation": 0.18,
+  "trunkRadius": 0.85,
+  "crownBase": 0.58,
+  "leaderStart": 0.7,
+  "leaders": 4,
+  "branches": 12,
+  "branchAngle": 68,
+  "branchAngleVariation": 14,
+  "branchLength": 0.36,
+  "branchUpturn": 0.3,
+  "twigs": 6,
+  "twigAngle": 48,
+  "twigLength": 0.5,
+  "lean": 2,
+  "wobble": 6,
+  "leafSize": 2.3,
+  "leafDensity": 0.85,
+  "leaves": "broad",
+  "bark": "oak",
+  "leafColor": [0.2, 0.46, 0.16],
+  "barkColor": [0.86, 0.84, 0.78],
+  "growMinutes": 70,
+  // Chance per 8x8 block cell to stand there, per biome.
+  "biomes": {"jungle": 0.2}
+}

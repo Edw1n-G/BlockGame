@@ -71,7 +71,7 @@ public sealed class DedicatedServer : IDisposable
         {
             var species = TreeSpecies.LoadAll();
             _trunks = new SharedTrunks(_session.JobScheduler, new VegetationGenerator(_session.TerrainGenerator, species), species,
-                (x, z) => settings.Biomes ? Biomes.At(settings.Seed, x, z) : Biome.Meadow, _terrain.IsSolidBlock);
+                (x, z) => Biomes.At(settings, x, z), _terrain.IsSolidBlock);
             _terrain.ExtraSolid = _trunks.IsTrunkCell;
         }
         var spawnFeet = new Vector3(0.5f, (_terrain.SurfaceY(0, 0) ?? 100) + 0.01f, 0.5f);
@@ -116,7 +116,7 @@ public sealed class DedicatedServer : IDisposable
     // The same rules as in a local game (CharacterCast), on the server's own terrain and clocks.
     private NpcPopulation CreateNpcs(GameSettings settings)
     {
-        Biome BiomeAt(int x, int z) => Biomes.At(settings.Seed, x, z);
+        Biome BiomeAt(int x, int z) => Biomes.At(settings, x, z);
         ushort leaves = _registry.GetRoleBlock(BlockRoles.Leaves);
         return new NpcPopulation(CharacterModel.NpcKinds(CharacterModel.LoadContent()), _terrain.IsSolid, _terrain.IsFluid,
             (x, y, z) => _terrain.IsSolid(x, y, z) && (leaves == 0 || _terrain.GetBlock(x, y, z) != leaves),

@@ -110,6 +110,8 @@ public class TerrainGenerationTests
             registry.GetBlockId("core:coal_ore"),
             registry.GetBlockId("core:iron_ore"),
         };
+        foreach (var surface in EdwinCraft.Core.Terrain.Generation.BiomeSurface.Resolve(EdwinCraft.Core.Terrain.Generation.BiomeSurfaceDefinition.Shipped, registry))
+            if (surface is not null) allowed.UnionWith(surface.Layers.Append(surface.Top).Append(surface.Patch).Append(surface.Under));
 
         foreach (ChunkCoord coord in SampleCoords())
         {

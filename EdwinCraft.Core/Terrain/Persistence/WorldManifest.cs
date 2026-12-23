@@ -37,6 +37,8 @@ public sealed record WorldManifest
     /// <summary>Large caverns; null in worlds made before them, which stay without them.</summary>
     public bool? Caverns { get; init; }
     public bool Biomes { get; init; }
+    /// <summary>The biomes from savanna on; null in worlds made before them, which keep the first five.</summary>
+    public bool? MoreBiomes { get; init; }
     public bool Water { get; init; }
     /// <summary>World time of day (see DayCycle), shared by everyone in the world.</summary>
     public float? TimeOfDay { get; init; }
@@ -59,6 +61,7 @@ public sealed record WorldManifest
         Structures = settings.Structures,
         Caverns = settings.Caverns,
         Biomes = settings.Biomes,
+        MoreBiomes = settings.MoreBiomes,
         Water = settings.Water,
         TimeOfDay = timeOfDay,
         WeatherSeconds = weatherSeconds,
@@ -81,6 +84,7 @@ public sealed record WorldManifest
         settings.Structures = Structures ?? false;
         settings.Caverns = Caverns ?? false;
         settings.Biomes = Biomes;
+        settings.MoreBiomes = MoreBiomes ?? false;
         settings.Water = Water;
     }
 
@@ -89,7 +93,7 @@ public sealed record WorldManifest
     /// new world has them all, whichever world was open before.
     /// </summary>
     public static void UseEveryFeature(GameSettings settings) =>
-        settings.NaturalTrees = settings.Ores = settings.Lava = settings.Structures = settings.Caverns = true;
+        settings.NaturalTrees = settings.Ores = settings.Lava = settings.Structures = settings.Caverns = settings.MoreBiomes = true;
 
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 

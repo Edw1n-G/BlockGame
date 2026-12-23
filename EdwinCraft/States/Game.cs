@@ -253,7 +253,7 @@ public class Game : IStates
         _playerRenderer.AddPass(new EdwinCraft.Graphics.Passes.CarriedBlockPass(_gpu, _characterPass.Draws, registry));
         _player.Wrapped += offset => _particles.Shift(offset);
         Func<int, int, EdwinCraft.Core.Terrain.Generation.Biome>? biomeAt = settings.Biomes
-            ? (x, z) => EdwinCraft.Core.Terrain.Generation.Biomes.At(settings.Seed, x, z) : null;
+            ? (x, z) => EdwinCraft.Core.Terrain.Generation.Biomes.At(settings, x, z) : null;
         _characters = new CharacterCast(CharacterModel.LoadContent(), world, registry, biomeAt,
             () => DayCycle.Nightness(_clock.Daylight) > 0.5f,
             _context.TerrainGenerator.Structures is { } structures ? structures.ResidencesNear : null,
@@ -343,7 +343,7 @@ public class Game : IStates
         _systems.Add(_screenshots);
         if (_ambience is { } ambience)
             _systems.Add(new DistantSounds(world, _clock, () => (DebugCamera ?? _playerCamera).Position,
-                settings.Biomes ? (x, z) => EdwinCraft.Core.Terrain.Generation.Biomes.At(settings.Seed, x, z) : null, ambience.PlayEffect));
+                settings.Biomes ? (x, z) => EdwinCraft.Core.Terrain.Generation.Biomes.At(settings, x, z) : null, ambience.PlayEffect));
         _density = new DensityProbe(_context.NoiseCalculator);
         _systems.Add(new Birds(world, _playerRenderer, _player, () => (DebugCamera ?? _playerCamera).Position, _clock));
         // A development tool: only when "Live-Link" was chosen in the start menu.

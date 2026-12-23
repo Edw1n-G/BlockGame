@@ -86,7 +86,7 @@ public sealed class Trees : IGameSystem, IAimTarget
         _leaves = registry.GetRoleBlock(BlockRoles.Leaves);
         _sapling = registry.GetRoleBlock(BlockRoles.Sapling);
         _logHardness = _log != 0 ? registry.GetHardness(_log) : 2;
-        Func<int, int, Biome> biomeAt = settings.Biomes ? (x, z) => Biomes.At(settings.Seed, x, z) : (_, _) => Biome.Meadow;
+        Func<int, int, Biome> biomeAt = (x, z) => Biomes.At(settings, x, z);
         var species = TreeSpecies.LoadAll();
         var generator = new VegetationGenerator(context.TerrainGenerator, species);
         _terrain = context.NoiseCalculator.CurrentNodeTree;

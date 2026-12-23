@@ -24,6 +24,8 @@
   { "output": "core:iron_lamp", "count": 4, "station": "core:workbench", "inputs": { "core:iron_block": 1, "core:teal_crystal": 1 } },
   { "output": "core:lantern", "count": 2, "inputs": { "core:glowing_mushroom": 1, "core:wood_planks": 1 } },
   { "output": "core:water", "count": 1, "inputs": { "core:ice": 1 } },
+  { "output": "core:glass", "count": 2, "inputs": { "core:red_sand": 2, "core:coal_ore": 1 } },
+  { "output": "core:bricks", "count": 4, "inputs": { "core:mud": 4, "core:coal_ore": 1 } },
   { "output": "core:path", "count": 4, "inputs": { "core:dirt": 3, "core:stone": 1 } },
   { "output": "core:workbench", "count": 1, "inputs": { "core:wood_planks": 4 } },
   { "output": "core:furnace", "count": 1, "inputs": { "core:stone": 8 } },

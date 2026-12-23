@@ -15,7 +15,7 @@ public sealed class BlockManifest
     /// <summary>64-bit FNV-1a hash of the manifest's canonical text (see <see cref="CanonicalText"/>).</summary>
     public ulong Fingerprint { get; }
 
-    /// <summary>One line per block: <c>id name solid|open transparent|opaque hardness light</c>, in ID order, then one per structure and cavern.</summary>
+    /// <summary>One line per block: <c>id name solid|open transparent|opaque hardness light</c>, in ID order, then one per structure, cavern and biome file.</summary>
     public string CanonicalText { get; }
 
     private BlockManifest(IReadOnlyList<string> names, string text)
@@ -41,9 +41,10 @@ public sealed class BlockManifest
                 .Append(' ').Append(registry.GetLightEmission(id))
                 .Append('\n');
         }
-        // Both sides generate the untouched terrain themselves, so they must build the same houses and caverns.
+        // Both sides generate the untouched terrain themselves, so they must build the same ground, houses and caverns.
         foreach (var structure in Terrain.Structures.StructureDefinition.Shipped) structure.AppendCanonicalText(text);
         foreach (var cavern in Terrain.Caverns.CavernDefinition.Shipped) cavern.AppendCanonicalText(text);
+        foreach (var surface in Terrain.Generation.BiomeSurfaceDefinition.Shipped) surface.AppendCanonicalText(text);
         return new BlockManifest(names, text.ToString());
     }
 

@@ -134,6 +134,7 @@ public sealed class BlockContentTests : IDisposable
         had.UnionWith(EdwinCraft.Core.Vegetation.TreeSpecies.LoadAll().Select(tree => tree.Fruit).Where(fruit => fruit != ""));
         had.UnionWith(EdwinCraft.Core.Terrain.Caverns.CavernDefinition.Shipped.SelectMany(c => c.Growths.SelectMany(g => new[] { g.Block, g.Stem })
             .Append(c.Floor).Append(c.Wall).Append(c.Light)).Where(block => block != ""));
+        had.UnionWith(EdwinCraft.Core.Terrain.Generation.BiomeSurfaceDefinition.Shipped.SelectMany(s => s.Layers.Select(l => l.Block).Append(s.Top).Append(s.Patch).Append(s.Under)).Where(block => block != ""));
         // What blocks give, what grows out of seeds, what a furnace melts and what is made of all that, until nothing new comes.
         var made = Crafting.Definitions.Select(d => (d.Output, Inputs: d.Inputs.Select(i => i.Block).Concat(d.Station is { } station ? [station] : Array.Empty<string>()).ToArray())).Concat(Smelting.Load(registry).Recipes
             .Select(r => (Output: registry.GetBlockName(r.Output)!, Inputs: new[] { registry.GetBlockName(r.Input)!, "core:furnace" }))).ToList();

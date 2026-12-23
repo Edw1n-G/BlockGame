@@ -33,7 +33,7 @@ public sealed record NpcTraits
     /// <summary>What it gives and wants for it, as block names like in a crafting recipe.</summary>
     public IReadOnlyList<Player.RecipeDefinition> Trades { get; init; } = [];
 
-    public bool SpawnsIn(Biome biome) => Biomes.Count == 0 || Biomes.Contains(biome);
+    public bool SpawnsIn(Biome biome) => Biomes.Count == 0 || Biomes.Contains(biome) || Biomes.Contains(Terrain.Generation.Biomes.Family(biome));
 
     public bool SpawnsAt(bool night) => Time switch
     {

@@ -22,6 +22,8 @@ public static class BlockDefinitionLoader
         public int VeinSize { get; set; } = 6;
         public int MinY { get; set; } = int.MinValue;
         public int MaxY { get; set; } = int.MaxValue;
+        /// <summary>Decides where the veins lie; taken from the block's name when left out.</summary>
+        public int? Seed { get; set; }
     }
 
     internal sealed class ToolFile

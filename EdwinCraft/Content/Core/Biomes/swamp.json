@@ -1,0 +1,2 @@
+// Ground of the swamp: more mud than grass. Format: Documentation.md ("Biomes").
+{ "patch": "core:mud", "patchShare": 0.55, "under": "core:mud" }

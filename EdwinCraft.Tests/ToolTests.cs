@@ -62,6 +62,19 @@ public sealed class ToolTests : IDisposable
     }
 
     [Fact]
+    public void BreakingDiamondOreGivesTheDiamond_ButTheOreCanStillBeHeldAsABlock()
+    {
+        var rules = new BlockRules(_session.World, Registry);
+        ushort ore = Registry.GetBlockId("core:diamond_ore"), iron = Registry.GetBlockId("core:iron_ore");
+        Assert.Equal(Registry.GetBlockId("core:diamond"), rules.YieldOf(ore));
+        Assert.Equal(ore, rules.ItemOf(ore));
+        Assert.Equal(iron, rules.YieldOf(iron));
+        // A burning furnace is a furnace either way.
+        ushort lit = Registry.GetBlockId("core:furnace_lit"), cold = Registry.GetBlockId("core:furnace");
+        Assert.Equal((cold, cold), (rules.ItemOf(lit), rules.YieldOf(lit)));
+    }
+
+    [Fact]
     public void AToolNeverStandsInTheWorld()
     {
         ushort tool = ToolNamed("core:iron_axe").Id, dirt = Registry.GetBlockId("core:dirt");

@@ -97,13 +97,18 @@ public class BlockSelectionTests
         ushort first = start[0];
         input.KeyDown(null!, Key.Number1, 0);
         Assert.Equal(first, player.SelectedBlockId);
-        // The wheel steps through all blocks by ID, wrapping around.
+        // The wheel steps by ID through all blocks, but not tools and materials, wrapping around.
+        ushort Beside(int id, int step)
+        {
+            do id = (id - 1 + step + placeable) % placeable + 1; while (!registry.CanStand((ushort)id));
+            return (ushort)id;
+        }
         player.CycleBlock(-1);
-        Assert.Equal(first == 1 ? placeable : first - 1, player.SelectedBlockId);
+        Assert.Equal(Beside(first, -1), player.SelectedBlockId);
         player.CycleBlock(1);
         Assert.Equal(first, player.SelectedBlockId);
         input.OnMouseWheel(mouse, new ScrollWheel(0, -1));
-        Assert.Equal(first == placeable ? 1 : first + 1, player.SelectedBlockId);
+        Assert.Equal(Beside(first, 1), player.SelectedBlockId);
         input.KeyDown(null!, Key.Number9, 0);
         Assert.Equal(start[8], player.SelectedBlockId);
 

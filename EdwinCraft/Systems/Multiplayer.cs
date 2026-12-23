@@ -76,6 +76,7 @@ public sealed class Multiplayer : IGameSystem
     private readonly World _world;
     private readonly Core.Rules.BlockRules _rules;
     private readonly List<BlockChange> _outgoing = new();
+    private readonly OwnEdits _ownEdits = new();
     // Server changes for cells whose chunk is not loaded yet, applied once it is.
     private readonly WaitingBlocks _waiting = new();
     private readonly ClientNpcs _npcs = new();
@@ -104,7 +105,9 @@ public sealed class Multiplayer : IGameSystem
 
     private void OnLocalChange(int x, int y, int z, ushort block)
     {
-        if (!_ended) _outgoing.Add(new BlockChange(x, y, z, block));
+        if (_ended) return;
+        _outgoing.Add(new BlockChange(x, y, z, block));
+        _ownEdits.Made(x, y, z);
     }
 
     /// <summary>Raised when the server reports a punch: attacker id, target id, damage.</summary>
@@ -251,7 +254,8 @@ public sealed class Multiplayer : IGameSystem
             return;
         }
         if (packet is not BlockChangesPacket changes) return;
-        foreach (var change in changes.Changes) _waiting.Add(change);
+        foreach (var change in changes.Changes)
+            if (_ownEdits.Accepts(change, changes.Handled)) _waiting.Add(change);
         _applyWaiting = true;
     }
 
@@ -285,9 +289,12 @@ public sealed class Multiplayer : IGameSystem
         _replication.Update(seconds, Sample);
         if (_outgoing.Count > 0 && _replication.Network.Welcome is { } welcome)
         {
-            foreach (var chunk in _outgoing.Chunk(Protocol.MaxBlockChangesPerPacket))
-                _replication.Network.Send(new BlockEditsPacket(welcome.ConnectionGeneration, chunk));
-            _outgoing.Clear();
+            // What does not go out now stays for the next frame: the server counts the changes, so none may be left out.
+            foreach (var chunk in _outgoing.Chunk(Protocol.MaxBlockChangesPerPacket).ToList())
+            {
+                if (_replication.Network.Send(new BlockEditsPacket(welcome.ConnectionGeneration, chunk)) != SendResult.Sent) break;
+                _outgoing.RemoveRange(0, chunk.Length);
+            }
         }
         // Once for all packets of this frame (joining brings hundreds), and as chunks load over time, about four times a second.
         _sinceWaitingCheck += seconds;

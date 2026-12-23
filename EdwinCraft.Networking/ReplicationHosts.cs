@@ -218,9 +218,9 @@ public sealed class PlayerReplicationServer : IDisposable
         var (accepted, corrections) = Blocks.Drain();
         foreach (var player in Network.Players)
         {
-            foreach (var packet in ServerBlocks.Packets(player.ConnectionGeneration, accepted)) Network.Send(player, packet);
+            foreach (var packet in ServerBlocks.Packets(player.ConnectionGeneration, Blocks.HandledOf(player.PlayerId), accepted)) Network.Send(player, packet);
             if (corrections.TryGetValue(player.PlayerId, out var mine))
-                foreach (var packet in ServerBlocks.Packets(player.ConnectionGeneration, mine)) Network.Send(player, packet);
+                foreach (var packet in ServerBlocks.Packets(player.ConnectionGeneration, Blocks.HandledOf(player.PlayerId), mine)) Network.Send(player, packet);
         }
     }
 

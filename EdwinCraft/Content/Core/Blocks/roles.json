@@ -16,5 +16,7 @@
   "sapling": "core:tree_sapling",
   "path": "core:path",
   "field": "core:field",
+  "fishing_rod": "core:fishing_rod",
+  "fish": "core:fish",
   "starting_block": "core:dirt"
 }

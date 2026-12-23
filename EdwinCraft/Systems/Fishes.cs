@@ -25,6 +25,14 @@ public sealed class Fishes : IGameSystem
         player.Wrapped += _schools.Shift;
     }
 
+    /// <summary>Whether any fish is within <paramref name="distance"/> of a place.</summary>
+    public bool Near(Vector3 place, float distance)
+    {
+        foreach (ref readonly var fish in _schools.Fishes)
+            if (Vector3.DistanceSquared(fish.Position, place) < distance * distance) return true;
+        return false;
+    }
+
     public void Update(float seconds)
     {
         // Not World.IsFluid: lava is a fluid too.

@@ -614,6 +614,9 @@ public sealed class Forest
 
     private Region? RegionOfTree(Tree tree) => _regions.GetValueOrDefault(RegionOf(tree.X, tree.Y, tree.Z));
 
+    /// <summary>A roll for <see cref="Plant"/> that gives a tree with this fruit at a column; null when none grows there.</summary>
+    public uint? RollFor(string fruit, int x, int z, Random random) => TreePlacement.RollFor(fruit, _biomeAt(x, z), _trees, random);
+
     /// <summary>
     /// Plants a sapling standing in cell (x, y, z) on the block below; the species follows the biome. False when the
     /// block below is no soil or a tree already stands within a block and a half.

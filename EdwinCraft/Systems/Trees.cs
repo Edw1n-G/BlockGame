@@ -63,6 +63,7 @@ public sealed class Trees : IGameSystem, IAimTarget
     private readonly List<Falling> _falling = [];
     private readonly List<(TreeBatchMesh, Matrix4x4)> _draws = [];
     private readonly ushort _log, _leaves, _sapling;
+    private readonly BlockRegistry _registry;
     private readonly float _logHardness;
     private float _time;
     private int _inFlight;
@@ -84,6 +85,7 @@ public sealed class Trees : IGameSystem, IAimTarget
         var registry = context.BlockRegistry;
         _log = registry.GetRoleBlock(BlockRoles.Log);
         _leaves = registry.GetRoleBlock(BlockRoles.Leaves);
+        _registry = registry;
         _sapling = registry.GetRoleBlock(BlockRoles.Sapling);
         _logHardness = _log != 0 ? registry.GetHardness(_log) : 2;
         Func<int, int, Biome> biomeAt = settings.Biomes ? (x, z) => Biomes.At(settings.Seed, x, z) : (_, _) => Biome.Meadow;
@@ -471,12 +473,13 @@ public sealed class Trees : IGameSystem, IAimTarget
     // A placed sapling becomes a young tree at once, or goes back into the inventory when nothing can grow there.
     private void OnBlockPlaced(Vector3 position, ushort block)
     {
-        if (_sapling == 0 || block != _sapling) return;
+        string? fruit = _registry.FruitOfSapling(block);
+        if (fruit == null && (_sapling == 0 || block != _sapling)) return;
         int x = (int)position.X, y = (int)position.Y, z = (int)position.Z;
         _context.World.SetBlock(x, y, z, 0);
-        uint roll = (uint)Random.Shared.Next();
-        if (Forest.Plant(x, y, z, roll)) Send(new TreeEvent(TreeEventKind.Plant, x, y, z, roll));
-        else if (_player.IsWalking) _player.Inventory.Add(_sapling);
+        uint? rolled = fruit == null ? (uint)Random.Shared.Next() : Forest.RollFor(fruit, x, z, Random.Shared);
+        if (rolled is { } roll && Forest.Plant(x, y, z, roll)) Send(new TreeEvent(TreeEventKind.Plant, x, y, z, roll));
+        else if (_player.IsWalking) _player.Inventory.Add(block);
     }
 
     // ---- drawing ----

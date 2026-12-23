@@ -89,6 +89,7 @@ public class TerrainGenerationTests
             registry.GetBlockId("core:water"),
             registry.GetBlockId("core:coal_ore"),
             registry.GetBlockId("core:iron_ore"),
+            registry.GetBlockId("core:diamond_ore"),
         };
 
         foreach (ChunkCoord coord in SampleCoords())

@@ -131,6 +131,8 @@ public sealed class BlockContentTests : IDisposable
         var had = BlockRoles.All.Where(role => role is not (BlockRoles.Bed or BlockRoles.Lava or BlockRoles.Water or BlockRoles.Furnace or BlockRoles.FurnaceLit))
             .Select(role => registry.GetBlockName(registry.GetRoleBlock(role))!).ToHashSet();
         had.UnionWith(registry.Ores.Select(ore => registry.GetBlockName(ore.BlockId)!));
+        // Some ores give what is in them, not themselves.
+        had.UnionWith(registry.Ores.Select(ore => registry.GetBlockName(registry.GetGiven(ore.BlockId))!));
         had.UnionWith(EdwinCraft.Core.Vegetation.TreeSpecies.LoadAll().Select(tree => tree.Fruit).Where(fruit => fruit != ""));
         // A furnace melts what fits into it, as soon as one can be made.
         var made = Crafting.Definitions.Select(d => (d.Output, Inputs: d.Inputs.Select(i => i.Block).Concat(d.Station is { } station ? [station] : Array.Empty<string>()).ToArray())).Concat(Smelting.Load(registry).Recipes

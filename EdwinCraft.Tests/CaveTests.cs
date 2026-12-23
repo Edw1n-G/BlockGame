@@ -112,6 +112,9 @@ public class CaveTests
         // Both ores show up in a few hundred chunks of underground.
         Assert.True(counts.GetValueOrDefault(registry.GetBlockId("core:coal_ore")) > 100, "too little coal");
         Assert.True(counts.GetValueOrDefault(registry.GetBlockId("core:iron_ore")) > 30, "too little iron");
+        // Diamonds are a find: there are some, but far fewer than iron.
+        int diamonds = counts.GetValueOrDefault(registry.GetBlockId("core:diamond_ore"));
+        Assert.InRange(diamonds, 5, counts[registry.GetBlockId("core:iron_ore")] / 3);
     }
 
     [Fact]

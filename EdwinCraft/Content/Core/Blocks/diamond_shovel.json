@@ -1,0 +1,14 @@
+{
+    "name": "Diamond Shovel",
+    "tags": [
+        "tag:tool",
+        "tag:not_on_starting_hotbar"
+    ],
+    "properties": {
+        // Breaks blocks tagged "tag:mineable_shovel" this many times faster while a walking player carries it; worn out after "uses" blocks.
+        "tool": { "kind": "shovel", "speed": 6, "uses": 1500 }
+    },
+    "textures": {
+        "sides": "core:diamond_shovel"
+    }
+}

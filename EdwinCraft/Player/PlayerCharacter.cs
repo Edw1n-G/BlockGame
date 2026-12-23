@@ -650,7 +650,7 @@ public class PlayerCharacter : IDisposable
         if (block == 0) return;
         BlockBroken?.Invoke(new Vector3(x, y, z), block);
         Rules.Break(x, y, z);
-        if (IsWalking && Rules.IsCollectable(block)) Inventory.Add(Rules.ItemOf(block));
+        if (IsWalking && Rules.IsCollectable(block)) Inventory.Add(Rules.YieldOf(block));
     }
 
     /// <summary>Raised after the player opened or closed a door, with its lowest block and whether it is open now.</summary>

@@ -23,6 +23,23 @@
   { "output": "core:iron_lamp", "count": 4, "inputs": { "core:iron_block": 1, "core:lantern": 2 } },
   { "output": "core:path", "count": 4, "inputs": { "core:dirt": 3, "core:stone": 1 } },
   { "output": "core:chest", "count": 1, "inputs": { "core:wood_planks": 8 } },
+  { "output": "core:stove", "count": 1, "inputs": { "core:bricks": 4, "core:stone": 4 } },
+  // Bakes to bread on a stove.
+  { "output": "core:dough", "count": 1, "inputs": { "core:wheat": 2 } },
+  // Rots to compost, on which plants grow faster.
+  { "output": "core:compost_heap", "count": 2, "inputs": { "core:dirt": 1, "core:tree_leaves": 6 } },
+  { "output": "core:compost_heap", "count": 2, "inputs": { "core:dirt": 1, "core:wheat_seeds": 8 } },
+  // These get done on a stove, too.
+  { "output": "core:raw_apple_pie", "count": 2, "inputs": { "core:dough": 1, "core:apple": 2 } },
+  { "output": "core:raw_berry_pie", "count": 2, "inputs": { "core:dough": 1, "core:berries": 3 } },
+  { "output": "core:raw_stew", "count": 2, "inputs": { "core:potato": 3, "core:carrot": 3 } },
+  { "output": "core:batter", "count": 2, "inputs": { "core:egg": 1, "core:milk": 1, "core:wheat": 1 } },
+  // For the milk of a fed cow.
+  { "output": "core:jug", "count": 2, "inputs": { "core:bricks": 1 } },
+  // For the wool of a fed sheep.
+  { "output": "core:shears", "count": 1, "inputs": { "core:iron_block": 1 } },
+  { "output": "core:bed", "count": 1, "inputs": { "core:wood_planks": 3, "core:wool": 2 } },
+  { "output": "core:wool_slab", "count": 2, "inputs": { "core:wool": 1 } },
   { "output": "core:door", "count": 1, "inputs": { "core:wood_planks": 6 } },
   // Two halves on each other make the whole block again, so nothing is won or lost.
   { "output": "core:wood_planks_slab", "count": 2, "inputs": { "core:wood_planks": 1 } },

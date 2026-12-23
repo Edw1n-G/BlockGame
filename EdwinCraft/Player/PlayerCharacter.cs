@@ -568,8 +568,9 @@ public class PlayerCharacter : IDisposable
         ushort block = GetBlock(x, y, z);
         if (block == 0) return;
         BlockBroken?.Invoke(new Vector3(x, y, z), block);
+        var gained = IsWalking ? Rules.Yield(x, y, z) : [];
         Rules.Break(x, y, z);
-        if (IsWalking && Rules.IsCollectable(block)) Inventory.Add(Rules.ItemOf(block));
+        foreach (var (item, count) in gained) Inventory.Add(item, count);
     }
 
     /// <summary>Raised after the player opened or closed a door, with its lowest block and whether it is open now.</summary>
@@ -636,7 +637,7 @@ public class PlayerCharacter : IDisposable
                 DoorUsed?.Invoke(new Vector3(door.X, door.Y, door.Z), !door.Open);
                 return;
             }
-            if (Eat(repeated)) return;
+            if (!Rules.StartsOn(hit, SelectedBlockId) && Eat(repeated)) return;
             if (Rules.PlacementAt(hit, SelectedBlockId, Camera.Front) is not var (placeX, placeY, placeZ, block)) return;
             // Walking players cannot place a block inside themselves, and nobody into a tree trunk.
             if (Body?.Overlaps(placeX, placeY, placeZ, Registry.ShapeOf(block)) == true) return;

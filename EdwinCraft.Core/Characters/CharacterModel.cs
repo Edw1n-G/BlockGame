@@ -31,6 +31,14 @@ public sealed class CharacterModel
     public int LookPart { get; }
     /// <summary>The welded, textured mesh when the character comes from a .glb file; null for a model built from shapes.</summary>
     public GltfMesh? Skin { get; }
+    /// <summary>The same figure as a young one, from the file's <c>npc.young</c> block; null for kinds without young.</summary>
+    public CharacterModel? Young { get; private set; }
+    /// <summary>What a young one becomes; null for everyone else.</summary>
+    public CharacterModel? Grown { get; private init; }
+    /// <summary>Size of <see cref="HeadPart"/> beside the rest of the body.</summary>
+    public float HeadScale { get; private init; } = 1;
+    /// <summary>The part that <see cref="HeadScale"/> is about, or -1.</summary>
+    public int HeadPart { get; }
     /// <summary>Per part: model space to the part's rest frame. Skinning uses <c>InverseRest[i] * Pose[i]</c>.
     /// Identity for shape-built models, whose vertices are already relative to their part.</summary>
     public IReadOnlyList<Matrix4x4> InverseRest { get; }
@@ -39,9 +47,28 @@ public sealed class CharacterModel
         IReadOnlyDictionary<string, CharacterClip> clips, int lookPart, GltfMesh? skin)
     {
         Name = name; Scale = scale; WalkSpeed = walkSpeed; Parts = parts; Clips = clips; LookPart = lookPart; Skin = skin;
+        HeadPart = PartIndex("head");
         InverseRest = skin == null
             ? parts.Select(_ => Matrix4x4.Identity).ToArray()
             : skin.JointRestPositions.Select(p => Matrix4x4.CreateTranslation(-p)).ToArray();
+    }
+
+    /// <summary>Name of the young of the kind <paramref name="name"/>: in saves, on the network and in the workbench.</summary>
+    public static string YoungName(string name) => name + "_young";
+
+    private static CharacterModel YoungOf(CharacterModel grown, YoungTraits young)
+    {
+        // Short legs take more steps.
+        var clips = grown.Clips.ToDictionary(c => c.Key, c => c.Value.WithSpeed(c.Value.Speed * young.Scale), StringComparer.Ordinal);
+        var body = grown.Body;
+        // The larger head also reaches farther.
+        float reach = young.Scale * (1 + (young.HeadScale - 1) / 2);
+        return new CharacterModel(YoungName(grown.Name), grown.Scale * young.Scale, grown.WalkSpeed, grown.Parts, clips, grown.LookPart, grown.Skin)
+        {
+            Grown = grown, HeadScale = young.HeadScale,
+            Body = new CharacterBody(body.Width * young.Scale, body.Height * reach, body.Front * reach, body.Back * young.Scale),
+            Npc = grown.Npc with { Young = null, Product = null, Voice = grown.Npc.Voice ?? NpcTraits.VoiceOf(grown.Name) },
+        };
     }
 
     public int PartIndex(string name)
@@ -82,7 +109,7 @@ public sealed class CharacterModel
         return models;
     }
 
-    /// <summary>The models that are NPCs, by name.</summary>
+    /// <summary>The models that are NPCs, by name, the young ones too.</summary>
     public static IReadOnlyList<CharacterModel> NpcKinds(IReadOnlyDictionary<string, CharacterModel> models) =>
         models.Where(m => m.Key != PlayerName).OrderBy(m => m.Key, StringComparer.Ordinal).Select(m => m.Value).ToList();
 
@@ -94,7 +121,8 @@ public sealed class CharacterModel
         foreach (string path in Directory.GetFiles(directory, "*.json").OrderBy(p => p, StringComparer.Ordinal))
         {
             string name = Path.GetFileNameWithoutExtension(path);
-            models[name] = Parse(File.ReadAllText(path), name, directory);
+            var model = models[name] = Parse(File.ReadAllText(path), name, directory);
+            if (model.Young is { } young) models[young.Name] = young;
         }
         return models;
     }
@@ -160,7 +188,9 @@ public sealed class CharacterModel
         if (file.LookPart != null && look < 0) throw new FormatException($"lookPart '{file.LookPart}' is not a part");
         float scale = file.Scale is > 0 ? file.Scale.Value : 1;
         float walk = file.WalkSpeed is > 0 ? file.WalkSpeed.Value : 1.5f;
-        return new CharacterModel(file.Name ?? name, scale, walk, parts, clips, look, skin) { Npc = Traits(file.Npc), Body = BodyOf(file.Body) };
+        var model = new CharacterModel(file.Name ?? name, scale, walk, parts, clips, look, skin) { Npc = Traits(file.Npc), Body = BodyOf(file.Body) };
+        if (model.Npc.Young is { } young) model.Young = YoungOf(model, young);
+        return model;
     }
 
     /// <summary>Folder (inside the characters folder) with the shared clip libraries named by "sharedClips".</summary>
@@ -227,7 +257,36 @@ public sealed class CharacterModel
         {
             Weight = npc.Weight ?? 1, Biomes = biomes, Time = time,
             HomeRadius = npc.HomeRadius ?? NpcTraits.Default.HomeRadius, Voice = npc.Voice, Animal = npc.Animal ?? false, Resident = npc.Resident ?? false, Herd = npc.Herd ?? 1,
+            Young = npc.Young == null ? null : YoungTraitsOf(npc.Young),
+            Trades = [.. (npc.Trades ?? []).Select(Trade)],
+            Product = npc.Product == null ? null : Product(npc.Product, npc.Animal ?? false),
         };
+    }
+
+    private static NpcProduct Product(ProductFile product, bool animal)
+    {
+        if (!animal || string.IsNullOrWhiteSpace(product.Block) || !(product.Seconds > 0))
+            throw new FormatException("an npc product needs an animal, a block and seconds above 0");
+        static string? Name(string? block) => string.IsNullOrWhiteSpace(block) ? null : block.Trim().ToLowerInvariant();
+        var made = new NpcProduct(Name(product.Block)!, product.Seconds, Name(product.Into), Name(product.With), product.Count);
+        if (made is { Into: not null, With: not null } || made.Count < 1 || made.Count > 1 && made.With == null)
+            throw new FormatException("an npc product has either into or with, and a count above 1 only with the latter");
+        return made;
+    }
+
+    private static YoungTraits YoungTraitsOf(YoungFile young)
+    {
+        if (young.Scale is not (> 0 and < 1)) throw new FormatException("npc young scale must be above 0 and below 1");
+        if (young.Head is not (>= 1 and <= 2)) throw new FormatException("npc young head must be 1 to 2");
+        if (!(young.Grows > 0)) throw new FormatException("npc young grows must be above 0");
+        return new YoungTraits(young.Scale, young.Head, young.Grows);
+    }
+
+    private static (string, int, (string, int)[]) Trade(TradeFile trade)
+    {
+        if (string.IsNullOrWhiteSpace(trade.Gives) || trade.Count < 1 || trade.Wants is not { Count: > 0 } wants || wants.Values.Any(w => w < 1))
+            throw new FormatException("an npc trade needs gives, a count above 0 and wants");
+        return (trade.Gives.Trim().ToLowerInvariant(), trade.Count, wants.Select(w => (w.Key.Trim().ToLowerInvariant(), w.Value)).ToArray());
     }
 
     private static float[] ToArray(Vector3 v) => [v.X, v.Y, v.Z];
@@ -349,6 +408,32 @@ public sealed class CharacterModel
         public bool? Resident { get; set; }
         public int? Herd { get; set; }
         public string? Voice { get; set; }
+        public List<TradeFile>? Trades { get; set; }
+        public YoungFile? Young { get; set; }
+        public ProductFile? Product { get; set; }
+    }
+
+    private sealed class ProductFile
+    {
+        public string? Block { get; set; }
+        public float Seconds { get; set; }
+        public string? Into { get; set; }
+        public string? With { get; set; }
+        public int Count { get; set; } = 1;
+    }
+
+    private sealed class YoungFile
+    {
+        public float Scale { get; set; } = 0.5f;
+        public float Head { get; set; } = 1.3f;
+        public float Grows { get; set; } = 1200;
+    }
+
+    private sealed class TradeFile
+    {
+        public string? Gives { get; set; }
+        public int Count { get; set; } = 1;
+        public Dictionary<string, int>? Wants { get; set; }
     }
 
     private sealed class PartFile
@@ -476,4 +561,7 @@ public sealed class CharacterClip(string name, float length, bool loop, float fp
     public float Speed => speed;
     /// <summary>One entry per model part; null leaves the part at rest.</summary>
     public IReadOnlyList<CharacterTrack?> Tracks => tracks;
+
+    /// <summary>The same movement for a figure that walks at another speed.</summary>
+    public CharacterClip WithSpeed(float speed) => new(name, length, loop, fps, speed, tracks);
 }

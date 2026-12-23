@@ -36,9 +36,11 @@ public static class BlockRoles
     public const string Sapling = "sapling";
     /// <summary>Ways between the houses of a village.</summary>
     public const string Path = "path";
+    /// <summary>Tilled soil: what dirt and grass turn into when something is sown on them.</summary>
+    public const string Field = "field";
     /// <summary>Block a new player holds before choosing one.</summary>
     public const string StartingBlock = "starting_block";
 
     /// <summary>Every role the engine reads, for checks and documentation.</summary>
-    public static IReadOnlyList<string> All { get; } = [Dirt, Grass, Stone, Snow, Sand, Log, Leaves, Cactus, Water, Lava, Bed, Chest, Sapling, Path, StartingBlock];
+    public static IReadOnlyList<string> All { get; } = [Dirt, Grass, Stone, Snow, Sand, Log, Leaves, Cactus, Water, Lava, Bed, Chest, Sapling, Path, Field, StartingBlock];
 }

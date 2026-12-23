@@ -15,5 +15,6 @@
   "chest": "core:chest",
   "sapling": "core:tree_sapling",
   "path": "core:path",
+  "field": "core:field",
   "starting_block": "core:dirt"
 }

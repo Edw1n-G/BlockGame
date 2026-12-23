@@ -1,6 +1,8 @@
 // A hen: pecks, looks around in jerks, flaps when it falls or runs away.
 {
-  "npc": { "weight": 3, "biomes": ["meadow", "plains", "forest"], "animal": true, "herd": 5, "homeRadius": 8 },
+  "npc": { "weight": 3, "biomes": ["meadow", "plains", "forest"], "animal": true, "herd": 5, "homeRadius": 8, "young": { "scale": 0.45, "head": 1.4 },
+    // Some minutes after being fed she lays an egg.
+    "product": { "block": "core:egg", "seconds": 150 } },
   "body": { "width": 0.35, "height": 0.65, "front": 0.3, "back": 0.3 },
   "walkSpeed": 1.2,
   "mesh": "chicken.glb",
@@ -18,6 +20,13 @@
                 { "time": 3.35, "rotate": [-28, 0, 0] }, { "time": 3.6, "rotate": [0, 0, 0] } ],
       "legR": [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 2.55, "rotate": [0, 0, 0] }, { "time": 2.75, "rotate": [-28, 0, 0] },
                 { "time": 3.35, "rotate": [-28, 0, 0] }, { "time": 3.6, "rotate": [0, 0, 0] } ]
+    } },
+    // Lies on its folded legs and breathes.
+    "sleep": { "length": 2.4, "keys": {
+      "body": [ { "time": 0, "move": [0, -0.15, 0] }, { "time": 1.2, "move": [0, -0.144, 0] } ],
+      "head": [ { "time": 0, "rotate": [25, 115, 0] } ],
+      "legL": [ { "time": 0, "rotate": [102, 0, 0] } ],
+      "legR": [ { "time": 0, "rotate": [102, 0, 0] } ]
     } },
     "walk": { "length": 0.44, "speed": 1.2, "keys": {
       "body": [ { "time": 0, "rotate": [0, 0, 5] }, { "time": 0.22, "rotate": [0, 0, -5] } ],

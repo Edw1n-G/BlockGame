@@ -1,0 +1,22 @@
+{
+  "name": "Stove",
+  "tags": [
+    "tag:block",
+    "tag:mineable_pickaxe",
+    "tag:heat",
+    "tag:not_on_starting_hotbar"
+  ],
+  // Food with "becomes" over tag:heat gets done on top of it.
+  "properties": {
+    "hardness": 1.8,
+    "isSolid": true,
+    "isTransparent": false,
+    "lightEmission": 9,
+    "sound": "stone"
+  },
+  "textures": {
+    "top": "core:stove_top",
+    "bottom": "core:bricks",
+    "sides": "core:stove_side"
+  }
+}

@@ -48,6 +48,7 @@ public sealed class PlayerReplicationServer : IDisposable
             else if (packet is BlockEditsPacket edits) Blocks?.Admit(player, edits);
             else if (packet is HitPacket hit) Combat.Admit(player, hit);
             else if (packet is NpcHitPacket npcHit) Npcs?.Admit(player, npcHit);
+            else if (packet is NpcFeedPacket feed) Npcs?.Admit(player, feed);
             else if (packet is TreeEditsPacket trees) Trees.Admit(player, trees);
             else if (packet is ChestMovePacket chest) Chests?.Admit(player, chest);
             else if (packet is SleepPacket sleep) Clock?.Sleep(player, sleep);
@@ -88,6 +89,17 @@ public sealed class PlayerReplicationServer : IDisposable
         };
     }
 
+    /// <summary>Plants and food that change over time; null until <see cref="EnableSlowChanges"/>.</summary>
+    public Core.Rules.SlowChanges? SlowChanges { get; private set; }
+
+    /// <summary>Lets plants grow and food cook in this server's world. Call it after <see cref="EnableBlocks"/>.</summary>
+    public void EnableSlowChanges(Core.Blocks.BlockRegistry registry, Func<int, int, int, ushort> getBlock)
+    {
+        var blocks = Blocks!;
+        var changes = SlowChanges = new Core.Rules.SlowChanges(registry, (x, y, z) => getBlock(x, y, z), (x, y, z, block) => blocks.Change(new BlockChange(x, y, z, block)));
+        blocks.Changed += e => changes.Notice(e.X, e.Y, e.Z, e.Block);
+    }
+
     /// <summary>The time of day and weather everyone follows; null until <see cref="EnableClock"/> (then every player keeps an own time).</summary>
     public ServerClock? Clock { get; private set; }
 
@@ -98,7 +110,10 @@ public sealed class PlayerReplicationServer : IDisposable
     public ServerNpcs? Npcs { get; private set; }
 
     /// <summary>Runs <paramref name="population"/> on this server for all players.</summary>
-    public void EnableNpcs(Core.Characters.NpcPopulation population) => Npcs = new ServerNpcs(population, Players, Combat);
+    /// <param name="isFood">Whether a block in the hand of a player lures animals.</param>
+    /// <param name="nameOf">The name of a block, for what animals give into a jug.</param>
+    public void EnableNpcs(Core.Characters.NpcPopulation population, Func<ushort, bool>? isFood = null, Func<ushort, string?>? nameOf = null) =>
+        Npcs = new ServerNpcs(population, Players, Combat, isFood, nameOf);
 
     public NetworkServer Network { get; }
     public ServerPlayers Players { get; }
@@ -127,6 +142,7 @@ public sealed class PlayerReplicationServer : IDisposable
         {
             Players.Step();
             Blocks?.Advance(_tick.StepSeconds);
+            SlowChanges?.Tick(_tick.StepSeconds);
             Chests?.Advance(_tick.StepSeconds);
             Combat.Advance(_tick.StepSeconds);
             Trees.Advance(_tick.StepSeconds);

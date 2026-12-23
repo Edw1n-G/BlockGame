@@ -79,12 +79,21 @@ public sealed class PlayerReplicationServer : IDisposable
 
     /// <summary>Lets players use the chests of this server's world. Call it after <see cref="EnableBlocks"/>.</summary>
     /// <param name="chest">The chest block.</param>
-    public void EnableChests(Core.Player.Chests chests, Func<int, int, int, ushort> getBlock, ushort chest, int blockCount)
+    /// <param name="furnace">The furnace block, cold and burning; 0 for none.</param>
+    /// <param name="smelting">What furnaces do; null for none.</param>
+    public void EnableChests(Core.Player.Chests chests, Func<int, int, int, ushort> getBlock, ushort chest, int blockCount,
+        (ushort Cold, ushort Lit) furnace = default, Core.Player.Smelting? smelting = null)
     {
-        var server = Chests = new ServerChests(chests, (x, y, z) => getBlock(x, y, z) == chest, blockCount, Players.StateOf);
+        var furnaces = furnace.Cold == 0 || smelting == null ? null : new Core.Player.Furnaces(chests, smelting, furnace.Cold, furnace.Lit,
+            (x, y, z) => getBlock(x, y, z), (x, y, z, block) => Blocks!.Change(new BlockChange(x, y, z, block)));
+        var server = Chests = new ServerChests(chests, getBlock, chest, blockCount, Players.StateOf, furnaces);
+        if (furnaces != null) furnaces.Changed += server.Refresh;
         Blocks!.Changing += (player, change) =>
         {
-            if (change.Block != chest && getBlock(change.X, change.Y, change.Z) == chest) server.Break(player, change.X, change.Y, change.Z);
+            ushort old = getBlock(change.X, change.Y, change.Z);
+            // A cold furnace and a burning one are the same furnace.
+            bool same = change.Block == old || furnaces != null && furnaces.IsFurnace(old) && furnaces.IsFurnace(change.Block);
+            if (!same && server.Holds(old)) server.Break(player, change.X, change.Y, change.Z);
         };
     }
 

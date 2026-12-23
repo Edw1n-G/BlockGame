@@ -314,9 +314,11 @@ public class PlayerCharacter : IDisposable
         return damage;
     }
 
-    private ushort ChestId => Registry.GetRoleBlock(BlockRoles.Chest);
+    // Blocks with something in them, which a walking player opens.
+    private bool Opens(ushort block) => block != 0 && (block == Registry.GetRoleBlock(BlockRoles.Chest)
+        || block == Registry.GetRoleBlock(BlockRoles.Furnace) || block == Registry.GetRoleBlock(BlockRoles.FurnaceLit));
 
-    /// <summary>Raised when a walking player uses the chest at a block.</summary>
+    /// <summary>Raised when a walking player uses the chest or furnace at a block.</summary>
     public event Action<int, int, int>? ChestUsed;
 
     private ushort BedId => Registry.GetRoleBlock(BlockRoles.Bed);
@@ -628,7 +630,7 @@ public class PlayerCharacter : IDisposable
                 SleepIn(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z);
                 return;
             }
-            if (IsWalking && ChestId != 0 && GetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z) == ChestId)
+            if (IsWalking && Opens(GetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z)))
             {
                 if (!repeated && AimedTarget() == null) ChestUsed?.Invoke(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z);
                 return;

@@ -67,8 +67,8 @@ public sealed class BlockRules
     /// <summary>Whether a broken block goes into a walking player's inventory (everything but fluids).</summary>
     public bool IsCollectable(ushort block) => block != 0 && !_registry.IsFluid(block);
 
-    /// <summary>The block a player gets for breaking or picking one: for an open door the closed one, for a hanging slab the lying one, for stairs those with the plain name.</summary>
-    public ushort ItemOf(ushort block) => _registry.SlabOf(block) is { } slab ? slab.Bottom : _registry.StairsOf(block) is { } stairs ? stairs.Item : _registry.IsDoor(block) && !_registry.IsSolid(block) ? _registry.OtherDoor(block) : block;
+    /// <summary>The block a player gets for breaking or picking one: for an open door the closed one, for a hanging slab the lying one, for stairs those with the plain name, else what the block's file says (<see cref="BlockRegistry.GetGiven"/>).</summary>
+    public ushort ItemOf(ushort block) => _registry.SlabOf(block) is { } slab ? slab.Bottom : _registry.StairsOf(block) is { } stairs ? stairs.Item : _registry.IsDoor(block) && !_registry.IsSolid(block) ? _registry.OtherDoor(block) : _registry.GetGiven(block);
 
     /// <summary>The door a block is part of, or null.</summary>
     public Door? DoorAt(int x, int y, int z) => Door.At(x, y, z, _world.GetBlockAt, _registry);

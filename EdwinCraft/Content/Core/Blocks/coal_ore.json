@@ -8,6 +8,8 @@
     "tag:ore"
   ],
   "properties": {
+    // Seconds one keeps a furnace burning.
+    "fuel": 64,
     "hardness": 3,
     "isSolid": true,
     "isTransparent": false,

@@ -271,7 +271,46 @@ def berry(img, y, x, rng):
             img[y + dy, x + dx] = np.array((74, 66, 176), float) * tone * (1.5 if (dy, dx) == (1, 1) else 1.1 - 0.12 * dy)
 
 
-PICTURES = [apple_side, apple_top, berries_side, berries_top, stone_bricks, polished_stone, bricks, snow_bricks, sandstone_side, sandstone_top, charred_planks, plaster,
+def furnace(lit):
+    """Rough stones with an arched mouth and bars in front of it; the same stones cold and burning."""
+    rng = np.random.default_rng(23)
+    img = masonry(rng, (118, 116, 114), (58, 56, 56), 4, 16)
+    for y in range(12, 29):
+        half = 8 if y > 14 else 5 + (y - 12)
+        for x in range(16 - half - 2, 16 + half + 2):
+            rim = y < 13 or y > 27 or not 16 - half <= x < 16 + half
+            if rim:
+                img[y, x] = np.array((86, 84, 84), float) * (1.25 if y < 15 else 0.9)
+                continue
+            depth = (y - 13) / 15
+            if lit:
+                flame = depth * 1.5 - 0.35 * abs(x - 15.5) / 8 + rng.uniform(-0.25, 0.25)
+                img[y, x] = np.array((255, 214, 110) if flame > 0.85 else (250, 140, 40) if flame > 0.45 else (150, 52, 20), float)
+            else:
+                img[y, x] = np.array((30, 27, 27), float) * (1 + depth * 0.5)
+    img[25:28, 9:23:4] = img[25:28, 10:23:4] = (44, 42, 44)
+    img[24, 8:24] = (64, 62, 64)
+    return img
+
+
+def furnace_side(rng):
+    return furnace(False)
+
+
+def furnace_side_lit(rng):
+    return furnace(True)
+
+
+def furnace_top(rng):
+    img = framed(surface(rng, (112, 110, 108), 0.10), 2, 1.15, 0.72)
+    y, x = np.mgrid[0:SIZE, 0:SIZE] - 15.5
+    distance = np.hypot(x, y)
+    img[distance < 8] *= 0.62  # the flue
+    img[distance < 6] = (32, 29, 29)
+    return img
+
+
+PICTURES = [furnace_side, furnace_side_lit, furnace_top, apple_side, apple_top, berries_side, berries_top, stone_bricks, polished_stone, bricks, snow_bricks, sandstone_side, sandstone_top, charred_planks, plaster,
             roof_tiles, thatch, iron_lamp, iron_grate, path, door_top, door_bottom, door]
 
 

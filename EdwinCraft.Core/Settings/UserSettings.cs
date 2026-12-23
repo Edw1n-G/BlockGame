@@ -34,6 +34,7 @@ public sealed record UserSettings
     public bool Weather { get; init; }
     /// <summary>Null in files written before NPCs existed; those keep the default (on).</summary>
     public bool? Npcs { get; init; }
+    public bool? Hunger { get; init; }
     public int FrameRate { get; init; }
     public bool VSync { get; init; }
     public bool WrapWorld { get; init; }
@@ -58,7 +59,7 @@ public sealed record UserSettings
         RenderDistance = s.RenderDistance, VerticalRenderDistance = s.VerticalRenderDistance,
         Lod = s.Lod, Lod1Distance = s.Lod1Distance, ViewDistance = s.ViewDistance, SmoothFarTerrain = s.SmoothFarTerrain, PlayerMoveSpeed = s.PlayerMoveSpeed,
         MouseSensitivity = s.MouseSensitivity, FieldOfView = s.FieldOfView, InvertMouseY = s.InvertMouseY, Seed = s.Seed, Fog = s.Fog, DayNight = s.DayNight,
-        SeeThroughWater = s.SeeThroughWater, SkyGradient = s.SkyGradient, Clouds = s.Clouds, GrassDistance = s.GrassDistance, RetroLook = s.RetroLook, Sound = s.Sound, Music = s.Music, SoundVolume = s.SoundVolume, Weather = s.Weather, Npcs = s.Npcs, FrameRate = s.FrameRate, VSync = s.VSync, WrapWorld = s.WrapWorld,
+        SeeThroughWater = s.SeeThroughWater, SkyGradient = s.SkyGradient, Clouds = s.Clouds, GrassDistance = s.GrassDistance, RetroLook = s.RetroLook, Sound = s.Sound, Music = s.Music, SoundVolume = s.SoundVolume, Weather = s.Weather, Npcs = s.Npcs, Hunger = s.Hunger, FrameRate = s.FrameRate, VSync = s.VSync, WrapWorld = s.WrapWorld,
         Worldtype = s.Worldtype == GameSettings.DefaultWorldtype ? null : s.Worldtype,
         KeyBindings = s.KeyBindings.Count == 0 ? null : new Dictionary<string, string>(s.KeyBindings),
         KeyboardFormat = s.KeyboardFormat, KeyboardIso = s.KeyboardIso,
@@ -90,6 +91,7 @@ public sealed record UserSettings
         s.SetSoundVolume(SoundVolume);
         s.Weather = Weather;
         s.Npcs = Npcs ?? true;
+        s.Hunger = Hunger ?? true;
         if (FrameRate > 0) s.SetFrameRate(FrameRate);
         s.SetVSync(VSync);
         s.WrapWorld = WrapWorld;

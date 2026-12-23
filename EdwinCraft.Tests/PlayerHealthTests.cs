@@ -120,4 +120,62 @@ public class PlayerHealthTests
         health.Restore(saved);
         Assert.Equal(expected, health.Health);
     }
+
+    private static void Wait(PlayerHealth health, float seconds)
+    {
+        for (float t = 0; t < seconds; t += 0.05f) health.Update(0.05f, 0, true, false, false);
+    }
+
+    [Fact]
+    public void HungerEmptiesTheFoodAndStarvingNeverKills()
+    {
+        var health = new PlayerHealth { Hunger = true };
+        Wait(health, PlayerHealth.HungerInterval * 5);
+        Assert.Equal(PlayerHealth.Max - 5, health.Food, 0.1f);
+        Assert.Equal(PlayerHealth.Max, health.Health);
+        Wait(health, PlayerHealth.HungerInterval * 16 + PlayerHealth.StarvingInterval * 30);
+        Assert.Equal((0, PlayerHealth.StarvedHealth), (health.Food, health.Health));
+    }
+
+    [Fact]
+    public void AHungryPlayerHealsOnlyAfterEating()
+    {
+        var health = new PlayerHealth { Hunger = true };
+        health.Restore(10, 4);
+        Wait(health, 30);
+        Assert.Equal(10, health.Health);
+        Assert.True(health.CanEat);
+        health.Eat(10);
+        Assert.Equal(10, health.Health); // food fills up first
+        float fed = health.Food;
+        Wait(health, 31);
+        Assert.InRange(health.Health, 19, 20);
+        Assert.InRange(fed - health.Food, 5, 6.5f);
+    }
+
+    [Fact]
+    public void WithoutHungerFoodStaysAndEatingHeals()
+    {
+        var health = new PlayerHealth();
+        Wait(health, 200);
+        Assert.Equal(PlayerHealth.Max, health.Food);
+        Assert.False(health.CanEat);
+        health.TakeDamage(5);
+        Assert.True(health.CanEat);
+        health.Eat(3);
+        Assert.Equal(PlayerHealth.Max - 2, health.Health);
+    }
+
+    [Theory]
+    [InlineData(null, PlayerHealth.Max)]
+    [InlineData(0f, 0f)]
+    [InlineData(7.5f, 7.5f)]
+    [InlineData(-1f, PlayerHealth.Max)]
+    [InlineData(float.NaN, PlayerHealth.Max)]
+    public void RestoreKeepsValidSavedFood(float? saved, float expected)
+    {
+        var health = new PlayerHealth();
+        health.Restore(10, saved);
+        Assert.Equal(expected, health.Food);
+    }
 }

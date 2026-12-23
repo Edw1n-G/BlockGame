@@ -45,9 +45,9 @@ internal sealed class HotbarView(HudState hud, BlockRegistry registry, HotbarIco
         }
         painter.Text(new EPos2(rect.Min.X + 4, rect.Min.Y + 2), Align2.LeftTop, key.ToString(),
             new FontId(11, new FontFamily.Proportional()), isSelected ? Color32.FromRgb(255, 220, 80) : Color32.FromGray(200));
-        // The selected block's name floats above its slot (painted, so it never wraps or resizes the bar).
+        // The selected block's name floats above its slot and the hearts (painted, so it never wraps or resizes the bar).
         if (isSelected)
-            painter.Text(new EPos2((rect.Min.X + rect.Max.X) / 2, rect.Min.Y - 10), Align2.CenterBottom, label,
+            painter.Text(new EPos2((rect.Min.X + rect.Max.X) / 2, rect.Min.Y - 10 - SurvivalView.RowsHeight(hud)), Align2.CenterBottom, label,
                 new FontId(14, new FontFamily.Proportional()), Color32.FromRgb(255, 220, 80));
     }
 }

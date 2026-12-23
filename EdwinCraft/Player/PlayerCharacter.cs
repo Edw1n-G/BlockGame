@@ -146,7 +146,7 @@ public class PlayerCharacter : IDisposable
         var eye = Body?.EyePosition ?? Camera.Position;
         return new(eye.X, eye.Y, eye.Z, Camera.Yaw, Camera.Pitch, IsWalking, SelectedBlockName, Health: Health.Health,
             Inventory: Inventory.ToNames(Registry.GetBlockName), Hotbar: Hotbar.ToNames(Registry.GetBlockName),
-            Bed: Bed is { } bed ? [bed.X, bed.Y, bed.Z] : null);
+            Bed: Bed is { } bed ? [bed.X, bed.Y, bed.Z] : null, Food: Health.Food);
     }
 
     /// <summary>Turns the view to a direction in degrees.</summary>
@@ -160,7 +160,7 @@ public class PlayerCharacter : IDisposable
         if (save.Walking != IsWalking) ToggleWalkMode();
         Hotbar.LoadNames(save.Hotbar, name => Registry.TryGetBlockId(name, out ushort id) ? id : null);
         if (save.SelectedBlock != null) SelectBlock(save.SelectedBlock);
-        Health.Restore(save.Health);
+        Health.Restore(save.Health, save.Food);
         Inventory.LoadNames(save.Inventory, name => Registry.TryGetBlockId(name, out ushort id) ? id : null);
         Bed = save.Bed is [int bx, int by, int bz] ? (bx, by, bz) : null;
     }
@@ -583,17 +583,17 @@ public class PlayerCharacter : IDisposable
     public event Action<ushort>? Ate;
 
     /// <summary>
-    /// A hurt walking player eats the food in the hand instead of placing it, one piece per click. Returns whether the
+    /// A hurt walking player (or a hungry one, with hunger on) eats the food in the hand instead of placing it, one piece per click. Returns whether the
     /// click is used up.
     /// </summary>
     private bool Eat(bool repeated)
     {
         ushort block = SelectedBlockId;
         if (!IsWalking || Registry.GetFood(block) is not (> 0 and var food)) return false;
-        // The last bite may heal completely; holding on would then put the next piece on the ground.
+        // The last bite may be enough; holding on would then put the next piece on the ground.
         if (repeated) return true;
-        if (Health.Health >= PlayerHealth.Max || !Inventory.TryTake(block)) return false;
-        Health.Heal(food);
+        if (!Health.CanEat || !Inventory.TryTake(block)) return false;
+        Health.Eat(food);
         Ate?.Invoke(block);
         return true;
     }

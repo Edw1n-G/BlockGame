@@ -154,6 +154,8 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     public bool Weather { get; set; } = true;
     /// <summary>Wandering low-poly NPCs around the player.</summary>
     public bool Npcs { get; set; } = true;
+    /// <summary>Walking players get hungry and food fills them up; off, food heals directly.</summary>
+    public bool Hunger { get; set; } = true;
     /// <summary>Seconds between autosaves of edited chunks and the player; 0 saves only on exit.</summary>
     public float AutosaveSeconds { get; set; } = 30;
     /// <summary>Length of a full day-night cycle in seconds.</summary>
@@ -220,6 +222,7 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
                 Language = this.Language,
                 Weather = this.Weather,
                 Npcs = this.Npcs,
+                Hunger = this.Hunger,
                 AutosaveSeconds = this.AutosaveSeconds,
                 DayLengthSeconds = this.DayLengthSeconds,
                 FrameRate = this.FrameRate,

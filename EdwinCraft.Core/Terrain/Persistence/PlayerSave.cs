@@ -8,7 +8,7 @@ namespace EdwinCraft.Core.Terrain.Persistence;
 /// last slept in, their respawn point; null for none.
 /// </summary>
 public sealed record PlayerSave(float X, float Y, float Z, float Yaw, float Pitch, bool Walking, string? SelectedBlock, float? TimeOfDay = null, float? Health = null,
-    Dictionary<string, int>? Inventory = null, string?[]? Hotbar = null, int[]? Bed = null)
+    Dictionary<string, int>? Inventory = null, string?[]? Hotbar = null, int[]? Bed = null, float? Food = null)
 {
     public const string FileName = "player.json";
 

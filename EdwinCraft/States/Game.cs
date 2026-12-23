@@ -472,6 +472,7 @@ public class Game : IStates
             else
             {
                 _playerMovement.MovementUpdate(deltaTime);
+                _player.Health.Hunger = _context.Settings.Hunger;
                 _player.UpdateHeldActions(deltaTime);
             }
             _particles?.Update(seconds, _context.World.IsSolidForMovement, _context.World.IsFluid);

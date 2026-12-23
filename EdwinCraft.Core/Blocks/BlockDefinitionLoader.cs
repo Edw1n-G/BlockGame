@@ -29,6 +29,15 @@ public static class BlockDefinitionLoader
         public string? Block { get; set; }
         public float Seconds { get; set; }
         public string? Over { get; set; }
+        /// <summary>A tag some block close by must have, too.</summary>
+        public string? Near { get; set; }
+    }
+
+    internal sealed class GiftFile
+    {
+        public string? Block { get; set; }
+        public string? Into { get; set; }
+        public string? Leaves { get; set; }
     }
 
     internal sealed class DropFile
@@ -82,6 +91,10 @@ public static class BlockDefinitionLoader
         public SlowChangeFile? Becomes { get; set; }
         /// <summary>How fast the block on top of this one changes (<see cref="Becomes"/>): 2 is twice as fast.</summary>
         public float Pace { get; set; } = 1;
+        /// <summary>How fast plants near this block grow: 1.5 is half again as fast (bees).</summary>
+        public float Pollinates { get; set; } = 1;
+        /// <summary>What a player gets who uses the block with a certain thing in the hand (see <see cref="BlockGift"/>).</summary>
+        public GiftFile? Gives { get; set; }
         /// <summary>For saplings: the fruit its tree shall have.</summary>
         public string? Bears { get; set; }
         /// <summary>For fields: the block this one is while there is water near it.</summary>

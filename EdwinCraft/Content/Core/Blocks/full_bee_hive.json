@@ -1,0 +1,25 @@
+{
+  "name": "Full Bee Hive",
+  "tags": [
+    "tag:block",
+    "tag:hive",
+    "tag:not_on_starting_hotbar"
+  ],
+  // A jug takes the honey; breaking the hive loses it.
+  "properties": {
+    "hardness": 1,
+    "isSolid": true,
+    "isTransparent": false,
+    "pollinates": 1.5,
+    "gives": { "block": "core:honey", "into": "core:jug", "leaves": "core:bee_hive" },
+    "drops": [
+      { "block": "core:bee_hive" }
+    ],
+    "sound": "wood"
+  },
+  "textures": {
+    "top": "core:full_bee_hive_top",
+    "bottom": "core:bee_hive_top",
+    "sides": "core:full_bee_hive"
+  }
+}

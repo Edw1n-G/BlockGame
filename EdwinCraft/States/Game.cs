@@ -294,6 +294,8 @@ public class Game : IStates
         var fishes = new Fishes(world, registry, _playerRenderer, _player, () => (DebugCamera ?? _playerCamera).Position);
         _systems.Add(fishes);
         _systems.Add(new Fishing(_player, world, registry, _particles, fishes.Near, (position, sound) => _ambience?.PlayEffect(position, sound)));
+        _systems.Add(new Beekeeping(_player, _context.Rules, world, registry, _particles, () => DayCycle.Nightness(_clock.Daylight) < 0.5f && _clock.RainIntensity <= 0.1f,
+            (position, sound) => _ambience?.PlayEffect(position, sound)));
         _weather = new Weather(world, registry, _playerRenderer, _player,
             () => (DebugCamera ?? _playerCamera).Position, _clock, () => DebugCamera != null, biomeAt);
         _systems.Add(_weather);

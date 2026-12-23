@@ -35,7 +35,9 @@ public enum Actions
     ToggleChunkBorders,
     ToggleLodColors,
     ToggleMinimap,
-    ToggleCrafting
+    ToggleCrafting,
+    ToggleInventory,
+    ToggleGoals
 }
 
 /// <summary>Maps keyboard and mouse input to semantic actions and registered callbacks.</summary>
@@ -87,7 +89,9 @@ public class InputManager
             _isMouseLocked = true;
             _mouse.MouseMove += OnMouseMove;
             _mouse.Scroll += OnMouseWheel;
-            _mouse.Click += OnMouseClick;
+            // Not Click: that comes when the button is let go, one more action after holding it, and not at all for the
+            // second of two quick clicks.
+            _mouse.MouseDown += OnMouseDown;
         }
 
         SetActionBindings(Actions.ToggleMouseLock, ToggleMouseLock);
@@ -101,6 +105,12 @@ public class InputManager
     /// input (binding a key, typing a search) use it so that their keys do not also open the map or close the window.
     /// </summary>
     public Action<InputButton>? RawInput { get; set; }
+
+    /// <summary>
+    /// While a text field of a menu has the focus: keys write into it (Escape leaves it) and trigger no action, but the
+    /// mouse still does. Unlike <see cref="RawInput"/> nothing takes the keys instead.
+    /// </summary>
+    public bool TypingText { get; set; }
 
     /// <summary>Control-list rows with the current bindings (see <see cref="ActionCatalog.Rows"/>).</summary>
     public IReadOnlyList<(string Keys, string Label)> ControlRows(Func<ActionInfo, bool>? include = null) =>
@@ -130,6 +140,9 @@ public class InputManager
     /// <summary>Whether a key or mouse button bound to the action is held (with its modifier, if it has one).</summary>
     public bool IsActionPressed(Actions action) => Enabled && RawInput == null && Bindings.IsHeld(action, _isDown);
 
+    /// <summary>Whether a Shift key is held. For menus: the Egui package does not pass it on with clicks.</summary>
+    public bool IsShiftHeld => Enabled && (IsDown(Key.ShiftLeft) || IsDown(Key.ShiftRight));
+
     private bool IsDown(InputButton button) =>
         button.Key is { } key ? _keyboard?.IsKeyPressed(key) == true
         : button.Mouse is { } mouseButton && _mouse?.IsButtonPressed(mouseButton) == true;
@@ -146,6 +159,7 @@ public class InputManager
             raw(button);
             return;
         }
+        if (TypingText && button.Key != null) return;
         foreach (var action in Bindings.TriggeredBy(button, _isDown))
         {
             // A callback can start a state change, which disables input for the rest.
@@ -174,7 +188,7 @@ public class InputManager
     /// <summary>Vertical wheel movement; positive values scroll up.</summary>
     public event Action<float>? MouseScrolled;
     
-    internal void OnMouseClick(IMouse mouse, MouseButton button, Vector2 pos) => Press(button);
+    internal void OnMouseDown(IMouse mouse, MouseButton button) => Press(button);
 
     public void LockMouse()
     {

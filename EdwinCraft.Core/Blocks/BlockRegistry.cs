@@ -710,11 +710,15 @@ public class BlockRegistry : IDisposable
         return 0;
     }
 
-    /// <summary>The name players see (block JSON <c>"name"</c>), or the short registry name when the file has none.</summary>
+    /// <summary>
+    /// The name players see: the chosen language's text "block.&lt;namespace:name&gt;", else the block JSON's <c>"name"</c>,
+    /// else the short registry name.
+    /// </summary>
     public string GetDisplayName(ushort blockId)
     {
         if (!_initialized) InitializeHeadless();
         if (blockId >= _definitions.Count) return "?";
+        if (Content.UiText.Own("block." + _definitions[blockId].Name) is { } translated) return translated;
         string name = _definitions[blockId].DisplayName;
         return name.Length > 0 ? name : DefaultDisplayName(_definitions[blockId].Name);
     }

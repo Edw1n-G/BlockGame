@@ -81,57 +81,77 @@ public class PlayerCharacter : IDisposable
     private static BlockRegistry Registry => BlockDefinitionLoader.Current;
 
     /// <summary>Blocks collected by breaking while walking; placing while walking uses them up.</summary>
-    public Inventory Inventory { get; } = new();
+    public Inventory Inventory { get; } = Inventory.ForPlayer(id => Registry.CanStand(id));
 
-    /// <summary>Block placed by the place action. Defaults to the "starting_block" role (dirt), else the first block.</summary>
-    public ushort SelectedBlockId => _selectedBlockId ??= Registry.GetRoleBlock(BlockRoles.StartingBlock) is var start and not 0
+    /// <summary>The selected bar slot, 0-based. Walking and flying each have their own bar and remember their own slot.</summary>
+    public int SelectedSlot => IsWalking ? _carriedSlot : Hotbar.Selected;
+    private int _carriedSlot;
+
+    /// <summary>The block that the place action places: while walking what lies in the selected slot (0 for nothing), while flying any block.</summary>
+    public ushort SelectedBlockId => IsWalking ? Inventory.Slots[_carriedSlot].Item : ChosenBlockId;
+
+    /// <summary>The flying player's block. Defaults to the "starting_block" role (dirt), else the first block.</summary>
+    private ushort ChosenBlockId => _selectedBlockId ??= Registry.GetRoleBlock(BlockRoles.StartingBlock) is var start and not 0
         ? start : (ushort)Math.Min(1, Registry.BlockCount - 1);
 
-    /// <summary>The block in the hand: the selected one, or 0 while walking without any of it.</summary>
-    public ushort HeldBlockId => IsWalking && Inventory.Count(SelectedBlockId) == 0 ? (ushort)0 : SelectedBlockId;
-
     /// <summary>Name of the block placed by the place action.</summary>
-    public string SelectedBlockName => Registry.GetBlockName(SelectedBlockId) ?? "?";
+    public string SelectedBlockName => SelectedBlockId == 0 ? "-" : Registry.GetBlockName(SelectedBlockId) ?? "?";
 
-    /// <summary>The nine number-key slots; a block chosen with the wheel or middle click goes into the selected slot.</summary>
+    /// <summary>The nine number-key slots of the flying player, who has every block (walking uses the first slots of <see cref="Inventory"/>); a block chosen with the wheel or middle click goes into the selected slot.</summary>
     public Hotbar Hotbar => _hotbar ??= StartingHotbar(Registry);
     private Hotbar? _hotbar;
 
     /// <summary>Hotbar labels of the default bar (the first nine blocks by ID, see StartingHotbar): key 1-9 and the block's display name.</summary>
     public static IReadOnlyList<(int Key, ushort BlockId, string Label)> HotbarSlots(BlockRegistry registry) =>
-        Labels(StartingHotbar(registry), registry);
+        Labels(StartingHotbar(registry).Slots, registry);
 
     // The first nine blocks by ID, without those whose file tags them to stay off a new bar (ores, crafted blocks).
     private static Hotbar StartingHotbar(BlockRegistry registry) => new(
         Enumerable.Range(1, Math.Max(0, registry.BlockCount - 1)).Select(id => (ushort)id)
             .Where(id => !registry.HasTag(id, Hotbar.NotOnStartingBarTag)));
 
-    /// <summary>This player's hotbar labels: key 1-9 and the display name ("name" in its block file) of each filled slot.</summary>
-    public IReadOnlyList<(int Key, ushort BlockId, string Label)> HotbarLabels => Labels(Hotbar, Registry);
+    /// <summary>This player's hotbar labels: key 1-9 and the display name ("name" in its block file) of each slot; ID 0 and no name for an empty one.</summary>
+    public IReadOnlyList<(int Key, ushort BlockId, string Label)> HotbarLabels =>
+        Labels(IsWalking ? Inventory.Slots.Take(Inventory.HotbarSlots).Select(stack => stack.Item) : Hotbar.Slots, Registry);
 
-    private static IReadOnlyList<(int Key, ushort BlockId, string Label)> Labels(Hotbar hotbar, BlockRegistry registry)
-    {
-        var slots = new List<(int, ushort, string)>();
-        for (int slot = 0; slot < Hotbar.SlotCount; slot++)
-        {
-            ushort id = hotbar.Slots[slot];
-            if (id == 0) continue;
-            slots.Add((slot + 1, id, registry.GetDisplayName(id)));
-        }
-        return slots;
-    }
+    private static IReadOnlyList<(int Key, ushort BlockId, string Label)> Labels(IEnumerable<ushort> slots, BlockRegistry registry) =>
+        [.. slots.Select((id, slot) => (slot + 1, id, id == 0 ? "" : registry.GetDisplayName(id)))];
 
-    /// <summary>Selects the block in hotbar slot n (0-based); empty or out-of-range slots are ignored.</summary>
+    /// <summary>Selects hotbar slot n (0-based). Out-of-range slots are ignored, and empty ones while flying; walking, an empty slot is an empty hand.</summary>
     public void SelectSlot(int slot)
     {
-        if (Hotbar.SelectSlot(slot) is { } id) _selectedBlockId = id;
+        if (IsWalking)
+        {
+            if (slot is >= 0 and < Inventory.HotbarSlots) _carriedSlot = slot;
+        }
+        else if (Hotbar.SelectSlot(slot) is { } id) _selectedBlockId = id;
     }
 
-    private void Choose(ushort id)
+    /// <summary>
+    /// Takes a block into the hand. While flying it goes into the selected slot unless it is on the bar already. While
+    /// walking the player must carry it: one from the backpack changes places with what is in the selected slot.
+    /// Returns whether it is in the hand now.
+    /// </summary>
+    public bool Choose(ushort id)
     {
-        _selectedBlockId = id;
-        Hotbar.Choose(id);
+        if (!IsWalking)
+        {
+            _selectedBlockId = id;
+            Hotbar.Choose(id);
+            return true;
+        }
+        if (id == SelectedBlockId) return true;
+        int slot = Inventory.SlotOf(id);
+        if (slot < 0) return false;
+        if (slot < Inventory.HotbarSlots) _carriedSlot = slot;
+        else return Inventory.Swap(slot, _carriedSlot);
+        return true;
     }
+
+    /// <summary>The blocks a flying player can choose from, in ID order: no open doors (closed ones that were used) and no tools.</summary>
+    public IReadOnlyList<ushort> Choices => _choices ??=
+        [.. Enumerable.Range(1, Math.Max(0, Registry.BlockCount - 1)).Select(id => (ushort)id).Where(id => Rules.ItemOf(id) == id && Registry.CanStand(id))];
+    private IReadOnlyList<ushort>? _choices;
 
     /// <summary>Selects a block by name; unknown names and air are ignored.</summary>
     public void SelectBlock(string name)
@@ -144,8 +164,8 @@ public class PlayerCharacter : IDisposable
     {
         // The body's true eye, not the camera, which may still trail a step up.
         var eye = Body?.EyePosition ?? Camera.Position;
-        return new(eye.X, eye.Y, eye.Z, Camera.Yaw, Camera.Pitch, IsWalking, SelectedBlockName, Health: Health.Health,
-            Inventory: Inventory.ToNames(Registry.GetBlockName), Hotbar: Hotbar.ToNames(Registry.GetBlockName),
+        return new(eye.X, eye.Y, eye.Z, Camera.Yaw, Camera.Pitch, IsWalking, Registry.GetBlockName(ChosenBlockId), Health: Health.Health,
+            Stacks: Inventory.ToStacks(Registry.GetBlockName), Slot: _carriedSlot, Hotbar: Hotbar.ToNames(Registry.GetBlockName),
             Bed: Bed is { } bed ? [bed.X, bed.Y, bed.Z] : null, ToolWear: ToolWear.ToNames(Registry));
     }
 
@@ -157,18 +177,29 @@ public class PlayerCharacter : IDisposable
     {
         SetPosition(new Vector3(save.X, save.Y, save.Z));
         Look(save.Yaw, save.Pitch);
-        if (save.Walking != IsWalking) ToggleWalkMode();
-        Hotbar.LoadNames(save.Hotbar, name => Registry.TryGetBlockId(name, out ushort id) ? id : null);
+        if (IsWalking) ToggleWalkMode();
+        Hotbar.LoadNames(save.Hotbar, IdOf);
         if (save.SelectedBlock != null) SelectBlock(save.SelectedBlock);
+        if (save.Walking) ToggleWalkMode();
         Health.Restore(save.Health);
-        Inventory.LoadNames(save.Inventory, name => Registry.TryGetBlockId(name, out ushort id) ? id : null);
+        if (save.Stacks != null) Inventory.LoadStacks(save.Stacks, IdOf);
+        else Inventory.LoadNames(save.Inventory, IdOf, save.Hotbar);
+        // Before the inventory had slots, one bar served both modes.
+        _carriedSlot = Math.Clamp(save.Slot ?? Hotbar.Selected, 0, Inventory.HotbarSlots - 1);
         ToolWear.LoadNames(save.ToolWear, Registry);
         Bed = save.Bed is [int bx, int by, int bz] ? (bx, by, bz) : null;
     }
 
-    /// <summary>Cycles through placeable blocks, skipping air.</summary>
+    private static ushort? IdOf(string name) => Registry.TryGetBlockId(name, out ushort id) ? id : null;
+
+    /// <summary>Goes along the bar while walking, and through all placeable blocks while flying.</summary>
     public void CycleBlock(int steps)
     {
+        if (IsWalking)
+        {
+            _carriedSlot = ((_carriedSlot + steps) % Inventory.HotbarSlots + Inventory.HotbarSlots) % Inventory.HotbarSlots;
+            return;
+        }
         int placeable = Registry.BlockCount - 1;
         if (placeable <= 0) return;
         int index = ((SelectedBlockId - 1 + steps) % placeable + placeable) % placeable;
@@ -255,8 +286,21 @@ public class PlayerCharacter : IDisposable
         Health.Update(seconds, body.Position.Y, body.OnGround, body.InFluid,
             world.IsFluid((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z)),
             ContactDamage(body.Position, eye));
-        if (Health.IsDead) Respawn();
+        if (!Health.IsDead) return;
+        if (Died is not { } died) Respawn();
+        else if (!_waitsForRespawn)
+        {
+            _waitsForRespawn = true;
+            died();
+        }
     }
+
+    /// <summary>
+    /// Called once when the player dies. While it is set, they stay dead until <see cref="Respawn"/> is called; without
+    /// it they respawn at once.
+    /// </summary>
+    public Action? Died { get; set; }
+    private bool _waitsForRespawn;
 
     /// <summary>
     /// Puts a dead player back with full health. With a bed that still stands, on top of it and walking; otherwise at
@@ -265,6 +309,7 @@ public class PlayerCharacter : IDisposable
     /// </summary>
     public void Respawn()
     {
+        _waitsForRespawn = false;
         if (RespawnOnServer is { } ask)
         {
             Health.Reset();
@@ -282,6 +327,9 @@ public class PlayerCharacter : IDisposable
 
     /// <summary>While playing on a server: asks it to bring the dead player back, at the given bed if there is one.</summary>
     public Action<(int X, int Y, int Z)?>? RespawnOnServer { get; set; }
+
+    /// <summary>Whether a dead player comes back at their bed, as far as that is known.</summary>
+    public bool WakesAtBed => Bed != null && BedStands() != false;
 
     private bool _bedUnchecked;
 
@@ -536,7 +584,7 @@ public class PlayerCharacter : IDisposable
         ? _physics.CastRay(MathHelper.ToGeneric(Camera.Position), MathHelper.ToGeneric(Camera.Front), Reach)
         : Physics.Raycast(MathHelper.ToGeneric(Camera.Position), MathHelper.ToGeneric(Camera.Front), Reach);
 
-    /// <summary>Selects the block under the crosshair for placing (middle click). Returns whether one was picked.</summary>
+    /// <summary>Selects the block under the crosshair for placing (middle click); a walking player must carry it. Returns whether one was picked.</summary>
     public bool PickBlock()
     {
         if (!InteractionEnabled) return false;
@@ -546,8 +594,7 @@ public class PlayerCharacter : IDisposable
             ? _world.GetBlockAt(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z)
             : World.GetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z);
         if (id == 0) return false;
-        Choose(Rules.ItemOf(id));
-        return true;
+        return Choose(Rules.ItemOf(id));
     }
 
     /// <summary>Breaking takes time while walking (by block hardness); flying breaks instantly.</summary>
@@ -622,7 +669,7 @@ public class PlayerCharacter : IDisposable
         if (!IsWalking || Registry.GetFood(block) is not (> 0 and var food)) return false;
         // The last bite may heal completely; holding on would then put the next piece on the ground.
         if (repeated) return true;
-        if (Health.Health >= PlayerHealth.Max || !Inventory.TryTake(block)) return false;
+        if (Health.Health >= PlayerHealth.Max || !Inventory.TryTake(block, preferred: _carriedSlot)) return false;
         Health.Heal(food);
         Ate?.Invoke(block);
         return true;
@@ -673,6 +720,7 @@ public class PlayerCharacter : IDisposable
                 return;
             }
             if (Eat(repeated)) return;
+            if (SelectedBlockId == 0) return;
             if (Rules.PlacementAt(hit, SelectedBlockId, Camera.Front) is not var (placeX, placeY, placeZ, block)) return;
             // Walking players cannot place a block inside themselves, and nobody into a tree trunk.
             if (Body?.Overlaps(placeX, placeY, placeZ, Registry.ShapeOf(block)) == true) return;
@@ -681,7 +729,7 @@ public class PlayerCharacter : IDisposable
             // A tree or character in front of the block hides it: nothing to build on there.
             if (AimedTarget() != null) return;
             // Walking players build from what they collected; flying is unlimited.
-            if (IsWalking && !Inventory.TryTake(SelectedBlockId)) return;
+            if (IsWalking && !Inventory.TryTake(SelectedBlockId, preferred: _carriedSlot)) return;
 
             Rules.Place(placeX, placeY, placeZ, block);
             BlockPlaced?.Invoke(new Vector3(placeX, placeY, placeZ), block);

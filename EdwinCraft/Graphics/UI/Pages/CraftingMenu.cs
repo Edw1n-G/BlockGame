@@ -7,9 +7,10 @@ using static EdwinCraft.Core.Content.UiText;
 namespace EdwinCraft.Graphics.UI.Pages;
 
 /// <summary>Crafting menu (while walking): one row per recipe with its result, what it uses and buttons to make it once or as often as possible.</summary>
-internal sealed class CraftingMenu(HudState hud, BlockRegistry registry, HotbarIcons icons, KeyBindings bindings) : IUiElement
+internal sealed class CraftingMenu(HudState hud, BlockRegistry registry, HotbarIcons icons, ItemInfo info, KeyBindings bindings) : IUiElement
 {
     private static readonly Color32 Faint = Color32.FromGray(150);
+    private readonly SearchField _search = new();
     private bool _onlyPossible;
 
     public void Draw(Context ctx)
@@ -22,7 +23,11 @@ internal sealed class CraftingMenu(HudState hud, BlockRegistry registry, HotbarI
                 {
                     menu.Heading(T("crafting.title"));
                     menu.Label(T("crafting.hint", KeyNames.List([.. bindings.For(Actions.ToggleCrafting), .. bindings.For(Actions.Close)])));
-                    menu.Checkbox(ref _onlyPossible, T("crafting.only_possible"));
+                    menu.Horizontal(row =>
+                    {
+                        _search.Draw(row);
+                        row.Checkbox(ref _onlyPossible, T("crafting.only_possible"));
+                    });
                     menu.Separator();
                     // More recipes than fit on a small window: the list scrolls, the heading stays.
                     Egui.Containers.ScrollArea.Vertical.MaxHeight(ctx.ContentRect.Height * 0.6f).Show(menu, list =>
@@ -30,16 +35,21 @@ internal sealed class CraftingMenu(HudState hud, BlockRegistry registry, HotbarI
                         bool any = false;
                         foreach (var recipe in hud.Recipes)
                         {
+                            if (!_search.IsEmpty && !Found(recipe)) continue;
                             bool atStation = recipe.Station == 0 || hud.Stations.Contains(recipe.Station);
                             int most = inventory != null && atStation ? Crafting.MostCrafts(inventory, recipe) : 0;
                             if (_onlyPossible && most == 0) continue;
                             any = true;
                             Row(ctx, list, recipe, inventory, most, atStation);
                         }
-                        if (!any) list.ColoredLabel(Faint, T("crafting.nothing_possible"));
+                        if (!any) list.ColoredLabel(Faint, _search.IsEmpty ? T("crafting.nothing_possible") : T("inventory.nothing_found"));
                     });
                 }));
     }
+
+    /// <summary>A recipe is found by what it makes and by what it uses.</summary>
+    private bool Found(Recipe recipe) =>
+        info.Matches(recipe.Output, _search.Text) || recipe.Inputs.Any(input => info.Matches(input.Block, _search.Text));
 
     private void Row(Context ctx, Ui list, Recipe recipe, Inventory? inventory, int most, bool atStation) => list.Horizontal(row =>
     {
@@ -54,9 +64,10 @@ internal sealed class CraftingMenu(HudState hud, BlockRegistry registry, HotbarI
             if (button.Button(T("crafting.all")).Clicked)
                 for (int i = 0; i < most; i++) Crafting.TryCraft(inventory!, recipe);
         });
-        var (rect, _) = row.AllocateExactSize(new EVec2(HotbarIcons.Size, HotbarIcons.Size), Sense.Hover);
-        if (icons.Get(ctx, registry, recipe.Output) is { } icon)
-            row.Painter.Image(icon, rect, Rect.FromTwoPos(new EPos2(0, 0), new EPos2(1, 1)),
+        var (rect, icon) = row.AllocateExactSize(new EVec2(HotbarIcons.Size, HotbarIcons.Size), Sense.Hover);
+        info.OnHover(icon, recipe.Output);
+        if (icons.Get(ctx, registry, recipe.Output) is { } picture)
+            row.Painter.Image(picture, rect, Rect.FromTwoPos(new EPos2(0, 0), new EPos2(1, 1)),
                 can ? Color32.White : Color32.FromRgbaUnmultiplied(255, 255, 255, 90));
         row.Vertical(text =>
         {

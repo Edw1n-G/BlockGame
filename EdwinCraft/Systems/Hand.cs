@@ -46,7 +46,7 @@ public sealed class Hand : IGameSystem
         // A jump of the position (respawn, world wrap) is no step.
         if (speed > 20) speed = 0;
         bool hitting = _player.InteractionEnabled && _input.IsActionPressed(Actions.DestroyBlock);
-        _motion.Update(seconds, _player.HeldBlockId, speed, new Vector2(_player.Camera.Yaw, _player.Camera.Pitch), hitting);
+        _motion.Update(seconds, _player.SelectedBlockId, speed, new Vector2(_player.Camera.Yaw, _player.Camera.Pitch), hitting);
     }
 
     public void BeforeRender(Camera viewer, bool paused)

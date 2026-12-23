@@ -203,7 +203,7 @@ public sealed class Multiplayer : IGameSystem
         }
         if (packet is PlayerHitPacket hit)
         {
-            if (hit.TargetId == PlayerId && _player.IsWalking) _player.Health.TakeDamage(hit.Damage);
+            if (hit.TargetId == PlayerId && _player.IsWalking) _player.Health.TakeDamage(hit.Damage, Core.Player.DamageCause.Hit);
             if (hit.AttackerId != PlayerId) _cast?.RemotePunch(hit.AttackerId);
             if (hit.TargetId != PlayerId) _cast?.RemoteHurt(hit.TargetId);
             PlayerHit?.Invoke(hit.AttackerId, hit.TargetId, hit.Damage);
@@ -245,7 +245,7 @@ public sealed class Multiplayer : IGameSystem
     public void Update(float seconds)
     {
         if (_ended) return;
-        _replication.Held = _player.HeldBlockId;
+        _replication.Held = _player.SelectedBlockId;
         _replication.Update(seconds, Sample);
         if (_outgoing.Count > 0 && _replication.Network.Welcome is { } welcome)
         {

@@ -42,6 +42,8 @@ public interface ISessionRules
     /// <summary>Simulation ticks per second.</summary>
     int UpdateRate { get; }
     float PlayerMoveSpeed { get; }
+    /// <summary>Whether walking players get hungry. Kept with the world.</summary>
+    bool Hunger { get; }
     /// <summary>Where worlds are saved; null saves nothing.</summary>
     string? SaveDirectory { get; }
 }
@@ -64,7 +66,6 @@ public interface IClientSettings
     int MaxChunkMeshesInRam { get; }
     float MouseSensitivity { get; }
     bool InvertMouseY { get; }
-    bool Hunger { get; }
     float FieldOfView { get; }
     int Msaa { get; }
     bool Fog { get; }

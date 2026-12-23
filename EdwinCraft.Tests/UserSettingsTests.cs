@@ -21,7 +21,6 @@ public class UserSettingsTests : IDisposable
         source.SetMouseSensitivity(0.3f);
         source.SetFieldOfView(70f);
         source.InvertMouseY = true;
-        source.Hunger = false;
         source.SetSoundVolume(0.25f);
         Assert.True(UserSettings.From(source).TrySave(_path));
 
@@ -32,7 +31,6 @@ public class UserSettingsTests : IDisposable
         Assert.Equal(0.3f, target.MouseSensitivity);
         Assert.Equal(70f, target.FieldOfView);
         Assert.True(target.InvertMouseY);
-        Assert.False(target.Hunger);
         Assert.Equal(0.25f, target.SoundVolume);
         Assert.False(target.Fog);
         Assert.False(target.DayNight);

@@ -1,4 +1,5 @@
 using EdwinCraft.Core.Common;
+using EdwinCraft.Core.Terrain.Lod;
 using System.Runtime.CompilerServices;
 
 namespace EdwinCraft.Core.Terrain;
@@ -76,13 +77,13 @@ public class ChunkData
     /// <param name="skirtStart">Word at which the skirt triangles start (they come last); null without skirts.</param>
     /// <param name="groups">Direction groups of the triangles before the skirts (see <c>SurfaceNets.Build</c>).</param>
     public static ChunkData Smooth(ChunkCoord coord, uint[]? triangles, bool uniform = false, int? skirtStart = null,
-        Meshing.FaceGroups groups = default) =>
-        new(coord) { IsSmooth = true, SmoothTriangles = triangles, IsUniform = uniform, MeshesAlone = true, SmoothGroups = triangles is null ? default : groups,
+        Meshing.FaceGroups groups = default, PlainOctants plain = default) =>
+        new(coord) { PlainOctants = plain, IsSmooth = true, SmoothTriangles = triangles, IsUniform = uniform, MeshesAlone = true, SmoothGroups = triangles is null ? default : groups,
             SmoothSkirtStart = triangles is null ? null : skirtStart is { } start && start < triangles.Length ? start : null };
 
     /// <summary>A blocky far-terrain chunk that knows which cells around it are air (see <see cref="BorderAir"/>).</summary>
-    internal static ChunkData Far(ChunkCoord coord, ushort[]? blocks, uint[]? borderAir, bool uniform) =>
-        new(coord) { _blocks = blocks, BorderAir = borderAir, IsUniform = uniform, MeshesAlone = true };
+    internal static ChunkData Far(ChunkCoord coord, ushort[]? blocks, uint[]? borderAir, bool uniform, PlainOctants plain = default) =>
+        new(coord) { PlainOctants = plain, _blocks = blocks, BorderAir = borderAir, IsUniform = uniform, MeshesAlone = true };
 
     /// <summary>Whether the chunk carries everything its mesh needs, so it does not wait for its 26 neighbors.</summary>
     public bool MeshesAlone { get; private init; }
@@ -106,6 +107,9 @@ public class ChunkData
 
     /// <summary>Whether no finer level shows a surface in here either, so the LOD tree stops at this chunk.</summary>
     public bool IsUniform { get; private init; }
+
+    /// <summary>What a far chunk's samples already tell about its eight children.</summary>
+    internal PlainOctants PlainOctants { get; private init; }
 
     /// <summary>Whether this is a smooth far-terrain chunk (no blocks; see <see cref="Smooth"/>).</summary>
     public bool IsSmooth { get; private init; }

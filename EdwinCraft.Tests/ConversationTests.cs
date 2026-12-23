@@ -99,6 +99,74 @@ public class ConversationTests
     }
 
     [Fact]
+    public void EveryResidentHasErrandsWithRealBlocksAndTexts()
+    {
+        using var session = new EngineSession(new GameSettings());
+        foreach (var model in People.Values.Where(m => m.Npc.Resident))
+        {
+            Assert.NotEmpty(model.Npc.Errands);
+            Assert.Equal(model.Npc.Errands.Count, Crafting.Resolve(model.Npc.Errands, n => session.BlockRegistry.TryGetBlockId(n, out ushort id) ? id : null).Count);
+            Assert.All(Enumerable.Range(0, model.Npc.Errands.Count), i => Assert.Contains(SmallTalk.ErrandKey(model.Name, i), UiText.All.Keys));
+        }
+        Assert.Contains(SmallTalk.Thanks + ".0", UiText.All.Keys);
+    }
+
+    [Fact]
+    public void ErrandsChangeWithTheDay_AndADoneOneStaysDoneInTheSave()
+    {
+        var errands = new Errands();
+        var asked = Enumerable.Range(0, 3000).Select(d => errands.For(77, 4, d)).ToList();
+        Assert.InRange(asked.Count(a => a == null), 850, 1150);
+        for (int i = 0; i < 4; i++) Assert.InRange(asked.Count(a => a == i), 350, 650);
+        Assert.Null(errands.For(77, 0, 5));
+
+        long day = asked.FindIndex(a => a != null);
+        errands.Complete(77, day);
+        Assert.Null(errands.For(77, 4, day));
+        long next = asked.FindIndex((int)day + 1, a => a != null);
+        Assert.Equal(asked[(int)next], errands.For(77, 4, next));
+
+        string file = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        try
+        {
+            errands.Save(file, day);
+            Assert.Null(Errands.Load(file).For(77, 4, day));
+            File.WriteAllText(file, "{");
+            Assert.Throws<InvalidDataException>(() => Errands.Load(file));
+        }
+        finally { File.Delete(file); }
+        Assert.NotNull(Errands.Load(file).For(77, 4, day));
+    }
+
+    [Fact]
+    public void AResidentAsksForAFavour_AndThanksForIt()
+    {
+        using var session = new EngineSession(new GameSettings());
+        long day = 0;
+        string folder = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var talks = new Conversations(session.BlockRegistry, () => false, () => false, () => day, folder);
+            var resident = Person("villager");
+            talks.UseOf(resident)!(true);
+            Assert.Null(talks.Open!.Errand); // A wanderer has none.
+            resident.House = new Residence(77, default, default, default);
+            for (; talks.Open.Errand == null; day++) talks.UseOf(resident)!(true);
+            day--;
+            talks.Open.Errand.Done();
+            Assert.Null(talks.Open.Errand);
+            Assert.Contains(talks.Open.Line, UiText.All.Where(t => t.Key.StartsWith(SmallTalk.Thanks)).Select(t => t.Value));
+            talks.UseOf(resident)!(true);
+            Assert.Null(talks.Open.Errand);
+            talks.Save();
+            talks = new Conversations(session.BlockRegistry, () => false, () => false, () => day, folder);
+            talks.UseOf(resident)!(true);
+            Assert.Null(talks.Open!.Errand);
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [Fact]
     public void PeopleStopAndLookAtAPlayerWhoComesNear_ThenGoOn()
     {
         var population = new NpcPopulation([People["villager"]], (_, y, _) => y < 0, (_, _, _) => false, (_, y, _) => y < 0, new Random(5)) { MaxCount = 1 };

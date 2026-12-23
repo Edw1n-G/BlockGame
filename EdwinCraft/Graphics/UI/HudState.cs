@@ -28,9 +28,9 @@ public sealed class HudState
     /// <summary>Walking is survival (health, inventory); flying is creative.</summary>
     public bool IsWalking { get; set; }
     public PlayerHealth? Health { get; set; }
-    /// <summary>Seconds since the player last died; null before the first death.</summary>
-    public double? SecondsSinceDeath { get; set; }
-    /// <summary>A short message shown in the middle of the screen for a few seconds (after sleeping); null for none.</summary>
+    /// <summary>How long a <see cref="Notice"/> is shown.</summary>
+    public const double NoticeSeconds = 3;
+    /// <summary>A short message shown in the middle of the screen (after sleeping, a goal reached); null for none.</summary>
     public string? Notice { get; set; }
     /// <summary>Seconds since <see cref="Notice"/> was set.</summary>
     public double? SecondsSinceNotice { get; set; }

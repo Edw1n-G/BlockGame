@@ -13,6 +13,8 @@ public sealed class PauseMenu(HudState hud, GameSettings settings) : IUiElement
     public Action? ShowWorldGraph { get; init; }
     /// <summary>Opens the controls page.</summary>
     public Action? OpenControls { get; init; }
+    /// <summary>Opens the page with goals and statistics.</summary>
+    public Action? OpenGoals { get; init; }
     public Action? Quit { get; init; }
     /// <summary>Teleports to typed coordinates; returns false when they cannot be read.</summary>
     public Func<string, bool>? Teleport { get; init; }
@@ -34,6 +36,7 @@ public sealed class PauseMenu(HudState hud, GameSettings settings) : IUiElement
                     if (menu.Button(T("pause.main_menu")).Clicked) ReturnToMenu?.Invoke();
                     if (menu.Button(T("pause.quit")).Clicked) Quit?.Invoke();
                     menu.Separator();
+                    if (menu.Button(T("pause.goals")).Clicked) OpenGoals?.Invoke();
                     if (menu.Button(T("pause.controls")).Clicked) OpenControls?.Invoke();
                     if (Teleport != null)
                     {

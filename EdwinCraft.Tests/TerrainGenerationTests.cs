@@ -2,6 +2,7 @@ using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Engine;
 using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain;
+using EdwinCraft.Core.Terrain.Lod;
 
 namespace EdwinCraft.Tests;
 
@@ -56,6 +57,34 @@ public class TerrainGenerationTests
             Assert.False(solid);
         }
         Assert.InRange(recognized, air / 2, air);
+    }
+
+    [Fact]
+    public void ChildrenAFarChunkKnowsToBePlainComeOutTheSameWithoutNoise()
+    {
+        using var session = NewSession(1, mapSize: 500);
+        var terrain = session.TerrainGenerator;
+        var random = new Random(5);
+        Span<ChunkCoord> children = stackalloc ChunkCoord[8];
+        int air = 0, rock = 0;
+        for (int i = 0; i < 200; i++)
+        {
+            int level = 2 + i % 4, size = 16 << level;
+            var parent = new ChunkCoord(random.Next(-4000, 4000) / size, random.Next(-500, 500) / size, random.Next(-4000, 4000) / size, (byte)level);
+            // The coarsest child level that is blocky here is made from a smooth parent.
+            var plain = (level >= 4 ? terrain.GenerateSmoothChunk(parent) : terrain.GenerateChunk(parent)).PlainOctants;
+            LodTree.Children(parent, children);
+            foreach (var child in children)
+            {
+                if (plain.Of(child) is not { } solid) continue;
+                if (solid) rock++; else air++;
+                if (level > 4)
+                    Assert.Equal(terrain.GenerateSmoothChunk(child).SmoothTriangles, terrain.GenerateSmoothChunk(child, null, solid).SmoothTriangles);
+                else
+                    Assert.Equal(terrain.GenerateChunk(child).Blocks, terrain.GenerateChunk(child, null, solid).Blocks);
+            }
+        }
+        Assert.True(air > 100 && rock > 100, $"{air} of air and {rock} of rock recognized");
     }
 
     [Fact]

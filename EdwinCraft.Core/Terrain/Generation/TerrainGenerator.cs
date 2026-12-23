@@ -122,8 +122,10 @@ public class TerrainGenerator
     /// sample the cells around them, so they mesh without waiting for neighbors (<see cref="ChunkData.BorderAir"/>).
     /// <paramref name="edits"/> tells where LOD0 chunks were edited; far chunks up to <see cref="LodMipper.MaxEditLevel"/> mip those in
     /// (<see cref="LodMipper"/>) instead of the generated terrain.
+    /// <paramref name="allSolid"/>: whether a far chunk is known to lie deep in rock (true) or up in the air (false), see
+    /// <see cref="PlainOctants"/>; that saves sampling the noise.
     /// </summary>
-    public ChunkData GenerateChunk(ChunkCoord coord, IEditedTerrain? edits = null)
+    public ChunkData GenerateChunk(ChunkCoord coord, IEditedTerrain? edits = null, bool? allSolid = null)
     {
         bool far = coord.LodLevel > 0;
         if (IsOutsideMap(coord))
@@ -134,9 +136,9 @@ public class TerrainGenerator
         int chunkStartX = coord.X * stepSize * 16;
         int chunkStartY = coord.Y * stepSize * 16;
         int chunkStartZ = coord.Z * stepSize * 16;
-        if (far) return GenerateFarChunk(coord, chunkStartX, chunkStartY, chunkStartZ, stepSize, coord.LodLevel <= LodMipper.MaxEditLevel ? edits : null);
+        if (far) return GenerateFarChunk(coord, chunkStartX, chunkStartY, chunkStartZ, stepSize, coord.LodLevel <= LodMipper.MaxEditLevel ? edits : null, allSolid);
 
-        var chunkBlocks = BuildTerrain(16, chunkStartX, chunkStartY, chunkStartZ, 1, out bool solid, out _);
+        var chunkBlocks = BuildTerrain(16, chunkStartX, chunkStartY, chunkStartZ, 1, null, out bool solid, out _, out _);
         if (solid && chunkBlocks is not null)
         {
             // Ores before caves, so tunnels cut through veins and show them in their walls. Only full-resolution chunks
@@ -157,10 +159,10 @@ public class TerrainGenerator
     }
 
     private ChunkData GenerateFarChunk(ChunkCoord coord, int startX, int startY, int startZ, int step,
-        IEditedTerrain? edits)
+        IEditedTerrain? edits, bool? allSolid)
     {
         const int n = RowMasks.Size;
-        var cells = BuildTerrain(n, startX - step, startY - step, startZ - step, step, out bool solid, out bool uniform);
+        var cells = BuildTerrain(n, startX - step, startY - step, startZ - step, step, allSolid, out bool solid, out bool uniform, out var plain);
         if (cells is not null && solid && _settings.Caves) CarveCaves(cells, n, startX, startY, startZ, step);
         // Houses reach far terrain the way edits do: from the real blocks of their chunks. Coarser cells would only
         // show a lump.
@@ -169,16 +171,16 @@ public class TerrainGenerator
         if (edits is not null && EditsAround(coord, edits) &&
             LodMipper.Overlay(ref cells, n, startX - step, startY - step, startZ - step, step, edits.Edited))
             uniform = false;
-        if (cells is null) return ChunkData.Far(coord, null, null, uniform);
+        if (cells is null) return ChunkData.Far(coord, null, null, uniform, plain);
 
         var blocks = new ushort[ChunkData.BlockCount];
         for (int x = 0; x < 16; x++)
         for (int y = 0; y < 16; y++)
             cells.AsSpan(((x + 1) * n + y + 1) * n + 1, 16).CopyTo(blocks.AsSpan(ChunkData.ToIndex(x, y, 0)));
-        if (blocks.AsSpan().IndexOfAnyExcept((ushort)0) < 0) return ChunkData.Far(coord, null, null, uniform);
+        if (blocks.AsSpan().IndexOfAnyExcept((ushort)0) < 0) return ChunkData.Far(coord, null, null, uniform, plain);
         var air = new uint[RowMasks.Length];
         RowMasks.BuildAir(cells, air);
-        return ChunkData.Far(coord, blocks, air, uniform);
+        return ChunkData.Far(coord, blocks, air, uniform, plain);
     }
 
     /// <summary>The edited chunks and those that hold a house.</summary>
@@ -201,10 +203,11 @@ public class TerrainGenerator
 
     /// <summary>
     /// Fills a cube of <paramref name="size"/>³ cells (x * size² + y * size + z) with terrain and water; null when all of
-    /// it is air. The cube of a far chunk is used again for the thread's next one. <paramref name="solid"/>: whether it holds more than water. <paramref name="uniform"/>: see
+    /// it is air. The cube of a far chunk is used again for the thread's next one. <paramref name="allSolid"/>: see <see cref="GenerateChunk"/>. <paramref name="solid"/>: whether it holds more than water. <paramref name="uniform"/>: see
     /// <see cref="IsUniform"/>.
     /// </summary>
-    private ushort[]? BuildTerrain(int size, int startX, int startY, int startZ, int stepSize, out bool solid, out bool uniform)
+    private ushort[]? BuildTerrain(int size, int startX, int startY, int startZ, int stepSize, bool? allSolid,
+        out bool solid, out bool uniform, out PlainOctants plain)
     {
         // Sample one extra Y plane to identify surface blocks.
         int sizeY = size + 1, densityCount = size * sizeY * size;
@@ -212,10 +215,12 @@ public class TerrainGenerator
         try
         {
             var field = densityField.AsSpan(0, densityCount);
-            if (stepSize == 1 && IsSurelyAir(startX, startY, startZ, size)) field.Fill(1f);
+            if (allSolid is { } rock) field.Fill(rock ? -1f : 1f);
+            else if (stepSize == 1 && IsSurelyAir(startX, startY, startZ, size)) field.Fill(1f);
             else FillDensity(field, startX, startY, startZ, stepSize, size, sizeY, size);
             // Only far levels have finer ones to ask for.
             uniform = stepSize > 1 && IsUniform(field, size, sizeY, size, startY, stepSize);
+            plain = stepSize > 1 ? PlainOctants.From(field, size, sizeY, size) : default;
 
             // Ignore the extra Y plane: it is sampled only for surface detection.
             // Exit as soon as a solid voxel is found, keeping the usual nonempty
@@ -397,7 +402,7 @@ public class TerrainGenerator
     /// Edited LOD0 chunks (<paramref name="edits"/>) replace the density by their share of solid blocks up to
     /// <see cref="LodMipper.MaxEditLevel"/>.
     /// </summary>
-    public ChunkData GenerateSmoothChunk(ChunkCoord coord, IEditedTerrain? edits = null)
+    public ChunkData GenerateSmoothChunk(ChunkCoord coord, IEditedTerrain? edits = null, bool? allSolid = null)
     {
         if (IsOutsideMap(coord)) return ChunkData.Smooth(coord, null, uniform: true);
         int step = 1 << coord.LodLevel;
@@ -407,12 +412,16 @@ public class TerrainGenerator
         try
         {
             var density = field.AsSpan(0, SurfaceNets.PointCount);
-            FillDensity(density, startX - step, startY - step, startZ - step, step, n, n, n);
-            bool edited = edits is not null && coord.LodLevel <= LodMipper.MaxEditLevel && EditsAround(coord, edits) &&
-                LodMipper.OverlayDensity(density, n, startX - step, startY - step, startZ - step, step, edits.Edited);
+            bool editsAround = edits is not null && coord.LodLevel <= LodMipper.MaxEditLevel && EditsAround(coord, edits);
+            // Edits are mixed with the real densities around them.
+            if (allSolid is { } rock && !editsAround) density.Fill(rock ? -1f : 1f);
+            else FillDensity(density, startX - step, startY - step, startZ - step, step, n, n, n);
+            var plain = PlainOctants.From(density, n, n, n);
+            bool edited = editsAround &&
+                LodMipper.OverlayDensity(density, n, startX - step, startY - step, startZ - step, step, edits!.Edited);
             bool water = _waterId != 0 && startY + 16 * step == SeaLevel;
             if (!water && !SurfaceNets.HasSurface(density))
-                return ChunkData.Smooth(coord, null, !edited && IsUniform(density, n, n, n, startY - step, step));
+                return ChunkData.Smooth(coord, null, !edited && IsUniform(density, n, n, n, startY - step, step), plain: plain);
 
             var words = new List<uint>(1024);
             var sea = new List<uint>();
@@ -434,7 +443,7 @@ public class TerrainGenerator
             var (groups, skirtStart) = SurfaceNets.Build(density, words, (center, normal) =>
                 SmoothMaterial(startX + center.X * step, startY + center.Y * step, startZ + center.Z * step, normal.Y),
                 skirts: true, top: CollectionsMarshal.AsSpan(sea));
-            return ChunkData.Smooth(coord, words.Count == 0 ? null : words.ToArray(), skirtStart: skirtStart, groups: groups);
+            return ChunkData.Smooth(coord, words.Count == 0 ? null : words.ToArray(), skirtStart: skirtStart, groups: groups, plain: plain);
         }
         finally
         {

@@ -16,6 +16,41 @@ public static class SafeFile
     /// <summary>Replaces the file and keeps its last version. Throws <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> when that fails; the old file is then untouched.</summary>
     public static void Write(string path, Action<Stream> write)
     {
+        if (_queue is not { } queue)
+        {
+            Replace(path, write);
+            return;
+        }
+        // What is saved may change as soon as this returns, so only the file waits.
+        var contents = new MemoryStream();
+        write(contents);
+        queue(() =>
+        {
+            try { Replace(path, contents.WriteTo); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine($"[Saves] Could not save {path}: {e.Message}");
+            }
+        });
+    }
+
+    [ThreadStatic] private static Action<Action>? _queue;
+
+    /// <summary>
+    /// Runs <paramref name="save"/> so that every <see cref="Write"/> in it only gathers the contents and leaves the
+    /// file to <paramref name="queue"/>, such as <see cref="ChunkStore.Enqueue"/>. For saving while the game goes on:
+    /// a virus scanner or a busy disk can hold a file for many milliseconds. Failures are only reported, so save again
+    /// later; and wait for the queue before writing or reading the same files directly.
+    /// </summary>
+    public static void WriteLater(Action<Action> queue, Action save)
+    {
+        _queue = queue;
+        try { save(); }
+        finally { _queue = null; }
+    }
+
+    private static void Replace(string path, Action<Stream> write)
+    {
         string temp = path + ".tmp";
         using (var stream = File.Create(temp)) write(stream);
         if (File.Exists(path)) File.Replace(temp, path, path + BackupSuffix, ignoreMetadataErrors: true);

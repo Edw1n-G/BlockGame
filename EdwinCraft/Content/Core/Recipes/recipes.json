@@ -7,6 +7,7 @@
   { "output": "core:water", "count": 1, "inputs": { "core:snow": 1 } },
   { "output": "core:lantern", "count": 1, "inputs": { "core:wood_planks": 3, "core:tree_leaves": 1 } },
   { "output": "core:lantern", "count": 4, "inputs": { "core:coal_ore": 1, "core:wood_planks": 1 } },
+  { "output": "core:lantern", "count": 4, "inputs": { "core:charcoal": 1, "core:wood_planks": 1 } },
   { "output": "core:iron_block", "count": 1, "station": "core:workbench", "inputs": { "core:iron_ingot": 4 } },
   { "output": "core:bed", "count": 1, "station": "core:workbench", "inputs": { "core:wood_planks": 3, "core:tree_leaves": 3 } },
   { "output": "core:tree_sapling", "count": 1, "inputs": { "core:tree_leaves": 4, "core:dirt": 1 } },

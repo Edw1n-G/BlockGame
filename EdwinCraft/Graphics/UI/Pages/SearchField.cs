@@ -16,8 +16,11 @@ internal sealed class SearchField
     public void Draw(Ui row)
     {
         ulong frame = row.Ctx.CumulativeFrameNr;
-        if (frame > _lastFrame + 1) _text = "";
+        bool opened = frame > _lastFrame + 1;
+        if (opened) _text = "";
         _lastFrame = frame;
-        row.Add(Egui.Widgets.TextEdit.Singleline(ref _text).HintText(T("controls.search")).DesiredWidth(Width));
+        var field = row.Add(Egui.Widgets.TextEdit.Singleline(ref _text).HintText(T("controls.search")).DesiredWidth(Width));
+        // It would still have the keyboard from last time, and the key that opened the menu would not close it.
+        if (opened) field.SurrenderFocus();
     }
 }

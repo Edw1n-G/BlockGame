@@ -10,6 +10,7 @@ namespace EdwinCraft.Graphics.UI.Pages;
 internal sealed class CraftingMenu(HudState hud, BlockRegistry registry, HotbarIcons icons, ItemInfo info, KeyBindings bindings) : IUiElement
 {
     private static readonly Color32 Faint = Color32.FromGray(150);
+    private const float Width = 420;
     private readonly RepairRows _repairs = new(hud, registry, icons);
     private readonly SearchField _search = new();
     private bool _onlyPossible;
@@ -22,6 +23,7 @@ internal sealed class CraftingMenu(HudState hud, BlockRegistry registry, HotbarI
             .Show(ctx, ui => new Egui.Containers.Frame { Fill = Color32.FromBlackAlpha(220), InnerMargin = Margin.Same(14) }
                 .Show(ui, menu =>
                 {
+                    menu.SetWidth(Width);
                     menu.Heading(T("crafting.title"));
                     menu.Label(T("crafting.hint", KeyNames.List([.. bindings.For(Actions.ToggleCrafting), .. bindings.For(Actions.Close)])));
                     menu.Horizontal(row =>
@@ -30,10 +32,11 @@ internal sealed class CraftingMenu(HudState hud, BlockRegistry registry, HotbarI
                         row.Checkbox(ref _onlyPossible, T("crafting.only_possible"));
                     });
                     menu.Separator();
-                    // More recipes than fit on a small window: the list scrolls, the heading stays.
-                    Egui.Containers.ScrollArea.Vertical.MaxHeight(ctx.ContentRect.Height * 0.6f).Show(menu, list =>
+                    // More recipes than fit on a small window: the list scrolls, the heading stays. It keeps its size, so
+                    // the search field does not move away while one types.
+                    Egui.Containers.ScrollArea.Vertical.AutoShrink((false, false)).MaxHeight(ctx.ContentRect.Height * 0.5f).Show(menu, list =>
                     {
-                        bool any = _search.IsEmpty && _repairs.Draw(ctx, list, _onlyPossible);
+                        bool any = _repairs.Draw(ctx, list, _onlyPossible, tool => info.Matches(tool, _search.Text));
                         foreach (var recipe in hud.Recipes)
                         {
                             if (!_search.IsEmpty && !Found(recipe)) continue;

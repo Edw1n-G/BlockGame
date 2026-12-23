@@ -62,7 +62,8 @@ namespace EdwinCraft.States
             _inputManager = new InputManager();
             _inputManager.Initialize(_inputContext);
             _inputManager.Bindings.Apply(EdwinCraft.Core.Settings.GameSettings.Current.KeyBindings);
-            EdwinCraft.Core.Content.UiText.Load(EdwinCraft.Core.Settings.GameSettings.Current.Language);
+            EdwinCraft.Core.Content.UiText.Load(EdwinCraft.Core.Settings.GameSettings.Current.Language
+                ?? EdwinCraft.Core.Content.UiText.ForSystem(System.Globalization.CultureInfo.CurrentUICulture));
             
             PrintedKeys.Install(WindowSetup.Window);
             WindowSetup.BindWindowActions(_inputManager);

@@ -54,6 +54,7 @@ public class Menu : IStates
 
         //Egui.NET
         var uiContext = new Context();
+        LanguageFonts.AddAll(uiContext); // The list of languages shows all their names.
         
         _uiIntegration = new GameEguiIntegration(uiContext, WindowSetup.Window, _inputContext, _inputManager);
     }

@@ -46,6 +46,7 @@ public sealed class ProgressTracker : IGameSystem
         player.Respawned += () =>
         {
             Progress.Stats.Deaths++;
+            Progress.Stats.SecondsAlive = 0;
             _lastPosition = null;
         };
         // Crossing the border of a round world is no long way.
@@ -55,6 +56,7 @@ public sealed class ProgressTracker : IGameSystem
     public void Tick(double seconds)
     {
         Progress.Stats.PlaySeconds += seconds;
+        Progress.Stats.SecondsAlive += seconds;
         CountWay();
         if (_messages.TryPeek(out string? message) && _tryShow(message)) _messages.Dequeue();
         if ((_sinceLook += seconds) < SecondsBetweenLooks) return;

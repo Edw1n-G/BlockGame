@@ -12,7 +12,6 @@ internal sealed class SurvivalView(HudState hud) : IUiElement
     private static readonly string[] BubblePixels = [".###.", "#..##", "#...#", "#...#", ".###."];
     private const float IconPixel = 2.5f;
     private const float DamageFlashSeconds = 0.4f;
-    private const double DeathMessageSeconds = 3;
 
     public void Draw(Context ctx)
     {
@@ -25,13 +24,6 @@ internal sealed class SurvivalView(HudState hud) : IUiElement
         {
             byte alpha = (byte)(90 * (1 - health.SinceDamage / DamageFlashSeconds));
             painter.Rect(screen, CornerRadius.Same(0), Color32.FromRgbaUnmultiplied(200, 0, 0, alpha), new Stroke(0, Color32.Transparent), StrokeKind.Inside);
-        }
-
-        if (hud.SecondsSinceDeath is { } sinceDeath && sinceDeath < DeathMessageSeconds)
-        {
-            var center = new EPos2((screen.Min.X + screen.Max.X) / 2, (screen.Min.Y + screen.Max.Y) / 2 - 60);
-            painter.Text(center + new EVec2(2, 2), Align2.CenterCenter, T("hud.died"), new FontId(32, new FontFamily.Proportional()), Color32.FromBlackAlpha(200));
-            painter.Text(center, Align2.CenterCenter, T("hud.died"), new FontId(32, new FontFamily.Proportional()), Color32.FromRgb(230, 60, 50));
         }
 
         if (hud.Notice is { } notice && hud.SecondsSinceNotice is { } sinceNotice && sinceNotice < HudState.NoticeSeconds)

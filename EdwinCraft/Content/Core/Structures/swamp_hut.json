@@ -1,0 +1,140 @@
+// A deserted hut on stilts. Mushrooms light it.
+{
+  "landmark": true,
+  "weight": 3,
+  "biomes": ["swamp"],
+  "foundation": "core:mud",
+  "blocks": {
+    "e": "core:mud",
+    "l": "core:tree_log",
+    "c": "core:charred_planks",
+    "z": "core:charred_planks_stairs_plus_z",
+    "d": "core:door",
+    "g": "core:glass",
+    "t": "core:chest",
+    "b": "core:bed",
+    "m": "core:glowing_mushroom",
+    "i": "core:lantern",
+    "u": "core:thatch_stairs_plus_z",
+    "n": "core:thatch_stairs",
+    "h": "core:thatch"
+  },
+  // What a chest may hold when it is found.
+  "loot": [
+    { "block": "core:glowing_mushroom", "count": 5, "chance": 0.8 },
+    { "block": "core:mud", "count": 10, "chance": 0.5 },
+    { "block": "core:berries", "count": 5, "chance": 0.6 },
+    { "block": "core:coal_ore", "count": 5, "chance": 0.5 },
+    { "block": "core:violet_crystal", "count": 2, "chance": 0.3 }
+  ],
+  "layers": [
+    [
+      "eeellleee",
+      "eeellleee",
+      "leeeleeel",
+      "eeeeeeeee",
+      "eeeeeeeee",
+      "leeeleeel",
+      "eeeeeeeee",
+      "eeeeeeeee",
+      "eeeeeeeee",
+      "leeeleeel"
+    ],
+    [
+      "...zzz...",
+      "...ccc...",
+      "l...l...l",
+      ".........",
+      ".........",
+      "l...l...l",
+      ".........",
+      ".........",
+      ".........",
+      "l...l...l"
+    ],
+    [
+      ".........",
+      "...zzz...",
+      "ccccccccc",
+      "ccccccccc",
+      "ccccccccc",
+      "ccccccccc",
+      "ccccccccc",
+      "ccccccccc",
+      "ccccccccc",
+      "ccccccccc"
+    ],
+    [
+      ".........",
+      ".........",
+      ".........",
+      ".........",
+      ".cccdccc.",
+      ".cm....c.",
+      ".c.....c.",
+      ".c.....c.",
+      ".cb...tc.",
+      ".ccccccc."
+    ],
+    [
+      ".........",
+      ".........",
+      ".........",
+      ".........",
+      ".cgcdcgc.",
+      ".c.....c.",
+      ".g.....g.",
+      ".c.....c.",
+      ".c.....c.",
+      ".ccccccc."
+    ],
+    [
+      ".........",
+      ".........",
+      ".........",
+      ".........",
+      ".ccccccc.",
+      ".c.....c.",
+      ".c.....c.",
+      ".c..i..c.",
+      ".c.....c.",
+      ".ccccccc."
+    ],
+    [
+      ".........",
+      ".........",
+      ".........",
+      "uuuuuuuuu",
+      "hhhhhhhhh",
+      "hhhhhhhhh",
+      "hhhhhhhhh",
+      "hhhhhhhhh",
+      "hhhhhhhhh",
+      "hhhhhhhhh"
+    ],
+    [
+      ".........",
+      ".........",
+      ".........",
+      ".........",
+      "uuuuuuuuu",
+      "hhhhhhhhh",
+      "hhhhhhhhh",
+      "hhhhhhhhh",
+      "hhhhhhhhh",
+      "nnnnnnnnn"
+    ],
+    [
+      ".........",
+      ".........",
+      ".........",
+      ".........",
+      ".........",
+      "uuuuuuuuu",
+      "hhhhhhhhh",
+      "hhhhhhhhh",
+      "nnnnnnnnn",
+      "........."
+    ]
+  ]
+}

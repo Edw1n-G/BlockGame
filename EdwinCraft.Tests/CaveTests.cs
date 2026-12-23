@@ -27,7 +27,7 @@ public class CaveTests
                 ushort with = a.GetBlock(x, y, z), without = b.GetBlock(x, y, z);
                 if (with == without) continue;
                 carved++;
-                Assert.True(without == stone || without == dirt || registry.HasTag(without, "tag:ore"), $"carved a {registry.GetBlockName(without)} block");
+                Assert.True(without == stone || without == dirt || registry.HasTag(without, "tag:ore") || registry.HasTag(without, "tag:earth") || without == registry.GetBlockId("core:mud"), $"carved a {registry.GetBlockName(without)} block");
                 int worldY = cy * 16 + y;
                 Assert.True(worldY < CaveCarver.MaxY);
                 Assert.Equal(worldY < TerrainGenerator.LavaLevel ? lava : worldY < TerrainGenerator.SeaLevel ? water : (ushort)0, with);
@@ -112,6 +112,17 @@ public class CaveTests
         // Both ores show up in a few hundred chunks of underground.
         Assert.True(counts.GetValueOrDefault(registry.GetBlockId("core:coal_ore")) > 100, "too little coal");
         Assert.True(counts.GetValueOrDefault(registry.GetBlockId("core:iron_ore")) > 30, "too little iron");
+    }
+
+    // Chunks nobody built in are generated again on every start, so a saved world's ore must not move when blocks are
+    // added. These are the seeds the first worlds with ore were made with.
+    [Fact]
+    public void OreVeinsStayWhereTheyWereWhenBlocksAreAdded()
+    {
+        using var session = new EngineSession(new GameSettings { Seed = 3 });
+        var seeds = session.BlockRegistry.Ores.ToDictionary(o => session.BlockRegistry.GetBlockName(o.BlockId)!, o => o.Seed);
+        Assert.Equal(7, seeds["core:coal_ore"]);
+        Assert.Equal(16, seeds["core:iron_ore"]);
     }
 
     [Fact]

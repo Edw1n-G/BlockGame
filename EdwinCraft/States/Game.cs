@@ -127,6 +127,8 @@ public class Game : IStates
             Directory.Exists(ChunkStore.WorldDirectory(root, GameSettings.Current.Seed, GameSettings.Current.Worldtype)))
             GameSettings.Current.SetMapSize(GameSettings.LegacyMapSize);
         savedWorld?.ApplyTo(GameSettings.Current);
+        // An old world opened before switched the later features off, and a server's world always has them.
+        if (!benchmark && (savedWorld is null || PendingJoin.Next is not null)) WorldManifest.UseEveryFeature(GameSettings.Current);
         _world = savedWorld ?? WorldManifest.From(GameSettings.Current);
         // Wrap-around ("planet") world: configured before any chunk coordinate of this world exists.
         // Frame benchmarks keep the bounded map so their evidence stays comparable.
@@ -234,7 +236,7 @@ public class Game : IStates
         _playerRenderer.AddPass(new EdwinCraft.Graphics.Passes.CarriedBlockPass(_gl, _characterPass.Draws, registry));
         _player.Wrapped += offset => _particles.Shift(offset);
         Func<int, int, EdwinCraft.Core.Terrain.Generation.Biome>? biomeAt = settings.Biomes
-            ? (x, z) => EdwinCraft.Core.Terrain.Generation.Biomes.At(settings.Seed, x, z) : null;
+            ? (x, z) => EdwinCraft.Core.Terrain.Generation.Biomes.At(settings, x, z) : null;
         _characters = new CharacterCast(CharacterModel.LoadContent(), world, registry, biomeAt,
             () => DayCycle.Nightness(_clock.Daylight) > 0.5f,
             _context.TerrainGenerator.Structures is { } structures ? structures.ResidencesNear : null,
@@ -292,7 +294,7 @@ public class Game : IStates
         _systems.Add(_screenshots);
         if (_ambience is { } ambience)
             _systems.Add(new DistantSounds(world, _clock, () => (DebugCamera ?? _playerCamera).Position,
-                settings.Biomes ? (x, z) => EdwinCraft.Core.Terrain.Generation.Biomes.At(settings.Seed, x, z) : null, ambience.PlayEffect));
+                settings.Biomes ? (x, z) => EdwinCraft.Core.Terrain.Generation.Biomes.At(settings, x, z) : null, ambience.PlayEffect));
         _density = new DensityProbe(_context.NoiseCalculator);
         _systems.Add(new Birds(world, _playerRenderer, _player, () => (DebugCamera ?? _playerCamera).Position, _clock));
         // A development tool: only when "Live-Link" was chosen in the start menu.

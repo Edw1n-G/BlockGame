@@ -32,5 +32,5 @@
   "fruitColor": [0.36, 0.32, 0.9],
   "fruitPieces": 4,
   // Chance per 4x4 block cell (shrubs keep 2.5 blocks from trees).
-  "biomes": { "meadow": 0.12, "forest": 0.16, "plains": 0.06, "snowy": 0.03 }
+  "biomes": { "meadow": 0.12, "forest": 0.16, "plains": 0.06, "snowy": 0.03, "autumn": 0.1, "blossom": 0.12, "swamp": 0.05, "jungle": 0.08 }
 }

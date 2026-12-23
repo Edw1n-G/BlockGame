@@ -24,7 +24,13 @@ public interface IWorldSettings
     bool Lava { get; }
     /// <summary>Houses and ruins (<c>Content/&lt;Namespace&gt;/Structures</c>) here and there.</summary>
     bool Structures { get; }
+    /// <summary>Places to discover (structure files with <c>landmark</c>) where no house stands; needs <see cref="Structures"/>.</summary>
+    bool Landmarks { get; }
+    /// <summary>Large rooms deep in the rock with a way down from the surface (<c>Content/&lt;Namespace&gt;/Caverns</c>); needs <see cref="Caves"/>.</summary>
+    bool Caverns { get; }
     bool Biomes { get; }
+    /// <summary>With <see cref="Biomes"/>: savanna, badlands, jungle, swamp, autumn forest and blossom meadow, too.</summary>
+    bool MoreBiomes { get; }
     bool Water { get; }
 }
 

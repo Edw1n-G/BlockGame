@@ -98,9 +98,15 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     public bool Lava { get; set; } = true;
     /// <summary>Put up houses and ruins from <c>Content/&lt;Namespace&gt;/Structures</c>.</summary>
     public bool Structures { get; set; } = true;
+    /// <summary>With <see cref="Structures"/>: places to discover, such as temples and old mines, where no house stands.</summary>
+    public bool Landmarks { get; set; } = true;
+    /// <summary>With <see cref="Caves"/>: dig large caverns from <c>Content/&lt;Namespace&gt;/Caverns</c> with a way down from the surface.</summary>
+    public bool Caverns { get; set; } = true;
 
     /// <summary>Surface biomes (meadow, forest, plains, desert, snowy): top blocks and tree density per region (<c>Biomes</c>).</summary>
     public bool Biomes { get; set; } = true;
+    /// <summary>With <see cref="Biomes"/>: also the biomes from savanna on (see <c>Biomes.Family</c>).</summary>
+    public bool MoreBiomes { get; set; } = true;
 
     /// <summary>Fill air below <c>TerrainGenerator.SeaLevel</c> with water.</summary>
     public bool Water { get; set; } = true;
@@ -200,7 +206,10 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
                 Ores = this.Ores,
                 Lava = this.Lava,
                 Structures = this.Structures,
+                Landmarks = this.Landmarks,
+                Caverns = this.Caverns,
                 Biomes = this.Biomes,
+                MoreBiomes = this.MoreBiomes,
                 Water = this.Water,
                 Msaa = this.Msaa,
                 Fog = this.Fog,

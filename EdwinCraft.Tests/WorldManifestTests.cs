@@ -43,5 +43,15 @@ public sealed class WorldManifestTests : IDisposable
         Assert.Null(loaded.WeatherSeconds);
     }
 
+    [Fact]
+    public void ANewWorldHasEveryFeatureAfterAnOldOneWasOpen()
+    {
+        var settings = new GameSettings();
+        new WorldManifest { Seed = 1 }.ApplyTo(settings);
+        Assert.False(settings.Structures || settings.Ores || settings.Lava || settings.Caverns);
+        WorldManifest.UseEveryFeature(settings);
+        Assert.True(settings is { Structures: true, Ores: true, Lava: true, Caverns: true, NaturalTrees: true });
+    }
+
     public void Dispose() => _dir.Delete(true);
 }

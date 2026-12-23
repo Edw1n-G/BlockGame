@@ -478,7 +478,7 @@ public class BlockRegistry : IDisposable
                 Tint = NormalizeOptional(block.Properties?.Tint),
                 Scroll = ReadScroll(block.Properties?.Scroll, fullPath),
                 Wobble = Math.Clamp(block.Properties?.Wobble ?? 0, 0, MaxWobble),
-                Ore = block.Ore == null ? null : OreVein.From(id, block.Ore, fullPath)
+                Ore = block.Ore == null ? null : OreVein.From(id, blockId, block.Ore, fullPath)
             });
 
             _blockIdByName[blockId] = id;

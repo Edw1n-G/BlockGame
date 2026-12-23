@@ -29,8 +29,8 @@ public sealed class DistantCalls
     // The sounds lose half their volume with every doubling of the distance beyond 4 blocks.
     private static readonly Kind[] Kinds =
     [
-        new(Owl, 35, 110, 10, 22, 4, 9, p => Outside(p) && (p.Biome is Biome.Forest or Biome.Meadow)),
-        new(Wolf, 100, 260, 25, 45, 0, 6, p => Outside(p) && p.Biome is not Biome.Desert),
+        new(Owl, 35, 110, 10, 22, 4, 9, p => Outside(p) && (Biomes.Family(p.Biome) is Biome.Forest or Biome.Meadow)),
+        new(Wolf, 100, 260, 25, 45, 0, 6, p => Outside(p) && Biomes.Family(p.Biome) is not Biome.Desert),
         new(Drip, 3, 12, 3, 9, -1, 3, p => p.Cave && !p.Muffled),
         new(Bat, 60, 180, 5, 12, 1, 4, p => p.Cave && !p.Muffled),
     ];

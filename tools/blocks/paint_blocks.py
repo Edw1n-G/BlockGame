@@ -220,6 +220,173 @@ def door(rng):
     return whole_door(np.random.default_rng(7)).reshape(32, 2, 32, 3).mean(1)
 
 
+def dripstone(rng):
+    img = surface(rng, (158, 132, 112), 0.12)
+    for x in range(SIZE):  # runs of water, one lime layer over the other
+        img[:, x] *= 1 + 0.12 * np.sin(x * 2 * np.pi / 8) + rng.uniform(-0.05, 0.05)
+    for y in (3, 12, 18, 27):
+        for x in range(SIZE):
+            img[(y + round(1.4 * np.sin((x / SIZE + y * 0.21) * 2 * np.pi))) % SIZE, x] *= 0.87
+    return img
+
+
+def crystal(rng, colour):
+    """Facets: bright edges between flat panes that each catch the light differently."""
+    corners = rng.uniform(0, SIZE, (9, 2))
+    tones = rng.uniform(0.62, 1.12, 9)
+    img = np.zeros((SIZE, SIZE, 3))
+    for y in range(SIZE):
+        for x in range(SIZE):
+            off = np.abs(corners - (y, x))
+            far = np.sort(np.hypot(*np.minimum(off, SIZE - off).T))
+            pane = np.argmin(np.hypot(*np.minimum(off, SIZE - off).T))
+            tone = 1.3 if far[1] - far[0] < 0.6 else tones[pane] * (1.06 - 0.012 * far[0])
+            img[y, x] = np.array(colour, float) * tone
+    return img
+
+
+def violet_crystal(rng):
+    return crystal(rng, (176, 104, 232))
+
+
+def teal_crystal(rng):
+    return crystal(rng, (78, 206, 214))
+
+
+def ice(rng):
+    img = surface(rng, (164, 204, 236), 0.05)
+    for _ in range(5):  # cracks
+        y, x, dy, dx = rng.uniform(0, SIZE), rng.uniform(0, SIZE), rng.uniform(-1, 1), rng.choice((-1, 1))
+        for _ in range(rng.integers(8, 20)):
+            img[int(y) % SIZE, int(x) % SIZE] *= 1.18
+            y, x = y + dy + rng.uniform(-0.5, 0.5), x + dx
+    return img
+
+
+def mossy_stone_bricks(rng):
+    """The same bricks with moss that starts in the joints and creeps over some of them."""
+    img = masonry(rng, (112, 112, 116), (52, 52, 56), 4, 16)
+    green = surface(rng, (86, 122, 52), 0.16)
+    patches = noise(rng, 8) + 0.6 * noise(rng, 4) + 0.3 * noise(rng, 1)
+    joint = img.mean(axis=2) < 75
+    grown = (patches > 0.22) | (joint & (patches > -0.25))
+    return np.where(grown[..., None], green, img)
+
+
+def moss(rng):
+    img = surface(rng, (86, 122, 52), 0.16)
+    for _ in range(90):  # little tufts
+        y, x = rng.integers(SIZE), rng.integers(SIZE)
+        img[y, x] *= 1.28
+        img[(y + 1) % SIZE, x] *= 0.74
+    return img
+
+
+def mushroom_stem(rng):
+    img = surface(rng, (214, 202, 178), 0.06)
+    for x in range(SIZE):
+        img[:, x] *= rng.uniform(0.88, 1.05)
+    return img
+
+
+def glowing_mushroom(rng):
+    img = surface(rng, (52, 128, 156), 0.10)
+    for _ in range(7):  # spots that shine
+        y, x, size = rng.integers(SIZE), rng.integers(SIZE), rng.uniform(1.5, 3.4)
+        for dy in range(-4, 5):
+            for dx in range(-4, 5):
+                if np.hypot(dy, dx) <= size:
+                    img[(y + dy) % SIZE, (x + dx) % SIZE] = np.array((158, 246, 232), float) * (1.05 - 0.08 * np.hypot(dy, dx))
+    return img
+
+
+def litter(rng, ground, bits, count):
+    """Ground strewn with small bits in several colours."""
+    img = surface(rng, ground, 0.14)
+    for _ in range(count):
+        y, x, turn = rng.integers(SIZE), rng.integers(SIZE), rng.integers(2)
+        colour = np.array(bits[rng.integers(len(bits))], float) * rng.uniform(0.86, 1.12)
+        for i in range(3):
+            img[(y + (i if turn else i % 2)) % SIZE, (x + (i % 2 if turn else i)) % SIZE] = colour * (1.08 - 0.10 * i)
+    return img
+
+
+def on_dirt(rng, top):
+    """The side of a block of earth with an uneven fringe of what lies on it."""
+    img = np.asarray(Image.open(TEXTURES / "dirt.png").convert("RGB"), float).copy()
+    for x in range(SIZE):
+        depth = 5 + round(1.5 * np.sin(x * 2 * np.pi / 16) + rng.uniform(-1.6, 1.6))
+        img[:depth, x] = top[:depth, x]
+        img[depth, x] *= 0.72
+    return img
+
+
+def dry_grass(rng):
+    img = surface(rng, (178, 148, 86), 0.14)
+    for _ in range(70):  # stalks lying over each other
+        y, x, tone = rng.integers(SIZE), rng.integers(SIZE), rng.uniform(0.78, 1.24)
+        for i in range(rng.integers(2, 5)):
+            img[(y + i) % SIZE, (x + i // 2) % SIZE] *= tone
+    return img
+
+
+def dry_grass_side(rng):
+    return on_dirt(rng, dry_grass(np.random.default_rng(5)))
+
+
+def fallen_leaves(rng):
+    return litter(rng, (122, 112, 58), ((206, 104, 38), (222, 152, 50), (174, 58, 36), (150, 92, 44)), 110)
+
+
+def fallen_leaves_side(rng):
+    return on_dirt(rng, fallen_leaves(np.random.default_rng(5)))
+
+
+def petals(rng):
+    return litter(rng, (120, 150, 62), ((246, 188, 208), (252, 216, 226), (232, 152, 184)), 62)
+
+
+def petals_side(rng):
+    return on_dirt(rng, petals(np.random.default_rng(5)))
+
+
+def mud(rng):
+    img = surface(rng, (92, 74, 56), 0.16)
+    for _ in range(6):  # puddles
+        y, x, w, h = rng.integers(SIZE), rng.integers(SIZE), rng.integers(3, 8), rng.integers(2, 4)
+        for dy in range(h):
+            for dx in range(w):
+                img[(y + dy) % SIZE, (x + dx) % SIZE] *= 0.72 if dy else 1.30
+    return img
+
+
+def red_sand(rng):
+    return surface(rng, (196, 108, 62), 0.09)
+
+
+def layered_rock(rng, colour):
+    img = surface(rng, colour, 0.09)
+    for y in range(SIZE):  # thin bands of the old sea floor
+        img[y] *= 1 + 0.07 * np.sin(y * 2 * np.pi * 3 / SIZE) + rng.uniform(-0.05, 0.05)
+    return img
+
+
+def red_rock(rng):
+    return layered_rock(rng, (164, 72, 48))
+
+
+def orange_rock(rng):
+    return layered_rock(rng, (198, 116, 60))
+
+
+def pale_rock(rng):
+    return layered_rock(rng, (222, 188, 148))
+
+
+def brown_rock(rng):
+    return layered_rock(rng, (112, 66, 52))
+
+
 # Fruits show only the middle of their pictures: rows and columns 9 to 22, on the sides the lower rows 19 to 31.
 def round_side(rng, colour, shine):
     img = surface(rng, colour, 0.10)
@@ -272,7 +439,10 @@ def berry(img, y, x, rng):
 
 
 PICTURES = [apple_side, apple_top, berries_side, berries_top, stone_bricks, polished_stone, bricks, snow_bricks, sandstone_side, sandstone_top, charred_planks, plaster,
-            roof_tiles, thatch, iron_lamp, iron_grate, path, door_top, door_bottom, door]
+            roof_tiles, thatch, iron_lamp, iron_grate, path, door_top, door_bottom, door,
+            dripstone, violet_crystal, teal_crystal, ice, moss, mossy_stone_bricks, mushroom_stem, glowing_mushroom,
+            dry_grass, dry_grass_side, fallen_leaves, fallen_leaves_side, petals, petals_side, mud,
+            red_sand, red_rock, orange_rock, pale_rock, brown_rock]
 
 
 def main():

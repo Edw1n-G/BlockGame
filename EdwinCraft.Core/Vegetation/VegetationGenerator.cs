@@ -51,8 +51,7 @@ public sealed class VegetationGenerator
         _trees = species.Where(s => s.Layer == TreeLayer.Tree).ToArray();
         _shrubs = species.Where(s => s.Layer == TreeLayer.Shrub).ToArray();
         _seed = terrain.Settings.Seed;
-        int seed = _seed;
-        _biomeAt = terrain.Settings.Biomes ? (x, z) => Biomes.At(seed, x, z) : (_, _) => Biome.Meadow;
+        _biomeAt = (x, z) => Biomes.At(terrain.Settings, x, z);
     }
 
     /// <summary>Every plant of a tile, in a fixed order.</summary>
@@ -151,9 +150,10 @@ public sealed class VegetationGenerator
 
         found.RemoveAll(f => f.Solid < lowest);
         samples.Clear();
-        const int checks = Headroom / 4;
+        // The first blocks one by one, for low overhangs, then every fourth.
+        const int near = 2, checks = near + Headroom / 4;
         foreach (var (i, solid) in found)
-            for (int c = 1; c <= checks; c++) samples.Add(candidates[i], solid + 1 + c * 4);
+            for (int c = 1; c <= checks; c++) samples.Add(candidates[i], solid + 1 + (c <= near ? c : (c - near) * 4));
         samples.Run();
         for (int k = 0; k < found.Count; k++)
         {
@@ -163,6 +163,7 @@ public sealed class VegetationGenerator
             var (i, solid) = found[k];
             var t = candidates[i];
             if (_terrain.Structures?.Blocks(t.X, solid + 1, t.Z, t.Species.Layer == TreeLayer.Tree ? TreeDistance : 1) == true) continue;
+            if (_terrain.Caverns?.Blocks(t.X, solid + 1, t.Z, 1) == true) continue;
             // The islands above one another in a column would otherwise all grow the same tree.
             plants.Add(new GeneratedPlant(t.X, solid + 1, t.Z, t.Species, t.Seed ^ (uint)solid * 2654435761u, t.Maturity));
         }

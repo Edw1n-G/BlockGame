@@ -15,7 +15,8 @@
     "sound": "stone"
   },
   // Generation: veins per chunk (16x16x16) on average, blocks per vein, world heights. See docs/blocks in Documentation.md.
-  "ore": { "veinsPerChunk": 1.5, "veinSize": 6, "minY": -256, "maxY": 16 },
+  // The seed is where the veins lie. Never change it: untouched chunks of saved worlds would get other veins.
+  "ore": { "veinsPerChunk": 1.5, "veinSize": 6, "minY": -256, "maxY": 16, "seed": 16 },
   "textures": {
     "top": "core:iron_ore",
     "bottom": "core:iron_ore",

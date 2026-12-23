@@ -1,0 +1,13 @@
+// Bare rock with stalagmites, stalactites and clear pools. Format: Documentation.md ("Caverns").
+{
+  "weight": 2,
+  "wall": "core:dripstone",
+  "wallShare": 0.35,
+  "floor": "core:dripstone",
+  "floorShare": 0.45,
+  "pool": "core:water",
+  "light": "core:lantern",
+  "growths": [
+    { "kind": "spike", "block": "core:dripstone", "chance": 0.045, "minLength": 2, "maxLength": 9, "ceiling": true }
+  ]
+}

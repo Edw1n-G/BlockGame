@@ -42,7 +42,7 @@ internal sealed class VillagePlanner(StructurePlacement placement, TerrainGenera
         int seed = (int)(first.Seed >> 20);
         var (frontX, frontZ) = first.Front(first.Structure.Definition.SizeX / 2, 11);
         int squareX = first.X + frontX, squareZ = first.Z + frontZ;
-        var biome = terrain.Settings.Biomes ? Biomes.At(terrain.Settings.Seed, first.X, first.Z) : Biome.Meadow;
+        var biome = Biomes.At(terrain.Settings, first.X, first.Z);
         var houses = structures.Where(s => s.Definition.Inhabited && s.Definition.Biomes.Contains(biome)).ToList();
         var sites = new List<StructureSite> { first };
 

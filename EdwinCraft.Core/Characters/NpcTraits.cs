@@ -30,7 +30,7 @@ public sealed record NpcTraits
     /// <summary>Most members that appear together; they share a home and run away together.</summary>
     public int Herd { get; init; } = 1;
 
-    public bool SpawnsIn(Biome biome) => Biomes.Count == 0 || Biomes.Contains(biome);
+    public bool SpawnsIn(Biome biome) => Biomes.Count == 0 || Biomes.Contains(biome) || Biomes.Contains(Terrain.Generation.Biomes.Family(biome));
 
     public bool SpawnsAt(bool night) => Time switch
     {

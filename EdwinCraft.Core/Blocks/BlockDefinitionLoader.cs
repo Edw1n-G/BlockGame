@@ -82,6 +82,8 @@ public static class BlockDefinitionLoader
         public SlowChangeFile? Becomes { get; set; }
         /// <summary>How fast the block on top of this one changes (<see cref="Becomes"/>): 2 is twice as fast.</summary>
         public float Pace { get; set; } = 1;
+        /// <summary>For fields: the block this one is while there is water near it.</summary>
+        public string? Wet { get; set; }
         /// <summary>What a walking player gets for breaking the block, instead of the block itself.</summary>
         public List<DropFile>? Drops { get; set; }
         /// <summary>Half hearts a hurt player gets back for eating the block; 0 (the default) for what is not food.</summary>

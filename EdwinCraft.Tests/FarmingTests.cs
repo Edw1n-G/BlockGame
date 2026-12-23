@@ -96,6 +96,31 @@ public sealed class FarmingTests : IDisposable
     }
 
     [Fact]
+    public void AHeapOfLeavesRotsToCompost_OnWhichPlantsGrowFaster()
+    {
+        var rules = new BlockRules(World, Registry);
+        var changes = Changes();
+        rules.Changed += changes.Notice;
+        World.SetBlock(12, 0, 12, Id("water"));
+        rules.Place(2, 1, 2, Id("compost_heap"));
+        rules.Place(12, 1, 9, Id("compost_heap"));
+        Run(changes, 180 * 1.25 + 2);
+        Assert.Equal((Id("compost"), Id("compost")), (World.GetBlockAt(2, 1, 2), World.GetBlockAt(12, 1, 9)));
+
+        World.SetBlock(12, 0, 9, Id("compost"));
+        World.SetBlock(12, 1, 9, 0);
+        var above = _session.Raycaster.CastBlockRay(new(2.5f, 4, 2.5f), new Vector3D<float>(0, -1, 0), 6);
+        Assert.Equal((2, 2, 2, Id("wheat_sprouts")), rules.PlacementAt(above, Id("wheat_seeds")));
+        rules.Place(2, 2, 2, Id("wheat_sprouts"));
+        Sow(rules, 12, 9);
+        Run(changes, 2);
+        Assert.Equal((Id("compost"), Id("wet_compost")), (World.GetBlockAt(2, 1, 2), World.GetBlockAt(12, 0, 9)));
+        Assert.True(Registry.GetPace(Id("wet_compost")) > Registry.GetPace(Id("wet_field")));
+        Assert.True(Registry.GetPace(Id("compost")) > Registry.GetPace(Id("field")));
+        Assert.Equal(Id("compost"), Assert.Single(rules.Yield(12, 0, 9), f => f.Block == Id("compost")).Block);
+    }
+
+    [Fact]
     public void AFieldOutOfSightCatchesUp_AlsoAfterSaving()
     {
         var rules = new BlockRules(World, Registry);

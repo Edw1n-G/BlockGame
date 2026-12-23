@@ -111,6 +111,38 @@ def wet_field(rng):
     return furrows(rng, (80, 55, 38))
 
 
+def compost(rng):
+    img = surface(rng, (66, 46, 32), 0.18)
+    for _ in range(46):  # bits of leaves, straw and egg shell
+        y, x = rng.integers(SIZE), rng.integers(SIZE)
+        bit = ((104, 92, 40), (132, 98, 52), (84, 60, 40), (150, 136, 104))[rng.integers(4)]
+        img[y, x] = np.array(bit, float) * rng.uniform(0.7, 1.05)
+        img[y, (x + 1) % SIZE] = np.array(bit, float) * rng.uniform(0.6, 0.9)
+    return img
+
+
+def compost_top(rng):
+    img = compost(rng)
+    for y in range(SIZE):
+        img[y] *= (1.16, 1.10, 1.0, 0.86, 0.68, 0.60, 0.74, 0.98)[y % 8]
+    return img
+
+
+def wet_compost(rng):
+    return compost_top(rng) * 0.66
+
+
+def compost_heap(rng):
+    img = surface(rng, (74, 84, 40), 0.18)
+    for _ in range(150):  # leaves lying across each other
+        y, x = rng.integers(SIZE), rng.integers(SIZE)
+        leaf = np.array(((92, 116, 48), (128, 104, 44), (110, 74, 38), (74, 96, 42))[rng.integers(4)], float) * rng.uniform(0.75, 1.15)
+        for i in range(3):
+            img[y, (x + i) % SIZE] = leaf * (1.1 - 0.1 * i)
+        img[(y + 1) % SIZE, (x + 1) % SIZE] = leaf * 0.7
+    return img
+
+
 # Small blocks show the middle of their pictures: rows and columns 9 to 22, on the sides the lower rows 19 to 31.
 def wheat_seeds(rng):
     img = surface(rng, (150, 118, 62), 0.10)
@@ -465,7 +497,7 @@ def stew_top(rng):
 
 
 PICTURES = [wheat_sprouts, wheat_sprouts_top, wheat_young, wheat_young_top, wheat_green, wheat_green_top, wheat_ripe, wheat_ripe_top,
-            field, wet_field, wheat_seeds, wheat, wheat_top, stove_side, stove_top, dough, dough_top,
+            field, wet_field, compost, compost_top, wet_compost, compost_heap, wheat_seeds, wheat, wheat_top, stove_side, stove_top, dough, dough_top,
             bread, bread_top, baked_apple, baked_apple_top, potato_sprouts, potato_sprouts_top, potato_young,
             potato_young_top, potato_ripe, potato_ripe_top, potato, potato_top, baked_potato, baked_potato_top,
             carrot_sprouts, carrot_sprouts_top, carrot_young, carrot_young_top, carrot_ripe, carrot_ripe_top, carrot, carrot_top,

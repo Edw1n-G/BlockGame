@@ -11,6 +11,7 @@
     "hardness": 0.8,
     "isSolid": true,
     "isTransparent": false,
+    "wet": "core:wet_field",
     "drops": [
       { "block": "core:dirt" }
     ]

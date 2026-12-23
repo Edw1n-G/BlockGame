@@ -38,6 +38,7 @@ public class BlockRegistry : IDisposable
         public IReadOnlyList<BlockDrop>? Drops { get; set; }
         public ushort Plant { get; set; }
         public ushort Seed { get; set; }
+        public (ushort Dry, ushort Wet)? Moisture { get; set; }
     }
 
     private readonly Dictionary<string, ushort> _blockIdByName = new(StringComparer.OrdinalIgnoreCase);
@@ -268,6 +269,13 @@ public class BlockRegistry : IDisposable
     {
         if (!_initialized) InitializeHeadless();
         return blockId < _definitions.Count ? _definitions[blockId].Pace : 1;
+    }
+
+    /// <summary>The dry and the wet form of a field (<c>properties.wet</c>), asked for either of them; null for other blocks.</summary>
+    public (ushort Dry, ushort Wet)? MoistureOf(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].Moisture : null;
     }
 
     /// <summary>What a broken block gives instead of itself, or null.</summary>
@@ -560,6 +568,11 @@ public class BlockRegistry : IDisposable
         ushort Named(string? name, string property) => name != null && _blockIdByName.TryGetValue(NormalizeId(name), out ushort id) && id != 0 ? id
             : throw new InvalidDataException($"{sourcePath}: \"{property}\" names the unknown block '{name}'.");
         if (definition.Sows is { } plant) definition.Plant = Named(plant, "sows");
+        if (properties.Wet != null)
+        {
+            ushort wet = Named(properties.Wet, "wet");
+            definition.Moisture = _definitions[wet].Moisture = (_blockIdByName[definition.Name], wet);
+        }
         if (properties.Becomes is { } next)
         {
             if (!(next.Seconds > 0) || string.IsNullOrWhiteSpace(next.Over))

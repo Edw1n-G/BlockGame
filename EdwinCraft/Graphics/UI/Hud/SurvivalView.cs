@@ -13,7 +13,6 @@ internal sealed class SurvivalView(HudState hud) : IUiElement
     private const float IconPixel = 2.5f;
     private const float DamageFlashSeconds = 0.4f;
     private const double DeathMessageSeconds = 3;
-    private const double NoticeSeconds = 3;
 
     public void Draw(Context ctx)
     {
@@ -35,7 +34,7 @@ internal sealed class SurvivalView(HudState hud) : IUiElement
             painter.Text(center, Align2.CenterCenter, T("hud.died"), new FontId(32, new FontFamily.Proportional()), Color32.FromRgb(230, 60, 50));
         }
 
-        if (hud.Notice is { } notice && hud.SecondsSinceNotice is { } sinceNotice && sinceNotice < NoticeSeconds)
+        if (hud.Notice is { } notice && hud.SecondsSinceNotice is { } sinceNotice && sinceNotice < HudState.NoticeSeconds)
         {
             var center = new EPos2((screen.Min.X + screen.Max.X) / 2, (screen.Min.Y + screen.Max.Y) / 2 - 60);
             painter.Text(center + new EVec2(2, 2), Align2.CenterCenter, notice, new FontId(24, new FontFamily.Proportional()), Color32.FromBlackAlpha(200));

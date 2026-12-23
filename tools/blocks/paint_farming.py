@@ -663,6 +663,84 @@ def apple_sapling(rng):
     return img
 
 
+def bee_hive(rng, honey=False):
+    img = surface(rng, (206, 160, 84), 0.07)
+    for y in range(0, SIZE, 6):  # rolls of straw
+        img[y] *= 0.62
+        img[(y + 1) % SIZE] *= 0.84
+        img[(y + 3) % SIZE] *= 1.1
+    img[19:25, 11:21] = (52, 34, 20)
+    img[18, 12:20] = (52, 34, 20)
+    if honey:
+        for x, length in ((10, 5), (13, 9), (16, 6), (19, 10), (22, 4)):
+            img[24:min(24 + length, SIZE), x:x + 2] = (240, 164, 28)
+            img[24, x:x + 2] = (255, 206, 84)
+        img[21:25, 12:20] = (232, 148, 24)
+    return img
+
+
+def bee_hive_top(rng):
+    img = surface(rng, (212, 166, 88), 0.07)
+    y, x = np.mgrid[0:SIZE, 0:SIZE] - 15.5
+    img[(np.hypot(x, y) % 5) < 1.2] *= 0.7
+    return img
+
+
+def full_bee_hive(rng):
+    return bee_hive(rng, honey=True)
+
+
+def full_bee_hive_top(rng):
+    img = bee_hive_top(rng)
+    y, x = np.mgrid[0:SIZE, 0:SIZE] - 15.5
+    img[np.hypot(x, y) < 6] = (238, 162, 28)
+    img[12:14, 12:16] = (255, 214, 96)
+    return img
+
+
+def honey(rng):
+    img = jug(rng)
+    img[14:20] = img[14:20] * 0.4 + np.array((240, 166, 32)) * 0.6
+    return img
+
+
+def honey_top(rng):
+    img = jug_top(rng)
+    y, x = np.mgrid[0:SIZE, 0:SIZE] - 15.5
+    img[np.hypot(x, y) < 5] = (240, 166, 32)
+    img[13, 13:16] = (255, 220, 110)
+    return img
+
+
+def raw_honey_cake(rng):
+    img = surface(rng, (228, 190, 120), 0.05)
+    img[28:] *= 0.86
+    return img
+
+
+def raw_honey_cake_top(rng):
+    img = surface(rng, (232, 196, 126), 0.05)
+    img[12:20:3, 11:21] = (240, 170, 44)
+    return img
+
+
+def honey_cake(rng):
+    img = surface(rng, (156, 92, 40), 0.08)
+    img[16:19] = (236, 160, 36)
+    img[24:26] = (232, 176, 84)
+    return img
+
+
+def honey_cake_top(rng):
+    img = surface(rng, (222, 144, 34), 0.06)
+    for i in range(-32, 64, 5):  # cut in diamonds
+        for y in range(SIZE):
+            for x in (i + y, i - y + 31):
+                if 0 <= x < SIZE:
+                    img[y, x] *= 0.78
+    return img
+
+
 PICTURES = [wheat_sprouts, wheat_sprouts_top, wheat_young, wheat_young_top, wheat_green, wheat_green_top, wheat_ripe, wheat_ripe_top,
             field, wet_field, compost, compost_top, wet_compost, compost_heap, wheat_seeds, wheat, wheat_top, stove_side, stove_top, dough, dough_top,
             bread, bread_top, baked_apple, baked_apple_top, potato_sprouts, potato_sprouts_top, potato_young,
@@ -671,7 +749,9 @@ PICTURES = [wheat_sprouts, wheat_sprouts_top, wheat_young, wheat_young_top, whea
             raw_apple_pie, raw_apple_pie_top, apple_pie, apple_pie_top, raw_berry_pie, raw_berry_pie_top, berry_pie, berry_pie_top,
             raw_stew, raw_stew_top, stew, stew_top, egg, egg_top, fried_egg, fried_egg_top, jug, jug_top, milk, milk_top,
             batter, batter_top, pancakes, pancakes_top, wool, shears, shears_top,
-            fishing_rod, fishing_rod_top, fish, fish_top, cooked_fish, cooked_fish_top, apple_sapling]
+            fishing_rod, fishing_rod_top, fish, fish_top, cooked_fish, cooked_fish_top, apple_sapling,
+            bee_hive, bee_hive_top, full_bee_hive, full_bee_hive_top, honey, honey_top,
+            raw_honey_cake, raw_honey_cake_top, honey_cake, honey_cake_top]
 
 
 def main():

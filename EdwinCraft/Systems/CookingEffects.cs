@@ -2,6 +2,7 @@ using System.Numerics;
 using EdwinCraft.Audio;
 using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Common;
+using EdwinCraft.Core.Rules;
 using EdwinCraft.Core.Terrain;
 using EdwinCraft.Player;
 
@@ -35,8 +36,8 @@ public sealed class CookingEffects : IGameSystem
 
     private void OnPlaced(Vector3 cell, ushort block)
     {
-        // Plants have ground of their own and grow silently.
-        if (_registry.SeedOf(block) != 0 || _registry.SlowChangeOf(block) is not { } change || !_registry.HasTag(BlockAt(cell, below: 1), change.Over)) return;
+        // What grows, rots or fills up does so silently.
+        if (_registry.SlowChangeOf(block) is not { Over: BlockRules.HeatTag } || !_registry.HasTag(BlockAt(cell, below: 1), BlockRules.HeatTag)) return;
         _cooking[cell] = block;
         _playSound(cell + new Vector3(0.5f, 0, 0.5f), SoundLibrary.Sizzle);
     }

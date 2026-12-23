@@ -15,13 +15,15 @@ public sealed class SlowChanges(BlockRegistry registry, Func<int, int, int, usho
 {
     /// <summary>How far water reaches a field, in blocks to each side, at its height or one above.</summary>
     public const int WaterReach = 4;
+    /// <summary>How far bees fly to plants, in blocks to each side, up to one block up or down.</summary>
+    public const int BeeReach = 4;
     /// <summary>Seconds between two looks at a cell, when there are not too many of them.</summary>
     public const double LookSeconds = 1;
     /// <summary>Most cells looked at in one tick.</summary>
     public const int LooksPerTick = 64;
 
     // Progress: seconds the block has been changing, at pace 1. Seen: when that was counted.
-    private sealed class Entry { public double Progress, Seen; public bool Fresh = true; }
+    private sealed class Entry { public double Progress, Seen; public bool Fresh = true; public float Help = 1; }
 
     private readonly Dictionary<(int X, int Y, int Z), Entry> _entries = new();
     // Every known cell once, the longest not looked at first; forgotten cells drop out when their turn comes.
@@ -78,7 +80,11 @@ public sealed class SlowChanges(BlockRegistry registry, Func<int, int, int, usho
         var (x, y, z) = cell;
         if (block(x, y, z) is not { } id || block(x, y - 1, z) is not { } ground) return 0;
         int changed = 0;
-        if (entry.Fresh) changed += Water(x, y - 1, z, ref ground);
+        if (entry.Fresh)
+        {
+            changed += Water(x, y - 1, z, ref ground);
+            entry.Help = Pollination(x, y, z, id);
+        }
         entry.Fresh = false;
         double waited = _now - entry.Seen;
         entry.Seen = _now;
@@ -90,8 +96,8 @@ public sealed class SlowChanges(BlockRegistry registry, Func<int, int, int, usho
                 _entries.Remove(cell);
                 break;
             }
-            if (!registry.HasTag(ground, change.Over)) break;
-            if (!started) entry.Progress += waited * registry.GetPace(ground);
+            if (!registry.HasTag(ground, change.Over) || !started && change.Near is { } tag && !Around(x, y, z, near => registry.HasTag(near, tag))) break;
+            if (!started) entry.Progress += waited * registry.GetPace(ground) * entry.Help;
             started = true;
             double needed = change.Seconds * Share(x, z, id);
             if (entry.Progress < needed) break;
@@ -100,6 +106,7 @@ public sealed class SlowChanges(BlockRegistry registry, Func<int, int, int, usho
             set(x, y, z, id);
             Changed?.Invoke(x, y, z, id);
             changed += 1 + Water(x, y - 1, z, ref ground);
+            entry.Help = Pollination(x, y, z, id);
         }
         return changed;
     }
@@ -119,6 +126,23 @@ public sealed class SlowChanges(BlockRegistry registry, Func<int, int, int, usho
         if (right == ground) return 0;
         set(x, y, z, ground = right);
         return 1;
+    }
+
+    // Looked at when something is sown and at every new stage, like the water.
+    private float Pollination(int x, int y, int z, ushort id)
+    {
+        float best = 1;
+        if (registry.SeedOf(id) != 0) Around(x, y, z, near => { best = Math.Max(best, registry.GetPollination(near)); return false; });
+        return best;
+    }
+
+    private bool Around(int x, int y, int z, Func<ushort, bool> found)
+    {
+        for (int dx = -BeeReach; dx <= BeeReach; dx++)
+        for (int dz = -BeeReach; dz <= BeeReach; dz++)
+        for (int dy = -1; dy <= 1; dy++)
+            if (block(x + dx, y + dy, z + dz) is { } near && found(near)) return true;
+        return false;
     }
 
     private bool WaterNear(int x, int y, int z)

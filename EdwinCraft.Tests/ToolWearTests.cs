@@ -35,6 +35,50 @@ public sealed class ToolWearTests
     }
 
     [Fact]
+    public void ARepairCostsAtMostHalfOfANewTool()
+    {
+        const ushort ingot = 10, wood = 11, bench = 12;
+        var tool = new Tool(5, "axe", 2, Uses: 100);
+        Recipe[] recipes = [new(tool.Id, 1, [(ingot, 4), (wood, 2)], bench)];
+        var wear = new ToolWear();
+        var inventory = new Inventory();
+        inventory.Add(tool.Id);
+        Assert.Empty(ToolRepair.For([tool], inventory, wear, recipes));
+
+        wear.Use(tool, inventory);
+        // Hardly worn: one of the first ingredient, none of the others.
+        Assert.Equal([(ingot, 1)], Assert.Single(ToolRepair.For([tool], inventory, wear, recipes)).Inputs);
+        for (int i = 0; i < 95; i++) wear.Use(tool, inventory);
+        var repair = Assert.Single(ToolRepair.For([tool], inventory, wear, recipes));
+        Assert.Equal([(ingot, 2), (wood, 1)], repair.Inputs);
+        Assert.Equal(bench, repair.Station);
+
+        inventory.Add(ingot, 2);
+        Assert.False(repair.TryDo(inventory, wear));
+        Assert.Equal(2, inventory.Count(ingot));
+        inventory.Add(wood, 5);
+        Assert.True(repair.TryDo(inventory, wear));
+        Assert.Equal((0, 4, 1, 1f), (inventory.Count(ingot), inventory.Count(wood), inventory.Count(tool.Id), wear.Left(tool)));
+        Assert.Empty(ToolRepair.For([tool], inventory, wear, recipes));
+    }
+
+    [Fact]
+    public void EveryToolOfTheContentCanBeRepaired()
+    {
+        using var session = new EngineSession(new GameSettings());
+        var registry = session.BlockRegistry;
+        var recipes = Crafting.Resolve(name => registry.TryGetBlockId(name, out ushort id) ? id : null);
+        var wear = new ToolWear();
+        var inventory = new Inventory();
+        foreach (var tool in registry.Tools)
+        {
+            inventory.Add(tool.Id);
+            wear.Use(tool, inventory);
+        }
+        Assert.Equal(registry.Tools, ToolRepair.For(registry.Tools, inventory, wear, recipes).Select(r => r.Tool));
+    }
+
+    [Fact]
     public void WearIsSavedByNameAndBetterToolsLastLonger()
     {
         using var session = new EngineSession(new GameSettings());

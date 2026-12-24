@@ -17,6 +17,7 @@ public sealed class UIManager
     private readonly PageStack _pages;
     private readonly EngineContext _engine;
     private readonly Minimap _minimap = new();
+    private readonly IUiElement _crosshair = new Crosshair();
     private readonly IUiElement _pauseMenu;
     private readonly IUiElement _craftingMenu;
     private readonly IUiElement _chestMenu;
@@ -67,22 +68,20 @@ public sealed class UIManager
     /// <summary>Draws the overlay inside the integration's active Egui frame. Not used in frame benchmarks.</summary>
     public void Draw(Context ctx)
     {
-        UiTheme.RemoveShadows(ctx);
-        if (_pages.Draw(ctx)) return;
+        bool page = _pages.Draw(ctx);
+        if (_hud.Paused && _hud.Chat is not { IsOpen: true } && _engine.Settings.FilmGrain) UiSkin.PaintGrain(ctx);
+        if (page) return;
 
         if (_hud.Chest?.Furnace != null) _furnaceMenu.Draw(ctx);
         else if (_hud.Chest != null) _chestMenu.Draw(ctx);
         else if (_hud.Conversation != null) _conversationMenu.Draw(ctx);
         else if (_hud.CraftingOpen) _craftingMenu.Draw(ctx);
         else if (_hud.InventoryOpen) (_hud.IsWalking ? _inventoryMenu : _blockCatalog).Draw(ctx);
-        else if (_hud is { Paused: true, Chat: not { IsOpen: true } }) _pauseMenu.Draw(ctx);
+        else if (_hud.PauseMenuOpen) _pauseMenu.Draw(ctx);
 
-        new Egui.Containers.Area("crosshair")
-            .Anchor(Align2.CenterCenter, new EVec2(0, 0))
-            .Show(ctx, ui => { ui.Label("+"); });
+        if (!_hud.Paused) _crosshair.Draw(ctx);
         foreach (var element in _always) element.Draw(ctx);
-        // The inventory, the chest and the furnace show the bar themselves.
-        if (!_hud.InventoryOpen && _hud.Chest == null)
+        if (_hud.BarShown)
             foreach (var element in _bar) element.Draw(ctx);
         if (_hud.HasPlayer)
             _minimap.Draw(ctx, _engine.World, _engine.BlockRegistry, _hud.PlayerPosition, _hud.PlayerFront);

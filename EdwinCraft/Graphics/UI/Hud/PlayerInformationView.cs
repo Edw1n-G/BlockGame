@@ -16,11 +16,7 @@ internal sealed class PlayerInformationView(HudState hud, GameSettings settings,
             .Anchor(Align2.RightTop, new EVec2(-10, 10))
             .Show(ctx, ui =>
             {
-                var backgroundFrame = new Egui.Containers.Frame
-                {
-                    Fill = Color32.Black,
-                    CornerRadius = new CornerRadius { Nw = 5, Ne = 5, Sw = 5, Se = 5 }
-                };
+                var backgroundFrame = UiTheme.ShadeFrame(6);
 
                 backgroundFrame.Show(ui, frameUi =>
                 {
@@ -28,6 +24,7 @@ internal sealed class PlayerInformationView(HudState hud, GameSettings settings,
 
                     new Egui.Grid("player_info_grid")
                         .Striped(true)
+                        .MinRowHeight(0)
                         .Show(frameUi, gridUi =>
                         {
                             gridUi.Label("X:");

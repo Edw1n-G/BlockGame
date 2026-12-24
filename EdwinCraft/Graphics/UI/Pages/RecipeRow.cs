@@ -28,9 +28,9 @@ internal sealed class RecipeRow(BlockRegistry registry, HotbarIcons icons)
                     can ? Color32.White : Color32.FromRgbaUnmultiplied(255, 255, 255, 90));
             row.Vertical(text =>
             {
-                text.ColoredLabel(can ? Color32.White : Color32.FromGray(150), $"{recipe.Count}× {BlockLabel(recipe.Output)}");
+                text.ColoredLabel(can ? UiTheme.Text : UiTheme.WeakText, $"{recipe.Count}× {BlockLabel(recipe.Output)}");
                 var parts = recipe.Inputs.Select(input => $"{input.Count}× {BlockLabel(input.Block)} ({inventory?.Count(input.Block) ?? 0})");
-                text.ColoredLabel(Color32.FromGray(170), T(usesKey, string.Join(" + ", parts)));
+                text.ColoredLabel(UiTheme.WeakText, T(usesKey, string.Join(" + ", parts)));
             });
         });
         return done;

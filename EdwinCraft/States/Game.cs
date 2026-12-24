@@ -198,6 +198,7 @@ public class Game : IStates
 
         //Egui.NET
         _uiContext = new Context();
+        UiTheme.Apply(_uiContext);
         LanguageFonts.Add(_uiContext, EdwinCraft.Core.Content.UiText.Language);
         _uiIntegration = new GameEguiIntegration(gpu, _uiContext, WindowSetup.Window, inputContext, _inputManager);
 
@@ -453,7 +454,7 @@ public class Game : IStates
         if (_benchmark == null)
         {
             UpdateHud();
-            _uiIntegration.Run(ctx => _uiManager.Draw(ctx));
+            _uiIntegration.Run(ctx => _uiManager.Draw(ctx), _context.Settings.UiSize);
             _partTimer?.Stop(EdwinCraft.Diagnostics.GpuPart.Frame);
             _inputManager.TypingText = _paused && _uiContext.TextEditFocused;
         }

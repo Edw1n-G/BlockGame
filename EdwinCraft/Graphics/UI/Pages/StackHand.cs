@@ -17,11 +17,20 @@ internal sealed class StackHand(HudState hud, SlotPainter slots, ItemInfo info, 
     private Inventory? _chest;
     private bool _released, _shift;
 
+    /// <summary>Whether an item tells about itself beside the mouse.</summary>
+    public bool ShowTips { get; init; } = true;
+    /// <summary>The item that was under the mouse last since the menu was opened; 0 for none.</summary>
+    public ushort LookedAt { get; private set; }
+
     public void Begin(Context ctx, Inventory? chest = null)
     {
         // Nothing stays in the hand when the menu was closed in between.
         ulong frame = ctx.CumulativeFrameNr;
-        if (frame > _lastFrame + 1 || chest != _chest) _mover.Drop();
+        if (frame > _lastFrame + 1 || chest != _chest)
+        {
+            _mover.Drop();
+            LookedAt = 0;
+        }
         _lastFrame = frame;
         _chest = chest;
         _shift = hotbar.ShiftHeld();
@@ -118,7 +127,8 @@ internal sealed class StackHand(HudState hud, SlotPainter slots, ItemInfo info, 
         var response = slots.Draw(ctx, row, stack.Item, left > 0 ? left : null, Sense.ClickAndDrag, onBar ? slot + 1 : null,
             source || held == null && onBar && slot == hud.SelectedSlot, faded: source && left == 0 || !_search.IsEmpty && !info.Matches(stack.Item, _search.Text));
         _drawn.Add((response.Rect, slot, inChest));
-        if (held == null) info.OnHover(response, stack.Item);
+        if (response.Hovered && stack.Item != 0) LookedAt = stack.Item;
+        if (held == null && ShowTips) info.OnHover(response, stack.Item);
         if (response.DragStoppedBy(PointerButton.Primary)) _released = true;
         return response;
     }

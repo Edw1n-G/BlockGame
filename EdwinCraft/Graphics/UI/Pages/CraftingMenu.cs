@@ -9,7 +9,7 @@ namespace EdwinCraft.Graphics.UI.Pages;
 /// <summary>Crafting menu (while walking): the worn tools to repair (<see cref="RepairRows"/>), then one row per recipe with its result, what it uses and buttons to make it once or as often as possible.</summary>
 internal sealed class CraftingMenu(HudState hud, BlockRegistry registry, HotbarIcons icons, ItemInfo info, KeyBindings bindings) : IUiElement
 {
-    private static readonly Color32 Faint = Color32.FromGray(150);
+    private static Color32 Faint => UiTheme.WeakText;
     private const float Width = 420;
     private readonly RepairRows _repairs = new(hud, registry, icons);
     private readonly SearchField _search = new();
@@ -19,8 +19,8 @@ internal sealed class CraftingMenu(HudState hud, BlockRegistry registry, HotbarI
     {
         var inventory = hud.Inventory;
         new Egui.Containers.Area("Crafting")
-            .Anchor(Align2.CenterCenter, new EVec2(0, -40))
-            .Show(ctx, ui => new Egui.Containers.Frame { Fill = Color32.FromBlackAlpha(220), InnerMargin = Margin.Same(14) }
+            .At(UiTheme.Look.Places.Menus)
+            .Show(ctx, ui => UiSkin.Window(14)
                 .Show(ui, menu =>
                 {
                     menu.SetWidth(Width);
@@ -75,7 +75,7 @@ internal sealed class CraftingMenu(HudState hud, BlockRegistry registry, HotbarI
                 can ? Color32.White : Color32.FromRgbaUnmultiplied(255, 255, 255, 90));
         row.Vertical(text =>
         {
-            text.ColoredLabel(can ? Color32.White : Faint, $"{recipe.Count}× {registry.GetDisplayName(recipe.Output)}");
+            text.ColoredLabel(can ? UiTheme.Text : Faint, $"{recipe.Count}× {registry.GetDisplayName(recipe.Output)}");
             Ingredients(text, registry, inventory, recipe.Inputs, atStation ? (ushort)0 : recipe.Station);
         });
     });
@@ -84,7 +84,7 @@ internal sealed class CraftingMenu(HudState hud, BlockRegistry registry, HotbarI
     internal static void Ingredients(Ui text, BlockRegistry registry, Inventory? inventory, IEnumerable<(ushort Block, int Count)> inputs, ushort missingStation)
     {
         var parts = inputs.Select(input => $"{input.Count}× {registry.GetDisplayName(input.Block)} ({inventory?.Count(input.Block) ?? 0})");
-        text.ColoredLabel(Color32.FromGray(170), T("crafting.ingredients", string.Join(" + ", parts)));
-        if (missingStation != 0) text.ColoredLabel(Color32.FromRgb(230, 170, 90), T("crafting.needs_station", registry.GetDisplayName(missingStation)));
+        text.ColoredLabel(UiTheme.WeakText, T("crafting.ingredients", string.Join(" + ", parts)));
+        if (missingStation != 0) text.ColoredLabel(UiTheme.Accent, T("crafting.needs_station", registry.GetDisplayName(missingStation)));
     }
 }

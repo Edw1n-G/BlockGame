@@ -45,7 +45,14 @@ internal sealed class GraphicsTab(GameSettings settings) : ISettingsTab
             rows.Slider(T("settings.fov"), settings.FieldOfView, GameSettings.MinFieldOfView, GameSettings.MaxFieldOfView, 1, angle => settings.SetFieldOfView((float)angle));
             rows.Toggle(T("settings.vsync"), settings.VSync, settings.SetVSync, T("settings.vsync.hint"));
             rows.Slider(T("settings.frame_rate"), settings.FrameRate, MinFrameRate, MaxFrameRate, settings.SetFrameRate);
+            rows.Choice(T("settings.ui_size"), UiSizes(), settings.UiSize, settings.SetUiSize, T("settings.ui_size.hint"));
+            rows.Toggle(T("settings.film_grain"), settings.FilmGrain, on => settings.FilmGrain = on, T("settings.film_grain.hint"));
         });
+    }
+
+    private static IEnumerable<(float, string)> UiSizes()
+    {
+        for (float size = GameSettings.MinUiSize; size <= GameSettings.MaxUiSize; size += 0.5f) yield return (size, $"{size * 100:0} %");
     }
 
     private static IEnumerable<(int, string)> Antialiasing()

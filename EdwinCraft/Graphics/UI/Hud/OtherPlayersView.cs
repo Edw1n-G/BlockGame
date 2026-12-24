@@ -14,13 +14,12 @@ internal sealed class OtherPlayersView(HudState hud) : IUiElement
         foreach (var tag in others.Tags)
         {
             var at = new EPos2(screen.Min.X + tag.At.X * screen.Width, screen.Min.Y + tag.At.Y * screen.Height);
-            var font = new FontId(Math.Clamp(20 - tag.Distance * 0.25f, 11, 20), new FontFamily.Proportional());
-            painter.Text(at + new EVec2(1.5f, 1.5f), Align2.CenterBottom, tag.Name, font, Color32.FromBlackAlpha(220));
-            painter.Text(at, Align2.CenterBottom, tag.Name, font, Color32.White);
+            var font = new FontId(Math.Clamp(24 - tag.Distance * 0.25f, 14, 24), new FontFamily.Proportional());
+            UiTheme.PaintText(painter, at, Align2.CenterBottom, tag.Name, font, UiTheme.Text);
         }
         if (!hud.ShowPlayers) return;
-        new Egui.Containers.Area("players").Anchor(Align2.CenterTop, new EVec2(0, 60)).Order(Order.Foreground).Interactable(false)
-            .Show(ctx, ui => new Egui.Containers.Frame { Fill = Color32.FromBlackAlpha(200), InnerMargin = Margin.Same(12) }
+        new Egui.Containers.Area("players").At(UiTheme.Look.Places.Players).Order(Order.Foreground).Interactable(false)
+            .Show(ctx, ui => UiSkin.Window(12)
                 .Show(ui, list =>
                 {
                     var everyone = others.Everyone;

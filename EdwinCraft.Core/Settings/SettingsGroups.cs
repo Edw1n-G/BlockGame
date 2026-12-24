@@ -91,6 +91,8 @@ public interface IClientSettings
     bool Glow { get; }
     bool Shine { get; }
     bool RetroLook { get; }
+    bool FilmGrain { get; }
+    float UiSize { get; }
     bool Sound { get; }
     bool Music { get; }
     float SoundVolume { get; }

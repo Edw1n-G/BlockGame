@@ -35,11 +35,14 @@ public sealed class GameEguiIntegration : IDisposable
         _window = window;
     }
 
-    public void Run(Action<Ui> uiAction)
+    /// <param name="chosenSize">How large the player wants the UI; less when the window is too small for it.</param>
+    public void Run(Action<Ui> uiAction, float chosenSize = 1)
     {
+        var points = _integration.WindowPoints;
+        float scale = UiTheme.SizeFor(chosenSize, points.X, points.Y);
         var events = _integration._rawInput.Events;
         if (!events.IsDefaultOrEmpty)
-            _integration._rawInput.Events = events = Prepare(events, _inputManager.IsMouseLocked);
+            _integration._rawInput.Events = events = Prepare(events, _inputManager.IsMouseLocked, scale);
 
         var size = _window.FramebufferSize;
         double seconds = System.Diagnostics.Stopwatch.GetElapsedTime(_lastRun).TotalSeconds;
@@ -49,7 +52,7 @@ public sealed class GameEguiIntegration : IDisposable
             return;
         }
         (_size, _lastRun) = (size, System.Diagnostics.Stopwatch.GetTimestamp());
-        _integration.Run(uiAction);
+        _integration.Run(uiAction, scale);
     }
 
     /// <summary>Whether the UI has to be made anew; otherwise the last picture still does.</summary>
@@ -58,17 +61,26 @@ public sealed class GameEguiIntegration : IDisposable
 
     /// <summary>
     /// The collected input as Egui should see it: no pointer moves while the mouse is locked, and wheel turns as moves.
-    /// The package leaves their phase at Start, which only announces a gesture, so no list would ever scroll.
+    /// The package leaves their phase at Start, which only announces a gesture, so no list would ever scroll. It also
+    /// knows nothing of a larger UI, so places are given in its points here.
     /// </summary>
-    internal static ImmutableArray<Event> Prepare(ImmutableArray<Event> events, bool mouseLocked)
+    internal static ImmutableArray<Event> Prepare(ImmutableArray<Event> events, bool mouseLocked, float scale = 1)
     {
         var builder = ImmutableArray.CreateBuilder<Event>(events.Length);
         foreach (var e in events)
         {
             if (mouseLocked && e.Inner is Event.PointerMoved) continue;
-            builder.Add(e.Inner is Event.MouseWheel wheel ? wheel with { Phase = TouchPhase.Move } : e);
+            builder.Add(e.Inner switch
+            {
+                Event.MouseWheel wheel => wheel with { Phase = TouchPhase.Move },
+                Event.PointerMoved moved => moved with { Value = Scaled(moved.Value) },
+                Event.PointerButton button => button with { Pos = Scaled(button.Pos) },
+                _ => e
+            });
         }
         return builder.ToImmutable();
+
+        EPos2 Scaled(EPos2 at) => new(at.X / scale, at.Y / scale);
     }
 
     public void Dispose() => _integration.Dispose();

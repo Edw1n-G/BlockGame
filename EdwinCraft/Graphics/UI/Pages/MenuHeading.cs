@@ -10,8 +10,14 @@ internal static class MenuHeading
     public static void Draw(Ui menu, string title, string hint, KeyBindings bindings, Actions toggle)
     {
         menu.Heading(title);
-        menu.Label(hint);
-        menu.Label(T("crafting.hint", KeyNames.List([.. bindings.For(toggle), .. bindings.For(Actions.Close)])));
+        DrawHint(menu, hint, bindings, toggle);
         menu.Separator();
+    }
+
+    /// <summary>The second part alone, for a menu that has a better place for it.</summary>
+    public static void DrawHint(Ui menu, string hint, KeyBindings bindings, Actions toggle)
+    {
+        menu.ColoredLabel(UiTheme.WeakText, hint);
+        menu.ColoredLabel(UiTheme.WeakText, T("crafting.hint", KeyNames.List([.. bindings.For(toggle), .. bindings.For(Actions.Close)])));
     }
 }

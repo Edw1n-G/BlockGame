@@ -12,7 +12,7 @@ namespace EdwinCraft.Core.Content;
 public static class ContentFolders
 {
     public const string CoreNamespace = "core";
-    public static readonly string[] Kinds = ["Blocks", "Textures", "Sounds", "Music", "Characters", "Recipes", "Goals", "Structures", "Text"];
+    public static readonly string[] Kinds = ["Blocks", "Textures", "Sounds", "Music", "Characters", "Recipes", "Goals", "Structures", "Text", "Ui"];
 
     /// <summary>The content root found next to the game (see <see cref="BlockRegistry.ResolveContentRoot"/>).</summary>
     public static string Root => BlockRegistry.ResolveContentRoot();

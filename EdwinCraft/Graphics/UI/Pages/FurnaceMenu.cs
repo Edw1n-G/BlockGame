@@ -18,7 +18,8 @@ internal sealed class FurnaceMenu(HudState hud, BlockRegistry registry, SlotPain
 {
     private const int SlotsPerGroup = 3;
     private const float GroupGap = 20;
-    private static readonly Color32 Faint = Color32.FromGray(150), Flame = Color32.FromRgb(255, 150, 50);
+    private static Color32 Faint => UiTheme.WeakText;
+    private static Color32 Flame => UiTheme.Accent;
 
     private readonly StackHand _hand = new(hud, slots, info, hotbar);
 
@@ -29,8 +30,8 @@ internal sealed class FurnaceMenu(HudState hud, BlockRegistry registry, SlotPain
         var (burning, fire) = furnace.State();
         _hand.Begin(ctx, view.Contents);
         new Egui.Containers.Area("Furnace")
-            .Anchor(Align2.CenterCenter, new EVec2(0, 0))
-            .Show(ctx, ui => new Egui.Containers.Frame { Fill = Color32.FromBlackAlpha(220), InnerMargin = Margin.Same(14) }
+            .At(UiTheme.Look.Places.Menus)
+            .Show(ctx, ui => UiSkin.Window(14)
                 .Show(ui, menu =>
                 {
                     MenuHeading.Draw(menu, T("furnace.title"), T("inventory.hint"), bindings, Actions.ToggleInventory);

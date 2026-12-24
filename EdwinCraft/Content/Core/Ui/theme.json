@@ -1,0 +1,38 @@
+{
+  "colors": {
+    "text": "#d2c6ad",
+    "weak_text": "#94876f",
+    "heading": "#c4b48f",
+    "title": "#b3241c",
+    "accent": "#d9a441",
+    "good": "#8aa65c",
+    "bad": "#d0433a",
+    "info": "#7f9fae",
+    "border": "#4d4034",
+    "panel": "#0f0d0bd0",
+    "shade": "#080605c8",
+    "field": "#080706",
+    "button": "#241e19",
+    "button_hovered": "#4a1411",
+    "button_pressed": "#731a15",
+    "chosen": "#651713",
+    "key": "#2a241e"
+  },
+  "fonts": { "body": "VT323.ttf", "heading": "Jacquard12.ttf", "title": "Jacquard24.ttf" },
+  "sizes": { "body": 16, "entry": 24, "heading": 26, "title": 43 },
+  "pixel": 2,
+  "frame_corner": 10,
+  "grain": 0.07,
+  "vignette": 0.8,
+  "places": {
+    "hotbar": { "anchor": "bottom", "x": 0, "y": -14 },
+    "minimap": { "anchor": "top_right", "x": -16, "y": 16 },
+    "compass": { "anchor": "top", "x": 0, "y": 10 },
+    "chat": { "anchor": "bottom_left", "x": 12, "y": -140 },
+    "players": { "anchor": "top", "x": 0, "y": 70 },
+    "start_menu": { "anchor": "left", "x": 56, "y": 0 },
+    "start_picture": { "anchor": "bottom_right", "x": -20, "y": -20 },
+    "pause_menu": { "anchor": "center", "x": 0, "y": 0 },
+    "menus": { "anchor": "center", "x": 0, "y": -20 }
+  }
+}

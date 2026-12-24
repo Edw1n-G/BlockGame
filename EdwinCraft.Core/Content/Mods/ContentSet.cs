@@ -58,7 +58,7 @@ public sealed class ContentSet
 
     // Kinds whose files have no namespace in the game: a later file of the same name replaces an earlier one.
     private static readonly HashSet<string> SharedNames = ["Biomes", "Caverns", "Characters", "Music", "Sounds", "Structures", "Trees"];
-    private static readonly HashSet<string> ClientKinds = ["Music", "Sounds", "Text", "Textures"], ServerKinds = ["Characters", "Smelting"];
+    private static readonly HashSet<string> ClientKinds = ["Music", "Sounds", "Text", "Textures", "Ui"], ServerKinds = ["Characters", "Smelting"];
     private static readonly HashSet<string> LookFields = ["name", "properties/scroll", "properties/wobble", "properties/smoothness", "properties/metal", "properties/tint", "properties/sound", "properties/hum"];
 
     private readonly List<ContentFile> _files = [];
@@ -172,7 +172,7 @@ public sealed class ContentSet
         SetText(file, JsonChanges.Apply(JsonChanges.Parse(file.ReadText()), change, new JsonChanges.Report(
             (at, value) =>
             {
-                if (pack.Manifest.Side == ModSide.Client && !(LookFields.Contains(at) || at == "textures" || at.StartsWith("textures/")))
+                if (pack.Manifest.Side == ModSide.Client && kind == "Blocks" && !(LookFields.Contains(at) || at == "textures" || at.StartsWith("textures/")))
                     throw new InvalidDataException($"a client mod cannot change '{at}', only how a block looks and sounds");
                 Write(pack, what, at, value);
             },

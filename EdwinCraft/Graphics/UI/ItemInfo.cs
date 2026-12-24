@@ -27,11 +27,14 @@ internal sealed class ItemInfo(BlockRegistry registry, HudState hud)
     }
 
     /// <summary>Shows the name and the <see cref="Lines"/> while the mouse is over a slot; returns the response for chaining.</summary>
-    public Response OnHover(Response response, ushort item) => item == 0 ? response : response.OnHoverUi(tip =>
+    public Response OnHover(Response response, ushort item) => item == 0 ? response : response.OnHoverUi(tip => Describe(tip, item));
+
+    /// <summary>The name and the <see cref="Lines"/> of an item, one below the other.</summary>
+    public void Describe(Ui ui, ushort item)
     {
-        tip.ColoredLabel(UiTheme.Text, registry.GetDisplayName(item));
-        foreach (string line in Lines(item)) tip.ColoredLabel(UiTheme.WeakText, line);
-    });
+        ui.ColoredLabel(UiTheme.Text, registry.GetDisplayName(item));
+        foreach (string line in Lines(item)) ui.ColoredLabel(UiTheme.WeakText, line);
+    }
 
     /// <summary>Whether the item's name has every word of the search in it, whatever the case and the accents.</summary>
     public bool Matches(ushort item, string search) => item != 0 && Matches(registry.GetDisplayName(item), search);

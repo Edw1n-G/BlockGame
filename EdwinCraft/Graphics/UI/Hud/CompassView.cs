@@ -10,7 +10,7 @@ internal sealed class CompassView(HudState hud) : IUiElement
 {
     /// <summary>How far the strip reaches to each side, in degrees and in points.</summary>
     private const float Reach = 90, Half = 150;
-    private const float Height = 24, Top = 10, DegreesPerMark = 15;
+    private const float Height = 24, DegreesPerMark = 15;
     /// <summary>A height difference below this is not worth a word.</summary>
     private const float SameHeight = 3;
 
@@ -19,9 +19,9 @@ internal sealed class CompassView(HudState hud) : IUiElement
         if (hud.Target is not { } target || hud.Paused) return;
         var screen = ctx.ContentRect;
         var painter = ctx.LayerPainter(new LayerId(Order.Background, new Id("compass")));
-        float middle = MathF.Round((screen.Min.X + screen.Max.X) / 2), top = screen.Min.Y + Top;
-        painter.Rect(Rect.FromMinSize(new EPos2(middle - Half, top), new EVec2(2 * Half, Height)), CornerRadius.Same(3),
-            Color32.FromBlackAlpha(150), new Stroke(0, Color32.Transparent), StrokeKind.Inside);
+        var strip = UiTheme.RectAt(UiTheme.Look.Places.Compass, screen, new EVec2(2 * Half, Height));
+        float middle = strip.Center.X, top = strip.Min.Y;
+        painter.Rect(strip, CornerRadius.Same(0), UiTheme.Shade, new Stroke(1, UiTheme.PanelBorder), StrokeKind.Inside);
 
         float looking = Directions.Of(hud.PlayerFront.X, hud.PlayerFront.Z);
         for (int mark = 0; mark * DegreesPerMark < 360; mark++)
@@ -30,7 +30,7 @@ internal sealed class CompassView(HudState hud) : IUiElement
             if (MathF.Abs(turn) > Reach - 4) continue;
             float x = middle + turn / Reach * Half;
             if (degrees % 45 == 0)
-                Text(painter, new EPos2(x, top + Height / 2), PlaceTexts.Point(Directions.Point(degrees)), degrees % 90 == 0 ? 15 : 11, UiTheme.Text);
+                Text(painter, new EPos2(x, top + Height / 2), PlaceTexts.Point(Directions.Point(degrees)), degrees % 90 == 0 ? UiTheme.Text : UiTheme.WeakText);
             else Bar(painter, x, top + 9, top + Height - 9, 1, UiTheme.WeakText);
         }
 
@@ -38,7 +38,7 @@ internal sealed class CompassView(HudState hud) : IUiElement
         DrawTarget(painter, middle, top, Directions.Turn(looking, Directions.Of(way.X, way.Z)));
         string height = MathF.Abs(way.Y) < SameHeight ? "" : $" {(way.Y > 0 ? "+" : "−")}{MathF.Abs(way.Y):0}";
         Text(painter, new EPos2(middle, top + Height + 12),
-            $"{PlaceTexts.NameOf(target)}: {PlaceTexts.Distance(new Vector2(way.X, way.Z).Length())}{height}", 14, UiTheme.Accent);
+            $"{PlaceTexts.NameOf(target)}: {PlaceTexts.Distance(new Vector2(way.X, way.Z).Length())}{height}", UiTheme.Accent);
     }
 
     // A bar on the strip, or an arrow at its end when the place is beside or behind the player.
@@ -57,10 +57,6 @@ internal sealed class CompassView(HudState hud) : IUiElement
     private static void Bar(Painter painter, float x, float top, float bottom, float width, Color32 color) =>
         painter.RectFilled(Rect.FromMinSize(new EPos2(x - width / 2, top), new EVec2(width, bottom - top)), CornerRadius.Same(0), color);
 
-    private static void Text(Painter painter, EPos2 at, string text, float size, Color32 color)
-    {
-        var font = new FontId(size, new FontFamily.Proportional());
-        painter.Text(at + new EVec2(1, 1), Align2.CenterCenter, text, font, Color32.FromBlackAlpha(220));
-        painter.Text(at, Align2.CenterCenter, text, font, color);
-    }
+    private static void Text(Painter painter, EPos2 at, string text, Color32 color) =>
+        UiTheme.PaintText(painter, at, Align2.CenterCenter, text, UiTheme.BodyFont, color);
 }

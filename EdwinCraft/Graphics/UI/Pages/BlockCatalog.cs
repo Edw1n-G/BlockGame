@@ -11,8 +11,8 @@ internal sealed class BlockCatalog(HudState hud, SlotPainter slots, ItemInfo inf
     private readonly SearchField _search = new();
 
     public void Draw(Context ctx) => new Egui.Containers.Area("BlockCatalog")
-        .Anchor(Align2.CenterCenter, new EVec2(0, -20))
-        .Show(ctx, ui => new Egui.Containers.Frame { Fill = Color32.FromBlackAlpha(220), InnerMargin = Margin.Same(14) }
+        .At(UiTheme.Look.Places.Menus)
+        .Show(ctx, ui => UiSkin.Window(14)
             .Show(ui, menu =>
             {
                 MenuHeading.Draw(menu, T("inventory.all_blocks"), T("inventory.hint_all"), bindings, Actions.ToggleInventory);

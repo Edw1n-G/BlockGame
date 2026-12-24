@@ -3,23 +3,23 @@ using EdwinCraft.Core.Settings;
 using EdwinCraft.Networking;
 using EdwinCraft.Systems;
 using Egui;
-using Egui.Containers;
+using EdwinCraft.Graphics.UI.Pages;
 using static EdwinCraft.Core.Content.UiText;
 
 namespace EdwinCraft.Graphics.UI.MainMenu;
 
 /// <summary>
-/// Bottom-left panel: join a server by address. Owns the connection until the game takes it over. After a game lost its
+/// Joins a server by address. Owns the connection until the game takes it over. After a game lost its
 /// connection it says so and joins again by itself where that makes sense (<see cref="Rejoin"/>).
 /// </summary>
 /// <param name="play">Starts the game that picks up <see cref="PendingJoin.Next"/>.</param>
-internal sealed class JoinPanel(GameSettings settings, Action play) : IUiElement, IDisposable
+internal sealed class JoinPage(GameSettings settings, Action play) : IUiPage, IDisposable
 {
     // Joining a server: the typed address and name, the connection while it is being made, and the last failure.
     private string _serverText = settings.ServerAddress ?? $"127.0.0.1:{NetworkOptions.DefaultPort}";
     private string _playerName = settings.PlayerName ?? "Spieler";
     private NetworkClient? _joining;
-    // Not disposed with the panel: a connection that goes on in the game still holds it.
+    // Not disposed with the page: a connection that goes on in the game still holds it.
     private ClientIdentity? _identity;
     private string? _joinMessage;
     private Rejoin? _rejoin;
@@ -27,9 +27,10 @@ internal sealed class JoinPanel(GameSettings settings, Action play) : IUiElement
     private static double Now => System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
 
     /// <summary>Says why the last game ended, if it lost its connection, and starts trying again; call once when the menu opens.</summary>
-    public void TakeLost()
+    /// <returns>Whether there is something to tell.</returns>
+    public bool TakeLost()
     {
-        if (LostConnection.Last is not { } lost) return;
+        if (LostConnection.Last is not { } lost) return false;
         LostConnection.Last = null;
         _serverText = lost.Server;
         _joinMessage = T(lost.Goodbye switch
@@ -40,6 +41,7 @@ internal sealed class JoinPanel(GameSettings settings, Action play) : IUiElement
             _ => "menu.join.lost",
         });
         if (lost.MayRejoin) _rejoin = new Rejoin(Now);
+        return true;
     }
 
     /// <summary>Drives a connection being made; call every update.</summary>
@@ -153,36 +155,37 @@ internal sealed class JoinPanel(GameSettings settings, Action play) : IUiElement
         _joinMessage = null;
     }
 
-    public void Draw(Context ctx)
+    public void Draw(Ui ui, Action close)
     {
-        new Area("JoinArea")
-            .Anchor(Align2.LeftBottom, new EVec2(30, -20))
-            .Show(ctx, ui => new Frame
-                {
-                    Fill = Color32.FromBlackAlpha(170), InnerMargin = Margin.Same(12),
-                    CornerRadius = new CornerRadius { Nw = 8, Ne = 8, Sw = 8, Se = 8 }
-                }
-                .Show(ui, panel =>
-                {
-                    panel.Heading(T("menu.join"));
-                    panel.Label(T("menu.join.server"));
-                    panel.TextEditSingleline(ref _serverText);
-                    panel.Label(T("menu.join.name"));
-                    panel.TextEditSingleline(ref _playerName);
-                    if (_joining != null || _rejoin != null)
-                    {
-                        panel.Label(T(_rejoin != null ? "menu.join.again" : "menu.join.connecting", _serverText.Trim()));
-                        if (panel.Button(T("menu.join.cancel")).Clicked)
-                        {
-                            _joining?.Dispose();
-                            _joining = null;
-                            _rejoin = null;
-                        }
-                    }
-                    else if (panel.Button(T("menu.join.button")).Clicked) Join();
-                    if (_joinMessage != null) panel.Label(_joinMessage);
-                    panel.Label(T("menu.join.hint"));
-                }));
+        ui.Horizontal(row =>
+        {
+            row.Heading(T("menu.join"));
+            if (row.Button(T("controls.back")).Clicked) close();
+        });
+        ui.Separator();
+        ui.ColoredLabel(UiTheme.WeakText, T("menu.join.hint"));
+        ui.AddSpace(8);
+        ui.Label(T("menu.join.server"));
+        ui.TextEditSingleline(ref _serverText);
+        ui.Label(T("menu.join.name"));
+        ui.TextEditSingleline(ref _playerName);
+        ui.AddSpace(8);
+        if (_joining != null || _rejoin != null)
+        {
+            ui.Label(T(_rejoin != null ? "menu.join.again" : "menu.join.connecting", _serverText.Trim()));
+            if (ui.Button(T("menu.join.cancel")).Clicked) Cancel();
+        }
+        else if (ui.Button(T("menu.join.button")).Clicked) Join();
+        if (_joinMessage != null) ui.ColoredLabel(UiTheme.Accent, _joinMessage);
+    }
+
+    /// <summary>Whoever leaves the page does not want to be pulled into a game later.</summary>
+    public void Closed() => Cancel();
+
+    private void Cancel()
+    {
+        Dispose();
+        _rejoin = null;
     }
 
     /// <summary>Drops a half-made connection when the menu is left any other way than through a successful join.</summary>

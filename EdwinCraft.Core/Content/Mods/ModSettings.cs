@@ -12,6 +12,9 @@ public enum ModSettingType { Bool, Number, Choice, Text }
 public sealed record ModSetting(string Key, ModSettingType Type, string Name, string Description, JsonValue Default,
     double? Min, double? Max, double Step, IReadOnlyList<string> Choices, bool Personal)
 {
+    /// <summary>The value of a number setting.</summary>
+    public static double NumberOf(JsonValue value) => double.Parse(value.ToJsonString(), System.Globalization.CultureInfo.InvariantCulture);
+
     /// <summary>The value if the setting can have it, else null.</summary>
     public JsonValue? Accept(JsonNode? node)
     {
@@ -93,6 +96,9 @@ public sealed class ModSettings
     /// <summary>The player's value, or the default. Throws <see cref="InvalidDataException"/> for a setting there is not.</summary>
     public JsonValue Get(string key) => _chosen.TryGetValue(key, out var value) ? value
         : Find(key)?.Default ?? throw new InvalidDataException($"there is no setting '{key}' in {FileName}");
+
+    /// <summary>Whether the player chose something else than the default.</summary>
+    public bool IsChosen(string key) => _chosen.ContainsKey(key);
 
     /// <summary>Chooses a value; null goes back to the default. False (and nothing changes) when the setting cannot have it.</summary>
     public bool Set(string key, JsonNode? value)

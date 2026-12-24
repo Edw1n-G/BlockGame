@@ -8,6 +8,7 @@ using EdwinCraft.Graphics.Chunks;
 using EdwinCraft.Graphics.UI;
 using EdwinCraft.Graphics.UI.Controls;
 using EdwinCraft.Graphics.UI.Pages;
+using EdwinCraft.Graphics.UI.Settings;
 using EdwinCraft.Input;
 using EdwinCraft.Core.Jobs;
 using EdwinCraft.Core.Player;
@@ -218,6 +219,7 @@ public class Game : IStates
             OpenGoals = () => OpenGoals(),
             OpenPlaces = () => OpenPlaces(),
             OpenControls = () => _pages.Open(new ControlsPage(_inputManager.Bindings, settings)),
+            OpenSettings = () => _pages.Open(SettingsPage.ForGame(settings, ownWorld: _multiplayer == null, () => EdwinCraft.Core.Content.ContentFolders.Outdated = true)),
             KeepLiveTreeAsWorldGraph = () => NodeEditorSession.KeepLiveTreeAsWorldGraph(_context.Settings),
             Resume = TogglePause,
             ReturnToMenu = ReturnToMenu,

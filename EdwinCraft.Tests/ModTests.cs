@@ -201,6 +201,39 @@ public sealed class ModTests : IDisposable
     }
 
     [Fact]
+    public void ChosenSettingsAreSavedAndCountOnceTheModsAreLoadedAgain()
+    {
+        string settings = Path.Combine(_mods, ".settings");
+        Mod("aa");
+        Write("aa/settings.json", """
+            { "hard": { "type": "number", "default": 2, "min": 1, "max": 5 }, "loud": { "type": "bool", "default": false },
+              "voice": { "type": "choice", "choices": ["wood", "snow"], "default": "wood" }, "name": { "type": "text", "default": "Block" } }
+            """);
+        Write("aa/Blocks/b.json", """
+            { "name": { "setting": "name" }, "textures": { "sides": "core:stone" }, "properties": { "hardness": { "setting": "hard" }, "sound": { "setting": "voice" }, "falls": { "setting": "loud" } } }
+            """);
+        var before = Load(new(SettingsFolder: settings));
+        var mod = before.Mods[0];
+        Assert.True(mod.Settings.Set("hard", 4) && mod.Settings.Set("loud", true) && mod.Settings.Set("voice", "snow") && mod.Settings.Set("name", "Mine"));
+        Assert.False(mod.Settings.Set("hard", 6) || mod.Settings.Set("voice", "metal") || mod.Settings.Set("loud", 1) || mod.Settings.Set("other", 1));
+        Assert.True(before.TrySaveSettings(mod));
+        (float, string, string?) Block(ModSet set)
+        {
+            var registry = RegistryOf(set);
+            ushort id = registry.GetBlockId("aa:b");
+            return (registry.GetHardness(id), registry.GetSoundMaterial(id), registry.GetDisplayName(id));
+        }
+        Assert.Equal((2, "wood", "Block"), Block(before));
+        var after = Load(new(SettingsFolder: settings));
+        Assert.Equal((4, "snow", "Mine"), Block(after));
+        Assert.True(after.Mods[0].Settings.IsChosen("hard"));
+        // Back to the defaults.
+        foreach (var setting in after.Mods[0].Settings.All) after.Mods[0].Settings.Set(setting.Key, null);
+        Assert.True(after.TrySaveSettings(after.Mods[0]));
+        Assert.Equal((2, "wood", "Block"), Block(Load(new(SettingsFolder: settings))));
+    }
+
+    [Fact]
     public void AModForOneSideCannotChangeWhatBothSidesMustAgreeOn()
     {
         Mod("looks", "\"side\": \"client\"");

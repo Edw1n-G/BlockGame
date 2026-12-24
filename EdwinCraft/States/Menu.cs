@@ -5,6 +5,8 @@ using EdwinCraft.Graphics.UI;
 using EdwinCraft.Graphics.UI.Controls;
 using EdwinCraft.Graphics.UI.MainMenu;
 using EdwinCraft.Graphics.UI.Pages;
+using EdwinCraft.Graphics.UI.Settings;
+using EdwinCraft.Core.Content.Mods;
 using EdwinCraft.Input;
 using EdwinCraft.Window;
 using Silk.NET.Input;
@@ -30,7 +32,6 @@ public class Menu : IStates
 
     private PageStack _pages = null!;
     private JoinPanel _join = null!;
-    private MenuSettingsWindow _settingsWindow = null!;
     private IUiElement[] _elements = [];
     
     public void Enter(Gpu gpu, IInputContext inputContext, InputManager inputManager, StateManager manager)
@@ -46,19 +47,25 @@ public class Menu : IStates
             mouse.Cursor.CursorMode = CursorMode.Normal;
         }
         
+        if (ContentFolders.Outdated) ReadMods();
         _pages = new PageStack(inputManager);
         _join = new JoinPanel(GameSettings.Current, Play);
         _join.TakeLost();
-        _settingsWindow = new MenuSettingsWindow(GameSettings.Current, inputManager.GetClipboardText);
         var library = new WorldLibrary(GameSettings.Current.SaveDirectory ?? GameSettings.DefaultSaveDirectory);
         var worlds = new WorldsPanel(GameSettings.Current, library, Play, () => _pages.Open(new WorldsPage(GameSettings.Current, library, Play)));
-        _elements = [worlds, _join, _settingsWindow, new ControlsHint(inputManager)];
+        _elements = [worlds, _join, new ControlsHint(inputManager)];
 
         //Egui.NET
         var uiContext = new Context();
         LanguageFonts.AddAll(uiContext); // The list of languages shows all their names.
         
         _uiIntegration = new GameEguiIntegration(gpu, uiContext, WindowSetup.Window, _inputContext, _inputManager);
+    }
+
+    private static void ReadMods()
+    {
+        ContentFolders.UseMods(ModOptions.ForPlayer(GameSettings.Current));
+        Load(Language); // Mods bring texts, too.
     }
 
     public void Update(double delta) => _join.Update();
@@ -114,7 +121,7 @@ public class Menu : IStates
 
                     if (frameUi.Button(T("menu.settings")).Clicked)
                     {
-                        _settingsWindow.Visible = !_settingsWindow.Visible;
+                        _pages.Open(SettingsPage.ForMenu(GameSettings.Current, _inputManager.GetClipboardText, ReadMods));
                     }
 
                     if (frameUi.Button(T("menu.mods", ContentFolders.Mods.Mods.Count(mod => mod.Loaded))).Clicked)

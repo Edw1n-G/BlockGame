@@ -1,4 +1,6 @@
 {
   "block.gems:ruby_ore": "Rubinerz",
-  "block.gems:ruby_lamp": "Rubinlampe"
+  "block.gems:ruby_lamp": "Rubinlampe",
+  "mod.gems.veins": "Rubinadern",
+  "mod.gems.veins.hint": "Adern je Chunk in tiefem Fels."
 }

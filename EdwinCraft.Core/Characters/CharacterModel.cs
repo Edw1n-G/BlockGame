@@ -90,23 +90,29 @@ public sealed class CharacterModel
 
     /// <summary>
     /// Loads every character from the Characters folders of all content namespaces (a later namespace's file replaces
-    /// one with the same name); logs and skips a namespace whose files are broken.
+    /// one with the same name); logs and skips broken files.
     /// </summary>
     public static IReadOnlyDictionary<string, CharacterModel> LoadContent()
     {
         var models = new Dictionary<string, CharacterModel>();
-        foreach (string directory in Content.ContentFolders.Folders(Folder))
+        foreach (var file in ContentFiles())
         {
-            try
-            {
-                foreach (var (name, model) in LoadDirectory(directory)) models[name] = model;
-            }
+            try { Put(models, file.Name, Parse(file.ReadText(), file.Name, Path.GetDirectoryName(file.Path))); }
             catch (Exception e) when (e is FormatException or IOException)
             {
                 Console.Error.WriteLine($"[Characters] {e.Message}");
             }
         }
         return models;
+    }
+
+    /// <summary>The character files of all namespaces, without the clip libraries beside them.</summary>
+    public static IEnumerable<Content.Mods.ContentFile> ContentFiles() => Content.ContentFolders.Files(Folder).Where(file => !file.Relative.Contains('/'));
+
+    private static void Put(Dictionary<string, CharacterModel> models, string name, CharacterModel model)
+    {
+        models[name] = model;
+        if (model.Young is { } young) models[young.Name] = young;
     }
 
     /// <summary>The models that are NPCs, by name, the young ones too.</summary>
@@ -121,8 +127,7 @@ public sealed class CharacterModel
         foreach (string path in Directory.GetFiles(directory, "*.json").OrderBy(p => p, StringComparer.Ordinal))
         {
             string name = Path.GetFileNameWithoutExtension(path);
-            var model = models[name] = Parse(File.ReadAllText(path), name, directory);
-            if (model.Young is { } young) models[young.Name] = young;
+            Put(models, name, Parse(File.ReadAllText(path), name, directory));
         }
         return models;
     }
@@ -203,7 +208,7 @@ public sealed class CharacterModel
             throw new FormatException($"shared clip library '{library}' must be a plain file name without extension");
         string path = Path.Combine(directory ?? ".", ClipLibraryFolder, library + ".json");
         if (!File.Exists(path)) throw new FormatException($"shared clip library '{library}' not found ({ClipLibraryFolder}/{library}.json)");
-        try { return JsonSerializer.Deserialize<Dictionary<string, ClipFile>>(File.ReadAllText(path), Options) ?? []; }
+        try { return JsonSerializer.Deserialize<Dictionary<string, ClipFile>>(Content.ContentFolders.Of().ReadText(path), Options) ?? []; }
         catch (JsonException e) { throw new FormatException($"shared clip library '{library}': {e.Message}", e); }
     }
 

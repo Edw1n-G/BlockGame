@@ -54,21 +54,14 @@ public sealed class Smelting
     /// <summary>Reads every namespace's smelting files, in namespace and file name order; a later recipe for the same block wins.</summary>
     public static Smelting Load(BlockRegistry registry, string? contentRoot = null)
     {
-        string root = contentRoot ?? BlockRegistry.ResolveContentRoot();
         var recipes = new List<SmeltingRecipe>();
-        if (Directory.Exists(root))
-            foreach (string namespaceDir in Directory.EnumerateDirectories(root).Order(StringComparer.Ordinal))
+        foreach (var file in Content.ContentFolders.Files(Folder, contentRoot))
+            foreach (var recipe in file.Read(text => JsonSerializer.Deserialize<List<RecipeFile>>(text, JsonOptions)) ?? [])
             {
-                string folder = Path.Combine(namespaceDir, Folder);
-                if (!Directory.Exists(folder)) continue;
-                foreach (string file in Directory.EnumerateFiles(folder, "*.json", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
-                foreach (var recipe in JsonSerializer.Deserialize<List<RecipeFile>>(File.ReadAllText(file), JsonOptions) ?? [])
-                {
-                    if (string.IsNullOrWhiteSpace(recipe.Input) || string.IsNullOrWhiteSpace(recipe.Output) || recipe.Count is <= 0 or > Inventory.MaxCount || !(recipe.Seconds > 0))
-                        throw new InvalidDataException($"Smelting recipe without an input, an output, a possible count or a positive time in {file}");
-                    if (registry.TryGetBlockId(recipe.Input, out ushort input) && registry.TryGetBlockId(recipe.Output, out ushort output) && input != 0 && output != 0)
-                        recipes.Add(new SmeltingRecipe(input, output, recipe.Count, recipe.Seconds));
-                }
+                if (string.IsNullOrWhiteSpace(recipe.Input) || string.IsNullOrWhiteSpace(recipe.Output) || recipe.Count is <= 0 or > Inventory.MaxCount || !(recipe.Seconds > 0))
+                    throw new InvalidDataException($"Smelting recipe without an input, an output, a possible count or a positive time in {file.Path}");
+                if (registry.TryGetBlockId(recipe.Input, out ushort input) && registry.TryGetBlockId(recipe.Output, out ushort output) && input != 0 && output != 0)
+                    recipes.Add(new SmeltingRecipe(input, output, recipe.Count, recipe.Seconds));
             }
         return new Smelting(recipes, registry.GetFuel);
     }

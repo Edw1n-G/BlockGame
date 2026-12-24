@@ -18,11 +18,9 @@ public static class Crafting
     /// <summary>Recipe files: <c>Content/&lt;Namespace&gt;/Recipes/*.json</c>, each a list of recipes.</summary>
     public const string Folder = "Recipes";
 
-    private static RecipeDefinition[]? _definitions;
-
     /// <summary>All recipes by block name, loaded once from the content folder.</summary>
     public static IReadOnlyList<RecipeDefinition> Definitions =>
-        _definitions ??= Load(EdwinCraft.Core.Blocks.BlockRegistry.ResolveContentRoot());
+        Content.ContentFolders.Of().Once(() => Load(Content.ContentFolders.Root));
 
     private sealed class RecipeFile
     {
@@ -43,25 +41,16 @@ public static class Crafting
     public static RecipeDefinition[] Load(string contentRoot)
     {
         var definitions = new List<RecipeDefinition>();
-        if (!Directory.Exists(contentRoot)) return [];
-        foreach (string namespaceDir in Directory.EnumerateDirectories(contentRoot).Order(StringComparer.Ordinal))
-        {
-            string folder = Path.Combine(namespaceDir, Folder);
-            if (!Directory.Exists(folder)) continue;
-            foreach (string file in Directory.EnumerateFiles(folder, "*.json", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+        foreach (var file in Content.ContentFolders.Files(Folder, contentRoot))
+            foreach (var recipe in file.Read(text => System.Text.Json.JsonSerializer.Deserialize<List<RecipeFile>>(text, JsonOptions)) ?? [])
             {
-                var recipes = System.Text.Json.JsonSerializer.Deserialize<List<RecipeFile>>(File.ReadAllText(file), JsonOptions) ?? [];
-                foreach (var recipe in recipes)
-                {
-                    if (string.IsNullOrWhiteSpace(recipe.Output) || recipe.Count <= 0 || recipe.Inputs is not { Count: > 0 } inputs
-                        || inputs.Values.Any(amount => amount <= 0))
-                        throw new InvalidDataException($"Recipe without an output, a positive count or inputs in {file}");
-                    definitions.Add(new RecipeDefinition(recipe.Output.Trim().ToLowerInvariant(), recipe.Count,
-                        inputs.Select(input => (input.Key.Trim().ToLowerInvariant(), input.Value)).ToArray(),
-                        string.IsNullOrWhiteSpace(recipe.Station) ? null : recipe.Station.Trim().ToLowerInvariant()));
-                }
+                if (string.IsNullOrWhiteSpace(recipe.Output) || recipe.Count <= 0 || recipe.Inputs is not { Count: > 0 } inputs
+                    || inputs.Values.Any(amount => amount <= 0))
+                    throw new InvalidDataException($"Recipe without an output, a positive count or inputs in {file.Path}");
+                definitions.Add(new RecipeDefinition(recipe.Output.Trim().ToLowerInvariant(), recipe.Count,
+                    inputs.Select(input => (input.Key.Trim().ToLowerInvariant(), input.Value)).ToArray(),
+                    string.IsNullOrWhiteSpace(recipe.Station) ? null : recipe.Station.Trim().ToLowerInvariant()));
             }
-        }
         return [.. definitions];
     }
 

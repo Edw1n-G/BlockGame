@@ -23,6 +23,7 @@ public static class PacketCodec
                 writer.UShort(p.ProtocolVersion);
                 writer.String(p.PlayerName, Protocol.MaxNameLength);
                 writer.ULong(p.ContentFingerprint);
+                writer.String(p.Mods, Protocol.MaxModsLength);
                 break;
             case ChallengePacket p:
                 writer.Bytes(p.Challenge, ClientIdentity.ChallengeBytes);
@@ -307,9 +308,13 @@ public static class PacketCodec
         return true;
     }
 
-    private static HelloPacket? ReadHello(ref PacketReader r) =>
-        r.UShort(out ushort version) && r.String(Protocol.MaxNameLength, out string name) && r.ULong(out ulong fingerprint)
-            ? new HelloPacket(version, name, fingerprint) : null;
+    private static HelloPacket? ReadHello(ref PacketReader r)
+    {
+        if (!(r.UShort(out ushort version) && r.String(Protocol.MaxNameLength, out string name) && r.ULong(out ulong fingerprint))) return null;
+        // Clients from before mods end here. They must still learn that their version is the problem.
+        if (version < Protocol.Version && r.Remaining == 0) return new HelloPacket(version, name, fingerprint);
+        return r.String(Protocol.MaxModsLength, out string mods) ? new HelloPacket(version, name, fingerprint, mods) : null;
+    }
 
     private static WelcomePacket? ReadWelcome(ref PacketReader r)
     {

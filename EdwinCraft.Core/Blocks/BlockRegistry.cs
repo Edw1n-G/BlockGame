@@ -106,11 +106,12 @@ public class BlockRegistry : IDisposable
 
         if (Directory.Exists(root))
         {
-            var (blocks, textures, roles) = BlockDefinitionLoader.Load(root);
+            var (blocks, textures, roles, isRemoved) = BlockDefinitionLoader.Load(root);
             TexturePaths = textures.Select(texture => texture.FullPath).ToArray();
             for (ushort i = 0; i < textures.Count; i++)
                 _textureLayersByName[textures[i].TextureId] = i;
-            RegisterBlocks(blocks);
+            _isRemoved = isRemoved;
+            RegisterBlocks(blocks, isRemoved);
             foreach (var (role, blockName) in roles)
                 if (_blockIdByName.TryGetValue(blockName, out ushort roleBlock)) _roles[role] = roleBlock;
         }
@@ -605,7 +606,12 @@ public class BlockRegistry : IDisposable
             : Array.Empty<ushort>();
     }
 
-    private void RegisterBlocks(List<(string BlockId, string FullPath, BlockDefinitionLoader.BlockFile Data)> blocks)
+    private Func<string, bool> _isRemoved = _ => false;
+
+    /// <summary>Whether a mod took this block away. What is built of several blocks can do without it then.</summary>
+    public bool IsRemoved(string name) => _isRemoved(name);
+
+    private void RegisterBlocks(List<(string BlockId, string FullPath, BlockDefinitionLoader.BlockFile Data)> blocks, Func<string, bool> isRemoved)
     {
         _definitions = new List<BlockDefinition>
         {
@@ -691,33 +697,35 @@ public class BlockRegistry : IDisposable
         foreach (var (blockId, fullPath, block) in blocks)
             if (NormalizeDisplayName(block.Properties?.Stairs) is { } name) RegisterStairs(_blockIdByName[blockId], name, fullPath);
         foreach (var (blockId, fullPath, block) in blocks)
-            if (block.Properties is { } properties) ResolveLinks(_definitions[_blockIdByName[blockId]], properties, fullPath);
+            if (block.Properties is { } properties) ResolveLinks(_definitions[_blockIdByName[blockId]], properties, fullPath, isRemoved);
         for (int id = 1; id < _definitions.Count; id++)
             for (ushort stage = _definitions[id].Plant; stage != 0 && _definitions[stage].Seed == 0; stage = _definitions[stage].Becomes?.Into ?? 0)
                 _definitions[stage].Seed = (ushort)id;
     }
 
     // Other blocks a block file names.
-    private void ResolveLinks(BlockDefinition definition, BlockDefinitionLoader.BlockProperties properties, string sourcePath)
+    private void ResolveLinks(BlockDefinition definition, BlockDefinitionLoader.BlockProperties properties, string sourcePath, Func<string, bool> isRemoved)
     {
         ushort Named(string? name, string property) => name != null && _blockIdByName.TryGetValue(NormalizeId(name), out ushort id) && id != 0 ? id
             : throw new InvalidDataException($"{sourcePath}: \"{property}\" names the unknown block '{name}'.");
-        if (definition.Sows is { } plant) definition.Plant = Named(plant, "sows");
-        if (properties.Wet != null)
+        // What a mod took away: whatever leads there leads nowhere now.
+        bool Gone(string? name) => name != null && isRemoved(NormalizeId(name));
+        if (definition.Sows is { } plant && !Gone(plant)) definition.Plant = Named(plant, "sows");
+        if (properties.Wet != null && !Gone(properties.Wet))
         {
             ushort wet = Named(properties.Wet, "wet");
             definition.Moisture = _definitions[wet].Moisture = (_blockIdByName[definition.Name], wet);
         }
-        if (properties.Becomes is { } next)
+        if (properties.Becomes is { } next && !Gone(next.Block))
         {
             if (!(next.Seconds > 0) || string.IsNullOrWhiteSpace(next.Over))
                 throw new InvalidDataException($"{sourcePath}: \"becomes\" needs \"seconds\" above 0 and a tag \"over\".");
             definition.Becomes = new SlowChange(Named(next.Block, "becomes"), next.Seconds, NormalizeId(next.Over), next.Near == null ? null : NormalizeId(next.Near));
         }
-        if (properties.Gift is { } gift)
+        if (properties.Gift is { } gift && !Gone(gift.Block) && !Gone(gift.Into) && !Gone(gift.Leaves))
             definition.Gift = new BlockGift(Named(gift.Block, "gift"), Named(gift.Into, "gift"), Named(gift.Leaves, "gift"));
         if (properties.Drops is { } drops)
-            definition.Drops = drops.Select(d => d.Count is >= 1 and <= Player.Inventory.MaxCount
+            definition.Drops = drops.Where(d => !Gone(d.Block)).Select(d => d.Count is >= 1 and <= Player.Inventory.MaxCount
                 ? new BlockDrop(Named(d.Block, "drops"), d.Count, Math.Clamp(d.Chance, 0, 1))
                 : throw new InvalidDataException($"{sourcePath}: \"drops\" needs counts of 1 to {Player.Inventory.MaxCount}.")).ToArray();
     }

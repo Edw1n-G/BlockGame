@@ -1,0 +1,10 @@
+{
+  "id": "gems_plus",
+  "name": "Gems Plus",
+  "version": "1.0.0",
+  "authors": ["Another Example"],
+  "description": "Builds on Gems: shimmering lamps, softer ore, and no lanterns any more.",
+  // Loaded after these. 1.9.5 still counts as "1.9". An optional mod may be missing.
+  "requires": { "gems": { "min": "1.2", "max": "1.9" } },
+  "optional": { "some_other_mod": "2.0" }
+}

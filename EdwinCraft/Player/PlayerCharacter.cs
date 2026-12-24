@@ -150,9 +150,9 @@ public class PlayerCharacter : IDisposable
         return true;
     }
 
-    /// <summary>The blocks a flying player can choose from, in ID order: no open doors (closed ones that were used) and no tools.</summary>
+    /// <summary>The blocks a flying player can choose from, in ID order: no open doors (closed ones that were used), no tools and no placeholder.</summary>
     public IReadOnlyList<ushort> Choices => _choices ??=
-        [.. Enumerable.Range(1, Math.Max(0, Registry.BlockCount - 1)).Select(id => (ushort)id).Where(id => Rules.ItemOf(id) == id && Registry.CanStand(id))];
+        [.. Enumerable.Range(1, Math.Max(0, Registry.BlockCount - 1)).Select(id => (ushort)id).Where(id => Rules.ItemOf(id) == id && Registry.CanStand(id) && id != Registry.GetRoleBlock(BlockRoles.Placeholder))];
     private IReadOnlyList<ushort>? _choices;
 
     /// <summary>Selects a block by name; unknown names and air are ignored.</summary>
@@ -651,7 +651,7 @@ public class PlayerCharacter : IDisposable
         ushort id = _world != null
             ? _world.GetBlockAt(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z)
             : World.GetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z);
-        if (id == 0) return false;
+        if (id == 0 || id == Registry.GetRoleBlock(BlockRoles.Placeholder)) return false;
         return Choose(Rules.ItemOf(id));
     }
 

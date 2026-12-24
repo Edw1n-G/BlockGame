@@ -89,9 +89,17 @@ internal sealed class JoinPanel(GameSettings settings, Action play) : IUiElement
         RejectReason.InvalidName => T("menu.join.name_invalid"),
         RejectReason.NotInvited => T("menu.join.not_invited"),
         RejectReason.ServerFull => T("menu.join.full"),
+        RejectReason.ModMismatch => ExplainMods(ModDifference.FromDetail(client.RejectionDetail)),
         RejectReason.ProtocolMismatch or RejectReason.ContentMismatch => T("menu.join.other_version", client.FailureReason ?? "?"),
         _ => T("menu.join.failed", client.FailureReason ?? "?"),
     };
+
+    private static string ExplainMods(ModDifference mods) => string.Join('\n', new[]
+    {
+        T("menu.join.mods"),
+        mods.Needed.Length > 0 ? T("menu.join.mods.needed", mods.Needed) : null,
+        mods.Extra.Length > 0 ? T("menu.join.mods.extra", mods.Extra) : null,
+    }.OfType<string>());
 
     /// <summary>The file of the key that proves the player's names, beside the saves folder.</summary>
     private static string IdentityPath => Path.Combine(Path.GetDirectoryName(GameSettings.DefaultSaveDirectory)!, ClientIdentity.FileName);
@@ -125,10 +133,12 @@ internal sealed class JoinPanel(GameSettings settings, Action play) : IUiElement
             _joinMessage = T("menu.join.failed", e.Message);
             return;
         }
-        var registry = BlockDefinitionLoader.Current;
+        // Not the registry of the last game: the mods may be others now.
+        var registry = new BlockRegistry();
+        registry.InitializeHeadless();
         var options = new NetworkOptions();
         var client = new NetworkClient(new LiteNetTransport(options), options,
-            BlockManifest.From(registry).Fingerprint, identity: _identity);
+            BlockManifest.From(registry).Fingerprint, identity: _identity, mods: EdwinCraft.Core.Content.ContentFolders.Mods.SharedMods);
         try
         {
             client.Connect(host, port, _playerName.Trim());

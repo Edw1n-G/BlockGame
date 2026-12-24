@@ -1,0 +1,7 @@
+{
+  "name": "Ruby Ore",
+  "tags": ["tag:block", "tag:mineable_pickaxe", "tag:not_on_starting_hotbar"],
+  "properties": { "hardness": 3, "sound": "stone" },
+  "ore": { "veinsPerChunk": { "setting": "veins" }, "veinSize": 6, "minY": -256, "maxY": 32 },
+  "textures": { "sides": "gems:ruby_ore" }
+}

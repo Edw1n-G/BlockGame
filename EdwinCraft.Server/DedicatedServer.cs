@@ -1,3 +1,4 @@
+using EdwinCraft.Core.Content;
 using System.Diagnostics;
 using System.Numerics;
 using EdwinCraft.Core.Blocks;
@@ -80,7 +81,7 @@ public sealed class DedicatedServer : IDisposable
             settings.Biomes, settings.Water, PlayerSimulation.TickRate, settings.PlayerMoveSpeed);
         var network = new NetworkOptions { Port = options.Port, MaxPlayers = options.MaxPlayers };
         Fingerprint = BlockManifest.From(registry).Fingerprint;
-        Replication = new PlayerReplicationServer(new NetworkServer(new LiteNetTransport(network, _log), network, Fingerprint, world),
+        Replication = new PlayerReplicationServer(new NetworkServer(new LiteNetTransport(network, _log), network, Fingerprint, world, mods: ContentFolders.Mods.SharedMods),
             new PlayerSimulation(_terrain.IsSolid, _terrain.IsFluid, settings.PlayerMoveSpeed, _terrain.ShapeAt),
             _ => new PlayerSimState(spawnFeet, 0, false, 0, 0, true));
         Replication.EnableBlocks(_terrain.GetBlock, _terrain.SetBlock, registry.BlockCount, registry.CanStand);
@@ -158,7 +159,7 @@ public sealed class DedicatedServer : IDisposable
         {
             try
             {
-                var edits = EditStore.Load(file, name => _registry.TryGetBlockId(name, out ushort id) ? id : null);
+                var edits = EditStore.Load(file, name => _registry.TryGetBlockId(name, out ushort id) ? id : null, _registry.GetRoleBlock(BlockRoles.Placeholder), _lostBlocks);
                 Replication.Blocks!.Restore(edits);
                 SlowChangeStore.Load(GrowingPathFor(file), Replication.SlowChanges!);
                 var (treeEvents, picked, ages) = TreeStore.Load(TreeStore.PathFor(file));
@@ -189,7 +190,7 @@ public sealed class DedicatedServer : IDisposable
         _log($"[Server] Players join with <address>:{Replication.Network.Port}. Forwarded ports must be UDP and point to this port (--port N to change it).");
         for (int i = 0; i < Options.Bots; i++)
         {
-            var bot = new PlayerReplicationClient(new NetworkClient(new LiteNetTransport(new NetworkOptions()), new NetworkOptions(), Fingerprint, identity: _botIdentity),
+            var bot = new PlayerReplicationClient(new NetworkClient(new LiteNetTransport(new NetworkOptions()), new NetworkOptions(), Fingerprint, identity: _botIdentity, mods: ContentFolders.Mods.SharedMods),
                 _terrain.IsSolid, _terrain.IsFluid, shapeAt: _terrain.ShapeAt);
             bot.Network.Connect("127.0.0.1", Replication.Network.Port, $"Bot{i + 1}");
             _bots.Add(bot);
@@ -198,6 +199,8 @@ public sealed class DedicatedServer : IDisposable
     }
 
     private readonly WorldClock _worldClock;
+    // Blocks of mods that are gone, for saving them under their names.
+    private readonly Dictionary<(int X, int Y, int Z), string> _lostBlocks = [];
     private double _clock;
 
     /// <summary>Runs <paramref name="seconds"/> of real time: bots, network and simulation ticks.</summary>
@@ -234,7 +237,8 @@ public sealed class DedicatedServer : IDisposable
         try
         {
             SaveTreesAndPlayers(file);
-            EditStore.Save(file, blocks.Edits, id => _registry.GetBlockName(id));
+            ushort placeholder = _registry.GetRoleBlock(BlockRoles.Placeholder);
+            EditStore.Save(file, blocks.Edits, e => e.Block == placeholder && _lostBlocks.TryGetValue((e.X, e.Y, e.Z), out string? lost) ? lost : _registry.GetBlockName(e.Block));
             ClockStore.Save(ClockStore.PathFor(file), _worldClock.TimeOfDay, _worldClock.WeatherSeconds);
             return true;
         }

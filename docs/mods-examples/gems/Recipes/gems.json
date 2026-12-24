@@ -1,0 +1,3 @@
+[
+  { "output": "gems:ruby_lamp", "count": 2, "inputs": { "gems:ruby_ore": 1, "core:glass": 1 } }
+]

@@ -1,0 +1,4 @@
+// Only what is written here changes, the rest stays as Gems has it.
+{
+  "properties": { "lightEmission": 15, "scroll": [0, 0.1], "wobble": 0.05 }
+}

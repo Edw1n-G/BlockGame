@@ -137,14 +137,12 @@ public sealed class TreeSpecies
     public static IReadOnlyList<TreeSpecies> LoadAll(string? contentRoot = null)
     {
         var byName = new SortedDictionary<string, TreeSpecies>(StringComparer.Ordinal);
-        foreach (string folder in Content.ContentFolders.Folders(Folder, contentRoot))
-        foreach (string file in Directory.EnumerateFiles(folder, "*.json").Order(StringComparer.Ordinal))
+        foreach (var file in Content.ContentFolders.Files(Folder, contentRoot))
         {
-            string name = Path.GetFileNameWithoutExtension(file);
-            try { byName[name] = Parse(name, File.ReadAllText(file)); }
+            try { byName[file.Name] = Parse(file.Name, file.ReadText()); }
             catch (Exception e) when (e is JsonException or FormatException or IOException)
             {
-                Console.Error.WriteLine($"[Trees] {file}: {e.Message}");
+                Console.Error.WriteLine($"[Trees] {file.Path}: {e.Message}");
             }
         }
         return [.. byName.Values];

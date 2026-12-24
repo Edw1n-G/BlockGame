@@ -14,6 +14,7 @@ public class NetworkProtocolTests
     public static TheoryData<Packet> Packets() => new()
     {
         new HelloPacket(Protocol.Version, "Edwin ü", 0x0123456789ABCDEFUL),
+        new HelloPacket(Protocol.Version, "E", 1, "gems 1.0\ngems_plus 2.1 (veins=3)"),
         new ChallengePacket(new byte[ClientIdentity.ChallengeBytes]),
         new ProofPacket(new byte[ClientIdentity.PublicKeyBytes], new byte[ClientIdentity.SignatureBytes]),
         new WelcomePacket(7, ulong.MaxValue, 3, World),
@@ -68,10 +69,13 @@ public class NetworkProtocolTests
     [Fact]
     public void TheWireFormatIsLittleEndianWithFixedFields()
     {
-        // Golden bytes: id, version (LE), name length (LE) + UTF-8, fingerprint (LE).
-        byte[] expected = [1, 1, 0, 2, 0, (byte)'E', (byte)'d', 8, 7, 6, 5, 4, 3, 2, 1];
+        // Golden bytes: id, version (LE), name length (LE) + UTF-8, fingerprint (LE), mods length (LE) + UTF-8.
+        byte[] expected = [1, 1, 0, 2, 0, (byte)'E', (byte)'d', 8, 7, 6, 5, 4, 3, 2, 1, 0, 0];
         Assert.Equal(expected, PacketCodec.Encode(new HelloPacket(1, "Ed", 0x0102030405060708UL)));
         Assert.Equal((byte)PacketId.Hello, expected[0]);
+        // A client from before mods is still understood, so that it can be told its version is too old.
+        Assert.True(PacketCodec.TryDecode(expected.AsSpan(0, expected.Length - 2), out var old, out _));
+        Assert.Equal(1, Assert.IsType<HelloPacket>(old).ProtocolVersion);
     }
 
     [Fact]

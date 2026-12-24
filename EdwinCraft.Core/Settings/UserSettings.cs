@@ -50,6 +50,10 @@ public sealed record UserSettings
     /// <summary>UI language; null when the player has not chosen one.</summary>
     public string? Language { get; init; }
 
+    /// <summary>Ids of mods switched off, and the wanted loading order; null for none.</summary>
+    public IReadOnlyList<string>? DisabledMods { get; init; }
+    public IReadOnlyList<string>? ModOrder { get; init; }
+
     /// <summary>What was last typed to join a server; null when nobody did.</summary>
     public string? PlayerName { get; init; }
     public string? ServerAddress { get; init; }
@@ -71,6 +75,7 @@ public sealed record UserSettings
         KeyBindings = s.KeyBindings.Count == 0 ? null : new Dictionary<string, string>(s.KeyBindings),
         KeyboardFormat = s.KeyboardFormat, KeyboardIso = s.KeyboardIso,
         Language = s.Language,
+        DisabledMods = s.DisabledMods.Count == 0 ? null : s.DisabledMods, ModOrder = s.ModOrder.Count == 0 ? null : s.ModOrder,
         PlayerName = s.PlayerName, ServerAddress = s.ServerAddress
     };
 
@@ -112,6 +117,8 @@ public sealed record UserSettings
         s.KeyboardFormat = Enum.IsDefined(KeyboardFormat) ? KeyboardFormat : KeyboardFormat.Full;
         s.KeyboardIso = KeyboardIso;
         s.Language = string.IsNullOrWhiteSpace(Language) ? null : Language;
+        s.DisabledMods = DisabledMods ?? [];
+        s.ModOrder = ModOrder ?? [];
         s.PlayerName = PlayerName;
         s.ServerAddress = ServerAddress;
     }

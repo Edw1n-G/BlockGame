@@ -77,19 +77,19 @@ public sealed class ChunkStoreTests : IDisposable
             using var stream = new MemoryStream();
             ChunkFile.Write(stream, blocks, _registry);
             stream.Position = 0;
-            Assert.Equal(blocks, ChunkFile.Read(stream, _registry));
+            Assert.Equal(blocks, ChunkFile.Read(stream, _registry, out _));
         }
         foreach (var air in new[] { null, new ushort[ChunkData.BlockCount] })
         {
             using var stream = new MemoryStream();
             ChunkFile.Write(stream, air, _registry);
             stream.Position = 0;
-            Assert.Null(ChunkFile.Read(stream, _registry));
+            Assert.Null(ChunkFile.Read(stream, _registry, out _));
         }
     }
 
     [Fact]
-    public void UnknownBlockNamesLoadAsAirAndCorruptFilesRegenerate()
+    public void UnknownBlockNamesLoadAsThePlaceholderAndCorruptFilesRegenerate()
     {
         using var stream = new MemoryStream();
         using (var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true))
@@ -100,8 +100,9 @@ public sealed class ChunkStoreTests : IDisposable
             writer.Write((ushort)1); writer.Write((ushort)(4096 - 10 - 1));
         }
         stream.Position = 0;
-        var blocks = ChunkFile.Read(stream, _registry)!;
-        Assert.All(blocks.Take(10), b => Assert.Equal(0, b));
+        var blocks = ChunkFile.Read(stream, _registry, out var lost)!;
+        Assert.All(blocks.Take(10), b => Assert.Equal(_registry.GetRoleBlock(BlockRoles.Placeholder), b));
+        Assert.Equal(10, lost!.Count);
         Assert.All(blocks.Skip(10), b => Assert.Equal(Id("core:stone"), b));
 
         using var store = new ChunkStore(_root, _registry);

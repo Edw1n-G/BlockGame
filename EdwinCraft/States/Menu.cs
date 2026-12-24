@@ -1,3 +1,4 @@
+using EdwinCraft.Core.Content;
 using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain.Persistence;
 using EdwinCraft.Graphics.UI;
@@ -114,6 +115,11 @@ public class Menu : IStates
                     if (frameUi.Button(T("menu.settings")).Clicked)
                     {
                         _settingsWindow.Visible = !_settingsWindow.Visible;
+                    }
+
+                    if (frameUi.Button(T("menu.mods", ContentFolders.Mods.Mods.Count(mod => mod.Loaded))).Clicked)
+                    {
+                        _pages.Open(new ModsPage(GameSettings.Current));
                     }
 
                     if (frameUi.Button(T("menu.controls")).Clicked)

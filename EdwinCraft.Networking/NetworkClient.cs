@@ -24,6 +24,7 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
     private readonly INetworkTransport _transport;
     private readonly NetworkOptions _options;
     private readonly ulong _contentFingerprint;
+    private readonly string _mods;
     private readonly Func<double> _clock;
     private PeerHandle _server;
     private double _deadline;
@@ -37,19 +38,23 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
     public string? FailureReason { get; private set; }
     /// <summary>The server's reject reason when it turned this client away.</summary>
     public RejectReason? Rejection { get; private set; }
+    /// <summary>What the server added to it.</summary>
+    public string? RejectionDetail { get; private set; }
     /// <summary>What the server said when it ended the connection; null when it did not (cut off, or still connected).</summary>
     public GoodbyeReason? Goodbye { get; private set; }
 
     /// <summary>A gameplay packet of the current connection arrived (player snapshots, later world data).</summary>
     public event Action<Packet>? PacketReceived;
 
+    /// <param name="mods">The mods this game has that a server must have, too (<c>ModSet.SharedMods</c>).</param>
     /// <param name="identity">Proves the player's name; null is a new one for this client only.</param>
-    public NetworkClient(INetworkTransport transport, NetworkOptions options, ulong contentFingerprint, Func<double>? clock = null, ClientIdentity? identity = null)
+    public NetworkClient(INetworkTransport transport, NetworkOptions options, ulong contentFingerprint, Func<double>? clock = null, ClientIdentity? identity = null, string mods = "")
     {
         _identity = identity ?? ClientIdentity.Create();
         _transport = transport;
         _options = options.Validate();
         _contentFingerprint = contentFingerprint;
+        _mods = mods;
         _clock = clock ?? (() => System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency);
     }
 
@@ -100,7 +105,7 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
         if (peer != _server || State != ClientState.Connecting) return;
         State = ClientState.Handshaking;
         _deadline = _clock() + _options.HandshakeTimeoutSeconds;
-        SendRaw(new HelloPacket(Protocol.Version, _name, _contentFingerprint));
+        SendRaw(new HelloPacket(Protocol.Version, _name, _contentFingerprint, _mods.Length > Protocol.MaxModsLength ? _mods[..Protocol.MaxModsLength] : _mods));
     }
 
     void ITransportEventSink.OnDisconnected(PeerHandle peer, DisconnectCause cause)
@@ -139,6 +144,7 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
                 break;
             case (_, RejectPacket reject):
                 Rejection = reject.Reason;
+                RejectionDetail = reject.Detail;
                 Fail($"{reject.Reason}: {reject.Detail}");
                 break;
             case (ClientState.Synchronizing or ClientState.Playing, GoodbyePacket bye) when bye.ConnectionGeneration == Welcome!.ConnectionGeneration:

@@ -101,10 +101,16 @@ public static class SoundLibrary
     private static bool TryLoad(string fileName, out SoundClip clip)
     {
         clip = null!;
-        if (ContentFolders.Find(Folder, fileName + ".wav") is not { } path) return false;
-        using var stream = File.OpenRead(path);
-        clip = ReadWav(stream);
-        return true;
+        // A mod's sound in a format the game cannot play leaves the one it was to replace.
+        foreach (var file in ContentFolders.Of().Named(Folder, fileName + ".wav"))
+            try
+            {
+                using var stream = File.OpenRead(file.Path);
+                clip = ReadWav(stream);
+                return true;
+            }
+            catch (Exception e) when (e is InvalidDataException or EndOfStreamException) { Console.Error.WriteLine($"[Sound] {file.Path}: {e.Message}"); }
+        return false;
     }
 
     /// <summary>Reads a RIFF WAV file holding mono 16-bit PCM.</summary>

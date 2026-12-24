@@ -110,8 +110,6 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
 
     /// <summary>Surface biomes (meadow, forest, plains, desert, snowy): top blocks and tree density per region (<c>Biomes</c>).</summary>
     public bool Biomes { get; set; } = true;
-    /// <summary>With <see cref="Biomes"/>: also the biomes from savanna on (see <c>Biomes.Family</c>).</summary>
-    public bool MoreBiomes { get; set; } = true;
 
     /// <summary>Fill air below <c>TerrainGenerator.SeaLevel</c> with water.</summary>
     public bool Water { get; set; } = true;
@@ -232,7 +230,6 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
                 Landmarks = this.Landmarks,
                 Caverns = this.Caverns,
                 Biomes = this.Biomes,
-                MoreBiomes = this.MoreBiomes,
                 Water = this.Water,
                 Fog = this.Fog,
                 DayNight = this.DayNight,

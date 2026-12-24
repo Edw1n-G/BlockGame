@@ -89,6 +89,9 @@ public sealed class TreeSpecies
     /// <summary>Chance per placement cell in <paramref name="biome"/>.</summary>
     public float DensityIn(Biome biome) => (_densities ??= ReadDensities())[(int)biome];
 
+    /// <summary>Chance per placement cell where biomes meet: the mean of theirs.</summary>
+    public float DensityIn(in BiomeMix biomes) => biomes.Mean(_densities ??= ReadDensities());
+
     // Per biome, looked up once: placement asks millions of times for the far terrain.
     private float[]? _densities;
     private float[] ReadDensities() => Enum.GetValues<Biome>()

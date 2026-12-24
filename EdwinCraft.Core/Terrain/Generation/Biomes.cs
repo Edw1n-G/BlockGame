@@ -1,3 +1,5 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
 using EdwinCraft.Core.Settings;
 
 namespace EdwinCraft.Core.Terrain.Generation;
@@ -16,8 +18,7 @@ public enum Biome : byte
     /// <summary>Snow on top at every height, a few trees.</summary>
     Snowy,
 
-    // The biomes below exist in worlds with GameSettings.MoreBiomes. Each is a part of one above (Biomes.Family) and
-    // looks as its file says (BiomeSurface).
+    // Each biome below belongs to the family of one above (Biomes.Family) and looks as its file says (BiomeSurface).
 
     /// <summary>Warm plains: dry grass, scattered flat-topped trees.</summary>
     Savanna,
@@ -30,55 +31,122 @@ public enum Biome : byte
     /// <summary>Cool forest in autumn colours.</summary>
     Autumn,
     /// <summary>Meadow with trees in blossom.</summary>
-    Blossom
+    Blossom,
+    /// <summary>Cold, open land around the snow: pale grass, patches of snow, single small trees.</summary>
+    Tundra
 }
 
 /// <summary>
-/// Picks a biome per block column from two smooth 2D noise fields (temperature and moisture) that vary over a few
-/// hundred blocks. Pure and deterministic per seed and position, cheap enough to evaluate per column.
+/// How much of each biome a column has; the shares add up to 1. Inside a biome it is that one alone, towards a border
+/// the neighbour comes in gradually, so a dense forest thins out before the open meadow begins.
+/// </summary>
+public struct BiomeMix
+{
+    [InlineArray(12)]
+    private struct Shares { private float _first; }
+
+    private Shares _shares;
+    private uint _present;
+
+    public static implicit operator BiomeMix(Biome biome)
+    {
+        var mix = new BiomeMix();
+        mix.Add(biome, 1);
+        return mix;
+    }
+
+    internal void Add(Biome biome, float share)
+    {
+        if (share <= 0) return;
+        _shares[(int)biome] += share;
+        _present |= 1u << (int)biome;
+    }
+
+    public readonly float this[Biome biome] => _shares[(int)biome];
+
+    /// <summary>The mean of a value every biome has, by share.</summary>
+    /// <param name="values">Indexed by biome.</param>
+    public readonly float Mean(ReadOnlySpan<float> values)
+    {
+        float sum = 0;
+        for (uint left = _present; left != 0; left &= left - 1)
+        {
+            int biome = BitOperations.TrailingZeroCount(left);
+            sum += _shares[biome] * values[biome];
+        }
+        return sum;
+    }
+}
+
+/// <summary>
+/// Picks a biome per block column from smooth 2D noise fields that vary over a few hundred blocks: temperature, moisture
+/// and variety, which chooses between two biomes of the same climate. The biomes are laid out so that only fitting ones
+/// meet: from cold to hot snow, tundra, then forest, meadow and grassland, then jungle and savanna, and desert only
+/// behind savanna. Pure and deterministic per seed and position, cheap enough to evaluate per column.
 /// </summary>
 public static class Biomes
 {
     /// <summary>Blocks per noise cell: biome regions are roughly this size.</summary>
     public const float TemperatureScale = 384f, MoistureScale = 288f, VarietyScale = 448f;
 
-    /// <summary>The biome in worlds without <see cref="IWorldSettings.MoreBiomes"/>.</summary>
-    public static Biome At(int seed, int x, int z)
-    {
-        float temperature = Fractal(seed, x / TemperatureScale, z / TemperatureScale);
-        float moisture = Fractal(seed ^ 0x5bd1e995, x / MoistureScale, z / MoistureScale);
-        return Classify(temperature, moisture);
-    }
+    // Temperatures where one biome gives way to the next.
+    private const float SnowBelow = 0.325f, TundraBelow = 0.4f, AutumnBelow = 0.47f, SwampAbove = 0.495f,
+        BlossomBelow = 0.545f, SavannaAbove = 0.55f, JungleAbove = 0.57f, DesertAbove = 0.61f;
+    // Moistures.
+    private const float PlainsBelow = 0.44f, DesertBelow = 0.47f, SavannaBelow = 0.52f, ForestAbove = 0.56f;
+    /// <summary>How far to both sides of such a threshold the plants of two biomes mix. A few dozen blocks on the map.</summary>
+    private const float Blend = 0.065f;
+    /// <summary>How far the ground strays over a threshold, in patches of <see cref="FringeScale"/> blocks.</summary>
+    private const float Fringe = 0.03f, FringeScale = 9f;
+
+    private static float TemperatureAt(int seed, int x, int z) => Fractal(seed, x / TemperatureScale, z / TemperatureScale);
+    private static float MoistureAt(int seed, int x, int z) => Fractal(seed ^ 0x5bd1e995, x / MoistureScale, z / MoistureScale);
+    private static float VarietyAt(int seed, int x, int z) => Fractal(seed ^ 0x2C1B3C6D, x / VarietyScale, z / VarietyScale);
 
     /// <summary>The biome of a column in the world these settings describe.</summary>
-    public static Biome At(IWorldSettings settings, int x, int z)
+    public static Biome At(IWorldSettings settings, int x, int z) => settings.Biomes ? At(settings.Seed, x, z) : Biome.Meadow;
+
+    /// <summary>The biome of a column: what decides houses, animals, weather and rock.</summary>
+    public static Biome At(int seed, int x, int z) => At(seed, x, z, 0);
+
+    // Classify with only the noise it needs: the fields are most of the cost, and many climates leave no choice.
+    private static Biome At(int seed, int x, int z, float stray)
     {
-        if (!settings.Biomes) return Biome.Meadow;
-        int seed = settings.Seed;
-        if (!settings.MoreBiomes) return At(seed, x, z);
-        float temperature = Fractal(seed, x / TemperatureScale, z / TemperatureScale);
-        float moisture = Fractal(seed ^ 0x5bd1e995, x / MoistureScale, z / MoistureScale);
-        var family = Classify(temperature, moisture);
-        if (family == Biome.Snowy) return family;
-        if (family == Biome.Forest && temperature > 0.57f) return Biome.Jungle;
-        // The split follows a field of its own: more bands of the same two would only give narrow strips.
-        if (Fractal(seed ^ 0x2C1B3C6D, x / VarietyScale, z / VarietyScale) < 0.5f) return family;
-        return family switch
-        {
-            Biome.Desert => Biome.Badlands,
-            Biome.Plains => Biome.Savanna,
-            Biome.Meadow => Biome.Blossom,
-            _ => temperature < 0.47f ? Biome.Autumn : Biome.Swamp
-        };
+        float temperature = TemperatureAt(seed, x, z) + stray;
+        if (temperature < TundraBelow) return Classify(temperature, 0, false);
+        float moisture = MoistureAt(seed, x, z) + stray;
+        Biome first = Classify(temperature, moisture, false), second = Classify(temperature, moisture, true);
+        return first == second || VarietyAt(seed, x, z) + stray < 0.5f ? first : second;
     }
 
-    /// <summary>The first five are their own family; the others are parts of one of them and take over its houses, people, weather and sounds.</summary>
+    /// <summary>
+    /// The biome whose ground covers a column. The same as <see cref="At(IWorldSettings, int, int)"/> except near a
+    /// border, where the two grounds reach into each other in patches instead of meeting in a line.
+    /// </summary>
+    public static Biome GroundAt(IWorldSettings settings, int x, int z)
+    {
+        if (!settings.Biomes) return Biome.Meadow;
+        return At(settings.Seed, x, z, (ValueNoise(settings.Seed ^ 0x71F3, x / FringeScale, z / FringeScale) * 2 - 1) * Fringe);
+    }
+
+    /// <summary>The biomes whose plants grow at a column.</summary>
+    public static BiomeMix MixAt(IWorldSettings settings, int x, int z)
+    {
+        if (!settings.Biomes) return Biome.Meadow;
+        return Mix(TemperatureAt(settings.Seed, x, z), MoistureAt(settings.Seed, x, z), VarietyAt(settings.Seed, x, z));
+    }
+
+    /// <summary>
+    /// The first five are their own family; the others belong to one of them and take over its houses, people, weather
+    /// and sounds.
+    /// </summary>
     public static Biome Family(Biome biome) => biome switch
     {
         Biome.Savanna => Biome.Plains,
         Biome.Badlands => Biome.Desert,
         Biome.Jungle or Biome.Swamp or Biome.Autumn => Biome.Forest,
         Biome.Blossom => Biome.Meadow,
+        Biome.Tundra => Biome.Snowy,
         _ => biome
     };
 
@@ -90,14 +158,60 @@ public static class Biomes
         return named;
     }
 
-    /// <summary>Temperature and moisture in 0..1 to a biome family. Thresholds give each biome a few tens of percent of the map.</summary>
-    public static Biome Classify(float temperature, float moisture)
+    /// <summary>The biome of a climate, each value in 0..1. <see cref="Mix"/> makes the same choices gradually.</summary>
+    public static Biome Classify(float temperature, float moisture, float variety) => Classify(temperature, moisture, variety >= 0.5f);
+
+    private static Biome Classify(float temperature, float moisture, bool second)
     {
-        if (temperature < 0.36f) return Biome.Snowy;
-        if (temperature > 0.6f && moisture < 0.47f) return Biome.Desert;
-        if (moisture > 0.56f) return Biome.Forest;
-        if (moisture < 0.44f) return Biome.Plains;
-        return Biome.Meadow;
+        if (temperature < SnowBelow) return Biome.Snowy;
+        if (temperature < TundraBelow) return Biome.Tundra;
+        if (temperature >= DesertAbove && moisture < DesertBelow) return second ? Biome.Badlands : Biome.Desert;
+        if (temperature >= SavannaAbove && moisture < SavannaBelow) return Biome.Savanna;
+        if (moisture < PlainsBelow) return Biome.Plains;
+        if (moisture < ForestAbove) return second && temperature < BlossomBelow ? Biome.Blossom : Biome.Meadow;
+        if (temperature >= JungleAbove) return Biome.Jungle;
+        if (!second) return Biome.Forest;
+        return temperature < AutumnBelow ? Biome.Autumn : temperature >= SwampAbove ? Biome.Swamp : Biome.Forest;
+    }
+
+    /// <summary><see cref="Classify"/> with every threshold as a slope: shares instead of one answer.</summary>
+    public static BiomeMix Mix(float temperature, float moisture, float variety)
+    {
+        var mix = new BiomeMix();
+        float left = 1;
+        // Gives the biome its part of what the ones before it left.
+        void Take(Biome biome, float part)
+        {
+            mix.Add(biome, left * part);
+            left *= 1 - part;
+        }
+
+        float second = Above(variety, 0.5f);
+        Take(Biome.Snowy, 1 - Above(temperature, SnowBelow));
+        Take(Biome.Tundra, 1 - Above(temperature, TundraBelow));
+        float desert = Above(temperature, DesertAbove) * (1 - Above(moisture, DesertBelow));
+        mix.Add(Biome.Badlands, left * desert * second);
+        mix.Add(Biome.Desert, left * desert * (1 - second));
+        left *= 1 - desert;
+        Take(Biome.Savanna, Above(temperature, SavannaAbove) * (1 - Above(moisture, SavannaBelow)));
+        Take(Biome.Plains, 1 - Above(moisture, PlainsBelow));
+        float open = 1 - Above(moisture, ForestAbove);
+        float blossom = second * (1 - Above(temperature, BlossomBelow));
+        mix.Add(Biome.Blossom, left * open * blossom);
+        mix.Add(Biome.Meadow, left * open * (1 - blossom));
+        left *= 1 - open;
+        Take(Biome.Jungle, Above(temperature, JungleAbove));
+        Take(Biome.Autumn, second * (1 - Above(temperature, AutumnBelow)));
+        Take(Biome.Swamp, second * Above(temperature, SwampAbove));
+        mix.Add(Biome.Forest, left);
+        return mix;
+    }
+
+    // 0 well below the threshold, 1 well above it.
+    private static float Above(float value, float threshold)
+    {
+        float t = Math.Clamp((value - threshold) / (2 * Blend) + 0.5f, 0, 1);
+        return t * t * (3 - 2 * t);
     }
 
     /// <summary>One column in this many tries to grow a tree; 0 means none.</summary>

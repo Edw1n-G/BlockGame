@@ -27,5 +27,5 @@
   "barkColor": [0.9, 0.76, 0.58],
   "growMinutes": 12,
   // Chance per 4x4 block cell to stand there, per biome.
-  "biomes": {"savanna": 0.2, "badlands": 0.035}
+  "biomes": {"savanna": 0.2, "badlands": 0.035, "tundra": 0.03}
 }

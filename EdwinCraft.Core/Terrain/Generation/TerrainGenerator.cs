@@ -80,7 +80,7 @@ public class TerrainGenerator
         if (_settings.Ores) _ores = registry.Ores;
         if (_settings.Lava) _lavaId = registry.GetRoleBlock(BlockRoles.Lava);
         _surfaces = BiomeSurface.Resolve(BiomeSurfaceDefinition.Shipped, registry);
-        _anyLayers = _settings is { Biomes: true, MoreBiomes: true } && _surfaces.Any(s => s?.Layers.Length > 0);
+        _anyLayers = _settings.Biomes && _surfaces.Any(s => s?.Layers.Length > 0);
         _carvable = new bool[Math.Max(registry.BlockCount, Math.Max(_stoneId, _dirtId) + 1)];
         _carvable[_stoneId] = _carvable[_dirtId] = true;
         foreach (var ore in _ores) _carvable[ore.BlockId] = true;
@@ -249,7 +249,7 @@ public class TerrainGenerator
                 for (int z = 0; z < size; z++)
                 {
                     // Only cells at the surface ask for it, and most columns have none.
-                    Biome? columnBiome = null;
+                    Biome? columnBiome = null, columnGround = null;
                     for (int y = 0; y < size; y++)
                     {
                         int globalY = startY + y * stepSize;
@@ -271,12 +271,13 @@ public class TerrainGenerator
                                 blocks[blockIndex] = _stoneId;
                                 continue;
                             }
-                            Biome biome = columnBiome ??= Biomes.At(_settings, startX + x * stepSize, startZ + z * stepSize);
                             if (!isNearSurface)
                             {
-                                blocks[blockIndex] = _surfaces[(int)biome]?.RockAt(globalY) ?? _stoneId;
+                                Biome inside = columnBiome ??= Biomes.At(_settings, startX + x * stepSize, startZ + z * stepSize);
+                                blocks[blockIndex] = _surfaces[(int)inside]?.RockAt(globalY) ?? _stoneId;
                                 continue;
                             }
+                            Biome biome = columnGround ??= Biomes.GroundAt(_settings, startX + x * stepSize, startZ + z * stepSize);
 
                             if (isTopSolidBlock && biome == Biome.Snowy && globalY >= SeaLevel)
                             {
@@ -467,10 +468,10 @@ public class TerrainGenerator
     internal ushort SmoothMaterial(float worldX, float worldY, float worldZ, float normalY)
     {
         int x = (int)MathF.Floor(worldX), y = (int)MathF.Floor(worldY), z = (int)MathF.Floor(worldZ);
-        Biome biome = Biomes.At(_settings, x, z);
-        var surface = _surfaces[(int)biome];
         // Cliffs and overhangs show rock, slopes earth.
-        if (normalY < 0.55f) return _registry.Get(surface?.RockAt(y) ?? _stoneId, BlockDefinitionLoader.Front);
+        if (normalY < 0.55f) return _registry.Get(_surfaces[(int)Biomes.At(_settings, x, z)]?.RockAt(y) ?? _stoneId, BlockDefinitionLoader.Front);
+        Biome biome = Biomes.GroundAt(_settings, x, z);
+        var surface = _surfaces[(int)biome];
         ushort top;
         if (biome == Biome.Snowy && y >= SeaLevel) top = _snowId;
         else if (_sandId != 0 && _waterId != 0 && IsBeach(y)) top = _sandId;

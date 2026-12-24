@@ -23,7 +23,7 @@ public class SettingsGroupsTests
 
     // Parts of the generator that every world has, also one from before they existed. Only benchmarks and tests switch them off.
     private static readonly string[] InEveryWorld = [nameof(IWorldSettings.NaturalTrees), nameof(IWorldSettings.Ores), nameof(IWorldSettings.Lava),
-        nameof(IWorldSettings.Structures), nameof(IWorldSettings.Landmarks), nameof(IWorldSettings.Caverns), nameof(IWorldSettings.MoreBiomes)];
+        nameof(IWorldSettings.Structures), nameof(IWorldSettings.Landmarks), nameof(IWorldSettings.Caverns)];
 
     [Fact]
     public void WorldManifestStoresEveryOtherWorldSetting()

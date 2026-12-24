@@ -17,18 +17,87 @@ public class BiomeTests
         int total = 0;
         foreach (int seed in new[] { 1, 7, 42 })
         for (int x = -4000; x < 4000; x += 37)
-        for (int z = -4000; z < 4000; z += 37)
+        for (int z = -4000; z < 4000; z += 37, total++)
         {
             var biome = Biomes.At(seed, x, z);
             counts[biome] = counts.GetValueOrDefault(biome) + 1;
-            total++;
         }
         string shares = string.Join(", ", counts.OrderBy(p => p.Key).Select(p => $"{p.Key} {100.0 * p.Value / total:F1}%"));
-        foreach (Biome biome in Enum.GetValues<Biome>().Where(b => Biomes.Family(b) == b))
+        foreach (Biome biome in Enum.GetValues<Biome>())
+            Assert.True(100.0 * counts.GetValueOrDefault(biome) / total is >= 2 and <= 25, shares);
+    }
+
+    [Fact]
+    public void OnlyFittingBiomesMeet()
+    {
+        Biome[] warm = [Biome.Desert, Biome.Badlands, Biome.Savanna, Biome.Jungle, Biome.Swamp];
+        Biome[] dry = [Biome.Desert, Biome.Badlands];
+        for (int seed = 1; seed <= 6; seed++)
+        for (int x = -3000; x < 3000; x += 6)
+        for (int z = -3000; z < 3000; z += 150)
         {
-            double share = 100.0 * counts.GetValueOrDefault(biome) / total;
-            Assert.True(share is >= 6 and <= 45, shares);
+            // Along one line, two blocks apart: nothing is thin enough to be jumped over.
+            for (int step = 0; step < 6; step += 2)
+            {
+                Biome a = Biomes.At(seed, x + step, z), b = Biomes.At(seed, x + step + 2, z);
+                if (a == b) continue;
+                foreach (var (one, other) in new[] { (a, b), (b, a) })
+                {
+                    if (one == Biome.Snowy) Assert.Equal(Biome.Tundra, other);
+                    if (one == Biome.Tundra) Assert.DoesNotContain(other, warm);
+                    if (dry.Contains(one)) Assert.Contains(other, (Biome[])[Biome.Savanna, .. dry]);
+                }
+            }
         }
+    }
+
+    [Fact]
+    public void AMixIsWholeAndFollowsTheBiome()
+    {
+        var random = new Random(3);
+        for (int i = 0; i < 20_000; i++)
+        {
+            float t = random.NextSingle(), m = random.NextSingle(), v = random.NextSingle();
+            var mix = Biomes.Mix(t, m, v);
+            Assert.Equal(1, Enum.GetValues<Biome>().Sum(b => mix[b]), 0.001f);
+            Assert.True(mix[Biomes.Classify(t, m, v)] > 0.1f, $"{t} {m} {v}");
+        }
+        Assert.Equal(1, Biomes.Mix(0.5f, 0.8f, 0.2f)[Biome.Forest]); // Far from every border.
+    }
+
+    [Fact]
+    public void AForestThinsOutTowardsTheMeadow()
+    {
+        var species = TreeSpecies.LoadAll().Where(s => s.Layer == TreeLayer.Tree).ToArray();
+        float Trees(float moisture) => species.Sum(s => s.DensityIn(Biomes.Mix(0.5f, moisture, 0.2f)));
+        float forest = Trees(0.7f), meadow = Trees(0.5f), before = forest;
+        Assert.True(forest > 3 * meadow);
+        for (float moisture = 0.7f; moisture > 0.5f; moisture -= 0.005f)
+        {
+            float now = Trees(moisture);
+            Assert.InRange(now, meadow - 0.001f, before + 0.001f);
+            Assert.True(before - now < (forest - meadow) * 0.15f, $"a jump at {moisture}");
+            before = now;
+        }
+    }
+
+    [Fact]
+    public void GroundsReachIntoEachOtherAtABorderOnly()
+    {
+        var settings = new GameSettings { Seed = 1 };
+        int differs = 0, total = 0;
+        for (int x = -3000; x < 3000; x += 7)
+        for (int z = -3000; z < 3000; z += 61, total++)
+        {
+            Biome biome = Biomes.At(settings, x, z), ground = Biomes.GroundAt(settings, x, z);
+            if (biome == ground) continue;
+            differs++;
+            Assert.True(Biomes.MixAt(settings, x, z)[ground] > 0, $"{ground} in {biome} at {x} {z}");
+        }
+        Assert.InRange(100.0 * differs / total, 2, 20);
+        settings.Biomes = false;
+        Assert.Equal(Biome.Meadow, Biomes.At(settings, 100, 100));
+        Assert.Equal(Biome.Meadow, Biomes.GroundAt(settings, 100, 100));
     }
 
     [Fact]
@@ -39,57 +108,25 @@ public class BiomeTests
         int changes = 0;
         for (int x = -2000; x < 2000; x++)
             if (Biomes.At(3, x, 77) != Biomes.At(3, x + 1, 77)) changes++;
-        Assert.InRange(changes, 2, 60);
+        Assert.InRange(changes, 2, 80);
     }
 
     [Fact]
     public void ClassificationCorners()
     {
-        Assert.Equal(Biome.Snowy, Biomes.Classify(0.2f, 0.5f));
-        Assert.Equal(Biome.Desert, Biomes.Classify(0.8f, 0.3f));
-        Assert.Equal(Biome.Forest, Biomes.Classify(0.5f, 0.7f));
-        Assert.Equal(Biome.Plains, Biomes.Classify(0.5f, 0.3f));
-        Assert.Equal(Biome.Meadow, Biomes.Classify(0.5f, 0.5f));
+        Assert.Equal(Biome.Snowy, Biomes.Classify(0.2f, 0.5f, 0.2f));
+        Assert.Equal(Biome.Tundra, Biomes.Classify(0.38f, 0.5f, 0.2f));
+        Assert.Equal(Biome.Desert, Biomes.Classify(0.8f, 0.3f, 0.2f));
+        Assert.Equal(Biome.Forest, Biomes.Classify(0.5f, 0.7f, 0.2f));
+        Assert.Equal(Biome.Plains, Biomes.Classify(0.5f, 0.3f, 0.2f));
+        Assert.Equal(Biome.Meadow, Biomes.Classify(0.5f, 0.5f, 0.2f));
         Assert.Equal(0, Biomes.TreeChance(Biome.Desert));
     }
 }
 
-public class MoreBiomesTests
+public class BiomeFileTests
 {
     private static readonly Biome[] Added = Enum.GetValues<Biome>().Where(b => Biomes.Family(b) != b).ToArray();
-
-    [Fact]
-    public void EachAddedBiomeTakesAPartOfItsFamilyAndNothingElseMoves()
-    {
-        var counts = new Dictionary<Biome, int>();
-        int total = 0;
-        foreach (int seed in new[] { 1, 7, 42 })
-        {
-            var settings = new GameSettings { Seed = seed };
-            for (int x = -4000; x < 4000; x += 37)
-            for (int z = -4000; z < 4000; z += 37, total++)
-            {
-                var biome = Biomes.At(settings, x, z);
-                Assert.Equal(Biomes.At(seed, x, z), Biomes.Family(biome));
-                counts[biome] = counts.GetValueOrDefault(biome) + 1;
-            }
-        }
-        foreach (Biome biome in Enum.GetValues<Biome>())
-            Assert.True(100.0 * counts.GetValueOrDefault(biome) / total >= 2.5, $"{biome}: {counts.GetValueOrDefault(biome)} of {total}");
-    }
-
-    [Fact]
-    public void WithoutMoreBiomesThereAreTheFirstFive()
-    {
-        var settings = new GameSettings { Seed = 1 };
-        Assert.True(settings.MoreBiomes && settings.Clone().MoreBiomes);
-        settings.MoreBiomes = false;
-        for (int x = -3000; x < 3000; x += 53) Assert.Equal(Biomes.At(1, x, 2 * x), Biomes.At(settings, x, 2 * x));
-        settings.Biomes = false;
-        Assert.Equal(Biome.Meadow, Biomes.At(settings, 100, 100));
-        Assert.False(EdwinCraft.Diagnostics.FrameBenchmarkOptions.Parse(["--benchmark", "--render-distance", "12"]).Settings().MoreBiomes);
-        Assert.False(EdwinCraft.Benchmarks.Workloads.WorkloadCatalog.Settings().MoreBiomes);
-    }
 
     [Fact]
     public void AFamilyNameInAFileMeansAllItsMembers()

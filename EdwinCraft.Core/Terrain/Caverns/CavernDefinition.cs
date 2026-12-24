@@ -42,9 +42,8 @@ public sealed record CavernDefinition(string Name, float Weight, IReadOnlySet<Bi
     /// <summary>Longest growth.</summary>
     public const int MaxGrowth = 16;
 
-    private static CavernDefinition[]? _shipped;
     /// <summary>All caverns of the content folder, loaded once.</summary>
-    public static IReadOnlyList<CavernDefinition> Shipped => _shipped ??= Load(ContentFolders.Root);
+    public static IReadOnlyList<CavernDefinition> Shipped => ContentFolders.Of().Once(() => Load(ContentFolders.Root));
 
     private sealed class CavernFile
     {
@@ -74,12 +73,11 @@ public sealed record CavernDefinition(string Name, float Weight, IReadOnlySet<Bi
     public static CavernDefinition[] Load(string contentRoot)
     {
         var byName = new SortedDictionary<string, CavernDefinition>(StringComparer.Ordinal);
-        foreach (string folder in ContentFolders.Folders(Folder, contentRoot))
-            foreach (string file in Directory.EnumerateFiles(folder, "*.json", SearchOption.AllDirectories))
-            {
-                string name = Path.GetFileNameWithoutExtension(file).ToLowerInvariant();
-                byName[name] = Parse(name, File.ReadAllText(file));
-            }
+        foreach (var file in ContentFolders.Files(Folder, contentRoot))
+        {
+            string name = file.Name.ToLowerInvariant();
+            byName[name] = file.Read(text => Parse(name, text));
+        }
         return [.. byName.Values];
     }
 
@@ -118,7 +116,7 @@ public sealed record CavernDefinition(string Name, float Weight, IReadOnlySet<Bi
 /// <summary>A <see cref="CavernDefinition"/> with block IDs; 0 where it names no block.</summary>
 public sealed record Cavern(CavernDefinition Definition, ushort Floor, ushort Wall, ushort Pool, ushort Light, IReadOnlyList<(CavernGrowth Growth, ushort Block, ushort Stem)> Growths)
 {
-    /// <summary>The caverns whose blocks all exist; others are left out, like recipes.</summary>
+    /// <summary>The caverns whose blocks all exist; others are left out, like recipes. They do without blocks that a mod removed.</summary>
     public static IReadOnlyList<Cavern> Resolve(IEnumerable<CavernDefinition> definitions, BlockRegistry registry)
     {
         var result = new List<Cavern>();
@@ -129,10 +127,10 @@ public sealed record Cavern(CavernDefinition Definition, ushort Floor, ushort Wa
             {
                 if (name == "") return 0;
                 if (registry.TryGetBlockId(name, out ushort id)) return id;
-                known = false;
+                known &= registry.IsRemoved(name);
                 return 0;
             }
-            var cavern = new Cavern(d, Id(d.Floor), Id(d.Wall), Id(d.Pool), Id(d.Light), [.. d.Growths.Select(g => (g, Id(g.Block), Id(g.Stem)))]);
+            var cavern = new Cavern(d, Id(d.Floor), Id(d.Wall), Id(d.Pool), Id(d.Light), [.. d.Growths.Where(g => !registry.IsRemoved(g.Block) && !registry.IsRemoved(g.Stem)).Select(g => (g, Id(g.Block), Id(g.Stem)))]);
             if (known) result.Add(cavern);
         }
         return result;

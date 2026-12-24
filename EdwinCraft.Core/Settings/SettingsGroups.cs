@@ -109,4 +109,7 @@ public interface IClientSettings
     /// <summary>Name and server last typed in the join panel.</summary>
     string? PlayerName { get; }
     string? ServerAddress { get; }
+    /// <summary>Mods the player switched off, and their own loading order.</summary>
+    IReadOnlyList<string> DisabledMods { get; }
+    IReadOnlyList<string> ModOrder { get; }
 }

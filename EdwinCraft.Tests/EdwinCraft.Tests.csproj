@@ -11,6 +11,7 @@
   <ItemGroup>
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Golden/*.bin" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../docs/mods-examples/**" LinkBase="ExampleMods" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

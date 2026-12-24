@@ -27,7 +27,7 @@ public sealed class ContentEdgeTests : IDisposable
         _root.CreateSubdirectory("Empty");
         Assert.Empty(BlockDefinitionLoader.Load(_root.FullName).Blocks);
         Write("Core/Blocks/bad.json", "{");
-        Assert.Throws<JsonException>(() => BlockDefinitionLoader.Load(_root.FullName));
+        Assert.Contains("bad.json", Assert.Throws<InvalidDataException>(() => BlockDefinitionLoader.Load(_root.FullName)).Message);
     }
 
     [Fact]

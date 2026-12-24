@@ -15,6 +15,8 @@ dotnet run --project EdwinCraft.Benchmarks -c Release -- cpu run --mode Smoke --
 dotnet run --project EdwinCraft.Server -c Release -- --port 25570 --seed 1 --bots 2   # headless server (multiplayer groundwork)
 ```
 
+Mods are folders with a `mod.json`; see [how to make one](docs/mods.md).
+
 PowerShell users can use `./bench.ps1 cpu run ...`. The [benchmarking guide](docs/benchmarking.md)
 defines measurement, comparison and baseline rules; [history](docs/benchmark-history.md)
 contains results. Smoke validates functionality and does not establish performance gains.

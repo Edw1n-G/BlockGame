@@ -37,7 +37,7 @@ public sealed class PlayerProgressTests : IDisposable
         Assert.Throws<InvalidDataException>(() => LoadFile("""[ { "id": "a", "items": [] } ]"""));
         Assert.Throws<InvalidDataException>(() => LoadFile("""[ { "id": "a", "kind": "placed", "items": ["core:log"], "count": 2 } ]"""));
         Assert.Throws<InvalidDataException>(() => LoadFile("""[ { "id": "a", "items": ["core:log"] }, { "id": "a", "items": ["core:log"] } ]"""));
-        Assert.Throws<JsonException>(() => LoadFile("""[ { "id": "a", "kind": "dance", "items": ["core:log"] } ]"""));
+        Assert.Throws<InvalidDataException>(() => LoadFile("""[ { "id": "a", "kind": "dance", "items": ["core:log"] } ]"""));
     }
 
     [Fact]

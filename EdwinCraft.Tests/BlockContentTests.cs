@@ -128,7 +128,7 @@ public sealed class BlockContentTests : IDisposable
         using var session = new EngineSession(new GameSettings());
         var registry = session.BlockRegistry;
         // What a new world holds: the blocks with a job in it (a bed and lava are not lying around) the ores and the fruit of its trees.
-        var had = BlockRoles.All.Where(role => role is not (BlockRoles.Bed or BlockRoles.Lava or BlockRoles.Water or BlockRoles.Furnace or BlockRoles.FurnaceLit or BlockRoles.FishingRod))
+        var had = BlockRoles.All.Where(role => role is not (BlockRoles.Bed or BlockRoles.Lava or BlockRoles.Water or BlockRoles.Furnace or BlockRoles.FurnaceLit or BlockRoles.FishingRod or BlockRoles.Placeholder))
             .Select(role => registry.GetBlockName(registry.GetRoleBlock(role))!).ToHashSet();
         had.UnionWith(registry.Ores.Select(ore => registry.GetBlockName(ore.BlockId)!));
         // Some ores give what is in them, not themselves.
@@ -162,7 +162,7 @@ public sealed class BlockContentTests : IDisposable
         had.UnionWith(had.Select(registry.GetBlockId).Where(id => registry.SlabOf(id) != null).Select(id => registry.GetBlockName(registry.SlabOf(id)!.Value.Top)!).ToList());
         had.UnionWith(Enumerable.Range(1, registry.BlockCount - 1).Where(id => registry.StairsOf((ushort)id) is { } stairs && had.Contains(registry.GetBlockName(stairs.Item)!)).Select(id => registry.GetBlockName((ushort)id)!).ToList());
         var missing = Enumerable.Range(1, registry.BlockCount - 1).Select(id => registry.GetBlockName((ushort)id)!).Except(had);
-        Assert.Equal(["core:lava"], missing);
+        Assert.Equal(["core:lava", registry.GetBlockName(registry.GetRoleBlock(BlockRoles.Placeholder))!], missing);
     }
 
     private string Write(string relative, string text)

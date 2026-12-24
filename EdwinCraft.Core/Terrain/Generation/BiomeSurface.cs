@@ -15,9 +15,8 @@ public sealed record BiomeSurfaceDefinition(Biome Biome, string Top, string Patc
 {
     public const string Folder = "Biomes";
 
-    private static BiomeSurfaceDefinition[]? _shipped;
     /// <summary>All biome files of the content folder, loaded once.</summary>
-    public static IReadOnlyList<BiomeSurfaceDefinition> Shipped => _shipped ??= Load(ContentFolders.Root);
+    public static IReadOnlyList<BiomeSurfaceDefinition> Shipped => ContentFolders.Of().Once(() => Load(ContentFolders.Root));
 
     private sealed record LayerEntry(string? Block, int Height = 1);
 
@@ -41,12 +40,11 @@ public sealed record BiomeSurfaceDefinition(Biome Biome, string Top, string Patc
     public static BiomeSurfaceDefinition[] Load(string contentRoot)
     {
         var byBiome = new SortedDictionary<Biome, BiomeSurfaceDefinition>();
-        foreach (string folder in ContentFolders.Folders(Folder, contentRoot))
-            foreach (string file in Directory.EnumerateFiles(folder, "*.json", SearchOption.AllDirectories))
-            {
-                var surface = Parse(Path.GetFileNameWithoutExtension(file), File.ReadAllText(file));
-                byBiome[surface.Biome] = surface;
-            }
+        foreach (var file in ContentFolders.Files(Folder, contentRoot))
+        {
+            var surface = file.Read(text => Parse(file.Name, text));
+            byBiome[surface.Biome] = surface;
+        }
         return [.. byBiome.Values];
     }
 

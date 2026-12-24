@@ -39,6 +39,9 @@ public class ChunkData
     }
     
     public readonly ChunkCoord Coord;
+
+    /// <summary>Names of the blocks that were unknown when the chunk was loaded, by index (see <c>BlockRoles.Placeholder</c>); null for none.</summary>
+    internal IReadOnlyDictionary<int, string>? LostBlocks { get; init; }
     
     /// <summary>Whether block edits have not yet been reflected in the rendered mesh.</summary>
     public bool IsDirty { get; set; }

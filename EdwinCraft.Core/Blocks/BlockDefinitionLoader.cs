@@ -1,3 +1,5 @@
+using EdwinCraft.Core.Content;
+using EdwinCraft.Core.Content.Mods;
 using EdwinCraft.Core.Engine;
 using System.Text.Json;
 
@@ -173,47 +175,27 @@ public static class BlockDefinitionLoader
     /// </summary>
     public const string RolesFileName = "roles.json";
 
-    internal static (List<(string BlockId, string FullPath, BlockFile Data)> Blocks,
-        List<(string TextureId, string FullPath)> Textures,
-        Dictionary<string, string> Roles) Load(string root)
-    {
-        var blockFiles = new List<(string Id, string FullPath)>();
-        var textures = new List<(string TextureId, string FullPath)>();
-        var roles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        // "core" first, then the other namespaces by name, so a later namespace's roles.json can reassign a role.
-        var namespaceDirs = Directory.EnumerateDirectories(root)
-            .OrderBy(dir => Path.GetFileName(dir).Equals("core", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
-            .ThenBy(dir => Path.GetFileName(dir).ToLowerInvariant(), StringComparer.Ordinal);
-        foreach (string namespaceDir in namespaceDirs)
-        {
-            string namespaceName = Path.GetFileName(namespaceDir).ToLowerInvariant();
-            string blocksDir = Path.Combine(namespaceDir, "Blocks");
-            if (Directory.Exists(blocksDir))
-            {
-                foreach (string file in Directory.EnumerateFiles(blocksDir, "*.json", SearchOption.AllDirectories))
-                {
-                    if (Path.GetFileName(file).Equals(RolesFileName, StringComparison.OrdinalIgnoreCase))
-                    {
-                        var entries = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(file), JsonOptions)
-                            ?? throw new InvalidDataException($"Roles file without entries: {file}");
-                        foreach (var (role, block) in entries) roles[role.Trim()] = block.Trim().ToLowerInvariant();
-                        continue;
-                    }
-                    string name = Path.GetFileNameWithoutExtension(file).ToLowerInvariant();
-                    blockFiles.Add(($"{namespaceName}:{name}", file));
-                }
-            }
+    /// <param name="IsRemoved">Whether a mod took a block away, so that others naming it are no mistake.</param>
+    internal sealed record LoadedBlocks(List<(string BlockId, string FullPath, BlockFile Data)> Blocks, List<(string TextureId, string FullPath)> Textures,
+        Dictionary<string, string> Roles, Func<string, bool> IsRemoved);
 
-            string textureDir = Path.Combine(namespaceDir, "Textures");
-            if (Directory.Exists(textureDir))
+    internal static LoadedBlocks Load(string root)
+    {
+        var content = ContentFolders.Of(root);
+        var blockFiles = new List<(string Id, ContentFile File)>();
+        var roles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        // In loading order, so a later mod's roles.json can reassign a role.
+        foreach (var file in content.Files("Blocks"))
+        {
+            if (Path.GetFileName(file.Relative).Equals(RolesFileName, StringComparison.OrdinalIgnoreCase))
             {
-                foreach (string file in Directory.EnumerateFiles(textureDir, "*.png", SearchOption.AllDirectories))
-                {
-                    string name = Path.GetFileNameWithoutExtension(file).ToLowerInvariant();
-                    textures.Add(($"{namespaceName}:{name}", file));
-                }
+                var entries = JsonSerializer.Deserialize<Dictionary<string, string>>(file.ReadText(), JsonOptions)
+                    ?? throw new InvalidDataException($"Roles file without entries: {file.Path}");
+                foreach (var (role, block) in entries) roles[role.Trim()] = block.Trim().ToLowerInvariant();
             }
+            else blockFiles.Add(($"{file.Namespace}:{file.Name.ToLowerInvariant()}", file));
         }
+        var textures = content.Files("Textures", ".png").Select(file => (TextureId: $"{file.Namespace}:{file.Name.ToLowerInvariant()}", FullPath: file.Path)).ToList();
 
         blockFiles.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
         // Block IDs come from this order, so two files with one name (e.g. a stale copy in a subfolder of a build's
@@ -221,24 +203,25 @@ public static class BlockDefinitionLoader
         for (int i = 1; i < blockFiles.Count; i++)
             if (blockFiles[i].Id == blockFiles[i - 1].Id)
                 throw new InvalidDataException(
-                    $"Two block files are named '{blockFiles[i].Id}': {blockFiles[i - 1].FullPath} and {blockFiles[i].FullPath}. Delete the stale one.");
+                    $"Two block files are named '{blockFiles[i].Id}': {blockFiles[i - 1].File.Path} and {blockFiles[i].File.Path}. Delete the stale one.");
         textures.Sort((a, b) => string.CompareOrdinal(a.TextureId, b.TextureId));
 
         var blocks = new List<(string BlockId, string FullPath, BlockFile Data)>();
-        foreach (var (blockId, fullPath) in blockFiles)
+        foreach (var (blockId, file) in blockFiles)
         {
-            var data = JsonSerializer.Deserialize<BlockFile>(File.ReadAllText(fullPath), JsonOptions);
+            string fullPath = file.Path;
+            BlockFile? data;
+            try { data = JsonSerializer.Deserialize<BlockFile>(file.ReadText(), JsonOptions); }
+            catch (JsonException e) { throw new InvalidDataException($"{fullPath}: {e.Message}", e); }
             if (data?.Textures is null)
                 throw new InvalidDataException($"Block file without valid 'textures': {fullPath}");
             blocks.Add((blockId, fullPath, data));
         }
-        return (blocks, textures, roles);
+        return new LoadedBlocks(blocks, textures, roles, content.IsRemovedBlock);
     }
 
-    private static BlockRegistry? _defaultRegistry;
-
     public static BlockRegistry Current =>
-        EngineContext.Current?.BlockRegistry ?? (_defaultRegistry ??= CreateDefaultRegistry());
+        EngineContext.Current?.BlockRegistry ?? ContentFolders.Of().Once(CreateDefaultRegistry);
 
     private static BlockRegistry CreateDefaultRegistry()
     {

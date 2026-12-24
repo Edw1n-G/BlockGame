@@ -28,6 +28,8 @@ public sealed class Inventory
     private readonly int _minSlots;
     private readonly Func<ushort, bool> _fitsBar;
     private readonly List<ItemStack> _slots;
+    // Saved items nobody knows any more, because their mod is gone: out of sight, but saved again, so they come back with it.
+    private readonly List<SavedStack> _lost = [];
 
     /// <summary>An inventory without a fixed place for anything, as in a chest.</summary>
     public Inventory() : this(0, null) { }
@@ -155,6 +157,7 @@ public sealed class Inventory
     {
         _slots.Clear();
         _slots.AddRange(new ItemStack[_minSlots]);
+        _lost.Clear();
     }
 
     /// <summary>Makes the counts these, and leaves what stays in its slot, so nothing jumps around in an open chest.</summary>
@@ -171,10 +174,11 @@ public sealed class Inventory
         var result = new Dictionary<string, int>();
         foreach (var (id, count) in Items)
             if (nameOf(id) is { } name) result[name] = count;
+        foreach (var stack in _lost) result[stack.Item] = result.GetValueOrDefault(stack.Item) + stack.Count;
         return result;
     }
 
-    /// <summary>Replaces the contents from saved names; unknown names and bad counts are skipped.</summary>
+    /// <summary>Replaces the contents from saved names; bad counts are skipped, unknown names kept for the next save.</summary>
     /// <param name="bar">What lay on the bar, slot by slot, in a save from before the inventory had slots; null for none.</param>
     public void LoadNames(IReadOnlyDictionary<string, int>? counts, Func<string, ushort?> idOf, IReadOnlyList<string?>? bar = null)
     {
@@ -183,7 +187,10 @@ public sealed class Inventory
         for (int slot = 0; slot < bar?.Count && slot < Math.Min(HotbarSlots, _minSlots); slot++)
             if (bar[slot] is { } name && counts.TryGetValue(name, out int count) && idOf(name) is { } id && SlotOf(id) < 0) Put(slot, id, count);
         foreach (var (name, count) in counts)
-            if (idOf(name) is { } id && SlotOf(id) < 0) Add(id, count);
+        {
+            if (idOf(name) is not { } id) Lose(new SavedStack(0, name, count));
+            else if (SlotOf(id) < 0) Add(id, count);
+        }
     }
 
     /// <summary>All stacks with their slots, for saving.</summary>
@@ -192,11 +199,12 @@ public sealed class Inventory
         var result = new List<SavedStack>();
         for (int slot = 0; slot < _slots.Count; slot++)
             if (!_slots[slot].IsEmpty && nameOf(_slots[slot].Item) is { } name) result.Add(new SavedStack(slot, name, _slots[slot].Count));
+        result.AddRange(_lost);
         return result;
     }
 
     /// <summary>
-    /// Replaces the contents from saved stacks. Unknown names and bad counts are skipped; a stack whose slot is taken or
+    /// Replaces the contents from saved stacks. Bad counts are skipped, unknown names kept for the next save; a stack whose slot is taken or
     /// does not exist goes into the first empty one.
     /// </summary>
     public void LoadStacks(IEnumerable<SavedStack?> stacks, Func<string, ushort?> idOf)
@@ -205,10 +213,16 @@ public sealed class Inventory
         var homeless = new List<(ushort Item, int Count)>();
         foreach (var stack in stacks)
         {
-            if (stack?.Item is not { } name || idOf(name) is not { } id) continue;
+            if (stack?.Item is not { } name) continue;
+            if (idOf(name) is not { } id) { Lose(stack); continue; }
             if (!Put(stack.Slot, id, stack.Count)) homeless.Add((id, stack.Count));
         }
         foreach (var (item, count) in homeless) Add(item, count);
+    }
+
+    private void Lose(SavedStack stack)
+    {
+        if (stack.Count is > 0 and <= MaxCount && stack.Item.Length > 0) _lost.Add(stack);
     }
 
     private bool Put(int slot, ushort item, int count)

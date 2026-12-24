@@ -32,9 +32,8 @@ public sealed record StructureDefinition(string Name, float Weight, float Decay,
     public const int MaxHeight = 32;
     public const int MaxSlope = 8;
 
-    private static StructureDefinition[]? _shipped;
     /// <summary>All structures of the content folder, loaded once.</summary>
-    public static IReadOnlyList<StructureDefinition> Shipped => _shipped ??= Load(ContentFolders.Root);
+    public static IReadOnlyList<StructureDefinition> Shipped => ContentFolders.Of().Once(() => Load(ContentFolders.Root));
 
     private sealed class StructureFile
     {
@@ -64,12 +63,11 @@ public sealed record StructureDefinition(string Name, float Weight, float Decay,
     public static StructureDefinition[] Load(string contentRoot)
     {
         var byName = new SortedDictionary<string, StructureDefinition>(StringComparer.Ordinal);
-        foreach (string folder in ContentFolders.Folders(Folder, contentRoot))
-            foreach (string file in Directory.EnumerateFiles(folder, "*.json", SearchOption.AllDirectories))
-            {
-                string name = Path.GetFileNameWithoutExtension(file).ToLowerInvariant();
-                byName[name] = Parse(name, File.ReadAllText(file));
-            }
+        foreach (var file in ContentFolders.Files(Folder, contentRoot))
+        {
+            string name = file.Name.ToLowerInvariant();
+            byName[name] = file.Read(text => Parse(name, text));
+        }
         return [.. byName.Values];
     }
 
@@ -135,7 +133,7 @@ public sealed record Structure(StructureDefinition Definition, ushort Foundation
     /// <summary>The block at a place counted as in the file, as it stands in a building with these quarter turns.</summary>
     public int At(int x, int y, int z, int turns) => Turned[turns][(x * Definition.SizeY + y) * Definition.SizeZ + z];
 
-    /// <summary>The structures whose blocks all exist; others are left out, like recipes.</summary>
+    /// <summary>The structures whose blocks all exist; others are left out, like recipes. Where a mod removed a block there is air, or a mod without lanterns would be one without houses.</summary>
     public static IReadOnlyList<Structure> Resolve(IEnumerable<StructureDefinition> definitions, BlockRegistry registry)
     {
         var result = new List<Structure>();
@@ -143,7 +141,7 @@ public sealed record Structure(StructureDefinition Definition, ushort Foundation
         {
             if (!registry.TryGetBlockId(definition.Foundation, out ushort foundation)) continue;
             var ids = definition.Cells.Select(name => name is null ? -1 : name == "" ? 0
-                : registry.TryGetBlockId(name, out ushort id) ? id : -2).ToArray();
+                : registry.TryGetBlockId(name, out ushort id) ? id : registry.IsRemoved(name) ? 0 : -2).ToArray();
             if (ids.Contains(-2)) continue;
             var turned = new int[4][];
             for (int turns = 0; turns < 4; turns++)

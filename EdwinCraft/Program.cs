@@ -20,6 +20,8 @@ public class Program
             // Neither may a benchmark wait for somebody to close a message.
             report = persist;
             if (report) EdwinCraft.Diagnostics.CrashReport.Install();
+            // Before anything reads content. Benchmarks measure the plain game.
+            if (persist) EdwinCraft.Core.Content.ContentFolders.UseMods(EdwinCraft.Core.Content.Mods.ModOptions.ForPlayer(EdwinCraft.Core.Settings.GameSettings.Current));
             stateManager = new StateManager();
             stateManager.Run();
             if (persist) EdwinCraft.Core.Settings.UserSettings.From(EdwinCraft.Core.Settings.GameSettings.Current).TrySave(EdwinCraft.Core.Settings.UserSettings.DefaultPath);

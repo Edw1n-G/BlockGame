@@ -8,7 +8,8 @@ public abstract record Packet
 
 /// <summary>Client → server, first message: who connects and with which protocol and content.</summary>
 /// <param name="ContentFingerprint">The client's block manifest fingerprint (see <c>BlockManifest</c>); must match exactly.</param>
-public sealed record HelloPacket(ushort ProtocolVersion, string PlayerName, ulong ContentFingerprint) : Packet
+/// <param name="Mods">The mods both sides must share, one per line (<c>ModSet.SharedMods</c>).</param>
+public sealed record HelloPacket(ushort ProtocolVersion, string PlayerName, ulong ContentFingerprint, string Mods = "") : Packet
 {
     public override PacketId Id => PacketId.Hello;
 }
@@ -53,6 +54,8 @@ public enum RejectReason : byte
     BadProof = 8,
     /// <summary>The server only lets in players it knows.</summary>
     NotInvited = 9,
+    /// <summary>The mods differ; the detail is a <see cref="ModDifference"/>.</summary>
+    ModMismatch = 10,
 }
 
 /// <summary>Server → client: the handshake failed; the server disconnects right after.</summary>

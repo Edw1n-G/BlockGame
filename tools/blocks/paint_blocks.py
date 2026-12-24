@@ -533,7 +533,18 @@ def workbench_side(rng):
     return img
 
 
-PICTURES = [workbench_side, workbench_top, furnace_side, furnace_side_lit, furnace_top, apple_side, apple_top, berries_side, berries_top, stone_bricks, polished_stone, bricks, snow_bricks, sandstone_side, sandstone_top, charred_planks, plaster,
+def lost_block(rng):
+    """Crossed out on purpose: it should look like nothing that belongs there."""
+    img = framed(surface(rng, (92, 88, 104), 0.08), 2, 1.25, 0.65)
+    mark = ("..####..", ".##..##.", ".....##.", "....##..", "...##...", "...##...", "........", "...##...")
+    for y, line in enumerate(mark):
+        for x, dot in enumerate(line):
+            if dot == "#":
+                img[4 + y * 3:7 + y * 3, 4 + x * 3:7 + x * 3] = np.array((206, 132, 226), float) * rng.uniform(0.94, 1.06)
+    return img
+
+
+PICTURES = [lost_block, workbench_side, workbench_top, furnace_side, furnace_side_lit, furnace_top, apple_side, apple_top, berries_side, berries_top, stone_bricks, polished_stone, bricks, snow_bricks, sandstone_side, sandstone_top, charred_planks, plaster,
             roof_tiles, thatch, iron_lamp, iron_grate, path, door_top, door_bottom, door,
             dripstone, violet_crystal, teal_crystal, ice, moss, mossy_stone_bricks, mushroom_stem, glowing_mushroom,
             dry_grass, dry_grass_side, tundra_grass, tundra_grass_side, fallen_leaves, fallen_leaves_side, petals, petals_side, mud,

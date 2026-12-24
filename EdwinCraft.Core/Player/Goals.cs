@@ -45,14 +45,13 @@ public static class Goals
     {
         var goals = new List<Goal>();
         var ids = new HashSet<string>(StringComparer.Ordinal);
-        foreach (string folder in ContentFolders.Folders(Folder, contentRoot))
-        foreach (string file in Directory.EnumerateFiles(folder, "*.json", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
-        foreach (var goal in JsonSerializer.Deserialize<List<GoalFile>>(File.ReadAllText(file), JsonOptions) ?? [])
+        foreach (var file in ContentFolders.Files(Folder, contentRoot))
+        foreach (var goal in file.Read(text => JsonSerializer.Deserialize<List<GoalFile>>(text, JsonOptions)) ?? [])
         {
             if (string.IsNullOrWhiteSpace(goal.Id) || goal.Items is not { Count: > 0 } || goal.Count is <= 0 or > Inventory.MaxCount
                 || goal.Kind != GoalKind.Have && goal.Count != 1)
-                throw new InvalidDataException($"Goal without an id, items or a possible count in {file}");
-            if (!ids.Add(goal.Id)) throw new InvalidDataException($"Goal '{goal.Id}' appears twice, again in {file}");
+                throw new InvalidDataException($"Goal without an id, items or a possible count in {file.Path}");
+            if (!ids.Add(goal.Id)) throw new InvalidDataException($"Goal '{goal.Id}' appears twice, again in {file.Path}");
             ushort[] items = [.. goal.Items.Select(name => idOf(name.Trim().ToLowerInvariant()) ?? 0).Where(id => id != 0)];
             if (items.Length > 0) goals.Add(new Goal(goal.Id, goal.Kind, items, goal.Count));
         }

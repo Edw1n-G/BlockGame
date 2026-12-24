@@ -1,0 +1,6 @@
+{
+  "name": "Ruby Lamp",
+  "tags": ["tag:block", "tag:not_on_starting_hotbar"],
+  "properties": { "hardness": 0.5, "sound": "stone", "lightEmission": 12 },
+  "textures": { "sides": "gems:ruby_lamp" }
+}

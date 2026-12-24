@@ -1,19 +1,21 @@
 using System.Runtime.InteropServices;
 using EdwinCraft.Server;
 
-// Dedicated EdwinCraft server: dotnet run --project EdwinCraft.Server -- [--port N] [--seed N] [--max-players N] [--bots N] [--seconds N] [--edits FILE|none] [--npcs 0|1] [--known-players-only 0|1]
+// Dedicated EdwinCraft server: dotnet run --project EdwinCraft.Server -- [--port N] [--seed N] [--max-players N] [--bots N] [--seconds N] [--edits FILE|none] [--npcs 0|1] [--known-players-only 0|1] [--mods DIR|none]
 static int Usage(string? error)
 {
     if (error != null) Console.Error.WriteLine(error);
-    Console.Error.WriteLine("usage: EdwinCraft.Server [--port N] [--seed N] [--max-players N] [--bots N] [--seconds N] [--edits FILE|none] [--npcs 0|1] [--known-players-only 0|1]");
+    Console.Error.WriteLine("usage: EdwinCraft.Server [--port N] [--seed N] [--max-players N] [--bots N] [--seconds N] [--edits FILE|none] [--npcs 0|1] [--known-players-only 0|1] [--mods DIR|none]");
     Console.Error.WriteLine("  --edits: where block edits are kept (default server-edits-<seed>.bin in the working folder; none = memory only)");
     Console.Error.WriteLine("  --npcs: people and animals that all players share (default 1; 0 = every player has their own)");
     Console.Error.WriteLine("  --known-players-only: 1 lets in only players who were here before (default 0; also with the commands lock and unlock)");
+    Console.Error.WriteLine("  --mods: folder with one folder per mod (default mods in the working folder); settings are read from mod-settings beside it");
     return 2;
 }
 
 var options = new ServerOptions();
 string? edits = null;
+string mods = "mods";
 for (int i = 0; i < args.Length; i++)
 {
     string flag = args[i];
@@ -32,11 +34,17 @@ for (int i = 0; i < args.Length; i++)
         case "--npcs" when ok && number is 0 or 1: options = options with { Npcs = number == 1 }; break;
         case "--known-players-only" when ok && number is 0 or 1: options = options with { KnownPlayersOnly = number == 1 }; break;
         case "--edits": edits = value; break;
+        case "--mods": mods = value; break;
         default: return Usage($"bad option {flag} {value}");
     }
 }
 options = options with { EditsFile = edits == "none" ? null : edits ?? $"server-edits-{options.Seed}.bin" };
 
+if (mods != "none")
+{
+    string folder = Path.GetFullPath(mods);
+    EdwinCraft.Core.Content.ContentFolders.UseMods(new(folder, Path.Combine(Path.GetDirectoryName(folder) ?? folder, "mod-settings"), DedicatedServer: true));
+}
 using var server = new DedicatedServer(options);
 if (!server.Start()) return 1;
 using var stop = new CancellationTokenSource();

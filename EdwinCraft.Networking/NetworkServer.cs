@@ -49,6 +49,7 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
     private readonly INetworkTransport _transport;
     private readonly NetworkOptions _options;
     private readonly ulong _contentFingerprint;
+    private readonly string _mods;
     private readonly WorldDescription _world;
     private readonly Func<double> _clock;
     private readonly Dictionary<PeerHandle, PeerState> _peers = new();
@@ -79,12 +80,14 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
     public IEnumerable<ConnectedPlayer> Players => _peers.Values.Where(p => p.Stage == Stage.Joined && !p.Closing).Select(p => p.Player!);
 
     /// <param name="clock">Monotonic seconds for deadlines; tests pass their own.</param>
+    /// <param name="mods">The mods every player must have, too (<c>ModSet.SharedMods</c>).</param>
     public NetworkServer(INetworkTransport transport, NetworkOptions options, ulong contentFingerprint, WorldDescription world,
-        Func<double>? clock = null, ulong? worldSessionId = null)
+        Func<double>? clock = null, ulong? worldSessionId = null, string mods = "")
     {
         _transport = transport;
         _options = options.Validate();
         _contentFingerprint = contentFingerprint;
+        _mods = mods;
         _world = world;
         _clock = clock ?? (() => System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency);
         WorldSessionId = worldSessionId ?? (ulong)Random.Shared.NextInt64();
@@ -236,6 +239,12 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
         if (hello.ProtocolVersion != Protocol.Version)
         {
             Reject(state, RejectReason.ProtocolMismatch, $"server speaks protocol {Protocol.Version}, client {hello.ProtocolVersion}");
+            return;
+        }
+        // Before the blocks, which differ because of the mods.
+        if (hello.Mods != _mods)
+        {
+            Reject(state, RejectReason.ModMismatch, ModDifference.Between(_mods, hello.Mods).ToDetail());
             return;
         }
         if (hello.ContentFingerprint != _contentFingerprint)

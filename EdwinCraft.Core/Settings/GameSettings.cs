@@ -171,6 +171,9 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     public bool KeyboardIso { get; set; } = true;
     /// <summary>UI language: the name of a file in Content/&lt;namespace&gt;/Text (see <see cref="Content.UiText"/>); null for the system's.</summary>
     public string? Language { get; set; }
+    /// <summary>Ids of the mods the player switched off, and the loading order they want (see <see cref="Content.Mods.ModSet"/>).</summary>
+    public IReadOnlyList<string> DisabledMods { get; set; } = [];
+    public IReadOnlyList<string> ModOrder { get; set; } = [];
     /// <summary>Rain showers on a fixed schedule (see Rain).</summary>
     public bool Weather { get; set; } = true;
     /// <summary>Wandering low-poly NPCs around the player.</summary>
@@ -250,6 +253,8 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
                 KeyboardFormat = this.KeyboardFormat,
                 KeyboardIso = this.KeyboardIso,
                 Language = this.Language,
+                DisabledMods = this.DisabledMods,
+                ModOrder = this.ModOrder,
                 Weather = this.Weather,
                 Npcs = this.Npcs,
                 Hunger = this.Hunger,

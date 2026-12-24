@@ -7,7 +7,7 @@ namespace EdwinCraft.Networking;
 public static class Protocol
 {
     /// <summary>Raised whenever a packet layout or meaning changes.</summary>
-    public const ushort Version = 21;
+    public const ushort Version = 22;
 
     /// <summary>Transport connection key: filters out stray traffic before the handshake. Not a password.</summary>
     public const string ConnectionKey = "EdwinCraft";
@@ -21,6 +21,8 @@ public static class Protocol
     public const int MaxWorldGraphLength = 16 * 1024;
     /// <summary>Longest free-text detail (reject and goodbye reasons).</summary>
     public const int MaxDetailLength = 256;
+    /// <summary>Longest list of mods in a hello, in characters.</summary>
+    public const int MaxModsLength = 16 * 1024;
     /// <summary>Longest chat line in characters.</summary>
     public const int MaxChatLength = 200;
     /// <summary>Most movement commands in one input batch (the recent history is repeated against loss).</summary>

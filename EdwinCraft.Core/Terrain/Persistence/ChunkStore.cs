@@ -32,7 +32,7 @@ public sealed class ChunkStore : IDisposable
     public Exception? LastWriteError { get; private set; }
 
     // Name-based palette keeps saves valid when block IDs are reassigned by content changes.
-    private sealed record Snapshot(ushort[]? Blocks);
+    private sealed record Snapshot(ushort[]? Blocks, IReadOnlyDictionary<int, string>? Lost);
 
     public ChunkStore(string directory, BlockRegistry registry)
     {
@@ -85,7 +85,7 @@ public sealed class ChunkStore : IDisposable
     {
         if (chunk.Coord.LodLevel != 0) return;
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-        _pending[chunk.Coord] = new Snapshot(chunk.Blocks);
+        _pending[chunk.Coord] = new Snapshot(chunk.Blocks, chunk.LostBlocks);
         Index(chunk.Coord);
         Interlocked.Increment(ref _outstanding);
         _queue.Add((chunk.Coord, null));
@@ -104,13 +104,13 @@ public sealed class ChunkStore : IDisposable
     {
         if (coord.LodLevel != 0) return null;
         if (_pending.TryGetValue(coord, out var pending))
-            return pending.Blocks is null ? new ChunkData(coord) : new ChunkData(coord, (ushort[])pending.Blocks.Clone());
+            return pending.Blocks is null ? new ChunkData(coord) : new ChunkData(coord, (ushort[])pending.Blocks.Clone()) { LostBlocks = pending.Lost };
         if (!_saved.ContainsKey(coord)) return null;
         try
         {
             using var stream = File.OpenRead(PathFor(coord));
-            ushort[]? blocks = ChunkFile.Read(stream, _registry);
-            return blocks is null ? new ChunkData(coord) : new ChunkData(coord, blocks);
+            ushort[]? blocks = ChunkFile.Read(stream, _registry, out var lost);
+            return blocks is null ? new ChunkData(coord) : new ChunkData(coord, blocks) { LostBlocks = lost };
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
         {
@@ -185,7 +185,7 @@ public sealed class ChunkStore : IDisposable
         if (!_pending.TryGetValue(coord, out var snapshot)) return true;
         try
         {
-            SafeFile.WriteThrough(PathFor(coord), stream => ChunkFile.Write(stream, snapshot.Blocks, _registry));
+            SafeFile.WriteThrough(PathFor(coord), stream => ChunkFile.Write(stream, snapshot.Blocks, _registry, snapshot.Lost));
             // A newer save may have replaced the snapshot while this one was written.
             _pending.TryRemove(new KeyValuePair<ChunkCoord, Snapshot>(coord, snapshot));
             return true;

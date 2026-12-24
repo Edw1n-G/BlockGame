@@ -47,6 +47,12 @@ public static class BlockRoles
     /// <summary>Block a new player holds before choosing one.</summary>
     public const string StartingBlock = "starting_block";
 
+    /// <summary>
+    /// Stands where a saved block is no longer known, because its mod is gone or took it away. The saves remember which
+    /// block it was, so it comes back with the mod. Without this role such cells are air.
+    /// </summary>
+    public const string Placeholder = "placeholder";
+
     /// <summary>Every role the engine reads, for checks and documentation.</summary>
-    public static IReadOnlyList<string> All { get; } = [Dirt, Grass, Stone, Snow, Sand, Log, Leaves, Cactus, Water, Lava, Bed, Chest, Furnace, FurnaceLit, Sapling, Path, Field, FishingRod, Fish, StartingBlock];
+    public static IReadOnlyList<string> All { get; } = [Dirt, Grass, Stone, Snow, Sand, Log, Leaves, Cactus, Water, Lava, Bed, Chest, Furnace, FurnaceLit, Sapling, Path, Field, FishingRod, Fish, StartingBlock, Placeholder];
 }

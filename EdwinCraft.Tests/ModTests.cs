@@ -70,6 +70,32 @@ public sealed class ModTests : IDisposable
     }
 
     [Fact]
+    public void TheGameIsAPackWithAVersionThatModsCanAskFor()
+    {
+        Mod("fits", "\"requires\": { \"core\": { \"min\": \"0.12\" } }");
+        Mod("too_new", "\"optional\": { \"core\": \"999\" }");
+        Mod("needs_it", "\"requires\": { \"too_new\": {} }");
+        Write("fake/mod.json", "{ \"id\": \"core\", \"version\": \"1\" }");
+        var set = Load();
+        Assert.Equal(["fits"], Loaded(set));
+        Assert.Equal(["core", "≥ 999", set.GameVersion.Text], ProblemOf(set, "too_new")!.Args);
+        Assert.Equal(ModProblemKind.NotLoaded, ProblemOf(set, "needs_it")!.Kind);
+        Assert.Contains("belongs to the game", ProblemOf(set, "fake")!.Args[0]);
+    }
+
+    [Fact]
+    public void ModsSwitchOffFeaturesOfTheGameAndOfModsTheyName()
+    {
+        Mod("aa", "\"withoutFeatures\": [\"core:fishing\"]");
+        Mod("bb", "\"optional\": { \"aa\": {} }, \"withoutFeatures\": [\"core:fishing\", \"aa:dance\"]");
+        Mod("off", "\"withoutFeatures\": [\"core:birds\"]");
+        Mod("stranger", "\"withoutFeatures\": [\"aa:dance\"]");
+        var set = Load(new(Disabled: ["off"]));
+        Assert.Equal(["core:fishing", "aa:dance"], set.RemovedFeatures);
+        Assert.Contains("withoutFeatures", ProblemOf(set, "stranger")!.Args[0]);
+    }
+
+    [Fact]
     public void ModsThatCannotLoadSayWhyAndTheRestLoads()
     {
         Mod("good");

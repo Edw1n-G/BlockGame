@@ -12,8 +12,12 @@ namespace EdwinCraft.Systems;
 /// Food the player puts on a stove sizzles, and crumbs jump when it is done. It watches the block, so it is the same
 /// whether this game or a server cooks.
 /// </summary>
-public sealed class CookingEffects : IGameSystem
+public sealed class CookingEffects : IGameFeature
 {
+    public static int Order => 130;
+
+    public static IGameSystem? Create(GameWorld game) => new CookingEffects(game.Player, game.World, game.Registry, game.Particles, game.PlaySound);
+
     private const float LookSeconds = 0.2f;
 
     private readonly World _world;

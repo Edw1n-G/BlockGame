@@ -13,8 +13,13 @@ namespace EdwinCraft.Systems;
 /// swims, and when it goes down with a splash the next click lands the fish. Each player fishes alone, so a server needs
 /// to know nothing of it.
 /// </summary>
-public sealed class Fishing : IGameSystem
+public sealed class Fishing : IGameFeature
 {
+    public static int Order => 200;
+
+    public static IGameSystem? Create(GameWorld game) => new Fishing(game.Player, game.World, game.Registry, game.Particles,
+        (place, distance) => game.Find<Fishes>()?.Near(place, distance) == true, game.PlaySound);
+
     private const float RingSeconds = 0.4f;
 
     private readonly PlayerCharacter _player;

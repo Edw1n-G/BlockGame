@@ -32,10 +32,10 @@ namespace EdwinCraft.States;
 
 /// <summary>
 /// Owns one running world: the engine context, the player, chunk streaming, the renderer and the UI, and the ordered
-/// list of feature systems (<see cref="IGameSystem"/>) that plug into its frame, tick, save and exit. New features go
-/// into their own system rather than into this class. Frame benchmarks create no systems.
+/// list of feature systems (<see cref="IGameSystem"/>) that plug into its frame, tick, save and exit. Features register
+/// themselves (<see cref="IGameFeature"/>), so a new one needs no change here. Frame benchmarks create no systems.
 /// </summary>
-public class Game : IStates
+public class Game : IStates, IGameHost
 {
     private long _fpsStart = System.Diagnostics.Stopwatch.GetTimestamp();
     private int _fpsFrames;
@@ -64,23 +64,12 @@ public class Game : IStates
     private Context _uiContext = null!;
     private GameEguiIntegration _uiIntegration = null!; // Connect Egui to the Silk.NET window and input events.
 
-    // Feature systems, in update order. Typed references below are for the few places Game itself needs them.
+    // Feature systems, in update order.
     private readonly List<IGameSystem> _systems = [];
-    private CameraRig? _cameras;
-    private Weather? _weather;
+    private GameWorld? _features; // Finds the few that Game itself needs. Null in frame benchmarks.
     private DensityProbe? _density;
-    private Ambience? _ambience;
-    private Screenshots? _screenshots;
     private BlockParticles? _particles;
     private CharacterCast? _characters;
-    private Multiplayer? _multiplayer;
-    private Chat? _chat;
-    private OtherPlayers? _otherPlayers;
-    private Trees? _trees;
-    private ChestStorage? _chests;
-    private Conversations? _conversations;
-    private ProgressTracker? _progress;
-    private PlaceKeeper? _places;
     private EdwinCraft.Graphics.Passes.CharacterPass? _characterPass;
 
     // The frame-rate independent simulation tick (GameSettings.UpdateRate, 60 Hz). Camera, input and visuals
@@ -110,8 +99,11 @@ public class Game : IStates
     private double _worstFrameMilliseconds;
     private EdwinCraft.Diagnostics.GpuPartTimer? _partTimer; // Null in frame benchmarks, which measure their own way.
 
+    /// <summary>The connection to a server; null in single player.</summary>
+    private Multiplayer? Server => _features?.Multiplayer;
+
     /// <summary>The free debug camera (F1) while it is on.</summary>
-    private Camera? DebugCamera => _cameras?.Debug;
+    private Camera? DebugCamera => _features?.Find<CameraRig>()?.Debug;
 
     public void Enter(Gpu gpu, IInputContext inputContext, InputManager inputManager, StateManager manager)
     {
@@ -220,14 +212,14 @@ public class Game : IStates
             OpenGoals = () => OpenGoals(),
             OpenPlaces = () => OpenPlaces(),
             OpenControls = () => _pages.Open(new ControlsPage(_inputManager.Bindings, settings)),
-            OpenSettings = () => _pages.Open(SettingsPage.ForGame(settings, ownWorld: _multiplayer == null, () => EdwinCraft.Core.Content.ContentFolders.Outdated = true)),
+            OpenSettings = () => _pages.Open(SettingsPage.ForGame(settings, ownWorld: Server == null, () => EdwinCraft.Core.Content.ContentFolders.Outdated = true)),
             KeepLiveTreeAsWorldGraph = () => NodeEditorSession.KeepLiveTreeAsWorldGraph(_context.Settings),
             Resume = TogglePause,
             ReturnToMenu = ReturnToMenu,
             ShowWorldGraph = () => NodeEditorSession.Active?.ShowWorldGraph(),
             Teleport = settings.CanFly ? Teleport : null,
             // On a server the difficulty is not one player's choice.
-            SetDifficulty = _multiplayer == null ? difficulty => settings.Difficulty = _player.Health.Difficulty = difficulty : null,
+            SetDifficulty = Server == null ? difficulty => settings.Difficulty = _player.Health.Difficulty = difficulty : null,
             Quit = () => WindowSetup.Window.Close()
         };
         _uiManager = new UIManager(_context, _chunkRequestor, _hud, _inputManager.Bindings, _pages, pauseMenu,
@@ -275,110 +267,17 @@ public class Game : IStates
             () => _clock.TimeOfDay);
 
         _characters.PlayerHolds = () => _player.SelectedBlockId;
-
-        // Joined a server from the menu: the server moves the player (first, so the cameras follow this frame's position).
-        if (PendingJoin.Next is { } join)
-        {
-            PendingJoin.Next = null;
-            _multiplayer = new Multiplayer(join, _player, _playerMovement, world, _context.Rules, _characters);
-            _multiplayer.ClockReceived += c => _clock.Follow(c.TimeOfDay, c.WeatherSeconds, c.DayLengthSeconds);
-            _multiplayer.Lost += lost =>
-            {
-                LostConnection.Last = lost;
-                ReturnToMenu();
-            };
-            _systems.Add(_multiplayer);
-            var belongings = new BelongingsSync(_player.CaptureBelongings, _player.RestoreBelongings, _multiplayer.SendBelongings);
-            _multiplayer.BelongingsReceived += belongings.OnAnswer;
-            _systems.Add(belongings);
-            _chat = new Chat(_inputManager, _multiplayer.SendChat);
-            _chat.Done += () => { if (_paused) TogglePause(); };
-            _multiplayer.ChatReceived += _chat.OnLine;
-            _multiplayer.PlayersChanged += _chat.OnPlayers;
-            _systems.Add(_chat);
-            _otherPlayers = new OtherPlayers(() => _multiplayer?.PlayerId, () => _multiplayer?.Others ?? [],
-                () => settings.FieldOfView * (_playerRenderer.Zoomed ? Renderer.ZoomFactor : 1 + Renderer.SprintFovBoost * _playerRenderer.SprintFovBlend),
-                (from, to) => _context.Raycaster.CastBlockRay(from.ToGeneric(), (to - from).ToGeneric(), Vector3.Distance(from, to)).Hit);
-            _multiplayer.PlayersChanged += _otherPlayers.OnPlayers;
-            _systems.Add(_otherPlayers);
-        }
-
-        if (settings.Trees && settings.NaturalTrees)
-        {
-            _trees = new Trees(_gpu, _context, _player, _playerRenderer, _particles, _multiplayer != null);
-            _trees.RainIntensity = () => _clock.RainIntensity;
-            _trees.PlaySound = (position, sound) => _ambience?.PlayEffect(position, sound);
-            if (_multiplayer != null) _trees.Connect(_multiplayer);
-            _systems.Add(_trees);
-        }
-
-        if (_multiplayer == null && _characters.Npcs is { } population && _context.ChunkStore?.Directory is { } worldDirectory)
-            _systems.Add(new AnimalSaves(population, worldDirectory));
-        _chests = new ChestStorage(_player, world, registry, _context.ChunkStore?.Directory, _context.TerrainGenerator.Structures, _multiplayer,
-            (position, sound) => _ambience?.PlayEffect(position, sound));
-        _chests.Opened += () => { if (!_paused) TogglePause(); };
-        _systems.Add(_chests);
-        _progress = new ProgressTracker(_player, registry, _context.ChunkStore?.Directory, text =>
-        {
-            if (_sinceNotice?.Elapsed.TotalSeconds < HudState.NoticeSeconds) return false;
-            ShowNotice(text);
-            return true;
-        });
-        _systems.Add(_progress);
-        _places = new PlaceKeeper(_player, _context.ChunkStore?.Directory);
-        _systems.Add(_places);
-        _player.Died = OnDied;
-        _systems.Add(new ImpactEffects(_player, world, registry, _particles));
-        _systems.Add(new EatingEffects(_player, registry, _particles));
-        _conversations = new Conversations(registry, () => DayCycle.Nightness(_clock.Daylight) > 0.5f, () => _clock.RainIntensity > 0.1f,
-            () => (long)(_clock.WeatherSeconds / _clock.DayLengthSeconds), _context.ChunkStore?.Directory);
-        _conversations.Opened += () => { if (!_paused) TogglePause(); };
-        _systems.Add(_conversations);
-        _systems.Add(new CookingEffects(_player, world, registry, _particles, (position, sound) => _ambience?.PlayEffect(position, sound)));
-        var feeding = new Feeding(_player, registry, () => _multiplayer, (position, sound) => _ambience?.PlayEffect(position, sound));
-        _systems.Add(new Combat(_player, _characters, () => _multiplayer, (position, sound) => _ambience?.PlayEffect(position, sound))
-        {
-            UseOf = entity => _conversations?.UseOf(entity) ?? feeding.UseOf(entity)
-        });
-
-        _systems.Add(new Hand(_gpu, _player, _inputManager, _characters.Models.GetValueOrDefault(CharacterModel.PlayerName), _playerRenderer, registry));
-        _systems.Add(new CarriedLight(_player, world, registry, _playerRenderer, () => _characters?.RemoteHands ?? []));
-        _cameras = new CameraRig(_playerCamera, _playerRenderer, _playerMovement, world, _inputManager);
-        _systems.Add(_cameras);
-        _systems.Add(new DoorLeaves(world, registry, _playerRenderer, _player, () => (DebugCamera ?? _playerCamera).Position,
-            () => _characters?.Entities.All ?? [], (position, sound) => _ambience?.PlayEffect(position, sound)));
-        var fishes = new Fishes(world, registry, _playerRenderer, _player, () => (DebugCamera ?? _playerCamera).Position);
-        _systems.Add(fishes);
-        _systems.Add(new Fishing(_player, world, registry, _particles, fishes.Near, (position, sound) => _ambience?.PlayEffect(position, sound)));
-        _systems.Add(new Beekeeping(_player, _context.Rules, world, registry, _particles, () => DayCycle.Nightness(_clock.Daylight) < 0.5f && _clock.RainIntensity <= 0.1f,
-            (position, sound) => _ambience?.PlayEffect(position, sound)));
-        _weather = new Weather(world, registry, _playerRenderer, _player,
-            () => (DebugCamera ?? _playerCamera).Position, _clock, () => DebugCamera != null, biomeAt);
-        _systems.Add(_weather);
-        _systems.Add(new Thunderstorm(_playerRenderer, _clock, world, () => (DebugCamera ?? _playerCamera).Position,
-            (position, sound) => _ambience?.PlayEffect(position, sound)));
-        if (EdwinCraft.Audio.SoundPlayer.TryCreate() is { } sound)
-        {
-            _ambience = new Ambience(sound, settings, world, registry, _player, _clock, biomeAt);
-            _systems.Add(_ambience);
-        }
-        _systems.Add(new WorldRulesTick(_context.Rules, _playerCamera, () => NodeEditorSession.Active?.LiveTreeApplied == true));
-        // On a server the fields are the server's.
-        if (_multiplayer == null)
-        {
-            if (_characters.Npcs is { } farmers) farmers.Fields = FieldWork.In(registry, world.GetBlockAt, _context.Rules.Place);
-            _systems.Add(new Growing(world, registry, _context.Rules, _context.ChunkStore?.Directory, () => NodeEditorSession.Active?.LiveTreeApplied == true));
-        }
-        _screenshots = new Screenshots(_gpu, _inputManager);
-        _systems.Add(_screenshots);
-        if (_ambience is { } ambience)
-            _systems.Add(new DistantSounds(world, _clock, () => (DebugCamera ?? _playerCamera).Position,
-                settings.Biomes ? (x, z) => EdwinCraft.Core.Terrain.Generation.Biomes.At(settings, x, z) : null, ambience.PlayEffect));
         _density = new DensityProbe(_context.NoiseCalculator);
-        _systems.Add(new Birds(world, _playerRenderer, _player, () => (DebugCamera ?? _playerCamera).Position, _clock));
-        // A development tool: only when "Live-Link" was chosen in the start menu.
-        if (settings.NodeEditorLink)
-            _systems.Add(new NodeEditorSession(_context.NoiseCalculator, settings, _chunkProvider, _chunkRequestor, _inputManager, SavePlayer));
+        _player.Died = OnDied;
+
+        _features = new GameWorld(_systems)
+        {
+            Host = this, Gpu = _gpu, Engine = _context, Player = _player, Movement = _playerMovement, Renderer = _playerRenderer, Input = _inputManager,
+            Clock = _clock, Particles = _particles, Characters = _characters, Chunks = _chunkRequestor, BiomeAt = biomeAt
+        };
+        var removed = EdwinCraft.Core.Content.ContentFolders.Mods.RemovedFeatures;
+        foreach (var feature in GameFeature.Without(GameFeature.Own, removed, text => Console.Error.WriteLine($"[Mods] {text}")))
+            if (feature.Create(_features) is { } system) _systems.Add(system);
     }
 
     public unsafe void Render(double deltaTime)
@@ -415,7 +314,7 @@ public class Game : IStates
             float frameSeconds = (float)System.Diagnostics.Stopwatch.GetElapsedTime(_lastFovFrame, renderStart).TotalSeconds;
             _lastFovFrame = renderStart;
             _playerRenderer.SprintFovBlend = Renderer.EaseSprintFov(_playerRenderer.SprintFovBlend, sprinting, frameSeconds);
-            if (_cameras is { } cameras)
+            if (_features?.Find<CameraRig>() is { } cameras)
             {
                 var viewer = cameras.Viewer;
                 foreach (var system in _systems) system.BeforeRender(viewer, _paused);
@@ -458,7 +357,7 @@ public class Game : IStates
             _partTimer?.Stop(EdwinCraft.Diagnostics.GpuPart.Frame);
             _inputManager.TypingText = _paused && _uiContext.TextEditFocused;
         }
-        _screenshots?.AfterFrame();
+        foreach (var system in _systems) system.AfterFrame();
         _benchmark?.DrawWork(_playerRenderer.Coverage!.Commands, _playerRenderer.Coverage.Faces);
         _benchmark?.EndFrame(deltaTime, System.Diagnostics.Stopwatch.GetElapsedTime(renderStart).TotalMilliseconds,
             _chunkProvider, _playerRenderer.Coverage?.Resident ?? 0, _playerRenderer.Coverage?.Drawn ?? 0, _chunkRequestor.LastUpdateFailure != null, !_chunkRequestor.IsUpdating && _playerRenderer.FarTerrainSettled);
@@ -496,21 +395,14 @@ public class Game : IStates
         hud.CraftingOpen = _craftingOpen;
         hud.InventoryOpen = _inventoryOpen;
         hud.Choices = _player.Choices;
-        hud.Chest = _chests?.Open;
-        hud.Conversation = _conversations?.Open;
         hud.TimeOfDay = _clock.TimeOfDay;
         hud.RainIntensity = _clock.RainIntensity;
         hud.AimedBlock = _aimedBlock;
         hud.DensityHere = _density?.DensityHere;
         hud.DensityAimed = _density?.DensityAimed;
-        hud.NodeEditorStatus = NodeEditorSession.Active?.Status;
         hud.LiveTree = NodeEditorSession.LiveTree;
-        hud.ShowingWorldGraph = NodeEditorSession.Active?.ShowingWorldGraph == true;
-        hud.Chat = _chat;
-        hud.OtherPlayers = _otherPlayers;
         hud.ShowPlayers = _inputManager.IsActionPressed(Actions.ShowPlayers);
-        hud.Target = _places?.Places.Target;
-        hud.ServerStatus = _multiplayer?.Status;
+        foreach (var system in _systems) system.FillHud(hud);
     }
 
     /// <summary>Describes the aimed block for the overlay; the text is rebuilt only when the block or its id changes.</summary>
@@ -534,8 +426,14 @@ public class Game : IStates
         if (_benchmark?.MeasurementComplete == true) return;
         _played = true;
         // A server does not wait for someone with a menu open: the player stands still and the world goes on.
-        bool held = _paused && _multiplayer is { Connected: true };
-        if (_benchmark == null && _paused && !held) { _chests?.WhilePaused(deltaTime); _playerRenderer.UpdateFarTerrain(); _chunkProvider.RequestMeshes(); return; }
+        bool held = _paused && Server is { Connected: true };
+        if (_benchmark == null && _paused && !held)
+        {
+            foreach (var system in _systems) system.WhilePaused(deltaTime);
+            _playerRenderer.UpdateFarTerrain();
+            _chunkProvider.RequestMeshes();
+            return;
+        }
         if (_benchmark == null)
         {
             float seconds = (float)deltaTime;
@@ -567,7 +465,7 @@ public class Game : IStates
     {
         // World simulation: clocks, NPCs and every system's Tick (block rules).
         _clock.Tick(seconds);
-        _characters?.Tick((float)seconds, PlayerFeet, _context.Settings.Npcs, _ambience is { } ambience ? ambience.PlayVoice : null);
+        _characters?.Tick((float)seconds, PlayerFeet, _context.Settings.Npcs, _features?.Find<Ambience>() is { } ambience ? ambience.PlayVoice : null);
         foreach (var system in _systems) system.Tick(seconds);
         Autosave(seconds);
     }
@@ -606,7 +504,7 @@ public class Game : IStates
     {
         if (!TeleportTarget.TryParse(text, _player.Camera.Position.Y, out var target)) return false;
         _player.Teleport(target);
-        if (_paused) TogglePause();
+        Resume();
         return true;
     }
 
@@ -618,48 +516,55 @@ public class Game : IStates
     {
         bool night = _context.Settings.DayNight && EdwinCraft.Core.Rules.Sleep.CanSleep(_clock.TimeOfDay);
         // On a server the clock belongs to everyone: it skips the night when all players sleep.
-        bool asked = night && _multiplayer?.Sleep() == true;
+        bool asked = night && Server?.Sleep() == true;
         if (night && !asked) _clock.TimeOfDay = EdwinCraft.Core.Rules.Sleep.TimeAfterSleeping(_clock.TimeOfDay);
-        ShowNotice(EdwinCraft.Core.Content.UiText.T(asked && _multiplayer!.HasOthers ? "hud.sleep_waiting" : night ? "hud.slept" : "hud.spawn_set"));
+        ShowNotice(EdwinCraft.Core.Content.UiText.T(asked && Server!.HasOthers ? "hud.sleep_waiting" : night ? "hud.slept" : "hud.spawn_set"));
     }
 
-    private void ShowNotice(string text)
+    public void ShowNotice(string text)
     {
         _notice = text;
         _sinceNotice = System.Diagnostics.Stopwatch.StartNew();
     }
 
+    public bool TryShowNotice(string text)
+    {
+        if (_sinceNotice?.Elapsed.TotalSeconds < HudState.NoticeSeconds) return false;
+        ShowNotice(text);
+        return true;
+    }
+
     private void OnToolBroke(Tool tool)
     {
-        _ambience?.PlayEffect(_player.Camera.Position + _player.Camera.Front, "branch_snap");
+        _features?.PlaySound(_player.Camera.Position + _player.Camera.Front, "branch_snap");
         ShowNotice(EdwinCraft.Core.Content.UiText.T("hud.tool_broke", _context.BlockRegistry.GetDisplayName(tool.Id)));
     }
 
     /// <summary>E opens the crafting menu while walking (flying has every block) and closes it again.</summary>
     private void ToggleCrafting()
     {
-        if (_craftingOpen || _chests?.Open != null || _conversations?.Open != null) { TogglePause(); return; }
+        if (_craftingOpen || _systems.Exists(system => system.HasMenu)) { TogglePause(); return; }
         if (_benchmark != null || !_player.IsWalking || _paused && !_inventoryOpen) return;
         _craftingOpen = true;
         var eye = _playerCamera.Position;
         _hud.Stations = Crafting.StationsNear((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z), _recipes, _context.World.GetBlockAt);
         _inventoryOpen = false;
-        if (!_paused) TogglePause();
+        Pause();
     }
 
     /// <summary>I opens the inventory, from the game or from the crafting menu, and closes it or an open chest.</summary>
     private void ToggleInventory()
     {
-        if (_inventoryOpen || _chests?.Open != null || _conversations?.Open != null) { TogglePause(); return; }
+        if (_inventoryOpen || _systems.Exists(system => system.HasMenu)) { TogglePause(); return; }
         if (_benchmark != null || _paused && !_craftingOpen) return;
         _inventoryOpen = true;
         _craftingOpen = false;
-        if (!_paused) TogglePause();
+        Pause();
     }
 
     private void OpenChat()
     {
-        if (_paused || _chat is not { } chat) return;
+        if (_paused || _features?.Find<Chat>() is not { } chat) return;
         chat.Open();
         TogglePause();
     }
@@ -667,14 +572,14 @@ public class Game : IStates
     /// <summary>Closes whatever is open and shows why the player died; they respawn when that page is closed, also by leaving the game.</summary>
     private void OnDied()
     {
-        _places?.Died(PlayerFeet);
+        _features?.Find<PlaceKeeper>()?.Died(PlayerFeet);
         _pages?.CloseAll();
-        if (_paused) TogglePause();
+        Resume();
         TogglePause();
-        _pages?.Open(new DeathPage(_player.Health.LastCause, _progress?.Progress.Stats.SecondsAlive ?? 0, _player.WakesAtBed, () =>
+        _pages?.Open(new DeathPage(_player.Health.LastCause, _features?.Find<ProgressTracker>()?.Progress.Stats.SecondsAlive ?? 0, _player.WakesAtBed, () =>
         {
             _player.Respawn();
-            if (_paused) TogglePause();
+            Resume();
         }, () =>
         {
             _pages.CloseAll();
@@ -687,24 +592,36 @@ public class Game : IStates
     {
         if (_paused) return;
         TogglePause();
-        open(() => { if (_paused) TogglePause(); });
+        open(Resume);
     }
 
     private void OpenPlaces(Action? closed = null)
     {
-        if (_places != null) _pages?.Open(new PlacesPage(_places.Places, PlayerFeet, _inputManager.Bindings, _player.CanFly ? TravelTo : null, closed));
+        if (_features?.Find<PlaceKeeper>() is { } keeper) _pages?.Open(new PlacesPage(keeper.Places, PlayerFeet, _inputManager.Bindings, _player.CanFly ? TravelTo : null, closed));
     }
 
     private void TravelTo(Place place)
     {
         _player.Teleport(new Vector3(place.X + 0.5f, place.Y + EdwinCraft.Core.PhysicsSystem.PlayerBody.EyeHeight, place.Z + 0.5f));
         _pages?.CloseAll();
-        if (_paused) TogglePause();
+        Resume();
     }
 
     private void OpenGoals(Action? closed = null)
     {
-        if (_progress != null) _pages?.Open(new GoalsPage(_progress.Progress, _player.Inventory, _inputManager.Bindings, _player.CanFly, closed));
+        if (_features?.Find<ProgressTracker>() is { } tracker) _pages?.Open(new GoalsPage(tracker.Progress, _player.Inventory, _inputManager.Bindings, _player.CanFly, closed));
+    }
+
+    public bool Paused => _paused;
+
+    public void Pause()
+    {
+        if (!_paused) TogglePause();
+    }
+
+    public void Resume()
+    {
+        if (_paused) TogglePause();
     }
 
     private void TogglePause()
@@ -714,9 +631,7 @@ public class Game : IStates
         {
             _craftingOpen = false;
             _inventoryOpen = false;
-            _chests?.Close();
-            _chat?.Close();
-            _conversations?.Close();
+            foreach (var system in _systems) system.CloseMenu();
         }
         _player.InteractionEnabled = !_paused;
         if (_paused) _inputManager.UnlockMouse();
@@ -727,7 +642,7 @@ public class Game : IStates
         }
     }
 
-    private void ReturnToMenu()
+    public void ReturnToMenu()
     {
         SavePlayer();
         _manager?.StateChange(new Menu());
@@ -740,7 +655,7 @@ public class Game : IStates
     private WorldManifest _world = new();
 
     /// <summary>Saves the player (player.json), the world's description and clock (world.json) and every system's state.</summary>
-    private void SavePlayer()
+    public void SavePlayer()
     {
         // An autosave may still be writing the same files.
         _context?.ChunkStore?.Flush();
@@ -782,18 +697,8 @@ public class Game : IStates
             _characterPass = null;
             for (int i = _systems.Count - 1; i >= 0; i--) _systems[i].Exit();
             _systems.Clear();
-            _cameras = null;
-            _multiplayer = null;
-            _chat = null;
-            _otherPlayers = null;
-            _trees = null;
-            _chests = null;
-            _conversations = null;
-            _places = null;
-            _weather = null;
+            _features = null;
             _density = null;
-            _ambience = null;
-            _screenshots = null;
             _hdr?.Dispose();
             _hdr = null;
             _retro?.Dispose();

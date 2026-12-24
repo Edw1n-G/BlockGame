@@ -108,8 +108,10 @@ public sealed class ModSet
     {
         var core = Directory.Exists(root) ? Directory.EnumerateDirectories(root)
             .Where(folder => Path.GetFileName(folder).Equals(ContentFolders.CoreNamespace, StringComparison.OrdinalIgnoreCase))
-            .Select(folder => new ContentPack(ModManifest.Plain(ContentFolders.CoreNamespace), folder, ModSettings.None)).Take(1).ToArray() : [];
+            .Select(folder => new ContentPack(ModManifest.OfCore(folder), folder, ModSettings.None)).Take(1).ToArray() : [];
         var mods = Find(root, options);
+        var game = core.Length > 0 ? core[0].Manifest.Version : new ModVersion("0");
+        foreach (var mod in mods.Where(m => m.Wanted)) mod.Problem = WrongGame(mod, game);
         while (true)
         {
             var ordered = Resolve(mods, options.Order ?? []);
@@ -208,10 +210,16 @@ public sealed class ModSet
         return ordered;
     }
 
+    // The game itself is a pack that is always there.
+    private static ModProblem? WrongGame(ModEntry mod, ModVersion game) =>
+        mod.Manifest.After.Where(other => other.Key == ContentFolders.CoreNamespace && !other.Value.Contains(game))
+            .Select(other => new ModProblem(ModProblemKind.WrongVersion, other.Key, other.Value.ToString(), game.Text)).FirstOrDefault();
+
     private static ModProblem? Lacks(ModEntry mod, List<ModEntry> mods)
     {
         foreach (var (id, range) in mod.Manifest.Requires)
         {
+            if (id == ContentFolders.CoreNamespace) continue;
             var other = mods.Find(m => m.Id == id && m.Wanted);
             if (other == null) return mods.Exists(m => m.Id == id) ? new(ModProblemKind.NotLoaded, id) : new(ModProblemKind.Missing, id, range.ToString());
         }
@@ -248,6 +256,12 @@ public sealed class ModSet
         (loaded[from], loaded[to]) = (loaded[to], loaded[from]);
         return [.. loaded.Select(m => m.Id)];
     }
+
+    /// <summary>Features that loaded mods switch off.</summary>
+    public IEnumerable<string> RemovedFeatures => Mods.Where(m => m.Loaded).SelectMany(m => m.Manifest.WithoutFeatures).Distinct();
+
+    /// <summary>The version of the game, from its own <see cref="ModManifest"/>.</summary>
+    public ModVersion GameVersion => Content.Packs.FirstOrDefault(pack => pack.Id == ContentFolders.CoreNamespace)?.Manifest.Version ?? new ModVersion("0");
 
     /// <summary>
     /// The mods a server and its players must share, one per line with version and the settings that are not the default.

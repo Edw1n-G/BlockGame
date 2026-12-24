@@ -11,8 +11,13 @@ namespace EdwinCraft.Systems;
 /// in front of terrain) and the debug camera (F1, flies freely; culling and LOD stay on the player camera, so it shows
 /// what the player's view loads).
 /// </summary>
-public sealed class CameraRig : IGameSystem
+public sealed class CameraRig : IGameFeature
 {
+    public static int Order => 170;
+    public static bool Essential => true;
+
+    public static IGameSystem? Create(GameWorld game) => new CameraRig(game.Player.Camera, game.Renderer, game.Movement, game.World, game.Input);
+
     /// <summary>Distance of the third-person camera behind the eyes, shortened in front of terrain.</summary>
     public const float ThirdPersonDistance = 4f;
 

@@ -13,8 +13,19 @@ namespace EdwinCraft.Systems;
 /// which checks reach and rate and knocks them back. The
 /// player's figure plays the punch clip. Works in walking and flying mode alike.
 /// </summary>
-public sealed class Combat : IAimTarget, IGameSystem
+public sealed class Combat : IAimTarget, IGameFeature
 {
+    public static int Order => 140;
+
+    public static IGameSystem? Create(GameWorld game)
+    {
+        var feeding = new Feeding(game.Player, game.Registry, () => game.Multiplayer, game.PlaySound);
+        return new Combat(game.Player, game.Characters, () => game.Multiplayer, game.PlaySound)
+        {
+            UseOf = entity => game.Find<Conversations>()?.UseOf(entity) ?? feeding.UseOf(entity)
+        };
+    }
+
     /// <summary>Punch reach in blocks (shorter than the block reach).</summary>
     public const float Reach = 3.5f;
     /// <summary>Seconds between punches while the button is held.</summary>

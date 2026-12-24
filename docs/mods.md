@@ -19,12 +19,14 @@ A mod is a folder with a `mod.json`. It adds content (blocks, recipes, structure
   "description": "Builds on Gems.",
   "side": "both",
   "requires": { "gems": { "min": "1.2", "max": "1.9" } },
-  "optional": { "other_mod": "2.0" }
+  "optional": { "other_mod": "2.0", "core": "0.12" },
+  "withoutFeatures": ["core:fishing"]
 }
 ```
 
 - `id` (2 to 40 of `a-z 0-9 _ -`) is the namespace of the content: `Blocks/ruby.json` of the mod `gems` is the block `gems:ruby`. The folder may have any name.
-- `requires` names mods that must be there, `optional` those that may be missing. The mod loads after both. Versions are `{ "min", "max" }`, both inclusive and both optional, or just `"1.2"` for a lowest version. A highest version covers everything below it: `"max": "1.9"` admits 1.9.5 but not 1.10. An optional mod with a wrong version is a problem, too.
+- `requires` names mods that must be there, `optional` those that may be missing. The mod loads after both. Versions are `{ "min", "max" }`, both inclusive and both optional, or just `"1.2"` for a lowest version. A highest version covers everything below it: `"max": "1.9"` admits 1.9.5 but not 1.10. An optional mod with a wrong version is a problem, too. The game itself is the mod `core`; naming it is only needed to ask for a version.
+- `withoutFeatures` switches features off: those of the game (`core:...`, named like their classes in `EdwinCraft/Systems`: `DoorLeaves` is `core:door_leaves`) or of a mod named in `requires` or `optional`. What the game cannot do without stays (`core:camera_rig`, `core:multiplayer`, `core:belongings_sync`, `core:world_rules_tick`), and the console says so. On a server this concerns only what runs in the player's game, not what the server does itself (growing plants, chests).
 - `side`: `both` (default), `client` (only looks and sounds: textures, sounds, music, texts, the look of the UI, and how a block looks) or `server` (only characters and smelting). A client mod may be on one player's computer only; a dedicated server skips it. A server mod need not be on the players' computers.
 - Unknown fields are refused, so that a typo shows.
 

@@ -1,4 +1,5 @@
 using EdwinCraft.Core.Blocks;
+using EdwinCraft.Core.Characters;
 using EdwinCraft.Core.Rules;
 using EdwinCraft.Core.Terrain;
 using EdwinCraft.Core.Terrain.Persistence;
@@ -9,8 +10,18 @@ namespace EdwinCraft.Systems;
 /// Lets plants grow and food cook in a local world (<see cref="SlowChanges"/>) and keeps in the world's folder how far they
 /// are. On a server the server does it, so this system is not created there. <paramref name="halted"/> stops it (live Node Editor terrain).
 /// </summary>
-public sealed class Growing : IGameSystem
+public sealed class Growing : IGameFeature
 {
+    public static int Order => 260;
+
+    public static IGameSystem? Create(GameWorld game)
+    {
+        // On a server the fields are the server's.
+        if (game.Multiplayer != null) return null;
+        if (game.Characters.Npcs is { } farmers) farmers.Fields = FieldWork.In(game.Registry, game.World.GetBlockAt, game.Rules.Place);
+        return new Growing(game.World, game.Registry, game.Rules, game.SaveFolder, () => game.ShowsLiveTree);
+    }
+
     private readonly BlockRules _rules;
     private readonly SlowChanges _changes;
     private readonly Func<bool> _halted;

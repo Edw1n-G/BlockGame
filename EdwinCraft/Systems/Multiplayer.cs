@@ -1,9 +1,10 @@
 using System.Numerics;
 using EdwinCraft.Core.Blocks;
-using EdwinCraft.Core.Player;
 using EdwinCraft.Core.PhysicsSystem;
+using EdwinCraft.Core.Player;
 using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain;
+using EdwinCraft.Graphics.UI;
 using EdwinCraft.Networking;
 using EdwinCraft.Player;
 
@@ -71,8 +72,28 @@ public sealed class PendingJoin(NetworkClient client, string server, GameSetting
 /// are applied here; changes for chunks that are not loaded wait until they are. When the connection ends,
 /// <see cref="Lost"/> takes the game back to the menu: anything done after that would be missing on the server.
 /// </summary>
-public sealed class Multiplayer : IGameSystem
+public sealed class Multiplayer : IGameFeature
 {
+    public static int Order => 10;
+    public static bool Essential => true;
+
+    public static IGameSystem? Create(GameWorld game)
+    {
+        // Joined a server from the menu: the server moves the player (first, so the cameras follow this frame's position).
+        if (PendingJoin.Next is not { } join) return null;
+        PendingJoin.Next = null;
+        var multiplayer = new Multiplayer(join, game.Player, game.Movement, game.World, game.Rules, game.Characters);
+        multiplayer.ClockReceived += c => game.Clock.Follow(c.TimeOfDay, c.WeatherSeconds, c.DayLengthSeconds);
+        multiplayer.Lost += lost =>
+        {
+            LostConnection.Last = lost;
+            game.Host.ReturnToMenu();
+        };
+        return multiplayer;
+    }
+
+    public void FillHud(HudState hud) => hud.ServerStatus = Status;
+
     private readonly PendingJoin _join;
     private readonly PlayerReplicationClient _replication;
     private readonly PlayerCharacter _player;

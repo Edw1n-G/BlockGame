@@ -1,5 +1,7 @@
 using System.Numerics;
 using EdwinCraft.Core.Common;
+using EdwinCraft.Graphics;
+using EdwinCraft.Graphics.UI;
 using EdwinCraft.Networking;
 using EdwinCraft.Player;
 
@@ -18,8 +20,23 @@ public readonly record struct NameTag(string Name, Vector2 At, float Distance);
 /// <param name="fieldOfView">The vertical field of view of this frame's picture in degrees.</param>
 /// <param name="blocked">Whether blocks hide the second point from the first.</param>
 public sealed class OtherPlayers(Func<int?> self, Func<IEnumerable<(int Id, Vector3 Feet)>> players, Func<float> fieldOfView,
-    Func<Vector3, Vector3, bool> blocked) : IGameSystem
+    Func<Vector3, Vector3, bool> blocked) : IGameFeature
 {
+    public static int Order => 40;
+
+    public static IGameSystem? Create(GameWorld game)
+    {
+        if (game.Multiplayer is not { } server) return null;
+        var renderer = game.Renderer;
+        var others = new OtherPlayers(() => server.PlayerId, () => server.Others,
+            () => game.Settings.FieldOfView * (renderer.Zoomed ? Renderer.ZoomFactor : 1 + Renderer.SprintFovBoost * renderer.SprintFovBlend),
+            (from, to) => game.Engine.Raycaster.CastBlockRay(MathHelper.ToGeneric(from), MathHelper.ToGeneric(to - from), Vector3.Distance(from, to)).Hit);
+        server.PlayersChanged += others.OnPlayers;
+        return others;
+    }
+
+    public void FillHud(HudState hud) => hud.OtherPlayers = this;
+
     /// <summary>Names are shown up to this many blocks away.</summary>
     public const float MaxDistance = 48;
     /// <summary>Height of a name above the feet.</summary>

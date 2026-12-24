@@ -3,6 +3,7 @@ using EdwinCraft.Core.Characters;
 using EdwinCraft.Core.Content;
 using EdwinCraft.Core.Entities;
 using EdwinCraft.Core.Player;
+using EdwinCraft.Graphics.UI;
 using EdwinCraft.Graphics.UI.Pages;
 
 namespace EdwinCraft.Systems;
@@ -12,8 +13,24 @@ namespace EdwinCraft.Systems;
 /// Someone who was hit does not trade until they have recovered. Inventories belong to each player's own game, so this
 /// is the same on a server. Residents also ask each player for favours (<see cref="Errands"/>).
 /// </summary>
-public sealed class Conversations : IGameSystem
+public sealed class Conversations : IGameFeature
 {
+    public static int Order => 120;
+
+    public static IGameSystem? Create(GameWorld game)
+    {
+        var conversations = new Conversations(game.Registry, () => game.IsNight, () => game.IsRaining,
+            () => (long)(game.Clock.WeatherSeconds / game.Clock.DayLengthSeconds), game.SaveFolder);
+        conversations.Opened += game.Host.Pause;
+        return conversations;
+    }
+
+    public bool HasMenu => Open != null;
+
+    public void CloseMenu() => Close();
+
+    public void FillHud(HudState hud) => hud.Conversation = Open;
+
     private readonly BlockRegistry _registry;
     private readonly Func<bool> _isNight, _isRaining;
     private readonly Func<long> _day;

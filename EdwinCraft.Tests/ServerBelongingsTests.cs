@@ -120,6 +120,33 @@ public class ServerBelongingsTests : EngineTestBase, IDisposable
     }
 
     [Fact]
+    public void ThingsOfAMissingModStayInTheFileAndComeBackWithTheMod()
+    {
+        string edits = Path.Combine(_dir, "edits.bin"), players = PlayerStore.PathFor(edits);
+        using var owner = ClientIdentity.Create();
+        var has = new Belongings([new WireStack(0, 1, 12), new WireStack(29, 2, 4)], 4, 9, null, [new WireWear(Pickaxe.Id, 12)]);
+        for (int run = 0; run < 3; run++)
+        {
+            using var server = new DedicatedServer(new ServerOptions { Port = 0, EditsFile = edits, Npcs = false }, _ => { });
+            Assert.True(server.Start());
+            using (var client = Join(server, "Edwin", owner, out var kept))
+            {
+                if (run > 0) Assert.True(has.Same(kept.Belongings));
+                client.Send(new BelongingsPacket(client.Welcome!.ConnectionGeneration, has));
+                Wait(server, client, () => server.Replication.BelongingsOf(client.Welcome.PlayerId) is { } b && b.Same(has));
+            }
+            server.Shutdown();
+            string text = File.ReadAllText(players);
+            if (run == 0) File.WriteAllText(players, text.Replace("\"Stacks\":[", "\"Stacks\":[{\"Slot\":29,\"Item\":\"x:gone\",\"Count\":3},").Replace("\"Wear\":{", "\"Wear\":{\"x:tool\":5,"));
+            else Assert.True(text.Contains("x:gone") && text.Contains("x:tool"), text);
+        }
+
+        // Back with the mod, though something else lies in their slot by now: both get a slot of their own.
+        var saved = new SavedBelongings([new(29, "x:a", 4)], 0, 20, null).KeepingLost(new([new(29, "x:gone", 3), new(1, "x:a", 9)], 0, 20, null), name => name == "x:a" ? (ushort)7 : null);
+        Assert.Equal([new WireStack(29, 7, 4), new WireStack(9, 8, 3)], saved.ToWire(name => name == "x:a" ? (ushort)7 : (ushort)8).Stacks);
+    }
+
+    [Fact]
     public void UnknownBlocksInTheFileAreLeftOut()
     {
         var saved = JsonSerializer.Deserialize<SavedBelongings>("""{"Stacks":[{"Slot":1,"Item":"x:gone","Count":3},null,{"Slot":2,"Item":"x:a","Count":4},{"Slot":-2,"Item":"x:a","Count":4}],"Slot":99,"Health":5,"Bed":[1,2]}""")!;

@@ -73,7 +73,7 @@ Types are `bool`, `number` (`min`, `max`, `step`), `choice` (`choices`) and `tex
 
 A mod with a mistake is left out together with the mods that need it, and the rest loads. The page "Mods" and the console say which file it is.
 
-Blocks of a mod that is gone stand in the world as the block with the role `placeholder` ("Lost Block"). They keep their name and come back with the mod, unless they were replaced meanwhile. Items stay in the saved inventory in the same way. On a server, items of a missing mod in the players' saved belongings are lost.
+Blocks of a mod that is gone stand in the world as the block with the role `placeholder` ("Lost Block"). They keep their name and come back with the mod, unless they were replaced meanwhile. Items stay in the saved inventory in the same way. A server does the same with the belongings it keeps for its players.
 
 ## Multiplayer
 

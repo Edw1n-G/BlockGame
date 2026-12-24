@@ -297,7 +297,8 @@ public sealed class DedicatedServer : IDisposable
     {
         if (_forgotten.Contains(player.PlayerId)) return;
         _players.Remember(player.Name, state, player.KeyId == _botIdentity.Id ? null : player.KeyId,
-            Replication.BelongingsOf(player.PlayerId) is { } has ? SavedBelongings.From(has.Checked(_registry.BlockCount), _registry.GetBlockName) : null);
+            Replication.BelongingsOf(player.PlayerId) is { } has ? SavedBelongings.From(has.Checked(_registry.BlockCount), _registry.GetBlockName)
+                .KeepingLost(_players.BelongingsOf(player.Name), name => _registry.TryGetBlockId(name, out ushort id) ? id : null) : null);
     }
 
     private void RememberPlayers()

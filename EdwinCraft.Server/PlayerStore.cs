@@ -13,13 +13,40 @@ public sealed record SavedBelongings(List<SavedStack>? Stacks, int Slot, float H
         b.Bed is { } bed ? [bed.X, bed.Y, bed.Z] : null,
         b.Wear.Count == 0 ? null : b.Wear.Where(w => nameOf(w.Item) != null).ToDictionary(w => nameOf(w.Item)!, w => (int)w.Uses), b.Food);
 
-    /// <summary>Blocks that no longer exist are left out.</summary>
+    /// <summary>Takes over what <paramref name="before"/> holds of a missing mod. The player never saw those things, so they cannot have used them up.</summary>
+    public SavedBelongings KeepingLost(SavedBelongings? before, Func<string, ushort?> idOf)
+    {
+        var stacks = (before?.Stacks ?? []).Where(s => s?.Item != null && idOf(s.Item) == null).ToList();
+        var wear = (before?.Wear ?? []).Where(w => idOf(w.Key) == null).ToList();
+        return stacks.Count + wear.Count == 0 ? this : this with { Stacks = [.. Stacks ?? [], .. stacks], Wear = wear.Count == 0 ? Wear : new((Wear ?? []).Concat(wear)) };
+    }
+
+    /// <summary>Blocks that do not exist are left out (<see cref="KeepingLost"/> keeps them for later).</summary>
     public Belongings ToWire(Func<string, ushort?> idOf) => new(
-        [.. (Stacks ?? []).Where(s => s?.Item != null && s.Slot is >= 0 and < Protocol.MaxStacks && s.Count is > 0 and <= Inventory.MaxCount && idOf(s.Item) != null)
-            .Select(s => new WireStack((ushort)s.Slot, idOf(s.Item)!.Value, (ushort)s.Count))],
+        OwnSlots((Stacks ?? []).Where(s => s?.Item != null && s.Slot is >= 0 and < Protocol.MaxStacks && s.Count is > 0 and <= Inventory.MaxCount && idOf(s.Item) != null)
+            .Select(s => new WireStack((ushort)s.Slot, idOf(s.Item)!.Value, (ushort)s.Count))),
         (byte)Math.Clamp(Slot, 0, Inventory.HotbarSlots - 1), float.IsFinite(Health) ? Health : PlayerHealth.Max, Bed is [int x, int y, int z] ? (x, y, z) : null,
         [.. (Wear ?? []).Where(w => w.Value is > 0 and <= ushort.MaxValue && idOf(w.Key) != null).Select(w => new WireWear(idOf(w.Key)!.Value, (ushort)w.Value))],
         Food is { } food && float.IsFinite(food) ? food : PlayerHealth.Max);
+
+    // Something may lie by now where the things of a mod that came back used to be: those move into the backpack.
+    private static List<WireStack> OwnSlots(IEnumerable<WireStack> stacks)
+    {
+        var all = stacks.ToList();
+        var taken = all.Select(s => (int)s.Slot).ToHashSet();
+        var used = new HashSet<int>();
+        int free = Inventory.HotbarSlots;
+        var result = new List<WireStack>();
+        foreach (var stack in all)
+        {
+            if (used.Add(stack.Slot)) { result.Add(stack); continue; }
+            while (taken.Contains(free)) free++;
+            if (free >= Protocol.MaxStacks) break;
+            taken.Add(free);
+            result.Add(stack with { Slot = (ushort)free });
+        }
+        return result;
+    }
 }
 
 /// <summary>

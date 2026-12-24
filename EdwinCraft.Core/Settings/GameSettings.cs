@@ -148,6 +148,14 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     public bool Shine { get; set; } = true;
     /// <summary>PS1-style look: the world is drawn at 240 lines and shown with 15-bit color and ordered dithering.</summary>
     public bool RetroLook { get; set; }
+
+    /// <summary>Flickering film grain over the menus, as strong as the look of the UI has it.</summary>
+    public bool FilmGrain { get; set; } = true;
+
+    public const float MinUiSize = 1, MaxUiSize = 3;
+    /// <summary>How large the UI is drawn; whole and half steps keep its pixels sharp.</summary>
+    public float UiSize { get; private set; } = 1;
+    public void SetUiSize(float size) => UiSize = float.IsFinite(size) ? Math.Clamp(MathF.Round(size * 2) / 2, MinUiSize, MaxUiSize) : 1;
     /// <summary>Short sounds when blocks are broken or placed (silent when no audio device exists).</summary>
     public bool Sound { get; set; } = true;
     /// <summary>Calm background music now and then (needs <see cref="Sound"/>).</summary>
@@ -245,6 +253,8 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
                 Glow = this.Glow,
                 Shine = this.Shine,
                 RetroLook = this.RetroLook,
+                FilmGrain = this.FilmGrain,
+                UiSize = this.UiSize,
                 Sound = this.Sound,
                 Music = this.Music,
                 SoundVolume = this.SoundVolume,

@@ -123,10 +123,10 @@ internal sealed class WorldsPage(GameSettings settings, WorldLibrary library, Ac
         }
         if (row.Button(T("menu.worlds.rename")).Clicked) (_renaming, _deleting, _nameText) = (world.Directory, null, world.Name ?? "");
         if (row.Button(T("menu.worlds.delete")).Clicked) (_deleting, _renaming) = (world.Directory, null);
-        row.ColoredLabel(Color32.White, NameOf(world));
-        row.ColoredLabel(Color32.FromGray(150), T("menu.worlds.entry", world.Seed, world.LastPlayedUtc.ToLocalTime()));
+        row.ColoredLabel(UiTheme.Text, NameOf(world));
+        row.ColoredLabel(UiTheme.WeakText, T("menu.worlds.entry", world.Seed, world.LastPlayedUtc.ToLocalTime()));
         if (!world.CanFly) row.ColoredLabel(UiTheme.Info, T("world.mode.survival"));
-        if (world.Worldtype != settings.Worldtype) row.ColoredLabel(Color32.FromGray(150), T("menu.worlds.other_graph"));
+        if (world.Worldtype != settings.Worldtype) row.ColoredLabel(UiTheme.WeakText, T("menu.worlds.other_graph"));
     });
 
     private void Try(Func<bool> change)

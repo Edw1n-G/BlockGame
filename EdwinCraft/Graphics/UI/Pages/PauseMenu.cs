@@ -24,6 +24,7 @@ public sealed class PauseMenu(HudState hud, GameSettings settings) : IUiElement
     public Func<string, bool>? Teleport { get; init; }
     /// <summary>Changes how much the world hurts; null when that is not this player's choice.</summary>
     public Action<Difficulty>? SetDifficulty { get; init; }
+    private const float Width = 330;
     private string _teleportText = "";
     private bool _teleportFailed;
 
@@ -33,19 +34,24 @@ public sealed class PauseMenu(HudState hud, GameSettings settings) : IUiElement
     public void Draw(Context ctx)
     {
         new Egui.Containers.Area("PauseMenu")
-            .Anchor(Align2.CenterCenter, new EVec2(0, 0))
-            .Show(ctx, ui => new Egui.Containers.Frame { Fill = Color32.FromBlackAlpha(220), InnerMargin = Margin.Same(16) }
+            .At(UiTheme.Look.Places.PauseMenu)
+            .Show(ctx, ui => UiSkin.Window(16)
                 .Show(ui, menu =>
                 {
-                    menu.Heading(T("pause.title"));
-                    if (menu.Button(T("pause.resume")).Clicked) Resume?.Invoke();
-                    if (menu.Button(T("pause.main_menu")).Clicked) ReturnToMenu?.Invoke();
-                    if (menu.Button(T("pause.quit")).Clicked) Quit?.Invoke();
-                    menu.Separator();
-                    if (menu.Button(T("pause.goals")).Clicked) OpenGoals?.Invoke();
-                    if (menu.Button(T("pause.places")).Clicked) OpenPlaces?.Invoke();
-                    if (menu.Button(T("menu.settings")).Clicked) OpenSettings?.Invoke();
-                    if (menu.Button(T("pause.controls")).Clicked) OpenControls?.Invoke();
+                    menu.Label(new RichText(T("pause.title")).Font(UiTheme.TitleFont).Color(UiTheme.Title));
+                    Entry(menu, "pause.resume", Resume);
+                    Entry(menu, "pause.goals", OpenGoals);
+                    Entry(menu, "pause.places", OpenPlaces);
+                    Entry(menu, "menu.settings", OpenSettings);
+                    Entry(menu, "pause.controls", OpenControls);
+                    Entry(menu, "pause.main_menu", ReturnToMenu);
+                    Entry(menu, "pause.quit", Quit);
+
+                    static void Entry(Ui list, string key, Action? chosen)
+                    {
+                        if (MenuEntry.Draw(list, T(key), Width)) chosen?.Invoke();
+                    }
+
                     if (SetDifficulty != null)
                     {
                         menu.Separator();
@@ -61,7 +67,7 @@ public sealed class PauseMenu(HudState hud, GameSettings settings) : IUiElement
                             if (row.TextEditSingleline(ref _teleportText).Changed) _teleportFailed = false;
                             if (row.Button(T("pause.teleport.go")).Clicked) _teleportFailed = !Teleport(_teleportText);
                         });
-                        if (_teleportFailed) menu.ColoredLabel(Color32.FromRgb(255, 120, 120), T("pause.teleport.invalid"));
+                        if (_teleportFailed) menu.ColoredLabel(UiTheme.Bad, T("pause.teleport.invalid"));
                     }
                     if (hud.LiveTree is { } liveTree)
                     {

@@ -1,6 +1,6 @@
 # Mod packs
 
-A mod is a folder with a `mod.json`. It adds content (blocks, recipes, structures, characters, textures, sounds, texts and so on) and can change or remove content of the game and of other mods. Two examples that build on each other are in [mods-examples](mods-examples); the tests load them. Mods with code (C#) and mods that change the UI do not exist yet.
+A mod is a folder with a `mod.json`. It adds content (blocks, recipes, structures, characters, textures, sounds, texts and so on) and can change or remove content of the game and of other mods. Two examples that build on each other are in [mods-examples](mods-examples); the tests load them. Mods can also change how the UI looks. Mods with code (C#) do not exist yet.
 
 ## Where mods go
 
@@ -25,7 +25,7 @@ A mod is a folder with a `mod.json`. It adds content (blocks, recipes, structure
 
 - `id` (2 to 40 of `a-z 0-9 _ -`) is the namespace of the content: `Blocks/ruby.json` of the mod `gems` is the block `gems:ruby`. The folder may have any name.
 - `requires` names mods that must be there, `optional` those that may be missing. The mod loads after both. Versions are `{ "min", "max" }`, both inclusive and both optional, or just `"1.2"` for a lowest version. A highest version covers everything below it: `"max": "1.9"` admits 1.9.5 but not 1.10. An optional mod with a wrong version is a problem, too.
-- `side`: `both` (default), `client` (only looks and sounds: textures, sounds, music, texts, and how a block looks) or `server` (only characters and smelting). A client mod may be on one player's computer only; a dedicated server skips it. A server mod need not be on the players' computers.
+- `side`: `both` (default), `client` (only looks and sounds: textures, sounds, music, texts, the look of the UI, and how a block looks) or `server` (only characters and smelting). A client mod may be on one player's computer only; a dedicated server skips it. A server mod need not be on the players' computers.
 - Unknown fields are refused, so that a typo shows.
 
 ## Content
@@ -54,6 +54,21 @@ The folders are those of `Content/Core` (see section 6 of [Documentation.md](../
 - Any other file (`.png`, `.wav`) replaces the original.
 
 A change that finds nothing (the other mod was updated) does no harm; the page "Mods" shows a warning.
+
+## The look of the UI
+
+`Content/Core/Ui` holds everything the menus and the display in the game are drawn with. A mod changes it with files of the same name in `Changes/core/Ui`; `"side": "client"` is enough.
+
+- `theme.json`: `colors` (`"#rrggbb"` or `"#rrggbbaa"`), `fonts` (files in `Ui/Fonts`), `sizes` of text in points, `pixel` (how many points a pixel of the pictures is wide), `frame_corner` (the part of `frame.png` that is not stretched, in its pixels), `grain` and `vignette` (0 to 1), and `places`: which part of the screen something sticks to (`top_left`, `top`, `top_right`, `left`, `center`, `right`, `bottom_left`, `bottom`, `bottom_right`) and how far it is moved from there.
+
+  ```json
+  { "colors": { "title": "#3f8fd0" }, "places": { "minimap": { "anchor": "bottom_left", "x": 16, "y": -16 } } }
+  ```
+
+- Pictures of any size: `surface.png` (repeated behind menus), `frame.png` (its corners stay, its edges are stretched), `slot.png` and `slot_selected.png` (drawn 48 points wide), `highlight.png` (behind the chosen line), `title.png` (start menu, cut to fit the window), `vignette.png` and `grain.png` (repeated).
+- A new font lies in the mod's own `Ui/Fonts/` and is named in `theme.json`. Letters it lacks come from the built-in fonts.
+
+New pages and other parts need code, so they have to wait for mods with C#.
 
 ## Order and conflicts
 

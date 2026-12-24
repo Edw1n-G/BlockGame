@@ -10,8 +10,6 @@ internal sealed class ChatView(HudState hud) : IUiElement
 {
     private const float Width = 420, SecondsShown = 10, FadeSeconds = 1.5f;
     private const int LinesClosed = 6, LinesOpen = 14;
-    /// <summary>Room for the hotbar and the hearts below.</summary>
-    private const float FromBottom = 140;
 
     public void Draw(Context ctx)
     {
@@ -20,16 +18,16 @@ internal sealed class ChatView(HudState hud) : IUiElement
             .Where(l => chat.IsOpen || l.Age < SecondsShown).ToList();
         if (lines.Count == 0 && !chat.IsOpen) return;
         // Above the debug windows, which are on this side too.
-        new Egui.Containers.Area("chat").Anchor(Align2.LeftBottom, new EVec2(12, -FromBottom)).Order(Order.Foreground).Interactable(chat.IsOpen)
-            .Show(ctx, ui => new Egui.Containers.Frame { Fill = Color32.FromBlackAlpha(chat.IsOpen ? (byte)200 : (byte)110), InnerMargin = Margin.Same(6) }
+        new Egui.Containers.Area("chat").At(UiTheme.Look.Places.Chat).Order(Order.Foreground).Interactable(chat.IsOpen)
+            .Show(ctx, ui => UiTheme.ShadeFrame(6, chat.IsOpen ? 1 : 0.6f)
                 .Show(ui, box =>
                 {
                     box.SetMaxWidth(Width);
                     foreach (var line in lines)
                     {
-                        byte alpha = chat.IsOpen ? (byte)255 : (byte)(255 * Math.Clamp((SecondsShown - line.Age) / FadeSeconds, 0, 1));
-                        if (line.Name is { } name) box.ColoredLabel(Color32.FromRgbaUnmultiplied(240, 240, 240, alpha), $"{name}: {line.Text}");
-                        else box.ColoredLabel(Color32.FromRgbaUnmultiplied(235, 225, 170, alpha), line.Text);
+                        float opacity = chat.IsOpen ? 1 : (float)((SecondsShown - line.Age) / FadeSeconds);
+                        if (line.Name is { } name) box.ColoredLabel(UiTheme.Faded(UiTheme.Text, opacity), $"{name}: {line.Text}");
+                        else box.ColoredLabel(UiTheme.Faded(UiTheme.Accent, opacity), line.Text);
                     }
                     if (!chat.IsOpen) return;
                     string draft = chat.Draft;

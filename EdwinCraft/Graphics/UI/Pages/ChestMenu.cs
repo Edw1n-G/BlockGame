@@ -22,8 +22,8 @@ internal sealed class ChestMenu(HudState hud, SlotPainter slots, ItemInfo info, 
         if (hud.Chest is not { } chest || hud.Inventory is not { } inventory) return;
         _hand.Begin(ctx, chest.Contents);
         new Egui.Containers.Area("Chest")
-            .Anchor(Align2.CenterCenter, new EVec2(0, 0))
-            .Show(ctx, ui => new Egui.Containers.Frame { Fill = Color32.FromBlackAlpha(220), InnerMargin = Margin.Same(14) }
+            .At(UiTheme.Look.Places.Menus)
+            .Show(ctx, ui => UiSkin.Window(14)
                 .Show(ui, menu =>
                 {
                     MenuHeading.Draw(menu, T("chest.title"), T("inventory.hint"), bindings, Actions.ToggleInventory);

@@ -10,6 +10,8 @@ public static class ContentCheck
     public static void Run(ContentSet content)
     {
         CheckPictures(content);
+        // A server has no such files.
+        if (content.Named(UiLook.Kind, UiLook.FileName).Any()) CheckLook(content);
         var registry = new BlockRegistry();
         registry.InitializeHeadless(ContentFolders.Root);
         foreach (string role in new[] { BlockRoles.Dirt, BlockRoles.Grass, BlockRoles.Stone, BlockRoles.Snow }) registry.RequireRoleBlock(role);
@@ -22,6 +24,22 @@ public static class ContentCheck
         foreach (var file in Characters.CharacterModel.ContentFiles()) file.Read(text => Characters.CharacterModel.Parse(text, file.Name, Path.GetDirectoryName(file.Path)));
         foreach (var file in content.Files(Vegetation.TreeSpecies.Folder)) file.Read(text => Vegetation.TreeSpecies.Parse(file.Name, text));
     }
+
+    private static void CheckLook(ContentSet content)
+    {
+        var look = UiLook.Load(content);
+        foreach (string picture in UiLook.Pictures.Select(name => UiLook.PictureOf(content, name)))
+            if (SizeOf(picture) == null) throw new InvalidDataException($"{picture} is no PNG picture");
+        foreach (string font in look.Fonts.All.Select(name => UiLook.FontOf(content, name)))
+        {
+            Span<byte> head = stackalloc byte[4];
+            using var stream = File.OpenRead(font);
+            stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
+            if (!head.SequenceEqual(TrueType) && !head.SequenceEqual("OTTO"u8)) throw new InvalidDataException($"{font} is no TrueType or OpenType font");
+        }
+    }
+
+    private static ReadOnlySpan<byte> TrueType => [0, 1, 0, 0];
 
     // All block pictures go into one texture array, so they must have one size.
     private static void CheckPictures(ContentSet content)

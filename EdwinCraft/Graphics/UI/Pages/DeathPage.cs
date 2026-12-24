@@ -19,7 +19,7 @@ internal sealed class DeathPage(DamageCause cause, double secondsAlive, bool has
         ui.AddSpace(ui.AvailableHeight * 0.25f);
         ui.VerticalCentered(page =>
         {
-            page.Label(new RichText(T("hud.died")).Size(34).Color(UiTheme.Bad));
+            page.Label(new RichText(T("hud.died")).Font(UiTheme.TitleFont).Color(UiTheme.Title));
             page.AddSpace(6);
             page.ColoredLabel(UiTheme.Text, Reason(cause));
             page.ColoredLabel(UiTheme.WeakText, T("death.lived", GoalsPage.PlayTime(secondsAlive)));

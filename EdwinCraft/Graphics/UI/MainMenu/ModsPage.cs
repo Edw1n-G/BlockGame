@@ -48,7 +48,7 @@ internal sealed class ModsPage(GameSettings settings) : IUiPage
             {
                 bool enabled = mod.Enabled;
                 if (row.Checkbox(ref enabled, "").Changed) _change = () => Enable(mod.Id, enabled);
-                row.ColoredLabel(mod.Loaded ? Color32.White : UiTheme.WeakText, mod.Manifest.Name);
+                row.ColoredLabel(mod.Loaded ? UiTheme.Text : UiTheme.WeakText, mod.Manifest.Name);
                 row.ColoredLabel(UiTheme.WeakText, mod.Manifest.Version.Text);
                 if (mod.Manifest.Authors.Count > 0) row.ColoredLabel(UiTheme.WeakText, T("menu.mods.by", string.Join(", ", mod.Manifest.Authors)));
                 row.ColoredLabel(UiTheme.Info, T(SideKey(mod.Manifest.Side)));

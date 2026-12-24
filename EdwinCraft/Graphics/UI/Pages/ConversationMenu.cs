@@ -27,8 +27,8 @@ internal sealed class ConversationMenu(HudState hud, BlockRegistry registry, Hot
     {
         if (hud.Conversation is not { } talk) return;
         new Egui.Containers.Area("Conversation")
-            .Anchor(Align2.CenterCenter, new EVec2(0, -40))
-            .Show(ctx, ui => new Egui.Containers.Frame { Fill = Color32.FromBlackAlpha(220), InnerMargin = Margin.Same(14) }
+            .At(UiTheme.Look.Places.Menus)
+            .Show(ctx, ui => UiSkin.Window(14)
                 .Show(ui, menu =>
                 {
                     menu.SetWidth(Width);

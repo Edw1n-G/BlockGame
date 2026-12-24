@@ -28,10 +28,8 @@ internal static class LanguageFonts
         try
         {
             ctx.AddFont(new FontInsert($"{language}/{Path.GetFileName(file)}", FontData.FromOwned([.. File.ReadAllBytes(file)]),
-            [
-                default(InsertFontFamily) with { Family = new FontFamily.Proportional(), Priority = FontPriority.Lowest },
-                default(InsertFontFamily) with { Family = new FontFamily.Monospace(), Priority = FontPriority.Lowest },
-            ]));
+                [.. UiTheme.Families.Append(new FontFamily.Proportional()).Append(new FontFamily.Monospace())
+                    .Select(family => default(InsertFontFamily) with { Family = family, Priority = FontPriority.Lowest })]));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

@@ -42,6 +42,7 @@ These are the coding constraints for EdwinCraft. See [Documentation.md](Document
 - **Action-Based Input**: Do not map raw Silk.NET inputs manually. Bind C# Actions to keys in `InputManager` (e.g., `inputManager.SetActionBindings(Actions.ToggleDebugCamera, callback)`).
 - **UI text**: Never write player-facing text as a literal. Add a key to `Content/Core/Text/de.json` and show it with `UiText.T("key")`. Logs and exception messages are English literals.
 - **GUI**: We use Egui.NET via `GameEguiIntegration` and the package Silk integration. Draw UI in `_uiIntegration.Run(ctx => Draw(ctx))` during the active state's Render pass. While playing it runs only 30 times per second, not every frame.
+- **UI look**: No colors, fonts, frames or screen positions in UI code: take them from `UiTheme` and `UiSkin`, which read `Content/Core/Ui` so that mods can change them.
 - **UI structure**: One class per part: an `IUiElement` for a panel, window or HUD display, an `IUiPage` opened through `PageStack` for a full-screen page. `UIManager` and `Menu` only choose what is shown. Keep state and rules that need no drawing in their own testable class (like `BindingEditor` for `ControlsPage`).
 
 ## Verification and performance work

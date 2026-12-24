@@ -76,6 +76,11 @@ public sealed class HudState
     /// <summary>The conversation shown instead of the pause menu; null for none.</summary>
     public Pages.ConversationView? Conversation { get; set; }
 
+    /// <summary>Whether the game is paused by its own menu and not by another one.</summary>
+    public bool PauseMenuOpen => Paused && !CraftingOpen && !InventoryOpen && Chest == null && Conversation == null && Chat is not { IsOpen: true };
+    /// <summary>Whether the bar is on the screen: the inventory, the chest and the furnace show it themselves, the pause menu needs the room.</summary>
+    public bool BarShown => !InventoryOpen && Chest == null && !PauseMenuOpen;
+
     /// <summary>The chat while playing on a server; null in single player.</summary>
     public Systems.Chat? Chat { get; set; }
 

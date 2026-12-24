@@ -5,6 +5,7 @@ using EdwinCraft.Graphics.Vulkan;
 using Egui;
 using Egui.Epaint;
 using Egui.Silk.NET;
+using Egui.Viewport;
 using Silk.NET.Input;
 using Silk.NET.Vulkan;
 using Silk.NET.Windowing;
@@ -31,12 +32,52 @@ public sealed class EguiPainter : SilkIntegration
     private readonly List<(Rect Clip, Mesh Mesh)> _drawn = [];
     private readonly List<TextureId> _unused = [];
     private float _scale = 1;
+    private readonly IWindow _window;
+    private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
+    private bool _focused = true;
 
     public EguiPainter(Gpu gpu, Context context, IWindow window, IInputContext input) : base(context, window, input)
     {
         _gpu = gpu;
+        _window = window;
+        window.FocusChanged += OnFocus;
         _shader = new Vulkan.Shader(gpu, Vulkan.Shader.PathOf("ui.vert"), Vulkan.Shader.PathOf("ui.frag"));
     }
+
+    /// <summary>The window's size in points of a UI of the normal size.</summary>
+    public Vector2 WindowPoints => new Vector2(_window.Size.X, _window.Size.Y) / SystemScale;
+
+    /// <summary>
+    /// The package's own Run with a UI that is <paramref name="scale"/> times as large. Egui's zoom does not do for that,
+    /// because the package would go on telling it the size of the window in points of the normal size.
+    /// </summary>
+    public void Run(Action<Ui> draw, float scale)
+    {
+        if (_window.Size.X <= 0 || _window.Size.Y <= 0) return; // Minimized.
+        var points = WindowPoints / scale;
+        _rawInput.ViewportId = ViewportId.Root;
+        _rawInput.Focused = _focused;
+        _rawInput.Time = _clock.Elapsed.TotalSeconds;
+        _rawInput.ScreenRect = Rect.FromMinSize(new EPos2(0, 0), new EVec2(points.X, points.Y));
+        _rawInput.Viewports = _rawInput.Viewports.SetItem(ViewportId.Root, new ViewportInfo
+        {
+            Title = _window.Title,
+            Events = [],
+            NativePixelsPerPoint = SystemScale * scale * _window.FramebufferSize.X / _window.Size.X,
+            Focused = _focused,
+            InnerRect = _rawInput.ScreenRect
+        });
+        DrawOutput(EguiContext.Run(_rawInput, draw));
+        _rawInput = new RawInput();
+    }
+
+    // How large Windows shows things on this screen. The package divides places of the mouse by it.
+    private float SystemScale => _window.Native?.Win32 is { } window ? GetDpiForWindow(window.Hwnd) / 96f : 1;
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(nint window);
+
+    private void OnFocus(bool focused) => _focused = focused;
 
     protected override void DrawOutput(in FullOutput output)
     {
@@ -103,6 +144,7 @@ public sealed class EguiPainter : SilkIntegration
 
     public override void Dispose()
     {
+        _window.FocusChanged -= OnFocus;
         foreach (var texture in _textures.Values) texture.Dispose();
         _textures.Clear();
         _shader.Dispose();

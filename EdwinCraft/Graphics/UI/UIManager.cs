@@ -59,8 +59,7 @@ public sealed class UIManager
         _debug =
         [
             new ThroughputView(engine.ChunkProvider),
-            new EngineSettingsWindow(hud, settings, requestor, setTimeOfDay),
-            new PlayerSettingsWindow(settings),
+            new DebugToolsWindow(hud, settings, requestor, setTimeOfDay),
             new PlayerInformationView(hud, settings, bindings),
         ];
     }
@@ -88,7 +87,7 @@ public sealed class UIManager
         if (_hud.HasPlayer)
             _minimap.Draw(ctx, _engine.World, _engine.BlockRegistry, _hud.PlayerPosition, _hud.PlayerFront);
 
-        // F3 hides the debug overlays (throughput, settings windows, player information).
+        // F3 hides the debug overlays (throughput, tools, player information).
         if (!ShowDebugUi) return;
         foreach (var element in _debug) element.Draw(ctx);
     }

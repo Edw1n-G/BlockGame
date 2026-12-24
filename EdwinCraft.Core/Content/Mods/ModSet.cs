@@ -78,7 +78,30 @@ public sealed class ModSet
     /// <summary>All mods: the loaded ones in loading order, then the others by id.</summary>
     public IReadOnlyList<ModEntry> Mods { get; }
 
-    private ModSet(ContentSet content, IReadOnlyList<ModEntry> mods) => (Content, Mods) = (content, mods);
+    private readonly string? _settingsFolder;
+
+    private ModSet(ContentSet content, IReadOnlyList<ModEntry> mods, string? settingsFolder) => (Content, Mods, _settingsFolder) = (content, mods, settingsFolder);
+
+    /// <summary>
+    /// Writes what the player chose for this mod's settings. The content in use keeps the old values until the mods are
+    /// loaded again. False (and logged) when it cannot be written.
+    /// </summary>
+    public bool TrySaveSettings(ModEntry mod)
+    {
+        if (_settingsFolder == null) return false;
+        try
+        {
+            mod.Settings.SaveChoices(ChoicesPath(_settingsFolder, mod.Id));
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"[Mods] Could not save the settings of {mod.Id}: {e.Message}");
+            return false;
+        }
+    }
+
+    private static string ChoicesPath(string folder, string id) => Path.Combine(folder, id + ".json");
 
     /// <param name="check">Tries to use the content and throws when something in it is wrong.</param>
     public static ModSet Load(string root, ModOptions options, Action<ContentSet>? check = null)
@@ -100,7 +123,7 @@ public sealed class ModSet
                     mod.Loaded = ordered.Contains(mod);
                     mod.Warnings = [.. content.Warnings.Where(w => w.Mod == mod.Id).Select(w => w.Text)];
                 }
-                return new ModSet(content, [.. ordered, .. mods.Except(ordered).OrderBy(m => m.Id, StringComparer.Ordinal)]);
+                return new ModSet(content, [.. ordered, .. mods.Except(ordered).OrderBy(m => m.Id, StringComparer.Ordinal)], options.SettingsFolder);
             }
             catch (ModException e) when (ordered.Find(m => m.Id == e.Mod) is { } mod) { mod.Problem = new(ModProblemKind.Broken, e.Message); }
             catch (Exception) when (ordered.Count > 0)
@@ -135,7 +158,7 @@ public sealed class ModSet
             mod.Enabled = options.Disabled?.Contains(mod.Id) != true;
             mod.ForThisSide = !(options.DedicatedServer && mod.Manifest.Side == ModSide.Client);
             if (mod.Problem == null && !byId.TryAdd(mod.Id, mod)) mod.Problem = new(ModProblemKind.Duplicate, mod.Id);
-            if (options.SettingsFolder is { } settings && mod.Problem == null) mod.Settings.LoadChoices(Path.Combine(settings, mod.Id + ".json"));
+            if (options.SettingsFolder is { } settings && mod.Problem == null) mod.Settings.LoadChoices(ChoicesPath(settings, mod.Id));
         }
         return mods;
     }

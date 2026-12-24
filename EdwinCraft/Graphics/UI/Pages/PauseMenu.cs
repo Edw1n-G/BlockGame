@@ -13,6 +13,8 @@ public sealed class PauseMenu(HudState hud, GameSettings settings) : IUiElement
     public Action? ShowWorldGraph { get; init; }
     /// <summary>Opens the controls page.</summary>
     public Action? OpenControls { get; init; }
+    /// <summary>Opens the settings page.</summary>
+    public Action? OpenSettings { get; init; }
     /// <summary>Opens the page with goals and statistics.</summary>
     public Action? OpenGoals { get; init; }
     /// <summary>Opens the list of places.</summary>
@@ -42,6 +44,7 @@ public sealed class PauseMenu(HudState hud, GameSettings settings) : IUiElement
                     menu.Separator();
                     if (menu.Button(T("pause.goals")).Clicked) OpenGoals?.Invoke();
                     if (menu.Button(T("pause.places")).Clicked) OpenPlaces?.Invoke();
+                    if (menu.Button(T("menu.settings")).Clicked) OpenSettings?.Invoke();
                     if (menu.Button(T("pause.controls")).Clicked) OpenControls?.Invoke();
                     if (SetDifficulty != null)
                     {

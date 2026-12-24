@@ -67,6 +67,8 @@ An optional `settings.json` describes what the player may choose:
 { "veins": { "type": "number", "name": "Ruby veins", "description": "Per chunk.", "default": 2, "min": 0.5, "max": 8, "step": 0.5 } }
 ```
 
+The player changes them in the settings, tab "Mods", in the start menu and in the game; the game draws that tab from this file. A change counts for the next world that is opened. `Text/<language>.json` of the mod can translate a setting: `mod.<id>.<key>` for the name, with `.hint` for the description and `.<choice>` for a choice.
+
 Types are `bool`, `number` (`min`, `max`, `step`), `choice` (`choices`) and `text`. All JSON files of the mod use a value with `{ "setting": "veins" }` in its place. The choices are kept apart from the mod in `mod-settings/<id>.json` (beside `mods/`), as `{ "veins": 3 }`, so an update does not lose them. On a server everybody needs the same values, except for settings with `"personal": true`.
 
 ## Mistakes and missing mods

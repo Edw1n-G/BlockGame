@@ -47,6 +47,7 @@ public static class ContentFolders
         string root = Path.GetFullPath(Root);
         var set = ModSet.Load(root, options, content => Using(content, () => ContentCheck.Run(content)));
         lock (Gate) _mods = (root, set);
+        Outdated = false;
         foreach (var mod in set.Mods)
         {
             if (mod.Loaded) Console.WriteLine($"[Mods] Loaded {mod.Id} {mod.Manifest.Version}");
@@ -56,6 +57,9 @@ public static class ContentFolders
         foreach (var conflict in set.Content.Conflicts) Console.Error.WriteLine($"[Mods] {conflict.Winner} and {conflict.Loser} both change {conflict.What}; {conflict.Winner} wins");
         return set;
     }
+
+    /// <summary>Set when something about the mods was changed while a world was open; the start menu then calls <see cref="UseMods"/>.</summary>
+    public static bool Outdated { get; set; }
 
     /// <summary>Runs <paramref name="action"/> as if this were the content in use, on this thread only.</summary>
     internal static void Using(ContentSet content, Action action)

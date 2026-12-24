@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Common;
@@ -33,6 +34,10 @@ public sealed class SunShadows : IDisposable
     private const float AnchorDistance = 128;
     private Vector3 _player;
     private SceneLight? _light;
+    /// <summary>Seconds the shadows take to appear, all together, once everything that casts one is there.</summary>
+    private const float FadeSeconds = 0.5f;
+    private float _shown; // 0 to 1
+    private long _lastUpdate;
     /// <summary>How far around the player shadows are seen, in blocks.</summary>
     public float Reach { get; private set; }
 
@@ -51,16 +56,21 @@ public sealed class SunShadows : IDisposable
     {
         _scene.Compact();
         culler.WantsDrawn = radius > 0;
-        light.SunShadow = radius > 0 ? SceneLight.ShadeAt(time, rain) : 0;
+        light.SunShadow = 0;
+        float seconds = (float)Stopwatch.GetElapsedTime(_lastUpdate).TotalSeconds;
+        _lastUpdate = Stopwatch.GetTimestamp();
         if (radius <= 0)
         {
             _chunks.Clear();
+            _shown = 0;
             return;
         }
         (_player, _light, Reach) = (player, light, radius);
         if (_anchor is not { } anchor || Vector3.Distance(anchor.Position, player) > AnchorDistance) _anchor = anchor = CameraOrigin.From(player);
         _chunks.Update(provider, culler, player, anchor);
         light.FarPlantShadows = float.MaxValue;
+        if (_chunks.Complete) _shown = Math.Min(_shown + seconds / FadeSeconds, 1);
+        light.SunShadow = SceneLight.ShadeAt(time, rain) * _shown;
         if (light.SunShadow <= 0) return; // At night the chunks are kept for the morning.
         light.ShadowCenter = origin.Relative(player);
         light.ShadowOrigin = -origin.Relative(anchor.Position);

@@ -21,17 +21,20 @@ public readonly record struct GpuTimes(double? Frame, double? Shadows, double? T
 
 /// <summary>
 /// Measures how long the graphics card takes for the parts of a frame, for the debug overlay. The times of a frame are
-/// read when the next one starts, which waits for the card anyway. Main thread only.
+/// read when its stamps are used again, which waits for the card anyway. Main thread only.
 /// </summary>
 /// <param name="now">Clock in seconds.</param>
 internal sealed class GpuPartTimer(ITimeStamps stamps, Func<double> now) : IDisposable
 {
     private const int Parts = (int)GpuPart.Objects + 1;
-    /// <summary>Stamps it needs: before and after each part.</summary>
-    public const uint Slots = Parts * 2;
+    /// <summary>Stamps it needs: before and after each part, for every frame in flight.</summary>
+    public const uint Slots = SlotsPerFrame * Gpu.FramesInFlight;
+    private const uint SlotsPerFrame = Parts * 2;
     private readonly double[] _sums = new double[Parts];
     private readonly int[] _counts = new int[Parts];
-    private readonly bool[] _stopped = new bool[Parts];
+    // The parts each frame in flight has stamps of.
+    private readonly bool[,] _stopped = new bool[Gpu.FramesInFlight, Parts];
+    private uint _frame;
     private double _since = now();
     private bool _measuring;
 
@@ -42,7 +45,8 @@ internal sealed class GpuPartTimer(ITimeStamps stamps, Func<double> now) : IDisp
     public void BeginFrame(bool wanted)
     {
         if (!stamps.Supported) return;
-        if (_measuring) ReadLastFrame();
+        _frame = (_frame + 1) % Gpu.FramesInFlight;
+        ReadFrame();
         _measuring = wanted;
         if (!wanted)
         {
@@ -55,30 +59,32 @@ internal sealed class GpuPartTimer(ITimeStamps stamps, Func<double> now) : IDisp
             Latest = new(Average(GpuPart.Frame), Average(GpuPart.Shadows), Average(GpuPart.Terrain), Average(GpuPart.Grass), Average(GpuPart.Objects));
             Clear();
         }
-        stamps.Reset(0, Slots);
+        stamps.Reset(_frame * SlotsPerFrame, SlotsPerFrame);
         Start(GpuPart.Frame);
     }
 
     public void Start(GpuPart part)
     {
-        if (_measuring) stamps.Stamp((uint)part * 2);
+        if (_measuring) stamps.Stamp(SlotOf((int)part));
     }
 
     public void Stop(GpuPart part)
     {
         if (!_measuring) return;
-        stamps.Stamp((uint)part * 2 + 1);
-        _stopped[(int)part] = true;
+        stamps.Stamp(SlotOf((int)part) + 1);
+        _stopped[_frame, (int)part] = true;
     }
 
-    private void ReadLastFrame()
+    private uint SlotOf(int part) => _frame * SlotsPerFrame + (uint)part * 2;
+
+    private void ReadFrame()
     {
         stamps.BeginFrame();
         for (int part = 0; part < Parts; part++)
         {
-            if (!_stopped[part]) continue;
-            _stopped[part] = false;
-            _sums[part] += stamps.Nanoseconds((uint)part * 2) / 1_000_000d;
+            if (!_stopped[_frame, part]) continue;
+            _stopped[_frame, part] = false;
+            _sums[part] += stamps.Nanoseconds(SlotOf(part)) / 1_000_000d;
             _counts[part]++;
         }
     }

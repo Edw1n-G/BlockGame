@@ -201,6 +201,7 @@
   "info.block": "Block (1-9, wheel):",
   "info.chunk": "Chunk:",
   "info.clear": "Clear",
+  "info.cpu_ms": "CPU ms (1s):",
   "info.density_aim": "Density at aim:",
   "info.density_here": "Density here:",
   "info.flying": "Flying",

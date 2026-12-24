@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using Silk.NET.Core.Contexts;
 using Silk.NET.Vulkan;
@@ -9,7 +10,8 @@ namespace EdwinCraft.Graphics.Vulkan;
 /// The graphics card as the game uses it: uploads, compute and draws are recorded in the order they are called and
 /// sent off once per frame. Kept simple on purpose:
 /// <list type="bullet">
-/// <item>One frame is in flight. A new one starts by waiting for the last, so memory freed or written then is safe.</item>
+/// <item>The card works on one frame while the next is recorded. Recording waits for the frame before the last, and only
+/// then is what that one used freed or written again (<see cref="FrameSlot"/>). On the card the frames follow each other.</item>
 /// <item>Every change between copying, computing and drawing waits for everything before it (one coarse barrier), and so
 /// does each copy and dispatch. Nothing has to declare what it reads or writes.</item>
 /// <item>The game draws into <see cref="Screen"/>; <see cref="EndFrame"/> copies that to the window.</item>
@@ -18,14 +20,28 @@ namespace EdwinCraft.Graphics.Vulkan;
 /// </summary>
 public sealed unsafe class Gpu : IDisposable
 {
-    private readonly CommandPool _pool;
-    private readonly CommandBuffer _commands;
-    private readonly Fence _fence;
+    /// <summary>What a frame needs for itself until the card is done with it.</summary>
+    private sealed class FrameSlot
+    {
+        public CommandPool Pool;
+        public CommandBuffer Commands;
+        public Fence Fence;
+        public UploadArena Uploads = null!;
+        /// <summary>What to do once the card is done.</summary>
+        public List<Action> After = [];
+        public long Frame;
+        public bool Submitted;
+    }
+
+    /// <summary>Frames that are recorded or on the card at the same time.</summary>
+    internal const int FramesInFlight = 2;
+    private readonly FrameSlot[] _slots;
+    // Of the frame being recorded, or of the last one.
+    private FrameSlot _slot;
     private readonly Swapchain? _swapchain;
-    private readonly UploadArena _uploads;
     private readonly Dictionary<Sampling, Sampler> _samplers = [];
-    private List<Action> _afterFrame = [], _running = [];
-    private bool _recording, _submitted, _rendering;
+    private List<Action> _running = [];
+    private bool _recording, _rendering;
     private RenderTarget? _target;
     private Vector4? _clearColor;
     private float? _clearDepth;
@@ -46,6 +62,9 @@ public sealed unsafe class Gpu : IDisposable
     /// <summary>Number of the newest frame the card has finished.</summary>
     public long FinishedFrame { get; private set; }
 
+    /// <summary>Clock ticks spent waiting for the card or the screen since the start.</summary>
+    public long WaitedTicks { get; private set; }
+
     /// <summary>Textures by the sampler's name for shaders that were not given one of their own.</summary>
     public Dictionary<string, GpuTexture> SharedTextures { get; } = new(StringComparer.Ordinal);
 
@@ -65,18 +84,25 @@ public sealed unsafe class Gpu : IDisposable
     {
         Device = new VulkanDevice(window);
         Memory = new GpuMemory(Device);
-        var poolInfo = new CommandPoolCreateInfo { SType = StructureType.CommandPoolCreateInfo, QueueFamilyIndex = Device.QueueFamily };
-        VulkanDevice.Check(Vk.CreateCommandPool(Device.Device, &poolInfo, null, out _pool));
-        var commandInfo = new CommandBufferAllocateInfo
-        {
-            SType = StructureType.CommandBufferAllocateInfo, CommandPool = _pool, Level = CommandBufferLevel.Primary, CommandBufferCount = 1
-        };
-        VulkanDevice.Check(Vk.AllocateCommandBuffers(Device.Device, &commandInfo, out _commands));
-        var fenceInfo = new FenceCreateInfo { SType = StructureType.FenceCreateInfo };
-        VulkanDevice.Check(Vk.CreateFence(Device.Device, &fenceInfo, null, out _fence));
-        _uploads = new UploadArena(this);
+        _slots = [.. Enumerable.Range(0, FramesInFlight).Select(_ => CreateSlot())];
+        _slot = _slots[0];
         if (window != null) _swapchain = new Swapchain(Device);
         if (Device.HasRayQueries) Rays = new RayScene(this);
+    }
+
+    private FrameSlot CreateSlot()
+    {
+        var slot = new FrameSlot { Uploads = new UploadArena(this) };
+        var poolInfo = new CommandPoolCreateInfo { SType = StructureType.CommandPoolCreateInfo, QueueFamilyIndex = Device.QueueFamily };
+        VulkanDevice.Check(Vk.CreateCommandPool(Device.Device, &poolInfo, null, out slot.Pool));
+        var commandInfo = new CommandBufferAllocateInfo
+        {
+            SType = StructureType.CommandBufferAllocateInfo, CommandPool = slot.Pool, Level = CommandBufferLevel.Primary, CommandBufferCount = 1
+        };
+        VulkanDevice.Check(Vk.AllocateCommandBuffers(Device.Device, &commandInfo, out slot.Commands));
+        var fenceInfo = new FenceCreateInfo { SType = StructureType.FenceCreateInfo };
+        VulkanDevice.Check(Vk.CreateFence(Device.Device, &fenceInfo, null, out slot.Fence));
+        return slot;
     }
 
     // ---- Frames ----
@@ -109,8 +135,11 @@ public sealed unsafe class Gpu : IDisposable
     public void EndFrame()
     {
         FinishDrawing();
-        Record(); // Also when nothing was drawn: the last frame must be done with the semaphore of the window's picture.
-        if (_swapchain == null || !_swapchain.Acquire(new(Screen.Width, Screen.Height)))
+        Record(); // Also when nothing was drawn: the frame whose semaphore is used again must be done.
+        long start = Stopwatch.GetTimestamp();
+        bool show = _swapchain?.Acquire(new(Screen.Width, Screen.Height), (int)(Frame % FramesInFlight)) == true;
+        WaitedTicks += Stopwatch.GetTimestamp() - start;
+        if (!show)
         {
             Submit(show: false);
             return;
@@ -121,10 +150,12 @@ public sealed unsafe class Gpu : IDisposable
         var region = new ImageBlit { SrcSubresource = Screen.Color.Level(0, 0, 1), DstSubresource = new(ImageAspectFlags.ColorBit, 0, 0, 1) };
         region.SrcOffsets[1] = new((int)Screen.Width, (int)Screen.Height, 1);
         region.DstOffsets[1] = new((int)_swapchain.Size.Width, (int)_swapchain.Size.Height, 1);
-        Vk.CmdBlitImage(commands, Screen.Color.Handle, ImageLayout.General, _swapchain.Image, ImageLayout.TransferDstOptimal, 1, &region, Filter.Nearest);
+        Vk.CmdBlitImage(commands, Screen.Color.Handle, ImageLayout.General, _swapchain!.Image, ImageLayout.TransferDstOptimal, 1, &region, Filter.Nearest);
         SwapchainBarrier(ImageLayout.TransferDstOptimal, ImageLayout.PresentSrcKhr);
         Submit(show: true);
+        start = Stopwatch.GetTimestamp();
         _swapchain.Present();
+        WaitedTicks += Stopwatch.GetTimestamp() - start;
     }
 
     /// <summary>Sends off everything recorded and waits until the card has done it.</summary>
@@ -132,37 +163,40 @@ public sealed unsafe class Gpu : IDisposable
     {
         FinishDrawing();
         if (_recording) Submit(show: false);
-        WaitForCard();
+        foreach (var slot in _slots) WaitFor(slot);
     }
 
     /// <summary>Runs <paramref name="action"/> once the card has finished what is recorded so far: the place to free things.</summary>
-    public void AfterFrame(Action action) => _afterFrame.Add(action);
+    public void AfterFrame(Action action) => _slot.After.Add(action);
 
     /// <summary>The command buffer, started if this is the first use since the last frame was sent off.</summary>
     internal CommandBuffer Record()
     {
-        if (_recording) return _commands;
-        WaitForCard();
-        (_running, _afterFrame) = (_afterFrame, _running);
+        if (_recording) return _slot.Commands;
+        _slot = _slots[(Frame + 1) % FramesInFlight];
+        WaitFor(_slot);
+        (_running, _slot.After) = (_slot.After, _running);
         foreach (var action in _running) action();
         _running.Clear();
-        _uploads.Reset();
-        VulkanDevice.Check(Vk.ResetCommandPool(Device.Device, _pool, 0));
+        _slot.Uploads.Reset();
+        VulkanDevice.Check(Vk.ResetCommandPool(Device.Device, _slot.Pool, 0));
         var info = new CommandBufferBeginInfo { SType = StructureType.CommandBufferBeginInfo, Flags = CommandBufferUsageFlags.OneTimeSubmitBit };
-        VulkanDevice.Check(Vk.BeginCommandBuffer(_commands, &info));
+        VulkanDevice.Check(Vk.BeginCommandBuffer(_slot.Commands, &info));
         _recording = _areaChanged = true;
-        Frame++;
-        return _commands;
+        _slot.Frame = ++Frame;
+        return _slot.Commands;
     }
 
-    private void WaitForCard()
+    private void WaitFor(FrameSlot slot)
     {
-        if (!_submitted) return;
-        var fence = _fence;
+        if (!slot.Submitted) return;
+        var fence = slot.Fence;
+        long start = Stopwatch.GetTimestamp();
         VulkanDevice.Check(Vk.WaitForFences(Device.Device, 1, &fence, true, ulong.MaxValue));
+        WaitedTicks += Stopwatch.GetTimestamp() - start;
         VulkanDevice.Check(Vk.ResetFences(Device.Device, 1, &fence));
-        _submitted = false;
-        FinishedFrame = Frame;
+        slot.Submitted = false;
+        FinishedFrame = Math.Max(FinishedFrame, slot.Frame);
     }
 
     private void Submit(bool show)
@@ -182,9 +216,9 @@ public sealed unsafe class Gpu : IDisposable
             info.PWaitSemaphoreInfos = &wait;
             info.PSignalSemaphoreInfos = &signal;
         }
-        VulkanDevice.Check(Vk.QueueSubmit2(Device.Queue, 1, &info, _fence));
+        VulkanDevice.Check(Vk.QueueSubmit2(Device.Queue, 1, &info, _slot.Fence));
         _recording = false;
-        _submitted = true;
+        _slot.Submitted = true;
     }
 
     // ---- Uploads, copies and compute ----
@@ -194,7 +228,7 @@ public sealed unsafe class Gpu : IDisposable
     {
         Record();
         ulong size = (ulong)data.Length * (ulong)sizeof(T);
-        var slice = _uploads.Allocate(Math.Max(size, 4), out byte* pointer);
+        var slice = _slot.Uploads.Allocate(Math.Max(size, 4), out byte* pointer);
         data.CopyTo(new Span<T>(pointer, data.Length));
         return slice;
     }
@@ -430,7 +464,7 @@ public sealed unsafe class Gpu : IDisposable
     private void EndRendering()
     {
         if (!_rendering) return;
-        Vk.CmdEndRendering(_commands);
+        Vk.CmdEndRendering(_slot.Commands);
         _rendering = false;
     }
 
@@ -476,11 +510,11 @@ public sealed unsafe class Gpu : IDisposable
             DstStageMask = stages, DstAccessMask = access
         };
         var info = new DependencyInfo { SType = StructureType.DependencyInfo, MemoryBarrierCount = 1, PMemoryBarriers = &barrier };
-        Vk.CmdPipelineBarrier2(_commands, &info);
+        Vk.CmdPipelineBarrier2(_slot.Commands, &info);
     }
 
     private void SwapchainBarrier(ImageLayout from, ImageLayout to) =>
-        ImageBarrier(_commands, _swapchain!.Image, from, to, new(ImageAspectFlags.ColorBit, 0, 1, 0, 1));
+        ImageBarrier(_slot.Commands, _swapchain!.Image, from, to, new(ImageAspectFlags.ColorBit, 0, 1, 0, 1));
 
     private void ImageBarrier(CommandBuffer commands, Image image, ImageLayout from, ImageLayout to, ImageSubresourceRange range)
     {
@@ -516,16 +550,19 @@ public sealed unsafe class Gpu : IDisposable
         _target = null;
         Screen?.DisposeTextures();
         Rays?.Dispose();
-        _uploads.Dispose();
-        while (_afterFrame.Count > 0)
+        foreach (var slot in _slots) slot.Uploads.Dispose();
+        while (_slots.FirstOrDefault(s => s.After.Count > 0) is { } slot)
         {
-            (_running, _afterFrame) = (_afterFrame, []);
+            (_running, slot.After) = (slot.After, []);
             foreach (var action in _running) action();
         }
         foreach (var sampler in _samplers.Values) Vk.DestroySampler(Device.Device, sampler, null);
         _swapchain?.Dispose();
-        Vk.DestroyFence(Device.Device, _fence, null);
-        Vk.DestroyCommandPool(Device.Device, _pool, null);
+        foreach (var slot in _slots)
+        {
+            Vk.DestroyFence(Device.Device, slot.Fence, null);
+            Vk.DestroyCommandPool(Device.Device, slot.Pool, null);
+        }
         Memory.Dispose();
         Device.Dispose();
     }

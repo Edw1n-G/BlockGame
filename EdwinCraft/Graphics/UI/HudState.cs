@@ -19,6 +19,8 @@ public sealed class HudState
     public double FrameMilliseconds { get; set; }
     /// <summary>Longest gap between two frames in the last second: shows hitches that the average hides.</summary>
     public double WorstFrameMilliseconds { get; set; }
+    /// <summary>Time of a frame the main thread worked, without waiting for the card, the screen or the frame cap.</summary>
+    public double CpuMilliseconds { get; set; }
     /// <summary>Time the graphics card works on a frame; null when it is not measured.</summary>
     public GpuTimes? GpuTimes { get; set; }
 

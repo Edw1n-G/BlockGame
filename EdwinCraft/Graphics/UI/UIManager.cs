@@ -27,6 +27,7 @@ public sealed class UIManager
     private readonly IUiElement[] _bar;
     private readonly IUiElement _conversationMenu;
     private readonly IUiElement[] _always;
+    private readonly IReadOnlyList<IUiElement> _fromFeatures;
     private readonly IUiElement[] _debug;
 
     public static event Action? OnRenderDistanceChanged;
@@ -38,11 +39,13 @@ public sealed class UIManager
 
     /// <param name="hotbar">What clicks on the hotbar of an open menu do.</param>
     /// <param name="setTimeOfDay">Sets the time of day (the debug slider).</param>
+    /// <param name="fromFeatures">Parts of the display that features added, mostly those of mods.</param>
     public UIManager(EngineContext engine, ChunkRequestor requestor, HudState hud, KeyBindings bindings, PageStack pages,
-        PauseMenu pauseMenu, HotbarActions hotbar, Action<float>? setTimeOfDay = null)
+        PauseMenu pauseMenu, HotbarActions hotbar, Action<float>? setTimeOfDay = null, IReadOnlyList<IUiElement>? fromFeatures = null)
     {
         _engine = engine;
         _hud = hud;
+        _fromFeatures = fromFeatures ?? [];
         _pages = pages;
         _pauseMenu = pauseMenu;
         var settings = engine.Settings;
@@ -81,6 +84,7 @@ public sealed class UIManager
 
         if (!_hud.Paused) _crosshair.Draw(ctx);
         foreach (var element in _always) element.Draw(ctx);
+        foreach (var element in _fromFeatures) element.Draw(ctx);
         if (_hud.BarShown)
             foreach (var element in _bar) element.Draw(ctx);
         if (_hud.HasPlayer)

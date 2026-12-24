@@ -21,7 +21,7 @@ public class GameFeatureTests
     {
         // One without IGameFeature would silently never run.
         var forgotten = typeof(IGameSystem).Assembly.GetTypes()
-            .Where(t => t is { IsClass: true, IsAbstract: false } && t.IsAssignableTo(typeof(IGameSystem)) && !t.IsAssignableTo(typeof(IGameFeature)));
+            .Where(t => t is { IsClass: true, IsAbstract: false } && t.IsAssignableTo(typeof(IGameSystem)) && !t.IsAssignableTo(typeof(IGameFeature)) && t != typeof(GuardedFeature));
         Assert.Empty(forgotten);
     }
 

@@ -2,12 +2,16 @@ using System.Numerics;
 using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Characters;
 using EdwinCraft.Core.Common;
+using EdwinCraft.Core.Content;
+using EdwinCraft.Core.Content.Mods;
 using EdwinCraft.Core.Engine;
 using EdwinCraft.Core.Rules;
 using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain;
 using EdwinCraft.Core.Terrain.Generation;
 using EdwinCraft.Graphics;
+using EdwinCraft.Graphics.UI;
+using EdwinCraft.Graphics.UI.Pages;
 using EdwinCraft.Graphics.Vulkan;
 using EdwinCraft.Input;
 using EdwinCraft.Player;
@@ -23,6 +27,8 @@ public interface IGameHost
     void Pause();
     void Resume();
     void ReturnToMenu();
+    /// <summary>Opens a page over the game, which is paused until the page is closed.</summary>
+    void ShowPage(IUiPage page);
     /// <summary>Shows a short text in the middle of the screen.</summary>
     void ShowNotice(string text);
     /// <summary>The same, but not over a text that is still to be read: false then.</summary>
@@ -70,8 +76,65 @@ public sealed class GameWorld(IReadOnlyList<IGameSystem> systems)
     public T? Find<T>() where T : class
     {
         foreach (var system in systems)
-            if (system is T found) return found;
+            if ((system is GuardedFeature mod ? mod.Inner : system) is T found) return found;
         return null;
+    }
+
+    /// <summary>The mod's feature that is being called right now, to know whom keys, pages and the like belong to.</summary>
+    internal GuardedFeature? Running { get; set; }
+
+    /// <summary>A loaded mod with its settings and folder; null when it is not loaded.</summary>
+    public ModEntry? Mod(string id) => ContentFolders.Mods.Find(id);
+
+    private readonly List<Actions> _keys = [];
+
+    /// <summary>Calls <paramref name="pressed"/> when a key from a mod's Keys/keys.json ("my_mod:open") is pressed while no menu is open.</summary>
+    public void OnKey(string name, Action pressed)
+    {
+        var action = ActionOf(name);
+        var guarded = Guarded(pressed);
+        _keys.Add(action);
+        Input.SetActionBindings(action, () =>
+        {
+            if (!Host.Paused) guarded();
+        });
+    }
+
+    /// <summary>Whether such a key is held.</summary>
+    public bool IsKeyHeld(string name) => Input.IsActionPressed(ActionOf(name));
+
+    private static Actions ActionOf(string name) =>
+        ActionCatalog.Find(name)?.Action ?? throw new ArgumentException($"there is no key '{name}'; it belongs into Keys/keys.json");
+
+    /// <summary>Opens a page over the game, which is paused until the page is closed.</summary>
+    public void ShowPage(IUiPage page) => Host.ShowPage(page);
+
+    private readonly List<IUiElement> _display = [];
+    private readonly List<(Func<string> Text, Action Chosen)> _pauseEntries = [];
+
+    /// <summary>Parts of the display that features added.</summary>
+    public IReadOnlyList<IUiElement> Display => _display;
+    /// <summary>Lines in the pause menu that features added.</summary>
+    public IReadOnlyList<(Func<string> Text, Action Chosen)> PauseEntries => _pauseEntries;
+
+    /// <summary>Draws something over the world in every frame, as long as no page covers it.</summary>
+    public void AddToDisplay(IUiElement element) => _display.Add(Running is { } mod ? new GuardedElement(element, mod) : element);
+
+    /// <summary>Adds a line to the pause menu.</summary>
+    public void AddToPauseMenu(Func<string> text, Action chosen)
+    {
+        string shown = "";
+        var read = Guarded(() => shown = text());
+        _pauseEntries.Add((() => { read(); return shown; }, Guarded(chosen)));
+    }
+
+    // Belongs to the feature that hands it over, also when it runs later.
+    private Action Guarded(Action action) => Running is { } mod ? () => mod.Run(action) : action;
+
+    /// <summary>The world closes: the keys must not reach into it any more.</summary>
+    internal void ReleaseKeys()
+    {
+        foreach (var action in _keys) Input.SetActionBindings(action, () => { });
     }
 
     /// <summary>Plays a sound from Content/&lt;Namespace&gt;/Sounds at a place; silent without a sound device.</summary>

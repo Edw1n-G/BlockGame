@@ -19,8 +19,11 @@ public enum ModSide
 /// <param name="Requires">Mods it cannot do without. It is loaded after them and may change what they add.</param>
 /// <param name="Optional">Mods it is loaded after when they are there, and may change then.</param>
 /// <param name="WithoutFeatures">Features of the game, or of mods it names, that it switches off: "core:fishing".</param>
+/// <param name="Code">The assembly with its features for the game, relative to the mod's folder: "Code/MyMod.dll"; null for none.</param>
+/// <param name="ServerCode">The one with its features for the dedicated server.</param>
 public sealed record ModManifest(string Id, string Name, ModVersion Version, IReadOnlyList<string> Authors, string Description, ModSide Side,
-    IReadOnlyDictionary<string, VersionRange> Requires, IReadOnlyDictionary<string, VersionRange> Optional, IReadOnlyList<string> WithoutFeatures)
+    IReadOnlyDictionary<string, VersionRange> Requires, IReadOnlyDictionary<string, VersionRange> Optional, IReadOnlyList<string> WithoutFeatures,
+    string? Code = null, string? ServerCode = null)
 {
     public const string FileName = "mod.json";
     private static readonly Dictionary<string, VersionRange> None = [];
@@ -40,6 +43,8 @@ public sealed record ModManifest(string Id, string Name, ModVersion Version, IRe
         public Dictionary<string, VersionRange>? Requires { get; set; }
         public Dictionary<string, VersionRange>? Optional { get; set; }
         public List<string>? WithoutFeatures { get; set; }
+        public string? Code { get; set; }
+        public string? ServerCode { get; set; }
     }
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -79,7 +84,11 @@ public sealed record ModManifest(string Id, string Name, ModVersion Version, IRe
         foreach (string feature in without)
             if (feature?.Split(':') is not [var owner, { Length: > 0 }] || owner != ContentFolders.CoreNamespace && !requires.ContainsKey(owner) && !optional.ContainsKey(owner))
                 throw new InvalidDataException($"\"withoutFeatures\": '{feature}' must be like 'core:fishing', of the game or of a mod under \"requires\" or \"optional\"");
-        return new ModManifest(id, string.IsNullOrWhiteSpace(file.Name) ? id : file.Name.Trim(), version, file.Authors ?? [], file.Description?.Trim() ?? "", file.Side, requires, optional, without);
+        foreach (string? code in new[] { file.Code, file.ServerCode })
+            if (code != null && (!code.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) || Path.IsPathRooted(code) || code.Split('/', '\\').Contains("..")))
+                throw new InvalidDataException($"'{code}' must be a .dll inside the mod's folder, like \"Code/MyMod.dll\"");
+        return new ModManifest(id, string.IsNullOrWhiteSpace(file.Name) ? id : file.Name.Trim(), version, file.Authors ?? [], file.Description?.Trim() ?? "", file.Side, requires, optional, without,
+            file.Code, file.ServerCode);
     }
 
     private static bool IsId(string id) => id.Length is >= 2 and <= 40 && id.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '_' or '-');

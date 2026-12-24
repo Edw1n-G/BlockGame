@@ -1,6 +1,6 @@
 # Mod packs
 
-A mod is a folder with a `mod.json`. It adds content (blocks, recipes, structures, characters, textures, sounds, texts and so on) and can change or remove content of the game and of other mods. Two examples that build on each other are in [mods-examples](mods-examples); the tests load them. Mods can also change how the UI looks. Mods with code (C#) do not exist yet.
+A mod is a folder with a `mod.json`. It adds content (blocks, recipes, structures, characters, textures, sounds, texts and so on) and can change or remove content of the game and of other mods. It can also change how the UI looks and bring code in C#. Examples are in [mods-examples](mods-examples), and the tests load them: `gems` and `gems_plus` build on each other and need no code, `miners_log` has code for the game with a page of its own, `welcome` has code for the dedicated server.
 
 ## Where mods go
 
@@ -70,7 +70,54 @@ A change that finds nothing (the other mod was updated) does no harm; the page "
 - Pictures of any size: `surface.png` (repeated behind menus), `frame.png` (its corners stay, its edges are stretched), `slot.png` and `slot_selected.png` (drawn 48 points wide), `highlight.png` (behind the chosen line), `title.png` (start menu, cut to fit the window), `vignette.png` and `grain.png` (repeated).
 - A new font lies in the mod's own `Ui/Fonts/` and is named in `theme.json`. Letters it lacks come from the built-in fonts.
 
-New pages and other parts need code, so they have to wait for mods with C#.
+New pages and other parts need code, see below.
+
+## Code
+
+A mod can contain .NET assemblies written in C# for .NET 10. **Such code can do everything the player can do on the computer: nothing locks it in.** Only install mods with code from people you trust. The page "Mods" marks them with "Contains code". Nothing is ever downloaded from a server.
+
+```json
+{ "code": "Code/MinersLog.dll", "serverCode": "Code/MinersLog.Server.dll" }
+```
+
+- `code` runs in the game, `serverCode` on the dedicated server; a mod may have one or both. They must be two assemblies, because the server has no window and lacks everything that belongs to it. What both need goes into a third one beside them.
+- The assemblies of the game are shared, so a mod must not bring its own copy of them (`Private="false"` in the project file). Other libraries lie beside the mod's assembly. A mod can use the code of mods it names in `requires` or `optional`.
+- Copy the project file of `mods-examples/miners_log/Source` and build with `dotnet build -p:EdwinCraftFolder=<folder of the game>`. The folders `Code` and `Source` of a mod are not read as content.
+
+### In the game
+
+Every class with `IGameFeature` is found by itself and gets one instance per world, exactly like the features of the game (`EdwinCraft/Systems` is full of examples):
+
+```csharp
+public sealed class Jumper(GameWorld game) : IGameFeature
+{
+    public static IGameSystem? Create(GameWorld game) => new Jumper(game);
+    public void Update(float seconds) { /* every frame */ }
+}
+```
+
+The hooks are those of `IGameSystem` (`Update`, `Tick`, `BeforeRender`, `Save`, `Exit` and more). `Create` may return null where the feature has nothing to do. `Order` decides who is called first: the game uses 0 to 999, a mod without it comes after that.
+
+`GameWorld` offers the world, the player, blocks, the renderer, sounds, other features (`Find<T>`) and:
+
+- `OnKey("my_mod:open", ...)` for keys. They stand in `Keys/keys.json`, so that the player finds them in the controls and can change them: `{ "open": { "key": "B", "label": "my_mod.key.open" } }`. The label is a key in the mod's `Text` files.
+- `ShowPage(page)` opens a page of the mod (`IUiPage`) and pauses the game until it is closed, `AddToPauseMenu` adds a line to the pause menu, `AddToDisplay` draws something over the world. All of it is drawn with [Egui](https://github.com/emilk/egui) in the look of the game; `UiTheme` and `UiSkin` have its colors, fonts and pictures.
+- `Mod("my_mod").Settings` has the values of the mod's `settings.json`: `Bool`, `Number`, `Text`.
+- `SaveFolder`, the folder of the world, for files of the mod's own. It is null when the world is not saved.
+
+To replace a feature of the game or of another mod, switch it off with `withoutFeatures` and bring your own.
+
+On a server the world belongs to the server: there `game.Multiplayer` is not null, and what a feature changes in the world only happens on this player's screen unless the server knows of it.
+
+### On the dedicated server
+
+The same with `IServerFeature` from `EdwinCraft.Server`: `Create(DedicatedServer server, ModEntry mod)`, then `Update`, `Save` and `Stop`. `server.Replication` has players, blocks and chat. In single player there is no server, so `serverCode` does not run there.
+
+### When it goes wrong
+
+Code that is missing or does not fit this version of the game keeps the mod from loading, like any other mistake. A feature that throws while it runs is switched off until the next world; the game goes on, a message appears, and the page "Mods" shows the reason. This covers what the game calls: hooks, keys, pages and the display. It does not cover events the feature subscribed to itself, threads, or an endless loop. So take back every event subscription in `Exit`.
+
+There is no promise yet that code written for one version runs with the next; name the versions you tried: `"requires": { "core": { "min": "0.12", "max": "0.12" } }`.
 
 ## Order and conflicts
 

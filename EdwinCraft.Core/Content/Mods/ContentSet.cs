@@ -54,11 +54,13 @@ public sealed class ModException(string mod, string message) : IOException(messa
 public sealed class ContentSet
 {
     public const string ChangesFolder = "Changes";
+    // Not content: the C# of a mod, and what it is made from.
+    private static readonly HashSet<string> OtherFolders = [ChangesFolder, "Code", "Source"];
     private const string RemovedPath = "";
 
     // Kinds whose files have no namespace in the game: a later file of the same name replaces an earlier one.
     private static readonly HashSet<string> SharedNames = ["Biomes", "Caverns", "Characters", "Music", "Sounds", "Structures", "Trees"];
-    private static readonly HashSet<string> ClientKinds = ["Music", "Sounds", "Text", "Textures", "Ui"], ServerKinds = ["Characters", "Smelting"];
+    private static readonly HashSet<string> ClientKinds = ["Keys", "Music", "Sounds", "Text", "Textures", "Ui"], ServerKinds = ["Characters", "Smelting"];
     private static readonly HashSet<string> LookFields = ["name", "properties/scroll", "properties/wobble", "properties/smoothness", "properties/metal", "properties/tint", "properties/sound", "properties/hum"];
 
     private readonly List<ContentFile> _files = [];
@@ -87,7 +89,7 @@ public sealed class ContentSet
             try
             {
                 foreach (string folder in Directory.EnumerateDirectories(at = pack.Folder).Order(StringComparer.Ordinal))
-                    if (Path.GetFileName(folder) != ChangesFolder)
+                    if (!OtherFolders.Contains(Path.GetFileName(folder)))
                         foreach (string path in FilesIn(folder)) Add(pack, Path.GetFileName(folder), folder, at = path);
             }
             catch (Exception e) when (IsMistake(e)) { throw new ModException(pack.Id, $"{Path.GetRelativePath(pack.Folder, at ?? pack.Folder)}: {e.Message}"); }

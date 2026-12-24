@@ -50,6 +50,9 @@ public sealed class DedicatedServer : IDisposable
     private readonly ClientIdentity _botIdentity = ClientIdentity.Create();
     private readonly Action<string> _log;
     private readonly BlockRegistry _registry;
+    /// <summary>The blocks by name and id.</summary>
+    public BlockRegistry Registry => _registry;
+    private readonly ServerFeatures _features;
     private double _sinceSave;
     private PlayerStore _players = new();
     private readonly SharedTrunks? _trunks;
@@ -62,6 +65,7 @@ public sealed class DedicatedServer : IDisposable
     {
         _log = log ?? Console.WriteLine;
         Options = options;
+        _features = new ServerFeatures(_log);
         // Saved edits do not name the map size they were made on, so every server world keeps the one servers always had.
         var settings = new GameSettings { Seed = options.Seed, MapSize = GameSettings.LegacyMapSize };
         // The job threads only work out trees.
@@ -195,6 +199,7 @@ public sealed class DedicatedServer : IDisposable
             bot.Network.Connect("127.0.0.1", Replication.Network.Port, $"Bot{i + 1}");
             _bots.Add(bot);
         }
+        _features.Start(this, ContentFolders.Mods);
         return true;
     }
 
@@ -215,6 +220,7 @@ public sealed class DedicatedServer : IDisposable
         }
         PrepareTrunks(seconds);
         Replication.Update(seconds);
+        _features.Update(seconds);
         _sinceSave += seconds;
         if (Options.SaveSeconds > 0 && _sinceSave >= Options.SaveSeconds) SaveEdits();
     }
@@ -240,6 +246,7 @@ public sealed class DedicatedServer : IDisposable
             ushort placeholder = _registry.GetRoleBlock(BlockRoles.Placeholder);
             EditStore.Save(file, blocks.Edits, e => e.Block == placeholder && _lostBlocks.TryGetValue((e.X, e.Y, e.Z), out string? lost) ? lost : _registry.GetBlockName(e.Block));
             ClockStore.Save(ClockStore.PathFor(file), _worldClock.TimeOfDay, _worldClock.WeatherSeconds);
+            _features.Save(file);
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -265,6 +272,9 @@ public sealed class DedicatedServer : IDisposable
     }
 
     private const int MaxLift = 64;
+
+    /// <summary>Writes a line to the server's log.</summary>
+    public void Log(string text) => _log(text);
 
     /// <summary>Whether only players who were here before may join (their names are proven, so nobody else can pass as them).</summary>
     public bool KnownPlayersOnly { get; set; }
@@ -369,6 +379,7 @@ public sealed class DedicatedServer : IDisposable
             Thread.Sleep(10);
         }
         SaveEdits();
+        _features.Stop();
         _log("[Server] Stopped.");
     }
 

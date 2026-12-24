@@ -76,8 +76,13 @@ public sealed class KeyBindings
         int applied = 0;
         foreach (var (actionName, text) in stored)
         {
-            if (!Enum.TryParse<Actions>(actionName, ignoreCase: true, out var action) || !Enum.IsDefined(action))
+            if (ActionCatalog.Find(actionName) is not { Action: var action })
             {
+                if (actionName.Contains(':'))
+                {
+                    _ofMissingMods[actionName] = text;
+                    continue;
+                }
                 Console.Error.WriteLine($"[Input] Unknown action '{actionName}' in KeyBindings.");
                 continue;
             }
@@ -89,7 +94,7 @@ public sealed class KeyBindings
                 else
                 {
                     unreadable = true;
-                    Console.Error.WriteLine($"[Input] Unknown key '{part}' for {action} in KeyBindings.");
+                    Console.Error.WriteLine($"[Input] Unknown key '{part}' for {actionName} in KeyBindings.");
                 }
             }
             // A typo must not take the action's only key away.
@@ -102,7 +107,19 @@ public sealed class KeyBindings
     /// <summary>The bindings that differ from the defaults, as <see cref="Apply"/> reads them.</summary>
     public Dictionary<string, string> ToSettings() =>
         ActionCatalog.All.Where(info => !IsDefault(info.Action))
-            .ToDictionary(info => info.Action.ToString(), info => string.Join(", ", For(info.Action).Select(chord => chord.Id)));
+            .Select(info => KeyValuePair.Create(info.Id, string.Join(", ", For(info.Action).Select(chord => chord.Id))))
+            .Concat(_ofMissingMods).ToDictionary();
+
+    // Chosen for mods that are not loaded now, so that they are still there when the mod comes back.
+    private readonly Dictionary<string, string> _ofMissingMods = [];
+
+    /// <summary>Starts again from the defaults and <paramref name="stored"/>, after the mods and with them the actions changed.</summary>
+    public void Reload(IReadOnlyDictionary<string, string> stored)
+    {
+        _ofMissingMods.Clear();
+        ResetToDefaults();
+        Apply(stored);
+    }
 
     /// <summary>Whether a chord of the action is held right now.</summary>
     public bool IsHeld(Actions action, Func<InputButton, bool> isDown)

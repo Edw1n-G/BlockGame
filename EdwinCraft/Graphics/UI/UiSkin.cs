@@ -11,7 +11,7 @@ namespace EdwinCraft.Graphics.UI;
 /// behind a chosen line, the title picture and the film grain. The pictures keep their pixels, <see cref="UiLook.Pixel"/>
 /// points each.
 /// </summary>
-internal static class UiSkin
+public static class UiSkin
 {
     private const double GrainPerSecond = 14;
     private static readonly Rect Whole = Rect.FromTwoPos(new EPos2(0, 0), new EPos2(1, 1));
@@ -127,7 +127,7 @@ internal static class UiSkin
 }
 
 /// <summary>What <see cref="Egui.Containers.Frame"/> is with a plain color, with the pictures of the look.</summary>
-internal readonly record struct SkinFrame(float Margin)
+public readonly record struct SkinFrame(float Margin)
 {
     public void Show(Ui ui, Action<Ui> content)
     {

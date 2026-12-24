@@ -1,0 +1,6 @@
+<!-- Puts what the example mods are built to where their mod.json expects it. -->
+<Project>
+  <Target Name="CopyToMod" AfterTargets="Build">
+    <Copy SourceFiles="$(TargetPath);$(TargetDir)$(TargetName).pdb" DestinationFolder="$(MSBuildProjectDirectory)/../Code" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

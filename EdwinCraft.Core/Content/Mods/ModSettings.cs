@@ -97,6 +97,12 @@ public sealed class ModSettings
     public JsonValue Get(string key) => _chosen.TryGetValue(key, out var value) ? value
         : Find(key)?.Default ?? throw new InvalidDataException($"there is no setting '{key}' in {FileName}");
 
+    // For the mod's own code.
+    public bool Bool(string key) => Get(key).GetValue<bool>();
+    public double Number(string key) => ModSetting.NumberOf(Get(key));
+    /// <summary>The value of a text or a choice.</summary>
+    public string Text(string key) => Get(key).GetValue<string>();
+
     /// <summary>Whether the player chose something else than the default.</summary>
     public bool IsChosen(string key) => _chosen.ContainsKey(key);
 

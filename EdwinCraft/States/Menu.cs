@@ -62,7 +62,7 @@ public class Menu : IStates
             new(() => T("menu.worlds"), () => _pages.Open(new WorldsPage(settings, library, Play))),
             new(() => T("menu.join"), () => _pages.Open(_join)),
             new(() => T("menu.settings"), () => _pages.Open(SettingsPage.ForMenu(settings, _inputManager.GetClipboardText, ReadMods))),
-            new(() => T("menu.mods", ContentFolders.Mods.Mods.Count(mod => mod.Loaded)), () => _pages.Open(new ModsPage(settings))),
+            new(() => T("menu.mods", ContentFolders.Mods.Mods.Count(mod => mod.Loaded)), () => _pages.Open(new ModsPage(settings, ReadMods))),
             new(() => T("menu.controls"), () => _pages.Open(new ControlsPage(_inputManager.Bindings, settings))),
             new(() => T("menu.quit"), () => _manager.CloseEngine()),
         ]);
@@ -77,11 +77,7 @@ public class Menu : IStates
         _uiIntegration = new GameEguiIntegration(gpu, uiContext, WindowSetup.Window, _inputContext, _inputManager);
     }
 
-    private static void ReadMods()
-    {
-        ContentFolders.UseMods(ModOptions.ForPlayer(GameSettings.Current));
-        Load(Language); // Mods bring texts, too.
-    }
+    private void ReadMods() => ModLoading.Run(GameSettings.Current, _inputManager.Bindings);
 
     public void Update(double delta) => _join.Update();
 

@@ -202,7 +202,7 @@ public sealed class ModTests : IDisposable
         ModSet Set(ModOptions options) => ModSet.Load(ContentFolders.Root, options with { Folder = examples }, content => ContentFolders.Using(content, () => ContentCheck.Run(content)));
         var set = Set(new());
         Assert.All(set.Mods, m => Assert.True(m.Loaded && m.Warnings.Count == 0, $"{m.Id}: {m.Problem} {string.Join(";", m.Warnings)}"));
-        Assert.Equal(["gems", "gems_plus"], Loaded(set));
+        Assert.Equal(["gems", "gems_plus", "miners_log", "welcome"], Loaded(set));
         Assert.Empty(set.Content.Conflicts);
         var registry = RegistryOf(set);
         ushort ore = registry.GetBlockId("gems:ruby_ore"), lamp = registry.GetBlockId("gems:ruby_lamp");

@@ -1,3 +1,4 @@
+using EdwinCraft.Graphics.UI;
 using EdwinCraft.Input;
 using EdwinCraft.Networking;
 using Silk.NET.Input;
@@ -9,8 +10,24 @@ namespace EdwinCraft.Systems;
 /// The chat on a server: the lines that arrived, who came and went, and the line being typed. While it is open the keyboard
 /// belongs to it, so writing a word does not walk or open the map. <see cref="Graphics.UI.Hud.ChatView"/> draws it.
 /// </summary>
-public sealed class Chat : IGameSystem
+public sealed class Chat : IGameFeature
 {
+    public static int Order => 30;
+
+    public static IGameSystem? Create(GameWorld game)
+    {
+        if (game.Multiplayer is not { } server) return null;
+        var chat = new Chat(game.Input, server.SendChat);
+        chat.Done += game.Host.Resume;
+        server.ChatReceived += chat.OnLine;
+        server.PlayersChanged += chat.OnPlayers;
+        return chat;
+    }
+
+    public void CloseMenu() => Close();
+
+    public void FillHud(HudState hud) => hud.Chat = this;
+
     /// <summary>Lines kept to look back at.</summary>
     public const int MaxLines = 100;
 

@@ -1,4 +1,3 @@
-using EdwinCraft.Networking;
 using System.Collections.Concurrent;
 using System.Numerics;
 using EdwinCraft.Core.Blocks;
@@ -9,8 +8,9 @@ using EdwinCraft.Core.Terrain.Generation;
 using EdwinCraft.Core.Vegetation;
 using EdwinCraft.Graphics;
 using EdwinCraft.Graphics.Passes;
-using EdwinCraft.Player;
 using EdwinCraft.Graphics.Vulkan;
+using EdwinCraft.Networking;
+using EdwinCraft.Player;
 
 namespace EdwinCraft.Systems;
 
@@ -20,8 +20,22 @@ namespace EdwinCraft.Systems;
 /// the main thread, draws them in a render pass, lets the player cut branches, pick fruit and fell trees (an
 /// <see cref="IAimTarget"/>), hands over to <see cref="FarVegetation"/> where the meshes end, turns placed saplings into young trees, lets felled trees tip over, and saves the forest.
 /// </summary>
-public sealed class Trees : IGameSystem, IAimTarget
+public sealed class Trees : IGameFeature, IAimTarget
 {
+    public static int Order => 50;
+
+    public static IGameSystem? Create(GameWorld game)
+    {
+        if (!game.Settings.Trees || !game.Settings.NaturalTrees) return null;
+        var trees = new Trees(game.Gpu, game.Engine, game.Player, game.Renderer, game.Particles, game.Multiplayer != null)
+        {
+            RainIntensity = () => game.Clock.RainIntensity,
+            PlaySound = game.PlaySound
+        };
+        if (game.Multiplayer is { } server) trees.Connect(server);
+        return trees;
+    }
+
     /// <summary>Region distance (blocks, centre to camera) up to which each detail level is used; beyond the last, 3.</summary>
     public static readonly float[] DetailDistances = [40, 96, 180];
     /// <summary>Per detail level: seconds a batch may lag behind trees that only grew (cuts and new trees rebuild at once).</summary>

@@ -8,8 +8,12 @@ using static EdwinCraft.Core.Content.UiText;
 namespace EdwinCraft.Systems;
 
 /// <summary>Watches the player for <see cref="PlayerProgress"/>, tells them about reached goals and saves it with the world.</summary>
-public sealed class ProgressTracker : IGameSystem
+public sealed class ProgressTracker : IGameFeature
 {
+    public static int Order => 80;
+
+    public static IGameSystem? Create(GameWorld game) => new ProgressTracker(game.Player, game.Registry, game.SaveFolder, game.Host.TryShowNotice);
+
     private const double SecondsBetweenLooks = 0.25;
 
     private readonly PlayerCharacter _player;

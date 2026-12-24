@@ -9,8 +9,19 @@ namespace EdwinCraft.Systems;
 /// <param name="capture">What the player has now.</param>
 /// <param name="restore">Gives the player what the server kept.</param>
 /// <param name="send">Sends to the server; false when that did not work.</param>
-public sealed class BelongingsSync(Func<Belongings> capture, Action<Belongings> restore, Func<Belongings, bool> send) : IGameSystem
+public sealed class BelongingsSync(Func<Belongings> capture, Action<Belongings> restore, Func<Belongings, bool> send) : IGameFeature
 {
+    public static int Order => 20;
+    public static bool Essential => true;
+
+    public static IGameSystem? Create(GameWorld game)
+    {
+        if (game.Multiplayer is not { } server) return null;
+        var belongings = new BelongingsSync(game.Player.CaptureBelongings, game.Player.RestoreBelongings, server.SendBelongings);
+        server.BelongingsReceived += belongings.OnAnswer;
+        return belongings;
+    }
+
     /// <summary>Seconds between two looks for changes: short, because a change made right before a crash is lost.</summary>
     public const float CheckSeconds = 0.2f;
 

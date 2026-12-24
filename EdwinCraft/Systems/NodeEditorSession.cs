@@ -1,6 +1,7 @@
 using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain.Chunks;
 using EdwinCraft.Core.Terrain.Generation.Noise;
+using EdwinCraft.Graphics.UI;
 using EdwinCraft.Input;
 using EdwinCraft.Player;
 using EdwinCraft.Terrain.NodeEditor;
@@ -14,8 +15,23 @@ namespace EdwinCraft.Systems;
 /// swaps the terrain's node tree, regenerates the loaded area, and handles F6 (send tree), F7 (start editor) and
 /// F8 (copy tree). The first swapped tree detaches the world's save so live terrain never mixes into it.
 /// </summary>
-public sealed class NodeEditorSession : IGameSystem
+public sealed class NodeEditorSession : IGameFeature
 {
+    public static int Order => 300;
+
+    public static IGameSystem? Create(GameWorld game)
+    {
+        // A development tool: only when "Live-Link" was chosen in the start menu.
+        return !game.Settings.NodeEditorLink ? null
+            : new NodeEditorSession(game.Engine.NoiseCalculator, game.Settings, game.Engine.ChunkProvider, game.Chunks, game.Input, game.Host.SavePlayer);
+    }
+
+    public void FillHud(HudState hud)
+    {
+        hud.NodeEditorStatus = Status;
+        hud.ShowingWorldGraph = ShowingWorldGraph;
+    }
+
     /// <summary>Seconds between checks of the editor's shared memory.</summary>
     public const double PollSeconds = 0.5;
 

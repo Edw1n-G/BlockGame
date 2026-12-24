@@ -8,8 +8,12 @@ using EdwinCraft.Player;
 namespace EdwinCraft.Systems;
 
 /// <summary>Flocks of birds in the daytime sky (<see cref="BirdFlocks"/>). Only a visual, so it runs per frame around the viewer.</summary>
-public sealed class Birds : IGameSystem
+public sealed class Birds : IGameFeature
 {
+    public static int Order => 290;
+
+    public static IGameSystem? Create(GameWorld game) => new Birds(game.World, game.Renderer, game.Player, () => game.ViewPosition, game.Clock);
+
     private readonly World _world;
     private readonly Func<Vector3> _viewer;
     private readonly WorldClock _clock;

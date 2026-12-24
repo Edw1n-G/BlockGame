@@ -3,12 +3,12 @@ using EdwinCraft.Audio;
 using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Characters;
 using EdwinCraft.Core.Common;
+using EdwinCraft.Core.Entities;
 using EdwinCraft.Core.PhysicsSystem;
 using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain;
 using EdwinCraft.Core.Terrain.Generation;
 using EdwinCraft.Player;
-using EdwinCraft.Core.Entities;
 
 namespace EdwinCraft.Systems;
 
@@ -16,8 +16,13 @@ namespace EdwinCraft.Systems;
 /// Everything the player hears: block break and place sounds, footsteps and splashes, NPC voices, the rain, cricket
 /// and bird loops, and the music. Created only when an audio device exists (<see cref="SoundPlayer.TryCreate"/>).
 /// </summary>
-public sealed class Ambience : IGameSystem
+public sealed class Ambience : IGameFeature
 {
+    public static int Order => 240;
+
+    public static IGameSystem? Create(GameWorld game) => SoundPlayer.TryCreate() is { } sound
+        ? new Ambience(sound, game.Settings, game.World, game.Registry, game.Player, game.Clock, game.BiomeAt) : null;
+
     private readonly SoundPlayer _sound;
     private readonly GameSettings _settings;
     private readonly World _world;

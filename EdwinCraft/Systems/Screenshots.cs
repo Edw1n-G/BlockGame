@@ -1,14 +1,18 @@
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Settings;
+using EdwinCraft.Graphics.Vulkan;
 using EdwinCraft.Input;
 using EdwinCraft.Player;
-using EdwinCraft.Graphics.Vulkan;
 
 namespace EdwinCraft.Systems;
 
 /// <summary>F2: saves the finished frame as a PNG in the screenshots folder next to the saves folder.</summary>
-public sealed class Screenshots : IGameSystem
+public sealed class Screenshots : IGameFeature
 {
+    public static int Order => 270;
+
+    public static IGameSystem? Create(GameWorld game) => new Screenshots(game.Gpu, game.Input);
+
     private readonly Gpu _gpu;
     private bool _requested;
 

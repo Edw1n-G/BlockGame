@@ -4,9 +4,9 @@ using EdwinCraft.Core.Characters;
 using EdwinCraft.Core.Player;
 using EdwinCraft.Graphics;
 using EdwinCraft.Graphics.Passes;
+using EdwinCraft.Graphics.Vulkan;
 using EdwinCraft.Input;
 using EdwinCraft.Player;
-using EdwinCraft.Graphics.Vulkan;
 
 namespace EdwinCraft.Systems;
 
@@ -14,8 +14,13 @@ namespace EdwinCraft.Systems;
 /// The player's hand in first person with the selected block in it: swings while the break button is held and when a
 /// block is placed. A walking player holds only blocks they have.
 /// </summary>
-public sealed class Hand : IGameSystem
+public sealed class Hand : IGameFeature
 {
+    public static int Order => 150;
+
+    public static IGameSystem? Create(GameWorld game) => new Hand(game.Gpu, game.Player, game.Input,
+        game.Characters.Models.GetValueOrDefault(CharacterModel.PlayerName), game.Renderer, game.Registry);
+
     private readonly PlayerCharacter _player;
     private readonly InputManager _input;
     private readonly HandMotion _motion = new();

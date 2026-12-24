@@ -12,8 +12,13 @@ namespace EdwinCraft.Systems;
 /// Taking what a block gives (<see cref="BlockGift"/>): a jug in the hand is filled with honey at a full hive. By day bees
 /// swarm around the hives near the player. Hives fill by themselves (<see cref="Core.Rules.SlowChanges"/>).
 /// </summary>
-public sealed class Beekeeping : IGameSystem
+public sealed class Beekeeping : IGameFeature
 {
+    public static int Order => 210;
+
+    public static IGameSystem? Create(GameWorld game) => new Beekeeping(game.Player, game.Rules, game.World, game.Registry, game.Particles,
+        () => DayCycle.Nightness(game.Clock.Daylight) < 0.5f && !game.IsRaining, game.PlaySound);
+
     private const string HiveTag = "tag:hive";
     /// <summary>How far away, in blocks, one sees the bees.</summary>
     private const int Sight = 14, SightUp = 4;

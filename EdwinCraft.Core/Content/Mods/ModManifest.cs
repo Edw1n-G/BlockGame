@@ -18,8 +18,9 @@ public enum ModSide
 /// <param name="Id">Its namespace: blocks are called <c>id:name</c>. Lowercase letters, digits, '_' and '-'.</param>
 /// <param name="Requires">Mods it cannot do without. It is loaded after them and may change what they add.</param>
 /// <param name="Optional">Mods it is loaded after when they are there, and may change then.</param>
+/// <param name="WithoutFeatures">Features of the game, or of mods it names, that it switches off: "core:fishing".</param>
 public sealed record ModManifest(string Id, string Name, ModVersion Version, IReadOnlyList<string> Authors, string Description, ModSide Side,
-    IReadOnlyDictionary<string, VersionRange> Requires, IReadOnlyDictionary<string, VersionRange> Optional)
+    IReadOnlyDictionary<string, VersionRange> Requires, IReadOnlyDictionary<string, VersionRange> Optional, IReadOnlyList<string> WithoutFeatures)
 {
     public const string FileName = "mod.json";
     private static readonly Dictionary<string, VersionRange> None = [];
@@ -38,6 +39,7 @@ public sealed record ModManifest(string Id, string Name, ModVersion Version, IRe
         public ModSide Side { get; set; }
         public Dictionary<string, VersionRange>? Requires { get; set; }
         public Dictionary<string, VersionRange>? Optional { get; set; }
+        public List<string>? WithoutFeatures { get; set; }
     }
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -48,26 +50,36 @@ public sealed record ModManifest(string Id, string Name, ModVersion Version, IRe
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false) }
     };
 
-    /// <summary>A content folder without a mod.json, like the game's own.</summary>
-    public static ModManifest Plain(string id) => new(id, id, new ModVersion("0"), [], "", ModSide.Both, None, None);
+    /// <summary>The game's own pack. Its version is that of the game, which mods can ask for like for that of another mod.</summary>
+    public static ModManifest OfCore(string folder)
+    {
+        string path = Path.Combine(folder, FileName);
+        return File.Exists(path) ? Parse(File.ReadAllText(path), isCore: true) : Plain(ContentFolders.CoreNamespace);
+    }
+
+    /// <summary>A content folder without a mod.json.</summary>
+    public static ModManifest Plain(string id) => new(id, id, new ModVersion("0"), [], "", ModSide.Both, None, None, []);
 
     /// <summary>Throws <see cref="InvalidDataException"/> saying what is wrong.</summary>
-    public static ModManifest Parse(string json)
+    public static ModManifest Parse(string json, bool isCore = false)
     {
         ManifestFile file;
         try { file = JsonSerializer.Deserialize<ManifestFile>(json, JsonOptions) ?? throw new InvalidDataException("empty file"); }
         catch (JsonException e) { throw new InvalidDataException(e.Message, e); }
         string id = file.Id ?? "";
         if (!IsId(id)) throw new InvalidDataException($"\"id\" must be 2 to 40 lowercase letters, digits, '_' or '-', not '{id}'");
-        if (id == ContentFolders.CoreNamespace) throw new InvalidDataException("the id 'core' belongs to the game");
+        if (id == ContentFolders.CoreNamespace != isCore) throw new InvalidDataException("the id 'core' belongs to the game");
         if (!ModVersion.TryParse(file.Version, out var version)) throw new InvalidDataException($"\"version\" must be numbers like 1.2.0, not '{file.Version}'");
         var requires = file.Requires ?? None;
-        // Everything is loaded after the game's own content anyway, and its version is not one of a mod.
         var optional = file.Optional ?? None;
         foreach (string other in requires.Keys.Concat(optional.Keys))
-            if (!IsId(other) || other == id || other == ContentFolders.CoreNamespace) throw new InvalidDataException($"'{other}' is no other mod's id");
+            if (!IsId(other) || other == id) throw new InvalidDataException($"'{other}' is no other mod's id");
         if (requires.Keys.FirstOrDefault(optional.ContainsKey) is { } twice) throw new InvalidDataException($"'{twice}' is both required and optional");
-        return new ModManifest(id, string.IsNullOrWhiteSpace(file.Name) ? id : file.Name.Trim(), version, file.Authors ?? [], file.Description?.Trim() ?? "", file.Side, requires, optional);
+        var without = file.WithoutFeatures ?? [];
+        foreach (string feature in without)
+            if (feature?.Split(':') is not [var owner, { Length: > 0 }] || owner != ContentFolders.CoreNamespace && !requires.ContainsKey(owner) && !optional.ContainsKey(owner))
+                throw new InvalidDataException($"\"withoutFeatures\": '{feature}' must be like 'core:fishing', of the game or of a mod under \"requires\" or \"optional\"");
+        return new ModManifest(id, string.IsNullOrWhiteSpace(file.Name) ? id : file.Name.Trim(), version, file.Authors ?? [], file.Description?.Trim() ?? "", file.Side, requires, optional, without);
     }
 
     private static bool IsId(string id) => id.Length is >= 2 and <= 40 && id.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '_' or '-');

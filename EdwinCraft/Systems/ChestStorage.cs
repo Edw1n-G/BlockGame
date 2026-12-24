@@ -5,6 +5,7 @@ using EdwinCraft.Core.Player;
 using EdwinCraft.Core.Terrain;
 using EdwinCraft.Core.Terrain.Persistence;
 using EdwinCraft.Core.Terrain.Structures;
+using EdwinCraft.Graphics.UI;
 using EdwinCraft.Graphics.UI.Pages;
 using EdwinCraft.Networking;
 using EdwinCraft.Player;
@@ -17,8 +18,23 @@ namespace EdwinCraft.Systems;
 /// a server they belong to the server, and this only asks and shows its answers. Furnaces are chests that work on
 /// what is in them (<see cref="Furnaces"/>), here or on the server.
 /// </summary>
-public sealed class ChestStorage : IGameSystem
+public sealed class ChestStorage : IGameFeature
 {
+    public static int Order => 70;
+
+    public static IGameSystem? Create(GameWorld game)
+    {
+        var chests = new ChestStorage(game.Player, game.World, game.Registry, game.SaveFolder, game.Engine.TerrainGenerator.Structures, game.Multiplayer, game.PlaySound);
+        chests.Opened += game.Host.Pause;
+        return chests;
+    }
+
+    public bool HasMenu => Open != null;
+
+    public void CloseMenu() => Close();
+
+    public void FillHud(HudState hud) => hud.Chest = Open;
+
     private readonly PlayerCharacter _player;
     private readonly BlockRegistry _registry;
     private readonly ushort _chest;

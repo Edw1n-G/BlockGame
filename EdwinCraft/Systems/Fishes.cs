@@ -9,8 +9,12 @@ using EdwinCraft.Player;
 namespace EdwinCraft.Systems;
 
 /// <summary>Schools of fish in seas and lakes (<see cref="FishSchools"/>). Only a visual, so it runs per frame around the viewer.</summary>
-public sealed class Fishes : IGameSystem
+public sealed class Fishes : IGameFeature
 {
+    public static int Order => 190;
+
+    public static IGameSystem? Create(GameWorld game) => new Fishes(game.World, game.Registry, game.Renderer, game.Player, () => game.ViewPosition);
+
     private readonly World _world;
     private readonly Func<Vector3> _viewer;
     private readonly ushort _water;

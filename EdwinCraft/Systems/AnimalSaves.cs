@@ -3,8 +3,12 @@ using EdwinCraft.Core.Characters;
 namespace EdwinCraft.Systems;
 
 /// <summary>Keeps the animals the player fed in the folder of a local world; a server keeps its own.</summary>
-public sealed class AnimalSaves : IGameSystem
+public sealed class AnimalSaves : IGameFeature
 {
+    public static int Order => 60;
+
+    public static IGameSystem? Create(GameWorld game) => game.Multiplayer == null && game.Characters.Npcs is { } population && game.SaveFolder is { } folder ? new AnimalSaves(population, folder) : null;
+
     private readonly NpcPopulation _population;
     private readonly string _file;
     private readonly bool _readable = true;

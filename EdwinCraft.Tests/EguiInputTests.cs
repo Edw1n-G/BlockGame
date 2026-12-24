@@ -24,13 +24,11 @@ public class EguiInputTests
     }
 
     [Fact]
-    public void WhilePlayingTheUiIsMadeAnewOnlyNowAndThen()
+    public void WithoutInputTheUiIsMadeAnewOnlyNowAndThen()
     {
-        Assert.False(GameEguiIntegration.NeedsRun(mouseLocked: true, input: false, resized: false, secondsSinceLast: 0.01));
-        Assert.True(GameEguiIntegration.NeedsRun(mouseLocked: true, input: false, resized: false, secondsSinceLast: 0.04));
-        Assert.True(GameEguiIntegration.NeedsRun(mouseLocked: true, input: true, resized: false, secondsSinceLast: 0.01));
-        Assert.True(GameEguiIntegration.NeedsRun(mouseLocked: true, input: false, resized: true, secondsSinceLast: 0.01));
-        // A menu is open: buttons answer at once.
-        Assert.True(GameEguiIntegration.NeedsRun(mouseLocked: false, input: false, resized: false, secondsSinceLast: 0.01));
+        Assert.False(GameEguiIntegration.NeedsRun(input: false, resized: false, secondsSinceLast: 0.01));
+        Assert.True(GameEguiIntegration.NeedsRun(input: false, resized: false, secondsSinceLast: 0.04));
+        Assert.True(GameEguiIntegration.NeedsRun(input: true, resized: false, secondsSinceLast: 0.01));
+        Assert.True(GameEguiIntegration.NeedsRun(input: false, resized: true, secondsSinceLast: 0.01));
     }
 }

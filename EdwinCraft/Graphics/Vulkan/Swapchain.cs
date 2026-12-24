@@ -11,13 +11,15 @@ internal sealed unsafe class Swapchain(VulkanDevice device) : IDisposable
     private Image[] _images = [];
     /// <summary>One per picture: a picture waits for its own until it is shown again.</summary>
     private Semaphore[] _finished = [];
-    private Semaphore _acquired;
+    /// <summary>One per frame in flight: the card waits for it when the frame is sent off.</summary>
+    private Semaphore[] _acquired = [];
+    private int _frame;
     private bool _outdated = true;
     private uint _index;
 
     public Extent2D Size { get; private set; }
     public Image Image => _images[_index];
-    public Semaphore Acquired => _acquired;
+    public Semaphore Acquired => _acquired[_frame];
     public Semaphore Finished => _finished[_index];
 
     /// <summary>Waits for the screen. Off shows a picture as soon as it is done.</summary>
@@ -33,13 +35,15 @@ internal sealed unsafe class Swapchain(VulkanDevice device) : IDisposable
 
     /// <summary>Takes the next picture to draw to; false while the window has no area (minimized).</summary>
     /// <param name="window">The window's size, for systems that leave the size of the pictures to the program.</param>
-    public bool Acquire(Extent2D window)
+    /// <param name="frame">Which of the frames in flight this is; the card must be done with the one before that had the number.</param>
+    public bool Acquire(Extent2D window, int frame)
     {
+        _frame = frame;
         for (int attempt = 0; attempt < 3; attempt++)
         {
             if (_outdated && !Recreate(window)) return false;
             uint index = 0;
-            var result = device.Swapchains.AcquireNextImage(device.Device, _handle, ulong.MaxValue, _acquired, default, ref index);
+            var result = device.Swapchains.AcquireNextImage(device.Device, _handle, ulong.MaxValue, Acquired, default, ref index);
             _index = index;
             if (result == Result.ErrorOutOfDateKhr)
             {
@@ -99,7 +103,7 @@ internal sealed unsafe class Swapchain(VulkanDevice device) : IDisposable
         _images = new Image[images];
         fixed (Image* data = _images) VulkanDevice.Check(device.Swapchains.GetSwapchainImages(device.Device, _handle, &images, data));
         _finished = [.. _images.Select(_ => CreateSemaphore())];
-        _acquired = CreateSemaphore();
+        _acquired = [.. Enumerable.Range(0, Gpu.FramesInFlight).Select(_ => CreateSemaphore())];
         _outdated = false;
         return true;
     }
@@ -140,10 +144,9 @@ internal sealed unsafe class Swapchain(VulkanDevice device) : IDisposable
 
     private void Release()
     {
-        foreach (var semaphore in _finished) device.Vk.DestroySemaphore(device.Device, semaphore, null);
-        if (_acquired.Handle != 0) device.Vk.DestroySemaphore(device.Device, _acquired, null);
+        foreach (var semaphore in _finished.Concat(_acquired)) device.Vk.DestroySemaphore(device.Device, semaphore, null);
         if (_handle.Handle != 0) device.Swapchains.DestroySwapchain(device.Device, _handle, null);
-        (_finished, _acquired, _handle) = ([], default, default);
+        (_finished, _acquired, _handle) = ([], [], default);
     }
 
     public void Dispose() => Release();

@@ -58,22 +58,29 @@ internal sealed unsafe class LodCuller : IDisposable
     // lod.comp reads one level's nodes from one queue and appends their children to the other.
     private readonly GpuBuffer[] _queues = new GpuBuffer[2];
     private GpuBuffer _runBuffer;
-    private readonly GpuBuffer _requestBuffer, _results;
-    // The start of the drawn list, read back while someone wants it.
-    private GpuBuffer? _drawnResults;
-    private int _drawnRead;
+    private readonly GpuBuffer _requestBuffer;
+    /// <summary>What a frame wrote for the processor, one for every frame in flight.</summary>
+    private sealed class Results(GpuBuffer numbers)
+    {
+        public GpuBuffer Numbers { get; } = numbers;
+        /// <summary>The start of the drawn list, read back while someone wants it.</summary>
+        public GpuBuffer? Drawn;
+        public int DrawnRead;
+        /// <summary>The frame that wrote it; 0 when it has been read.</summary>
+        public long Frame;
+    }
+    private readonly Results[] _results = new Results[Gpu.FramesInFlight];
     private uint _drawnSum;
     private int _drawnMost;
-    // Another chunk may be behind an index of the list.
-    private bool _nodesChanged;
+    private bool _drawnCut;
+    // The frame that wrote the list last read, and the last one with other chunks behind some indices.
+    private long _drawnFrame, _nodesFrame;
     private readonly List<DrawnNode> _drawn = new();
     // Per pass, so the second pass never writes commands the first pass's draws still read.
     private readonly GpuBuffer?[] _commandBuffers = new GpuBuffer?[2];
     private readonly GpuBuffer[] _countBuffers = new GpuBuffer[2];
     private readonly DepthPyramid? _pyramid;
     private readonly ObjectOcclusion? _objects;
-    /// <summary>The frame that wrote <see cref="_results"/>; 0 when they have been read.</summary>
-    private long _resultsFrame;
 
     private LodNodeSlots? _slots;
     private LodTree? _tree;
@@ -123,7 +130,7 @@ internal sealed unsafe class LodCuller : IDisposable
         _program = new Shader(gpu, Shader.PathOf("cull.comp"));
         _walk = new Shader(gpu, Shader.PathOf("lod.comp"));
         _requestBuffer = new(gpu, (MaxRequests + 1) * RequestBytes);
-        _results = GpuBuffer.ForReading(gpu, ResultBytes);
+        for (int i = 0; i < _results.Length; i++) _results[i] = new(GpuBuffer.ForReading(gpu, ResultBytes));
         _runBuffer = new(gpu, (ulong)_runs.Length * RunBytes);
         // The totals are read back before the first slab exists, too.
         for (int i = 0; i < 2; i++) _countBuffers[i] = new(gpu, TotalsBytes);
@@ -211,7 +218,7 @@ internal sealed unsafe class LodCuller : IDisposable
         }
         else Write(_runBuffer, _runs, _changedRuns);
         Write(_nodeBuffer, _nodes, _changedNodes.Select(index => KeyValuePair.Create(index, 1)));
-        _nodesChanged |= _changedNodes.Count > 0;
+        if (_changedNodes.Count > 0) _nodesFrame = _gpu.Frame;
         _changedRuns.Clear();
         _changedNodes.Clear();
     }
@@ -448,48 +455,51 @@ internal sealed unsafe class LodCuller : IDisposable
         }
     }
 
-    // The results are read without waiting: this frame's are there when the next one starts.
+    // The results are read without waiting, once the card is done with the frame.
     private void RequestResults()
     {
-        for (int set = 0; set < 2; set++) _gpu.Copy(_countBuffers[set].Slice(0, TotalsBytes), _results.Slice((ulong)set * TotalsBytes, TotalsBytes));
-        _gpu.Copy(_requestBuffer, _results.Slice(2 * TotalsBytes, _requestBuffer.Size));
-        _resultsFrame = _gpu.Frame;
-        _drawnRead = 0;
+        var results = _results[_gpu.Frame % _results.Length];
+        for (int set = 0; set < 2; set++) _gpu.Copy(_countBuffers[set].Slice(0, TotalsBytes), results.Numbers.Slice((ulong)set * TotalsBytes, TotalsBytes));
+        _gpu.Copy(_requestBuffer, results.Numbers.Slice(2 * TotalsBytes, _requestBuffer.Size));
+        results.Frame = _gpu.Frame;
+        results.DrawnRead = 0;
         if (!WantsDrawn) return;
-        // Room for more than the last time; a list that outgrows it is whole one frame later.
-        _drawnRead = Math.Min(_drawnMost * 2 + 4096, (int)(_drawnBuffer.Size - DrawnHead) / DrawnBytes);
-        ulong size = (ulong)(DrawnHead + _drawnRead * DrawnBytes);
-        if (_drawnResults == null || _drawnResults.Size < size)
+        // Room for more than the last time; a list that outgrows it is read again.
+        results.DrawnRead = Math.Min(_drawnMost * 2 + 4096, (int)(_drawnBuffer.Size - DrawnHead) / DrawnBytes);
+        ulong size = (ulong)(DrawnHead + results.DrawnRead * DrawnBytes);
+        if (results.Drawn == null || results.Drawn.Size < size)
         {
-            _drawnResults?.Dispose();
-            _drawnResults = GpuBuffer.ForReading(_gpu, size * 2);
+            results.Drawn?.Dispose();
+            results.Drawn = GpuBuffer.ForReading(_gpu, size * 2);
         }
-        _gpu.Copy(_drawnBuffer.Slice(0, size), _drawnResults);
+        _gpu.Copy(_drawnBuffer.Slice(0, size), results.Drawn);
     }
 
     private void ReadResults()
     {
-        if (_resultsFrame == 0 || _gpu.FinishedFrame < _resultsFrame) return;
-        _resultsFrame = 0;
-        var totals = _results.Read<Totals>(2);
+        // The frame that used this frame's buffers before; the card is done with it, as this one has begun.
+        var results = _results[_gpu.Frame % _results.Length];
+        if (results.Frame == 0 || _gpu.FinishedFrame < results.Frame) return;
+        var totals = results.Numbers.Read<Totals>(2);
         (FrameChunks, FrameCommands, FrameFaces) = ((int)(totals[0].Nodes + totals[1].Nodes), (int)(totals[0].Commands + totals[1].Commands), (long)totals[0].Faces + totals[1].Faces);
-        var head = _results.Read<uint>(2, 2 * TotalsBytes);
+        var head = results.Numbers.Read<uint>(2, 2 * TotalsBytes);
         int count = (int)Math.Min(head[0], MaxRequests);
         _requests.Clear();
-        foreach (ref readonly var request in _results.Read<Request>(count, 2 * TotalsBytes + RequestBytes)) _requests.Add(Unpack(request));
-        if (_drawnRead > 0 && (head[1] != _drawnSum || _nodesChanged)) ReadDrawn(head[1]);
+        foreach (ref readonly var request in results.Numbers.Read<Request>(count, 2 * TotalsBytes + RequestBytes)) _requests.Add(Unpack(request));
+        if (results.DrawnRead > 0 && (head[1] != _drawnSum || _drawnCut || _drawnFrame < _nodesFrame)) ReadDrawn(results, head[1]);
+        results.Frame = 0;
         ResultFrames++;
     }
 
-    private void ReadDrawn(uint sum)
+    private void ReadDrawn(Results results, uint sum)
     {
-        int all = (int)_drawnResults!.Read<uint>(4)[3], count = Math.Min(all, _drawnRead);
+        int all = (int)results.Drawn!.Read<uint>(4)[3], count = Math.Min(all, results.DrawnRead);
         _drawnMost = all;
-        // A list that was cut off is read again.
-        (_drawnSum, _nodesChanged) = (sum, count < all);
+        // A list that was cut off is read again, and so is one from before the nodes changed.
+        (_drawnSum, _drawnCut, _drawnFrame) = (sum, count < all, results.Frame);
         DrawnVersion++;
         _drawn.Clear();
-        var items = _drawnResults.Read<uint>(count * 2, DrawnHead);
+        var items = results.Drawn.Read<uint>(count * 2, DrawnHead);
         for (int i = 0; i < items.Length; i += 2)
         {
             uint index = items[i] & ~SkirtsNeeded, hidden = items[i + 1];
@@ -506,7 +516,7 @@ internal sealed unsafe class LodCuller : IDisposable
 
     public void Dispose()
     {
-        GpuBuffer?[] buffers = [_nodeBuffer, _hiddenBuffer, _visibleBuffer, _refinedBuffer, _drawnBuffer, _runBuffer, _requestBuffer, _results, _drawnResults, .. _queues, .. _commandBuffers, .. _countBuffers];
+        GpuBuffer?[] buffers = [_nodeBuffer, _hiddenBuffer, _visibleBuffer, _refinedBuffer, _drawnBuffer, _runBuffer, _requestBuffer, .. _results.SelectMany(r => new[] { r.Numbers, r.Drawn }), .. _queues, .. _commandBuffers, .. _countBuffers];
         foreach (var buffer in buffers) buffer?.Dispose();
         _program.Dispose();
         _walk.Dispose();

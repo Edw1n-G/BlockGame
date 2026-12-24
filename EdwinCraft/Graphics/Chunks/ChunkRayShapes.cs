@@ -24,8 +24,10 @@ internal sealed class ChunkRayShapes : IDisposable
     /// of most cards, and begins so far away (see <see cref="ReachOf"/>) that the shadows can fade out unseen.
     /// </summary>
     private const int LastLevel = GameSettings.FirstSmoothLodLevel - 1;
-    /// <summary>What a frame builds at most; every single chunk has fewer faces than this.</summary>
-    private const int ChunksPerFrame = 64, FacesPerFrame = 1 << 16;
+    /// <summary>What a frame builds at most: more while no shadows are shown yet. Every single chunk has fewer faces than this.</summary>
+    private const int ChunksPerFrame = 128, ChunksPerFrameUnseen = 1024, FacesPerFrame = 1 << 18;
+    /// <summary>Frames until the far chunks to build are known: the culler tells them when the card is done with a frame.</summary>
+    private const int FramesUntilDrawn = Gpu.FramesInFlight + 2;
     private const int CornerBytes = 3 * sizeof(float);
 
     private readonly Gpu _gpu;
@@ -36,10 +38,16 @@ internal sealed class ChunkRayShapes : IDisposable
     // Chunks to look at again, with the octants to leave out.
     private readonly Dictionary<ChunkCoord, byte> _waiting = [];
     private readonly List<ChunkCoord> _gone = [];
-    private bool _started;
+    private int _frames; // Since the start.
     private CameraOrigin _anchor;
     /// <summary>The <see cref="LodCuller.DrawnVersion"/> that was last looked at.</summary>
     private long _drawnVersion;
+
+    /// <summary>
+    /// Whether nearly all shapes have been built once since the start, so that shadows can be shown without some of them
+    /// missing. Stays true from then on: what changes later is built within a few frames.
+    /// </summary>
+    internal bool Complete { get; private set; }
 
     private sealed class Entry(RayShape shape, byte hidden, long drawnVersion)
     {
@@ -88,9 +96,8 @@ internal sealed class ChunkRayShapes : IDisposable
             foreach (var (coord, entry) in _shapes) Place(coord, entry.Shape);
         }
         var loaded = provider.LoadedChunks;
-        if (!_started)
+        if (_frames++ == 0)
         {
-            _started = true;
             foreach (var coord in loaded.Keys) if (coord.LodLevel == 0) _waiting[coord] = 0;
         }
         foreach (var coord in culler.Changes)
@@ -98,6 +105,7 @@ internal sealed class ChunkRayShapes : IDisposable
             else if (_shapes.TryGetValue(coord, out var entry)) _waiting[coord] = entry.Hidden;
         if (culler.DrawnVersion != _drawnVersion) FollowDrawn(culler);
         if (_waiting.Count > 0) BuildNearest(loaded, player);
+        Complete |= _frames > FramesUntilDrawn && _waiting.Count <= ChunksPerFrame;
     }
 
     private void FollowDrawn(LodCuller culler)
@@ -128,7 +136,8 @@ internal sealed class ChunkRayShapes : IDisposable
         foreach (var entry in _shapes.Values) entry.Shape.Dispose();
         _shapes.Clear();
         _waiting.Clear();
-        _started = false;
+        _frames = 0;
+        Complete = false;
         _drawnVersion = -1;
     }
 
@@ -147,7 +156,8 @@ internal sealed class ChunkRayShapes : IDisposable
             else Remove(coord);
         }
         _waiting.Clear();
-        if (meshes.Count > ChunksPerFrame) meshes.Sort((a, b) => a.Distance.CompareTo(b.Distance));
+        int most = Complete ? ChunksPerFrame : ChunksPerFrameUnseen;
+        if (Complete && meshes.Count > most) meshes.Sort((a, b) => a.Distance.CompareTo(b.Distance));
 
         int faces = 0, count = 0;
         var parts = new List<RayTriangles[]>();
@@ -157,7 +167,7 @@ internal sealed class ChunkRayShapes : IDisposable
         {
             var (first, end) = EntryFaces(mesh);
             int own = end - first;
-            if (count == ChunksPerFrame || faces + own > FacesPerFrame) break;
+            if (count == most || faces + own > FacesPerFrame) break;
             parts.Add([new(_corners.Slice((ulong)(faces * 4 * CornerBytes), (ulong)(own * 4 * CornerBytes)), CornerBytes, (uint)own * 4, _indices, (uint)own * 6)]);
             _program.SetUniform("uHidden", (int)hidden);
             int runStart = 0;

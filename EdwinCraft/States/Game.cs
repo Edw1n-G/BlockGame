@@ -97,6 +97,8 @@ public class Game : IStates, IGameHost
     private float _fps;
     private double _frameMilliseconds;
     private double _worstFrameMilliseconds;
+    private double _cpuMilliseconds;
+    private long? _waitedBefore; // Null in the first second, which began before anything was drawn.
     private EdwinCraft.Diagnostics.GpuPartTimer? _partTimer; // Null in frame benchmarks, which measure their own way.
 
     /// <summary>The connection to a server; null in single player.</summary>
@@ -299,6 +301,9 @@ public class Game : IStates, IGameHost
         {
             _fps = (float)(_fpsFrames / fpsSeconds);
             _frameMilliseconds = fpsSeconds * 1000 / _fpsFrames;
+            long waited = _gpu.WaitedTicks + (WindowSetup.Pacer?.WaitedTicks ?? 0);
+            _cpuMilliseconds = _waitedBefore is not { } before ? 0 : _frameMilliseconds - (waited - before) * 1000d / System.Diagnostics.Stopwatch.Frequency / _fpsFrames;
+            _waitedBefore = waited;
             _worstFrameMilliseconds = _worstFrameSoFar;
             _worstFrameSoFar = 0;
             _fpsFrames = 0; _fpsStart = renderStart;
@@ -374,6 +379,7 @@ public class Game : IStates, IGameHost
         hud.Fps = _fps;
         hud.FrameMilliseconds = _frameMilliseconds;
         hud.WorstFrameMilliseconds = _worstFrameMilliseconds;
+        hud.CpuMilliseconds = _cpuMilliseconds;
         hud.GpuTimes = _partTimer?.Latest;
         hud.HasPlayer = true;
         hud.PlayerPosition = _playerCamera.Position;

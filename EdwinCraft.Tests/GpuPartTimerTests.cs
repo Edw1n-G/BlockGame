@@ -16,16 +16,16 @@ public sealed class GpuPartTimerTests
         Assert.Null(timer.Latest);
         _now = 0.5;
         Draw(timer, terrain: 4, grass: null);
+        Draw(timer, terrain: 100, grass: null);
         _now = 1;
-        timer.BeginFrame(wanted: true);
+        // Two frames are in flight, so the last one is not known yet.
+        Draw(timer, terrain: 8, grass: null);
         Assert.Equal(new GpuTimes(3.5, null, 3, 1, null), timer.Latest);
 
         // The next second starts from nothing.
-        timer.Stop(GpuPart.Frame);
-        Draw(timer, terrain: 8, grass: null);
         _now = 2;
-        timer.BeginFrame(wanted: true);
-        Assert.Equal(new GpuTimes(4, null, 8, null, null), timer.Latest);
+        Draw(timer, terrain: 1, grass: null);
+        Assert.Equal(new GpuTimes(100, null, 100, null, null), timer.Latest);
     }
 
     [Fact]
@@ -72,7 +72,7 @@ public sealed class GpuPartTimerTests
         timer.Stop(GpuPart.Frame);
     }
 
-    /// <summary>A card whose clock the test moves, in milliseconds. Stamps can be read only once the next frame has begun.</summary>
+    /// <summary>A card whose clock the test moves, in milliseconds. Stamps can be read only once the frame after the next has begun.</summary>
     private sealed class Stamps : ITimeStamps
     {
         private readonly Dictionary<uint, (int Time, int Frame)> _written = [];
@@ -89,7 +89,7 @@ public sealed class GpuPartTimerTests
             Count++;
             _written.Add(slot, (Time, _frame)); // Throws when the slot was not reset.
         }
-        public bool Finished(uint slot) => _written[slot].Frame < _frame;
+        public bool Finished(uint slot) => _written[slot].Frame <= _frame - Gpu.FramesInFlight;
         public ulong Nanoseconds(uint slot)
         {
             Assert.True(Finished(slot) && Finished(slot + 1));

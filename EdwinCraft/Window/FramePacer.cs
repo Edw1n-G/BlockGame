@@ -36,6 +36,9 @@ public sealed class FramePacer
     /// <summary>While true the cap is not applied: the swap waits for the display.</summary>
     public bool VSync { get; set; }
 
+    /// <summary>Clock ticks spent waiting since the start.</summary>
+    public long WaitedTicks { get; private set; }
+
     /// <summary>Waits until the next frame is due. Call once at the start of each loop pass.</summary>
     public void WaitForNextFrame()
     {
@@ -52,7 +55,11 @@ public sealed class FramePacer
             _deadline = now;
             _scheduled = true;
         }
-        if (now < _deadline) _wait(_deadline);
+        if (now < _deadline)
+        {
+            _wait(_deadline);
+            WaitedTicks += _now() - now;
+        }
         _deadline += period;
     }
 

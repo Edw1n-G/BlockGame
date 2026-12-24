@@ -53,6 +53,7 @@ internal sealed class PlayerInformationView(HudState hud, GameSettings settings,
                             gridUi.Label(T("info.worst_frame_ms"));
                             gridUi.Label(hud.WorstFrameMilliseconds.ToString("0.00"));
                             gridUi.EndRow();
+                            Milliseconds(gridUi, T("info.cpu_ms"), hud.CpuMilliseconds);
                             if (hud.GpuTimes is { } gpu)
                             {
                                 Milliseconds(gridUi, T("info.gpu_ms"), gpu.Frame);

@@ -8,9 +8,9 @@ using Silk.NET.Windowing;
 namespace EdwinCraft.Input;
 
 /// <summary>
-/// Wraps the package integration, suppresses Egui pointer movement while the game locks the mouse and spares Egui work
-/// then: nothing can be clicked and little changes, so it runs <see cref="RunsPerSecond"/> times and its last picture is
-/// drawn in the frames between.
+/// Wraps the package integration, suppresses Egui pointer movement while the game locks the mouse and spares Egui work:
+/// without a key, a click or a move of the mouse little changes, so it runs <see cref="RunsPerSecond"/> times and its last
+/// picture is drawn in the frames between.
 /// </summary>
 public sealed class GameEguiIntegration : IDisposable
 {
@@ -20,7 +20,7 @@ public sealed class GameEguiIntegration : IDisposable
     private Silk.NET.Maths.Vector2D<int> _size;
     private long _lastRun;
 
-    /// <summary>How often the UI is made anew while playing. Making it takes the processor longer than the world does.</summary>
+    /// <summary>How often the UI is made anew without input. Making it takes the processor longer than the world does.</summary>
     internal const double RunsPerSecond = 30;
 
     public GameEguiIntegration(
@@ -46,7 +46,7 @@ public sealed class GameEguiIntegration : IDisposable
 
         var size = _window.FramebufferSize;
         double seconds = System.Diagnostics.Stopwatch.GetElapsedTime(_lastRun).TotalSeconds;
-        if (!NeedsRun(_inputManager.IsMouseLocked, !events.IsDefaultOrEmpty, size != _size, seconds))
+        if (!NeedsRun(!events.IsDefaultOrEmpty, size != _size, seconds))
         {
             _integration.DrawAgain();
             return;
@@ -56,8 +56,8 @@ public sealed class GameEguiIntegration : IDisposable
     }
 
     /// <summary>Whether the UI has to be made anew; otherwise the last picture still does.</summary>
-    internal static bool NeedsRun(bool mouseLocked, bool input, bool resized, double secondsSinceLast) =>
-        !mouseLocked || input || resized || secondsSinceLast >= 1 / RunsPerSecond;
+    internal static bool NeedsRun(bool input, bool resized, double secondsSinceLast) =>
+        input || resized || secondsSinceLast >= 1 / RunsPerSecond;
 
     /// <summary>
     /// The collected input as Egui should see it: no pointer moves while the mouse is locked, and wheel turns as moves.

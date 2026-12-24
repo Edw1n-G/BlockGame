@@ -47,6 +47,15 @@ public sealed class ModEntry
     public ModProblem? Problem { get; internal set; }
     public IReadOnlyList<string> Warnings { get; internal set; } = [];
     public bool Loaded { get; internal set; }
+    internal ModCode? Loader { get; set; }
+    /// <summary>The mod's C# for this side; null for none.</summary>
+    public System.Reflection.Assembly? Code => Loaded ? Loader?.Main : null;
+
+    /// <summary>Tells the player, on the page "Mods", what went wrong while a world was open.</summary>
+    public void Warn(string text)
+    {
+        if (!Warnings.Contains(text)) Warnings = [.. Warnings, text];
+    }
 
     internal bool Wanted => Enabled && ForThisSide && Problem == null;
 }
@@ -115,6 +124,7 @@ public sealed class ModSet
         while (true)
         {
             var ordered = Resolve(mods, options.Order ?? []);
+            if (!LoadCode(ordered, options.DedicatedServer)) continue;
             var packs = core.Concat(ordered.Select(m => new ContentPack(m.Manifest, m.Folder, m.Settings))).ToList();
             try
             {
@@ -210,6 +220,23 @@ public sealed class ModSet
         return ordered;
     }
 
+    /// <summary>Loads the C# of all; false when that went wrong for one, which has its <see cref="ModEntry.Problem"/> then.</summary>
+    private static bool LoadCode(List<ModEntry> ordered, bool server)
+    {
+        foreach (var mod in ordered)
+        {
+            mod.Loader = null;
+            if ((server ? mod.Manifest.ServerCode : mod.Manifest.Code) is not { } file) continue;
+            try { mod.Loader = ModCode.Load(mod.Id, mod.Folder, file, [.. ordered.Where(other => mod.Manifest.Names(other.Id)).Select(other => other.Loader).OfType<ModCode>()]); }
+            catch (InvalidDataException e)
+            {
+                mod.Problem = new(ModProblemKind.Broken, e.Message);
+                return false;
+            }
+        }
+        return true;
+    }
+
     // The game itself is a pack that is always there.
     private static ModProblem? WrongGame(ModEntry mod, ModVersion game) =>
         mod.Manifest.After.Where(other => other.Key == ContentFolders.CoreNamespace && !other.Value.Contains(game))
@@ -256,6 +283,9 @@ public sealed class ModSet
         (loaded[from], loaded[to]) = (loaded[to], loaded[from]);
         return [.. loaded.Select(m => m.Id)];
     }
+
+    /// <summary>A loaded mod; null when there is none with this id.</summary>
+    public ModEntry? Find(string id) => Mods.FirstOrDefault(mod => mod.Loaded && mod.Id == id);
 
     /// <summary>Features that loaded mods switch off.</summary>
     public IEnumerable<string> RemovedFeatures => Mods.Where(m => m.Loaded).SelectMany(m => m.Manifest.WithoutFeatures).Distinct();

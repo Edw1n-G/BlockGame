@@ -10,7 +10,7 @@ namespace EdwinCraft.Graphics.UI;
 /// Colors, fonts and places of the UI, from <c>Content/Core/Ui/theme.json</c> (<see cref="UiLook"/>), so that no part of
 /// the UI has a look of its own. <see cref="Apply"/> gives them to an Egui context; <see cref="UiSkin"/> has the pictures.
 /// </summary>
-internal static class UiTheme
+public static class UiTheme
 {
     private const string HeadingFamily = "heading", TitleFamily = "title";
 

@@ -1,0 +1,5 @@
+{
+  "miners_log.title": "Miner's log",
+  "miners_log.total": "{0} blocks broken",
+  "miners_log.empty": "Nothing yet. Break a block!"
+}

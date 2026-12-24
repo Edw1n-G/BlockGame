@@ -9,6 +9,10 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <InternalsVisibleTo Include="EdwinCraft.Tests" />
+    </ItemGroup>
+
+    <ItemGroup>
         <!-- The server needs block names, roles and behaviour, the ground of biomes, buildings, caverns, trees, and the size and habits of NPCs; never textures' pixels or sounds. -->
         <!-- All data files, so none that Core reads is missing here (without Smelting/ furnaces took no ore). -->
         <Content Include="../EdwinCraft/Content/**/*.json" Exclude="../EdwinCraft/Content/**/Characters/**;../EdwinCraft/Content/**/Ui/**" Link="Content/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

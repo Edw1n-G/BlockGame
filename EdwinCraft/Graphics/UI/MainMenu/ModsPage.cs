@@ -9,7 +9,8 @@ using static EdwinCraft.Core.Content.UiText;
 namespace EdwinCraft.Graphics.UI.MainMenu;
 
 /// <summary>All mods in loading order: switch them on and off, move them, see what is wrong with one and where two contradict each other.</summary>
-internal sealed class ModsPage(GameSettings settings) : IUiPage
+/// <param name="read">Reads the mods again.</param>
+internal sealed class ModsPage(GameSettings settings, Action read) : IUiPage
 {
     // Done after drawing, because it replaces the list that is being drawn.
     private Action? _change;
@@ -35,9 +36,7 @@ internal sealed class ModsPage(GameSettings settings) : IUiPage
         if (_change == null) return;
         _change();
         _change = null;
-        ContentFolders.UseMods(ModOptions.ForPlayer(settings));
-        // Mods bring texts, too.
-        Load(Language);
+        read();
     }
 
     private void DrawMod(Ui list, ModSet mods, ModEntry mod)
@@ -52,6 +51,7 @@ internal sealed class ModsPage(GameSettings settings) : IUiPage
                 row.ColoredLabel(UiTheme.WeakText, mod.Manifest.Version.Text);
                 if (mod.Manifest.Authors.Count > 0) row.ColoredLabel(UiTheme.WeakText, T("menu.mods.by", string.Join(", ", mod.Manifest.Authors)));
                 row.ColoredLabel(UiTheme.Info, T(SideKey(mod.Manifest.Side)));
+                if ((mod.Manifest.Code ?? mod.Manifest.ServerCode) != null) row.ColoredLabel(UiTheme.Accent, T("menu.mods.code"));
                 DrawMove(row, mods, mod, -1, "menu.mods.earlier");
                 DrawMove(row, mods, mod, 1, "menu.mods.later");
             });

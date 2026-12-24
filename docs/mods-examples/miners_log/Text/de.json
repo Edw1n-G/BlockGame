@@ -1,0 +1,6 @@
+{
+  "miners_log.title": "Bergmannsbuch",
+  "miners_log.total": "{0} Blöcke abgebaut",
+  "miners_log.empty": "Noch nichts. Baue einen Block ab!",
+  "mod.miners_log.show_total": "Die Zahl auf dem Bildschirm zeigen"
+}

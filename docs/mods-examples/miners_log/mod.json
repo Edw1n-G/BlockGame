@@ -1,0 +1,10 @@
+{
+  "id": "miners_log",
+  "name": "Miner's Log",
+  "version": "1.0.0",
+  "authors": ["EdwinCraft"],
+  "description": "Example with C#: counts the blocks you break in a world and shows them on a page of its own (key B).",
+  "side": "client",
+  "requires": { "core": { "min": "0.12", "max": "0.12" } },
+  "code": "Code/MinersLog.dll"
+}

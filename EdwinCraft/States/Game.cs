@@ -220,10 +220,11 @@ public class Game : IStates, IGameHost
             Teleport = settings.CanFly ? Teleport : null,
             // On a server the difficulty is not one player's choice.
             SetDifficulty = Server == null ? difficulty => settings.Difficulty = _player.Health.Difficulty = difficulty : null,
-            Quit = () => WindowSetup.Window.Close()
+            Quit = () => WindowSetup.Window.Close(),
+            FromFeatures = _features?.PauseEntries ?? []
         };
         _uiManager = new UIManager(_context, _chunkRequestor, _hud, _inputManager.Bindings, _pages, pauseMenu,
-            new HotbarActions(_player.SelectSlot, block => _player.Choose(block), () => _inputManager.IsShiftHeld), time => _clock.TimeOfDay = time);
+            new HotbarActions(_player.SelectSlot, block => _player.Choose(block), () => _inputManager.IsShiftHeld), time => _clock.TimeOfDay = time, _features?.Display);
 
         // Request the initial chunk selection around the player.
         _player.ForceChunkUpdate();
@@ -275,9 +276,9 @@ public class Game : IStates, IGameHost
             Host = this, Gpu = _gpu, Engine = _context, Player = _player, Movement = _playerMovement, Renderer = _playerRenderer, Input = _inputManager,
             Clock = _clock, Particles = _particles, Characters = _characters, Chunks = _chunkRequestor, BiomeAt = biomeAt
         };
-        var removed = EdwinCraft.Core.Content.ContentFolders.Mods.RemovedFeatures;
-        foreach (var feature in GameFeature.Without(GameFeature.Own, removed, text => Console.Error.WriteLine($"[Mods] {text}")))
-            if (feature.Create(_features) is { } system) _systems.Add(system);
+        var mods = EdwinCraft.Core.Content.ContentFolders.Mods;
+        foreach (var feature in GameFeature.Without(GameFeature.All(mods), mods.RemovedFeatures, text => Console.Error.WriteLine($"[Mods] {text}")))
+            if (feature.CreateFor(_features) is { } system) _systems.Add(system);
     }
 
     public unsafe void Render(double deltaTime)
@@ -624,6 +625,14 @@ public class Game : IStates, IGameHost
         if (_paused) TogglePause();
     }
 
+    public void ShowPage(IUiPage page)
+    {
+        // One that was opened from a menu goes back to it.
+        bool resume = !_paused;
+        Pause();
+        _pages?.Open(new FeaturePage(page, _features?.Running, () => { if (resume) Resume(); }));
+    }
+
     private void TogglePause()
     {
         _paused = !_paused;
@@ -697,6 +706,7 @@ public class Game : IStates, IGameHost
             _characterPass = null;
             for (int i = _systems.Count - 1; i >= 0; i--) _systems[i].Exit();
             _systems.Clear();
+            _features?.ReleaseKeys();
             _features = null;
             _density = null;
             _hdr?.Dispose();

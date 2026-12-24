@@ -20,6 +20,8 @@ public sealed class PauseMenu(HudState hud, GameSettings settings) : IUiElement
     /// <summary>Opens the list of places.</summary>
     public Action? OpenPlaces { get; init; }
     public Action? Quit { get; init; }
+    /// <summary>Lines that features added, mostly those of mods.</summary>
+    public IReadOnlyList<(Func<string> Text, Action Chosen)> FromFeatures { get; init; } = [];
     /// <summary>Teleports to typed coordinates; returns false when they cannot be read.</summary>
     public Func<string, bool>? Teleport { get; init; }
     /// <summary>Changes how much the world hurts; null when that is not this player's choice.</summary>
@@ -42,6 +44,8 @@ public sealed class PauseMenu(HudState hud, GameSettings settings) : IUiElement
                     Entry(menu, "pause.resume", Resume);
                     Entry(menu, "pause.goals", OpenGoals);
                     Entry(menu, "pause.places", OpenPlaces);
+                    foreach (var (text, chosen) in FromFeatures)
+                        if (MenuEntry.Draw(menu, text(), Width)) chosen();
                     Entry(menu, "menu.settings", OpenSettings);
                     Entry(menu, "pause.controls", OpenControls);
                     Entry(menu, "pause.main_menu", ReturnToMenu);

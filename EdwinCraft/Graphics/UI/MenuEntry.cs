@@ -3,7 +3,7 @@ using Egui;
 namespace EdwinCraft.Graphics.UI;
 
 /// <summary>One line of the start or the pause menu: large text without a box, marked in blood red under the mouse.</summary>
-internal static class MenuEntry
+public static class MenuEntry
 {
     private const float Padding = 5, Indent = 22, Marker = 5;
 

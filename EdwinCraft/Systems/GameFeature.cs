@@ -1,11 +1,12 @@
 using System.Reflection;
 using System.Text;
+using EdwinCraft.Core.Content.Mods;
 
 namespace EdwinCraft.Systems;
 
 /// <summary>
 /// A feature that registers itself: every class with this interface is found and gets one instance per world, so no list
-/// has to be edited. The game's own features and those of mods work alike.
+/// has to be edited. The game's own features and those of mods (the "code" of their mod.json) work alike.
 /// </summary>
 public interface IGameFeature : IGameSystem
 {
@@ -21,8 +22,27 @@ public interface IGameFeature : IGameSystem
 
 /// <summary>What is known about a feature before a world opens.</summary>
 /// <param name="Name">Pack and class name: "core:door_leaves".</param>
-public sealed record GameFeature(string Name, int Order, bool Essential, Func<GameWorld, IGameSystem?> Create)
+/// <param name="Mod">The mod it belongs to; null for one of the game.</param>
+public sealed record GameFeature(string Name, int Order, bool Essential, Func<GameWorld, IGameSystem?> Create, ModEntry? Mod = null)
 {
+    /// <summary>The features of the game and of the loaded mods, in order; at the same place those of the mod loaded first.</summary>
+    public static IReadOnlyList<GameFeature> All(ModSet mods)
+    {
+        var all = Own.ToList();
+        foreach (var mod in mods.Mods)
+            if (mod.Code is { } code)
+                try { all.AddRange(In(code, mod.Id).Select(feature => feature with { Mod = mod, Essential = false })); }
+                catch (Exception e) // Whatever its Order does.
+                {
+                    Console.Error.WriteLine($"[Mods] The features of {mod.Id} cannot be read: {e}");
+                    mod.Warn((e.InnerException ?? e).Message);
+                }
+        return [.. all.OrderBy(feature => feature.Order)];
+    }
+
+    /// <summary>Creates it for a world; one of a mod cannot take the game down with it.</summary>
+    public IGameSystem? CreateFor(GameWorld game) => Mod == null ? Create(game) : GuardedFeature.Create(this, Mod, game);
+
     /// <summary>The features of the game itself, in order.</summary>
     public static IReadOnlyList<GameFeature> Own { get; } = In(typeof(GameFeature).Assembly, Core.Content.ContentFolders.CoreNamespace);
 

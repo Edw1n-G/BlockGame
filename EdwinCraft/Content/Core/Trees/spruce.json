@@ -22,5 +22,5 @@
   "leafColor": [0.2, 0.37, 0.24],
   "barkColor": [1, 1, 1],
   "growMinutes": 50,
-  "biomes": { "snowy": 0.45, "forest": 0.08, "autumn": 0.05 }
+  "biomes": { "snowy": 0.45, "tundra": 0.05, "forest": 0.08, "autumn": 0.05 }
 }

@@ -42,7 +42,7 @@ public sealed class VegetationGenerator
 
     private readonly TerrainGenerator _terrain;
     private readonly TreeSpecies[] _trees, _shrubs;
-    private readonly Func<int, int, Biome> _biomeAt;
+    private readonly Func<int, int, BiomeMix> _biomeAt;
     private readonly int _seed;
 
     public VegetationGenerator(TerrainGenerator terrain, IReadOnlyList<TreeSpecies> species)
@@ -51,7 +51,7 @@ public sealed class VegetationGenerator
         _trees = species.Where(s => s.Layer == TreeLayer.Tree).ToArray();
         _shrubs = species.Where(s => s.Layer == TreeLayer.Shrub).ToArray();
         _seed = terrain.Settings.Seed;
-        _biomeAt = (x, z) => Biomes.At(terrain.Settings, x, z);
+        _biomeAt = (x, z) => Biomes.MixAt(terrain.Settings, x, z);
     }
 
     /// <summary>Every plant of a tile, in a fixed order.</summary>

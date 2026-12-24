@@ -1,0 +1,2 @@
+// Ground of the tundra: patches of snow that did not melt. Format: Documentation.md ("Biomes").
+{ "top": "core:tundra_grass", "patch": "core:snow", "patchShare": 0.28 }

@@ -164,6 +164,9 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
             case (ClientState.Synchronizing or ClientState.Playing, TreeChangesPacket trees):
                 if (trees.ConnectionGeneration == Welcome!.ConnectionGeneration) PacketReceived?.Invoke(trees);
                 break;
+            case (ClientState.Synchronizing or ClientState.Playing, TreeHistoryPacket history):
+                if (history.ConnectionGeneration == Welcome!.ConnectionGeneration) PacketReceived?.Invoke(history);
+                break;
             case (ClientState.Synchronizing or ClientState.Playing, ChestContentsPacket chest):
                 if (chest.ConnectionGeneration == Welcome!.ConnectionGeneration) PacketReceived?.Invoke(chest);
                 break;

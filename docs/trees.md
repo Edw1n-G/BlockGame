@@ -63,7 +63,8 @@ whorls first.
 6. Below a wound the sleeping buds wake up. So a cut branch is replaced, and a felled trunk leaves a stump that sends up
    `stumpStems` new stems. A branch that grows back has a key of its own.
 
-A tree is its species, seed, crowding, number of seasons and list of cuts (`GrowthCut`): `GrowingTree.After` works out
+A tree is its species, seed, crowding, number of seasons and list of events (`GrowthEvent`: a cut, a roof above it, its
+death): `GrowingTree.After` works out
 the same tree from them every time, so no shape has to be saved or sent. A small difference would grow into another
 tree, so everything that decides uses only arithmetic that is exact on every processor (`SteadyMath`: no `MathF.Sin`,
 `MathF.Pow`, `Vector3.Dot` or `Vector3.Cross`); a test compares a fingerprint on Windows and Linux.
@@ -71,8 +72,29 @@ tree, so everything that decides uses only arithmetic that is exact on every pro
 `EdwinCraft --tree-shot out.png --growth [--crowding 0..1] [--size 1800x4200]` draws three rows per species: grown in the
 open, with three branches cut when full-grown, and felled (0, 2, 6, 14 and 30 seasons later).
 
-Before the game can use it: a full-grown oak takes about 15 ms to work out (the fixed form 0.1 ms) and has about
-six times the triangles up close.
+### Age, changes and saving
+
+Nothing grows step by step and no tree is saved. The shape follows from the world's time and from what was done to it:
+
+- `TreeLife` says which tree stands at a place at a time (`TreeMoment`). The time is the seconds the world has run
+  (`WorldClock.WeatherSeconds`), which is saved and the same for everyone on a server, so trees also grow where nobody
+  is. A tree dies after `lifespan` times `seasons` (a quarter more or less), stands bare for `snagSeasons`, and then a new
+  one with another seed starts there. `"lifespan": 0` switches dying off for a species. Felling does not change the age
+  at which it dies. Full-grown trees of a new world have ages from all over their life, so a wood dies tree by tree.
+- `TreeHistory` holds the changes (`TreeChange`: cut, planted, dug out, roof, each with its time) of the trees someone
+  touched; all others follow from the world's seed. What was done to an earlier tree of a place no longer counts, except
+  its roof. A stump stays and sprouts (`"stumpStems": 0` switches that off for a species) until it is dug out (`Remove`).
+- `TreeHistoryStore` writes it as `tree-history.bin`, for a world and a server alike. Save it together with the clock.
+- On a server `ServerTreeHistory` takes the changes of players (`TreeHistoryEditsPacket`), puts its own time on them and
+  sends them to everyone (`TreeHistoryPacket`), and the whole history to players who join. `EnableTreeHistory` switches it
+  on; no server calls it yet.
+
+`trees.bin` is not converted: the first version of the game that uses this starts with new trees.
+
+Before the game can use it: a full-grown oak takes about 15 ms to work out (the fixed form 0.1 ms), one at the end of its
+life up to three times as long, and it has about six times the triangles up close. Old crowns also get too thin (an oak
+keeps 40 % of its leaf clusters). Changes to trees of the past stay in the history until something is planted or dug out
+there; whoever knows the species has to clear them. The server has to report roofs from its blocks.
 
 ## Meshes and LODs
 

@@ -122,9 +122,9 @@ public sealed class TreePreview(IWindow window, TreePreview.PreviewOptions optio
 
         int[] later = [0, 2, 6, 14, 30];
         var whole = GrowingTree.After(species, seed, full, crowding: crowding).Skeleton();
-        var cuts = whole.Branches.Where(b => b.Level == 1 && !b.Dead).OrderByDescending(b => b.Radii[0]).Take(3).Select(b => new GrowthCut(full, b.Key)).ToList();
+        var cuts = whole.Branches.Where(b => b.Level == 1 && !b.Dead).OrderByDescending(b => b.Radii[0]).Take(3).Select(b => new GrowthEvent(full, b.Key)).ToList();
         AddRow(species.Name + " cut", detail, [whole, .. later.Select(t => GrowingTree.After(species, seed, full + t, cuts, crowding).Skeleton())], spacing);
-        AddRow(species.Name + " felled", detail, [whole, .. later.Select(t => GrowingTree.After(species, seed, full + t, [new GrowthCut(full, 0, 0.9f)], crowding).Skeleton())], spacing);
+        AddRow(species.Name + " felled", detail, [whole, .. later.Select(t => GrowingTree.After(species, seed, full + t, [new GrowthEvent(full, 0, 0.9f)], crowding).Skeleton())], spacing);
     }
 
     private void AddRow(string name, int detail, IReadOnlyList<TreeSkeleton> trees, float spacing)

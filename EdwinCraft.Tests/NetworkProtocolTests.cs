@@ -3,6 +3,7 @@ using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Characters;
 using EdwinCraft.Core.Engine;
 using EdwinCraft.Core.Settings;
+using EdwinCraft.Core.Vegetation.Growth;
 using EdwinCraft.Networking;
 
 namespace EdwinCraft.Tests;
@@ -29,6 +30,8 @@ public class NetworkProtocolTests
         new HitPacket(7, 3),
         new TreeEditsPacket(7, [new TreeEvent(TreeEventKind.Cut, -5, 64, 1_000_000, 0), new TreeEvent(TreeEventKind.Plant, 1, 2, 3, uint.MaxValue), new TreeEvent(TreeEventKind.Pick, 1, 2, 3, 4)]),
         new TreeChangesPacket(7, [new TreeEvent(TreeEventKind.Cut, 0, -300, 0, 123456789), new TreeEvent(TreeEventKind.Regrow, 1, 2, 3, 4), new TreeEvent(TreeEventKind.Age, 1, 2, 3, 4)]),
+        new TreeHistoryEditsPacket(7, [new TreeChange(TreeChangeKind.Cut, -5, 64, 1_000_000, 0, 1.5f), new TreeChange(TreeChangeKind.Remove, 1, 2, 3)]),
+        new TreeHistoryPacket(7, [new TreeChange(TreeChangeKind.Plant, 1, 2, 3, uint.MaxValue, 0, 123456.5), new TreeChange(TreeChangeKind.Roof, 1, 2, 3, 0, 9, 1e9)]),
         new PlayerHitPacket(7, 3, 4, 2.5f),
         new WorldClockPacket(7, 0.75f, 123456.5, 600),
         new SleepPacket(7),

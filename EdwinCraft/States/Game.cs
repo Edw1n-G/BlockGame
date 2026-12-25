@@ -274,7 +274,7 @@ public class Game : IStates, IGameHost
 
         _features = new GameWorld(_systems)
         {
-            Host = this, Gpu = _gpu, Engine = _context, Player = _player, Movement = _playerMovement, Renderer = _playerRenderer, Input = _inputManager,
+            Host = this, Window = WindowSetup.Window, Gpu = _gpu, Engine = _context, Player = _player, Movement = _playerMovement, Renderer = _playerRenderer, Input = _inputManager,
             Clock = _clock, Particles = _particles, Characters = _characters, Chunks = _chunkRequestor, BiomeAt = biomeAt
         };
         var mods = EdwinCraft.Core.Content.ContentFolders.Mods;
@@ -308,7 +308,7 @@ public class Game : IStates, IGameHost
             _fpsFrames = 0; _fpsStart = renderStart;
         }
         _benchmark?.BeginGpuFrame();
-        _partTimer?.BeginFrame(wanted: UIManager.ShowDebugUi);
+        _partTimer?.BeginFrame(wanted: UIManager.ShowDebugUi || _context.Settings.PerformanceTips);
         try
         {
             _playerRenderer.TimeOfDay = _context.Settings.DayNight ? _clock.TimeOfDay : null;
@@ -333,7 +333,7 @@ public class Game : IStates, IGameHost
             var window = WindowSetup.Window.FramebufferSize;
             bool retro = _context.Settings.RetroLook && _benchmark == null;
             if (retro) (_retro ??= new RetroPostProcess(_gpu)).Begin(window.X, window.Y);
-            else (_hdr ??= new HdrPostProcess(_gpu)).Begin();
+            else (_hdr ??= new HdrPostProcess(_gpu)).Begin(_context.Settings.RenderScale);
             _playerRenderer.VertexSnapGrid = retro ? RetroPostProcess.SnapGrid(RetroPostProcess.SceneSize(window.X, window.Y)) : System.Numerics.Vector2.Zero;
             _playerRenderer.Clear();
             if (_benchmark == null)

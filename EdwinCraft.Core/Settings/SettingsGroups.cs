@@ -88,6 +88,9 @@ public interface IClientSettings
     int GrassDistance { get; }
     bool SunShadows { get; }
     int Antialiasing { get; }
+    /// <summary>Size of the picture of the world in percent of the window.</summary>
+    int RenderScale { get; }
+    bool PerformanceTips { get; }
     bool Glow { get; }
     bool Shine { get; }
     bool RetroLook { get; }

@@ -36,15 +36,20 @@ public sealed class HdrPostProcess : IDisposable
         static float One(float c) => c <= 0.04045f ? Math.Max(c, 0) / 12.92f : MathF.Pow((c + 0.055f) / 1.055f, 2.4f);
     }
 
-    /// <summary>Lets drawing go into the picture of the world, as big as the screen; call before clearing the frame.</summary>
-    public void Begin()
+    /// <summary>Size of the picture of the world on a screen, in percent of each side.</summary>
+    internal static (uint Width, uint Height) SceneSize(uint width, uint height, int percent) =>
+        percent >= 100 ? (width, height) : (Math.Max(1, width * (uint)percent / 100), Math.Max(1, height * (uint)percent / 100));
+
+    /// <summary>Lets drawing go into the picture of the world; call before clearing the frame.</summary>
+    /// <param name="percent">How wide and high it is compared to the screen, at most 100.</param>
+    public void Begin(int percent = 100)
     {
-        var screen = _gpu.Screen;
+        var (width, height) = SceneSize(_gpu.Screen.Width, _gpu.Screen.Height, percent);
         uint samples = _gpu.UsableSamples(_gpu.Samples);
-        if (_scene == null || (_scene.Width, _scene.Height, _scene.Samples) != (screen.Width, screen.Height, samples))
+        if (_scene == null || (_scene.Width, _scene.Height, _scene.Samples) != (width, height, samples))
         {
             DisposeTextures();
-            _scene = RenderTarget.Create(_gpu, screen.Width, screen.Height, Sampling.Linear, samples, SceneFormat);
+            _scene = RenderTarget.Create(_gpu, width, height, Sampling.Linear, samples, SceneFormat);
         }
         _gpu.SetTarget(_scene);
     }
@@ -56,6 +61,7 @@ public sealed class HdrPostProcess : IDisposable
         _gpu.SetTarget(_gpu.Screen);
         _show.SetTexture("uScene", _scene!.Color);
         _show.SetTexture("uGlow", glow ? _glows[0].Color : _scene.Color);
+        _show.SetUniform("uScaled", (_scene.Width, _scene.Height) != (_gpu.Screen.Width, _gpu.Screen.Height) ? 1 : 0);
         _show.SetUniform("uGlowStrength", glow ? GlowStrength : 0);
         _gpu.Draw(_show, DrawState.Overlay, 3);
     }

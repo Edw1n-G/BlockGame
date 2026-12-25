@@ -29,6 +29,8 @@ public sealed record UserSettings
     public int GrassDistance { get; init; }
     public bool SunShadows { get; init; }
     public int Antialiasing { get; init; }
+    public int RenderScale { get; init; }
+    public bool PerformanceTips { get; init; }
     public bool Glow { get; init; }
     public bool Shine { get; init; }
     public bool RetroLook { get; init; }
@@ -72,7 +74,7 @@ public sealed record UserSettings
         RenderDistance = s.RenderDistance, VerticalRenderDistance = s.VerticalRenderDistance,
         Lod = s.Lod, Lod1Distance = s.Lod1Distance, ViewDistance = s.ViewDistance, SmoothFarTerrain = s.SmoothFarTerrain, PlayerMoveSpeed = s.PlayerMoveSpeed,
         MouseSensitivity = s.MouseSensitivity, FieldOfView = s.FieldOfView, InvertMouseY = s.InvertMouseY, Seed = s.Seed, Fog = s.Fog, DayNight = s.DayNight,
-        SeeThroughWater = s.SeeThroughWater, SkyGradient = s.SkyGradient, Clouds = s.Clouds, GrassDistance = s.GrassDistance, SunShadows = s.SunShadows, Antialiasing = s.Antialiasing, Glow = s.Glow, Shine = s.Shine, RetroLook = s.RetroLook, FilmGrain = s.FilmGrain, UiSize = s.UiSize, Sound = s.Sound, Music = s.Music, SoundVolume = s.SoundVolume, Weather = s.Weather, Npcs = s.Npcs, FrameRate = s.FrameRate, VSync = s.VSync, WrapWorld = s.WrapWorld,
+        SeeThroughWater = s.SeeThroughWater, SkyGradient = s.SkyGradient, Clouds = s.Clouds, GrassDistance = s.GrassDistance, SunShadows = s.SunShadows, Antialiasing = s.Antialiasing, RenderScale = s.RenderScale, PerformanceTips = s.PerformanceTips, Glow = s.Glow, Shine = s.Shine, RetroLook = s.RetroLook, FilmGrain = s.FilmGrain, UiSize = s.UiSize, Sound = s.Sound, Music = s.Music, SoundVolume = s.SoundVolume, Weather = s.Weather, Npcs = s.Npcs, FrameRate = s.FrameRate, VSync = s.VSync, WrapWorld = s.WrapWorld,
         Worldtype = s.Worldtype == GameSettings.DefaultWorldtype ? null : s.Worldtype,
         KeyBindings = s.KeyBindings.Count == 0 ? null : new Dictionary<string, string>(s.KeyBindings),
         KeyboardFormat = s.KeyboardFormat, KeyboardIso = s.KeyboardIso,
@@ -102,6 +104,8 @@ public sealed record UserSettings
         s.SetGrassDistance(GrassDistance);
         s.SunShadows = SunShadows;
         s.SetAntialiasing(Antialiasing);
+        s.SetRenderScale(RenderScale);
+        s.PerformanceTips = PerformanceTips;
         s.Glow = Glow;
         s.Shine = Shine;
         s.RetroLook = RetroLook;

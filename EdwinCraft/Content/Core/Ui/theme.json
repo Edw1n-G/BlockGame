@@ -29,6 +29,7 @@
     "minimap": { "anchor": "top_right", "x": -16, "y": 16 },
     "compass": { "anchor": "top", "x": 0, "y": 10 },
     "chat": { "anchor": "bottom_left", "x": 12, "y": -140 },
+    "performance": { "anchor": "top_left", "x": 12, "y": 12 },
     "players": { "anchor": "top", "x": 0, "y": 70 },
     "start_menu": { "anchor": "left", "x": 56, "y": 0 },
     "start_picture": { "anchor": "bottom_right", "x": -20, "y": -20 },

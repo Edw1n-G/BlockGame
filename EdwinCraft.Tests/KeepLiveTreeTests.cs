@@ -1,17 +1,28 @@
-using EdwinCraft.Systems;
+using EdwinCraft.Core.Engine;
 using EdwinCraft.Core.Settings;
-using EdwinCraft.States;
+using EdwinCraft.Core.Terrain.Selection;
+using EdwinCraft.Input;
+using EdwinCraft.Systems;
 
 namespace EdwinCraft.Tests;
 
-[Collection("StaticFacades")]
-public class KeepLiveTreeTests : IDisposable
+public sealed class KeepLiveTreeTests : IDisposable
 {
     private readonly string _path = Path.Combine(Path.GetTempPath(), "edwincraft-keep-" + Guid.NewGuid().ToString("N"), UserSettings.FileName);
+    private readonly GameSettings _settings = new();
+    private readonly EngineSession _session;
+    private readonly NodeEditorSession _link;
+
+    public KeepLiveTreeTests()
+    {
+        _session = new EngineSession(_settings);
+        var requestor = new ChunkRequestor(new TestChunkFocus(), _session.ChunkProvider, _settings);
+        _link = new NodeEditorSession(_session.Context.NoiseCalculator, _settings, _session.ChunkProvider, requestor, new InputManager(), () => { });
+    }
 
     public void Dispose()
     {
-        NodeEditorSession.LiveTree = null;
+        _session.Dispose();
         var dir = Path.GetDirectoryName(_path)!;
         if (Directory.Exists(dir)) Directory.Delete(dir, true);
     }
@@ -21,12 +32,11 @@ public class KeepLiveTreeTests : IDisposable
     {
         const string checkerboard = "Ag@BBABA==";
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-        var settings = new GameSettings();
-        NodeEditorSession.LiveTree = checkerboard;
+        _link.LiveTree = checkerboard;
 
-        Assert.True(NodeEditorSession.KeepLiveTreeAsWorldGraph(settings, _path));
+        Assert.True(_link.KeepLiveTreeAsWorldGraph(_path));
 
-        Assert.Equal(checkerboard, settings.Worldtype);
+        Assert.Equal(checkerboard, _settings.Worldtype);
         var reloaded = new GameSettings();
         UserSettings.TryLoad(_path)!.ApplyTo(reloaded);
         Assert.Equal(checkerboard, reloaded.Worldtype);
@@ -35,10 +45,8 @@ public class KeepLiveTreeTests : IDisposable
     [Fact]
     public void WithoutALiveTreeNothingChanges()
     {
-        var settings = new GameSettings();
-        NodeEditorSession.LiveTree = null;
-        Assert.False(NodeEditorSession.KeepLiveTreeAsWorldGraph(settings, _path));
-        Assert.Equal(GameSettings.DefaultWorldtype, settings.Worldtype);
+        Assert.False(_link.KeepLiveTreeAsWorldGraph(_path));
+        Assert.Equal(GameSettings.DefaultWorldtype, _settings.Worldtype);
         Assert.False(File.Exists(_path));
     }
 }

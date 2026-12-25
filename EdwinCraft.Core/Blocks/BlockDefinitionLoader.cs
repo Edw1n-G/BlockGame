@@ -1,11 +1,10 @@
 using EdwinCraft.Core.Content;
 using EdwinCraft.Core.Content.Mods;
-using EdwinCraft.Core.Engine;
 using System.Text.Json;
 
 namespace EdwinCraft.Core.Blocks;
 
-/// <summary>Queries the active engine's block registry, with a fallback registry when no context is active.</summary>
+/// <summary>Reads block files for a <see cref="BlockRegistry"/> and names the faces of a block.</summary>
 public static class BlockDefinitionLoader
 {
     internal sealed class BlockFile
@@ -220,26 +219,6 @@ public static class BlockDefinitionLoader
         return new LoadedBlocks(blocks, textures, roles, content.IsRemovedBlock);
     }
 
-    public static BlockRegistry Current =>
-        EngineContext.Current?.BlockRegistry ?? ContentFolders.Of().Once(CreateDefaultRegistry);
-
-    private static BlockRegistry CreateDefaultRegistry()
-    {
-        var registry = new BlockRegistry();
-        if (System.IO.Directory.Exists("Content"))
-        {
-            try
-            {
-                registry.InitializeHeadless("Content");
-            }
-            catch
-            {
-                // Keep the fallback available when content is incomplete.
-            }
-        }
-        return registry;
-    }
-
     public const int Top = BlockRegistry.Top;
     
     public const int Bottom = BlockRegistry.Bottom;
@@ -251,36 +230,4 @@ public static class BlockDefinitionLoader
     public const int Left = BlockRegistry.Left;
     
     public const int Right = BlockRegistry.Right;
-
-    public static ushort Air => 0;
-
-    public static void InitializeHeadless(string contentRoot = "Content")
-    {
-        Current.InitializeHeadless(contentRoot);
-    }
-
-    public static void Reset()
-    {
-        Current.Reset();
-    }
-
-    public static ushort Get(int blockId, int faceIndex)
-    {
-        return Current.Get(blockId, faceIndex);
-    }
-
-    public static ushort GetBlockId(string blockName)
-    {
-        return Current.GetBlockId(blockName);
-    }
-
-    public static bool HasTag(ushort blockId, string tag)
-    {
-        return Current.HasTag(blockId, tag);
-    }
-
-    public static IReadOnlyCollection<ushort> GetByTag(string tag)
-    {
-        return Current.GetByTag(tag);
-    }
 }

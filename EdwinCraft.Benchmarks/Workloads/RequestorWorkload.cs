@@ -1,11 +1,8 @@
-using System.Numerics;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Diagnostics;
 using EdwinCraft.Core.Jobs;
 using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain.Chunks;
-using EdwinCraft.Input;
-using EdwinCraft.Player;
 using EdwinCraft.Core.Terrain.Selection;
 
 namespace EdwinCraft.Benchmarks.Workloads;
@@ -18,7 +15,7 @@ public sealed class RequestorWorkload : IDisposable
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
     private readonly JobScheduler _scheduler = new();
     private readonly ChunkProvider _provider;
-    private readonly PlayerCharacter _player;
+    private readonly Focus _focus = new();
     private readonly ChunkRequestor _requestor;
     private readonly GatedLoader? _gated;
 
@@ -43,18 +40,23 @@ public sealed class RequestorWorkload : IDisposable
         public void UnloadLoadedChunks() => provider.UnloadLoadedChunks();
     }
 
+    private sealed class Focus : IChunkFocus
+    {
+        public event Action<ChunkCoord>? OnChunkChanged;
+        public void MoveTo(ChunkCoord coord) => OnChunkChanged?.Invoke(coord);
+    }
+
     public RequestorWorkload(bool burst)
     {
         var settings = new GameSettings { RenderDistance = Horizontal, VerticalRenderDistance = Vertical };
         _provider = new ChunkProvider(NullChunkGpuMeshFactory.Instance, _scheduler, settings);
         if (burst) _gated = new GatedLoader(_provider);
-        _player = new PlayerCharacter(Vector3.Zero, new InputManager());
-        _requestor = new ChunkRequestor(_player, (IChunkLoader?)_gated ?? _provider, settings);
+        _requestor = new ChunkRequestor(_focus, (IChunkLoader?)_gated ?? _provider, settings);
     }
 
     public void Run()
     {
-        _player.ForceChunkUpdate();
+        _focus.MoveTo(new(0, 0, 0, 0));
         if (_gated is not null)
         {
             try
@@ -62,8 +64,7 @@ public sealed class RequestorWorkload : IDisposable
                 if (!_gated.Entered.Wait(Timeout)) throw new TimeoutException("First request did not arrive");
                 for (int i = 1; i <= BurstLength; i++)
                 {
-                    _player.Camera.Position = new Vector3(i * 16, 0, i * 16);
-                    _player.ForceChunkUpdate();
+                    _focus.MoveTo(new(i, 0, i, 0));
                 }
             }
             finally { _gated.Release.Set(); }
@@ -90,7 +91,6 @@ public sealed class RequestorWorkload : IDisposable
         if (!_requestor.Stop(Timeout)) throw new TimeoutException("Requestor did not stop");
         _scheduler.Stop();
         _provider.Dispose();
-        _player.Dispose();
         _gated?.Entered.Dispose();
         _gated?.Release.Dispose();
     }

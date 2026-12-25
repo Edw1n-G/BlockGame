@@ -4,7 +4,7 @@ using EdwinCraft.Input;
 
 namespace EdwinCraft.Tests;
 
-[Collection("StaticFacades")]
+[Collection("ProcessWide")]
 public class UiTextTests
 {
     [Fact]

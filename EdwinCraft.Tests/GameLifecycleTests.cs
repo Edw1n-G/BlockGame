@@ -12,7 +12,6 @@ using System.Numerics;
 
 namespace EdwinCraft.Tests;
 
-[Collection("StaticFacades")]
 public class GameLifecycleTests
 {
     [Fact]
@@ -42,28 +41,42 @@ public class GameLifecycleTests
     }
 
     [Fact]
-    public void PlayerDispose_RemovesStaticUiSubscription()
+    public void ANewRenderDistanceLoadsAroundTheSamePlaceUntilTheRequestorStops()
     {
-        using var session = new EngineSession(new GameSettings());
-        var player = new PlayerCharacter(Vector3.Zero, new InputManager(), session.World, session.Physics);
-        int notifications = 0;
-        player.OnChunkChanged += _ => notifications++;
-        try
-        {
-            UIManager.NotifyRenderDistanceChanged();
-            Assert.Equal(1, notifications);
-        }
-        finally { player.Dispose(); }
-        UIManager.NotifyRenderDistanceChanged();
-        Assert.Equal(1, notifications);
+        var settings = new GameSettings { RenderDistance = 1, VerticalRenderDistance = 1 };
+        var focus = new TestChunkFocus();
+        using var loader = new TestChunkLoader();
+        var requestor = new ChunkRequestor(focus, loader, settings);
+        var place = new ChunkCoord(40, 2, -7, 0);
+        focus.MoveTo(place);
+        Settle(requestor);
+        int near = requestor.SnapshotActiveChunks().Length;
+
+        settings.SetRenderDistance(GameSettings.MinimumRenderDistance);
+        Settle(requestor);
+        var active = requestor.SnapshotActiveChunks();
+        Assert.True(active.Length > near);
+        Assert.Contains(place, active);
+
+        settings.SetVerticalRenderDistance(GameSettings.MinimumRenderDistance);
+        Settle(requestor);
+        Assert.True(requestor.SnapshotActiveChunks().Length > active.Length);
+
+        Assert.True(requestor.Stop(TimeSpan.FromSeconds(5)));
+        int requests = loader.Requests;
+        settings.SetRenderDistance(GameSettings.MinimumRenderDistance + 3);
+        Assert.False(requestor.IsUpdating);
+        Assert.Equal(requests, loader.Requests);
     }
+
+    private static void Settle(ChunkRequestor requestor) => Assert.True(SpinWait.SpinUntil(() => !requestor.IsUpdating, TimeSpan.FromSeconds(5)));
 
     [Fact]
     public void ChunkRequestor_StopWaitsForUpdateAndUnsubscribes()
     {
         var settings = new GameSettings { RenderDistance = 1, VerticalRenderDistance = 1 };
         using var session = new EngineSession(settings);
-        using var player = new PlayerCharacter(Vector3.Zero, new InputManager(), session.World, session.Physics);
+        using var player = new PlayerCharacter(Vector3.Zero, new InputManager(), session.World, session.Physics, session.Rules);
         using var provider = new TestChunkLoader();
         provider.HoldFirstRequest();
         var entered = provider.Entered;
@@ -89,7 +102,7 @@ public class GameLifecycleTests
     {
         var settings = new GameSettings { RenderDistance = 1, VerticalRenderDistance = 1 };
         using var session = new EngineSession(settings);
-        using var player = new PlayerCharacter(Vector3.Zero, new InputManager(), session.World, session.Physics);
+        using var player = new PlayerCharacter(Vector3.Zero, new InputManager(), session.World, session.Physics, session.Rules);
         using var provider = new TestChunkLoader { FailingRequest = 1 };
         var requestor = new ChunkRequestor(player, provider, settings);
         player.ForceChunkUpdate();

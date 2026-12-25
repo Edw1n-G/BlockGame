@@ -59,8 +59,7 @@ public class ServerRespawnTests
     public void AFollowingPlayerTakesFallDamageHealsAndAsksTheServerWhenDead()
     {
         using var session = new EngineSession(new GameSettings());
-        using var scope = session.Activate();
-        using var player = new PlayerCharacter(new Vector3(0, 90, 0), new InputManager(), session.World, session.Physics);
+        using var player = new PlayerCharacter(new Vector3(0, 90, 0), new InputManager(), session.World, session.Physics, session.Rules);
         player.ToggleWalkMode();
         var asked = new List<(int, int, int)?>();
         int respawned = 0;
@@ -99,8 +98,7 @@ public class ServerRespawnTests
     public void TheDeadWaitUntilTheyWakeUp()
     {
         using var session = new EngineSession(new GameSettings());
-        using var scope = session.Activate();
-        using var player = new PlayerCharacter(new Vector3(0, 90, 0), new InputManager(), session.World, session.Physics);
+        using var player = new PlayerCharacter(new Vector3(0, 90, 0), new InputManager(), session.World, session.Physics, session.Rules);
         player.ToggleWalkMode();
         int died = 0, respawned = 0;
         player.Died = () => died++;

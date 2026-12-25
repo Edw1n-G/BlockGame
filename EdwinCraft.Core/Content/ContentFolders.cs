@@ -8,6 +8,7 @@ namespace EdwinCraft.Core.Content;
 /// Textures, Sounds, Music, Characters, Recipes, Structures, Text and so on. Core is read first, then the mods in their
 /// loading order (<see cref="ModSet"/>). Everything is loose files on disk, so the headless server reads the same content
 /// as the game. Loaders ask here for files instead of looking into folders, since mods can change files of others.
+/// Static because the files on disk and the code of loaded mods are one for the whole process.
 /// </summary>
 public static class ContentFolders
 {

@@ -10,7 +10,7 @@ using EdwinCraft.Graphics.Chunks;
 
 namespace EdwinCraft.Tests;
 
-[Collection("StaticFacades")]
+[Collection("ProcessWide")]
 public class LodTreeTests
 {
     private static GameSettings Small() => new()

@@ -13,6 +13,8 @@ namespace EdwinCraft.States
         
         private IStates _currentState = null!;
         
+        // Null in tests, which only try the order of the states.
+        private readonly AppSession _app = null!;
         private Gpu _gpu = null!;
         
         private IInputContext _inputContext = null!;
@@ -23,8 +25,9 @@ namespace EdwinCraft.States
         private bool _closing;
         private bool _closed;
 
-        public StateManager()
+        public StateManager(AppSession app)
         {
+            _app = app;
             _enterState = state => state.Enter(_gpu, _inputContext, _inputManager, this);
             _disposeWindowResources = () => { _inputContext?.Dispose(); _gpu?.Dispose(); };
         }
@@ -39,53 +42,53 @@ namespace EdwinCraft.States
         public void Run()
         {
             VulkanDevice.RequireVulkan();
-            WindowSetup.CreateWindow();
+            _app.WindowSetup.CreateWindow();
         
-            WindowSetup.Window.Load += onLoad;
-            WindowSetup.Window.Render += DrawFrame;
-            WindowSetup.Window.Update += onUpdate;
-            WindowSetup.Window.FramebufferResize += onFramebufferResize;
+            _app.Window.Load += onLoad;
+            _app.Window.Render += DrawFrame;
+            _app.Window.Update += onUpdate;
+            _app.Window.FramebufferResize += onFramebufferResize;
             // Closing can fire inside Render or input callbacks. Defer disposal until
             // the loop has unwound, retaining the graphics card throughout retries.
-            WindowSetup.Window.Closing += () =>
+            _app.Window.Closing += () =>
             {
                 _closing = true;
                 _inputManager.Enabled = false;
             };
-            WindowSetup.Run(TryShutdown);
+            _app.WindowSetup.Run(TryShutdown);
         }
 
         private void onLoad()
         {
-            var surface = WindowSetup.Window.VkSurface ?? throw VulkanException.Unsupported("Vulkan is not available. Please update the graphics driver.");
-            _gpu = new Gpu(surface) { VSync = EdwinCraft.Core.Settings.GameSettings.Current.VSync };
-            EdwinCraft.Core.Settings.GameSettings.Current.OnVSyncChanged += on => _gpu.VSync = on;
+            var surface = _app.Window.VkSurface ?? throw VulkanException.Unsupported("Vulkan is not available. Please update the graphics driver.");
+            _gpu = new Gpu(surface) { VSync = _app.Settings.VSync };
+            _app.Settings.OnVSyncChanged += on => _gpu.VSync = on;
             Console.WriteLine($"[Graphics] {_gpu.Device.Description}");
-            EdwinCraft.Diagnostics.CrashReport.Graphics = _gpu.Device.Description;
-            _inputContext = WindowSetup.Window.CreateInput();
+            _app.CrashReport.Graphics = _gpu.Device.Description;
+            _inputContext = _app.Window.CreateInput();
             
             _inputManager = new InputManager();
             _inputManager.Initialize(_inputContext);
-            _inputManager.Bindings.Apply(EdwinCraft.Core.Settings.GameSettings.Current.KeyBindings);
-            EdwinCraft.Core.Content.UiText.Load(EdwinCraft.Core.Settings.GameSettings.Current.Language
+            _inputManager.Bindings.Apply(_app.Settings.KeyBindings);
+            EdwinCraft.Core.Content.UiText.Load(_app.Settings.Language
                 ?? EdwinCraft.Core.Content.UiText.ForSystem(System.Globalization.CultureInfo.CurrentUICulture));
             
-            PrintedKeys.Install(WindowSetup.Window);
-            WindowSetup.BindWindowActions(_inputManager);
+            PrintedKeys.Install(_app.Window);
+            _app.WindowSetup.BindWindowActions(_inputManager);
             
-            _currentState = new Menu();
+            _currentState = new Menu(_app);
             _currentState.Enter(_gpu, _inputContext, _inputManager, this);
-            if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options != null) StateChange(new Game());
-            else if (CharacterPreview.Options != null) StateChange(new CharacterPreview());
-            else if (TreePreview.Options != null) StateChange(new TreePreview());
+            if (_app.Benchmark != null) StateChange(new Game(_app));
+            else if (_app.Characters is { } characters) StateChange(new CharacterPreview(_app.Window, characters));
+            else if (_app.Trees is { } trees) StateChange(new TreePreview(_app.Window, trees));
         }
 
         private void DrawFrame(double delta)
         {
             // Between two states the window keeps the last picture.
             if (_exiting || _closing) return;
-            var size = WindowSetup.Window.FramebufferSize;
-            _gpu.Samples = EdwinCraft.Core.Settings.GameSettings.Current.Antialiasing;
+            var size = _app.Window.FramebufferSize;
+            _gpu.Samples = _app.Settings.Antialiasing;
             _gpu.BeginFrame(size.X, size.Y);
             onRender(delta);
             _gpu.EndFrame();
@@ -156,7 +159,7 @@ namespace EdwinCraft.States
         /// <summary>Requests shutdown; resources remain valid until state cleanup succeeds outside the window loop.</summary>
         public void CloseEngine()
         {
-            WindowSetup.Window.Close();
+            _app.Window.Close();
         }
     }
 }

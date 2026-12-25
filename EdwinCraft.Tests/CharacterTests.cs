@@ -204,16 +204,11 @@ public sealed class CharacterTests
     [Fact]
     public void PreviewCommandLineIsRecognised()
     {
-        try
-        {
-            Assert.False(EdwinCraft.States.CharacterPreview.Handle(["--benchmark"]));
-            Assert.True(EdwinCraft.States.CharacterPreview.Handle(["--character-shot", "out.png", "--clip", "walk", "--time", "0.5", "--only", "player"]));
-            var o = EdwinCraft.States.CharacterPreview.Options!;
-            Assert.EndsWith("out.png", o.ShotPath);
-            Assert.Equal(("walk", 0.5f, "player"), (o.Clip, o.Time, o.Only));
-            Assert.True(Directory.Exists(EdwinCraft.States.CharacterPreview.FindCharacterFolder()));
-        }
-        finally { EdwinCraft.States.CharacterPreview.Options = null; }
+        Assert.Null(EdwinCraft.States.CharacterPreview.Parse(["--benchmark"]));
+        var o = EdwinCraft.States.CharacterPreview.Parse(["--character-shot", "out.png", "--clip", "walk", "--time", "0.5", "--only", "player"])!;
+        Assert.EndsWith("out.png", o.ShotPath);
+        Assert.Equal(("walk", 0.5f, "player"), (o.Clip, o.Time, o.Only));
+        Assert.True(Directory.Exists(EdwinCraft.States.CharacterPreview.FindCharacterFolder()));
     }
 
     [Theory]

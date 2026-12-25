@@ -11,20 +11,17 @@ namespace EdwinCraft.Tests;
 
 /// <summary>
 /// Hosting and joining in one process means two engines side by side: objects of one engine must never pick up the
-/// other's settings or blocks from the active context.
+/// other's settings or blocks.
 /// </summary>
 public class NoGlobalFallbackTests
 {
     [Fact]
-    public void ABareProviderUsesDefaultsNotTheActiveEngine()
+    public void ABareProviderUsesDefaultsNotThoseOfAnotherEngine()
     {
         using var session = new EngineSession(new GameSettings { MaxChunkMeshesInRam = 7 });
-        using (session.Context.Activate())
-        {
-            using var bare = new ChunkProvider(NullChunkGpuMeshFactory.Instance);
-            Assert.Equal(new GameSettings().MaxChunkMeshesInRam, bare.Settings.MaxChunkMeshesInRam);
-            Assert.Null(bare.BlockRegistry);
-        }
+        using var bare = new ChunkProvider(NullChunkGpuMeshFactory.Instance);
+        Assert.Equal(new GameSettings().MaxChunkMeshesInRam, bare.Settings.MaxChunkMeshesInRam);
+        Assert.Null(bare.BlockRegistry);
         Assert.Same(session.BlockRegistry, session.ChunkProvider.BlockRegistry);
     }
 
@@ -38,13 +35,10 @@ public class NoGlobalFallbackTests
     }
 
     [Fact]
-    public void ANoiseCalculatorWithoutSettingsUsesTheDefaultsNotTheActiveEngine()
+    public void ANoiseCalculatorWithoutSettingsUsesTheDefaultsNotThoseOfAnotherEngine()
     {
         using var session = new EngineSession(new GameSettings { Seed = 1234 });
-        using (session.Context.Activate())
-        {
-            using var calculator = new NoiseCalculator();
-            Assert.Equal(GameSettings.DefaultWorldtype, calculator.CurrentNodeTree);
-        }
+        using var calculator = new NoiseCalculator();
+        Assert.Equal(GameSettings.DefaultWorldtype, calculator.CurrentNodeTree);
     }
 }

@@ -27,7 +27,8 @@ public interface IGameHost
     bool Paused { get; }
     void Pause();
     void Resume();
-    void ReturnToMenu();
+    /// <param name="lost">The connection that was lost, for the menu to say so and try again.</param>
+    void ReturnToMenu(LostConnection? lost = null);
     /// <summary>Opens a page over the game, which is paused until the page is closed.</summary>
     void ShowPage(IUiPage page);
     /// <summary>Shows a short text in the middle of the screen.</summary>
@@ -53,6 +54,8 @@ public sealed class GameWorld(IReadOnlyList<IGameSystem> systems)
     public required BlockParticles Particles { get; init; }
     public required CharacterCast Characters { get; init; }
     public required ChunkRequestor Chunks { get; init; }
+    /// <summary>The server joined from the menu; null in single player.</summary>
+    internal PendingJoin? Join { get; init; }
     /// <summary>The biome at x, z; null in a world without biomes.</summary>
     public required Func<int, int, Biome>? BiomeAt { get; init; }
 
@@ -66,7 +69,7 @@ public sealed class GameWorld(IReadOnlyList<IGameSystem> systems)
     public bool IsNight => DayCycle.Nightness(Clock.Daylight) > 0.5f;
     public bool IsRaining => Clock.RainIntensity > 0.1f;
     /// <summary>Whether the world on the screen is one tried out in the Node Editor, which must stay as it is and is not saved.</summary>
-    public bool ShowsLiveTree => NodeEditorSession.Active?.LiveTreeApplied == true;
+    public bool ShowsLiveTree => Find<NodeEditorSession>()?.LiveTreeApplied == true;
 
     /// <summary>Where the picture is taken from: the player's eyes or the debug camera.</summary>
     public Vector3 ViewPosition => (Find<CameraRig>()?.Debug ?? Player.Camera).Position;

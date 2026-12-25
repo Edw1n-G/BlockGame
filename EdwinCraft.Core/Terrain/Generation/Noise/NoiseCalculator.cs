@@ -1,4 +1,3 @@
-using EdwinCraft.Core.Engine;
 using EdwinCraft.Core.Settings;
 using System;
 
@@ -7,11 +6,6 @@ namespace EdwinCraft.Core.Terrain.Generation.Noise;
 /// <summary>Owns a native FastNoise node and generates density grids for terrain.</summary>
 public class NoiseCalculator : IDisposable
 {
-    private static readonly Lazy<NoiseCalculator> _fallbackInstance = new(() => new NoiseCalculator());
-    /// <summary>Resolves the active context's calculator, falling back to a default instance.</summary>
-    public static NoiseCalculator Instance =>
-        EngineContext.Current?.NoiseCalculator ?? _fallbackInstance.Value;
-    
     private volatile FastNoise? _Node;
     // Replaced nodes stay alive until disposal because worker threads may still be sampling them.
     private readonly List<FastNoise> _retired = new();

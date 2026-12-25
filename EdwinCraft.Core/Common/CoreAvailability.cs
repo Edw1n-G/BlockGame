@@ -1,5 +1,3 @@
-using EdwinCraft.Core.Engine;
-
 namespace EdwinCraft.Core.Common;
 
 /// <summary>Chooses the worker count for terrain generation and meshing.</summary>
@@ -30,14 +28,4 @@ public class CoreAvailability
     {
         return _taskCores;
     }
-
-    // =========================================================================
-    // Static facade with a fallback for callers outside an engine context.
-    // =========================================================================
-
-    private static CoreAvailability? _defaultInstance;
-    public static CoreAvailability Current =>
-        EngineContext.Current?.CoreAvailability ?? (_defaultInstance ??= new CoreAvailability());
-
-    public static int GetTaskCores() => Current._taskCores;
 }

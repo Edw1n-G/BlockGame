@@ -11,7 +11,7 @@ using Silk.NET.Input;
 
 namespace EdwinCraft.Tests;
 
-[Collection("StaticFacades")]
+[Collection("ProcessWide")]
 public sealed class WorldRulesTests
 {
     [Theory]
@@ -75,9 +75,8 @@ public sealed class WorldRulesTests
     public void WithoutFlyingThePlayerWaitsForTheGroundAndStaysOnIt()
     {
         using var session = new EngineSession(new GameSettings());
-        using var scope = session.Activate();
         var input = new InputManager();
-        using var player = new PlayerCharacter(new Vector3(8.5f, 12, 8.5f), input, session.World, session.Physics) { CanFly = false };
+        using var player = new PlayerCharacter(new Vector3(8.5f, 12, 8.5f), input, session.World, session.Physics, session.Rules) { CanFly = false };
         player.Land();
         Assert.False(player.IsWalking);
         var ground = new ushort[ChunkData.BlockCount];

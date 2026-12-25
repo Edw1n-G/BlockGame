@@ -6,9 +6,9 @@ using EdwinCraft.Core.Vegetation.Growth;
 using EdwinCraft.Graphics;
 using EdwinCraft.Input;
 using EdwinCraft.Player;
-using EdwinCraft.Window;
 using Silk.NET.Input;
 using Silk.NET.Maths;
+using Silk.NET.Windowing;
 using EdwinCraft.Graphics.Vulkan;
 
 namespace EdwinCraft.States;
@@ -20,11 +20,9 @@ namespace EdwinCraft.States;
 /// they change (Esc quits). With <c>--growth</c> it shows the species that have growth rules instead, three rows each: grown
 /// in the open, with three branches cut when full-grown, and felled.
 /// </summary>
-public sealed class TreePreview : IStates
+public sealed class TreePreview(IWindow window, TreePreview.PreviewOptions options) : IStates
 {
     public sealed record PreviewOptions(string? ShotPath, int Width, int Height, int Detail, uint Seed, bool Growth, float Crowding);
-
-    public static PreviewOptions? Options { get; private set; }
 
     /// <summary>Growth stages shown left to right.</summary>
     public static readonly float[] Stages = [0.03f, 0.15f, 0.35f, 0.6f, 1f, 1.5f];
@@ -44,10 +42,11 @@ public sealed class TreePreview : IStates
     private DateTime _lastWrite;
     private double _checkIn;
 
-    public static bool Handle(string[] args)
+    /// <summary>What the command line asks for; null when it is no tree preview.</summary>
+    public static PreviewOptions? Parse(string[] args)
     {
         int shot = Array.IndexOf(args, "--tree-shot");
-        if (!args.Contains("--trees") && shot < 0) return false;
+        if (!args.Contains("--trees") && shot < 0) return null;
         string? path = shot >= 0 && shot + 1 < args.Length ? Path.GetFullPath(args[shot + 1]) : null;
         int width = 2000, height = 1500;
         if (Value(args, "--size")?.Split('x') is [var w, var h] && int.TryParse(w, out int pw) && int.TryParse(h, out int ph))
@@ -55,8 +54,7 @@ public sealed class TreePreview : IStates
         int detail = int.TryParse(Value(args, "--detail"), out int d) ? d : 0;
         uint seed = uint.TryParse(Value(args, "--seed"), out uint s) ? s : 7;
         float crowding = float.TryParse(Value(args, "--crowding"), System.Globalization.CultureInfo.InvariantCulture, out float c) ? Math.Clamp(c, 0, 1) : 0;
-        Options = new(path, width, height, detail, seed, args.Contains("--growth"), crowding);
-        return true;
+        return new(path, width, height, detail, seed, args.Contains("--growth"), crowding);
     }
 
     private static string? Value(string[] args, string name)
@@ -74,7 +72,7 @@ public sealed class TreePreview : IStates
         _trees = new TreeRenderer(gpu);
         _characters = new CharacterRenderer(gpu);
         inputManager.UnlockMouse();
-        if (Options is { } o) WindowSetup.Window.Size = new Vector2D<int>(o.Width, o.Height);
+        window.Size = new Vector2D<int>(options.Width, options.Height);
         var models = CharacterModel.LoadContent();
         if (models.TryGetValue(CharacterModel.PlayerName, out var model))
         {
@@ -106,18 +104,18 @@ public sealed class TreePreview : IStates
         string folder = SpeciesFolder();
         var species = Directory.GetFiles(folder, "*.json").Order(StringComparer.Ordinal)
             .Select(f => TreeSpecies.Parse(Path.GetFileNameWithoutExtension(f), File.ReadAllText(f))).ToList();
-        int detail = Options?.Detail ?? 0;
+        int detail = options.Detail;
         foreach (var s in species)
         {
-            if (Options is not { Growth: true }) AddRow(s.Name, detail, Stages.Select(stage => TreeSkeleton.Grow(s, Options?.Seed ?? 7, stage)).ToList(), NarrowSpacing);
+            if (!options.Growth) AddRow(s.Name, detail, Stages.Select(stage => TreeSkeleton.Grow(s, options.Seed, stage)).ToList(), NarrowSpacing);
             else if (s.Growth is { } rules) AddGrowthRows(s, rules, detail);
         }
     }
 
     private void AddGrowthRows(TreeSpecies species, GrowthRules rules, int detail)
     {
-        uint seed = Options!.Seed;
-        float crowding = Options.Crowding, spacing = species.Height * 1.05f;
+        uint seed = options.Seed;
+        float crowding = options.Crowding, spacing = species.Height * 1.05f;
         int full = rules.Seasons;
         AddRow(species.Name + " grown", detail, new[] { 0.08f, 0.2f, 0.4f, 0.65f, 1, 1.8f }
             .Select(stage => GrowingTree.After(species, seed, (int)(full * stage), crowding: crowding).Skeleton()).ToList(), spacing);
@@ -149,7 +147,7 @@ public sealed class TreePreview : IStates
     public void Update(double delta)
     {
         _time += (float)delta;
-        if (Options?.ShotPath != null) return;
+        if (options.ShotPath != null) return;
         _checkIn -= delta;
         if (_checkIn <= 0)
         {
@@ -167,16 +165,16 @@ public sealed class TreePreview : IStates
         _hdr.Begin();
         Draw();
         _hdr.End(glow: false);
-        if (Options?.ShotPath is { } path && ++_frames >= 2) // The first frame may still hold window setup garbage on some drivers.
+        if (options.ShotPath is { } path && ++_frames >= 2) // The first frame may still hold window setup garbage on some drivers.
         {
             Save(path);
-            WindowSetup.Window.Close();
+            window.Close();
         }
     }
 
     private void Draw()
     {
-        var size = WindowSetup.Window.FramebufferSize;
+        var size = window.FramebufferSize;
         _gpu.Clear(new(HdrPostProcess.ToLinear(new Vector3(0.55f, 0.7f, 0.86f)), 1));
         if (_rows.Count == 0 || _trees == null) return;
         int rowHeight = size.Y / _rows.Count;
@@ -193,7 +191,7 @@ public sealed class TreePreview : IStates
             var view = Matrix4x4.CreateLookAt(eye, center, Vector3.UnitY);
             var projection = DepthConvention.Reverse(Matrix4x4.CreatePerspectiveFieldOfView(fov, aspect, 0.5f, distance * 3));
             _trees.Draw([(_rows[row].Mesh, Matrix4x4.Identity)], eye, view, projection, SceneLight.Day, Vector3.Zero, 0, 0,
-                Options?.ShotPath != null ? 0 : _time, 1, null);
+                options.ShotPath != null ? 0 : _time, 1, null);
             if (_player != null && _characters != null)
             {
                 var draws = new List<CharacterDraw>();

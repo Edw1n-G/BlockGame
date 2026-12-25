@@ -7,7 +7,7 @@ using EdwinCraft.Player;
 
 namespace EdwinCraft.Tests;
 
-[Collection("StaticFacades")]
+[Collection("ProcessWide")]
 public class PlayerSaveTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "edwincraft-player-" + Guid.NewGuid().ToString("N"));
@@ -44,7 +44,7 @@ public class PlayerSaveTests : IDisposable
     public void PlayerRestoresPositionViewModeAndBlock()
     {
         using var session = new EngineSession(new GameSettings { RenderDistance = 2, VerticalRenderDistance = 2, MapSize = 1000 });
-        using var player = new PlayerCharacter(Vector3.Zero, new InputManager(), session.World, session.Physics);
+        using var player = new PlayerCharacter(Vector3.Zero, new InputManager(), session.World, session.Physics, session.Rules);
         player.Restore(new PlayerSave(40.5f, 12f, -7f, 30f, -15f, true, "core:stone"));
 
         Assert.Equal(new Vector3(40.5f, 12f, -7f), player.Camera.Position);

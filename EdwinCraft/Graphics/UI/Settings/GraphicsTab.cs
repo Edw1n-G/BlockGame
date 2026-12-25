@@ -15,9 +15,9 @@ internal sealed class GraphicsTab(GameSettings settings) : ISettingsTab
     {
         SettingRows.Show(ui, "settings-view", rows =>
         {
-            rows.Slider(T("settings.render_distance.horizontal"), settings.RenderDistance, GameSettings.MinimumRenderDistance, MaxHorizontal, chunks => { settings.SetRenderDistance(chunks); UIManager.NotifyRenderDistanceChanged(); });
-            rows.Slider(T("settings.render_distance.vertical"), settings.VerticalRenderDistance, GameSettings.MinimumRenderDistance, MaxVertical, chunks => { settings.SetVerticalRenderDistance(chunks); UIManager.NotifyRenderDistanceChanged(); });
-            rows.Toggle(T("settings.lod"), settings.Lod, on => { settings.Lod = on; UIManager.NotifyRenderDistanceChanged(); }, T("settings.lod.hint"));
+            rows.Slider(T("settings.render_distance.horizontal"), settings.RenderDistance, GameSettings.MinimumRenderDistance, MaxHorizontal, settings.SetRenderDistance);
+            rows.Slider(T("settings.render_distance.vertical"), settings.VerticalRenderDistance, GameSettings.MinimumRenderDistance, MaxVertical, settings.SetVerticalRenderDistance);
+            rows.Toggle(T("settings.lod"), settings.Lod, on => settings.Lod = on, T("settings.lod.hint"));
             if (settings.Lod)
             {
                 rows.Slider(T("settings.view_distance"), settings.ViewDistance, GameSettings.MinViewDistance, GameSettings.MaxViewDistance, settings.SetViewDistance);

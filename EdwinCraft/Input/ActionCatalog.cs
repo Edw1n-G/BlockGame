@@ -77,7 +77,10 @@ public static class ActionCatalog
     private const int FirstOfMods = 1000;
     private static readonly List<string> ModNames = [];
 
-    /// <summary>The actions of the game and, behind them, those of the mods in use.</summary>
+    /// <summary>
+    /// The actions of the game and, behind them, those of the mods in use. Static because it follows the content of the
+    /// process (<see cref="ContentFolders"/>); what a player binds them to is in <see cref="KeyBindings"/>.
+    /// </summary>
     public static IReadOnlyList<ActionInfo> All { get; private set; } = Own;
 
     /// <summary>The action the settings call so; null when there is none.</summary>

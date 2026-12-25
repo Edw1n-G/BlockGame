@@ -6,7 +6,6 @@ using EdwinCraft.Core.Terrain.Generation.Noise;
 
 namespace EdwinCraft.Tests;
 
-[Collection("StaticFacades")]
 public sealed class ContentEdgeTests : IDisposable
 {
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("block-edges-");
@@ -48,20 +47,6 @@ public sealed class ContentEdgeTests : IDisposable
         string message = Assert.Throws<InvalidDataException>(() => BlockDefinitionLoader.Load(_root.FullName)).Message;
         Assert.Contains(first, message);
         Assert.Contains(stale, message);
-    }
-
-    [Fact]
-    public void WorldtypeFacadeFollowsNestedContextsAndRestoresPreviousInstance()
-    {
-        using var first = new EngineSession(new GameSettings { Seed = 1 });
-        using var second = new EngineSession(new GameSettings { Seed = 42 });
-        using (first.Context.Activate())
-        {
-            Assert.Same(first.Context.NoiseCalculator, WorldtypeNoiseCalculator.Instance);
-            using (second.Context.Activate())
-                Assert.Same(second.Context.NoiseCalculator, WorldtypeNoiseCalculator.Instance);
-            Assert.Same(first.Context.NoiseCalculator, WorldtypeNoiseCalculator.Instance);
-        }
     }
 
     private string Write(string relative, string text)

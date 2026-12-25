@@ -13,8 +13,8 @@ public class CrashReportTests
         string directory = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName(), "new");
         try
         {
-            CrashReport.Write(new Exception("first"), directory);
-            string file = CrashReport.Write(new Exception("second"), directory)!;
+            new CrashReport().Write(new Exception("first"), directory);
+            string file = new CrashReport().Write(new Exception("second"), directory)!;
             string text = File.ReadAllText(file);
             Assert.Contains("second", text);
             Assert.Contains("Graphics card:", text);
@@ -32,7 +32,7 @@ public class CrashReportTests
         string file = Path.GetTempFileName();
         try
         {
-            Assert.Null(CrashReport.Write(new Exception(), file)); // A file is in the way of the directory.
+            Assert.Null(new CrashReport().Write(new Exception(), file)); // A file is in the way of the directory.
         }
         finally
         {

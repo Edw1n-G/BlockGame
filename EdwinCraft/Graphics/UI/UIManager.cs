@@ -29,22 +29,17 @@ public sealed class UIManager
     private readonly IUiElement[] _always;
     private readonly IReadOnlyList<IUiElement> _fromFeatures;
     private readonly IUiElement[] _debug;
-
-    public static event Action? OnRenderDistanceChanged;
-
-    public static void NotifyRenderDistanceChanged() => OnRenderDistanceChanged?.Invoke();
-
-    /// <summary>Whether the debug overlays are drawn; the crosshair, hotbar and pause menu always are.</summary>
-    public static bool ShowDebugUi { get; set; } = true;
+    private readonly OverlaySwitches _shown;
 
     /// <param name="hotbar">What clicks on the hotbar of an open menu do.</param>
     /// <param name="setTimeOfDay">Sets the time of day (the debug slider).</param>
     /// <param name="fromFeatures">Parts of the display that features added, mostly those of mods.</param>
     public UIManager(EngineContext engine, ChunkRequestor requestor, HudState hud, KeyBindings bindings, PageStack pages,
-        PauseMenu pauseMenu, HotbarActions hotbar, Action<float>? setTimeOfDay = null, IReadOnlyList<IUiElement>? fromFeatures = null)
+        PauseMenu pauseMenu, HotbarActions hotbar, OverlaySwitches shown, Action<float>? setTimeOfDay = null, IReadOnlyList<IUiElement>? fromFeatures = null)
     {
         _engine = engine;
         _hud = hud;
+        _shown = shown;
         _fromFeatures = fromFeatures ?? [];
         _pages = pages;
         _pauseMenu = pauseMenu;
@@ -87,11 +82,11 @@ public sealed class UIManager
         foreach (var element in _fromFeatures) element.Draw(ctx);
         if (_hud.BarShown)
             foreach (var element in _bar) element.Draw(ctx);
-        if (_hud.HasPlayer)
+        if (_hud.HasPlayer && _shown.Minimap)
             _minimap.Draw(ctx, _engine.World, _engine.BlockRegistry, _hud.PlayerPosition, _hud.PlayerFront);
 
         // F3 hides the debug overlays (throughput, tools, player information).
-        if (!ShowDebugUi) return;
+        if (!_shown.Debug) return;
         foreach (var element in _debug) element.Draw(ctx);
     }
 }

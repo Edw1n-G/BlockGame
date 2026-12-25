@@ -5,7 +5,7 @@ using EdwinCraft.Graphics.UI;
 using EdwinCraft.Input;
 using EdwinCraft.Player;
 using EdwinCraft.Terrain.NodeEditor;
-using EdwinCraft.Terrain.Selection;
+using EdwinCraft.Core.Terrain.Selection;
 
 namespace EdwinCraft.Systems;
 

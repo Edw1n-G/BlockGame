@@ -8,7 +8,6 @@ using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain;
 using EdwinCraft.Core.Terrain.Chunks;
 using EdwinCraft.Core.Terrain.Selection;
-using EdwinCraft.Terrain.Selection;
 using System.Numerics;
 
 namespace EdwinCraft.Tests;
@@ -42,22 +41,6 @@ public class GameLifecycleTests
         public void Dispose() => dispose();
     }
 
-    private sealed class BlockingProvider(GameSettings settings) : ChunkProvider(NullChunkGpuMeshFactory.Instance, settings: settings)
-    {
-        public readonly ManualResetEventSlim Entered = new();
-        public readonly ManualResetEventSlim Release = new();
-        public int Requests;
-        public bool FailRequest;
-
-        public override void RequestChunk(ChunkCoord coord)
-        {
-            Interlocked.Increment(ref Requests);
-            Entered.Set();
-            Release.Wait(TimeSpan.FromSeconds(5));
-            if (FailRequest) throw new InvalidOperationException("request failed");
-        }
-    }
-
     [Fact]
     public void PlayerDispose_RemovesStaticUiSubscription()
     {
@@ -81,9 +64,10 @@ public class GameLifecycleTests
         var settings = new GameSettings { RenderDistance = 1, VerticalRenderDistance = 1 };
         using var session = new EngineSession(settings);
         using var player = new PlayerCharacter(Vector3.Zero, new InputManager(), session.World, session.Physics);
-        using var provider = new BlockingProvider(settings);
-        using var entered = provider.Entered;
-        using var release = provider.Release;
+        using var provider = new TestChunkLoader();
+        provider.HoldFirstRequest();
+        var entered = provider.Entered;
+        var release = provider.Release;
         var requestor = new ChunkRequestor(player, provider, settings);
         player.ForceChunkUpdate();
         try
@@ -93,10 +77,10 @@ public class GameLifecycleTests
         }
         finally { release.Set(); }
         Assert.True(requestor.Stop(TimeSpan.FromSeconds(5)));
-        int count = Volatile.Read(ref provider.Requests);
+        int count = provider.Requests;
         player.ForceChunkUpdate();
         Assert.True(requestor.Stop(TimeSpan.FromSeconds(5)));
-        Assert.Equal(count, Volatile.Read(ref provider.Requests));
+        Assert.Equal(count, provider.Requests);
         Assert.True(session.Context.Shutdown(TimeSpan.FromSeconds(5)));
     }
 
@@ -106,8 +90,7 @@ public class GameLifecycleTests
         var settings = new GameSettings { RenderDistance = 1, VerticalRenderDistance = 1 };
         using var session = new EngineSession(settings);
         using var player = new PlayerCharacter(Vector3.Zero, new InputManager(), session.World, session.Physics);
-        using var provider = new BlockingProvider(settings) { FailRequest = true };
-        provider.Release.Set();
+        using var provider = new TestChunkLoader { FailingRequest = 1 };
         var requestor = new ChunkRequestor(player, provider, settings);
         player.ForceChunkUpdate();
         Assert.True(provider.Entered.Wait(TimeSpan.FromSeconds(5)));

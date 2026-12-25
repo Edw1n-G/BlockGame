@@ -1,7 +1,6 @@
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain.Selection;
-using EdwinCraft.Terrain.Selection;
 
 namespace EdwinCraft.Benchmarks.Workloads;
 

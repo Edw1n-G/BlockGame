@@ -15,7 +15,7 @@ using EdwinCraft.Graphics.UI.Pages;
 using EdwinCraft.Graphics.Vulkan;
 using EdwinCraft.Input;
 using EdwinCraft.Player;
-using EdwinCraft.Terrain.Selection;
+using EdwinCraft.Core.Terrain.Selection;
 
 namespace EdwinCraft.Systems;
 

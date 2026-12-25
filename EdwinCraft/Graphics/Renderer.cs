@@ -76,9 +76,9 @@ public class Renderer : IDisposable
     /// <summary>What part of its cell <see cref="HighlightedBlock"/> fills.</summary>
     public EdwinCraft.Core.Blocks.BlockShape HighlightedShape { get; set; }
 
-    public Renderer(ChunkProvider? chunkProvider = null)
+    public Renderer(ChunkProvider chunkProvider)
     {
-        ChunkProvider = chunkProvider ?? EngineContext.Current?.ChunkProvider ?? ChunkProvider.Current;
+        ChunkProvider = chunkProvider;
     }
     
     public void Setup(Camera camera, Gpu gpu, TextureArray terrainTexture, ChunkProvider? chunkProvider = null)

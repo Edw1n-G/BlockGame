@@ -112,7 +112,7 @@ EdwinCraft/                         main project (Exe)
 │                                  Chunks/, UI/, Shader/
 ├─ Input/                         InputManager, GameEguiIntegration
 ├─ Player/                        PlayerCharacter, Camera, PlayerMovement, RealMovementInput
-├─ Terrain/Selection/              ChunkRequestor
+├─ Terrain/NodeEditor/             NodeEditorLink
 ├─ Textures/                       BlockTextureLoader, TextureArray
 └─ Content/
    └─ Core/                        namespace "core"
@@ -133,8 +133,8 @@ EdwinCraft.Core/                    graphics-free library
 ├─ Settings/                       GameSettings
 ├─ PhysicsSystem/                  Physics, Raycaster, raycast results, AABB
 ├─ Terrain/                        ChunkData, World
-│  ├─ Chunks/                      ChunkProvider, lifetime/mesh coordination, queues/pools, GPU interfaces
-│  ├─ Selection/                   ChunkSelection, ChunkSelectionPlan
+│  ├─ Chunks/                      ChunkProvider and its parts (see 4.5), IChunkLoader, queues/pools, GPU interfaces
+│  ├─ Selection/                   ChunkRequestor, ActiveChunkSelection, IChunkFocus, ChunkSelection, ChunkSelectionPlan
 │  ├─ Generation/                  TerrainGenerator, Noise/
 │  ├─ Lod/                         LodTree (octree rules), LodStreamer (loads what the view requests), LodGrid (flat node array addressing), LodNodeSlots
 │  └─ Meshing/                     BaseMesher, Lod0Mesher, Lod1Mesher, Lod2Mesher, RowMasks, FaceGroups, SurfaceNets
@@ -228,7 +228,7 @@ Per frame: `Update` → `PlayerMovement.MovementUpdate` (or benchmark movement) 
 
 - `EngineContext.Current` resolves to the `AsyncLocal` scoped context (`Activate()` / `Use()` return an `IDisposable` scope), falling back to the global context set by `SetGlobal`.
 - `EngineSession` wraps a context for isolated runs (benchmarks, parallel A/B sessions). It exposes the subsystems and `Activate()`.
-- Static facades delegate to `Current`: `World.ModifyBlock/GetBlock`, `Physics.Raycast`, `GameSettings.Current`, `BlockDefinitionLoader.*`, `CoreAvailability.Current`, `ChunkProvider.Current`, `NoiseCalculator.Instance`, `WorldtypeNoiseCalculator.Instance`. Most have a lazily created fallback if no context exists.
+- Static facades delegate to `Current`: `World.ModifyBlock/GetBlock`, `Physics.Raycast`, `GameSettings.Current`, `BlockDefinitionLoader.*`, `CoreAvailability.Current`, `NoiseCalculator.Instance`, `WorldtypeNoiseCalculator.Instance`. Most have a lazily created fallback if no context exists.
 - Subsystem constructors take optional dependencies and fall back to `EngineContext.Current` and then to the facades. Prefer passing dependencies explicitly in new code.
 - `Shutdown` stops the scheduler before disposing `ChunkProvider`, `NoiseCalculator` and `BlockRegistry`, then clears matching active/global references. A scheduler timeout returns false and keeps its dependencies alive. `Dispose` delegates to `Shutdown`; callers needing its success status use `Shutdown` directly.
 
@@ -243,7 +243,7 @@ Per frame: `Update` → `PlayerMovement.MovementUpdate` (or benchmark movement) 
 ### 4.5 Terrain pipeline (streaming → generation → meshing → upload)
 
 1. `PlayerCharacter.Move` raises `OnChunkChanged` when the player enters a new chunk (also on `ForceChunkUpdate`, which is bound to `UIManager.OnRenderDistanceChanged`).
-2. `ChunkRequestor` runs one coalescing task. A reusable `ChunkSelectionPlan` compares Y intervals in cached ellipsoid X/Z columns to find entering/leaving LOD-0 chunks, without rebuilding and comparing full sets on every movement. `Calculate` remains the complete-set API and uses scanlines plus result preallocation (a bounded direct scan for tiny radii). The ellipsoid predicate is preserved. Update/reset versions cancel obsolete planning and further requests; provisional additions are rolled back before retry. Completed transitions commit the active region and unload departed chunks. `UnloadAllChunks()` invalidates that region and leaves it empty until another notification.
+2. `ChunkRequestor` runs one coalescing task and hands each target to `ActiveChunkSelection`, which requests and unloads the chunks. A reusable `ChunkSelectionPlan` compares Y intervals in cached ellipsoid X/Z columns to find entering/leaving LOD-0 chunks, without rebuilding and comparing full sets on every movement. `Calculate` remains the complete-set API and uses scanlines plus result preallocation (a bounded direct scan for tiny radii). The ellipsoid predicate is preserved. Update/reset versions cancel obsolete planning and further requests; provisional additions are rolled back before retry. Completed transitions commit the active region and unload departed chunks. `UnloadAllChunks()` invalidates that region and leaves it empty until another notification.
 3. `RequestChunk` skips chunks already in `LoadedChunks`/`Chunkdata`, otherwise enqueues `ChunkLoadOrGenerateJob` on the `Streaming` queue.
 4. `ChunkLoadOrGenerateJob` loads saved data from `ChunkProvider.Store` when present, otherwise generates it, and publishes through `ChunkLifetimeStore` only if its generation still owns the request. It then asks the provider to remesh the chunk and its 26 neighbors.
 5. A LOD0 chunk is queued only if it exists and all 26 neighbors exist in `Chunkdata` (so AO and face culling across borders are correct). `QueuedForMeshing` stores the latest generation for each coordinate. Every request replaces that marker and enqueues a new coordinate/generation pair, including edits during an in-flight mesh build. Dispatch skips superseded pairs; an old job cannot remove the newer marker or publish its result after supersession. Generation allocation and queue publication are serialized. Far chunks carry their border cells and need no neighbors (`ChunkData.MeshesAlone`). Chunks beyond `MapSize` are generated as empty chunks so neighbors can still mesh.
@@ -263,7 +263,7 @@ Per frame: `Update` → `PlayerMovement.MovementUpdate` (or benchmark movement) 
 
 Note: `ChunkRequestor` only requests LOD 0; the far levels are requested by the GPU and loaded by `LodStreamer` (see 5.4 and 13).
 
-The provider delegates instance-owned state: `ChunkLifetimeStore` owns data/load generations and the lifetime gate; `MeshRequestCoordinator` owns mesh generations/dispatch; `ChunkMeshResources` owns queues and pools; `ChunkBlockAccess` converts world coordinates and requests remeshing; `ChunkNeighbors` checks neighbor availability. Public provider APIs remain the coordination boundary. `ChunkSelection.Calculate` computes a full ellipsoid independently; `ChunkSelectionPlan` provides incremental geometry differences. `ChunkRequestor` retains asynchronous coalescing, reset/movement bookkeeping, event subscription and stop/join ownership. Pure selection or closed CPU movement-path timings must not be presented as asynchronous requestor or streaming throughput.
+The provider delegates instance-owned state: `ChunkLifetimeStore` owns data/load generations and the lifetime gate; `MeshRequestCoordinator` owns mesh generations/dispatch; `ChunkMeshResources` owns queues and pools; `ChunkBlockAccess` converts world coordinates and requests remeshing; `ChunkRequests` starts load jobs; `ChunkMeshPublisher` decides when a chunk is meshed again and whether a finished mesh is still current; `EditedChunks` saves edits and shows them to far terrain; `FarChunkRefresher` rebuilds far chunks above an edit; `ChunkNeighbors` checks neighbor availability. Each part is tested without an engine (`ChunkProviderPartsTests`). Public provider APIs remain the coordination boundary. `ChunkSelection.Calculate` computes a full ellipsoid independently; `ChunkSelectionPlan` provides incremental geometry differences. `ActiveChunkSelection` owns the active chunks and their region and moves both together or not at all, without threads. `ChunkRequestor` retains asynchronous coalescing, reset/movement bookkeeping, event subscription and stop/join ownership; it knows the player only as `IChunkFocus` and the provider only as `IChunkLoader`. Pure selection or closed CPU movement-path timings must not be presented as asynchronous requestor or streaming throughput.
 
 ### 4.6 Threading rules
 

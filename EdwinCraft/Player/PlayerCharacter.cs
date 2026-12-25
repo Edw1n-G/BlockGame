@@ -6,13 +6,14 @@ using EdwinCraft.Graphics.UI;
 using EdwinCraft.Input;
 using EdwinCraft.Core.PhysicsSystem;
 using EdwinCraft.Core.Terrain;
+using EdwinCraft.Core.Terrain.Selection;
 using EdwinCraft.Core.Rules;
 using System.Numerics;
 
 namespace EdwinCraft.Player;
 
 /// <summary>Owns the player camera, chunk-change events, and block interactions.</summary>
-public class PlayerCharacter : IDisposable
+public class PlayerCharacter : IDisposable, IChunkFocus
 {
     private ushort? _selectedBlockId;
     private InputManager? _input;

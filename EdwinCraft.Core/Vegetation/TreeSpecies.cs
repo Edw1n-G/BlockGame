@@ -80,6 +80,9 @@ public sealed class TreeSpecies
     /// <summary>Chance per 8×8 cell that this species stands there, per biome ("forest": 0.5). Missing biomes get none.</summary>
     public Dictionary<string, float> Biomes { get; init; } = new();
 
+    /// <summary>How it grows season by season; null for a species that has only the fixed form. The game does not use it yet.</summary>
+    public Growth.GrowthRules? Growth { get; init; }
+
     public Vector3 LeafRgb => Rgb(LeafColor);
     public Vector3 BarkRgb => Rgb(BarkColor);
     public Vector3 FruitRgb => Rgb(FruitColor);
@@ -124,6 +127,7 @@ public sealed class TreeSpecies
             Bark = species.Bark, LeafColor = species.LeafColor, BarkColor = species.BarkColor, GrowMinutes = species.GrowMinutes,
             Fruit = species.Fruit ?? "", FruitPerHundredLeaves = Math.Clamp(species.FruitPerHundredLeaves, 0, 100),
             FruitSize = Math.Clamp(species.FruitSize, 0.02f, 2), FruitColor = species.FruitColor, FruitPieces = Math.Clamp(species.FruitPieces, 1, 8),
+            Growth = species.Growth?.Clamped(),
             Biomes = new Dictionary<string, float>(species.Biomes, StringComparer.OrdinalIgnoreCase)
         };
     }

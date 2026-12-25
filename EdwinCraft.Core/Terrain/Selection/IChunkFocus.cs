@@ -6,8 +6,8 @@ namespace EdwinCraft.Core.Terrain.Selection;
 public interface IChunkFocus
 {
     /// <summary>
-    /// Raised with the LOD0 chunk to load around when the focus enters another one, and again for the same chunk when
-    /// the area around it has to be checked (e.g. after the render distance changed).
+    /// Raised with the LOD0 chunk to load around when the focus enters another one, and for the first one
+    /// once everything is ready.
     /// </summary>
     event Action<ChunkCoord>? OnChunkChanged;
 }

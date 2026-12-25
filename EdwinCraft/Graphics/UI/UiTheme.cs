@@ -9,6 +9,7 @@ namespace EdwinCraft.Graphics.UI;
 /// <summary>
 /// Colors, fonts and places of the UI, from <c>Content/Core/Ui/theme.json</c> (<see cref="UiLook"/>), so that no part of
 /// the UI has a look of its own. <see cref="Apply"/> gives them to an Egui context; <see cref="UiSkin"/> has the pictures.
+/// Static because there is one look, which follows the content in use, and every part of the UI draws with it.
 /// </summary>
 public static class UiTheme
 {

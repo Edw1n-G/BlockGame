@@ -21,9 +21,6 @@ internal sealed class Minimap
     public const int ScanAbove = 24;
     private const double RebuildSeconds = 0.4;
 
-    /// <summary>Toggled with M; not saved.</summary>
-    public static bool Visible { get; set; } = true;
-
     private TextureHandle? _texture;
     private readonly System.Diagnostics.Stopwatch _clock = new();
     private (byte R, byte G, byte B)[]? _colors;
@@ -32,7 +29,6 @@ internal sealed class Minimap
 
     public void Draw(Context ctx, World world, BlockRegistry registry, System.Numerics.Vector3 eye, System.Numerics.Vector3 front)
     {
-        if (!Visible) return;
         if (_pending is { IsCompleted: true } done)
         {
             _pending = null;

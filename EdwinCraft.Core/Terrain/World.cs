@@ -1,4 +1,3 @@
-using EdwinCraft.Core.Engine;
 using EdwinCraft.Core.Terrain.Chunks;
 
 namespace EdwinCraft.Core.Terrain;
@@ -10,7 +9,7 @@ public interface IWorld
     ushort GetBlock(int x, int y, int z);
 }
 
-/// <summary>Provides instance-based voxel access and a static facade for the active engine.</summary>
+/// <summary>Access to the blocks of one engine's world.</summary>
 public class World : IWorld
 {
     private readonly ChunkProvider _chunkProvider;
@@ -88,35 +87,5 @@ public class World : IWorld
     ushort IWorld.GetBlock(int x, int y, int z)
     {
         return GetBlockAt(x, y, z);
-    }
-
-    // =========================================================================
-    // Static facade for the active engine context.
-    // =========================================================================
-
-    private static World? _activeInstance;
-
-    /// <summary>Resolves the world from the active context or the explicitly initialized fallback.</summary>
-    public static World Current =>
-        EngineContext.Current?.World ?? _activeInstance ?? throw new InvalidOperationException("World has not been initialized.");
-
-    public static void Initialize(ChunkProvider provider)
-    {
-        _activeInstance = new World(provider);
-    }
-
-    public static void SetActive(World world)
-    {
-        _activeInstance = world;
-    }
-
-    public static void ModifyBlock(int x, int y, int z, ushort blockId)
-    {
-        Current.SetBlock(x, y, z, blockId);
-    }
-
-    public static ushort GetBlock(int x, int y, int z)
-    {
-        return Current.GetBlockAt(x, y, z);
     }
 }

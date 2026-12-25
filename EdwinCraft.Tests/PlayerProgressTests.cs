@@ -10,7 +10,7 @@ using EdwinCraft.Systems;
 
 namespace EdwinCraft.Tests;
 
-[Collection("StaticFacades")]
+[Collection("ProcessWide")]
 public sealed class PlayerProgressTests : IDisposable
 {
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("progress-");

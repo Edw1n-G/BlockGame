@@ -40,6 +40,7 @@ public sealed class ChunkRequestor
         _settings = settings;
         _selection = new(loader);
         _focus.OnChunkChanged += LoadAround;
+        _settings.OnRenderDistanceChanged += LoadAroundTarget;
     }
 
     private void LoadAround(ChunkCoord target)
@@ -53,6 +54,13 @@ public sealed class ChunkRequestor
             _isUpdating = true;
             _updateTask = Task.Run(MoveUntilCurrent);
         }
+    }
+
+    private void LoadAroundTarget()
+    {
+        ChunkCoord target;
+        lock (_gate) target = _target;
+        LoadAround(target);
     }
 
     private void MoveUntilCurrent()
@@ -112,6 +120,7 @@ public sealed class ChunkRequestor
         {
             _stopping = true;
             _focus.OnChunkChanged -= LoadAround;
+            _settings.OnRenderDistanceChanged -= LoadAroundTarget;
             task = _updateTask;
         }
         try
@@ -133,9 +142,7 @@ public sealed class ChunkRequestor
     public void Reload()
     {
         UnloadAllChunks();
-        ChunkCoord target;
-        lock (_gate) target = _target;
-        LoadAround(target);
+        LoadAroundTarget();
     }
 
     /// <summary>Unloads the active selection and invalidates its committed region until a newer notification arrives.</summary>

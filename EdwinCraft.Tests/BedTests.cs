@@ -31,7 +31,6 @@ public class BedTests
     public void UsingABedWhileWalkingSetsTheRespawnPointAndRespawnStandsOnIt()
     {
         using var session = new EngineSession(new GameSettings());
-        using var scope = session.Activate();
         var registry = session.BlockRegistry;
         ushort bed = registry.GetRoleBlock(BlockRoles.Bed);
         Assert.Equal(registry.GetBlockId("core:bed"), bed);
@@ -45,7 +44,7 @@ public class BedTests
         var mouse = new FakeMouse();
         input.InitializeDevices(new FakeKeyboard(), mouse);
         var start = new Vector3(8.5f, 2.2f, 8.5f);
-        using var player = new PlayerCharacter(start, input, session.World, session.Physics);
+        using var player = new PlayerCharacter(start, input, session.World, session.Physics, session.Rules);
         player.Camera.Rotate(0, 89); // Look straight down at the bed.
         int slept = 0;
         player.Slept += () => slept++;
@@ -75,7 +74,7 @@ public class BedTests
         // The bed is saved with the player.
         var save = player.CaptureSave();
         Assert.Equal([8, 0, 8], save.Bed);
-        using var restored = new PlayerCharacter(start, input, session.World, session.Physics);
+        using var restored = new PlayerCharacter(start, input, session.World, session.Physics, session.Rules);
         restored.Restore(save);
         Assert.Equal((8, 0, 8), restored.Bed);
 
@@ -93,9 +92,8 @@ public class BedTests
     public void ABedOutOfSightIsCheckedOnceItsChunkIsLoaded(bool stands)
     {
         using var session = new EngineSession(new GameSettings());
-        using var scope = session.Activate();
         var start = new Vector3(500.5f, 90, 8.5f);
-        using var player = new PlayerCharacter(start, new InputManager(), session.World, session.Physics);
+        using var player = new PlayerCharacter(start, new InputManager(), session.World, session.Physics, session.Rules);
         player.SleepIn(8, 0, 8);
         player.Teleport(new Vector3(400, 30, 40));
         player.Respawn();

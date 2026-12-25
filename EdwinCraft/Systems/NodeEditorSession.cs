@@ -30,6 +30,7 @@ public sealed class NodeEditorSession : IGameFeature
     {
         hud.NodeEditorStatus = Status;
         hud.ShowingWorldGraph = ShowingWorldGraph;
+        hud.LiveTree = LiveTree;
     }
 
     /// <summary>Seconds between checks of the editor's shared memory.</summary>
@@ -46,11 +47,8 @@ public sealed class NodeEditorSession : IGameFeature
     private double _sincePoll;
     private System.Diagnostics.Stopwatch? _reload;
 
-    /// <summary>The live session, or null while the link is off; read by the pause menu and the debug overlay.</summary>
-    public static NodeEditorSession? Active { get; private set; }
-
     /// <summary>The last node tree applied from the editor this session; null when none was applied.</summary>
-    public static string? LiveTree { get; internal set; }
+    public string? LiveTree { get; internal set; }
 
     /// <summary>Last link event for the debug overlay.</summary>
     public string Status { get; private set; } = "off";
@@ -71,23 +69,21 @@ public sealed class NodeEditorSession : IGameFeature
         _requestor = requestor;
         _input = input;
         _saveBeforeDetach = saveBeforeDetach;
-        LiveTree = null;
         input.SetActionBindings(Actions.SendToNodeEditor, SendTree);
         input.SetActionBindings(Actions.StartNodeEditor, StartEditor);
         input.SetActionBindings(Actions.CopyNodeTree, CopyTree);
-        Active = this;
     }
 
     /// <summary>
     /// Makes the live tree the world graph for the next start (pause menu). The current session keeps running unsaved;
     /// the next start opens the world of that graph, which is separate from the old one.
     /// </summary>
-    public static bool KeepLiveTreeAsWorldGraph(GameSettings settings, string? settingsPath = null)
+    public bool KeepLiveTreeAsWorldGraph(string? settingsPath = null)
     {
         if (LiveTree is not { } tree || !NoiseCalculator.IsValidNodeTree(tree)) return false;
-        settings.Worldtype = tree;
+        _settings.Worldtype = tree;
         // Written now as well as on exit, so a crash does not lose the kept tree.
-        UserSettings.From(settings).TrySave(settingsPath ?? UserSettings.DefaultPath);
+        UserSettings.From(_settings).TrySave(settingsPath ?? UserSettings.DefaultPath);
         Console.WriteLine("[NodeEditor] The live tree is now the world graph for the next start.");
         return true;
     }
@@ -209,7 +205,5 @@ public sealed class NodeEditorSession : IGameFeature
         _input.SetActionBindings(Actions.CopyNodeTree, () => { });
         _link?.Dispose();
         _link = null;
-        LiveTree = null;
-        if (Active == this) Active = null;
     }
 }

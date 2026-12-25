@@ -8,7 +8,7 @@ using EdwinCraft.Graphics.UI.Pages;
 using EdwinCraft.Graphics.UI.Settings;
 using EdwinCraft.Core.Content.Mods;
 using EdwinCraft.Input;
-using EdwinCraft.Window;
+using EdwinCraft.Systems;
 using Silk.NET.Input;
 using Silk.NET.Maths;
 using EdwinCraft.Graphics.Vulkan;
@@ -18,7 +18,8 @@ using static EdwinCraft.Core.Content.UiText;
 namespace EdwinCraft.States;
 
 /// <summary>Before a game: the <see cref="StartMenu"/> and the pages it opens.</summary>
-public class Menu : IStates
+/// <param name="lost">The connection that the game before lost, to say so and try again.</param>
+public class Menu(AppSession app, LostConnection? lost = null) : IStates
 {
     private Gpu _gpu = null!;
     
@@ -52,9 +53,9 @@ public class Menu : IStates
         
         if (ContentFolders.Outdated) ReadMods();
         _pages = new PageStack(inputManager);
-        var settings = GameSettings.Current;
+        var settings = app.Settings;
         var library = new WorldLibrary(settings.SaveDirectory ?? GameSettings.DefaultSaveDirectory);
-        _join = new JoinPage(settings, Play);
+        _join = new JoinPage(settings, join => _manager.StateChange(new Game(app, join)));
         _menu = new StartMenu(
         [
             new(() => T("menu.start"), Play, () => T("menu.worlds.chosen", settings.Seed)),
@@ -66,7 +67,11 @@ public class Menu : IStates
             new(() => T("menu.controls"), () => _pages.Open(new ControlsPage(_inputManager.Bindings, settings))),
             new(() => T("menu.quit"), () => _manager.CloseEngine()),
         ]);
-        if (_join.TakeLost()) _pages.Open(_join);
+        if (lost != null)
+        {
+            _join.TakeLost(lost);
+            _pages.Open(_join);
+        }
 
         //Egui.NET
         var uiContext = new Context();
@@ -74,14 +79,14 @@ public class Menu : IStates
         LanguageFonts.AddAll(uiContext); // The list of languages shows all their names.
         
         (_context, _look) = (uiContext, ContentFolders.Of());
-        _uiIntegration = new GameEguiIntegration(gpu, uiContext, WindowSetup.Window, _inputContext, _inputManager);
+        _uiIntegration = new GameEguiIntegration(gpu, uiContext, app.Window, _inputContext, _inputManager);
     }
 
-    private void ReadMods() => ModLoading.Run(GameSettings.Current, _inputManager.Bindings);
+    private void ReadMods() => ModLoading.Run(app.Settings, _inputManager.Bindings);
 
     public void Update(double delta) => _join.Update();
 
-    private void Play() => _manager.StateChange(new Game());
+    private void Play() => _manager.StateChange(new Game(app));
 
     /// <summary>Starts a world on a seed that has none yet.</summary>
     private void PlayNew(GameSettings settings, WorldLibrary library)
@@ -103,7 +108,7 @@ public class Menu : IStates
             UiTheme.Apply(context);
             LanguageFonts.AddAll(context);
         }
-        _uiIntegration?.Run(ctx => Draw(ctx), GameSettings.Current.UiSize);
+        _uiIntegration?.Run(ctx => Draw(ctx), app.Settings.UiSize);
     }
 
     public void FramebufferResize(Vector2D<int> newSize)
@@ -123,7 +128,7 @@ public class Menu : IStates
 
     public void Draw(Context ctx)
     {
-        if (GameSettings.Current.FilmGrain) UiSkin.PaintGrain(ctx);
+        if (app.Settings.FilmGrain) UiSkin.PaintGrain(ctx);
         if (_pages.Draw(ctx)) return;
 
         _menu.Draw(ctx);

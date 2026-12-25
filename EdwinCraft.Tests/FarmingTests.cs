@@ -21,7 +21,6 @@ namespace EdwinCraft.Tests;
 public sealed class FarmingTests : IDisposable
 {
     private readonly EngineSession _session = new(new GameSettings());
-    private readonly IDisposable _scope;
     private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("farming-");
     private World World => _session.World;
     private BlockRegistry Registry => _session.BlockRegistry;
@@ -29,7 +28,6 @@ public sealed class FarmingTests : IDisposable
 
     public FarmingTests()
     {
-        _scope = _session.Activate();
         // A dirt floor below y = 1.
         var blocks = new ushort[ChunkData.BlockCount];
         for (int x = 0; x < 16; x++)
@@ -179,7 +177,7 @@ public sealed class FarmingTests : IDisposable
         var input = new InputManager();
         var mouse = new FakeMouse();
         input.InitializeDevices(new FakeKeyboard(), mouse);
-        using var player = new PlayerCharacter(new Vector3(8.5f, 2.7f, 8.5f), input, World, _session.Physics);
+        using var player = new PlayerCharacter(new Vector3(8.5f, 2.7f, 8.5f), input, World, _session.Physics, _session.Rules);
         player.Camera.Rotate(0, 60);
         player.ToggleWalkMode();
         player.SelectBlock("core:wheat_seeds");
@@ -228,7 +226,7 @@ public sealed class FarmingTests : IDisposable
         var input = new InputManager();
         var mouse = new FakeMouse();
         input.InitializeDevices(new FakeKeyboard(), mouse);
-        using var player = new PlayerCharacter(new Vector3(8.5f, 2.7f, 8.5f), input, World, _session.Physics);
+        using var player = new PlayerCharacter(new Vector3(8.5f, 2.7f, 8.5f), input, World, _session.Physics, _session.Rules);
         player.Camera.Rotate(0, 60);
         player.ToggleWalkMode();
         player.SelectBlock("core:apple");
@@ -383,7 +381,6 @@ public sealed class FarmingTests : IDisposable
 
     public void Dispose()
     {
-        _scope.Dispose();
         _session.Dispose();
         _folder.Delete(true);
     }

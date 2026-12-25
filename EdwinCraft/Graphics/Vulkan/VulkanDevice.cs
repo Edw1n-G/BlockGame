@@ -44,7 +44,7 @@ public sealed unsafe class VulkanDevice : IDisposable
     public bool HasMemoryBudget { get; private set; }
     /// <summary>Name of the card and versions of Vulkan and the driver, for logs and benchmark evidence.</summary>
     public string Description { get; private set; } = "";
-    /// <summary>Errors and warnings the validation layer reported in this process.</summary>
+    /// <summary>Errors and warnings the validation layer reported in this process; static like the function that the driver calls with them.</summary>
     public static int ValidationMessages => _validationMessages;
 
     private static int _validationMessages;

@@ -6,7 +6,7 @@ using Silk.NET.Input;
 
 namespace EdwinCraft.Tests;
 
-[Collection("StaticFacades")]
+[Collection("ProcessWide")]
 public sealed class ItemInfoTests
 {
     [Theory]

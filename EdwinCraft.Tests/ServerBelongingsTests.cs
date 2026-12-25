@@ -1,3 +1,5 @@
+using EdwinCraft.Core.Engine;
+using EdwinCraft.Core.Settings;
 using System.Diagnostics;
 using System.Numerics;
 using System.Text.Json;
@@ -81,7 +83,8 @@ public class ServerBelongingsTests : EngineTestBase, IDisposable
     [Fact]
     public void ThePlayerTakesOverAndReportsTheSame()
     {
-        using var player = new PlayerCharacter(Vector3.Zero, new InputManager());
+        using var session = new EngineSession(new GameSettings());
+        using var player = new PlayerCharacter(Vector3.Zero, new InputManager(), session.World, session.Physics, session.Rules);
         var kept = new Belongings([new WireStack(3, 1, 12), new WireStack(20, 2, 499), new WireStack(21, 2, 500)], 3, 7.5f, (-5, 64, 9), [new WireWear(Pickaxe.Id, 40)]);
         player.Inventory.Add(4, 50);
         player.ToolWear.Use(Pickaxe, player.Inventory);

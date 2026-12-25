@@ -10,7 +10,8 @@ namespace EdwinCraft.Core.Content;
 /// a language or replace single texts. No code knows which languages there are: a language is its files, and the
 /// <c>language.*</c> keys in them say what it needs. A missing text comes from the languages it falls back to, then it
 /// is the key itself (so it shows up in the game instead of crashing). Log lines and exception messages stay in English
-/// in the code; they are for developers, not players.
+/// in the code; they are for developers, not players. Static because a program speaks one language at a time and every
+/// line of the UI asks for its text.
 /// </summary>
 public static class UiText
 {

@@ -2,7 +2,7 @@ using EdwinCraft.Core.Engine;
 
 namespace EdwinCraft.Core.Settings;
 
-/// <summary>Stores settings for one engine instance; the static facade resolves the active context.</summary>
+/// <summary>Stores settings for one engine instance.</summary>
 public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
 {
     private readonly Lock _lock = new();
@@ -207,6 +207,9 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     public bool VSync { get; set; } = true;
     public event Action<bool>? OnVSyncChanged;
 
+    /// <summary>The horizontal or vertical render distance was set, so other chunks may be needed.</summary>
+    public event Action? OnRenderDistanceChanged;
+
     public GameSettings()
     {
     }
@@ -290,6 +293,7 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
         {
             RenderDistance = Math.Max(MinimumRenderDistance, distance);
         }
+        OnRenderDistanceChanged?.Invoke();
     }
 
     public const int MinLod1Distance = 4;
@@ -348,6 +352,7 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
         {
             VerticalRenderDistance = Math.Max(MinimumRenderDistance, distance);
         }
+        OnRenderDistanceChanged?.Invoke();
     }
 
     public void SetPlayerMoveSpeed(float speed)
@@ -416,19 +421,5 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
             VSync = vsync;
         }
         OnVSyncChanged?.Invoke(vsync);
-    }
-
-    // =========================================================================
-    // Static facade for the active engine context.
-    // =========================================================================
-
-    private static GameSettings _defaultInstance = new();
-
-    public static GameSettings Current =>
-        EngineContext.Current?.Settings ?? _defaultInstance;
-
-    public static void SetGlobalDefault(GameSettings settings)
-    {
-        _defaultInstance = settings ?? new GameSettings();
     }
 }

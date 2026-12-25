@@ -18,13 +18,11 @@ public class PlayerCharacter : IDisposable, IChunkFocus
     private ushort? _selectedBlockId;
     private InputManager? _input;
 
-    private readonly World? _world;
-    private readonly Physics? _physics;
-    private BlockRules? _rules;
-    /// <summary>Block rules of the player's world (from the engine context; built for the global world in older callers).</summary>
-    private BlockRules Rules => _rules ??= new BlockRules(_world ?? World.Current, Registry);
+    private readonly World _world;
+    private readonly Physics _physics;
+    private readonly BlockRules _rules;
     private Buckets? _buckets;
-    private Buckets Buckets => _buckets ??= new Buckets(Registry, Rules, GetBlock);
+    private Buckets Buckets => _buckets ??= new Buckets(Registry, _rules, GetBlock);
 
     public Camera Camera { get; }
 
@@ -56,15 +54,15 @@ public class PlayerCharacter : IDisposable, IChunkFocus
     // Eye position of a player standing on the bed.
     private static Vector3 BedSpawn((int X, int Y, int Z) bed) => new(bed.X + 0.5f, bed.Y + 1 + PlayerBody.EyeHeight, bed.Z + 0.5f);
 
-    public PlayerCharacter(Vector3 spawnPosition, InputManager inputManager, World? world = null, Physics? physics = null, BlockRules? rules = null)
+    public PlayerCharacter(Vector3 spawnPosition, InputManager inputManager, World world, Physics physics, BlockRules rules)
     {
         _world = world;
         _rules = rules;
         _physics = physics;
+        Inventory = Inventory.ForPlayer(Registry.CanHold);
         StartPoint = spawnPosition;
         Camera = new Camera(spawnPosition);
         _currentChunkCoord = Camera.GetChunkCoord(Camera.Position);
-        UIManager.OnRenderDistanceChanged += ForceChunkUpdate;
         BindActions(inputManager);
     }
 
@@ -77,14 +75,13 @@ public class PlayerCharacter : IDisposable, IChunkFocus
 
     public void Dispose()
     {
-        UIManager.OnRenderDistanceChanged -= ForceChunkUpdate;
         if (_input != null) _input.MouseScrolled -= OnScroll;
     }
 
-    private static BlockRegistry Registry => BlockDefinitionLoader.Current;
+    private BlockRegistry Registry => _rules.Registry;
 
     /// <summary>Blocks collected by breaking while walking; placing while walking uses them up.</summary>
-    public Inventory Inventory { get; } = Inventory.ForPlayer(id => Registry.CanHold(id));
+    public Inventory Inventory { get; }
 
     /// <summary>The selected bar slot, 0-based. Walking and flying each have their own bar and remember their own slot.</summary>
     public int SelectedSlot => IsWalking ? _carriedSlot : Hotbar.Selected;
@@ -153,7 +150,7 @@ public class PlayerCharacter : IDisposable, IChunkFocus
 
     /// <summary>The blocks a flying player can choose from, in ID order: no open doors (closed ones that were used), no tools and no placeholder.</summary>
     public IReadOnlyList<ushort> Choices => _choices ??=
-        [.. Enumerable.Range(1, Math.Max(0, Registry.BlockCount - 1)).Select(id => (ushort)id).Where(id => Rules.ItemOf(id) == id && Registry.CanStand(id) && id != Registry.GetRoleBlock(BlockRoles.Placeholder))];
+        [.. Enumerable.Range(1, Math.Max(0, Registry.BlockCount - 1)).Select(id => (ushort)id).Where(id => _rules.ItemOf(id) == id && Registry.CanStand(id) && id != Registry.GetRoleBlock(BlockRoles.Placeholder))];
     private IReadOnlyList<ushort>? _choices;
 
     /// <summary>Selects a block by name; unknown names and air are ignored.</summary>
@@ -214,7 +211,7 @@ public class PlayerCharacter : IDisposable, IChunkFocus
         Bed = save.Bed is [int bx, int by, int bz] ? (bx, by, bz) : null;
     }
 
-    private static ushort? IdOf(string name) => Registry.TryGetBlockId(name, out ushort id) ? id : null;
+    private ushort? IdOf(string name) => Registry.TryGetBlockId(name, out ushort id) ? id : null;
 
     /// <summary>Goes along the bar while walking, and through all placeable blocks while flying.</summary>
     public void CycleBlock(int steps)
@@ -228,7 +225,7 @@ public class PlayerCharacter : IDisposable, IChunkFocus
         if (placeable <= 0) return;
         int index = ((SelectedBlockId - 1 + steps) % placeable + placeable) % placeable;
         // Not a choice of its own: an open door is a closed one that was used, and tools work without being held.
-        for (int skipped = 0; skipped < placeable && (Rules.ItemOf((ushort)(index + 1)) != index + 1 || !Registry.CanStand((ushort)(index + 1))); skipped++)
+        for (int skipped = 0; skipped < placeable && (_rules.ItemOf((ushort)(index + 1)) != index + 1 || !Registry.CanStand((ushort)(index + 1))); skipped++)
             index = ((index + Math.Sign(steps)) % placeable + placeable) % placeable;
         Choose((ushort)(index + 1));
     }
@@ -282,10 +279,9 @@ public class PlayerCharacter : IDisposable, IChunkFocus
 
     private LandingCell CellAt(int x, int y, int z)
     {
-        var world = _world ?? World.Current;
-        if (world.Provider.GetChunkData(ChunkData.WorldToChunkCoord(x, y, z)) is null) return LandingCell.Unloaded;
+        if (_world.Provider.GetChunkData(ChunkData.WorldToChunkCoord(x, y, z)) is null) return LandingCell.Unloaded;
         if (Registry.GetContactDamage(GetBlock(x, y, z)) > 0) return LandingCell.Danger;
-        return world.IsFluid(x, y, z) ? LandingCell.Water : world.IsSolidForMovement(x, y, z) ? LandingCell.Ground : LandingCell.Free;
+        return _world.IsFluid(x, y, z) ? LandingCell.Water : _world.IsSolidForMovement(x, y, z) ? LandingCell.Ground : LandingCell.Free;
     }
 
     /// <summary>Switches between free flight and walking with gravity and collision.</summary>
@@ -293,8 +289,7 @@ public class PlayerCharacter : IDisposable, IChunkFocus
     {
         if (Body != null) { Body = null; return; }
         Health.ResetFall();
-        var world = _world ?? World.Current;
-        Body = new PlayerBody(Camera.Position - new Vector3(0, PlayerBody.EyeHeight, 0), world.IsSolidForMovement, world.IsFluid, shapeAt: world.ShapeAt);
+        Body = new PlayerBody(Camera.Position - new Vector3(0, PlayerBody.EyeHeight, 0), _world.IsSolidForMovement, _world.IsFluid, shapeAt: _world.ShapeAt);
     }
 
     /// <summary>A walking player whose feet fall below this height has left the world (for example
@@ -339,10 +334,9 @@ public class PlayerCharacter : IDisposable, IChunkFocus
 
     private void UpdateHealth(float seconds, PlayerBody body)
     {
-        var world = _world ?? World.Current;
         var eye = body.EyePosition;
         Health.Update(seconds, body.Position.Y, body.OnGround, body.InFluid,
-            world.IsFluid((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z)),
+            _world.IsFluid((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z)),
             ContactDamage(body.Position, eye));
         if (!Health.IsDead) return;
         if (Died is not { } died) Respawn();
@@ -395,7 +389,7 @@ public class PlayerCharacter : IDisposable, IChunkFocus
     private bool? BedStands()
     {
         if (Bed is not { } bed || BedId == 0) return false;
-        if ((_world ?? World.Current).Provider.GetChunkData(ChunkData.WorldToChunkCoord(bed.X, bed.Y, bed.Z)) is null) return null;
+        if (_world.Provider.GetChunkData(ChunkData.WorldToChunkCoord(bed.X, bed.Y, bed.Z)) is null) return null;
         return GetBlock(bed.X, bed.Y, bed.Z) == BedId;
     }
 
@@ -639,9 +633,8 @@ public class PlayerCharacter : IDisposable, IChunkFocus
 
     /// <summary>Casts the interaction ray from the player camera.</summary>
     /// <param name="fluids">Whether it ends at a fluid too.</param>
-    public BlockResult AimRay(bool fluids = false) => _physics != null
-        ? _physics.CastRay(MathHelper.ToGeneric(Camera.Position), MathHelper.ToGeneric(Camera.Front), Reach, fluids)
-        : Physics.Raycast(MathHelper.ToGeneric(Camera.Position), MathHelper.ToGeneric(Camera.Front), Reach);
+    public BlockResult AimRay(bool fluids = false) =>
+        _physics.CastRay(MathHelper.ToGeneric(Camera.Position), MathHelper.ToGeneric(Camera.Front), Reach, fluids);
 
     /// <summary>Selects the block under the crosshair for placing (middle click); a walking player must carry it. Returns whether one was picked.</summary>
     public bool PickBlock()
@@ -649,11 +642,9 @@ public class PlayerCharacter : IDisposable, IChunkFocus
         if (!InteractionEnabled) return false;
         BlockResult hit = AimRay();
         if (!hit.Hit) return false;
-        ushort id = _world != null
-            ? _world.GetBlockAt(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z)
-            : World.GetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z);
+        ushort id = _world.GetBlockAt(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z);
         if (id == 0 || id == Registry.GetRoleBlock(BlockRoles.Placeholder)) return false;
-        return Choose(Rules.ItemOf(id));
+        return Choose(_rules.ItemOf(id));
     }
 
     /// <summary>Breaking takes time while walking (by block hardness); flying breaks instantly.</summary>
@@ -705,8 +696,8 @@ public class PlayerCharacter : IDisposable, IChunkFocus
         ushort block = GetBlock(x, y, z);
         if (block == 0) return;
         BlockBroken?.Invoke(new Vector3(x, y, z), block);
-        var gained = IsWalking ? Rules.Yield(x, y, z) : [];
-        Rules.Break(x, y, z);
+        var gained = IsWalking ? _rules.Yield(x, y, z) : [];
+        _rules.Break(x, y, z);
         foreach (var (item, count) in gained) Inventory.Add(item, count);
     }
 
@@ -741,7 +732,7 @@ public class PlayerCharacter : IDisposable, IChunkFocus
     /// <summary>A bucket in a walking player's hand is filled or poured out, once per click. Returns whether the click is used up.</summary>
     private bool UseBucket(in BlockResult hit, bool repeated)
     {
-        if (!IsWalking || _world == null || !Registry.IsBucket(SelectedBlockId)) return false;
+        if (!IsWalking || !Registry.IsBucket(SelectedBlockId)) return false;
         if (repeated || AimedTarget() != null) return true;
         if (Buckets.Use(Inventory, _carriedSlot, AimRay(fluids: true), hit) is var (x, y, z)) BucketUsed?.Invoke(new Vector3(x, y, z));
         return true;
@@ -796,33 +787,32 @@ public class PlayerCharacter : IDisposable, IChunkFocus
                 if (!repeated && AimedTarget() == null) StationUsed?.Invoke();
                 return;
             }
-            if (Rules.DoorAt(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z) is { } door)
+            if (_rules.DoorAt(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z) is { } door)
             {
                 // Holding the button does not flap it, and nobody shuts themselves into a leaf.
                 if (repeated || AimedTarget() != null) return;
                 if (door.Open && (Body?.Overlaps(door.X, door.Y, door.Z) == true || Body?.Overlaps(door.X, door.Y + 1, door.Z) == true)) return;
-                Rules.UseDoor(door.X, door.Y, door.Z);
+                _rules.UseDoor(door.X, door.Y, door.Z);
                 DoorUsed?.Invoke(new Vector3(door.X, door.Y, door.Z), !door.Open);
                 return;
             }
-            if (UseBucket(hit, repeated) || !Rules.StartsOn(hit, SelectedBlockId) && Eat(repeated)) return;
+            if (UseBucket(hit, repeated) || !_rules.StartsOn(hit, SelectedBlockId) && Eat(repeated)) return;
             if (SelectedBlockId == 0) return;
-            if (Rules.PlacementAt(hit, SelectedBlockId, Camera.Front) is not var (placeX, placeY, placeZ, block)) return;
+            if (_rules.PlacementAt(hit, SelectedBlockId, Camera.Front) is not var (placeX, placeY, placeZ, block)) return;
             // Walking players cannot place a block inside themselves, and nobody into a tree trunk.
             if (Body?.Overlaps(placeX, placeY, placeZ, Registry.ShapeOf(block)) == true) return;
-            if (_world?.ExtraSolid?.Invoke(placeX, placeY, placeZ) == true) return;
-            if (!Rules.Fits(placeX, placeY, placeZ, block)) return;
+            if (_world.ExtraSolid?.Invoke(placeX, placeY, placeZ) == true) return;
+            if (!_rules.Fits(placeX, placeY, placeZ, block)) return;
             // A tree or character in front of the block hides it: nothing to build on there.
             if (AimedTarget() != null) return;
             // Walking players build from what they collected; flying is unlimited.
             if (IsWalking && !Inventory.TryTake(SelectedBlockId, preferred: _carriedSlot)) return;
 
-            Rules.Place(placeX, placeY, placeZ, block);
+            _rules.Place(placeX, placeY, placeZ, block);
             BlockPlaced?.Invoke(new Vector3(placeX, placeY, placeZ), block);
         }
         else if (!UseBucket(hit, repeated)) Eat(repeated);
     }
 
-    private ushort GetBlock(int x, int y, int z) =>
-        _world != null ? _world.GetBlockAt(x, y, z) : World.GetBlock(x, y, z);
+    private ushort GetBlock(int x, int y, int z) => _world.GetBlockAt(x, y, z);
 }

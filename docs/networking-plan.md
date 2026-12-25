@@ -30,7 +30,7 @@ Rules for implementation:
 - Avoid a generic event bus, service locator, dependency-injection framework, repository layer, or inheritance-based packet handlers.
 - A session coordinator orders work and forwards messages; movement, chunk replication, serialization, and edit validation belong to their own components.
 - Wire messages are data. They do not execute gameplay, look up global contexts, or contain engine/GL objects.
-- Keep existing static engine facades for app-facing use. Background server code uses explicit engine dependencies; it never replaces the process-global client context.
+- Done: there are no static engine facades any more. Client and server code get their engine through constructors, so both run in one process.
 - The plan lists eventual files, not scaffolding to create immediately. Add each file with the implementation and tests that need it.
 
 ## 2. Runtime ownership
@@ -79,7 +79,7 @@ All paths below are relative to the repository root.
 | `EdwinCraft/Player/PlayerMovement.cs` | Started: builds a `PlayerCommand` (Core) each frame and applies `PlayerMotion` (Core, pure: walk velocity and flight offset from axes, yaw, sprint, sneak); the debug camera uses the same flight rule. Still to do: submit commands to a session instead of moving the player directly. Remove duplicated player simulation after Core parity is proven. Retain a separate local debug-camera movement path. |
 | `EdwinCraft/Player/RealMovementInput.cs` | Continue action-based input sampling; accumulate look/input correctly across fixed ticks. Do not serialize Silk input objects. |
 | `EdwinCraft.Core/Player/IMovementInput.cs` | Preserve scripted benchmark semantics; adapt samples into the new command model without changing the existing benchmark path silently. |
-| `EdwinCraft/States/Game.cs` | Accept session options and delegate gameplay to `IGameSession`. Convert gameplay-resource statics to instance ownership as their callers are migrated. |
+| `EdwinCraft/States/Game.cs` | Accept session options and delegate gameplay to `IGameSession`. |
 | `EdwinCraft/Graphics/UI/UIManager.cs` | Done: reads `HudState`, which `Game` fills each frame, and calls back through actions. A client can fill it from session state. |
 | `EdwinCraft/Graphics/ShaderManager.cs` | Done: `Use(gl, camera, viewCamera)`; the debug camera is `Renderer.ViewCamera`, set by `CameraRig`. |
 
@@ -258,10 +258,10 @@ Prioritize near/spawn chunks, rotate fairly between peers, and disconnect or res
 
 | File | Change |
 |---|---|
-| `EdwinCraft.Core/Terrain/World.cs` | Add an explicit loaded/unavailable query for validation. Keep existing facade behavior for existing callers. Accepted multiplayer changes flow through the authoritative edit processor. |
+| `EdwinCraft.Core/Terrain/World.cs` | Add an explicit loaded/unavailable query for validation. Accepted multiplayer changes flow through the authoritative edit processor. |
 | `EdwinCraft.Core/PhysicsSystem/Raycaster.cs` | Add a loaded-data-aware raycast that stops with an unavailable result at the first missing cell; preserve the existing public behavior for old callers. |
 | `EdwinCraft.Core/PhysicsSystem/RaycastResult.cs` | Represent hit/miss/unavailable distinctly for the authoritative raycast. |
-| `EdwinCraft.Core/PhysicsSystem/Physics.cs` | Expose the new raycast through the existing instance/facade boundary. |
+| `EdwinCraft.Core/PhysicsSystem/Physics.cs` | Expose the new raycast. |
 | `EdwinCraft.Core/Terrain/Chunks/ChunkBlockAccess.cs` | Expose mutation success/change information and correct all affected boundary mesh invalidations, including AO edge/corner dependencies where required. |
 | `EdwinCraft.Core/Terrain/Chunks/ChunkProvider.cs` | Provide the mutation/snapshot operations required to keep world data, revision and publication consistent with unload. |
 | `EdwinCraft.Core/Gameplay/AuthoritativeSession.cs` | Process actions after the appropriate admitted player input, then expose accepted changes/results. |

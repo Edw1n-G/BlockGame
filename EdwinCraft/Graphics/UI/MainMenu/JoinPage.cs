@@ -12,8 +12,8 @@ namespace EdwinCraft.Graphics.UI.MainMenu;
 /// Joins a server by address. Owns the connection until the game takes it over. After a game lost its
 /// connection it says so and joins again by itself where that makes sense (<see cref="Rejoin"/>).
 /// </summary>
-/// <param name="play">Starts the game that picks up <see cref="PendingJoin.Next"/>.</param>
-internal sealed class JoinPage(GameSettings settings, Action play) : IUiPage, IDisposable
+/// <param name="play">Starts the game on the joined server.</param>
+internal sealed class JoinPage(GameSettings settings, Action<PendingJoin> play) : IUiPage, IDisposable
 {
     // Joining a server: the typed address and name, the connection while it is being made, and the last failure.
     private string _serverText = settings.ServerAddress ?? $"127.0.0.1:{NetworkOptions.DefaultPort}";
@@ -26,12 +26,9 @@ internal sealed class JoinPage(GameSettings settings, Action play) : IUiPage, ID
 
     private static double Now => System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
 
-    /// <summary>Says why the last game ended, if it lost its connection, and starts trying again; call once when the menu opens.</summary>
-    /// <returns>Whether there is something to tell.</returns>
-    public bool TakeLost()
+    /// <summary>Says why the last game lost its connection and starts trying again; call once when the menu opens.</summary>
+    public void TakeLost(LostConnection lost)
     {
-        if (LostConnection.Last is not { } lost) return false;
-        LostConnection.Last = null;
         _serverText = lost.Server;
         _joinMessage = T(lost.Goodbye switch
         {
@@ -41,7 +38,6 @@ internal sealed class JoinPage(GameSettings settings, Action play) : IUiPage, ID
             _ => "menu.join.lost",
         });
         if (lost.MayRejoin) _rejoin = new Rejoin(Now);
-        return true;
     }
 
     /// <summary>Drives a connection being made; call every update.</summary>
@@ -66,9 +62,8 @@ internal sealed class JoinPage(GameSettings settings, Action play) : IUiPage, ID
                 // Welcomed: generate the server's world and hand the connection to the game.
                 var restore = settings.Clone();
                 PendingJoin.ApplyWorld(settings, client.Welcome!.World, _serverText.Trim());
-                PendingJoin.Next = new PendingJoin(client, _serverText.Trim(), restore);
                 _joining = null;
-                play();
+                play(new PendingJoin(client, _serverText.Trim(), restore));
                 break;
             case ClientState.Failed or ClientState.Disconnected:
                 // While trying again the reason of the loss stays; a server that says no is an answer.

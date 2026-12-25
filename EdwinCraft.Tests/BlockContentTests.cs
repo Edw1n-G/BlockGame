@@ -6,7 +6,7 @@ using EdwinCraft.Core.Settings;
 namespace EdwinCraft.Tests;
 
 /// <summary>Block behaviour and engine roles come from the block files, not from block names in code.</summary>
-[Collection("StaticFacades")]
+[Collection("ProcessWide")]
 public sealed class BlockContentTests : IDisposable
 {
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("block-content-");

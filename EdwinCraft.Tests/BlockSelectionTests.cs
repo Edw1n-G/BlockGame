@@ -9,7 +9,7 @@ using Silk.NET.Input;
 
 namespace EdwinCraft.Tests;
 
-[Collection("StaticFacades")]
+[Collection("ProcessWide")]
 public class BlockSelectionTests
 {
     [Fact]
@@ -37,7 +37,6 @@ public class BlockSelectionTests
     public void HoldingTheBreakButtonRepeatsAfterADelay()
     {
         using var session = new EngineSession(new GameSettings());
-        using var scope = session.Activate();
         var registry = session.BlockRegistry;
         var stone = new ushort[ChunkData.BlockCount];
         Array.Fill(stone, registry.GetBlockId("core:stone"));
@@ -46,7 +45,7 @@ public class BlockSelectionTests
         var input = new InputManager();
         var mouse = new FakeMouse();
         input.InitializeDevices(new FakeKeyboard(), mouse);
-        using var player = new PlayerCharacter(new Vector3(8.5f, 0.5f, 8.5f), input, session.World, session.Physics);
+        using var player = new PlayerCharacter(new Vector3(8.5f, 0.5f, 8.5f), input, session.World, session.Physics, session.Rules);
         player.Camera.Rotate(0, 89);
         int Broken() => Enumerable.Range(1, 4).Count(d => session.World.GetBlockAt(8, -d, 8) == 0);
         var events = new List<(Vector3 Position, ushort Id)>();
@@ -76,7 +75,6 @@ public class BlockSelectionTests
     public void NumberKeysAndWheelSelectThePlacedBlock()
     {
         using var session = new EngineSession(new GameSettings());
-        using var scope = session.Activate();
         var registry = session.BlockRegistry;
         var stone = new ushort[ChunkData.BlockCount];
         Array.Fill(stone, registry.GetBlockId("core:stone"));
@@ -86,7 +84,7 @@ public class BlockSelectionTests
         var input = new InputManager();
         var mouse = new FakeMouse();
         input.InitializeDevices(new FakeKeyboard(), mouse);
-        using var player = new PlayerCharacter(new Vector3(8.5f, 2, 8.5f), input, session.World, session.Physics);
+        using var player = new PlayerCharacter(new Vector3(8.5f, 2, 8.5f), input, session.World, session.Physics, session.Rules);
         player.Camera.Rotate(0, 89); // Look straight down.
 
         Assert.Equal(registry.GetBlockId("core:dirt"), player.SelectedBlockId);
@@ -130,7 +128,6 @@ public class BlockSelectionTests
     public void PlacingABlockOnGrassTurnsItIntoDirt()
     {
         using var session = new EngineSession(new GameSettings());
-        using var scope = session.Activate();
         var registry = session.BlockRegistry;
         ushort grass = registry.GetBlockId("core:grass"), dirt = registry.GetBlockId("core:dirt");
         var ground = new ushort[ChunkData.BlockCount];
@@ -140,7 +137,7 @@ public class BlockSelectionTests
         var input = new InputManager();
         var mouse = new FakeMouse();
         input.InitializeDevices(new FakeKeyboard(), mouse);
-        using var player = new PlayerCharacter(new Vector3(8.5f, 2, 8.5f), input, session.World, session.Physics);
+        using var player = new PlayerCharacter(new Vector3(8.5f, 2, 8.5f), input, session.World, session.Physics, session.Rules);
         player.Camera.Rotate(0, 89);
 
         // Leaves let light through: the grass stays.

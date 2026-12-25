@@ -20,9 +20,6 @@ public sealed class PendingJoin(NetworkClient client, string server, GameSetting
     public string Server { get; } = server;
     public GameSettings Restore { get; } = restore;
 
-    /// <summary>Set by the menu, taken by the game that starts next.</summary>
-    public static PendingJoin? Next { get; set; }
-
     /// <summary>
     /// Makes <paramref name="settings"/> generate the server's world (seed, graph, size, toggles, fly speed) and keeps
     /// this server's local saves in their own folder, apart from single-player worlds.
@@ -80,21 +77,17 @@ public sealed class Multiplayer : IGameFeature
     public static IGameSystem? Create(GameWorld game)
     {
         // Joined a server from the menu: the server moves the player (first, so the cameras follow this frame's position).
-        if (PendingJoin.Next is not { } join) return null;
-        PendingJoin.Next = null;
-        var multiplayer = new Multiplayer(join, game.Player, game.Movement, game.World, game.Rules, game.Characters);
+        if (game.Join is not { } join) return null;
+        var multiplayer = new Multiplayer(join, game.Settings, game.Player, game.Movement, game.World, game.Rules, game.Characters);
         multiplayer.ClockReceived += c => game.Clock.Follow(c.TimeOfDay, c.WeatherSeconds, c.DayLengthSeconds);
-        multiplayer.Lost += lost =>
-        {
-            LostConnection.Last = lost;
-            game.Host.ReturnToMenu();
-        };
+        multiplayer.Lost += lost => game.Host.ReturnToMenu(lost);
         return multiplayer;
     }
 
     public void FillHud(HudState hud) => hud.ServerStatus = Status;
 
     private readonly PendingJoin _join;
+    private readonly GameSettings _settings;
     private readonly PlayerReplicationClient _replication;
     private readonly PlayerCharacter _player;
     private readonly PlayerMovement _movement;
@@ -109,9 +102,10 @@ public sealed class Multiplayer : IGameFeature
     private bool _synced;
     private bool _ended;
 
-    public Multiplayer(PendingJoin join, PlayerCharacter player, PlayerMovement movement, World world, Core.Rules.BlockRules rules, CharacterCast? cast)
+    public Multiplayer(PendingJoin join, GameSettings settings, PlayerCharacter player, PlayerMovement movement, World world, Core.Rules.BlockRules rules, CharacterCast? cast)
     {
         _join = join;
+        _settings = settings;
         _player = player;
         _movement = movement;
         _cast = cast;
@@ -385,6 +379,6 @@ public sealed class Multiplayer : IGameFeature
             Thread.Sleep(5);
         }
         client.Dispose();
-        PendingJoin.RestoreWorld(GameSettings.Current, _join.Restore);
+        PendingJoin.RestoreWorld(_settings, _join.Restore);
     }
 }

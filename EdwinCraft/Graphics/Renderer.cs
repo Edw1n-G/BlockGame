@@ -81,13 +81,8 @@ public class Renderer : IDisposable
         ChunkProvider = chunkProvider;
     }
     
-    public void Setup(Camera camera, Gpu gpu, TextureArray terrainTexture, ChunkProvider? chunkProvider = null)
+    public void Setup(Camera camera, Gpu gpu, TextureArray terrainTexture, BlockRegistry registry)
     {
-        if (chunkProvider != null)
-        {
-            ChunkProvider = chunkProvider;
-        }
-
         _gpu = gpu;
         _meshes = (ChunkMeshFactory)ChunkProvider.GpuMeshFactory!;
         _meshes.UpdateBudget(gpu.Memory.AvailableBytes());
@@ -97,7 +92,6 @@ public class Renderer : IDisposable
         _lightGrid = new LightGridTexture(gpu);
         _terrainshader = new ShaderManager(gpu, "shader.vert", "shader.frag");
         _activeShader = _terrainshader;
-        var registry = EngineContext.Current?.BlockRegistry ?? BlockDefinitionLoader.Current;
         if (registry.FluidId != 0)
             _fluidShader = new ShaderManager(gpu, "shader.vert", "shader.frag", ["FLUID_DITHER"])
             {

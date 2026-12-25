@@ -99,7 +99,7 @@ public sealed class ModCodeTests : IDisposable
         public bool Paused => false;
         public void Pause() { }
         public void Resume() { }
-        public void ReturnToMenu() { }
+        public void ReturnToMenu(LostConnection? lost = null) { }
         public void ShowPage(IUiPage page) { }
         public void ShowNotice(string text) => Notices.Add(text);
         public bool TryShowNotice(string text) => false;

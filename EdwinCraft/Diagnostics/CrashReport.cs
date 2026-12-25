@@ -10,20 +10,20 @@ namespace EdwinCraft.Diagnostics;
 /// Tells the player why the game stopped. The console closes together with the game, so the error also goes to a file beside
 /// the settings and, on Windows, into a message.
 /// </summary>
-public static class CrashReport
+public sealed class CrashReport
 {
     public const string FileName = "crash.txt";
 
     /// <summary>The graphics card, once there is one.</summary>
-    public static string Graphics { get; set; } = "none yet";
+    public string Graphics { get; set; } = "none yet";
 
     /// <summary>Also reports errors of other threads, which end the game without reaching Main.</summary>
-    public static void Install() => AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+    public void Install() => AppDomain.CurrentDomain.UnhandledException += (_, e) =>
     {
         if (e.ExceptionObject is Exception error) Show(error);
     };
 
-    public static void Show(Exception error)
+    public void Show(Exception error)
     {
         Console.Error.WriteLine(error);
         string? file = Write(error, Path.GetDirectoryName(UserSettings.DefaultPath)!);
@@ -34,7 +34,7 @@ public static class CrashReport
     }
 
     /// <summary>Writes the report over the last one; null when that fails too.</summary>
-    public static string? Write(Exception error, string directory)
+    public string? Write(Exception error, string directory)
     {
         try
         {

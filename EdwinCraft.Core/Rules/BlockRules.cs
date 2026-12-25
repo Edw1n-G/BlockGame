@@ -31,6 +31,9 @@ public sealed class BlockRules
         _flow = new FluidFlow(registry, LoadedBlock, Set, registry.GetRoleBlock(BlockRoles.Stone));
     }
 
+    /// <summary>The blocks these rules are about.</summary>
+    public BlockRegistry Registry => _registry;
+
     /// <summary>
     /// Raised for every block a <see cref="Break"/> or <see cref="Place"/> changes (the block itself, grass turned to
     /// dirt, falling blocks, fluid that runs into the gap over the next ticks), with the new block; a client sends these to

@@ -8,7 +8,7 @@ using EdwinCraft.Player;
 
 namespace EdwinCraft.Tests;
 
-[Collection("StaticFacades")]
+[Collection("ProcessWide")]
 public class InventorySlotTests : IDisposable
 {
     private const ushort Tool = 90;
@@ -235,7 +235,7 @@ public class InventorySlotTests : IDisposable
     public void TheWalkingPlayerUsesTheirOwnBarAndItIsSaved()
     {
         using var session = new EngineSession(new GameSettings { RenderDistance = 2, VerticalRenderDistance = 2, MapSize = 1000 });
-        using var player = new PlayerCharacter(Vector3.Zero, new InputManager(), session.World, session.Physics);
+        using var player = new PlayerCharacter(Vector3.Zero, new InputManager(), session.World, session.Physics, session.Rules);
         ushort stone = session.BlockRegistry.GetBlockId("core:stone"), snow = session.BlockRegistry.GetBlockId("core:snow");
         ushort flying = player.SelectedBlockId;
         player.ToggleWalkMode();
@@ -256,7 +256,7 @@ public class InventorySlotTests : IDisposable
 
         player.SelectSlot(7);
         Assert.True(player.CaptureSave().TrySave(_root));
-        using var again = new PlayerCharacter(Vector3.Zero, new InputManager(), session.World, session.Physics);
+        using var again = new PlayerCharacter(Vector3.Zero, new InputManager(), session.World, session.Physics, session.Rules);
         again.Restore(PlayerSave.TryLoad(_root)!);
         Assert.Equal(player.Inventory.Slots, again.Inventory.Slots);
         Assert.Equal(7, again.SelectedSlot);
@@ -268,7 +268,7 @@ public class InventorySlotTests : IDisposable
     public void TheCatalogHasEveryBlockButNoToolsAndNoOpenDoors()
     {
         using var session = new EngineSession(new GameSettings());
-        using var player = new PlayerCharacter(Vector3.Zero, new InputManager(), session.World, session.Physics);
+        using var player = new PlayerCharacter(Vector3.Zero, new InputManager(), session.World, session.Physics, session.Rules);
         var registry = session.BlockRegistry;
         Assert.Contains(registry.GetBlockId("core:stone"), player.Choices);
         Assert.DoesNotContain(player.Choices, id => !registry.CanStand(id));

@@ -5,9 +5,9 @@ using EdwinCraft.Core.Vegetation;
 using EdwinCraft.Graphics;
 using EdwinCraft.Input;
 using EdwinCraft.Player;
-using EdwinCraft.Window;
 using Silk.NET.Input;
 using Silk.NET.Maths;
+using Silk.NET.Windowing;
 using EdwinCraft.Graphics.Vulkan;
 
 namespace EdwinCraft.States;
@@ -18,11 +18,9 @@ namespace EdwinCraft.States;
 /// writes the picture and exits. <c>--trees</c> shows the same rows live with wind, reloading the species files when
 /// they change (Esc quits).
 /// </summary>
-public sealed class TreePreview : IStates
+public sealed class TreePreview(IWindow window, TreePreview.PreviewOptions options) : IStates
 {
     public sealed record PreviewOptions(string? ShotPath, int Width, int Height, int Detail, uint Seed);
-
-    public static PreviewOptions? Options { get; private set; }
 
     /// <summary>Growth stages shown left to right.</summary>
     public static readonly float[] Stages = [0.03f, 0.15f, 0.35f, 0.6f, 1f, 1.5f];
@@ -42,18 +40,18 @@ public sealed class TreePreview : IStates
     private DateTime _lastWrite;
     private double _checkIn;
 
-    public static bool Handle(string[] args)
+    /// <summary>What the command line asks for; null when it is no tree preview.</summary>
+    public static PreviewOptions? Parse(string[] args)
     {
         int shot = Array.IndexOf(args, "--tree-shot");
-        if (!args.Contains("--trees") && shot < 0) return false;
+        if (!args.Contains("--trees") && shot < 0) return null;
         string? path = shot >= 0 && shot + 1 < args.Length ? Path.GetFullPath(args[shot + 1]) : null;
         int width = 2000, height = 1500;
         if (Value(args, "--size")?.Split('x') is [var w, var h] && int.TryParse(w, out int pw) && int.TryParse(h, out int ph))
             (width, height) = (pw, ph);
         int detail = int.TryParse(Value(args, "--detail"), out int d) ? d : 0;
         uint seed = uint.TryParse(Value(args, "--seed"), out uint s) ? s : 7;
-        Options = new(path, width, height, detail, seed);
-        return true;
+        return new(path, width, height, detail, seed);
     }
 
     private static string? Value(string[] args, string name)
@@ -71,7 +69,7 @@ public sealed class TreePreview : IStates
         _trees = new TreeRenderer(gpu);
         _characters = new CharacterRenderer(gpu);
         inputManager.UnlockMouse();
-        if (Options is { } o) WindowSetup.Window.Size = new Vector2D<int>(o.Width, o.Height);
+        window.Size = new Vector2D<int>(options.Width, options.Height);
         var models = CharacterModel.LoadContent();
         if (models.TryGetValue(CharacterModel.PlayerName, out var model))
         {
@@ -103,7 +101,7 @@ public sealed class TreePreview : IStates
         string folder = SpeciesFolder();
         var species = Directory.GetFiles(folder, "*.json").Order(StringComparer.Ordinal)
             .Select(f => TreeSpecies.Parse(Path.GetFileNameWithoutExtension(f), File.ReadAllText(f))).ToList();
-        int detail = Options?.Detail ?? 0;
+        int detail = options.Detail;
         foreach (var s in species)
         {
             var vertices = new List<TreeVertex>();
@@ -112,7 +110,7 @@ public sealed class TreePreview : IStates
             var line = new List<string>();
             for (int i = 0; i < Stages.Length; i++)
             {
-                var skeleton = TreeSkeleton.Grow(s, Options?.Seed ?? 7, Stages[i]);
+                var skeleton = TreeSkeleton.Grow(s, options.Seed, Stages[i]);
                 tallest = MathF.Max(tallest, skeleton.Height);
                 TreeMesher.Build([new TreeMeshInput(skeleton, new Vector3(i * Spacing, 0, 0), (ushort)i)], detail, vertices, indices);
                 line.Add($"{Stages[i]:0.##}: {skeleton.Height:0.0} m, {skeleton.Trunk.Radii[1] * 2:0.00} m trunk, {TreeMesher.TriangleCount(skeleton, detail)} tris");
@@ -125,7 +123,7 @@ public sealed class TreePreview : IStates
     public void Update(double delta)
     {
         _time += (float)delta;
-        if (Options?.ShotPath != null) return;
+        if (options.ShotPath != null) return;
         _checkIn -= delta;
         if (_checkIn <= 0)
         {
@@ -143,16 +141,16 @@ public sealed class TreePreview : IStates
         _hdr.Begin();
         Draw();
         _hdr.End(glow: false);
-        if (Options?.ShotPath is { } path && ++_frames >= 2) // The first frame may still hold window setup garbage on some drivers.
+        if (options.ShotPath is { } path && ++_frames >= 2) // The first frame may still hold window setup garbage on some drivers.
         {
             Save(path);
-            WindowSetup.Window.Close();
+            window.Close();
         }
     }
 
     private void Draw()
     {
-        var size = WindowSetup.Window.FramebufferSize;
+        var size = window.FramebufferSize;
         _gpu.Clear(new(HdrPostProcess.ToLinear(new Vector3(0.55f, 0.7f, 0.86f)), 1));
         if (_rows.Count == 0 || _trees == null) return;
         int rowHeight = size.Y / _rows.Count;
@@ -169,7 +167,7 @@ public sealed class TreePreview : IStates
             var view = Matrix4x4.CreateLookAt(eye, center, Vector3.UnitY);
             var projection = DepthConvention.Reverse(Matrix4x4.CreatePerspectiveFieldOfView(fov, aspect, 0.5f, distance * 3));
             _trees.Draw([(_rows[row].Mesh, Matrix4x4.Identity)], eye, view, projection, SceneLight.Day, Vector3.Zero, 0, 0,
-                Options?.ShotPath != null ? 0 : _time, 1, null);
+                options.ShotPath != null ? 0 : _time, 1, null);
             if (_player != null && _characters != null)
             {
                 var draws = new List<CharacterDraw>();

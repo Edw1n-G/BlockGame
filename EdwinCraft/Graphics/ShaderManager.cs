@@ -2,7 +2,6 @@ using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Player;
 using EdwinCraft.Player;
 using EdwinCraft.Textures;
-using EdwinCraft.Window;
 using System.Numerics;
 using EdwinCraft.Graphics.Vulkan;
 
@@ -11,7 +10,7 @@ namespace EdwinCraft.Graphics;
 /// <summary>Configures terrain shaders, view/projection uniforms, and texture binding.</summary>
 public class ShaderManager : IDisposable
 {
-    
+    private readonly Gpu _gpu;
     private readonly Shader _shader;
 
     /// <summary>
@@ -49,6 +48,7 @@ public class ShaderManager : IDisposable
     
     public ShaderManager(Gpu gpu, string vertexShaderFile, string fragmentShaderFile, IReadOnlyList<string>? defines = null)
     {
+        _gpu = gpu;
         _shader = new Shader(gpu, Shader.PathOf(vertexShaderFile), Shader.PathOf(fragmentShaderFile), defines);
     }
     
@@ -58,8 +58,7 @@ public class ShaderManager : IDisposable
     /// </summary>
     public Frustum Use(Camera camera, Camera? viewCamera = null)
     {
-        var size = WindowSetup.Window.FramebufferSize;
-        camera.AspectRatio = (float)size.X / size.Y; 
+        camera.AspectRatio = (float)_gpu.Screen.Width / _gpu.Screen.Height;
         
         // The frustum culls absolute chunk coordinates, so it keeps the absolute view; drawing uses the relative one.
         var projection = Matrix4x4.CreatePerspectiveFieldOfView(MathHelper.DegreesToRadians(FieldOfView), camera.AspectRatio, camera.nearPlane, camera.farPlane);
@@ -68,7 +67,7 @@ public class ShaderManager : IDisposable
         
         if (viewCamera != null)
         {
-            viewCamera.AspectRatio = (float)size.X / size.Y;
+            viewCamera.AspectRatio = camera.AspectRatio;
             var debugView = viewCamera.GetRelativeViewMatrix();
             var debugProjection = DepthConvention.Reverse(Matrix4x4.CreatePerspectiveFieldOfView(MathHelper.DegreesToRadians(FieldOfView), viewCamera.AspectRatio, viewCamera.nearPlane, viewCamera.farPlane));
             _shader.SetUniform("uView", debugView);

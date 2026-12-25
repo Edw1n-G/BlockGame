@@ -36,6 +36,17 @@ namespace EdwinCraft.States;
 /// </summary>
 public class Game : IStates, IGameHost
 {
+    private readonly AppSession _app;
+    private readonly PendingJoin? _join;
+
+    /// <param name="join">The server to play on; null for the player's own world.</param>
+    public Game(AppSession app, PendingJoin? join = null)
+    {
+        _app = app;
+        _join = join;
+        _tick = new(app.Settings.UpdateRate > 0 ? app.Settings.UpdateRate : GameSettings.DefaultUpdateRate);
+    }
+
     private long _fpsStart = System.Diagnostics.Stopwatch.GetTimestamp();
     private int _fpsFrames;
     private double _worstFrameSoFar;
@@ -73,7 +84,7 @@ public class Game : IStates, IGameHost
 
     // The frame-rate independent simulation tick (GameSettings.UpdateRate, 60 Hz). Camera, input and visuals
     // run every frame in Update; world simulation runs here, and so will syncing player movement with a server.
-    private readonly FixedTick _tick = new(GameSettings.Current.UpdateRate > 0 ? GameSettings.Current.UpdateRate : GameSettings.DefaultUpdateRate);
+    private readonly FixedTick _tick;
 
     /// <summary>Simulation tick rate in ticks per second.</summary>
     public double TickRate => 1 / _tick.StepSeconds;
@@ -115,30 +126,29 @@ public class Game : IStates, IGameHost
         _paused = false;
         _craftingOpen = false;
         _inventoryOpen = false;
-        bool benchmark = EdwinCraft.Diagnostics.FrameBenchmarkRun.Options != null;
+        bool benchmark = _app.Benchmark != null;
+        var settings = _app.Settings;
 
         // Frame benchmarks must not read or write saved worlds.
-        if (!benchmark) GameSettings.Current.SaveDirectory ??= GameSettings.DefaultSaveDirectory;
+        if (!benchmark) settings.SaveDirectory ??= GameSettings.DefaultSaveDirectory;
         // A saved world reopens with the map size, wrap-around and generation toggles it was created with (world.json).
-        WorldManifest? savedWorld = GameSettings.Current.SaveDirectory is { } saveRoot
-            ? WorldManifest.TryLoad(ChunkStore.WorldDirectory(saveRoot, GameSettings.Current.Seed, GameSettings.Current.Worldtype))
+        WorldManifest? savedWorld = settings.SaveDirectory is { } saveRoot
+            ? WorldManifest.TryLoad(ChunkStore.WorldDirectory(saveRoot, settings.Seed, settings.Worldtype))
             : null;
         // Its terrain near the border depends on the size, so an old world without the file keeps the size it had.
-        if (savedWorld is null && GameSettings.Current.MapSize == GameSettings.DefaultMapSize && GameSettings.Current.SaveDirectory is { } root &&
-            Directory.Exists(ChunkStore.WorldDirectory(root, GameSettings.Current.Seed, GameSettings.Current.Worldtype)))
-            GameSettings.Current.SetMapSize(GameSettings.LegacyMapSize);
+        if (savedWorld is null && settings.MapSize == GameSettings.DefaultMapSize && settings.SaveDirectory is { } root &&
+            Directory.Exists(ChunkStore.WorldDirectory(root, settings.Seed, settings.Worldtype)))
+            settings.SetMapSize(GameSettings.LegacyMapSize);
         // New worlds have hunger, whatever the world played last had.
-        GameSettings.Current.Hunger = true;
-        savedWorld?.ApplyTo(GameSettings.Current);
-        _world = savedWorld ?? WorldManifest.From(GameSettings.Current);
+        settings.Hunger = true;
+        savedWorld?.ApplyTo(settings);
+        _world = savedWorld ?? WorldManifest.From(settings);
         // Wrap-around ("planet") world: configured before any chunk coordinate of this world exists.
         // Frame benchmarks keep the bounded map so their evidence stays comparable.
-        if (GameSettings.Current.WrapWorld && !benchmark) WorldWrap.Configure(GameSettings.Current.MapSize);
+        if (settings.WrapWorld && !benchmark) WorldWrap.Configure(settings.MapSize);
         else WorldWrap.Disable();
         Console.WriteLine($"[Content] {EdwinCraft.Core.Content.ContentFolders.Describe()}");
-        _context = new EngineContext(new ChunkMeshFactory(gpu), settings: GameSettings.Current);
-        EngineContext.SetGlobal(_context);
-        var settings = _context.Settings;
+        _context = new EngineContext(new ChunkMeshFactory(gpu), settings: settings);
         var registry = _context.BlockRegistry;
         _recipes = Crafting.Resolve(name => registry.TryGetBlockId(name, out ushort id) ? id : null);
 
@@ -158,7 +168,7 @@ public class Game : IStates, IGameHost
             startTime = savedWorld?.TimeOfDay ?? saved.TimeOfDay ?? DayCycle.StartTime;
         }
         _clock = new WorldClock(settings, startTime, savedWorld?.WeatherSeconds ?? 0);
-        if (benchmark) _playerCamera.Rotate(0, -EdwinCraft.Diagnostics.FrameBenchmarkRun.Options!.PitchDegrees);
+        if (benchmark) _playerCamera.Rotate(0, -_app.Benchmark!.PitchDegrees);
 
         _player.CraftingStations = _recipes.Where(r => r.Station != 0).Select(r => r.Station).ToHashSet();
         _player.StationUsed += ToggleCrafting;
@@ -167,12 +177,12 @@ public class Game : IStates, IGameHost
         _player.Slept += OnSlept;
         _player.ToolBroke += OnToolBroke;
         _playerRenderer = new Renderer(_chunkProvider);
-        _playerRenderer.Setup(_playerCamera, _gpu, _terrainTexture);
+        _playerRenderer.Setup(_playerCamera, _gpu, _terrainTexture, registry);
 
-        if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options is { } options)
+        if (_app.Benchmark is { } options)
         {
             _playerRenderer.Coverage = new();
-            _benchmark = new(options, settings, gpu.Device.Description);
+            _benchmark = new(options, settings, _context.CoreAvailability.GetCores(), gpu.Device.Description);
             _benchmark.AttachGpuTimer(new(new EdwinCraft.Diagnostics.TimerQueries(gpu)));
             _playerMovement = new PlayerMovement(_player, _benchmark.Input, settings);
             _inputManager.SetActionBindings(Actions.DestroyBlock, () => { });
@@ -193,7 +203,7 @@ public class Game : IStates, IGameHost
         _uiContext = new Context();
         UiTheme.Apply(_uiContext);
         LanguageFonts.Add(_uiContext, EdwinCraft.Core.Content.UiText.Language);
-        _uiIntegration = new GameEguiIntegration(gpu, _uiContext, WindowSetup.Window, inputContext, _inputManager);
+        _uiIntegration = new GameEguiIntegration(gpu, _uiContext, _app.Window, inputContext, _inputManager);
 
         // The requestor subscribes to player chunk changes and schedules terrain requests.
         _chunkRequestor = new ChunkRequestor(_player, _chunkProvider, settings);
@@ -214,18 +224,18 @@ public class Game : IStates, IGameHost
             OpenPlaces = () => OpenPlaces(),
             OpenControls = () => _pages.Open(new ControlsPage(_inputManager.Bindings, settings)),
             OpenSettings = () => _pages.Open(SettingsPage.ForGame(settings, ownWorld: Server == null, () => EdwinCraft.Core.Content.ContentFolders.Outdated = true)),
-            KeepLiveTreeAsWorldGraph = () => NodeEditorSession.KeepLiveTreeAsWorldGraph(_context.Settings),
+            KeepLiveTreeAsWorldGraph = () => _features?.Find<NodeEditorSession>()?.KeepLiveTreeAsWorldGraph(),
             Resume = TogglePause,
-            ReturnToMenu = ReturnToMenu,
-            ShowWorldGraph = () => NodeEditorSession.Active?.ShowWorldGraph(),
+            ReturnToMenu = () => ReturnToMenu(),
+            ShowWorldGraph = () => _features?.Find<NodeEditorSession>()?.ShowWorldGraph(),
             Teleport = settings.CanFly ? Teleport : null,
             // On a server the difficulty is not one player's choice.
             SetDifficulty = Server == null ? difficulty => settings.Difficulty = _player.Health.Difficulty = difficulty : null,
-            Quit = () => WindowSetup.Window.Close(),
+            Quit = () => _app.Window.Close(),
             FromFeatures = _features?.PauseEntries ?? []
         };
         _uiManager = new UIManager(_context, _chunkRequestor, _hud, _inputManager.Bindings, _pages, pauseMenu,
-            new HotbarActions(_player.SelectSlot, block => _player.Choose(block), () => _inputManager.IsShiftHeld), time => _clock.TimeOfDay = time, _features?.Display);
+            new HotbarActions(_player.SelectSlot, block => _player.Choose(block), () => _inputManager.IsShiftHeld), _app.Overlays, time => _clock.TimeOfDay = time, _features?.Display);
 
         // Request the initial chunk selection around the player.
         _player.ForceChunkUpdate();
@@ -241,7 +251,7 @@ public class Game : IStates, IGameHost
         _inputManager.SetActionBindings(Actions.ToggleWireframe, () => _playerRenderer.Wireframe = !_playerRenderer.Wireframe);
         _inputManager.SetActionBindings(Actions.ToggleChunkBorders, () => _playerRenderer.ChunkBorders = !_playerRenderer.ChunkBorders);
         _inputManager.SetActionBindings(Actions.ToggleLodColors, () => _playerRenderer.LodColors = !_playerRenderer.LodColors);
-        _inputManager.SetActionBindings(Actions.ToggleMinimap, () => Minimap.Visible = !Minimap.Visible);
+        _inputManager.SetActionBindings(Actions.ToggleMinimap, () => _app.Overlays.Minimap = !_app.Overlays.Minimap);
         _inputManager.SetActionBindings(Actions.ToggleCrafting, ToggleCrafting);
         _inputManager.SetActionBindings(Actions.OpenChat, OpenChat);
         _inputManager.SetActionBindings(Actions.ToggleInventory, ToggleInventory);
@@ -249,7 +259,7 @@ public class Game : IStates, IGameHost
         _inputManager.SetActionBindings(Actions.TogglePlaces, () => OpenFromGame(OpenPlaces));
         // Escape pauses instead of closing the window; TryExit restores the close binding.
         _inputManager.SetActionBindings(Actions.Close, TogglePause);
-        _inputManager.SetActionBindings(Actions.ToggleDebugUi, () => UIManager.ShowDebugUi = !UIManager.ShowDebugUi);
+        _inputManager.SetActionBindings(Actions.ToggleDebugUi, () => _app.Overlays.Debug = !_app.Overlays.Debug);
 
         _particles = new BlockParticles();
         _player.BlockBroken += (position, id) => _particles.Spawn(position, registry.Get(id, BlockDefinitionLoader.Top));
@@ -274,7 +284,7 @@ public class Game : IStates, IGameHost
 
         _features = new GameWorld(_systems)
         {
-            Host = this, Window = WindowSetup.Window, Gpu = _gpu, Engine = _context, Player = _player, Movement = _playerMovement, Renderer = _playerRenderer, Input = _inputManager,
+            Host = this, Join = _join, Window = _app.Window, Gpu = _gpu, Engine = _context, Player = _player, Movement = _playerMovement, Renderer = _playerRenderer, Input = _inputManager,
             Clock = _clock, Particles = _particles, Characters = _characters, Chunks = _chunkRequestor, BiomeAt = biomeAt
         };
         var mods = EdwinCraft.Core.Content.ContentFolders.Mods;
@@ -286,7 +296,7 @@ public class Game : IStates, IGameHost
     {
         if (_benchmark?.DrainGpuResults(_chunkProvider) == true)
         {
-            if (_benchmark.Finished) WindowSetup.Window.Close();
+            if (_benchmark.Finished) _app.Window.Close();
             return;
         }
         long renderStart = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -300,7 +310,7 @@ public class Game : IStates, IGameHost
         {
             _fps = (float)(_fpsFrames / fpsSeconds);
             _frameMilliseconds = fpsSeconds * 1000 / _fpsFrames;
-            long waited = _gpu.WaitedTicks + (WindowSetup.Pacer?.WaitedTicks ?? 0);
+            long waited = _gpu.WaitedTicks + (_app.WindowSetup.Pacer?.WaitedTicks ?? 0);
             _cpuMilliseconds = _waitedBefore is not { } before ? 0 : _frameMilliseconds - (waited - before) * 1000d / System.Diagnostics.Stopwatch.Frequency / _fpsFrames;
             _waitedBefore = waited;
             _worstFrameMilliseconds = _worstFrameSoFar;
@@ -308,7 +318,7 @@ public class Game : IStates, IGameHost
             _fpsFrames = 0; _fpsStart = renderStart;
         }
         _benchmark?.BeginGpuFrame();
-        _partTimer?.BeginFrame(wanted: UIManager.ShowDebugUi || _context.Settings.PerformanceTips);
+        _partTimer?.BeginFrame(wanted: _app.Overlays.Debug || _context.Settings.PerformanceTips);
         try
         {
             _playerRenderer.TimeOfDay = _context.Settings.DayNight ? _clock.TimeOfDay : null;
@@ -330,7 +340,7 @@ public class Game : IStates, IGameHost
                 ushort lava = _context.BlockRegistry.GetRoleBlock(BlockRoles.Lava);
                 _playerRenderer.CameraInLava = lava != 0 && _context.World.GetBlockAt(ex, ey, ez) == lava;
             }
-            var window = WindowSetup.Window.FramebufferSize;
+            var window = _app.Window.FramebufferSize;
             bool retro = _context.Settings.RetroLook && _benchmark == null;
             if (retro) (_retro ??= new RetroPostProcess(_gpu)).Begin(window.X, window.Y);
             else (_hdr ??= new HdrPostProcess(_gpu)).Begin(_context.Settings.RenderScale);
@@ -366,7 +376,7 @@ public class Game : IStates, IGameHost
         _benchmark?.DrawWork(_playerRenderer.Coverage!.Commands, _playerRenderer.Coverage.Faces);
         _benchmark?.EndFrame(deltaTime, System.Diagnostics.Stopwatch.GetElapsedTime(renderStart).TotalMilliseconds,
             _chunkProvider, _playerRenderer.Coverage?.Resident ?? 0, _playerRenderer.Coverage?.Drawn ?? 0, _chunkRequestor.LastUpdateFailure != null, !_chunkRequestor.IsUpdating && _playerRenderer.FarTerrainSettled);
-        if (_benchmark?.Finished == true) WindowSetup.Window.Close();
+        if (_benchmark?.Finished == true) _app.Window.Close();
     }
 
     private long _lastFovFrame = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -406,7 +416,6 @@ public class Game : IStates, IGameHost
         hud.AimedBlock = _aimedBlock;
         hud.DensityHere = _density?.DensityHere;
         hud.DensityAimed = _density?.DensityAimed;
-        hud.LiveTree = NodeEditorSession.LiveTree;
         hud.ShowPlayers = _inputManager.IsActionPressed(Actions.ShowPlayers);
         foreach (var system in _systems) system.FillHud(hud);
     }
@@ -453,7 +462,7 @@ public class Game : IStates, IGameHost
             _particles?.Update(seconds, _context.World.IsSolidForMovement, _context.World.IsFluid);
             _characters?.Update(seconds, PlayerFeet, _playerCamera.Front, _player.Body);
             foreach (var system in _systems) system.Update(seconds);
-            if (UIManager.ShowDebugUi) _density?.Sample((DebugCamera ?? _playerCamera).Position, _aimBlock);
+            if (_app.Overlays.Debug) _density?.Sample((DebugCamera ?? _playerCamera).Position, _aimBlock);
             for (int steps = _tick.Advance(deltaTime); steps > 0; steps--) FixedUpdate(_tick.StepSeconds);
         }
         else
@@ -656,10 +665,10 @@ public class Game : IStates, IGameHost
         }
     }
 
-    public void ReturnToMenu()
+    public void ReturnToMenu(LostConnection? lost = null)
     {
         SavePlayer();
-        _manager?.StateChange(new Menu());
+        _manager?.StateChange(new Menu(_app, lost));
     }
 
     /// <summary>Feet of the player figure: below the eyes even while flying, where there is no body.</summary>
@@ -678,7 +687,7 @@ public class Game : IStates, IGameHost
 
     private void SaveState()
     {
-        if (_player == null || NodeEditorSession.Active?.LiveTreeApplied == true || _context?.ChunkStore is not { } store) return;
+        if (_player == null || _features?.ShowsLiveTree == true || _context?.ChunkStore is not { } store) return;
         _player.CaptureSave().TrySave(store.Directory);
         (_world with { Hunger = _context.Settings.Hunger, Difficulty = _context.Settings.Difficulty, TimeOfDay = _clock.TimeOfDay, WeatherSeconds = _clock.WeatherSeconds }).TrySave(store.Directory);
         foreach (var system in _systems) system.Save();
@@ -698,7 +707,7 @@ public class Game : IStates, IGameHost
             _inventoryOpen = false;
             if (_inputManager != null) _inputManager.TypingText = false;
             _pages?.CloseAll();
-            _inputManager?.SetActionBindings(Actions.Close, () => WindowSetup.Window.Close());
+            _inputManager?.SetActionBindings(Actions.Close, () => _app.Window.Close());
             _benchmark?.Abort(_chunkProvider);
             _benchmark?.DisposeGpuTimer();
             _partTimer?.Dispose();

@@ -131,6 +131,8 @@ public sealed record UiPlaces
     public required UiPlace Minimap { get; init; }
     public required UiPlace Compass { get; init; }
     public required UiPlace Chat { get; init; }
+    /// <summary>What slows the game down and what helps.</summary>
+    public required UiPlace Performance { get; init; }
     public required UiPlace Players { get; init; }
     public required UiPlace StartMenu { get; init; }
     public required UiPlace StartPicture { get; init; }

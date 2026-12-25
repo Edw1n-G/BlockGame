@@ -123,7 +123,7 @@ public sealed class ModCodeTests : IDisposable
         var systems = new List<IGameSystem>();
         var game = new GameWorld(systems)
         {
-            Host = host, Gpu = null!, Engine = null!, Player = null!, Movement = null!, Renderer = null!, Input = null!, Clock = null!, Particles = null!,
+            Host = host, Window = null!, Gpu = null!, Engine = null!, Player = null!, Movement = null!, Renderer = null!, Input = null!, Clock = null!, Particles = null!,
             Characters = null!, Chunks = null!, BiomeAt = null
         };
         var mod = Load(Examples).Find("miners_log")!;

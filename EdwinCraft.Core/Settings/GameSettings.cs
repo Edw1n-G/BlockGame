@@ -142,6 +142,9 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     /// <summary>Samples per pixel that smooth the edges of blocks and blades: 1 (off), 2, 4 or 8. The PS1 look has none.</summary>
     public int Antialiasing { get; set; } = 4;
     public const int MaxAntialiasing = 8;
+    /// <summary>Width and height of the picture of the world in percent of the window; the UI stays sharp. The PS1 look has its own size.</summary>
+    public int RenderScale { get; set; } = MaxRenderScale;
+    public const int MinRenderScale = 50, MaxRenderScale = 100;
     /// <summary>Whether what is brighter than white (lava, lamps, the sun) glows into its surroundings. The PS1 look has none.</summary>
     public bool Glow { get; set; } = true;
     /// <summary>Whether blocks have small bumps and metal, water and glass mirror the sky and the sun. The PS1 look has none.</summary>
@@ -152,6 +155,8 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     /// <summary>Flickering film grain over the menus, as strong as the look of the UI has it.</summary>
     public bool FilmGrain { get; set; } = true;
 
+    /// <summary>Shows what slows the game down and which settings help (<see cref="Diagnostics.PerformanceAdvisor"/>).</summary>
+    public bool PerformanceTips { get; set; }
     public const float MinUiSize = 1, MaxUiSize = 3;
     /// <summary>How large the UI is drawn; whole and half steps keep its pixels sharp.</summary>
     public float UiSize { get; private set; } = 1;
@@ -250,6 +255,8 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
                 GrassDistance = this.GrassDistance,
                 SunShadows = this.SunShadows,
                 Antialiasing = this.Antialiasing,
+                RenderScale = this.RenderScale,
+                PerformanceTips = this.PerformanceTips,
                 Glow = this.Glow,
                 Shine = this.Shine,
                 RetroLook = this.RetroLook,
@@ -311,6 +318,12 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
         {
             Antialiasing = 1 << System.Numerics.BitOperations.Log2((uint)Math.Clamp(samples, 1, MaxAntialiasing));
         }
+    }
+
+    public void SetRenderScale(int percent)
+    {
+        lock (_lock)
+            RenderScale = Math.Clamp(percent, MinRenderScale, MaxRenderScale);
     }
 
     public void SetViewDistance(int blocks)

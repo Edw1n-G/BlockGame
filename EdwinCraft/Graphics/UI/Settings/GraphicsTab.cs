@@ -42,6 +42,8 @@ internal sealed class GraphicsTab(GameSettings settings) : ISettingsTab
         ui.Separator();
         SettingRows.Show(ui, "settings-screen", rows =>
         {
+            rows.Toggle(T("settings.performance_tips"), settings.PerformanceTips, on => settings.PerformanceTips = on, T("settings.performance_tips.hint"));
+            rows.Slider(T("settings.render_scale"), settings.RenderScale, GameSettings.MinRenderScale, GameSettings.MaxRenderScale, settings.SetRenderScale, T("settings.render_scale.hint"));
             rows.Slider(T("settings.fov"), settings.FieldOfView, GameSettings.MinFieldOfView, GameSettings.MaxFieldOfView, 1, angle => settings.SetFieldOfView((float)angle));
             rows.Toggle(T("settings.vsync"), settings.VSync, settings.SetVSync, T("settings.vsync.hint"));
             rows.Slider(T("settings.frame_rate"), settings.FrameRate, MinFrameRate, MaxFrameRate, settings.SetFrameRate);

@@ -16,6 +16,7 @@ using EdwinCraft.Graphics.Vulkan;
 using EdwinCraft.Input;
 using EdwinCraft.Player;
 using EdwinCraft.Core.Terrain.Selection;
+using Silk.NET.Windowing;
 
 namespace EdwinCraft.Systems;
 
@@ -41,6 +42,7 @@ public interface IGameHost
 public sealed class GameWorld(IReadOnlyList<IGameSystem> systems)
 {
     public required IGameHost Host { get; init; }
+    public required IWindow Window { get; init; }
     public required Gpu Gpu { get; init; }
     public required EngineContext Engine { get; init; }
     public required PlayerCharacter Player { get; init; }

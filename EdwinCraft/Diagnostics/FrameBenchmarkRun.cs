@@ -8,7 +8,6 @@ using EdwinCraft.Player;
 using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain.Chunks;
 using EdwinCraft.Core.Terrain.Selection;
-using EdwinCraft.Terrain.Selection;
 
 namespace EdwinCraft.Diagnostics;
 

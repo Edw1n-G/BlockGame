@@ -1,11 +1,12 @@
 using System.Numerics;
 using EdwinCraft.Core.Common;
+using EdwinCraft.Core.Diagnostics;
 using EdwinCraft.Core.Jobs;
 using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain.Chunks;
 using EdwinCraft.Input;
 using EdwinCraft.Player;
-using EdwinCraft.Terrain.Selection;
+using EdwinCraft.Core.Terrain.Selection;
 
 namespace EdwinCraft.Benchmarks.Workloads;
 
@@ -19,32 +20,36 @@ public sealed class RequestorWorkload : IDisposable
     private readonly ChunkProvider _provider;
     private readonly PlayerCharacter _player;
     private readonly ChunkRequestor _requestor;
-    private readonly GatedProvider? _gated;
+    private readonly GatedLoader? _gated;
 
-    private sealed class GatedProvider(JobScheduler scheduler, GameSettings settings)
-        : ChunkProvider(NullChunkGpuMeshFactory.Instance, scheduler, settings)
+    /// <summary>Holds the first request until the burst of movements is over.</summary>
+    private sealed class GatedLoader(ChunkProvider provider) : IChunkLoader
     {
         public readonly ManualResetEventSlim Entered = new();
         public readonly ManualResetEventSlim Release = new();
+        public ChunkPipelineMetrics Metrics => provider.Metrics;
 
-        public override void RequestChunk(ChunkCoord coord)
+        public void RequestChunk(ChunkCoord coord)
         {
             if (!Entered.IsSet)
             {
                 Entered.Set();
                 if (!Release.Wait(Timeout)) throw new TimeoutException("Notification burst did not finish");
             }
-            base.RequestChunk(coord);
+            provider.RequestChunk(coord);
         }
+
+        public void UnloadChunk(ChunkCoord coord) => provider.UnloadChunk(coord);
+        public void UnloadLoadedChunks() => provider.UnloadLoadedChunks();
     }
 
     public RequestorWorkload(bool burst)
     {
         var settings = new GameSettings { RenderDistance = Horizontal, VerticalRenderDistance = Vertical };
-        if (burst) _gated = new GatedProvider(_scheduler, settings);
-        _provider = _gated ?? new ChunkProvider(NullChunkGpuMeshFactory.Instance, _scheduler, settings);
+        _provider = new ChunkProvider(NullChunkGpuMeshFactory.Instance, _scheduler, settings);
+        if (burst) _gated = new GatedLoader(_provider);
         _player = new PlayerCharacter(Vector3.Zero, new InputManager());
-        _requestor = new ChunkRequestor(_player, _provider, settings);
+        _requestor = new ChunkRequestor(_player, (IChunkLoader?)_gated ?? _provider, settings);
     }
 
     public void Run()

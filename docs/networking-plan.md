@@ -198,7 +198,7 @@ Keep `ChunkSelectionPlan` internal. The new public interest component wraps it; 
 | `EdwinCraft.Core/Terrain/ChunkData.cs` | Expose a safe immutable block snapshot operation using existing copy-on-write storage. Do not expose a writable backing array. |
 | `EdwinCraft.Core/Engine/EngineContext.cs` | Accept an optional source and explicit meshing-enabled option, defaulting to current local behavior. Own source shutdown. |
 | `EdwinCraft.Core/Engine/EngineSession.cs` | Pass through source/meshing configuration for tests and headless sessions. `IsHeadless` alone remains insufficient to disable CPU mesh work. |
-| `EdwinCraft/Terrain/Selection/ChunkRequestor.cs` | Keep background selection/cancellation behavior, but send through thread-safe provider request admission. Never call transport from its task. |
+| `EdwinCraft.Core/Terrain/Selection/ChunkRequestor.cs` | Keep background selection/cancellation behavior, but send through thread-safe provider request admission. Never call transport from its task. |
 
 ### Request/completion boundary
 

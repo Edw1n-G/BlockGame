@@ -12,8 +12,13 @@ namespace EdwinCraft.Core.Terrain.Chunks;
 /// <summary>One mesh build; urgent requests come from block edits and skip the streaming backlog.</summary>
 public readonly record struct MeshRequest(ChunkCoord Coord, long Generation, bool Urgent = false);
 
-/// <summary>Coordinates chunk data, generation, remeshing, and mesh residency for one engine instance.</summary>
-public class ChunkProvider : IDisposable, Lod.IEditedTerrain
+/// <summary>
+/// The chunks of one engine instance. The work is done by its parts: <see cref="ChunkRequests"/> starts loading,
+/// <see cref="ChunkBlockAccess"/> reads and edits blocks, <see cref="ChunkMeshPublisher"/> keeps meshes up to date,
+/// <see cref="EditedChunks"/> saves edits and <see cref="FarChunkRefresher"/> carries them into far terrain. This class
+/// puts them together and handles what touches several of them at once, such as unloading.
+/// </summary>
+public sealed class ChunkProvider : IDisposable, IChunkLoader, Lod.IEditedTerrain
 {
     public EdwinCraft.Core.Diagnostics.ChunkPipelineMetrics Metrics { get; } = new();
     public ConcurrentDictionary<ChunkCoord, ChunkData> Chunkdata => _lifetime.Data;
@@ -22,7 +27,10 @@ public class ChunkProvider : IDisposable, Lod.IEditedTerrain
     private readonly MeshRequestCoordinator _meshRequests = new();
     private readonly ChunkBlockAccess _blockAccess;
     private readonly ChunkLifetimeStore _lifetime = new();
-    
+    private readonly ChunkRequests _requests;
+    private readonly ChunkMeshPublisher _meshes;
+    private readonly EditedChunks _edits;
+    private readonly FarChunkRefresher _farChunks;
     
     public BoundedConcurrentPool<List<uint>> FaceListPool => _resources.FaceListPool;
     
@@ -73,41 +81,29 @@ public class ChunkProvider : IDisposable, Lod.IEditedTerrain
     public BlockRegistry? BlockRegistry { get; set; }
 
     /// <summary>Optional disk store: edited chunks are saved on unload and loaded instead of regenerated.</summary>
-    public ChunkStore? Store { get; set; }
+    public ChunkStore? Store { get => _edits.Store; set => _edits.Store = value; }
     
     public ChunkProvider(IChunkGpuMeshFactory gpuMeshFactory, JobScheduler? jobScheduler = null, GameSettings? settings = null)
     {
         _resources = new(_lifetime.Gate);
         GpuMeshFactory = gpuMeshFactory;
-        _blockAccess = new ChunkBlockAccess(Chunkdata, coord => RemeshChunk(coord, urgent: true), () => BlockRegistry);
         _jobScheduler = jobScheduler;
+        _requests = new(_lifetime, _resources.Resident, jobScheduler, Metrics);
+        _meshes = new(_lifetime, _meshRequests, _resources, Metrics);
+        _edits = new(_lifetime);
+        _farChunks = new(_lifetime, _meshes, jobScheduler);
+        _blockAccess = new ChunkBlockAccess(Chunkdata, coord => _meshes.Remesh(coord, urgent: true), () => BlockRegistry);
         // Without settings, the defaults: never another engine's settings.
         _settings = settings ?? new GameSettings();
     }
 
     /// <summary>Requests generation of a chunk unless it is already loaded or pending.</summary>
-    public virtual void RequestChunk(ChunkCoord coord)
-    {
-        if (_jobScheduler is null) return;
-        long? generation = BeginChunkRequest(coord);
-        if (generation is null) return;
-        Metrics.Requested();
-        var job = new ChunkLoadOrGenerateJob(coord, generation.Value);
-        if (!_jobScheduler.Enqueue(job, JobPriority.Streaming)) CompleteChunkRequest(coord, generation.Value);
-    }
+    public void RequestChunk(ChunkCoord coord) => _requests.Request(coord, JobPriority.Streaming);
 
     /// <summary>Requests a chunk on the Background queue, for far terrain that must not delay nearby chunks.</summary>
-    public void RequestChunkInBackground(ChunkCoord coord)
-    {
-        if (_jobScheduler is null) return;
-        long? generation = BeginChunkRequest(coord);
-        if (generation is null) return;
-        Metrics.Requested();
-        var job = new ChunkLoadOrGenerateJob(coord, generation.Value);
-        if (!_jobScheduler.Enqueue(job, JobPriority.Background)) CompleteChunkRequest(coord, generation.Value);
-    }
+    public void RequestChunkInBackground(ChunkCoord coord) => _requests.Request(coord, JobPriority.Background);
 
-    internal long? BeginChunkRequest(ChunkCoord coord) => _lifetime.Begin(coord, () => LoadedChunks.ContainsKey(coord));
+    internal long? BeginChunkRequest(ChunkCoord coord) => _requests.Begin(coord);
     internal bool IsRequestCurrent(ChunkCoord coord, long generation) => _lifetime.IsCurrent(coord, generation);
     internal bool TryPublishChunkData(ChunkCoord coord, long generation, ChunkData data) => _lifetime.Publish(coord, generation, data);
     internal void CompleteChunkRequest(ChunkCoord coord, long generation) => _lifetime.Complete(coord, generation);
@@ -134,55 +130,17 @@ public class ChunkProvider : IDisposable, Lod.IEditedTerrain
     /// Requests a replacement mesh while keeping the current mesh visible until acceptance.
     /// Urgent requests (block edits) jump ahead of streaming meshes for meshing and upload.
     /// </summary>
-    public void RemeshChunk(ChunkCoord coord, bool urgent = false)
-    {
-        lock (_lifetime.Gate)
-        {
-            if (!Chunkdata.TryGetValue(coord, out var data)) return;
-            if (data.MeshSourceReleased) return;
-            // Invalidate queued uploads even if missing neighbors prevent a new build.
-            data.InvalidateMesh();
-            // Far-terrain chunks carry their own border samples and need no neighbors.
-            if (!data.MeshesAlone && !ChunkNeighbors.HasAll(Chunkdata, coord)) return;
-
-            _meshRequests.Queue(coord, urgent);
-        }
-    }
+    public void RemeshChunk(ChunkCoord coord, bool urgent = false) => _meshes.Remesh(coord, urgent);
 
     internal void QueueMesh(ChunkCoord coord) => _meshRequests.Queue(coord);
 
     internal bool CompleteMeshRequest(MeshRequest request) => _meshRequests.Complete(request);
 
     /// <summary>Cheap early check; acceptance must still be checked after GPU upload.</summary>
-    public bool IsUploadCurrent(BaseMesher mesh)
-    {
-        lock (_lifetime.Gate)
-            return mesh.SourceChunkData is not null &&
-                   Chunkdata.TryGetValue(mesh.ChunkPosition, out var current) &&
-                   ReferenceEquals(current, mesh.SourceChunkData) && current.MeshRevision == mesh.SourceMeshRevision;
-    }
+    public bool IsUploadCurrent(BaseMesher mesh) => _meshes.IsCurrent(mesh);
 
     /// <summary>Installs only a mesh built from the current chunk lifetime.</summary>
-    public bool AcceptUpload(BaseMesher mesh)
-    {
-        lock (_lifetime.Gate)
-        {
-            if (mesh.SourceChunkData is null ||
-                !Chunkdata.TryGetValue(mesh.ChunkPosition, out var current) ||
-                !ReferenceEquals(current, mesh.SourceChunkData) || current.MeshRevision != mesh.SourceMeshRevision)
-            {
-                mesh.Dispose();
-                return false;
-            }
-
-            if (_resources.Resident.Publish(mesh) is { } oldMesh)
-                UnloadQueue.Enqueue(oldMesh);
-            current.ReleaseMeshSource();
-            long edited = current.TakeEditStamp();
-            if (edited != 0) Metrics.EditShown(System.Diagnostics.Stopwatch.GetTimestamp() - edited);
-            return true;
-        }
-    }
+    public bool AcceptUpload(BaseMesher mesh) => _meshes.Accept(mesh);
 
     public ChunkData? GetChunkData(ChunkCoord coord)
     {
@@ -202,8 +160,8 @@ public class ChunkProvider : IDisposable, Lod.IEditedTerrain
 
             if (Chunkdata.TryRemove(coord, out var data) && data.HasEdits)
             {
-                if (data.HasUnsavedEdits) Store?.Save(data);
-                RefreshFarParents(coord);
+                _edits.SaveBeforeUnload(data);
+                _farChunks.RefreshAbove(coord);
             }
             _lifetime.Cancel(coord);
             // Unload drops whichever request currently owns this coordinate.
@@ -211,54 +169,21 @@ public class ChunkProvider : IDisposable, Lod.IEditedTerrain
         }
     }
 
-    /// <summary>
-    /// Real blocks of an edited LOD0 chunk (loaded with edits, or saved), for far terrain to mip in; null when the
-    /// generator's terrain is still right there.
-    /// </summary>
-    public ChunkData? Edited(ChunkCoord coord)
+    /// <inheritdoc />
+    public void UnloadLoadedChunks()
     {
-        bool saved = Store?.HasSaved(coord) == true;
-        if (Chunkdata.TryGetValue(coord, out var loaded) && (loaded.HasEdits || saved)) return loaded;
-        return saved ? Store?.TryLoad(coord) : null;
+        foreach (var coord in LoadedChunks.Keys.ToList()) UnloadChunk(coord);
+        foreach (var coord in Chunkdata.Keys.ToList()) UnloadChunk(coord);
     }
 
     /// <inheritdoc />
-    public bool AnyWithin(ChunkCoord node) => Store?.HasSavedWithin(node) == true;
+    public ChunkData? Edited(ChunkCoord coord) => _edits.Edited(coord);
 
-    /// <summary>
-    /// Builds the loaded far chunks again whose samples cover an edited LOD0 chunk (its ancestor on each level that
-    /// mips edits in, and the neighbors whose border samples reach into it), so the edit shows once the player has
-    /// walked away. Call under the lifetime gate.
-    /// </summary>
-    private void RefreshFarParents(ChunkCoord coord)
-    {
-        if (coord.LodLevel != 0 || _jobScheduler is null) return;
-        Span<ChunkCoord> nodes = stackalloc ChunkCoord[27];
-        for (int level = 1; level <= Lod.LodMipper.MaxEditLevel; level++)
-        {
-            int count = 0;
-            for (int dx = -1; dx <= 1; dx++)
-            for (int dy = -1; dy <= 1; dy++)
-            for (int dz = -1; dz <= 1; dz++)
-            {
-                var node = new ChunkCoord(WorldWrap.Chunk((coord.X + dx) >> level, level), (coord.Y + dy) >> level,
-                    WorldWrap.Chunk((coord.Z + dz) >> level, level), (byte)level);
-                if (nodes[..count].Contains(node)) continue;
-                nodes[count++] = node;
-                if (Chunkdata.TryGetValue(node, out var current))
-                    _jobScheduler.Enqueue(new FarChunkRefreshJob(node, current), JobPriority.Background);
-            }
-        }
-    }
+    /// <inheritdoc />
+    public bool AnyWithin(ChunkCoord node) => _edits.AnyWithin(node);
 
     /// <summary>Puts rebuilt far data in place of <paramref name="old"/> if that is still loaded, then remeshes it.</summary>
-    internal bool ReplaceFarChunkData(ChunkCoord coord, ChunkData old, ChunkData replacement)
-    {
-        lock (_lifetime.Gate)
-            if (!Chunkdata.TryUpdate(coord, replacement, old)) return false;
-        RemeshChunk(coord);
-        return true;
-    }
+    internal bool ReplaceFarChunkData(ChunkCoord coord, ChunkData old, ChunkData replacement) => _farChunks.Replace(coord, old, replacement);
 
     public IEnumerable<BaseMesher> GetLoadedChunks()
     {
@@ -274,58 +199,24 @@ public class ChunkProvider : IDisposable, Lod.IEditedTerrain
     /// Queues every loaded chunk with edits since its last save for writing, so a crash loses at most
     /// the edits since the last call. Returns the number of chunks queued.
     /// </summary>
-    public int SaveEditedChunks()
-    {
-        if (Store is not { } store) return 0;
-        int saved = 0;
-        lock (_lifetime.Gate)
-            foreach (var data in Chunkdata.Values)
-            {
-                if (!data.HasUnsavedEdits) continue;
-                int version = data.EditVersion;
-                store.Save(data);
-                data.MarkSaved(version);
-                saved++;
-            }
-        return saved;
-    }
+    public int SaveEditedChunks() => _edits.SaveLoaded();
 
     /// <summary>
     /// Saves pending edits, then stops loading and saving chunks for the rest of the session. Used when
     /// the terrain no longer comes from the saved world's graph (live node editing), so edits of that
     /// terrain never mix into the world's save folder.
     /// </summary>
-    public void DetachStore()
-    {
-        SaveEditedChunks();
-        Store = null;
-    }
+    public void DetachStore() => _edits.DetachStore();
 
     public void Dispose()
     {
         _resources.Dispose();
         (GpuMeshFactory as IDisposable)?.Dispose();
-        if (Store is { } store)
-            lock (_lifetime.Gate)
-                foreach (var data in Chunkdata.Values)
-                    if (data.HasUnsavedEdits) store.Save(data);
+        SaveEditedChunks();
         Chunkdata.Clear();
         lock (_lifetime.Gate) _lifetime.ClearPending();
         QueuedForMeshing.Clear();
         while (PendingMeshRequests.TryDequeue(out _)) { }
         while (FarPendingMeshRequests.TryDequeue(out _)) { }
-    }
-
-    // =========================================================================
-    // Static facade for the active engine context.
-    // =========================================================================
-
-    private static ChunkProvider? _fallbackInstance;
-    
-    /// <summary>Resolves the active context's provider, falling back to a default provider.</summary>
-    public static ChunkProvider Current
-    {
-        get => EngineContext.Current?.ChunkProvider ?? (_fallbackInstance ??= new ChunkProvider(NullChunkGpuMeshFactory.Instance));
-        set => _fallbackInstance = value;
     }
 }

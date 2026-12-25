@@ -19,7 +19,6 @@ using EdwinCraft.Core.Terrain.Chunks;
 using EdwinCraft.Core.Terrain.Lod;
 using EdwinCraft.Core.Terrain.Persistence;
 using EdwinCraft.Core.Terrain.Selection;
-using EdwinCraft.Terrain.Selection;
 using EdwinCraft.Textures;
 using EdwinCraft.Window;
 using System.Numerics;

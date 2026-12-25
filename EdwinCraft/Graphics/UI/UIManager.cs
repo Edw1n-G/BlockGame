@@ -2,7 +2,7 @@ using EdwinCraft.Core.Engine;
 using EdwinCraft.Graphics.UI.Hud;
 using EdwinCraft.Graphics.UI.Pages;
 using EdwinCraft.Input;
-using EdwinCraft.Terrain.Selection;
+using EdwinCraft.Core.Terrain.Selection;
 using Egui;
 
 namespace EdwinCraft.Graphics.UI;

@@ -1,5 +1,5 @@
 using EdwinCraft.Core.Settings;
-using EdwinCraft.Terrain.Selection;
+using EdwinCraft.Core.Terrain.Selection;
 using Egui;
 using static EdwinCraft.Core.Content.UiText;
 

@@ -5,7 +5,6 @@ using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain;
 using EdwinCraft.Core.Terrain.Chunks;
 using EdwinCraft.Core.Terrain.Selection;
-using EdwinCraft.Terrain.Selection;
 using System.Collections.Concurrent;
 
 namespace EdwinCraft.Tests;
@@ -41,7 +40,7 @@ public class RenderDistanceTests
         Assert.True(plan.TryBuild(null, center, settings.RenderDistance, settings.VerticalRenderDistance));
         var chunks = new ConcurrentDictionary<ChunkCoord, ChunkData>();
         foreach (var coord in plan.Added) chunks.TryAdd(coord, new ChunkData(coord));
-        Assert.True(ChunkNeighbors.HasAll(chunks, center));
+        Assert.True(new ChunkNeighbors(chunks).HasAll(center));
     }
 
     [Theory]

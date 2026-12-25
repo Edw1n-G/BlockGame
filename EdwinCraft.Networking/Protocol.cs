@@ -66,7 +66,7 @@ public static class Protocol
         PacketId.InputBatch or PacketId.PlayerSnapshot => (PlayerChannel, Delivery.Sequenced),
         PacketId.NpcSnapshot => (NpcChannel, Delivery.Sequenced),
         PacketId.BlockEdits or PacketId.BlockChanges or PacketId.TreeEdits or PacketId.TreeChanges
-            or PacketId.ChestMove or PacketId.ChestContents => (WorldChannel, Delivery.ReliableOrdered),
+            or PacketId.ChestMove or PacketId.ChestContents or PacketId.TreeHistoryEdits or PacketId.TreeHistory => (WorldChannel, Delivery.ReliableOrdered),
         _ => (ControlChannel, Delivery.ReliableOrdered),
     };
 }
@@ -89,6 +89,8 @@ public enum PacketId : byte
     TreeChanges = 35,
     ChestMove = 36,
     ChestContents = 37,
+    TreeHistoryEdits = 38,
+    TreeHistory = 39,
     Hit = 48,
     PlayerHit = 49,
     NpcHit = 50,

@@ -2,11 +2,18 @@ using System.Numerics;
 
 namespace EdwinCraft.Core.Vegetation.Growth;
 
-/// <summary>
-/// Something cut off a tree after <paramref name="Season"/> seasons: the branch with key <paramref name="Branch"/>
-/// (<see cref="TreeBranch.Key"/>), or for key 0 the trunk, <paramref name="Height"/> blocks above the ground.
-/// </summary>
-public readonly record struct GrowthCut(int Season, uint Branch, float Height = 0);
+public enum GrowthEventKind : byte
+{
+    /// <summary>The branch with key <see cref="GrowthEvent.Branch"/> (<see cref="TreeBranch.Key"/>) was cut, or for key 0 the trunk, <see cref="GrowthEvent.Height"/> blocks above the ground.</summary>
+    Cut = 0,
+    /// <summary>From now on something solid is <see cref="GrowthEvent.Height"/> blocks above the ground, and nothing grows past it; 0 for open sky.</summary>
+    Roof = 1,
+    /// <summary>The whole tree died. It stays bare and loses its twigs, then its thicker wood.</summary>
+    Death = 2,
+}
+
+/// <summary>Something that happened to a tree after <paramref name="Season"/> seasons.</summary>
+public readonly record struct GrowthEvent(int Season, uint Branch, float Height = 0, GrowthEventKind Kind = GrowthEventKind.Cut);
 
 /// <summary>
 /// One tree that grows season by season from local rules, instead of being drawn from a plan: leaves shade what is below
@@ -14,7 +21,7 @@ public readonly record struct GrowthCut(int Season, uint Branch, float Height = 
 /// up below a wound. So lost branches grow back and a stump sends up new stems without a rule of their own. The method
 /// follows Palubicki et al., "Self-organizing tree models for image synthesis" (2009).
 /// <para>
-/// The same species, seed, <paramref name="crowding"/>, seasons and cuts give the same tree on every machine
+/// The same species, seed, <paramref name="crowding"/>, seasons and events give the same tree on every machine
 /// (<see cref="SteadyMath"/>), so none of the shape has to be saved or sent.
 /// </para>
 /// </summary>
@@ -66,7 +73,7 @@ public sealed class GrowingTree(TreeSpecies species, uint seed, float crowding =
     private readonly float _limit = species.Height * (1 + new TreeRandom(seed).Signed() * species.SizeVariation);
     private Shoot[] _shoots = new Shoot[256];
     private int _count;
-    private float _top;
+    private float _top, _roof = float.PositiveInfinity;
 
     public TreeSpecies Species => species;
     /// <summary>Seasons grown so far.</summary>
@@ -76,17 +83,17 @@ public sealed class GrowingTree(TreeSpecies species, uint seed, float crowding =
     /// <summary>Height of its highest living shoot.</summary>
     public float Height { get; private set; }
     /// <summary>Trunk radius just above the ground, in blocks.</summary>
-    public float TrunkRadius => _count == 0 ? 0 : Radius(0);
+    public float TrunkRadius => _count == 0 || _shoots[0].Gone ? 0 : Radius(0);
 
-    /// <summary>The tree after <paramref name="seasons"/>, with everything that was cut off it on the way (in the order of the cuts).</summary>
-    public static GrowingTree After(TreeSpecies species, uint seed, int seasons, IEnumerable<GrowthCut>? cuts = null, float crowding = 0)
+    /// <summary>The tree after <paramref name="seasons"/>, with everything that happened to it on the way, in that order.</summary>
+    public static GrowingTree After(TreeSpecies species, uint seed, int seasons, IEnumerable<GrowthEvent>? events = null, float crowding = 0)
     {
         var tree = new GrowingTree(species, seed, crowding);
-        foreach (var cut in cuts ?? [])
+        foreach (var e in events ?? [])
         {
-            if (cut.Season > seasons) continue;
-            tree.GrowTo(cut.Season);
-            tree.Cut(cut);
+            if (e.Season > seasons) continue;
+            tree.GrowTo(e.Season);
+            tree.Apply(e);
         }
         tree.GrowTo(seasons);
         return tree;
@@ -99,7 +106,7 @@ public sealed class GrowingTree(TreeSpecies species, uint seed, float crowding =
 
     public void GrowSeason()
     {
-        if (_count == 0) Sow();
+        if (Season == 0) Sow();
         Season++;
         DropGone();
         CastShade();
@@ -331,7 +338,14 @@ public sealed class GrowingTree(TreeSpecies species, uint seed, float crowding =
             direction.Y += up;
             // Branches turn up before they reach the ground.
             if (_shoots[at].End.Y + direction.Y * length < 0.4f) direction.Y = MathF.Max(direction.Y, 0.3f);
+            // Under a roof the trunk stops, and branches go on sideways.
+            if (_shoots[at].End.Y + direction.Y * length > _roof)
+            {
+                if (order == 0) return first;
+                direction.Y = MathF.Min(direction.Y, 0);
+            }
             direction = SteadyMath.Direction(direction);
+            if (_shoots[at].End.Y + direction.Y * length > _roof) return first;
             var begin = _shoots[at].End;
             if (starts && _shoots[at].Stump)
             {
@@ -349,8 +363,27 @@ public sealed class GrowingTree(TreeSpecies species, uint seed, float crowding =
 
     private float Roll(uint key, int season, int use) => new TreeRandom(((ulong)(seed ^ key) << 32) ^ (ulong)(season * 131 + use)).Float();
 
-    /// <summary>Cuts a branch with everything on it, or the trunk. False when the tree has no such branch.</summary>
-    public bool Cut(GrowthCut cut) => cut.Branch == 0 ? Fell(cut.Height) : CutBranch(cut.Branch);
+    /// <summary>Changes the tree now, whatever season the event names. False when it changes nothing, such as a cut on a branch the tree does not have.</summary>
+    public bool Apply(GrowthEvent e)
+    {
+        switch (e.Kind)
+        {
+            case GrowthEventKind.Cut: return e.Branch == 0 ? Fell(e.Height) : CutBranch(e.Branch);
+            case GrowthEventKind.Roof:
+                _roof = e.Height > 0 ? e.Height : float.PositiveInfinity;
+                return true;
+            case GrowthEventKind.Death: return Die();
+            default: return false;
+        }
+    }
+
+    private bool Die()
+    {
+        if (_count == 0 || !_shoots[0].Lives) return false;
+        for (int i = 0; i < _count; i++) if (_shoots[i].Lives) _shoots[i].Died = Season;
+        Measure();
+        return true;
+    }
 
     private bool CutBranch(uint key)
     {

@@ -1,5 +1,8 @@
 using System.Numerics;
 using EdwinCraft.Core.Player;
+using EdwinCraft.Core.Common;
+using EdwinCraft.Core.Settings;
+using EdwinCraft.Core.Vegetation.Growth;
 using EdwinCraft.Networking;
 
 namespace EdwinCraft.Tests;
@@ -301,6 +304,45 @@ public class PlayerReplicationTests
         c.Network.PacketReceived += p => { if (p is TreeChangesPacket t) seenByC.AddRange(t.Events); };
         net.Run(0.5, (a, idle), (b, idle), (c, idle));
         Assert.Equal([cut], seenByC);
+    }
+
+    [Fact]
+    public void ServerPutsItsTimeOnTreeChanges_SoEveryoneSeesTheSameTree()
+    {
+        var net = new Net();
+        var clock = new WorldClock(new GameSettings(), weatherSeconds: 5000);
+        net.Server.EnableClock(clock, 600);
+        net.Server.EnableTreeHistory(new TreeHistory(), clock);
+        var a = net.Client("A");
+        var b = net.Client("B");
+        var idle = Walk(Vector3.Zero);
+        net.Run(0.5, (a, idle), (b, idle));
+        var seenByB = Follow(b);
+        var feet = net.Server.Players.StateOf(a.Players!.LocalPlayerId)!.Value.Feet;
+        int x = (int)feet.X + 3, z = (int)feet.Z;
+        var plant = new TreeChange(TreeChangeKind.Plant, x, 0, z, 77, Time: 1e9);
+        a.Network.Send(new TreeHistoryEditsPacket(a.Network.Welcome!.ConnectionGeneration,
+            [plant, plant with { X = x + 100 }, plant, new TreeChange(TreeChangeKind.Roof, x, 0, z, Height: 3)]));
+        net.Run(0.3, (a, idle), (b, idle));
+        var kept = Assert.Single(seenByB.Changes); // The far one and the roof are refused, the repeat changes nothing.
+        Assert.InRange(kept.Time, 5000, 5001);
+        Assert.Equal(plant with { Time = kept.Time }, kept);
+        Assert.Equal(2, net.Server.TreeHistory!.Rejected);
+
+        Assert.True(net.Server.TreeHistory.Change(new TreeChange(TreeChangeKind.Roof, x, 0, z, Height: 3)));
+        var c = net.Client("C");
+        var seenByC = Follow(c);
+        net.Run(0.5, (a, idle), (b, idle), (c, idle));
+        Assert.Equal(2, seenByC.Count);
+        Assert.Equal(net.Server.TreeHistory.History.Changes, seenByC.Changes);
+        Assert.Equal(seenByB.Changes, seenByC.Changes);
+
+        static TreeHistory Follow(PlayerReplicationClient client)
+        {
+            var history = new TreeHistory();
+            client.Network.PacketReceived += p => { if (p is TreeHistoryPacket t) foreach (var change in t.Changes) history.Apply(change); };
+            return history;
+        }
     }
 
     [Fact]

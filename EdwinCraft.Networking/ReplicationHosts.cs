@@ -28,6 +28,7 @@ public sealed class PlayerReplicationServer : IDisposable
             if (Blocks != null)
                 foreach (var backlog in Blocks.Backlog(player)) network.Send(player, backlog);
             foreach (var backlog in Trees.Backlog(player)) network.Send(player, backlog);
+            foreach (var history in TreeHistory?.Backlog(player) ?? []) network.Send(player, history);
             if (Clock != null) network.Send(player, Clock.PacketFor(player));
             if (Npcs != null) network.Send(player, Npcs.KindsFor(player));
             if (Belongings != null)
@@ -46,6 +47,7 @@ public sealed class PlayerReplicationServer : IDisposable
             Combat.Remove(player.PlayerId);
             Chat.Remove(player.PlayerId);
             Trees.Remove(player.PlayerId);
+            TreeHistory?.Remove(player.PlayerId);
             Chests?.Remove(player.PlayerId);
             Npcs?.Forget(player);
             Clock?.Remove(player.PlayerId);
@@ -61,6 +63,7 @@ public sealed class PlayerReplicationServer : IDisposable
             else if (packet is NpcHitPacket npcHit) Npcs?.Admit(player, npcHit);
             else if (packet is NpcFeedPacket feed) Npcs?.Admit(player, feed);
             else if (packet is TreeEditsPacket trees) Trees.Admit(player, trees);
+            else if (packet is TreeHistoryEditsPacket history) TreeHistory?.Admit(player, history);
             else if (packet is ChestMovePacket chest) Chests?.Admit(player, chest);
             else if (packet is SleepPacket sleep) Clock?.Sleep(player, sleep);
             else if (packet is RespawnPacket respawn) Respawn(player, respawn);
@@ -99,6 +102,13 @@ public sealed class PlayerReplicationServer : IDisposable
 
     /// <summary>Tree cuts and planted saplings, relayed to everyone.</summary>
     public ServerTrees Trees { get; }
+
+    /// <summary>What was done to trees that grow by rules; null until <see cref="EnableTreeHistory"/>, which no server does yet.</summary>
+    public ServerTreeHistory? TreeHistory { get; private set; }
+
+    /// <summary>Keeps <paramref name="history"/> for all players, in the time of <paramref name="clock"/>. Call it with the clock of <see cref="EnableClock"/>.</summary>
+    public void EnableTreeHistory(Core.Vegetation.Growth.TreeHistory history, WorldClock clock) =>
+        TreeHistory = new ServerTreeHistory(history, clock, Players.StateOf);
 
     /// <summary>Block edit authority; null until <see cref="EnableBlocks"/> (then edits from clients are ignored).</summary>
     public ServerBlocks? Blocks { get; private set; }
@@ -249,6 +259,10 @@ public sealed class PlayerReplicationServer : IDisposable
         if (treeEvents.Count > 0)
             foreach (var player in Network.Players)
             foreach (var packet in ServerTrees.Packets(player.ConnectionGeneration, treeEvents))
+                Network.Send(player, packet);
+        if (TreeHistory?.Drain() is { Count: > 0 } treeChanges)
+            foreach (var player in Network.Players)
+            foreach (var packet in ServerTreeHistory.Packets(player.ConnectionGeneration, treeChanges))
                 Network.Send(player, packet);
         foreach (var (name, text) in Chat.Drain())
             foreach (var player in Network.Players)

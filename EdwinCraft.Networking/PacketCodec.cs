@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Numerics;
 using System.Text;
 using EdwinCraft.Core.Characters;
+using EdwinCraft.Core.Vegetation.Growth;
 
 namespace EdwinCraft.Networking;
 
@@ -107,6 +108,12 @@ public static class PacketCodec
                 break;
             case TreeChangesPacket p:
                 WriteTreeEvents(writer, p.ConnectionGeneration, p.Events);
+                break;
+            case TreeHistoryEditsPacket p:
+                WriteTreeChanges(writer, p.ConnectionGeneration, p.Changes);
+                break;
+            case TreeHistoryPacket p:
+                WriteTreeChanges(writer, p.ConnectionGeneration, p.Changes);
                 break;
             case ChestMovePacket p:
                 writer.UInt(p.ConnectionGeneration);
@@ -270,6 +277,8 @@ public static class PacketCodec
             PacketId.BlockChanges => reader.UInt(out uint handled) && ReadChanges(ref reader, out uint cg) is { } changes ? new BlockChangesPacket(cg, handled, changes) : null,
             PacketId.TreeEdits => ReadTreeEvents(ref reader, out uint tg) is { } tree ? new TreeEditsPacket(tg, tree) : null,
             PacketId.TreeChanges => ReadTreeEvents(ref reader, out uint ug) is { } trees ? new TreeChangesPacket(ug, trees) : null,
+            PacketId.TreeHistoryEdits => ReadTreeChanges(ref reader, out uint eg) is { } made ? new TreeHistoryEditsPacket(eg, made) : null,
+            PacketId.TreeHistory => ReadTreeChanges(ref reader, out uint yg) is { } history ? new TreeHistoryPacket(yg, history) : null,
             PacketId.ChestMove => reader.UInt(out uint mg) && reader.Int(out int mx) && reader.Int(out int my) && reader.Int(out int mz)
                 && reader.UShort(out ushort block) && reader.UShort(out ushort amount) ? new ChestMovePacket(mg, mx, my, mz, block, unchecked((short)amount)) : null,
             PacketId.ChestContents => reader.UInt(out uint kg) && reader.Int(out int kx) && reader.Int(out int ky) && reader.Int(out int kz)
@@ -430,6 +439,38 @@ public static class PacketCodec
             events[i] = new TreeEvent((TreeEventKind)kind, x, y, z, value);
         }
         return events;
+    }
+
+    private static void WriteTreeChanges(PacketWriter writer, uint generation, IReadOnlyList<TreeChange> changes)
+    {
+        if (changes.Count > Protocol.MaxTreeEventsPerPacket) throw new ArgumentException($"at most {Protocol.MaxTreeEventsPerPacket} tree changes per packet");
+        writer.UInt(generation);
+        writer.UShort((ushort)changes.Count);
+        foreach (var change in changes)
+        {
+            writer.Byte((byte)change.Kind);
+            writer.Int(change.X);
+            writer.Int(change.Y);
+            writer.Int(change.Z);
+            writer.UInt(change.Value);
+            writer.Float(change.Height);
+            writer.Double(change.Time);
+        }
+    }
+
+    private static TreeChange[]? ReadTreeChanges(ref PacketReader r, out uint generation)
+    {
+        if (!(r.UInt(out generation) && r.UShort(out ushort count))) return null;
+        if (count > Protocol.MaxTreeEventsPerPacket) { r.Fail($"{count} tree changes, at most {Protocol.MaxTreeEventsPerPacket}"); return null; }
+        var changes = new TreeChange[count];
+        for (int i = 0; i < count; i++)
+        {
+            if (!(r.Byte(out byte kind) && r.Int(out int x) && r.Int(out int y) && r.Int(out int z) && r.UInt(out uint value)
+                && r.Float(out float height) && r.Double(out double time))) return null;
+            changes[i] = new TreeChange((TreeChangeKind)kind, x, y, z, value, height, time);
+            if (!changes[i].IsValid) { r.Fail("bad tree change"); return null; }
+        }
+        return changes;
     }
 
     private static void WriteItems(PacketWriter writer, IReadOnlyList<(ushort Block, int Count)> items)

@@ -53,7 +53,7 @@ public class GrowingTreeTests
     public void TheSameHistoryGivesTheSameTree()
     {
         var branch = ThickestBranch(GrowingTree.After(Species(), 7, 20)).Key;
-        GrowthCut[] cuts = [new(20, branch), new(30, 0, 1)];
+        GrowthEvent[] cuts = [new(20, branch), new(30, 0, 1)];
         Assert.Equal(GrowingTree.After(Species(), 7, 40, cuts).Fingerprint(), GrowingTree.After(Species(), 7, 40, cuts).Fingerprint());
 
         // Looking at the tree in between changes nothing.
@@ -62,7 +62,7 @@ public class GrowingTreeTests
         {
             watched.GrowTo(season);
             watched.Skeleton();
-            foreach (var cut in cuts) if (cut.Season == season) Assert.True(watched.Cut(cut));
+            foreach (var cut in cuts) if (cut.Season == season) Assert.True(watched.Apply(cut));
         }
         Assert.Equal(GrowingTree.After(Species(), 7, 40, cuts).Fingerprint(), watched.Fingerprint());
         Assert.NotEqual(GrowingTree.After(Species(), 8, 40).Fingerprint(), GrowingTree.After(Species(), 7, 40).Fingerprint());
@@ -82,8 +82,8 @@ public class GrowingTreeTests
         var tree = GrowingTree.After(Species(), 7, Full);
         var before = tree.Skeleton();
         var branch = ThickestBranch(tree);
-        Assert.True(tree.Cut(new GrowthCut(Full, branch.Key)));
-        Assert.False(tree.Cut(new GrowthCut(Full, branch.Key)), "It cannot be cut twice");
+        Assert.True(tree.Apply(new GrowthEvent(Full, branch.Key)));
+        Assert.False(tree.Apply(new GrowthEvent(Full, branch.Key)), "It cannot be cut twice");
         var after = tree.Skeleton();
         Assert.DoesNotContain(after.Branches, b => b.Key == branch.Key);
         Assert.True(after.Leaves.Count < before.Leaves.Count);
@@ -99,7 +99,7 @@ public class GrowingTreeTests
     public void AStumpSendsUpSeveralNewStems()
     {
         var tree = GrowingTree.After(Species(), 7, Full);
-        Assert.True(tree.Cut(new GrowthCut(Full, 0, 0.9f)));
+        Assert.True(tree.Apply(new GrowthEvent(Full, 0, 0.9f)));
         var stump = tree.Skeleton();
         Assert.Single(stump.Branches);
         Assert.Empty(stump.Leaves);

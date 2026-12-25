@@ -59,6 +59,8 @@ public sealed class TreeBranch
     /// <summary>Preorder index of this branch's last descendant (itself when it has none): the subtree is one index range.</summary>
     public int LastDescendant { get; internal set; }
     public float Length { get; init; }
+    /// <summary>Dead wood that has not fallen yet; it carries no leaves.</summary>
+    public bool Dead { get; init; }
 
     /// <summary>Wood volume of this branch alone (truncated cones), in cubic blocks.</summary>
     public float Volume
@@ -136,6 +138,19 @@ public sealed class TreeSkeleton
     {
         var tree = new TreeSkeleton { Species = species, Maturity = Math.Clamp(maturity, 0, TreeGrowth.MaxMaturity) };
         tree.Build(seed, removed);
+        tree.AddFruits(picked);
+        return tree;
+    }
+
+    /// <summary>A shape that was grown season by season (<see cref="Growth.GrowingTree"/>); branches come in preorder.</summary>
+    internal static TreeSkeleton Of(TreeSpecies species, float maturity, List<TreeBranch> branches, List<TreeLeaf> leaves, IReadOnlySet<uint>? picked)
+    {
+        var tree = new TreeSkeleton { Species = species, Maturity = maturity };
+        tree.Branches.AddRange(branches);
+        tree.Leaves.AddRange(leaves);
+        if (branches.Count == 0) return tree;
+        tree.Height = branches.Max(b => b.Points.Max(p => p.Y));
+        tree.Finish();
         tree.AddFruits(picked);
         return tree;
     }

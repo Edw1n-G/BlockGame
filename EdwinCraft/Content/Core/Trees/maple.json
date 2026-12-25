@@ -25,6 +25,8 @@
   "leafColor": [0.82, 0.34, 0.1],
   "barkColor": [0.86, 0.8, 0.76],
   "growMinutes": 45,
+  // How it grows season by season (docs/trees.md, "Growth rules"). The game still draws the fixed form above.
+  "growth": { "shootLength": 0.45, "supply": 380 },
   // Chance per 8x8 block cell to stand there, per biome.
   "biomes": {"autumn": 0.3}
 }

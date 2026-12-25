@@ -26,6 +26,7 @@ full-grown tree; the player is 1.8 tall. Out-of-range values are clamped.
 | `growMinutes` | real minutes (in loaded chunks) from sapling to full-grown |
 | `fruit`, `fruitPerHundredLeaves` | block that the fruit of a grown tree gives when its branch is cut (`core:apple`), and how many hang per hundred leaf clusters |
 | `fruitSize`, `fruitColor`, `fruitPieces` | width (m) and colour of a hanging fruit, and how many hang together as one (berries) |
+| `growth` | how the species grows season by season, see "Growth rules"; the game does not use it yet |
 | `biomes` | `{ "forest": 0.4, ... }` chance per cell (8×8 for trees, 4×4 for shrubs) to hold this species. At most 17 species have a picture for the distance (`PlantSprites.MaxCount`) |
 
 Shipped: oak (17 m), birch (15 m), spruce (21 m), pine (23 m, crown only at the top when old), acacia (9 m, flat crown), kapok (30 m) and fig (13 m) in jungles, willow (12 m, hanging branches), maple (15 m) and golden birch in autumn forests, cherry (8 m, in blossom), and as shrubs fern, dry bush and a bush (1.7 m, replaces the generator's leaf-block bushes when natural trees are on). Young trees keep branches lower on the trunk; the crown base rises to `crownBase` as they mature.
@@ -41,6 +42,37 @@ full size), not every tick.
 
 Trees in loaded regions grow on the fixed tick (`Forest.Update`); `EDWINCRAFT_TREE_GROWTH=<factor>` speeds this up
 for testing. A tree whose ground is gone topples; one whose tip reaches a solid block (a roof, an overhang) stops growing until it is cleared.
+
+## Growth rules (not used by the game yet)
+
+`Core/Vegetation/Growth` grows a tree from rules instead of a plan, as the next form of all trees. `Forest` and the
+renderer still use `TreeSkeleton.Grow`; only the preview shows the new shapes. A species takes part when its file has a
+`growth` object (`GrowthRules`; `{}` takes every default): oak, birch, maple and kapok so far. Conifers need a rule for
+whorls first.
+
+`GrowingTree` holds a tree as shoots, the pieces of wood between two buds. Each season (`growMinutes` / `seasons`):
+
+1. Leaves of the last `leafSeasons` shade what is below them (`ShadeGrid`); `crowding` takes the light from the sides, as
+   neighbours in a dense wood do.
+2. The light flows down to the root as strength, at most `supply`, and is shared out again: `lead` (young) to `leadOld`
+   (grown) is the share of the trunk's tip, `leadSide` that of a branch's tip.
+3. Buds with enough strength grow shoots, which bend to the light. A tip that has no room left renews its leaves.
+4. Wood thickens with the light that all leaves above it gathered (`ringArea`), so an old trunk still gets thicker.
+5. A branch with less light than its size needs (`shedding`), or too low on the trunk (`clearTrunk`), dies, stays bare for
+   a while (`TreeBranch.Dead`) and falls.
+6. Below a wound the sleeping buds wake up. So a cut branch is replaced, and a felled trunk leaves a stump that sends up
+   `stumpStems` new stems. A branch that grows back has a key of its own.
+
+A tree is its species, seed, crowding, number of seasons and list of cuts (`GrowthCut`): `GrowingTree.After` works out
+the same tree from them every time, so no shape has to be saved or sent. A small difference would grow into another
+tree, so everything that decides uses only arithmetic that is exact on every processor (`SteadyMath`: no `MathF.Sin`,
+`MathF.Pow`, `Vector3.Dot` or `Vector3.Cross`); a test compares a fingerprint on Windows and Linux.
+
+`EdwinCraft --tree-shot out.png --growth [--crowding 0..1] [--size 1800x4200]` draws three rows per species: grown in the
+open, with three branches cut when full-grown, and felled (0, 2, 6, 14 and 30 seasons later).
+
+Before the game can use it: a full-grown oak takes about 15 ms to work out (the fixed form 0.1 ms) and has about
+six times the triangles up close.
 
 ## Meshes and LODs
 

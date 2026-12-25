@@ -2,6 +2,7 @@ using System.Numerics;
 using EdwinCraft.Core.Characters;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Vegetation;
+using EdwinCraft.Core.Vegetation.Growth;
 using EdwinCraft.Graphics;
 using EdwinCraft.Input;
 using EdwinCraft.Player;
@@ -16,17 +17,18 @@ namespace EdwinCraft.States;
 /// Tree workbench without a world: <c>EdwinCraft --tree-shot file.png [--size WxH] [--detail n] [--seed n]</c> draws
 /// every species (one row each) at growth stages from sapling to old, with the player figure beside each tree for scale,
 /// writes the picture and exits. <c>--trees</c> shows the same rows live with wind, reloading the species files when
-/// they change (Esc quits).
+/// they change (Esc quits). With <c>--growth</c> it shows the species that have growth rules instead, three rows each: grown
+/// in the open, with three branches cut when full-grown, and felled.
 /// </summary>
 public sealed class TreePreview : IStates
 {
-    public sealed record PreviewOptions(string? ShotPath, int Width, int Height, int Detail, uint Seed);
+    public sealed record PreviewOptions(string? ShotPath, int Width, int Height, int Detail, uint Seed, bool Growth, float Crowding);
 
     public static PreviewOptions? Options { get; private set; }
 
     /// <summary>Growth stages shown left to right.</summary>
     public static readonly float[] Stages = [0.03f, 0.15f, 0.35f, 0.6f, 1f, 1.5f];
-    private const float Spacing = 15f;
+    private const float NarrowSpacing = 15f;
 
     private Gpu _gpu = null!;
     private HdrPostProcess _hdr = null!;
@@ -36,7 +38,7 @@ public sealed class TreePreview : IStates
     private TreeRenderer? _trees;
     private CharacterRenderer? _characters;
     private CharacterAnimator? _player;
-    private readonly List<(TreeBatchMesh Mesh, float Height)> _rows = [];
+    private readonly List<(TreeBatchMesh Mesh, float Height, float Spacing)> _rows = [];
     private int _frames;
     private float _time;
     private DateTime _lastWrite;
@@ -52,7 +54,8 @@ public sealed class TreePreview : IStates
             (width, height) = (pw, ph);
         int detail = int.TryParse(Value(args, "--detail"), out int d) ? d : 0;
         uint seed = uint.TryParse(Value(args, "--seed"), out uint s) ? s : 7;
-        Options = new(path, width, height, detail, seed);
+        float crowding = float.TryParse(Value(args, "--crowding"), System.Globalization.CultureInfo.InvariantCulture, out float c) ? Math.Clamp(c, 0, 1) : 0;
+        Options = new(path, width, height, detail, seed, args.Contains("--growth"), crowding);
         return true;
     }
 
@@ -97,7 +100,7 @@ public sealed class TreePreview : IStates
 
     private void Build()
     {
-        foreach (var (mesh, _) in _rows) _trees!.Delete(mesh);
+        foreach (var (mesh, _, _) in _rows) _trees!.Delete(mesh);
         _rows.Clear();
         _lastWrite = LastWrite();
         string folder = SpeciesFolder();
@@ -106,20 +109,41 @@ public sealed class TreePreview : IStates
         int detail = Options?.Detail ?? 0;
         foreach (var s in species)
         {
-            var vertices = new List<TreeVertex>();
-            var indices = new List<uint>();
-            float tallest = 0;
-            var line = new List<string>();
-            for (int i = 0; i < Stages.Length; i++)
-            {
-                var skeleton = TreeSkeleton.Grow(s, Options?.Seed ?? 7, Stages[i]);
-                tallest = MathF.Max(tallest, skeleton.Height);
-                TreeMesher.Build([new TreeMeshInput(skeleton, new Vector3(i * Spacing, 0, 0), (ushort)i)], detail, vertices, indices);
-                line.Add($"{Stages[i]:0.##}: {skeleton.Height:0.0} m, {skeleton.Trunk.Radii[1] * 2:0.00} m trunk, {TreeMesher.TriangleCount(skeleton, detail)} tris");
-            }
-            Console.WriteLine($"[Trees] {s.Name}: " + string.Join(" | ", line));
-            if (_trees!.Upload(Vector3.Zero, vertices, indices) is { } mesh) _rows.Add((mesh, tallest));
+            if (Options is not { Growth: true }) AddRow(s.Name, detail, Stages.Select(stage => TreeSkeleton.Grow(s, Options?.Seed ?? 7, stage)).ToList(), NarrowSpacing);
+            else if (s.Growth is { } rules) AddGrowthRows(s, rules, detail);
         }
+    }
+
+    private void AddGrowthRows(TreeSpecies species, GrowthRules rules, int detail)
+    {
+        uint seed = Options!.Seed;
+        float crowding = Options.Crowding, spacing = species.Height * 1.05f;
+        int full = rules.Seasons;
+        AddRow(species.Name + " grown", detail, new[] { 0.08f, 0.2f, 0.4f, 0.65f, 1, 1.8f }
+            .Select(stage => GrowingTree.After(species, seed, (int)(full * stage), crowding: crowding).Skeleton()).ToList(), spacing);
+
+        int[] later = [0, 2, 6, 14, 30];
+        var whole = GrowingTree.After(species, seed, full, crowding: crowding).Skeleton();
+        var cuts = whole.Branches.Where(b => b.Level == 1 && !b.Dead).OrderByDescending(b => b.Radii[0]).Take(3).Select(b => new GrowthCut(full, b.Key)).ToList();
+        AddRow(species.Name + " cut", detail, [whole, .. later.Select(t => GrowingTree.After(species, seed, full + t, cuts, crowding).Skeleton())], spacing);
+        AddRow(species.Name + " felled", detail, [whole, .. later.Select(t => GrowingTree.After(species, seed, full + t, [new GrowthCut(full, 0, 0.9f)], crowding).Skeleton())], spacing);
+    }
+
+    private void AddRow(string name, int detail, IReadOnlyList<TreeSkeleton> trees, float spacing)
+    {
+        var vertices = new List<TreeVertex>();
+        var indices = new List<uint>();
+        float tallest = 0;
+        var line = new List<string>();
+        for (int i = 0; i < trees.Count; i++)
+        {
+            var skeleton = trees[i];
+            tallest = MathF.Max(tallest, skeleton.Height);
+            TreeMesher.Build([new TreeMeshInput(skeleton, new Vector3(i * spacing, 0, 0), (ushort)i)], detail, vertices, indices);
+            line.Add($"{skeleton.Maturity:0.##}: {skeleton.Height:0.0} m, {skeleton.Trunk.Radii[1] * 2:0.00} m trunk, {TreeMesher.TriangleCount(skeleton, detail)} tris");
+        }
+        Console.WriteLine($"[Trees] {name}: " + string.Join(" | ", line));
+        if (_trees!.Upload(Vector3.Zero, vertices, indices) is { } mesh) _rows.Add((mesh, tallest, spacing));
     }
 
     public void Update(double delta)
@@ -156,15 +180,15 @@ public sealed class TreePreview : IStates
         _gpu.Clear(new(HdrPostProcess.ToLinear(new Vector3(0.55f, 0.7f, 0.86f)), 1));
         if (_rows.Count == 0 || _trees == null) return;
         int rowHeight = size.Y / _rows.Count;
-        float width = (Stages.Length - 1) * Spacing + 12;
         for (int row = 0; row < _rows.Count; row++)
         {
             _gpu.SetArea(0, row * rowHeight, (uint)size.X, (uint)rowHeight);
+            float spacing = _rows[row].Spacing, width = (Stages.Length - 1) * spacing + 12 + (spacing - NarrowSpacing) * 2;
             float aspect = (float)size.X / rowHeight;
             float fov = MathF.PI / 7;
             float fitHeight = MathF.Max(_rows[row].Height * 1.08f, width / aspect);
             float distance = fitHeight / 2 / MathF.Tan(fov / 2);
-            var center = new Vector3((Stages.Length - 1) * Spacing / 2, fitHeight / 2 - 0.5f, 0);
+            var center = new Vector3((Stages.Length - 1) * spacing / 2, fitHeight / 2 - 0.5f, 0);
             var eye = center + new Vector3(0, fitHeight * 0.05f, distance);
             var view = Matrix4x4.CreateLookAt(eye, center, Vector3.UnitY);
             var projection = DepthConvention.Reverse(Matrix4x4.CreatePerspectiveFieldOfView(fov, aspect, 0.5f, distance * 3));
@@ -174,7 +198,7 @@ public sealed class TreePreview : IStates
             {
                 var draws = new List<CharacterDraw>();
                 for (int i = 0; i < Stages.Length; i++)
-                    draws.Add(new CharacterDraw(_player.Model, new Vector3(i * Spacing + 3f, 0, 1.5f), -0.4f, _player.Pose));
+                    draws.Add(new CharacterDraw(_player.Model, new Vector3(i * spacing + MathF.Max(3f, spacing * 0.17f), 0, 1.5f), -0.4f, _player.Pose));
                 _characters.Draw(draws, eye, view, projection, SceneLight.Day, Vector3.Zero, 0, 0);
             }
         }
@@ -200,7 +224,7 @@ public sealed class TreePreview : IStates
         _lightWays = null;
         _lightGrid?.Dispose();
         _lightGrid = null;
-        foreach (var (mesh, _) in _rows) _trees?.Delete(mesh);
+        foreach (var (mesh, _, _) in _rows) _trees?.Delete(mesh);
         _rows.Clear();
         _trees?.Dispose();
         _characters?.Dispose();

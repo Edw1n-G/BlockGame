@@ -28,6 +28,11 @@ internal sealed class ChunkSight
         public readonly ChunkCoord Coord = coord;
         /// <summary>Cells one can look into, a row of 16 along z for each x * 16 + y; null until the chunk is loaded.</summary>
         public ushort[]? Open;
+        /// <summary>
+        /// Cells opened before <see cref="Open"/> was told. A chunk can be edited as soon as it is loaded, a moment before the
+        /// news of it gets here, which then knows nothing of the edit.
+        /// </summary>
+        public ushort[]? OpenedEarly;
         /// <summary>Those the flood reached; null for none.</summary>
         public ushort[]? Reached;
         public bool Touched, Wanted, Waiting;
@@ -120,10 +125,13 @@ internal sealed class ChunkSight
     /// <summary>Forgets a chunk and what it was made of.</summary>
     public void Remove(ChunkCoord coord) => _chunks.Remove(KeyOf(coord));
 
-    /// <summary>Tells what a chunk is made of once it is loaded; null for nothing but air.</summary>
+    /// <summary>Tells what a chunk is made of once it is loaded; null for nothing but air. Keeps the cells.</summary>
     public void Open(ChunkCoord coord, ushort[]? cells)
     {
         if (!_chunks.TryGetValue(KeyOf(coord), out var chunk)) return;
+        if (chunk.OpenedEarly is { } early && cells != null)
+            for (int row = 0; row < Rows; row++) cells[row] |= early[row];
+        chunk.OpenedEarly = null;
         chunk.Open = cells is null || cells.AsSpan().SequenceEqual(_all) ? _all : cells.AsSpan().SequenceEqual(_none) ? _none : cells;
         chunk.Reached = null;
         if (chunk.Touched) Enqueue(chunk);
@@ -135,8 +143,13 @@ internal sealed class ChunkSight
     /// </summary>
     public void OpenCell(ChunkCoord coord, int index)
     {
-        if (!_chunks.TryGetValue(KeyOf(coord), out var chunk) || chunk.Open is not { } open) return;
+        if (!_chunks.TryGetValue(KeyOf(coord), out var chunk)) return;
         int row = index >> 4, bit = 1 << (index & 15);
+        if (chunk.Open is not { } open)
+        {
+            (chunk.OpenedEarly ??= new ushort[Rows])[row] |= (ushort)bit;
+            return;
+        }
         if ((open[row] & bit) != 0) return;
         if (ReferenceEquals(open, _none)) chunk.Open = open = new ushort[Rows];
         open[row] |= (ushort)bit;

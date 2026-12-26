@@ -18,8 +18,10 @@ public static class TestHelpers
     public static async Task<bool> WaitUntil(Func<bool> condition, int timeoutMs = 10_000)
     {
         var sw = Stopwatch.StartNew();
-        while (!condition() && sw.ElapsedMilliseconds < timeoutMs)
+        while (sw.ElapsedMilliseconds < timeoutMs)
         {
+            // Asked only once: something seen for a moment counts, too.
+            if (condition()) return true;
             await Task.Delay(10, TestContext.Current.CancellationToken);
         }
 

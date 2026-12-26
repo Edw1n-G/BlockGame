@@ -32,7 +32,7 @@ public sealed class VisibleChunkLoader : IChunkLoader
     private readonly PriorityQueue<ChunkCoord, int> _waiting = new();
     private readonly HashSet<ChunkCoord> _loading = [];
     private ChunkCoord _center;
-    private volatile bool _hasWaiting;
+    private volatile bool _hasWaiting, _hasLoading;
 
     // What happened since the flood ran last; taken after the other lock, never before it, and only for a moment.
     private readonly object _newsGate = new();
@@ -60,6 +60,11 @@ public sealed class VisibleChunkLoader : IChunkLoader
 
     /// <summary>Whether the flood is running or about to.</summary>
     public bool IsBusy { get { lock (_newsGate) return _news || _running || _hasWaiting; } }
+
+    /// <summary>
+    /// Whether every chunk in view arrived, too. A chunk that got lost keeps this false, so only tests wait for it.
+    /// </summary>
+    internal bool HasAllInView { get { lock (_newsGate) return !(_news || _running || _hasWaiting || _hasLoading); } }
 
     /// <summary>Where the player's eyes are, in blocks. Cheap enough for every frame.</summary>
     public void LookFrom(int x, int y, int z)
@@ -162,7 +167,7 @@ public sealed class VisibleChunkLoader : IChunkLoader
             _loading.Add(coord);
             _loader.RequestChunk(coord);
         }
-        _hasWaiting = _waiting.Count > 0;
+        (_hasWaiting, _hasLoading) = (_waiting.Count > 0, _loading.Count > 0);
     }
 
     private void Update()

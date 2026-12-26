@@ -1,0 +1,13 @@
+{
+  "name": "Yellow Paint",
+  "tags": [
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    // Colors a map, see Map/paints.json.
+    "carriedOnly": true
+  },
+  "textures": {
+    "sides": "core:paint_yellow"
+  }
+}

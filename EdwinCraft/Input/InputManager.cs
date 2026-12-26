@@ -34,7 +34,7 @@ public enum Actions
     ToggleWireframe,
     ToggleChunkBorders,
     ToggleLodColors,
-    ToggleMinimap,
+    OpenMap,
     ToggleCrafting,
     OpenChat,
     ShowPlayers,

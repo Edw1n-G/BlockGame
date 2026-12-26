@@ -26,7 +26,6 @@
   "vignette": 0.8,
   "places": {
     "hotbar": { "anchor": "bottom", "x": 0, "y": -14 },
-    "minimap": { "anchor": "top_right", "x": -16, "y": 16 },
     "compass": { "anchor": "top", "x": 0, "y": 10 },
     "chat": { "anchor": "bottom_left", "x": 12, "y": -140 },
     "performance": { "anchor": "top_left", "x": 12, "y": 12 },

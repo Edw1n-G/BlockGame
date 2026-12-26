@@ -80,7 +80,7 @@ public class KeyBindingsTests
         var (input, keyboard, mouse) = Create();
         int calls = 0;
         var seen = new List<InputButton>();
-        input.SetActionBindings(Actions.ToggleMinimap, () => calls++);
+        input.SetActionBindings(Actions.OpenMap, () => calls++);
         input.RawInput = seen.Add;
         keyboard.PressKey(Key.W);
         input.KeyDown(keyboard, Key.M, 0);

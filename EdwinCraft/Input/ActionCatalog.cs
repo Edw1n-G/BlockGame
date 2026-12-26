@@ -16,7 +16,7 @@ public enum ActionCategory { Movement, Blocks, View, Window, Development, Mods }
 public sealed record ActionInfo(Actions Action, Key? Key, MouseButton? Mouse, string Label, ActionCategory Category, string? Hint = null,
     string? Name = null)
 {
-    /// <summary>What the player's settings call it: "ToggleMinimap", or "my_mod:open" for the key of a mod.</summary>
+    /// <summary>What the player's settings call it: "OpenMap", or "my_mod:open" for the key of a mod.</summary>
     public string Id { get; init; } = Action.ToString();
 }
 
@@ -53,7 +53,7 @@ public static class ActionCatalog
         new(Actions.ToggleInventory, Key.I, null, "action.inventory", ActionCategory.Blocks),
         new(Actions.ToggleGoals, Key.J, null, "action.goals", ActionCategory.View),
         new(Actions.TogglePlaces, Key.O, null, "action.places", ActionCategory.View),
-        new(Actions.ToggleMinimap, Key.M, null, "action.minimap", ActionCategory.View),
+        new(Actions.OpenMap, Key.M, null, "action.map", ActionCategory.View),
         new(Actions.Zoom, Key.C, null, "action.zoom", ActionCategory.View, "hint.hold"),
         new(Actions.ToggleThirdPerson, Key.F5, null, "action.third_person", ActionCategory.View),
         new(Actions.Screenshot, Key.F2, null, "action.screenshot", ActionCategory.View),

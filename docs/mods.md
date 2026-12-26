@@ -32,7 +32,7 @@ A mod is a folder with a `mod.json`. It adds content (blocks, recipes, structure
 
 ## Content
 
-The folders are those of `Content/Core` (see section 6 of [Documentation.md](../Documentation.md)): `Blocks`, `Textures`, `Recipes`, `Smelting`, `Goals`, `Structures`, `Caverns`, `Biomes`, `Characters`, `Trees`, `Sounds`, `Music`, `Text`. Block pictures must be as large as those of the game (32x32).
+The folders are those of `Content/Core` (see section 6 of [Documentation.md](../Documentation.md)): `Blocks`, `Textures`, `Recipes`, `Smelting`, `Goals`, `Map`, `Structures`, `Caverns`, `Biomes`, `Characters`, `Trees`, `Sounds`, `Music`, `Text`. Block pictures must be as large as those of the game (32x32).
 
 ## Changing other mods
 
@@ -64,7 +64,7 @@ A change that finds nothing (the other mod was updated) does no harm; the page "
 - `theme.json`: `colors` (`"#rrggbb"` or `"#rrggbbaa"`), `fonts` (files in `Ui/Fonts`), `sizes` of text in points, `pixel` (how many points a pixel of the pictures is wide), `frame_corner` (the part of `frame.png` that is not stretched, in its pixels), `grain` and `vignette` (0 to 1), and `places`: which part of the screen something sticks to (`top_left`, `top`, `top_right`, `left`, `center`, `right`, `bottom_left`, `bottom`, `bottom_right`) and how far it is moved from there.
 
   ```json
-  { "colors": { "title": "#3f8fd0" }, "places": { "minimap": { "anchor": "bottom_left", "x": 16, "y": -16 } } }
+  { "colors": { "title": "#3f8fd0" }, "places": { "chat": { "anchor": "top_left", "x": 16, "y": 16 } } }
   ```
 
 - Pictures of any size: `surface.png` (repeated behind menus), `frame.png` (its corners stay, its edges are stretched), `slot.png` and `slot_selected.png` (drawn 48 points wide), `highlight.png` (behind the chosen line), `title.png` (start menu, cut to fit the window), `vignette.png` and `grain.png` (repeated).

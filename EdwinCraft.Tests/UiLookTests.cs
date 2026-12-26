@@ -29,14 +29,14 @@ public sealed class UiLookTests : IDisposable
     {
         var own = UiLook.Load(ModSet.Load(ContentFolders.Root, new ModOptions()).Content);
         Write("blue/mod.json", """{ "id": "blue", "version": "1.0", "side": "client" }""");
-        Write("blue/Changes/core/Ui/theme.json", """{ "colors": { "title": "#3f8fd080" }, "places": { "minimap": { "anchor": "bottom_left", "x": 5 } } }""");
+        Write("blue/Changes/core/Ui/theme.json", """{ "colors": { "title": "#3f8fd080" }, "places": { "chat": { "anchor": "bottom_left", "x": 5 } } }""");
         File.Copy(UiLook.PictureOf(ContentFolders.Of(), "slot_selected"), Path.Combine(_mods, "blue/Changes/core/Ui/slot.png"));
         var set = Load();
         Assert.True(Assert.Single(set.Mods).Loaded);
         var look = UiLook.Load(set.Content);
         Assert.Equal(new UiColor(0x3f, 0x8f, 0xd0, 0x80), look.Colors.Title);
         Assert.Equal(own.Colors.Text, look.Colors.Text);
-        Assert.Equal(new UiPlace(UiAnchor.BottomLeft, 5, own.Places.Minimap.Y), look.Places.Minimap);
+        Assert.Equal(new UiPlace(UiAnchor.BottomLeft, 5, own.Places.Chat.Y), look.Places.Chat);
         Assert.StartsWith(_mods, UiLook.PictureOf(set.Content, "slot"));
         Assert.False(UiLook.PictureOf(set.Content, "frame").StartsWith(_mods));
     }

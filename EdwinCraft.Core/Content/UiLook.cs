@@ -128,7 +128,6 @@ public sealed record UiPlaces
 {
     /// <summary>The bar; hearts, food and tools go with it.</summary>
     public required UiPlace Hotbar { get; init; }
-    public required UiPlace Minimap { get; init; }
     public required UiPlace Compass { get; init; }
     public required UiPlace Chat { get; init; }
     /// <summary>What slows the game down and what helps.</summary>

@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using System.Diagnostics.Tracing;
 using System.Numerics;
+using EdwinCraft.Diagnostics;
 using Silk.NET.Core.Contexts;
 using Silk.NET.Vulkan;
 using Buffer = Silk.NET.Vulkan.Buffer;
@@ -68,6 +70,11 @@ public sealed unsafe class Gpu : IDisposable
     /// <summary>Textures by the sampler's name for shaders that were not given one of their own.</summary>
     public Dictionary<string, GpuTexture> SharedTextures { get; } = new(StringComparer.Ordinal);
 
+    // For flame graphs; both rest until a profiler listens.
+    private readonly ProfileEvents _profile = new();
+    private readonly GpuScopes _scopes;
+    private long _nextMemoryReport;
+
     /// <summary>What shaders can send rays at; null on a card without ray tracing.</summary>
     public RayScene? Rays { get; }
 
@@ -84,6 +91,7 @@ public sealed unsafe class Gpu : IDisposable
     {
         Device = new VulkanDevice(window);
         Memory = new GpuMemory(Device);
+        _scopes = new(() => new TimeStamps(this, GpuScopes.Slots), _profile.GpuPart, () => _profile.GpuFrame(FinishedFrame));
         _slots = [.. Enumerable.Range(0, FramesInFlight).Select(_ => CreateSlot())];
         _slot = _slots[0];
         if (window != null) _swapchain = new Swapchain(Device);
@@ -117,7 +125,41 @@ public sealed unsafe class Gpu : IDisposable
             Screen?.DisposeTextures();
             Screen = new RenderTarget(new GpuTexture(this, Format.R8G8B8A8Unorm, size.Item1, size.Item2, Sampling.Nearest, usage: ImageUsageFlags.ColorAttachmentBit), null);
         }
+        _scopes.BeginFrame("Frame", wanted: _profile.IsEnabled(EventLevel.Informational, ProfileEvents.Keywords.Gpu));
         SetTarget(Screen);
+    }
+
+    /// <summary>
+    /// Measures what is recorded until the result is disposed, as a part of the part around it, when a flame graph is
+    /// being recorded. The rest of the time it costs nothing.
+    /// </summary>
+    internal GpuScopes.Part Measure(string name) => _scopes.Begin(name);
+
+    /// <summary>Splits up the memory of a class in the flame graph, by its name: parts and their bytes.</summary>
+    internal Dictionary<string, Func<IEnumerable<(string Part, long Bytes)>>> MemoryParts { get; } = new(StringComparer.Ordinal);
+
+    private void ReportMemory()
+    {
+        if (!_profile.IsEnabled(EventLevel.Informational, ProfileEvents.Keywords.Memory) || Stopwatch.GetTimestamp() < _nextMemoryReport) return;
+        _nextMemoryReport = Stopwatch.GetTimestamp() + Stopwatch.Frequency;
+        foreach (var use in Memory.Uses)
+        {
+            if (use.Bytes == 0) continue;
+            string path = $"{(use.OnCard ? "Card" : "Shared")}/{use.Owner}/{use.What}";
+            long rest = (long)use.Bytes;
+            if (use.OnCard && MemoryParts.TryGetValue(use.Owner, out var parts))
+                foreach (var (part, bytes) in parts())
+                {
+                    if (bytes <= 0) continue;
+                    _profile.GpuMemory($"{path}/{part}", bytes, 1);
+                    rest -= bytes;
+                }
+            if (rest > 0) _profile.GpuMemory(path, rest, use.Count);
+        }
+        _profile.GpuMemory("Card/Free in shared blocks", (long)Memory.FreeInBlocks(onCard: true), 1);
+        _profile.GpuMemory("Shared/Free in shared blocks", (long)Memory.FreeInBlocks(onCard: false), 1);
+        _profile.ProcessMemory(Environment.WorkingSet, GC.GetGCMemoryInfo(GCKind.Any).TotalCommittedBytes);
+        _profile.GpuMemoryDone(Device.Description, Device.HasOwnMemory, (long)(Memory.ProcessBytes() ?? 0));
     }
 
     /// <summary>The most samples per pixel the card has that are no more than asked for.</summary>
@@ -134,6 +176,7 @@ public sealed unsafe class Gpu : IDisposable
     /// <summary>Sends the frame off and shows its picture in the window.</summary>
     public void EndFrame()
     {
+        ReportMemory();
         FinishDrawing();
         Record(); // Also when nothing was drawn: the frame whose semaphore is used again must be done.
         long start = Stopwatch.GetTimestamp();
@@ -141,17 +184,21 @@ public sealed unsafe class Gpu : IDisposable
         WaitedTicks += Stopwatch.GetTimestamp() - start;
         if (!show)
         {
+            _scopes.EndFrame();
             Submit(show: false);
             return;
         }
         var commands = Record();
+        var toWindow = _scopes.Begin("Copy to window");
         Barrier();
         SwapchainBarrier(ImageLayout.Undefined, ImageLayout.TransferDstOptimal);
         var region = new ImageBlit { SrcSubresource = Screen.Color.Level(0, 0, 1), DstSubresource = new(ImageAspectFlags.ColorBit, 0, 0, 1) };
         region.SrcOffsets[1] = new((int)Screen.Width, (int)Screen.Height, 1);
-        region.DstOffsets[1] = new((int)_swapchain.Size.Width, (int)_swapchain.Size.Height, 1);
-        Vk.CmdBlitImage(commands, Screen.Color.Handle, ImageLayout.General, _swapchain!.Image, ImageLayout.TransferDstOptimal, 1, &region, Filter.Nearest);
+        region.DstOffsets[1] = new((int)_swapchain!.Size.Width, (int)_swapchain!.Size.Height, 1);
+        Vk.CmdBlitImage(commands, Screen.Color.Handle, ImageLayout.General, _swapchain.Image, ImageLayout.TransferDstOptimal, 1, &region, Filter.Nearest);
         SwapchainBarrier(ImageLayout.TransferDstOptimal, ImageLayout.PresentSrcKhr);
+        toWindow.Dispose();
+        _scopes.EndFrame();
         Submit(show: true);
         start = Stopwatch.GetTimestamp();
         _swapchain.Present();
@@ -550,6 +597,8 @@ public sealed unsafe class Gpu : IDisposable
         _target = null;
         Screen?.DisposeTextures();
         Rays?.Dispose();
+        _scopes.Dispose();
+        _profile.Dispose();
         foreach (var slot in _slots) slot.Uploads.Dispose();
         while (_slots.FirstOrDefault(s => s.After.Count > 0) is { } slot)
         {

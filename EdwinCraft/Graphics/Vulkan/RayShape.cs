@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Silk.NET.Vulkan;
 
 namespace EdwinCraft.Graphics.Vulkan;
@@ -14,6 +15,7 @@ public readonly record struct RayTriangles(BufferSlice Vertices, uint Stride, ui
 public sealed unsafe class RayShape : IDisposable
 {
     private readonly Gpu _gpu;
+    private readonly string _madeIn;
     private GpuBuffer _storage;
     private AccelerationStructureKHR _handle;
 
@@ -23,10 +25,10 @@ public sealed unsafe class RayShape : IDisposable
     internal int KeptAt { get; set; } = -1;
     internal bool IsDisposed => _handle.Handle == 0;
 
-    private RayShape(Gpu gpu, ulong size)
+    private RayShape(Gpu gpu, ulong size, string madeIn)
     {
-        _gpu = gpu;
-        _storage = new(gpu, size);
+        (_gpu, _madeIn) = (gpu, madeIn);
+        _storage = new(gpu, size, madeIn);
         (_handle, Address) = RayBuild.Create(gpu, _storage, AccelerationStructureTypeKHR.BottomLevelKhr);
     }
 
@@ -34,7 +36,7 @@ public sealed unsafe class RayShape : IDisposable
     public static RayShape Build(Gpu gpu, params ReadOnlySpan<RayTriangles> parts) => BuildAll(gpu, [parts.ToArray()])[0];
 
     /// <summary>Builds several shapes at once, which the card can do side by side.</summary>
-    public static RayShape[] BuildAll(Gpu gpu, IReadOnlyList<RayTriangles[]> shapes)
+    public static RayShape[] BuildAll(Gpu gpu, IReadOnlyList<RayTriangles[]> shapes, [CallerFilePath] string madeIn = "")
     {
         var built = new RayShape[shapes.Count];
         if (built.Length == 0) return built;
@@ -62,7 +64,7 @@ public sealed unsafe class RayShape : IDisposable
                     range[next] = new(count[next] = parts[p].IndexCount / 3);
                 }
                 var sizes = RayBuild.Measure(gpu, builds[i], own);
-                built[i] = new(gpu, sizes.AccelerationStructureSize);
+                built[i] = new(gpu, sizes.AccelerationStructureSize, madeIn);
                 builds[i].DstAccelerationStructure = built[i]._handle;
                 scratch[i] = scratchBytes;
                 scratchBytes += RayBuild.AlignScratch(sizes.BuildScratchSize);
@@ -92,7 +94,7 @@ public sealed unsafe class RayShape : IDisposable
     /// <summary>Moves the shape to memory of its real size.</summary>
     internal void Compact(ulong size)
     {
-        var storage = new GpuBuffer(_gpu, size);
+        var storage = new GpuBuffer(_gpu, size, _madeIn);
         var (handle, address) = RayBuild.Create(_gpu, storage, AccelerationStructureTypeKHR.BottomLevelKhr);
         var info = new CopyAccelerationStructureInfoKHR
         {

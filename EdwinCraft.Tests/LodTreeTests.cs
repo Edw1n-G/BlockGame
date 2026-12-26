@@ -239,9 +239,9 @@ public class LodTreeTests
             var chunk = generator.GenerateSmoothChunk(node);
             if (!chunk.IsUniform) continue;
             uniform++;
-            Assert.Empty(chunk.SmoothTriangles);
+            Assert.True(chunk.SmoothTriangles.Count == 0);
             LodTree.Children(node, children);
-            foreach (var child in children) Assert.Empty(generator.GenerateSmoothChunk(child).SmoothTriangles);
+            foreach (var child in children) Assert.True(generator.GenerateSmoothChunk(child).SmoothTriangles.Count == 0);
         }
         Assert.True(uniform > 0);
     }

@@ -107,7 +107,7 @@ public class SurfaceNetsTests : EngineTestBase
         Assert.NotNull(surface);
         Assert.True(surface.IsSmooth);
         Assert.Null(surface.Blocks);
-        Assert.NotEmpty(surface.SmoothTriangles);
+        Assert.True(surface.SmoothTriangles.Count > 0);
         Assert.Equal(0, surface.SmoothTriangles.Count % SurfaceNets.WordsPerQuad);
 
         Provider.Chunkdata[surface.Coord] = surface;

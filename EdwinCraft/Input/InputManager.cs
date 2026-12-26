@@ -34,7 +34,7 @@ public enum Actions
     ToggleWireframe,
     ToggleChunkBorders,
     ToggleLodColors,
-    ToggleMinimap,
+    OpenMap,
     ToggleCrafting,
     OpenChat,
     ShowPlayers,
@@ -145,6 +145,9 @@ public class InputManager
 
     /// <summary>Whether a Shift key is held. For menus: the Egui package does not pass it on with clicks.</summary>
     public bool IsShiftHeld => Enabled && (IsDown(Key.ShiftLeft) || IsDown(Key.ShiftRight));
+
+    /// <summary>The same for the Ctrl keys.</summary>
+    public bool IsControlHeld => Enabled && (IsDown(Key.ControlLeft) || IsDown(Key.ControlRight));
 
     private bool IsDown(InputButton button) =>
         button.Key is { } key ? _keyboard?.IsKeyPressed(key) == true

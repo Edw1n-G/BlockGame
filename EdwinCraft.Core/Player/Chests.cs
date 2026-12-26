@@ -8,7 +8,8 @@ namespace EdwinCraft.Core.Player;
 /// it is empty, so the same things are never found twice.
 /// </summary>
 /// <param name="found">Contents of an untouched chest at a canonical position; null for one that a player placed.</param>
-public sealed class Chests(Func<int, int, int, IReadOnlyList<(ushort Block, int Count)>?>? found = null)
+/// <param name="rules">The sizes of the items.</param>
+public sealed class Chests(Func<int, int, int, IReadOnlyList<(ushort Block, int Count)>?>? found = null, ItemRules? rules = null)
 {
     private readonly Dictionary<(int X, int Y, int Z), Inventory> _contents = new();
 
@@ -17,21 +18,37 @@ public sealed class Chests(Func<int, int, int, IReadOnlyList<(ushort Block, int 
     {
         var cell = Cell(x, y, z);
         if (_contents.TryGetValue(cell, out var contents)) return contents;
-        contents = new Inventory();
+        contents = NewContents();
         foreach (var (block, count) in found?.Invoke(cell.X, cell.Y, cell.Z) ?? []) contents.Add(block, count);
         return _contents[cell] = contents;
     }
 
-    /// <summary>Puts blocks in; returns how many had room.</summary>
-    public int Put(int x, int y, int z, ushort block, int amount) => Move(null, At(x, y, z), block, amount);
+    /// <summary>An empty chest.</summary>
+    public Inventory NewContents() => new(rules);
 
-    /// <summary>Takes up to <paramref name="amount"/> blocks out; returns how many there were.</summary>
-    public int Take(int x, int y, int z, ushort block, int amount)
+    /// <summary>
+    /// Moves something between a player and a chest, for the local game and for a server: <paramref name="amount"/> items into
+    /// it when positive, out of it when negative. Returns what the player gets: what was taken out, what found no room, or
+    /// the other item that had to make room.
+    /// </summary>
+    /// <param name="slot">The slot in the chest; null for any.</param>
+    public static ItemStack Move(Inventory chest, ushort block, int amount, int? slot)
     {
-        var contents = At(x, y, z);
-        int taken = Math.Clamp(amount, 0, contents.Count(block));
-        return taken > 0 && contents.TryTake(block, taken) ? taken : 0;
+        if (block == 0 || amount == 0) return default;
+        if (amount > 0)
+        {
+            var stack = new ItemStack(block, amount);
+            if (slot is { } into) return chest.PutAt(into, stack);
+            int left = amount - chest.Fill(block, amount);
+            return left == 0 ? default : stack with { Count = left };
+        }
+        if (slot is { } from) return from >= 0 && from < chest.Slots.Count && chest.Slots[from].Item == block ? chest.TakeAt(from, -amount) : default;
+        int taken = Math.Min(-amount, chest.Count(block));
+        return taken > 0 && chest.TryTake(block, taken) ? new ItemStack(block, taken) : default;
     }
+
+    /// <summary>Puts blocks in; returns how many had room.</summary>
+    public int Put(int x, int y, int z, ushort block, int amount) => At(x, y, z).Fill(block, amount);
 
     /// <summary>Takes everything out, for a chest that is broken.</summary>
     public IReadOnlyList<(ushort Block, int Count)> Empty(int x, int y, int z)
@@ -40,18 +57,6 @@ public sealed class Chests(Func<int, int, int, IReadOnlyList<(ushort Block, int 
         var all = contents.Items;
         contents.Clear();
         return all;
-    }
-
-    /// <summary>Moves blocks between two inventories, as many as there are and have room; returns how many. Null has no end of them. The slots are where to take them from and put them first, if that is possible.</summary>
-    public static int Move(Inventory? from, Inventory to, ushort block, int amount, int? fromSlot = null, int? toSlot = null)
-    {
-        if (block == 0) return 0;
-        int moved = Math.Min(amount, Inventory.MaxCount - to.Count(block));
-        if (from != null) moved = Math.Min(moved, from.Count(block));
-        if (moved <= 0) return 0;
-        from?.TryTake(block, moved, fromSlot);
-        to.Add(block, moved, toSlot);
-        return moved;
     }
 
     /// <summary>The chests worth saving: those with something in them, and the found ones that were emptied.</summary>

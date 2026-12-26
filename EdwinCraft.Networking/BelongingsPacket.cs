@@ -2,8 +2,18 @@ using EdwinCraft.Core.Player;
 
 namespace EdwinCraft.Networking;
 
-/// <summary>One inventory slot on the wire.</summary>
-public readonly record struct WireStack(ushort Slot, ushort Item, ushort Count);
+/// <summary>One slot of an inventory or a chest on the wire.</summary>
+public readonly record struct WireStack(ushort Slot, ushort Item, ushort Count)
+{
+    /// <summary>What lies in the slots of an inventory.</summary>
+    public static IReadOnlyList<WireStack> Of(Inventory inventory)
+    {
+        var stacks = new List<WireStack>();
+        for (int slot = 0; slot < inventory.Slots.Count; slot++)
+            if (inventory.Slots[slot] is { IsEmpty: false } stack) stacks.Add(new((ushort)slot, stack.Item, (ushort)stack.Count));
+        return stacks;
+    }
+}
 
 /// <summary>How often the tool in use of one kind was used (<see cref="ToolWear"/>).</summary>
 public readonly record struct WireWear(ushort Item, ushort Uses);

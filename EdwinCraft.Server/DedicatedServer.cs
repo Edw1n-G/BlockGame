@@ -96,7 +96,7 @@ public sealed class DedicatedServer : IDisposable
         if (registry.GetRoleBlock(BlockRoles.Chest) is var chest and not 0)
         {
             var structures = _session.TerrainGenerator.Structures;
-            Replication.EnableChests(new Chests((x, y, z) => structures?.LootAt(x, y, z, chest)), _terrain.GetBlock, chest, registry.BlockCount,
+            Replication.EnableChests(new Chests((x, y, z) => structures?.LootAt(x, y, z, chest), registry.ItemRules), _terrain.GetBlock, chest, registry.BlockCount,
                 (registry.GetRoleBlock(BlockRoles.Furnace), registry.GetRoleBlock(BlockRoles.FurnaceLit)), Smelting.Load(registry));
         }
         _registry = registry;

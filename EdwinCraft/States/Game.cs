@@ -58,7 +58,6 @@ public class Game : IStates, IGameHost
 
     private Renderer _playerRenderer = null!;
     private HdrPostProcess? _hdr;
-    private RetroPostProcess? _retro; // Created on first use of the PS1 look.
     private ChunkProvider _chunkProvider = null!;
     private ChunkRequestor _chunkRequestor = null!;
     private VisibleChunkLoader _visibleChunks = null!;
@@ -237,7 +236,8 @@ public class Game : IStates, IGameHost
             FromFeatures = _features?.PauseEntries ?? []
         };
         _uiManager = new UIManager(_context, _chunkRequestor, _hud, _inputManager.Bindings, _pages, pauseMenu,
-            new HotbarActions(_player.SelectSlot, block => _player.Choose(block), () => _inputManager.IsShiftHeld), _app.Overlays, time => _clock.TimeOfDay = time, _features?.Display);
+            new HotbarActions(_player.SelectSlot, block => _player.Choose(block), () => _inputManager.IsShiftHeld, () => _inputManager.IsControlHeld,
+                () => _player.ToDrop.Enqueue((_player.Inventory.TakeHand(), true))), _app.Overlays, time => _clock.TimeOfDay = time, _features?.Display);
 
         // Request the initial chunk selection around the player.
         LookAround();
@@ -254,7 +254,6 @@ public class Game : IStates, IGameHost
         _inputManager.SetActionBindings(Actions.ToggleWireframe, () => _playerRenderer.Wireframe = !_playerRenderer.Wireframe);
         _inputManager.SetActionBindings(Actions.ToggleChunkBorders, () => _playerRenderer.ChunkBorders = !_playerRenderer.ChunkBorders);
         _inputManager.SetActionBindings(Actions.ToggleLodColors, () => _playerRenderer.LodColors = !_playerRenderer.LodColors);
-        _inputManager.SetActionBindings(Actions.ToggleMinimap, () => _app.Overlays.Minimap = !_app.Overlays.Minimap);
         _inputManager.SetActionBindings(Actions.ToggleCrafting, ToggleCrafting);
         _inputManager.SetActionBindings(Actions.OpenChat, OpenChat);
         _inputManager.SetActionBindings(Actions.ToggleInventory, ToggleInventory);
@@ -345,11 +344,7 @@ public class Game : IStates, IGameHost
                 ushort lava = _context.BlockRegistry.GetRoleBlock(BlockRoles.Lava);
                 _playerRenderer.CameraInLava = lava != 0 && _context.World.GetBlockAt(ex, ey, ez) == lava;
             }
-            var window = _app.Window.FramebufferSize;
-            bool retro = _context.Settings.RetroLook && _benchmark == null;
-            if (retro) (_retro ??= new RetroPostProcess(_gpu)).Begin(window.X, window.Y);
-            else (_hdr ??= new HdrPostProcess(_gpu)).Begin(_context.Settings.RenderScale);
-            _playerRenderer.VertexSnapGrid = retro ? RetroPostProcess.SnapGrid(RetroPostProcess.SceneSize(window.X, window.Y)) : System.Numerics.Vector2.Zero;
+            (_hdr ??= new HdrPostProcess(_gpu)).Begin(_context.Settings.RenderScale);
             _playerRenderer.Clear();
             if (_benchmark == null)
             {
@@ -365,8 +360,7 @@ public class Game : IStates, IGameHost
                 _playerRenderer.MiningProgress = _player.Mining.Target == _aimBlock ? _player.Mining.Progress : 0;
             }
             _playerRenderer.Render();
-            if (retro) _retro!.End();
-            else _hdr!.End(_context.Settings.Glow);
+            _hdr.End(_context.Settings.Glow);
         }
         finally { _benchmark?.EndGpuFrame(); }
 
@@ -577,6 +571,7 @@ public class Game : IStates, IGameHost
         if (_craftingOpen || _systems.Exists(system => system.HasMenu)) { TogglePause(); return; }
         if (_benchmark != null || !_player.IsWalking || _paused && !_inventoryOpen) return;
         _craftingOpen = true;
+        _player.Inventory.PutAway();
         var eye = _playerCamera.Position;
         _hud.Stations = Crafting.StationsNear((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z), _recipes, _context.World.GetBlockAt);
         _inventoryOpen = false;
@@ -671,6 +666,7 @@ public class Game : IStates, IGameHost
             _craftingOpen = false;
             _inventoryOpen = false;
             foreach (var system in _systems) system.CloseMenu();
+            _player.Inventory.PutAway();
         }
         _player.InteractionEnabled = !_paused;
         if (_paused) _inputManager.UnlockMouse();
@@ -741,8 +737,6 @@ public class Game : IStates, IGameHost
             _density = null;
             _hdr?.Dispose();
             _hdr = null;
-            _retro?.Dispose();
-            _retro = null;
             _aimedBlock = null; _aimBlock = _describedAim = null; _describedAimId = 0;
         }
         _exited = _resources?.TryShutdown() ?? true;

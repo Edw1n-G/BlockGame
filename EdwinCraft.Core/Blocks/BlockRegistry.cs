@@ -37,6 +37,7 @@ public class BlockRegistry : IDisposable
         public Slab? Slab { get; init; }
         public Stairs? Stairs { get; init; }
         public Tool? Tool { get; init; }
+        public ItemShape Item { get; init; } = new(1, 1, ItemShape.DefaultStack);
         public bool CarriedOnly { get; init; }
         public bool Layered { get; init; }
         public float Pace { get; init; } = 1;
@@ -253,6 +254,18 @@ public class BlockRegistry : IDisposable
             return _tools ??= _definitions.Where(d => d.Tool != null).Select(d => d.Tool!).ToArray();
         }
     }
+
+    /// <summary>The room an item takes in a backpack or a chest.</summary>
+    public ItemShape ItemShapeOf(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].Item : new ItemShape(1, 1, ItemShape.DefaultStack);
+    }
+
+    private Player.ItemRules? _itemRules;
+    /// <summary>What inventories have to know: sizes, what the bar takes, and a place for every kind of tool there is, mods' included.</summary>
+    public Player.ItemRules ItemRules => _itemRules ??= new(ItemShapeOf, CanHold,
+        [.. Tools.Select(tool => tool.Kind).Distinct().Order(StringComparer.Ordinal)], id => Tools.FirstOrDefault(tool => tool.Id == id)?.Kind);
 
     /// <summary>Whether an ID can stand in the world: it is known and neither a <see cref="Tool"/> nor a material like an ingot (<c>properties.carriedOnly</c>). Air can, since that is how a block is broken.</summary>
     public bool CanStand(ushort blockId)
@@ -494,7 +507,7 @@ public class BlockRegistry : IDisposable
     /// <summary>Whether the item is a bucket, full or empty.</summary>
     public bool IsBucket(ushort blockId) => blockId != 0 && (FullBuckets.ContainsKey(blockId) || FullBuckets.Values.Any(b => b.Empty == blockId));
 
-    /// <summary>Whether a player can have it in the hand: what can stand in the world, and buckets. Tools work from the backpack.</summary>
+    /// <summary>Whether a player can have it in the hand: what can stand in the world, and buckets. Tools work from their equipment place.</summary>
     public bool CanHold(ushort blockId) => CanStand(blockId) || IsBucket(blockId);
 
     /// <summary>What an empty bucket becomes with a fluid in it; 0 when it cannot hold that.</summary>
@@ -700,6 +713,7 @@ public class BlockRegistry : IDisposable
                 Wobble = Math.Clamp(block.Properties?.Wobble ?? 0, 0, MaxWobble),
                 Ore = block.Ore == null ? null : OreVein.From(id, blockId, block.Ore, fullPath),
                 Tool = block.Properties?.Tool is { } tool ? Tool.From(id, tool, fullPath) : null,
+                Item = ItemShape.From(block.Properties?.Item, block.Properties?.Tool != null, fullPath),
                 CarriedOnly = block.Properties?.CarriedOnly == true || block.Properties?.Tool != null
             });
 

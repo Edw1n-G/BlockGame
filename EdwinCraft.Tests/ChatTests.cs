@@ -70,7 +70,7 @@ public class ChatTests
         var keyboard = new FakeKeyboard();
         input.InitializeDevices(keyboard, null);
         int maps = 0, done = 0;
-        input.SetActionBindings(Actions.ToggleMinimap, () => maps++);
+        input.SetActionBindings(Actions.OpenMap, () => maps++);
         var sent = new List<string>();
         var chat = new Chat(input, text => { sent.Add(text); return text != "weg"; });
         chat.Done += () => { done++; chat.Close(); };

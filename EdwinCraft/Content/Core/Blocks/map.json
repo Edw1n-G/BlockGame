@@ -1,0 +1,21 @@
+{
+  "name": "Map",
+  "tags": [
+    "tag:block",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "item": { "width": 2, "height": 2, "stack": 5 },
+    "hardness": 0.1,
+    "isSolid": false,
+    "isTransparent": true,
+    "small": true,
+    "falls": true,
+    "sound": "leaves"
+  },
+  "textures": {
+    "top": "core:map_top",
+    "bottom": "core:map",
+    "sides": "core:map"
+  }
+}

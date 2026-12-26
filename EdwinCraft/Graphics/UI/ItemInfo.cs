@@ -23,6 +23,7 @@ internal sealed class ItemInfo(BlockRegistry registry, HudState hud)
         if (registry.GetFuel(item) is > 0 and var fuel) lines.Add(T("item.fuel", fuel));
         if (registry.Tools.FirstOrDefault(tool => registry.HasTag(item, tool.MineableTag)) is { } helps)
             lines.Add(T(KeyFor("item.mined_with", helps.Kind)));
+        if (registry.GetBlockName(item) is { } name && All.ContainsKey($"item.hint.{name}")) lines.Add(T($"item.hint.{name}"));
         return lines;
     }
 

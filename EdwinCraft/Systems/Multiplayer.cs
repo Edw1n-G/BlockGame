@@ -184,9 +184,9 @@ public sealed class Multiplayer : IGameFeature
     public event Action<ChestContentsPacket>? ChestAnswered;
 
     /// <summary>Asks the server to move blocks into (positive) or out of a chest, or only what is in it; false once the connection ended.</summary>
-    public bool SendChest(int x, int y, int z, ushort block, short amount) =>
+    public bool SendChest(int x, int y, int z, ushort block, short amount, int? slot = null) =>
         !_ended && _replication.Network.Welcome is { } welcome &&
-        _replication.Network.Send(new ChestMovePacket(welcome.ConnectionGeneration, x, y, z, block, amount)) == SendResult.Sent;
+        _replication.Network.Send(new ChestMovePacket(welcome.ConnectionGeneration, x, y, z, block, amount, (ushort)(slot ?? ChestMovePacket.AnySlot))) == SendResult.Sent;
 
     /// <summary>Raised once after joining, with what the server kept for this player.</summary>
     public event Action<BelongingsPacket>? BelongingsReceived;

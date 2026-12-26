@@ -22,19 +22,23 @@ public sealed class ChestTests : IDisposable
     {
         var chests = new Chests();
         Assert.Equal(990, chests.Put(1, 2, 3, Apple, 990));
-        Assert.Equal(9, chests.Put(1, 2, 3, Apple, 20));
+        Assert.Equal(20, chests.Put(1, 2, 3, Apple, 20));
         Assert.Equal(0, chests.Put(1, 2, 3, 0, 20));
-        Assert.Equal(0, chests.Take(1, 2, 3, Stone, 5));
-        Assert.Equal(0, chests.Take(1, 2, 3, Apple, -5));
-        Assert.Equal(999, chests.Take(1, 2, 3, Apple, 2000));
-        Assert.Empty(chests.At(1, 2, 3).Items);
+        var chest = chests.At(1, 2, 3);
+        Assert.Equal(default, Chests.Move(chest, Stone, -5, null));
+        Assert.Equal(new ItemStack(Apple, 1010), Chests.Move(chest, Apple, -2000, null));
+        Assert.Empty(chest.Items);
 
-        var from = new Inventory();
-        var to = new Inventory();
-        from.Add(Apple, 10);
-        to.Add(Apple, 995);
-        Assert.Equal(4, Chests.Move(from, to, Apple, 10));
-        Assert.Equal((6, 999), (from.Count(Apple), to.Count(Apple)));
+        // Into a certain slot, on top of the same, in exchange for something else, and out of it.
+        Assert.Equal(default, Chests.Move(chest, Apple, 990, 7));
+        Assert.Equal(new ItemStack(Apple, 1), Chests.Move(chest, Apple, 10, 7));
+        Assert.Equal(new ItemStack(Apple, 999), Chests.Move(chest, Stone, 5, 7));
+        Assert.Equal(default, Chests.Move(chest, Apple, -1, 7));
+        Assert.Equal(new ItemStack(Stone, 5), Chests.Move(chest, Stone, -9, 7));
+        Assert.Equal(new ItemStack(Stone, 5), Chests.Move(chest, Stone, 5, 60));
+        // A full one gives back what has no room.
+        for (ushort id = 100; id < 100 + Inventory.GridCells; id++) Assert.Equal(default, Chests.Move(chest, id, 1, null));
+        Assert.Equal(new ItemStack(Stone, 5), Chests.Move(chest, Stone, 5, null));
     }
 
     [Fact]
@@ -137,14 +141,14 @@ public sealed class ChestTests : IDisposable
                 server.Update(1 / 60.0);
             }
         }
-        void Send(int who, int x, ushort block, short amount) =>
-            clients[who].Client.Network.Send(new ChestMovePacket(clients[who].Client.Network.Welcome!.ConnectionGeneration, x, 0, 0, block, amount));
+        void Send(int who, int x, ushort block, short amount, ushort slot = ChestMovePacket.AnySlot) =>
+            clients[who].Client.Network.Send(new ChestMovePacket(clients[who].Client.Network.Welcome!.ConnectionGeneration, x, 0, 0, block, amount, slot));
         Run();
 
         Send(0, 2, 0, 0);
         Send(1, 2, 0, 0);
         Run();
-        foreach (var (_, answers) in clients) Assert.Equal([(Apple, 5)], Assert.Single(answers).Contents);
+        foreach (var (_, answers) in clients) Assert.Equal([new WireStack(0, Apple, 5)], Assert.Single(answers).Contents);
 
         // Both take four of five at once.
         Send(0, 2, Apple, -4);
@@ -166,7 +170,14 @@ public sealed class ChestTests : IDisposable
         // The one who breaks it gets what is in it; the other sees it empty.
         Send(1, 2, Stone, 9);
         Run();
-        Assert.Equal([(Stone, 9)], clients[0].Answers[^1].Contents);
+        Assert.Equal([new WireStack(0, Stone, 9)], clients[0].Answers[^1].Contents);
+        // Something else in its place comes back in exchange.
+        Send(1, 2, Apple, 2, 0);
+        Run();
+        Assert.Equal([(Stone, 9)], clients[1].Answers[^1].Given);
+        Send(1, 2, Stone, 9, 0);
+        Run();
+        Assert.Equal([(Apple, 2)], clients[1].Answers[^1].Given);
         clients[0].Client.Network.Send(new BlockEditsPacket(clients[0].Client.Network.Welcome!.ConnectionGeneration, [new BlockChange(2, 0, 0, 0)]));
         Run();
         Assert.Equal([(Stone, 9)], clients[0].Answers.SelectMany(a => a.Given));
@@ -178,13 +189,13 @@ public sealed class ChestTests : IDisposable
     [Fact]
     public void ChestPacketsSurviveTheWireAndBrokenOnesAreRefused()
     {
-        var move = new ChestMovePacket(7, -1, 2, 3, Apple, -999);
+        var move = new ChestMovePacket(7, -1, 2, 3, Apple, -999, 17);
         Assert.True(PacketCodec.TryDecode(PacketCodec.Encode(move), out var packet, out _));
         Assert.Equal(move, packet);
-        byte[] bytes = PacketCodec.Encode(new ChestContentsPacket(7, 1, 2, -3, [(Apple, 999), (Stone, 1)], [(Apple, 2)]));
+        byte[] bytes = PacketCodec.Encode(new ChestContentsPacket(7, 1, 2, -3, [new(4, Apple, 999), new(59, Stone, 1)], [(Apple, 2)]));
         Assert.True(PacketCodec.TryDecode(bytes, out packet, out _));
         var contents = Assert.IsType<ChestContentsPacket>(packet);
-        Assert.Equal([(Apple, 999), (Stone, 1)], contents.Contents);
+        Assert.Equal([new WireStack(4, Apple, 999), new WireStack(59, Stone, 1)], contents.Contents);
         Assert.Equal([(Apple, 2)], contents.Given);
         for (int length = 1; length < bytes.Length; length++) Assert.False(PacketCodec.TryDecode(bytes.AsSpan(0, length), out _, out _));
     }

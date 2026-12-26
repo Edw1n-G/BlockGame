@@ -90,7 +90,7 @@ public sealed record FrameBenchmarkOptions(int RenderDistance, double Duration, 
             MapSize = Math.Max(100, (int)Math.Ceiling(Duration * 32 / 16) + RenderDistance + 2),
             Seed = 1, VSync = false, FrameRate = FrameCapHz, Antialiasing = 2, PlayerMoveSpeed = 32,
             // Fog, trees, water, the LOD ring, the day cycle, see-through water, the sky gradient, rain and grass blades were added after the frame baseline; keep the measured scene identical.
-            Fog = false, Trees = false, Caves = false, Ores = false, Lava = false, Structures = false, Landmarks = false, Caverns = false, Biomes = false, Water = false, Lod = false, DayNight = false, SeeThroughWater = false, SkyGradient = false, Clouds = false, GrassDistance = 0, SunShadows = false, Glow = false, Shine = false, RetroLook = false, NodeEditorLink = false, Weather = false, Sound = false, Music = false, Npcs = false
+            Fog = false, Trees = false, Caves = false, Ores = false, Lava = false, Structures = false, Landmarks = false, Caverns = false, Biomes = false, Water = false, Lod = false, DayNight = false, SeeThroughWater = false, SkyGradient = false, Clouds = false, GrassDistance = 0, SunShadows = false, Glow = false, Shine = false, NodeEditorLink = false, Weather = false, Sound = false, Music = false, Npcs = false
         };
     }
 }

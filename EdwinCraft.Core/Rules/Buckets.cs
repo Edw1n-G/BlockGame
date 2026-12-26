@@ -39,10 +39,9 @@ public sealed class Buckets(BlockRegistry registry, BlockRules rules, Func<int, 
     // The other bucket takes the place of the last one of a stack, else it goes where there is room; without room nothing changes.
     private static bool Exchange(Inventory inventory, int slot, ushort from, ushort to)
     {
-        int before = inventory.Count(to);
         if (!inventory.TryTake(from, preferred: slot)) return false;
-        if (inventory.Add(to, preferred: slot) > before) return true;
-        inventory.Add(from, preferred: slot);
+        if (inventory.Fill(to, 1, slot) == 1) return true;
+        inventory.Fill(from, 1, slot);
         return false;
     }
 }

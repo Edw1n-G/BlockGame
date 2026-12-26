@@ -631,10 +631,9 @@ public sealed class Forest
         return true;
     }
 
-    /// <summary>Trees whose base is within <paramref name="blocks"/> columns of (x, z) and stands at <paramref name="y"/>, give or take a few blocks of slope.</summary>
-    public IEnumerable<Tree> Nearby(int x, int y, int z, int blocks)
+    /// <summary>Trees whose base is within <paramref name="blocks"/> columns of (x, z) and stands at <paramref name="y"/>, give or take <paramref name="slope"/> blocks.</summary>
+    public IEnumerable<Tree> Nearby(int x, int y, int z, int blocks, int slope = 4)
     {
-        const int slope = 4;
         var seen = new HashSet<ForestRegion>();
         for (int dx = -blocks; dx < blocks + RegionSize; dx += RegionSize)
         for (int dz = -blocks; dz < blocks + RegionSize; dz += RegionSize)

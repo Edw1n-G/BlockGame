@@ -4,6 +4,7 @@
     "tag:not_on_starting_hotbar"
   ],
   "properties": {
+    "item": { "width": 2, "height": 2, "stack": 5 },
     // Right click on a fluid fills it, see bucket_water and bucket_lava.
     "carriedOnly": true,
     "small": true

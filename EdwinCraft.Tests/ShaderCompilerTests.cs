@@ -9,7 +9,7 @@ public class ShaderCompilerTests
     private static readonly Dictionary<string, string[]> OtherFragments = new()
     {
         ["frustum.vert"] = ["highlight.frag"],
-        ["screen.vert"] = ["show.frag", "glow.frag", "retro.frag"],
+        ["screen.vert"] = ["show.frag", "glow.frag"],
     };
 
     private static string Folder => Path.GetDirectoryName(Shader.PathOf("shader.vert"))!;

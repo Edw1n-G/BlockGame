@@ -1,4 +1,5 @@
 using EdwinCraft.Core.Blocks;
+using EdwinCraft.Core.Player;
 using Egui;
 
 namespace EdwinCraft.Graphics.UI;
@@ -6,8 +7,10 @@ namespace EdwinCraft.Graphics.UI;
 /// <summary>What clicks in the inventory menus do.</summary>
 /// <param name="SelectSlot">Selects a slot, 0-based.</param>
 /// <param name="ChooseBlock">Puts a block into the selected slot of a flying player.</param>
-/// <param name="ShiftHeld">Whether a click sends a stack straight to the other side.</param>
-public sealed record HotbarActions(Action<int> SelectSlot, Action<ushort> ChooseBlock, Func<bool> ShiftHeld);
+/// <param name="ShiftHeld">Whether a click takes only half of a stack.</param>
+/// <param name="ControlHeld">Whether a click sends a stack straight to the other side.</param>
+/// <param name="ThrowHeld">Throws what the mouse holds onto the ground.</param>
+public sealed record HotbarActions(Action<int> SelectSlot, Action<ushort> ChooseBlock, Func<bool> ShiftHeld, Func<bool> ControlHeld, Action ThrowHeld);
 
 /// <summary>Draws item slots the same way on the hotbar, in the inventory and in the block catalog.</summary>
 internal sealed class SlotPainter(BlockRegistry registry, HotbarIcons icons)
@@ -37,6 +40,24 @@ internal sealed class SlotPainter(BlockRegistry registry, HotbarIcons icons)
     {
         DrawIcon(ctx, painter, corner + new EVec2(4, 4), item, 1, faded ? 0.28f : 1);
         if (count is { } number) UiTheme.PaintText(painter, corner + new EVec2(Size - 4, Size - 1), Align2.RightBottom, number.ToString(), UiTheme.BodyFont, UiTheme.Text);
+    }
+
+    /// <summary>The edge of a cell of a grid, and of the picture of an item that takes one.</summary>
+    public const float Cell = 36;
+    private const int CellIcon = 32;
+
+    /// <summary>An item over the cells it takes in a grid, with its count unless it never has company.</summary>
+    public void DrawInCells(Context ctx, Painter painter, EPos2 corner, ItemStack stack, float opacity = 1)
+    {
+        var shape = registry.ItemShapeOf(stack.Item);
+        var size = new EVec2(shape.Width * CellIcon, shape.Height * CellIcon);
+        var room = new EVec2(shape.Width * Cell, shape.Height * Cell);
+        if (icons.Get(ctx, registry, stack.Item, (int)size.X, (int)size.Y) is { } icon)
+        {
+            var at = corner + (room - size) / 2;
+            painter.Image(icon, Rect.FromMinSize(new EPos2(MathF.Round(at.X), MathF.Round(at.Y)), size), Rect.FromTwoPos(new EPos2(0, 0), new EPos2(1, 1)), UiTheme.Faded(Color32.White, opacity));
+        }
+        if (shape.Stack > 1) UiTheme.PaintText(painter, corner + room - new EVec2(3, 0), Align2.RightBottom, stack.Count.ToString(), UiTheme.BodyFont, UiTheme.Text, opacity);
     }
 
     /// <param name="scale">A whole number, so that the pixels stay even.</param>

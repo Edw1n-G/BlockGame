@@ -59,7 +59,8 @@ public class PlayerCharacter : IDisposable, IChunkFocus
         _world = world;
         _rules = rules;
         _physics = physics;
-        Inventory = Inventory.ForPlayer(Registry.CanHold);
+        Inventory = Inventory.ForPlayer(Registry.ItemRules);
+        Inventory.Overflowed += stack => ToDrop.Enqueue((stack, false));
         StartPoint = spawnPosition;
         Camera = new Camera(spawnPosition);
         _currentChunkCoord = Camera.GetChunkCoord(Camera.Position);
@@ -83,6 +84,9 @@ public class PlayerCharacter : IDisposable, IChunkFocus
     /// <summary>Blocks collected by breaking while walking; placing while walking uses them up.</summary>
     public Inventory Inventory { get; }
 
+    /// <summary>What falls to the ground next, because it had no room in the inventory or, when <c>Thrown</c>, because the player wants it to.</summary>
+    public Queue<(ItemStack Stack, bool Thrown)> ToDrop { get; } = new();
+
     /// <summary>The selected bar slot, 0-based. Walking and flying each have their own bar and remember their own slot.</summary>
     public int SelectedSlot => IsWalking ? _carriedSlot : Hotbar.Selected;
     private int _carriedSlot;
@@ -97,7 +101,7 @@ public class PlayerCharacter : IDisposable, IChunkFocus
     /// <summary>Name of the block placed by the place action.</summary>
     public string SelectedBlockName => SelectedBlockId == 0 ? "-" : Registry.GetBlockName(SelectedBlockId) ?? "?";
 
-    /// <summary>The nine number-key slots of the flying player, who has every block (walking uses the first slots of <see cref="Inventory"/>); a block chosen with the wheel or middle click goes into the selected slot.</summary>
+    /// <summary>The nine number-key slots of the flying player, who has every block (walking uses the bar of <see cref="Inventory"/>); a block chosen with the wheel or middle click goes into the selected slot.</summary>
     public Hotbar Hotbar => _hotbar ??= StartingHotbar(Registry);
     private Hotbar? _hotbar;
 
@@ -129,7 +133,7 @@ public class PlayerCharacter : IDisposable, IChunkFocus
 
     /// <summary>
     /// Takes a block into the hand. While flying it goes into the selected slot unless it is on the bar already. While
-    /// walking the player must carry it: one from the backpack changes places with what is in the selected slot.
+    /// walking the player must carry it: one from the grid changes places with what is in the selected slot.
     /// Returns whether it is in the hand now.
     /// </summary>
     public bool Choose(ushort id)
@@ -172,10 +176,7 @@ public class PlayerCharacter : IDisposable, IChunkFocus
     /// <summary>What a server keeps for this player: inventory, health, bed and worn tools.</summary>
     public Networking.Belongings CaptureBelongings()
     {
-        var stacks = new List<Networking.WireStack>();
-        for (int slot = 0; slot < Inventory.Slots.Count; slot++)
-            if (Inventory.Slots[slot] is { IsEmpty: false } stack) stacks.Add(new((ushort)slot, stack.Item, (ushort)stack.Count));
-        return new(stacks, (byte)_carriedSlot, Health.Health, Bed,
+        return new(Networking.WireStack.Of(Inventory), (byte)_carriedSlot, Health.Health, Bed,
             [.. ToolWear.Used.Select(u => new Networking.WireWear(u.Item, (ushort)Math.Min(u.Uses, ushort.MaxValue)))], MathF.Ceiling(Health.Food));
     }
 
@@ -203,11 +204,9 @@ public class PlayerCharacter : IDisposable, IChunkFocus
         if (save.SelectedBlock != null) SelectBlock(save.SelectedBlock);
         if (save.Walking) ToggleWalkMode();
         Health.Restore(save.Health, save.Food);
-        if (save.Stacks != null) Inventory.LoadStacks(save.Stacks, IdOf);
-        else Inventory.LoadNames(save.Inventory, IdOf, save.Hotbar);
+        Inventory.LoadStacks(save.Stacks ?? [], IdOf);
         ToolWear.LoadNames(save.ToolWear, Registry);
-        // Before the inventory had slots, one bar served both modes.
-        _carriedSlot = Math.Clamp(save.Slot ?? Hotbar.Selected, 0, Inventory.HotbarSlots - 1);
+        _carriedSlot = Math.Clamp(save.Slot ?? 0, 0, Inventory.HotbarSlots - 1);
         Bed = save.Bed is [int bx, int by, int bz] ? (bx, by, bz) : null;
     }
 

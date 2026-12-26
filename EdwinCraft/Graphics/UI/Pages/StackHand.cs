@@ -5,149 +5,197 @@ using static EdwinCraft.Core.Content.UiText;
 namespace EdwinCraft.Graphics.UI.Pages;
 
 /// <summary>
-/// The slots of an open menu and the stack that the mouse holds: draws them and turns clicks and drags into moves
-/// (<see cref="SlotMover"/> has the rules). Used between <see cref="Begin"/> and <see cref="End"/> each frame.
+/// The grids and slots of an open menu and the stack that the mouse holds: draws them and turns clicks and drags into
+/// moves (<see cref="ItemClicks"/> has the rules). Used between <see cref="Begin"/> and <see cref="End"/> each frame.
 /// </summary>
 internal sealed class StackHand(HudState hud, SlotPainter slots, ItemInfo info, HotbarActions hotbar)
 {
-    private readonly SlotMover _mover = new();
+    private const float Cell = SlotPainter.Cell;
+    private const int PlaceWidth = 2, PlaceHeight = 3;
+    private static readonly EVec2 PlaceSize = new(PlaceWidth * Cell, PlaceHeight * Cell);
+
     private readonly SearchField _search = new();
-    private readonly List<(Rect Rect, int Slot, bool InChest)> _drawn = new();
+    // What the mouse can be over in this frame: a place and what is at a point of it.
+    private readonly List<(Rect Rect, Func<EPos2, ItemSpot> At)> _drawn = [];
     private ulong _lastFrame;
-    private Inventory? _chest;
-    private bool _released, _shift;
+    private Inventory _carried = new();
+    private IChestMoves? _chest;
+    private ItemClicks _clicks = new(new Inventory(), null);
+    private bool _released, _across, _split;
 
     /// <summary>Whether an item tells about itself beside the mouse.</summary>
     public bool ShowTips { get; init; } = true;
     /// <summary>The item that was under the mouse last since the menu was opened; 0 for none.</summary>
     public ushort LookedAt { get; private set; }
 
-    public void Begin(Context ctx, Inventory? chest = null)
+    public void Begin(Context ctx, Inventory carried, IChestMoves? chest = null)
     {
-        // Nothing stays in the hand when the menu was closed in between.
         ulong frame = ctx.CumulativeFrameNr;
-        if (frame > _lastFrame + 1 || chest != _chest)
-        {
-            _mover.Drop();
-            LookedAt = 0;
-        }
+        if (frame > _lastFrame + 1) LookedAt = 0;
         _lastFrame = frame;
-        _chest = chest;
-        _shift = hotbar.ShiftHeld();
+        if (carried != _carried || chest != _chest) _clicks = new ItemClicks(carried, chest);
+        (_carried, _chest) = (carried, chest);
+        (_across, _split) = (hotbar.ControlHeld(), hotbar.ShiftHeld());
         _drawn.Clear();
+        // Everything beside the menu: there one lets go of things.
+        new Egui.Containers.Area("beside-the-menu").Order(Order.Background).FixedPos(new EPos2(0, 0)).Show(ctx, ui =>
+        {
+            if (ui.AllocateExactSize(new EVec2(ctx.ContentRect.Width, ctx.ContentRect.Height), Sense.Click).Item2.Clicked && !_carried.Hand.IsEmpty) hotbar.ThrowHeld();
+        });
     }
 
     /// <summary>The player's bar.</summary>
-    public void Bar(Context ctx, Ui parent, Inventory carried, ChestMove? move = null) => CarriedRow(ctx, parent, carried, 0, move);
-
-    /// <summary>The player's backpack, row by row.</summary>
-    public void Backpack(Context ctx, Ui parent, Inventory carried, ChestMove? move = null)
+    public void Bar(Context ctx, Ui parent) => parent.Horizontal(row =>
     {
-        for (int first = Inventory.HotbarSlots; first < carried.Slots.Count; first += Inventory.RowSlots) CarriedRow(ctx, parent, carried, first, move);
+        for (int slot = 0; slot < Inventory.HotbarSlots; slot++)
+        {
+            var stack = _carried.Slots[slot];
+            var response = slots.Draw(ctx, row, stack.Item, stack.IsEmpty ? null : stack.Count, Sense.ClickAndDrag, slot + 1,
+                _carried.Hand.IsEmpty && slot == hud.SelectedSlot, IsFaded(stack.Item));
+            if (response.Clicked && _carried.Hand.IsEmpty) hotbar.SelectSlot(slot);
+            Single(row, response, new ItemSpot(false, stack.IsEmpty ? -1 : slot, slot), stack.Item);
+        }
+    });
+
+    /// <summary>The places of the tools the player works with.</summary>
+    public void Equipment(Context ctx, Ui parent) => parent.Horizontal(row =>
+    {
+        for (int i = 0; i < _carried.Places.Count; i++)
+        {
+            int slot = Inventory.FirstPlace + i;
+            var stack = _carried.Slots[slot];
+            var (rect, response) = row.AllocateExactSize(PlaceSize, Sense.ClickAndDrag);
+            row.Painter.Rect(rect, CornerRadius.Same(0), UiTheme.PanelFill, new Stroke(1, response.Hovered ? UiTheme.WeakText : UiTheme.PanelBorder), StrokeKind.Inside);
+            if (stack.IsEmpty) row.Painter.Text(rect.Center, Align2.CenterCenter, PlaceName(_carried.Places[i]), UiTheme.BodyFont, UiTheme.Faded(UiTheme.WeakText, 0.7f));
+            else
+            {
+                var shape = _carried.ShapeOf(stack.Item);
+                slots.DrawInCells(ctx, row.Painter, rect.Center - new EVec2(shape.Width, shape.Height) * Cell / 2, stack, IsFaded(stack.Item) ? 0.28f : 1);
+            }
+            Single(row, response, new ItemSpot(false, stack.IsEmpty ? -1 : slot, slot), stack.Item);
+        }
+    });
+
+    // A mod's own kind of tool may have no text.
+    private static string PlaceName(string kind) => All.ContainsKey($"inventory.place.{kind}") ? T($"inventory.place.{kind}") : kind;
+
+    /// <summary>The player's backpack.</summary>
+    public void Backpack(Context ctx, Ui parent) => Grid(ctx, parent, _carried, false);
+
+    /// <summary>The contents of the open chest.</summary>
+    public void Chest(Context ctx, Ui parent)
+    {
+        if (_chest != null) Grid(ctx, parent, _chest.Contents, true);
     }
 
     /// <summary>The heading of the backpack with a search, which fades every other item, and a button that sorts it.</summary>
-    public void BackpackHeading(Ui row, Inventory carried)
+    public void BackpackHeading(Ui row)
     {
         row.Label(T("inventory.backpack"));
         _search.Draw(row);
-        if (!row.Button(T("inventory.sort")).Clicked) return;
-        _mover.Drop();
-        carried.SortBackpack();
+        if (row.Button(T("inventory.sort")).Clicked) _carried.Sort();
     }
 
-    /// <summary>The slots of the open chest, at least three rows.</summary>
-    public void Chest(Context ctx, Ui parent, Inventory contents, ChestMove move) =>
-        ChestSlots(ctx, parent, contents, Enumerable.Range(0, Math.Max(3 * Inventory.RowSlots, contents.Slots.Count)), Inventory.RowSlots, move);
+    public void TakeEverything() => _clicks.TakeEverything();
 
-    /// <summary>Some slots of the open chest in rows of <paramref name="perRow"/>; one past its last stack is an empty one.</summary>
+    /// <summary>Stacks of an open furnace in rows of <paramref name="perRow"/>, whatever their size; -1 is an empty slot. The furnace sorts by itself what is put into any of them.</summary>
     /// <param name="overlay">Draws on top of a slot, given its place and its item.</param>
-    public void ChestSlots(Context ctx, Ui parent, Inventory contents, IEnumerable<int> which, int perRow, ChestMove move, Action<Ui, Rect, ushort>? overlay = null)
+    public void FurnaceSlots(Context ctx, Ui parent, IEnumerable<int> which, int perRow, Action<Ui, Rect, ushort>? overlay = null)
     {
+        if (_chest == null) return;
         foreach (int[] slotsOfRow in which.Chunk(perRow).ToArray())
             parent.Horizontal(row =>
             {
                 foreach (int slot in slotsOfRow)
                 {
-                    ushort item = At(contents, slot).Item;
-                    var response = Slot(ctx, row, contents, slot, true, false);
-                    if (item != 0) overlay?.Invoke(row, response.Rect, item);
-                    if (response.SecondaryClicked)
-                    {
-                        if (_mover.Held == null) _mover.Take(contents, slot, half: true, inChest: true);
-                        else _mover.PutIntoChest(move, one: true);
-                    }
-                    else if (response.Clicked)
-                    {
-                        if (_mover.Held != null) _mover.PutIntoChest(move);
-                        else if (!_shift) _mover.Take(contents, slot, inChest: true);
-                        else if (At(contents, slot) is { IsEmpty: false } stack) move(stack.Item, -stack.Count);
-                    }
-                    else if (response.DragStartedBy(PointerButton.Primary)) _mover.Take(contents, slot, inChest: true);
+                    var stack = slot < 0 ? default : _chest.Contents.Slots[slot];
+                    var response = slots.Draw(ctx, row, stack.Item, stack.IsEmpty ? null : stack.Count, Sense.ClickAndDrag, faded: IsFaded(stack.Item));
+                    if (!stack.IsEmpty) overlay?.Invoke(row, response.Rect, stack.Item);
+                    Single(row, response, new ItemSpot(true, slot, null), stack.Item);
                 }
             });
     }
 
-    private void CarriedRow(Context ctx, Ui parent, Inventory carried, int first, ChestMove? move) => parent.Horizontal(row =>
+    private bool IsFaded(ushort item) => !_search.IsEmpty && !info.Matches(item, _search.Text);
+
+    // A slot that takes one item of any size.
+    private void Single(Ui ui, Response response, ItemSpot spot, ushort item)
     {
-        // A move can take the last row away while it is being drawn.
-        for (int slot = first; slot < first + Inventory.RowSlots && slot < carried.Slots.Count; slot++)
+        _drawn.Add((response.Rect, _ => spot));
+        if (response.Hovered && !_carried.Hand.IsEmpty && !spot.InChest)
+            PaintFit(ui.Painter, response.Rect, spot.Target is { } slot && _carried.Fits(_carried.Hand.Item, slot));
+        Handle(response, _ => spot, item);
+    }
+
+    private void Grid(Context ctx, Ui parent, Inventory side, bool inChest)
+    {
+        var (rect, response) = parent.AllocateExactSize(new EVec2(Inventory.GridWidth * Cell, Inventory.GridHeight * Cell), Sense.ClickAndDrag);
+        var painter = parent.Painter;
+        var held = _carried.Hand;
+        ItemSpot At(EPos2 point) => new(inChest, side.Covering(side.GridStart + CellAt(rect, point, 1, 1)), held.IsEmpty ? null
+            : side.GridStart + CellAt(rect, point, side.ShapeOf(held.Item).Width, side.ShapeOf(held.Item).Height));
+        _drawn.Add((rect, At));
+        ItemSpot? under = response.Hovered && ctx.PointerLatestPos is { } pointer ? At(pointer) : null;
+
+        for (int cell = 0; cell < Inventory.GridCells; cell++) UiSkin.PaintSlot(painter, RectOf(rect, cell, 1, 1), false);
+        for (int cell = 0; cell < Inventory.GridCells; cell++)
         {
-            bool onBar = slot < Inventory.HotbarSlots;
-            var response = Slot(ctx, row, carried, slot, false, onBar);
-            if (response.SecondaryClicked) _mover.RightClick(carried, slot, move);
-            else if (response.Clicked)
-            {
-                if (_mover.Held == null && _shift) SendAway(carried, slot, move);
-                else
-                {
-                    if (onBar && _mover.Held == null) hotbar.SelectSlot(slot);
-                    _mover.Click(carried, slot, move);
-                }
-            }
-            else if (response.DragStartedBy(PointerButton.Primary)) _mover.Take(carried, slot);
+            int slot = side.GridStart + cell;
+            if (side.Slots[slot] is not { IsEmpty: false } stack) continue;
+            var shape = side.ShapeOf(stack.Item);
+            var room = RectOf(rect, cell, shape.Width, shape.Height);
+            bool hovered = held.IsEmpty && under?.Over == slot;
+            painter.Rect(room.Shrink(1), CornerRadius.Same(0), UiTheme.Faded(UiTheme.Info, hovered ? 0.3f : 0.12f),
+                new Stroke(1, UiTheme.Faded(hovered ? UiTheme.Text : UiTheme.WeakText, 0.5f)), StrokeKind.Inside);
+            slots.DrawInCells(ctx, painter, room.Min, stack, IsFaded(stack.Item) ? 0.28f : 1);
         }
-    });
-
-    private static void SendAway(Inventory carried, int slot, ChestMove? move)
-    {
-        if (move == null) carried.SendAcross(slot);
-        else if (carried.Slots[slot] is { IsEmpty: false } stack) move(stack.Item, stack.Count, slot);
+        if (!held.IsEmpty && under?.Target is { } target)
+        {
+            var shape = side.ShapeOf(held.Item);
+            PaintFit(painter, RectOf(rect, target - side.GridStart, shape.Width, shape.Height), side.Under(held.Item, target).Count <= 1);
+        }
+        Handle(response, At, under is { Over: >= 0 } over ? side.Slots[over.Over].Item : (ushort)0);
     }
 
-    private static ItemStack At(Inventory inventory, int slot) => slot < inventory.Slots.Count ? inventory.Slots[slot] : default;
+    private static void PaintFit(Painter painter, Rect rect, bool fits) =>
+        painter.RectFilled(rect, CornerRadius.Same(0), UiTheme.Faded(fits ? UiTheme.Good : UiTheme.Bad, 0.35f));
 
-    private Response Slot(Context ctx, Ui row, Inventory inventory, int slot, bool inChest, bool onBar)
+    private static Rect RectOf(Rect grid, int cell, int width, int height) => Rect.FromMinSize(
+        grid.Min + new EVec2(cell % Inventory.GridWidth * Cell, cell / Inventory.GridWidth * Cell), new EVec2(width * Cell, height * Cell));
+
+    // The upper left cell of something of this size whose middle is at the point, moved into the grid when it sticks out.
+    private static int CellAt(Rect grid, EPos2 point, int width, int height)
     {
-        var stack = At(inventory, slot);
-        var held = _mover.Held;
-        bool source = held is { } hand && hand.Slot == slot && hand.InChest == inChest && hand.Item == stack.Item;
-        // The held part is drawn at the mouse, so its slot shows the rest.
-        int left = source ? Math.Max(0, stack.Count - held!.Value.Amount) : stack.Count;
-        var response = slots.Draw(ctx, row, stack.Item, left > 0 ? left : null, Sense.ClickAndDrag, onBar ? slot + 1 : null,
-            source || held == null && onBar && slot == hud.SelectedSlot, faded: source && left == 0 || !_search.IsEmpty && !info.Matches(stack.Item, _search.Text));
-        _drawn.Add((response.Rect, slot, inChest));
-        if (response.Hovered && stack.Item != 0) LookedAt = stack.Item;
-        if (held == null && ShowTips) info.OnHover(response, stack.Item);
+        int x = (int)MathF.Round((point.X - grid.Min.X) / Cell - width / 2f), y = (int)MathF.Round((point.Y - grid.Min.Y) / Cell - height / 2f);
+        return Math.Clamp(y, 0, Inventory.GridHeight - height) * Inventory.GridWidth + Math.Clamp(x, 0, Inventory.GridWidth - width);
+    }
+
+    private void Handle(Response response, Func<EPos2, ItemSpot> at, ushort item)
+    {
+        if (response.Hovered && item != 0) LookedAt = item;
+        if (item != 0 && ShowTips && _carried.Hand.IsEmpty) response.OnHoverUiAtPointer(tip => info.Describe(tip, item));
         if (response.DragStoppedBy(PointerButton.Primary)) _released = true;
-        return response;
+        if (response.InteractPointerPos is not { } pointer) return;
+        if (response.SecondaryClicked) _clicks.RightClick(at(pointer));
+        else if (response.Clicked) _clicks.Click(at(pointer), _across, _split);
+        // The mouse has moved a little before it counts as a drag.
+        else if (response.DragStartedBy(PointerButton.Primary) && _carried.Hand.IsEmpty)
+            _clicks.Click(at(pointer - (response.TotalDragDelta ?? default)), split: _split);
     }
 
-    /// <summary>Puts down a stack whose drag ended, and draws the held one at the mouse.</summary>
-    public void End(Context ctx, Inventory carried, ChestMove? move = null)
+    /// <summary>Puts down what was dragged, and draws what is held at the mouse.</summary>
+    public void End(Context ctx)
     {
-        var pointer = ctx.PointerLatestPos;
+        if (ctx.PointerLatestPos is not { } pointer) return;
         if (_released)
         {
-            // Only now are all slots known; the one under the mouse may be drawn after the one the drag came from.
+            // Only now is everything drawn; what is under the mouse may come after where the drag began.
             _released = false;
-            int target = pointer is { } at ? _drawn.FindIndex(slot => slot.Rect.Contains(at)) : -1;
-            if (target < 0) _mover.Drop();
-            else if (!_drawn[target].InChest) _mover.Put(carried, _drawn[target].Slot, move);
-            else if (move != null) _mover.PutIntoChest(move);
+            int target = _drawn.FindIndex(place => place.Rect.Contains(pointer));
+            if (target >= 0 && !_carried.Hand.IsEmpty) _clicks.Click(_drawn[target].At(pointer));
         }
-        if (_mover.Held is not { } held || pointer is not { } position) return;
-        slots.DrawItem(ctx, ctx.LayerPainter(new LayerId(Order.Tooltip, new Id("held-stack"))),
-            position - new EVec2(SlotPainter.Size / 2, SlotPainter.Size / 2), held.Item, held.Amount);
+        if (_carried.Hand is not { IsEmpty: false } held) return;
+        var shape = _carried.ShapeOf(held.Item);
+        slots.DrawInCells(ctx, ctx.LayerPainter(new LayerId(Order.Tooltip, new Id("held-stack"))), pointer - new EVec2(shape.Width, shape.Height) * Cell / 2, held);
     }
 }

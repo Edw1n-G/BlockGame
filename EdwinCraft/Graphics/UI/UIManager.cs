@@ -16,7 +16,6 @@ public sealed class UIManager
     private readonly HudState _hud;
     private readonly PageStack _pages;
     private readonly EngineContext _engine;
-    private readonly Minimap _minimap = new();
     private readonly IUiElement _crosshair = new Crosshair();
     private readonly IUiElement _pauseMenu;
     private readonly IUiElement _craftingMenu;
@@ -82,8 +81,6 @@ public sealed class UIManager
         foreach (var element in _fromFeatures) element.Draw(ctx);
         if (_hud.BarShown)
             foreach (var element in _bar) element.Draw(ctx);
-        if (_hud.HasPlayer && _shown.Minimap)
-            _minimap.Draw(ctx, _engine.World, _engine.BlockRegistry, _hud.PlayerPosition, _hud.PlayerFront);
 
         // F3 hides the debug overlays (throughput, tools, player information).
         if (!_shown.Debug) return;

@@ -18,7 +18,7 @@ namespace EdwinCraft.Systems;
 /// a server they belong to the server, and this only asks and shows its answers. Furnaces are chests that work on
 /// what is in them (<see cref="Furnaces"/>), here or on the server.
 /// </summary>
-public sealed class ChestStorage : IGameFeature
+public sealed class ChestStorage : IGameFeature, IChestMoves
 {
     public static int Order => 70;
 
@@ -50,8 +50,8 @@ public sealed class ChestStorage : IGameFeature
     // The chest whose first answer from the server is still on its way.
     private (int X, int Y, int Z)? _asked;
     private (int X, int Y, int Z) _cell;
-    // Where the player wants what they asked the server for.
-    private readonly Dictionary<ushort, int> _targets = new();
+    // Whether what the server gives next belongs into the hand.
+    private bool _intoHand;
 
     /// <param name="saveDirectory">The world's folder; null keeps the contents in memory only.</param>
     /// <param name="structures">The world's buildings, whose chests are not empty; null without any.</param>
@@ -65,7 +65,7 @@ public sealed class ChestStorage : IGameFeature
         _world = world;
         _server = server;
         _playSound = playSound;
-        _chests = new Chests((x, y, z) => structures?.LootAt(x, y, z, _chest));
+        _chests = new Chests((x, y, z) => structures?.LootAt(x, y, z, _chest), registry.ItemRules);
         _smelting = Smelting.Load(registry);
         _furnaces = new Furnaces(_chests, _smelting, registry.GetRoleBlock(BlockRoles.Furnace), registry.GetRoleBlock(BlockRoles.FurnaceLit),
             (x, y, z) => world.Provider.GetChunkData(ChunkData.WorldToChunkCoord(x, y, z)) == null ? null : world.GetBlockAt(x, y, z),
@@ -100,7 +100,7 @@ public sealed class ChestStorage : IGameFeature
     public void Close()
     {
         Open = null;
-        _targets.Clear();
+        _intoHand = false;
     }
 
     public void Tick(double seconds)
@@ -126,15 +126,15 @@ public sealed class ChestStorage : IGameFeature
         {
             // Also puts out one that was left burning by a game that ended without saving.
             if (_furnaces.IsFurnace(_world.GetBlockAt(x, y, z))) _furnaces.Wake(x, y, z);
-            Show(Cell(x, y, z), _chests.At(x, y, z), MoveLocal);
+            Show(Cell(x, y, z), _chests.At(x, y, z));
         }
     }
 
-    private void Show((int X, int Y, int Z) cell, Inventory contents, ChestMove move)
+    private void Show((int X, int Y, int Z) cell, Inventory contents)
     {
         _cell = cell;
         bool furnace = _furnaces.IsFurnace(_world.GetBlockAt(cell.X, cell.Y, cell.Z));
-        Open = new ChestView(contents, move, furnace ? new FurnaceView(_smelting, () => FireOf(cell)) : null);
+        Open = new ChestView(contents, this, furnace ? new FurnaceView(_smelting, () => FireOf(cell)) : null);
         if (!furnace) _playSound(new Vector3(cell.X, cell.Y, cell.Z) + new Vector3(0.5f), "chest_open");
         Opened?.Invoke();
     }
@@ -144,38 +144,57 @@ public sealed class ChestStorage : IGameFeature
         _server == null ? (_furnaces.At(cell.X, cell.Y, cell.Z) is var fire && fire.BurnSeconds > 0, fire)
             : (_world.GetBlockAt(cell.X, cell.Y, cell.Z) == _registry.GetRoleBlock(BlockRoles.FurnaceLit), null);
 
-    private void MoveLocal(ushort block, int amount, int? slot)
+    Inventory IChestMoves.Contents => Open?.Contents ?? _nothing;
+    private readonly Inventory _nothing = new();
+
+    void IChestMoves.Put(int from, int amount, int? slot)
     {
-        if (Open is not { Contents: var contents }) return;
-        if (amount > 0)
+        if (Open is not { } open || _player.Inventory.Slots[from] is not { IsEmpty: false } stack) return;
+        amount = Math.Min(amount, stack.Count);
+        if (amount <= 0 || open.Furnace != null && !_smelting.Accepts(stack.Item)) return;
+        bool byHand = from == Inventory.HandSlot;
+        // The server has the last word on the chest; what it gives back comes with its answer.
+        if (_server is { } server)
         {
-            if (Open.Furnace == null || _smelting.Accepts(block)) Chests.Move(_player.Inventory, contents, block, amount, fromSlot: slot);
+            if (!server.SendChest(_cell.X, _cell.Y, _cell.Z, stack.Item, (short)amount, slot)) return;
+            _player.Inventory.TakeAt(from, amount);
+            _intoHand = byHand;
+            return;
         }
-        else Chests.Move(contents, _player.Inventory, block, -amount, toSlot: slot);
-        if (Open.Furnace != null) _furnaces.Wake(_cell.X, _cell.Y, _cell.Z);
+        _player.Inventory.TakeAt(from, amount);
+        Receive(Chests.Move(open.Contents, stack.Item, amount, slot), byHand);
+        if (open.Furnace != null) _furnaces.Wake(_cell.X, _cell.Y, _cell.Z);
     }
 
-    // The server has the last word on the chest; what it gives comes with its answer.
-    private void MoveOnServer(ushort block, int amount, int? slot)
+    void IChestMoves.Take(int slot, int amount, bool intoHand)
     {
-        if (amount < 0) amount = -Math.Min(-amount, Inventory.MaxCount - _player.Inventory.Count(block));
-        else amount = Math.Min(amount, _player.Inventory.Count(block));
-        if (amount == 0 || !_server!.SendChest(_cell.X, _cell.Y, _cell.Z, block, (short)amount)) return;
-        if (amount > 0) _player.Inventory.TryTake(block, amount, slot);
-        else if (slot is { } target) _targets[block] = target;
+        if (Open is not { } open || slot < 0 || slot >= open.Contents.Slots.Count || open.Contents.Slots[slot] is not { IsEmpty: false } stack) return;
+        amount = Math.Min(amount, stack.Count);
+        if (_server is { } server)
+        {
+            if (server.SendChest(_cell.X, _cell.Y, _cell.Z, stack.Item, (short)-amount, slot)) _intoHand = intoHand;
+            return;
+        }
+        Receive(Chests.Move(open.Contents, stack.Item, -amount, slot), intoHand);
+        if (open.Furnace != null) _furnaces.Wake(_cell.X, _cell.Y, _cell.Z);
+    }
+
+    private void Receive(ItemStack given, bool intoHand)
+    {
+        if (intoHand) _player.Inventory.Hold(given.Item, given.Count);
+        else _player.Inventory.Add(given.Item, given.Count);
     }
 
     private void OnAnswer(ChestContentsPacket answer)
     {
-        foreach (var (block, count) in answer.Given)
-            _player.Inventory.Add(block, count, _targets.Remove(block, out int slot) ? slot : null);
+        foreach (var (block, count) in answer.Given) Receive(new ItemStack(block, count), _intoHand);
         var cell = Cell(answer.X, answer.Y, answer.Z);
         bool first = _asked == cell;
         if (!first && (Open == null || cell != _cell)) return;
         _asked = null;
-        var contents = first ? new Inventory() : Open!.Contents;
-        contents.SetCounts(answer.Contents);
-        if (first) Show(cell, contents, MoveOnServer);
+        var contents = first ? _chests.NewContents() : Open!.Contents;
+        contents.SetStacks(answer.Contents.Select(stack => ((int)stack.Slot, new ItemStack(stack.Item, stack.Count))));
+        if (first) Show(cell, contents);
     }
 
     // On a server the contents of a broken chest come as an answer to the edit.

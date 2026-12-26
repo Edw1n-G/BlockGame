@@ -60,8 +60,12 @@ public class PerformanceTipsTests
         // Measured: most of the time is grass.
         Assert.Equal(new(GrassDistance, 32), _advisor.Judge(slow with { GrassMs = 30 }, Setup()).Tips[0]);
         Assert.Equal(GrassOff, Tips(slow with { GrassMs = 30 }, Setup(s => s.GrassDistance = 16))[0]);
-        // The PS1 look has a small picture of its own.
-        Assert.Equal([ViewDistance, PerformanceTipKind.RenderDistance], Tips(slow with { GrassMs = null }, Setup(s => { s.RetroLook = true; s.SunShadows = s.VSync = false; })));
+        // With everything that costs pixels turned down, the distances are left.
+        Assert.Equal([ViewDistance, PerformanceTipKind.RenderDistance], Tips(slow with { GrassMs = null }, Setup(s =>
+        {
+            s.SunShadows = s.VSync = s.Shine = s.Glow = false;
+            s.SetAntialiasing(1); s.SetRenderScale(GameSettings.MinRenderScale);
+        })));
     }
 
     [Fact]
@@ -72,8 +76,7 @@ public class PerformanceTipsTests
             s.SunShadows = s.Glow = s.Shine = s.VSync = s.Lod = false;
             s.SetAntialiasing(1); s.SetGrassDistance(0); s.SetRenderScale(GameSettings.MinRenderScale); s.SetRenderDistance(5);
         });
-        Assert.Equal([RetroLook], Tips(new(40, 5, 38), setup));
-        Assert.Equal([ClosePrograms], Tips(new(40, 5, 38), setup with { RetroLook = true }));
+        Assert.Equal([ClosePrograms], Tips(new(40, 5, 38), setup));
         Assert.Equal([ClosePrograms], Tips(new(40, 38, 5), setup));
         Assert.Equal([ClosePrograms], Tips(new(40, 5, 5), setup));
     }

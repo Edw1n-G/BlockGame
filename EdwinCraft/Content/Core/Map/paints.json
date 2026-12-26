@@ -1,0 +1,46 @@
+// What maps are drawn with. Without "map" or "ink" there are no maps.
+// "paints": the item, its color on the paper, and the blocks that are painted with it when a map draws itself. A map shows the
+// highest block of a place that is named here and looks through all others, like glass and lanterns. Slabs and stairs count as
+// the block they are made of. Trees are painted like the block with the role "leaves".
+{
+  "map": "core:map",
+  "paper": "#d8c494",
+  "ink": { "item": "core:ink", "color": "#2c2430" },
+  "paints": [
+    {
+      "item": "core:paint_green", "color": "#7f9a4e",
+      "blocks": [
+        "core:grass", "core:moss", "core:tree_leaves", "core:thorny_cactus",
+        "core:potato_sprouts", "core:potato_young", "core:potato_ripe", "core:carrot_sprouts", "core:carrot_young", "core:carrot_ripe",
+        "core:wheat_sprouts", "core:wheat_young", "core:wheat_green"
+      ]
+    },
+    { "item": "core:paint_blue", "color": "#5f83ad", "blocks": [ "core:water", "core:teal_crystal" ] },
+    {
+      "item": "core:paint_yellow", "color": "#d3a94f",
+      "blocks": [ "core:sand", "core:sandstone", "core:dry_grass", "core:thatch", "core:wheat_ripe" ]
+    },
+    {
+      "item": "core:paint_brown", "color": "#94683c",
+      "blocks": [
+        "core:dirt", "core:mud", "core:path", "core:field", "core:wet_field", "core:compost", "core:wet_compost", "core:compost_heap",
+        "core:brown_rock", "core:fallen_leaves", "core:tree_log", "core:wood_planks", "core:mushroom_stem"
+      ]
+    },
+    {
+      "item": "core:paint_grey", "color": "#8d8a85",
+      "blocks": [
+        "core:stone", "core:tundra_grass", "core:stone_bricks", "core:mossy_stone_bricks", "core:polished_stone", "core:charred_planks",
+        "core:dripstone", "core:coal_ore", "core:iron_ore", "core:diamond_ore", "core:iron_block", "core:violet_crystal"
+      ]
+    },
+    {
+      "item": "core:paint_white", "color": "#f3eee0",
+      "blocks": [ "core:snow", "core:snow_bricks", "core:ice", "core:plaster", "core:pale_rock", "core:wool" ]
+    },
+    {
+      "item": "core:paint_red", "color": "#b4553c",
+      "blocks": [ "core:red_rock", "core:red_sand", "core:orange_rock", "core:bricks", "core:roof_tiles", "core:petals", "core:lava" ]
+    }
+  ]
+}

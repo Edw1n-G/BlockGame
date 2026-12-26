@@ -4,6 +4,7 @@
     "tag:not_on_starting_hotbar"
   ],
   "properties": {
+    "item": { "width": 2, "height": 2, "stack": 1 },
     // Right click pours it out and leaves the empty bucket.
     "bucket": { "fluid": "core:lava", "empty": "core:bucket" },
     "carriedOnly": true,

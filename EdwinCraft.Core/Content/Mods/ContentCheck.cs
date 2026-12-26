@@ -17,6 +17,7 @@ public static class ContentCheck
         foreach (string role in new[] { BlockRoles.Dirt, BlockRoles.Grass, BlockRoles.Stone, BlockRoles.Snow }) registry.RequireRoleBlock(role);
         Player.Crafting.Load(ContentFolders.Root);
         Player.Smelting.Load(registry);
+        Cartography.MapPaints.Load(registry);
         Player.Goals.Load(registry);
         Terrain.Structures.StructureDefinition.Load(ContentFolders.Root);
         Terrain.Caverns.CavernDefinition.Load(ContentFolders.Root);

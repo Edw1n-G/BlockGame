@@ -28,7 +28,7 @@ internal sealed class FurnaceMenu(HudState hud, BlockRegistry registry, SlotPain
         if (hud.Chest is not { Furnace: { } furnace } view || hud.Inventory is not { } inventory) return;
         var smelting = furnace.Smelting;
         var (burning, fire) = furnace.State();
-        _hand.Begin(ctx, view.Contents);
+        _hand.Begin(ctx, inventory, view.Moves);
         new Egui.Containers.Area("Furnace")
             .At(UiTheme.Look.Places.Menus)
             .Show(ctx, ui => UiSkin.Window(14)
@@ -51,12 +51,11 @@ internal sealed class FurnaceMenu(HudState hud, BlockRegistry registry, SlotPain
                     menu.ColoredLabel(Faint, string.Join("  ·  ", smelting.Recipes.Select(recipe =>
                         T("furnace.recipe", registry.GetDisplayName(recipe.Input), registry.GetDisplayName(recipe.Output)))));
                     menu.Separator();
-                    menu.Horizontal(row => _hand.BackpackHeading(row, inventory));
-                    ChestMenu.Rows(menu, "carried-slots", list => _hand.Backpack(ctx, list, inventory, view.Move));
-                    menu.Separator();
-                    _hand.Bar(ctx, menu, inventory, view.Move);
+                    menu.Horizontal(_hand.BackpackHeading);
+                    _hand.Backpack(ctx, menu);
+                    _hand.Bar(ctx, menu);
                 }));
-        _hand.End(ctx, inventory, view.Move);
+        _hand.End(ctx);
     }
 
     // The stacks of one kind, filled up with empty slots to whole rows.
@@ -65,8 +64,8 @@ internal sealed class FurnaceMenu(HudState hud, BlockRegistry registry, SlotPain
         side.Label(title);
         var contents = view.Contents;
         var which = Enumerable.Range(0, contents.Slots.Count).Where(slot => contents.Slots[slot] is { IsEmpty: false } stack && belongs(stack.Item)).ToList();
-        while (which.Count == 0 || which.Count % SlotsPerGroup != 0) which.Add(contents.Slots.Count);
-        _hand.ChestSlots(ctx, side, contents, which, SlotsPerGroup, view.Move, overlay);
+        while (which.Count == 0 || which.Count % SlotsPerGroup != 0) which.Add(-1);
+        _hand.FurnaceSlots(ctx, side, which, SlotsPerGroup, overlay);
     });
 
     private static void Progress(Ui row, Rect slot, float done) =>

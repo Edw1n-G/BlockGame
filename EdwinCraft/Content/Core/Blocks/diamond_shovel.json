@@ -5,7 +5,8 @@
         "tag:not_on_starting_hotbar"
     ],
     "properties": {
-        // Breaks blocks tagged "tag:mineable_shovel" this many times faster while a walking player carries it; worn out after "uses" blocks.
+        "item": { "width": 1, "height": 3 },
+        // Breaks blocks tagged "tag:mineable_shovel" this many times faster while a walking player has it in its equipment place; worn out after "uses" blocks.
         "tool": { "kind": "shovel", "speed": 6, "uses": 1500 }
     },
     "textures": {

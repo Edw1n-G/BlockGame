@@ -4,13 +4,13 @@ using static EdwinCraft.Core.Content.UiText;
 
 namespace EdwinCraft.Graphics.UI.Pages;
 
-/// <summary>The walking player's inventory: the backpack above the bar, and beside them how the player is and a closer look at an item.</summary>
+/// <summary>The walking player's inventory: the worn tools, the backpack and the bar, and beside them how the player is and a closer look at an item.</summary>
 internal sealed class InventoryMenu(HudState hud, SlotPainter slots, ItemInfo info, KeyBindings bindings, HotbarActions hotbar) : IUiElement
 {
     private const float SideWidth = 174;
     private const int IconScale = 3;
-    // The side is as high as the slots with three rows in the backpack, so that nothing moves when another item is looked at.
-    private const float ItemHeight = 212;
+    // About as high as what is left of it, so that nothing moves when another item is looked at.
+    private const float ItemHeight = 260;
 
     // The side tells about the item under the mouse, so nothing has to pop up over the slots.
     private readonly StackHand _hand = new(hud, slots, info, hotbar) { ShowTips = false };
@@ -19,7 +19,7 @@ internal sealed class InventoryMenu(HudState hud, SlotPainter slots, ItemInfo in
     public void Draw(Context ctx)
     {
         if (hud.Inventory is not { } inventory) return;
-        _hand.Begin(ctx);
+        _hand.Begin(ctx, inventory);
         new Egui.Containers.Area("Inventory")
             .At(UiTheme.Look.Places.Menus)
             .Show(ctx, ui => UiSkin.Window().Show(ui, menu =>
@@ -30,12 +30,13 @@ internal sealed class InventoryMenu(HudState hud, SlotPainter slots, ItemInfo in
                 {
                     columns.Vertical(left =>
                     {
-                        left.Horizontal(row => _hand.BackpackHeading(row, inventory));
-                        Egui.Containers.ScrollArea.Vertical.MaxHeight(ctx.ContentRect.Height * 0.4f).Show(left, list => _hand.Backpack(ctx, list, inventory));
-                        left.AddSpace(6);
-                        left.Label(T("inventory.bar"));
-                        _hand.Bar(ctx, left, inventory);
-                        left.AddSpace(8);
+                        _hand.Equipment(ctx, left);
+                        left.AddSpace(4);
+                        left.Horizontal(_hand.BackpackHeading);
+                        _hand.Backpack(ctx, left);
+                        left.AddSpace(4);
+                        _hand.Bar(ctx, left);
+                        left.AddSpace(4);
                         MenuHeading.DrawHint(left, T("inventory.hint"), bindings, Actions.ToggleInventory);
                     });
                     columns.AddSpace(6);
@@ -48,7 +49,7 @@ internal sealed class InventoryMenu(HudState hud, SlotPainter slots, ItemInfo in
                     });
                 });
             }));
-        _hand.End(ctx, inventory);
+        _hand.End(ctx);
     }
 
     private void DrawItem(Context ctx, Ui side, ushort item) => UiTheme.Panel(8).Show(side, panel =>

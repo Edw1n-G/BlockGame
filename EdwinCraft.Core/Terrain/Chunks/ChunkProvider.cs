@@ -18,7 +18,7 @@ public readonly record struct MeshRequest(ChunkCoord Coord, long Generation, boo
 /// <see cref="EditedChunks"/> saves edits and <see cref="FarChunkRefresher"/> carries them into far terrain. This class
 /// puts them together and handles what touches several of them at once, such as unloading.
 /// </summary>
-public sealed class ChunkProvider : IDisposable, IChunkLoader, Lod.IEditedTerrain
+public sealed class ChunkProvider : IDisposable, IChunkLoader, IChunkBlocks, Lod.IEditedTerrain
 {
     public EdwinCraft.Core.Diagnostics.ChunkPipelineMetrics Metrics { get; } = new();
     public ConcurrentDictionary<ChunkCoord, ChunkData> Chunkdata => _lifetime.Data;
@@ -106,7 +106,17 @@ public sealed class ChunkProvider : IDisposable, IChunkLoader, Lod.IEditedTerrai
 
     internal long? BeginChunkRequest(ChunkCoord coord) => _requests.Begin(coord);
     internal bool IsRequestCurrent(ChunkCoord coord, long generation) => _lifetime.IsCurrent(coord, generation);
-    internal bool TryPublishChunkData(ChunkCoord coord, long generation, ChunkData data) => _lifetime.Publish(coord, generation, data);
+    internal bool TryPublishChunkData(ChunkCoord coord, long generation, ChunkData data)
+    {
+        if (!_lifetime.Publish(coord, generation, data)) return false;
+        if (coord.LodLevel == 0) ChunkArrived?.Invoke(data);
+        return true;
+    }
+
+    /// <inheritdoc />
+    public event Action<ChunkData>? ChunkArrived;
+    /// <inheritdoc />
+    public event Action<ChunkCoord, int, ushort>? BlockChanged;
     internal void CompleteChunkRequest(ChunkCoord coord, long generation) => _lifetime.Complete(coord, generation);
 
     /// <summary>Bounds scheduled/running mesh jobs plus completed uploads by MaxChunkMeshesInRam (far terrain by its own limit).</summary>
@@ -127,8 +137,11 @@ public sealed class ChunkProvider : IDisposable, IChunkLoader, Lod.IEditedTerrai
         lock (_lifetime.Gate)
             modified = _blockAccess.ModifyBlock(worldX, worldY, worldZ, newBlockId);
         // Start the remesh now rather than at the end of the frame (outside the lifetime lock).
-        if (modified) _meshRequests.DispatchUrgent(_jobScheduler, this);
-        return modified;
+        if (!modified) return false;
+        _meshRequests.DispatchUrgent(_jobScheduler, this);
+        var (localX, localY, localZ) = ChunkData.WorldToLocal(worldX, worldY, worldZ);
+        BlockChanged?.Invoke(ChunkData.WorldToChunkCoord(worldX, worldY, worldZ), ChunkData.ToIndex(localX, localY, localZ), newBlockId);
+        return true;
     }
 
     /// <summary>

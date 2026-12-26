@@ -33,8 +33,6 @@ public class ShaderManager : IDisposable
     /// <summary>Texture layers tinted by region (grass tops and leaves); -1 for none.</summary>
     public float GrassLayer { get; set; } = -1;
     public float LeavesLayer { get; set; } = -1;
-    /// <summary>PS1-style vertex snapping: vertices snap to a grid of this many cells per half screen (x, y); zero turns it off.</summary>
-    public Vector2 SnapGrid { get; set; }
     /// <summary>Debug view: tint terrain by LOD level (see shader.frag).</summary>
     public bool LodColors { get; set; }
     /// <summary>Most animated texture layers the terrain shader handles (matches MAX_ANIMATIONS in shader.frag).</summary>
@@ -97,7 +95,6 @@ public class ShaderManager : IDisposable
         if (FluidLayer >= 0) _shader.SetUniform("uFluidLayer", FluidLayer);
         _shader.SetUniform("uGrassLayer", GrassLayer);
         _shader.SetUniform("uLeavesLayer", LeavesLayer);
-        _shader.SetUniform("uSnapGrid", SnapGrid);
         _shader.SetUniform("uLodColors", LodColors ? 1 : 0);
         _shader.SetUniform("uAnimCount", TextureAnimations.Length);
         if (TextureAnimations.Length > 0)

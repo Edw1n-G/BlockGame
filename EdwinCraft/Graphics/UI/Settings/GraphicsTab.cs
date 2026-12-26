@@ -37,7 +37,6 @@ internal sealed class GraphicsTab(GameSettings settings) : ISettingsTab
             rows.Toggle(T("settings.see_through_water"), settings.SeeThroughWater, on => settings.SeeThroughWater = on);
             rows.Toggle(T("settings.sky_gradient"), settings.SkyGradient, on => settings.SkyGradient = on);
             rows.Toggle(T("settings.clouds"), settings.Clouds, on => settings.Clouds = on);
-            rows.Toggle(T("settings.retro_look"), settings.RetroLook, on => settings.RetroLook = on, T("settings.retro_look.hint"));
         });
         ui.Separator();
         SettingRows.Show(ui, "settings-screen", rows =>

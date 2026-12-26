@@ -203,7 +203,7 @@ Hi-Z-Occlusion-Culling laufen beide auf der GPU, die CPU macht pro Frame nichts 
    b) Tiefenpyramide aus diesem Tiefenbuffer bauen (Compute, Max-Reduktion pro Mip).
    c) Traversierung für alle übrigen Knoten mit Frustum + Hi-Z, Neu-Sichtbare nachzeichnen, Sichtbarkeitsbits für
       den nächsten Frame schreiben.
-   Bei MSAA wird die Tiefe vorher aufgelöst; im PS1-Look (Retro-FBO) die Tiefe dieses FBOs.
+   Bei MSAA wird die Tiefe vorher aufgelöst.
 6. Hysterese gegen Flackern: Verfeinern ab `sse > T`, zurück erst bei `sse < T * 0,8` (Bit „Refined im Vorframe“).
 
 Reihenfolge: Die CPU sortiert heute front-to-back (`ChunkDrawList.Sort`) für Early-Z. Auf der GPU gibt es keine

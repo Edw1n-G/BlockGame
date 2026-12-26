@@ -139,18 +139,16 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     /// setting does nothing.
     /// </summary>
     public bool SunShadows { get; set; } = true;
-    /// <summary>Samples per pixel that smooth the edges of blocks and blades: 1 (off), 2, 4 or 8. The PS1 look has none.</summary>
+    /// <summary>Samples per pixel that smooth the edges of blocks and blades: 1 (off), 2, 4 or 8.</summary>
     public int Antialiasing { get; set; } = 4;
     public const int MaxAntialiasing = 8;
-    /// <summary>Width and height of the picture of the world in percent of the window; the UI stays sharp. The PS1 look has its own size.</summary>
+    /// <summary>Width and height of the picture of the world in percent of the window; the UI stays sharp.</summary>
     public int RenderScale { get; set; } = MaxRenderScale;
     public const int MinRenderScale = 50, MaxRenderScale = 100;
-    /// <summary>Whether what is brighter than white (lava, lamps, the sun) glows into its surroundings. The PS1 look has none.</summary>
+    /// <summary>Whether what is brighter than white (lava, lamps, the sun) glows into its surroundings.</summary>
     public bool Glow { get; set; } = true;
-    /// <summary>Whether blocks have small bumps and metal, water and glass mirror the sky and the sun. The PS1 look has none.</summary>
+    /// <summary>Whether blocks have small bumps and metal, water and glass mirror the sky and the sun.</summary>
     public bool Shine { get; set; } = true;
-    /// <summary>PS1-style look: the world is drawn at 240 lines and shown with 15-bit color and ordered dithering.</summary>
-    public bool RetroLook { get; set; }
 
     /// <summary>Flickering film grain over the menus, as strong as the look of the UI has it.</summary>
     public bool FilmGrain { get; set; } = true;
@@ -262,7 +260,6 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
                 PerformanceTips = this.PerformanceTips,
                 Glow = this.Glow,
                 Shine = this.Shine,
-                RetroLook = this.RetroLook,
                 FilmGrain = this.FilmGrain,
                 UiSize = this.UiSize,
                 Sound = this.Sound,

@@ -48,7 +48,7 @@ internal sealed unsafe class LodCuller : IDisposable
     internal readonly record struct DrawnNode(ChunkCoord Coord, byte Hidden);
 
     /// <summary>What the occlusion test needs: the culling camera's relative view-projection and the size of the target.</summary>
-    internal readonly record struct Target(Matrix4x4 ViewProjection, uint Width, uint Height, Vector2 SnapGrid);
+    internal readonly record struct Target(Matrix4x4 ViewProjection, uint Width, uint Height);
 
     private readonly Gpu _gpu;
     private readonly ChunkMeshFactory _meshes;
@@ -393,8 +393,6 @@ internal sealed unsafe class LodCuller : IDisposable
         // Row 0 of the depth buffer is the top of the picture, where y is 1: turned over, y counts rows like the shader does.
         program.SetUniform("uViewProjection", view.ViewProjection * Matrix4x4.CreateScale(1, -1, 1));
         program.SetUniform("uViewport", new Vector2(view.Width, view.Height));
-        // Snapping moves a vertex by at most half a cell.
-        program.SetUniform("uSnapMargin", view.SnapGrid.X > 0 ? new Vector2(0.5f / view.SnapGrid.X, 0.5f / view.SnapGrid.Y) : Vector2.Zero);
     }
 
     private static void SetView(Shader program, in Frustum frustum, Vector3 camera)

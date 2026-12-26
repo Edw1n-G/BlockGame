@@ -25,7 +25,7 @@ public sealed class ChunkRequestor
     private int _resetVersion;
     private int _updateVersion;
 
-    public bool IsUpdating { get { lock (_gate) return _isUpdating; } }
+    public bool IsUpdating { get { lock (_gate) if (_isUpdating) return true; return _loader.IsBusy; } }
     public Exception? LastUpdateFailure { get; private set; }
     internal Task CurrentUpdate { get { lock (_gate) return _updateTask ?? Task.CompletedTask; } }
     internal ChunkCoord[] SnapshotActiveChunks() => _selection.Snapshot();

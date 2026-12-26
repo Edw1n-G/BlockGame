@@ -16,6 +16,7 @@ These are the coding constraints for EdwinCraft. See [Documentation.md](Document
 - **No block names in code**: Never write `"core:..."` in engine or app code. A job the engine gives a block goes through `BlockRoles` and `Content/<Namespace>/Blocks/roles.json`; per-block behaviour (solid, transparent, see-through, falls, sound, tint, light, hardness, contact damage, texture scroll/wobble) is a property in the block's JSON. Recipes are JSON in `Content/<Namespace>/Recipes`.
 - **Simulation on the tick**: World simulation (block rules, `WorldClock`, NPC movement) runs in `Game.FixedUpdate` / `IGameSystem.Tick` at the fixed rate; drawing interpolates with `FixedTick.Alpha`. The camera, input, particles and sound run every frame.
 - **Features stay out of `Game`**: Put a new feature in its own class (Core when it is simulation, app when it is presentation) and keep `Game` to wiring it up. See "How to extend" in Documentation.md.
+- **Hidden chunks are not loaded**: `VisibleChunkLoader` lets a LOD0 chunk load only when the player could see it (`ChunkSight`), so an unloaded chunk can be right below the player. Treat unloaded as unknown, never as air. `ChunkSight` may load too much but must never miss a chunk on a straight line from the eyes; keep its ray test.
 - **Requestor consistency**: Keep the committed selection region consistent with its active set. Canceled/failed plans roll back additions; explicit unload invalidates the region. Retain movement/reset/resize/failure/wraparound tests.
 
 ## Terrain Generation & Threading

@@ -8,6 +8,9 @@ public interface IChunkLoader
 {
     ChunkPipelineMetrics Metrics { get; }
 
+    /// <summary>Whether requests are still being worked out, so that more chunks may start loading by themselves.</summary>
+    bool IsBusy => false;
+
     /// <summary>Requests a chunk unless it is already loaded or pending. May block and is called without locks held.</summary>
     void RequestChunk(ChunkCoord coord);
 

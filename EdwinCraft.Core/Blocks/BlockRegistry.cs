@@ -289,6 +289,9 @@ public class BlockRegistry : IDisposable
         }
     }
 
+    /// <summary>By ID: whether something in or behind the block's cell could be seen. Rather true than false; air is.</summary>
+    internal bool[] ViewTable() => [.. Enumerable.Range(0, BlockCount).Select(id => IsSeeThrough((ushort)id) || IsTransparent((ushort)id))];
+
     private bool[]? _letsLightThrough;
     /// <summary>By ID: whether sun rays pass the block. Slabs, doors and small things only look see-through to the mesher.</summary>
     internal bool[] LetsLightThrough

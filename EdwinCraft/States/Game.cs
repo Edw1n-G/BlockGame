@@ -61,6 +61,7 @@ public class Game : IStates, IGameHost
     private RetroPostProcess? _retro; // Created on first use of the PS1 look.
     private ChunkProvider _chunkProvider = null!;
     private ChunkRequestor _chunkRequestor = null!;
+    private VisibleChunkLoader _visibleChunks = null!;
     private LodStreamer _farTerrain = null!;
 
     private Gpu _gpu = null!;
@@ -206,11 +207,12 @@ public class Game : IStates, IGameHost
         _uiIntegration = new GameEguiIntegration(gpu, _uiContext, _app.Window, inputContext, _inputManager);
 
         // The requestor subscribes to player chunk changes and schedules terrain requests.
-        _chunkRequestor = new ChunkRequestor(_player, _chunkProvider, settings);
+        _visibleChunks = new VisibleChunkLoader(_chunkProvider, _chunkProvider, registry.ViewTable());
+        _chunkRequestor = new ChunkRequestor(_player, _visibleChunks, settings);
         _farTerrain = new LodStreamer(_chunkProvider, settings);
         _chunkRequestor.AllChunksUnloaded += _farTerrain.Forget;
         _playerRenderer.FarTerrain = _farTerrain;
-        _resources = new(() => _chunkRequestor.Stop(TimeSpan.Zero), () => _context.Shutdown(TimeSpan.Zero), _playerRenderer, _terrainTexture);
+        _resources = new(() => _chunkRequestor.Stop(TimeSpan.Zero) & _visibleChunks.Stop(TimeSpan.Zero), () => _context.Shutdown(TimeSpan.Zero), _playerRenderer, _terrainTexture);
 
         var jobContext = new JobContext(_context.TerrainGenerator, _chunkProvider, registry);
         _context.JobScheduler.Start(_context.CoreAvailability.GetCores(), jobContext);
@@ -238,6 +240,7 @@ public class Game : IStates, IGameHost
             new HotbarActions(_player.SelectSlot, block => _player.Choose(block), () => _inputManager.IsShiftHeld), _app.Overlays, time => _clock.TimeOfDay = time, _features?.Display);
 
         // Request the initial chunk selection around the player.
+        LookAround();
         _player.ForceChunkUpdate();
     }
 
@@ -381,6 +384,13 @@ public class Game : IStates, IGameHost
         if (_benchmark?.Finished == true) _app.Window.Close();
     }
 
+    // Chunks load where the player could see them from here. The debug camera shows what is loaded for the player.
+    private void LookAround()
+    {
+        var eye = _playerCamera.Position;
+        _visibleChunks.LookFrom((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z));
+    }
+
     private long _lastFovFrame = System.Diagnostics.Stopwatch.GetTimestamp();
 
     /// <summary>Copies what the UI shows into <see cref="_hud"/>.</summary>
@@ -448,6 +458,7 @@ public class Game : IStates, IGameHost
         {
             foreach (var system in _systems) system.WhilePaused(deltaTime);
             _playerRenderer.UpdateFarTerrain();
+            LookAround();
             _chunkProvider.RequestMeshes();
             return;
         }
@@ -475,6 +486,7 @@ public class Game : IStates, IGameHost
             Autosave(deltaTime);
         }
         _playerRenderer.UpdateFarTerrain();
+        LookAround();
         _chunkProvider.RequestMeshes();
         if (_benchmark == null) _spareMemory.Update(deltaTime, busy: _chunkRequestor.IsUpdating || !_playerRenderer.FarTerrainSettled || !_chunkProvider.AllRest);
     }

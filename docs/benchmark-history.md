@@ -660,3 +660,26 @@ after 330 s, the new one was done within 110 s. "Light": render distance 4, view
 | Light: CPU time per frame (ms) | 7.89 | 6.71 |
 
 Pictures of the same loaded scene are the same but for clouds, birds and a few single blocks of another kind on cliffs.
+
+## 2026-12-26: Load only chunks in view
+
+LOD0 chunks load only where a flood fill from the player gets to, plus one chunk around (`ChunkSight`). Base `28dcb94`. Cloud
+container (4 shared cores), default world and view, seed 1, no graphics, 4 workers, old and new way run alternately in one
+build, 2 to 4 runs each; runs swing by up to 20 %. No Tier C gate.
+
+| | Before | After |
+|---|---:|---:|
+| Ground (-30, 20): LOD0 chunks loaded / meshed | 24,951 / 19,159 | 19,807 / 13,463 |
+| Ground: .NET memory, LOD0 only (MB) | 139 | 104 |
+| Ground: CPU time for LOD0 only (s) | 13.9 to 16.2 | 13.5 to 16.2 |
+| Ground with far terrain: LOD0 complete after (s) | 9.1 to 9.6 | 6.8 to 7.2 |
+| Ground with far terrain: LOD0 within 4 chunks complete after (s) | 0.8 to 0.9 | 1.0 |
+| Ground with far terrain: everything loaded after (s), before the limit of 256 | 18.8 to 19.4 | 18.2 to 19.3 |
+| Ground: CPU time for 20 chunks of flight, LOD0 only (s) | 7.3 to 7.7 | 8.7 to 8.8 |
+| Cavern (659, -37, -297): LOD0 chunks loaded / meshed | 24,951 / 19,159 | 4,378 / 1,498 |
+| Cavern: .NET memory, LOD0 only (MB) | 160 | 41 |
+| Cavern: LOD0 loaded after (s) | 3.8 to 5.3 | 1.7 to 2.2 |
+
+On the ground most of the work is in the surface, which is needed; the hidden chunks are the cheap ones. Four more places on
+the ground load 77 to 89 % of the chunks. The flood takes about 60 ms on one core each time the player enters another chunk,
+which is what flight costs more. At three views the loaded scene looks the same as before, pixel by pixel.

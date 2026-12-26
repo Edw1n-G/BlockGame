@@ -49,6 +49,21 @@
   // The berries lure the bees.
   { "output": "core:bee_hive", "count": 1, "inputs": { "core:wood_planks": 4, "core:wheat": 2, "core:berries": 3 } },
   { "output": "core:fishing_rod", "count": 1, "inputs": { "core:wood_planks": 2, "core:tree_leaves": 4 } },
+  // Maps: right click with one in the hand opens it. It is drawn with ink and colored with paint, see Map/paints.json.
+  { "output": "core:map", "count": 1, "inputs": { "core:wood_planks": 2, "core:tree_leaves": 2 } },
+  { "output": "core:ink", "count": 4, "inputs": { "core:charcoal": 1 } },
+  { "output": "core:ink", "count": 4, "inputs": { "core:coal_ore": 1 } },
+  { "output": "core:paint_green", "count": 2, "inputs": { "core:tree_leaves": 4 } },
+  { "output": "core:paint_blue", "count": 2, "inputs": { "core:berries": 2 } },
+  { "output": "core:paint_yellow", "count": 2, "inputs": { "core:sand": 2 } },
+  { "output": "core:paint_yellow", "count": 2, "inputs": { "core:wheat": 1 } },
+  { "output": "core:paint_brown", "count": 2, "inputs": { "core:dirt": 2 } },
+  { "output": "core:paint_grey", "count": 2, "inputs": { "core:stone": 2 } },
+  { "output": "core:paint_white", "count": 2, "inputs": { "core:snow": 2 } },
+  { "output": "core:paint_white", "count": 2, "inputs": { "core:egg": 1 } },
+  { "output": "core:paint_red", "count": 2, "inputs": { "core:petals": 1 } },
+  { "output": "core:paint_red", "count": 2, "inputs": { "core:red_sand": 2 } },
+  { "output": "core:paint_red", "count": 2, "inputs": { "core:bricks": 1 } },
   // Becomes an apple tree for sure; a plain sapling follows its biome.
   { "output": "core:apple_sapling", "count": 1, "inputs": { "core:tree_sapling": 1, "core:apple": 2 } },
   // For the milk of a fed cow.

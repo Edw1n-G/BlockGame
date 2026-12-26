@@ -10,7 +10,7 @@ public class GameFeatureTests
         // The order of creation and of every call: the server's position before the cameras, the cameras before what is drawn.
         Assert.Equal(["multiplayer", "belongings_sync", "chat", "other_players", "trees", "animal_saves", "chest_storage", "items_on_the_ground", "progress_tracker",
             "place_keeper", "impact_effects", "eating_effects", "conversations", "cooking_effects", "combat", "hand", "carried_light", "camera_rig",
-            "door_leaves", "fishes", "fishing", "beekeeping", "weather", "thunderstorm", "ambience", "world_rules_tick", "growing", "screenshots",
+            "door_leaves", "fishes", "fishing", "beekeeping", "maps", "weather", "thunderstorm", "ambience", "world_rules_tick", "growing", "screenshots",
             "distant_sounds", "birds", "node_editor_session", "performance_tips"], GameFeature.Own.Select(f => f.Name["core:".Length..]));
         Assert.All(GameFeature.Own, f => Assert.InRange(f.Order, 0, 999));
         Assert.Equal(GameFeature.Own.Count, GameFeature.Own.Select(f => f.Order).Distinct().Count());

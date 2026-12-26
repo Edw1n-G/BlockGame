@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Silk.NET.Vulkan;
 using Buffer = Silk.NET.Vulkan.Buffer;
 
@@ -32,7 +33,7 @@ public sealed unsafe class GpuBuffer : IDisposable
     /// <summary>The processor's view of the contents; null unless made for reading back or for uploads.</summary>
     internal byte* Pointer => (byte*)_allocation.Pointer;
 
-    private GpuBuffer(Gpu gpu, ulong size, MemoryPropertyFlags required, MemoryPropertyFlags preferred)
+    private GpuBuffer(Gpu gpu, ulong size, MemoryPropertyFlags required, MemoryPropertyFlags preferred, string madeIn)
     {
         _gpu = gpu;
         Size = size;
@@ -44,28 +45,29 @@ public sealed unsafe class GpuBuffer : IDisposable
         Buffer handle;
         VulkanDevice.Check(vk.CreateBuffer(device, &info, null, &handle));
         Handle = handle;
-        _allocation = gpu.Memory.Allocate(vk.GetBufferMemoryRequirements(device, handle), required, image: false, preferred);
+        _allocation = gpu.Memory.Allocate(vk.GetBufferMemoryRequirements(device, handle), required, image: false, madeIn, "Buffer", preferred);
         VulkanDevice.Check(vk.BindBufferMemory(device, handle, _allocation.Memory, _allocation.Offset));
     }
 
     /// <summary>A buffer in the card's own memory. Its contents are undefined until written.</summary>
-    public GpuBuffer(Gpu gpu, ulong size) : this(gpu, size, MemoryPropertyFlags.DeviceLocalBit, 0) { }
+    /// <param name="madeIn">Filled in by the compiler; names the owner in <see cref="GpuMemory.Uses"/>.</param>
+    public GpuBuffer(Gpu gpu, ulong size, [CallerFilePath] string madeIn = "") : this(gpu, size, MemoryPropertyFlags.DeviceLocalBit, 0, madeIn) { }
 
     /// <summary>A buffer in the card's own memory holding <paramref name="data"/>.</summary>
-    public static GpuBuffer From<T>(Gpu gpu, ReadOnlySpan<T> data) where T : unmanaged
+    public static GpuBuffer From<T>(Gpu gpu, ReadOnlySpan<T> data, [CallerFilePath] string madeIn = "") where T : unmanaged
     {
-        var buffer = new GpuBuffer(gpu, (ulong)Math.Max(1, data.Length) * (ulong)sizeof(T));
+        var buffer = new GpuBuffer(gpu, (ulong)Math.Max(1, data.Length) * (ulong)sizeof(T), madeIn);
         buffer.Write(data);
         return buffer;
     }
 
     /// <summary>A buffer the processor fills and the card reads.</summary>
-    internal static GpuBuffer ForUploads(Gpu gpu, ulong size) =>
-        new(gpu, size, MemoryPropertyFlags.HostVisibleBit | MemoryPropertyFlags.HostCoherentBit, 0);
+    internal static GpuBuffer ForUploads(Gpu gpu, ulong size, [CallerFilePath] string madeIn = "") =>
+        new(gpu, size, MemoryPropertyFlags.HostVisibleBit | MemoryPropertyFlags.HostCoherentBit, 0, madeIn);
 
     /// <summary>A buffer the card fills and the processor reads with <see cref="Read{T}"/>.</summary>
-    public static GpuBuffer ForReading(Gpu gpu, ulong size) =>
-        new(gpu, size, MemoryPropertyFlags.HostVisibleBit | MemoryPropertyFlags.HostCoherentBit, MemoryPropertyFlags.HostCachedBit);
+    public static GpuBuffer ForReading(Gpu gpu, ulong size, [CallerFilePath] string madeIn = "") =>
+        new(gpu, size, MemoryPropertyFlags.HostVisibleBit | MemoryPropertyFlags.HostCoherentBit, MemoryPropertyFlags.HostCachedBit, madeIn);
 
     public static implicit operator BufferSlice(GpuBuffer buffer) => new(buffer.Handle, 0, buffer.Size);
 

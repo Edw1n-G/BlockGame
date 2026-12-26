@@ -30,6 +30,7 @@
     <ProjectReference Include="..\EdwinCraft.Benchmarks\EdwinCraft.Benchmarks.csproj" />
     <ProjectReference Include="../EdwinCraft.Networking/EdwinCraft.Networking.csproj" />
     <ProjectReference Include="../EdwinCraft.Server/EdwinCraft.Server.csproj" />
+    <ProjectReference Include="../tools/FlameGraphs/FlameGraphs.csproj" />
     <!-- Only built before the tests: they load them like the game does. -->
     <ProjectReference Include="../docs/mods-examples/*/Source/*.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>

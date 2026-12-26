@@ -332,7 +332,9 @@ public class Game : IStates, IGameHost
             if (_features?.Find<CameraRig>() is { } cameras)
             {
                 var viewer = cameras.Viewer;
-                foreach (var system in _systems) system.BeforeRender(viewer, _paused);
+                using (_gpu.Measure("Prepare features"))
+                    foreach (var system in _systems)
+                        using (_gpu.Measure(system.GetType().Name)) system.BeforeRender(viewer, _paused);
                 if (_characterPass != null) _characters?.FillDraws(_characterPass.Draws, cameras.Debug != null || cameras.ThirdPerson != null, PlayerFeet, _playerCamera.Front, (float)_tick.Alpha);
                 var eye = viewer.Position;
                 var (ex, ey, ez) = ((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z));
@@ -368,7 +370,7 @@ public class Game : IStates, IGameHost
         if (_benchmark == null)
         {
             UpdateHud();
-            _uiIntegration.Run(ctx => _uiManager.Draw(ctx), _context.Settings.UiSize);
+            using (_gpu.Measure("UI")) _uiIntegration.Run(ctx => _uiManager.Draw(ctx), _context.Settings.UiSize);
             _partTimer?.Stop(EdwinCraft.Diagnostics.GpuPart.Frame);
             _inputManager.TypingText = _paused && _uiContext.TextEditFocused;
         }

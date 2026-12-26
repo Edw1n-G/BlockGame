@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Silk.NET.Vulkan;
 
 namespace EdwinCraft.Graphics.Vulkan;
@@ -42,8 +43,9 @@ public sealed unsafe class GpuTexture : IDisposable
     /// <param name="layers">Number of pictures in an array; null for a plain texture.</param>
     /// <param name="depth">Number of slices of a 3D texture; null for a plain texture.</param>
     /// <param name="usage">What it is used for beside sampling and copying.</param>
+    /// <param name="madeIn">Filled in by the compiler; names the owner in <see cref="GpuMemory.Uses"/>.</param>
     public GpuTexture(Gpu gpu, Format format, uint width, uint height, Sampling sampling, uint mips = 1, uint? layers = null,
-        uint? depth = null, ImageUsageFlags usage = 0, uint samples = 1)
+        uint? depth = null, ImageUsageFlags usage = 0, uint samples = 1, [CallerFilePath] string madeIn = "")
     {
         _gpu = gpu;
         (Format, Width, Height, Mips) = (format, width, height, mips);
@@ -59,13 +61,16 @@ public sealed unsafe class GpuTexture : IDisposable
         Image handle;
         VulkanDevice.Check(vk.CreateImage(device, &info, null, &handle));
         Handle = handle;
-        _allocation = gpu.Memory.Allocate(vk.GetImageMemoryRequirements(device, handle), MemoryPropertyFlags.DeviceLocalBit, image: true);
+        _allocation = gpu.Memory.Allocate(vk.GetImageMemoryRequirements(device, handle), MemoryPropertyFlags.DeviceLocalBit, image: true, madeIn, Describe());
         VulkanDevice.Check(vk.BindImageMemory(device, handle, _allocation.Memory, _allocation.Offset));
         var viewType = depth != null ? ImageViewType.Type3D : layers != null ? ImageViewType.Type2DArray : ImageViewType.Type2D;
         View = CreateView(viewType, 0, mips, 0, Layers);
         Sampler = gpu.GetSampler(sampling);
         gpu.PrepareTexture(this);
     }
+
+    private string Describe() =>
+        $"{(Format == DepthFormat ? "Depth" : "Texture")} {Width}x{Height}{(Depth > 1 ? $"x{Depth}" : "")} {Format}{(Layers > 1 ? $", {Layers} layers" : "")}{(Samples > 1 ? $", {Samples} samples" : "")}";
 
     internal ImageSubresourceRange Everything => new(Aspect, 0, Mips, 0, Layers);
     internal ImageSubresourceLayers Level(uint mip, uint firstLayer, uint layers) => new(Aspect, mip, firstLayer, layers);
@@ -167,14 +172,14 @@ public sealed class RenderTarget(GpuTexture color, GpuTexture? depth, uint mip =
 
     /// <summary>A target with a picture and a depth buffer of its own.</summary>
     /// <param name="samples">Samples per pixel, one of <see cref="Gpu.UsableSamples"/>.</param>
-    public static RenderTarget Create(Gpu gpu, uint width, uint height, Sampling sampling, uint samples = 1, Format format = Format.R8G8B8A8Unorm)
+    public static RenderTarget Create(Gpu gpu, uint width, uint height, Sampling sampling, uint samples = 1, Format format = Format.R8G8B8A8Unorm, [CallerFilePath] string madeIn = "")
     {
         var target = new RenderTarget(ColorTexture(1), DepthTexture(1));
         if (samples > 1) (target._colorSamples, target._depthSamples) = (ColorTexture(samples), DepthTexture(samples));
         return target;
 
-        GpuTexture ColorTexture(uint count) => new(gpu, format, width, height, sampling, usage: ImageUsageFlags.ColorAttachmentBit, samples: count);
-        GpuTexture DepthTexture(uint count) => new(gpu, GpuTexture.DepthFormat, width, height, Sampling.Nearest, usage: ImageUsageFlags.DepthStencilAttachmentBit, samples: count);
+        GpuTexture ColorTexture(uint count) => new(gpu, format, width, height, sampling, usage: ImageUsageFlags.ColorAttachmentBit, samples: count, madeIn: madeIn);
+        GpuTexture DepthTexture(uint count) => new(gpu, GpuTexture.DepthFormat, width, height, Sampling.Nearest, usage: ImageUsageFlags.DepthStencilAttachmentBit, samples: count, madeIn: madeIn);
     }
 
     /// <summary>Frees all textures.</summary>

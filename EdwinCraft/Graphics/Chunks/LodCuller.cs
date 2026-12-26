@@ -338,7 +338,7 @@ internal sealed unsafe class LodCuller : IDisposable
             SetOcclusionUniforms(_program, view);
             Cull(Pass.LastVisible, 0);
             Draw(0, terrain, state);
-            _pyramid.Build();
+            using (_gpu.Measure("Depth pyramid")) _pyramid.Build();
             Objects = _objects;
             _objects!.Begin(_pyramid, view);
             _pyramid.SetOn(_program);
@@ -377,6 +377,7 @@ internal sealed unsafe class LodCuller : IDisposable
         _gpu.Fill(_requestBuffer.Slice(0, RequestBytes));
         var tree = _tree!;
         if (tree.Top == 0) return;
+        using var part = _gpu.Measure("Choose LOD");
 
         SetView(_walk, frustum, camera);
         SetLevels(_walk, tree.Grid);
@@ -427,6 +428,7 @@ internal sealed unsafe class LodCuller : IDisposable
 
     private void Cull(Pass pass, int set)
     {
+        using var part = _gpu.Measure(pass == Pass.NewlyVisible ? "Cull newly visible" : "Cull");
         _gpu.Fill(_countBuffers[set]);
         _program.SetUniform("uPass", (int)pass);
         _program.SetBuffer(1, _nodeBuffer);
@@ -443,6 +445,7 @@ internal sealed unsafe class LodCuller : IDisposable
 
     private void Draw(int set, Shader terrain, in DrawState state)
     {
+        using var part = _gpu.Measure(set == 0 ? "Draw" : "Draw newly visible");
         terrain.SetBuffer(1, _nodeBuffer);
         terrain.SetBuffer(2, _hiddenBuffer);
         SetLevels(terrain, _slots!.Grid);

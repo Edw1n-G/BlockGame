@@ -251,6 +251,7 @@ public class Renderer : IDisposable
         {
             float cover = settings.Clouds ? Clouds.Cover(RainIntensity) : 0;
             var cloudColor = System.Numerics.Vector3.Lerp(_activeShader.FogColor, System.Numerics.Vector3.One * _light.Daylight, 0.7f);
+            using var skyPart = _gpu.Measure("Sky");
             _sky.Angle = DayCycle.SkyAngle(time);
             _sky.MoonPhase = MoonPhase;
             _sky.Draw(_activeShader.View, _activeShader.Projection, _activeShader.FogColor,
@@ -261,6 +262,7 @@ public class Renderer : IDisposable
 
         // Edited chunks first and all of them, so a broken or placed block shows the frame its mesh is ready
         // and an edit on a chunk border updates both chunks together. The streaming budget starts after them.
+        var uploads = _gpu.Measure("Upload chunks");
         bool uploadsBlocked = !UploadAll(ChunkProvider.UrgentUploadQueue);
         long uploadsStart = Stopwatch.GetTimestamp();
         long deadline = uploadsStart + (long)(UploadBudgetMilliseconds / 1000.0 * Stopwatch.Frequency);
@@ -271,19 +273,20 @@ public class Renderer : IDisposable
             long farDeadline = Stopwatch.GetTimestamp() + (long)(FarUploadMilliseconds / 1000.0 * Stopwatch.Frequency);
             UploadWithin(ChunkProvider.FarUploadQueue, Math.Max(deadline, farDeadline), MeshUse.Far);
         }
+        uploads.Dispose();
         // The uploads made room for the next meshes: a loading world need not wait for the next update.
         ChunkProvider.RequestMeshes();
 
         var coverage = Coverage;
         var target = _gpu.Target;
         var culler = _meshes.Culler;
-        culler.Sync(ChunkProvider, FarTerrain?.Tree ?? (_nearTree ??= new LodTree(settings)), _camera.GetChunkCoord(_camera.Position));
+        using (_gpu.Measure("Update node table")) culler.Sync(ChunkProvider, FarTerrain?.Tree ?? (_nearTree ??= new LodTree(settings)), _camera.GetChunkCoord(_camera.Position));
         var origin = _activeShader.Origin;
         _light.SetCarried(CarriedLights, origin);
-        _lightGrid.Update(ChunkProvider, culler.Changes, _camera.Position, origin, _light);
+        using (_gpu.Measure("Light grid")) _lightGrid.Update(ChunkProvider, culler.Changes, _camera.Position, origin, _light);
         bool shadows = _shadows != null && settings.SunShadows;
         if (shadows) PartTimer?.Start(GpuPart.Shadows);
-        _shadows?.Update(ChunkProvider, culler, _camera.Position, settings.SunShadows ? ChunkRayShapes.ReachOf(FarTerrain?.Tree, settings.RenderDistance) : 0, origin,
+        using (_gpu.Measure("Shadow scene")) _shadows?.Update(ChunkProvider, culler, _camera.Position, settings.SunShadows ? ChunkRayShapes.ReachOf(FarTerrain?.Tree, settings.RenderDistance) : 0, origin,
             _passes.OfType<IShadowCaster>(), _light, time, RainIntensity);
         if (shadows) PartTimer?.Stop(GpuPart.Shadows);
         _light.SetOn(_activeShader.Shader);
@@ -291,7 +294,7 @@ public class Renderer : IDisposable
         LodCuller.Target? occlusion = ViewCamera != null || Wireframe ? null
             : new(_activeShader.View * _activeShader.Projection, target.Width, target.Height, VertexSnapGrid);
         PartTimer?.Start(GpuPart.Terrain);
-        _meshes.Render(frustum, _camera.Position, occlusion, _activeShader.Shader, DrawState.World with { Wireframe = Wireframe });
+        using (_gpu.Measure("Terrain")) _meshes.Render(frustum, _camera.Position, occlusion, _activeShader.Shader, DrawState.World with { Wireframe = Wireframe });
         PartTimer?.Stop(GpuPart.Terrain);
         if (coverage?.Due() == true) CountCoverage(coverage, frustum);
         coverage?.Work(culler.FrameCommands, culler.FrameFaces);
@@ -299,7 +302,7 @@ public class Renderer : IDisposable
         if (_grass != null && settings.GrassDistance > 0 && !CameraInLava)
         {
             PartTimer?.Start(GpuPart.Grass);
-            _grass.Draw(ChunkProvider, frustum, _camera.Position, _activeShader, _light, _terrainTexture,
+            using (_gpu.Measure("Grass")) _grass.Draw(ChunkProvider, frustum, _camera.Position, _activeShader, _light, _terrainTexture,
                 GrassRadius(settings.GrassDistance, settings.RenderDistance), (int)target.Height, RainIntensity, culler.Objects);
             PartTimer?.Stop(GpuPart.Grass);
         }
@@ -312,7 +315,9 @@ public class Renderer : IDisposable
                 (int)_gpu.Screen.Height, CameraInWater, _terrainTexture, frustum, _camera.Position,
                 culler.Objects);
             PartTimer?.Start(GpuPart.Objects);
-            foreach (var pass in _passes) pass.Draw(frame);
+            using (_gpu.Measure("Objects"))
+                foreach (var pass in _passes)
+                    using (_gpu.Measure(pass.GetType().Name)) pass.Draw(frame);
             PartTimer?.Stop(GpuPart.Objects);
         }
 

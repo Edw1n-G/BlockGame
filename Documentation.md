@@ -148,7 +148,7 @@ EdwinCraft.Benchmarks/              BenchmarkDotNet executable (Release, Windows
 ├─ Workloads/                      versioned CPU fixtures and frozen terrain
 └─ Comparison/                     comparison gates, frame reports, memory comparisons and deterministic controls
 bench.ps1                          PowerShell launcher for BenchCli
-docs/                              benchmarking.md, benchmark-history.md
+docs/                              benchmarking.md, benchmark-history.md, flame-graphs.md
 ```
 
 Namespaces follow their folder paths under each project's root: `EdwinCraft`, `EdwinCraft.Core`, `EdwinCraft.Networking`, `EdwinCraft.Server`, `EdwinCraft.Tests`, and `EdwinCraft.Benchmarks`. Source comments and XML documentation use English.
@@ -720,7 +720,7 @@ Run `dotnet test --solution EdwinCraft.sln -c Release` for the full MTP correctn
 
 `CoarseLodMesherTests` checks LOD 1–4 face positions, triangle winding, texture layers, all six chunk boundaries, same-LOD neighbor culling, model transforms, and dirty pooled-buffer reuse. Scheduler tests exercise `MeshGenerateJob` dispatch for LOD 0, 1, and 2 in concurrent sessions.
 
-Use the [benchmarking guide](docs/benchmarking.md) for full tests, CPU and frame measurements, comparison gates and baseline replacement. [Benchmark history](docs/benchmark-history.md) retains measured revisions, result tables and limitations.
+Use the [benchmarking guide](docs/benchmarking.md) for full tests, CPU and frame measurements, comparison gates and baseline replacement. [Benchmark history](docs/benchmark-history.md) retains measured revisions, result tables and limitations. [Flame graphs](docs/flame-graphs.md) show where the running game's CPU time, memory, GPU time and graphics memory go.
 
 For line coverage, use `dotnet test --solution EdwinCraft.sln -c Release --coverage
 --coverage-output-format cobertura --coverage-output <absolute-artifacts-path>`. The

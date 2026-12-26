@@ -57,7 +57,9 @@ public sealed class HdrPostProcess : IDisposable
     /// <summary>Shows the picture on the whole screen, which drawing goes to again.</summary>
     public void End(bool glow)
     {
+        using var part = _gpu.Measure("Post-processing");
         if (glow) DrawGlow();
+        using var show = _gpu.Measure("Show on screen");
         _gpu.SetTarget(_gpu.Screen);
         _show.SetTexture("uScene", _scene!.Color);
         _show.SetTexture("uGlow", glow ? _glows[0].Color : _scene.Color);
@@ -68,6 +70,7 @@ public sealed class HdrPostProcess : IDisposable
 
     private void DrawGlow()
     {
+        using var part = _gpu.Measure("Glow");
         for (int i = _glows.Count; i < GlowSizes; i++)
             _glows.Add(new RenderTarget(new GpuTexture(_gpu, SceneFormat, Math.Max(1, _scene!.Width >> (i + 1)), Math.Max(1, _scene.Height >> (i + 1)),
                 Sampling.Linear, usage: ImageUsageFlags.ColorAttachmentBit), null));

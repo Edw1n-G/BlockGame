@@ -35,6 +35,15 @@ internal sealed class ChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
             throw new NotSupportedException("The graphics card cannot read a whole mesh slab in a shader.");
         Allocator = new(slabBytes, pageFaces);
         Culler = new(gpu, this);
+        gpu.MemoryParts[nameof(ChunkMeshFactory)] = () =>
+        {
+            long page = (long)Allocator.FacesPerPage * 8;
+            return
+            [
+                ("Near chunks (LOD0)", (Allocator.UsedPages - Allocator.FarPages) * page), ("Far chunks (LOD1 and up)", Allocator.FarPages * page),
+                ("Free pages", Allocator.ReservedBytes - Allocator.UsedPages * page)
+            ];
+        };
     }
 
     /// <summary>Whether a mesh of <paramref name="faces"/> for <paramref name="use"/> fits into free pages now.</summary>
@@ -117,6 +126,7 @@ internal sealed class ChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
     {
         if (_disposed) return;
         Console.WriteLine($"[Paged meshes] slabBytes={Allocator.BytesPerSlab} pageFaces={Allocator.FacesPerPage} peakReserved={_peakReserved} peakPadding={_peakPadding} commands={Commands} chunks={SubmittedChunks} deferred={UploadDeferrals}");
+        _gpu.MemoryParts.Remove(nameof(ChunkMeshFactory));
         Culler.Dispose();
         foreach (var slab in _slabs.Values) slab.Dispose();
         _slabs.Clear();

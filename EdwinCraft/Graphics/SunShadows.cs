@@ -27,6 +27,7 @@ public interface IShadowCaster
 /// </summary>
 public sealed class SunShadows : IDisposable
 {
+    private readonly Gpu _gpu;
     private readonly RayScene _scene;
     private readonly ChunkRayShapes _chunks;
     // The scene is laid out around a place that stays while the player moves, so the terrain in it need not be moved.
@@ -43,6 +44,7 @@ public sealed class SunShadows : IDisposable
 
     internal SunShadows(Gpu gpu, ChunkMeshFactory meshes, BlockRegistry blocks)
     {
+        _gpu = gpu;
         _scene = gpu.Rays ?? throw new NotSupportedException("The graphics card cannot trace rays.");
         _chunks = new(gpu, meshes, blocks);
     }
@@ -54,7 +56,7 @@ public sealed class SunShadows : IDisposable
     internal void Update(ChunkProvider provider, LodCuller culler, Vector3 player, float radius, in CameraOrigin origin,
         IEnumerable<IShadowCaster> casters, SceneLight light, float time, float rain)
     {
-        _scene.Compact();
+        using (_gpu.Measure("Compact shapes")) _scene.Compact();
         culler.WantsDrawn = radius > 0;
         light.SunShadow = 0;
         float seconds = (float)Stopwatch.GetElapsedTime(_lastUpdate).TotalSeconds;
@@ -67,7 +69,7 @@ public sealed class SunShadows : IDisposable
         }
         (_player, _light, Reach) = (player, light, radius);
         if (_anchor is not { } anchor || Vector3.Distance(anchor.Position, player) > AnchorDistance) _anchor = anchor = CameraOrigin.From(player);
-        _chunks.Update(provider, culler, player, anchor);
+        using (_gpu.Measure("Shapes of chunks")) _chunks.Update(provider, culler, player, anchor);
         light.FarPlantShadows = float.MaxValue;
         if (_chunks.Complete) _shown = Math.Min(_shown + seconds / FadeSeconds, 1);
         light.SunShadow = SceneLight.ShadeAt(time, rain) * _shown;
@@ -75,8 +77,8 @@ public sealed class SunShadows : IDisposable
         light.ShadowCenter = origin.Relative(player);
         light.ShadowOrigin = -origin.Relative(anchor.Position);
         light.ShadowRadius = radius;
-        foreach (var caster in casters) caster.CastShadows(this);
-        _scene.Build();
+        using (_gpu.Measure("Shapes of things")) foreach (var caster in casters) caster.CastShadows(this);
+        using (_gpu.Measure("Build scene")) _scene.Build();
     }
 
     /// <summary>Lets the ground take the shadows of <see cref="ShadowKind.FarPlants"/> from this many blocks away from the player.</summary>

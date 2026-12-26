@@ -72,6 +72,26 @@ public class MeshPageAllocatorTests
         Assert.Equal(0, a.PaddingBytes);
     }
 
+    [Fact]
+    public void AMeshStaysInOnePieceWhereverThatFits()
+    {
+        var a = new MeshPageAllocator(1024, 4, 2); // 32 pages of 4 faces
+        a.TryAllocate(4 * 8, out var first);
+        a.TryAllocate(4 * 8, out _);
+        a.TryAllocate(4 * 3, out var third);
+        a.TryAllocate(4 * 8, out _);
+        a.Free(first!, 0);
+        a.Free(third!, 0);
+        // Free now: pages 0-7, 16-18 and 27-31. The smallest piece that holds the mesh is taken.
+        a.TryAllocate(4 * 3, out var small);
+        Assert.Equal([new(0, 16, 3, 12)], small!.Runs.ToArray());
+        a.TryAllocate(4 * 7, out var large);
+        Assert.Equal([new(0, 0, 7, 28)], large!.Runs.ToArray());
+        a.TryAllocate(4 * 6, out var split);
+        Assert.Equal([new(0, 27, 5, 20), new(0, 7, 1, 4)], split!.Runs.ToArray());
+        Assert.Equal(1, a.SlabCount);
+    }
+
     // Far terrain takes all it gets; the ground around the player and edited chunks must still fit afterwards.
     [Fact]
     public void FarTerrainLeavesRoomForNearTerrain_AndNearForEdits()
@@ -95,7 +115,7 @@ public class MeshPageAllocatorTests
     [Fact]
     public void FarReserve_CountsNearTerrainAlreadyLoaded_AndIsSmallInALargeBudget()
     {
-        var a = new MeshPageAllocator(maxSlabs: 8);
+        var a = new MeshPageAllocator(128 * 1024 * 1024, maxSlabs: 8);
         int slab = a.PagesPerSlab * MeshPageAllocator.PageFaces;
         a.TryAllocate(slab, out _); // Near terrain fills its 128 MB...
         for (int i = 0; i < 6; i++) Assert.True(a.TryAllocate(slab, out _, far: true));

@@ -67,6 +67,27 @@ public class LodGridTests
     }
 
     [Fact]
+    public void ChunksShareAListWithoutGapsAndCellsPointIntoIt()
+    {
+        var grid = new LodGrid([4, 4], [4, 4]);
+        var slots = new LodNodeSlots(grid);
+        ChunkCoord a = new(1, 2, 3, 0), b = new(-1, 0, 2, 1), c = new(0, 0, 0, 0);
+        Assert.True(slots.Publish(a, c, out int first) && slots.Publish(b, c, out int second) && (first, second) == (0, 1));
+        Assert.True(slots.Publish(a, c, out int again) && again == first);
+        Assert.Equal(2, slots.End);
+        Assert.Equal(2u, slots.Cells[grid.IndexOf(b)]);
+        Assert.Equal(2, slots.Cells.ToArray().Count(cell => cell != 0));
+
+        Assert.True(slots.Remove(a, out int gone) && gone == first);
+        Assert.Equal(0u, slots.Cells[grid.IndexOf(a)]);
+        // Its entry rests until its owner says that nobody asks for it any more.
+        Assert.True(slots.Publish(c, c, out int third) && third == 2);
+        slots.Free(first);
+        Assert.True(slots.Publish(a, c, out int reused) && reused == first);
+        Assert.Equal(a, slots.Holder(reused));
+    }
+
+    [Fact]
     public void ResidentChangesReportEachCoordinateOnceAfterTheFirstFullList()
     {
         using var session = new EngineSession();
@@ -98,9 +119,9 @@ public class LodGridTests
     [Fact]
     public void NodePacksNegativeCoordinatesLevelAndGroups()
     {
-        var node = LodCuller.NodeFor(new(-2, -3, 4, 2), 7, 1, smooth: false, new FaceGroups([0, 1, 2, 3, 4, 5, 24576]));
+        var node = LodCuller.NodeFor(new(-2, -3, 4, 2), 7, 1, MeshFormat.FarFaces, new FaceGroups([0, 1, 2, 3, 4, 5, 24576]));
         Assert.Equal(0x0004FFFEu, node.KeyXZ);
-        Assert.Equal(0x8002FFFDu | LodCuller.GroupedBit, node.KeyYL);
+        Assert.Equal(0x8002FFFDu | LodCuller.GroupedBit | LodCuller.FarFacesBit, node.KeyYL);
         Assert.Equal((0x00020001u, 0x00040003u, 0x60000005u), (node.Starts12, node.Starts34, node.Starts56));
         Assert.Equal((7u, 1u), (node.RunStart, node.RunCount));
     }

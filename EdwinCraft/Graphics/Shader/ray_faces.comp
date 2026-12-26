@@ -1,17 +1,15 @@
 #version 460 core
 
-// Turns block faces of a chunk (see Lod0Mesher) into the corners of the shape that rays can meet: four per face, relative
-// to the chunk, in its cells. Runs once per mesh page run, see ChunkRayShapes.
+// Turns the quads of a chunk that cast shadows (see ShadowQuads) into the corners of the shape that rays can meet: four
+// per quad, relative to the chunk, in its cells. Runs once per mesh page run, see ChunkRayShapes.
 layout(local_size_x = 64) in;
 
 layout(std430, binding = 0) readonly buffer FaceBuffer { uint faceWords[]; };
 layout(std430, binding = 1) writeonly buffer CornerBuffer { float positions[]; };
-// A bit per texture layer that lets light through.
-layout(std430, binding = 2) readonly buffer ClearBuffer { uint clearLayers[]; };
 
-uniform int uFirstFace;
-uniform int uFirstTarget; // Where the first face goes, in faces.
-uniform int uFaces;
+uniform int uFirstWord;
+uniform int uFirstTarget; // Where the first quad goes, in quads.
+uniform int uQuads;
 uniform int uHidden; // A bit per octant that finer chunks show instead, as in shader.vert.
 
 #include "cube_corners.glsl"
@@ -20,18 +18,20 @@ uniform int uHidden; // A bit per octant that finer chunks show instead, as in s
 void main()
 {
     int index = int(gl_GlobalInvocationID.x);
-    if (index >= uFaces) return;
-    uint data = faceWords[(uFirstFace + index) * 2], more = faceWords[(uFirstFace + index) * 2 + 1];
-    int face = int((data >> 12) & 7u);
-    uint layer = (data >> 15) & 65535u, box = (more >> 12) & 7u;
-    vec3 block = vec3(data & 15u, (data >> 4) & 15u, (data >> 8) & 15u);
-    bool solid = (clearLayers[layer >> 5] >> (layer & 31u) & 1u) == 0u;
-    int octant = ((data & 8u) != 0u ? 4 : 0) | ((data & 128u) != 0u ? 2 : 0) | ((data & 2048u) != 0u ? 1 : 0);
-    solid = solid && (uHidden >> octant & 1) == 0;
+    if (index >= uQuads) return;
+    uint quad = faceWords[uFirstWord + index];
+    int face = int(quad >> 12 & 7u);
+    uint box = quad >> 23 & 7u;
+    vec3 block = vec3(quad & 15u, quad >> 4 & 15u, quad >> 8 & 15u);
+    float along = float((quad >> 15 & 15u) + 1u), across = float((quad >> 19 & 15u) + 1u);
+    vec3 size = face == 1 ? vec3(across, 1.0, along) : face == 3 ? vec3(across, along, 1.0) : vec3(1.0, across, along);
+    // A quad of a far chunk never reaches into another octant.
+    int octant = ((quad & 8u) != 0u ? 4 : 0) | ((quad & 128u) != 0u ? 2 : 0) | ((quad & 2048u) != 0u ? 1 : 0);
+    bool solid = (uHidden >> octant & 1) == 0;
     for (int i = 0; i < 4; i++)
     {
         // All corners in one place: nothing for a ray to meet.
-        vec3 position = block + (solid ? boxCorner(box, corners[face * 4 + i]) : vec3(0.5));
+        vec3 position = block + (solid ? boxCorner(box, corners[face * 4 + i]) * size : vec3(0.5));
         int target = ((uFirstTarget + index) * 4 + i) * 3;
         positions[target] = position.x;
         positions[target + 1] = position.y;

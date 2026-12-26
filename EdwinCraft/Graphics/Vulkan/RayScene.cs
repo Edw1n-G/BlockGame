@@ -17,6 +17,10 @@ public sealed unsafe class RayScene : IDisposable
     private readonly List<RayShape> _keptShapes = [];
     private GpuBuffer? _storage, _scratch;
     private uint _capacity;
+    // The most working memory a build has asked for lately, and for how many builds that has been watched.
+    private ulong _scratchNeeded;
+    private int _scratchBuilds;
+    private const int ScratchWatched = 256;
     // Shapes whose real size is asked for, a batch per query pool, and pools that are free again.
     private readonly List<RayShape> _built = [];
     private readonly Queue<(QueryPool Pool, RayShape[] Shapes, long Frame)> _asked = new();
@@ -90,10 +94,10 @@ public sealed unsafe class RayScene : IDisposable
             SType = StructureType.AccelerationStructureGeometryInstancesDataKhr, Data = new() { DeviceAddress = RayBuild.AddressOf(_gpu, things) }
         };
         var info = RayBuild.Info(AccelerationStructureTypeKHR.TopLevelKhr, &geometry, 1);
-        if (_storage == null || count > _capacity)
+        if (_storage == null || count > _capacity || _capacity > SpareFor(count * 2))
         {
             Release();
-            _capacity = Math.Max(64, count * 2);
+            _capacity = SpareFor(count);
             uint capacity = _capacity;
             _storage = new(_gpu, RayBuild.Measure(_gpu, info, &capacity).AccelerationStructureSize);
             (Handle, _) = RayBuild.Create(_gpu, _storage, AccelerationStructureTypeKHR.TopLevelKhr);
@@ -104,6 +108,9 @@ public sealed unsafe class RayScene : IDisposable
         var ranges = &range;
         _gpu.Device.AccelerationStructures!.CmdBuildAccelerationStructures(_gpu.BeginCopy(), 1, &info, &ranges);
     }
+
+    // Some more than now, so that the storage lasts while the scene grows.
+    private static uint SpareFor(uint count) => Math.Max(64, count + count / 4);
 
     internal void CompactLater(ReadOnlySpan<RayShape> shapes) => _built.AddRange(shapes);
 
@@ -145,7 +152,14 @@ public sealed unsafe class RayScene : IDisposable
     /// <summary>Address of working memory for a build; the next build may use the same.</summary>
     internal ulong Scratch(ulong size)
     {
-        if (_scratch == null || _scratch.Size < size)
+        _scratchNeeded = Math.Max(_scratchNeeded, size);
+        bool tooLarge = false;
+        if (++_scratchBuilds == ScratchWatched)
+        {
+            tooLarge = _scratch?.Size > Math.Max(_scratchNeeded * 2, 1 << 20);
+            (_scratchNeeded, _scratchBuilds) = (size, 0);
+        }
+        if (_scratch == null || _scratch.Size < size || tooLarge)
         {
             _scratch?.Dispose();
             _scratch = new(_gpu, Math.Max(size, 1 << 20));

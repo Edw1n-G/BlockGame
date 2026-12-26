@@ -7,6 +7,8 @@ namespace EdwinCraft.Core.Terrain.Generation.Noise;
 public class NoiseCalculator : IDisposable
 {
     private volatile FastNoise? _Node;
+    // Computes the same as the node, but only what is needed; null when the tree is not built like the default one.
+    private volatile TerrainNoise? _terrain;
     // Replaced nodes stay alive until disposal because worker threads may still be sampling them.
     private readonly List<FastNoise> _retired = new();
     internal uint ActiveFeatureSet => _Node?.GetActiveFeatureSet()
@@ -50,7 +52,10 @@ public class NoiseCalculator : IDisposable
         var node = FastNoise.FromEncodedNodeTree(encodedNodeTree);
         if (node == null) return false;
         var old = _Node;
+        // Without it first, so no chunk mixes the old noise with the new tree.
+        _terrain = null;
         _Node = node;
+        _terrain = TerrainNoise.TryCreate(encodedNodeTree);
         CurrentNodeTree = encodedNodeTree;
         if (old != null) lock (_retired) _retired.Add(old);
         return true;
@@ -76,6 +81,7 @@ public class NoiseCalculator : IDisposable
     private void SetNoiseParameters()
     {
         _Node = FastNoise.FromEncodedNodeTree(CurrentNodeTree);
+        _terrain = TerrainNoise.TryCreate(CurrentNodeTree);
     }
 
     /// <summary>Allocates a density grid in x-fastest order; step size is the world-space distance between samples.</summary>
@@ -87,15 +93,19 @@ public class NoiseCalculator : IDisposable
         return noiseOutput;
     }
 
-    // The caller owns the buffer. Native generation completes synchronously and fills the grid.
+    /// <summary>Fills a density grid of the caller. <paramref name="use"/> tells how much of it has to be exact.</summary>
     internal void FillNoiseValues(Span<float> noiseOutput, int startX, int startY, int startZ,
-        int sizeX, int sizeY, int sizeZ, int stepSize = 1)
+        int sizeX, int sizeY, int sizeZ, int stepSize = 1, DensityUse use = DensityUse.Exact)
     {
         if (_Node == null) SetNoiseParameters();
         if (stepSize < 1) stepSize = 1;
 
         int seed = _customSeed ?? _settings?.Seed ?? 1;
-
+        if (_terrain is { } terrain)
+        {
+            terrain.Fill(noiseOutput, new(startX, startY, startZ, sizeX, sizeY, sizeZ, stepSize), seed, use);
+            return;
+        }
         _Node!.GenUniformGrid3D(
             noiseOutput,
             startX,

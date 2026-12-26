@@ -19,13 +19,14 @@ layout(local_size_x = 64) in;
 
 // Must match cull.comp, shader.vert and LodCuller.Node.
 struct LodNode { uint keyXZ; uint keyYL; uint runStart; uint runCount; uint starts12; uint starts34; uint starts56; uint reserved; };
+layout(std430, binding = 0) readonly buffer CellBuffer { uint cells[]; };
 layout(std430, binding = 1) readonly buffer NodeBuffer { LodNode nodes[]; };
 layout(std430, binding = 2) writeonly buffer HiddenBuffer { uint hiddenOctants[]; };
 // Node indices; the first three words are the group count of the dispatch that reads them.
 layout(std430, binding = 3) readonly buffer QueueBuffer { uint queueGroups; uint queueY; uint queueZ; uint queueCount; uint queueItems[]; };
 layout(std430, binding = 4) buffer NextBuffer { uint nextGroups; uint nextY; uint nextZ; uint nextCount; uint nextItems[]; };
 layout(std430, binding = 5) buffer DrawnBuffer { uint drawnGroups; uint drawnY; uint drawnZ; uint drawnCount; uvec2 drawnItems[]; };
-// Whether a node showed its children in the last frame.
+// The mark of the node that showed its children in the last frame (see markOf), else 0.
 layout(std430, binding = 6) buffer RefinedBuffer { uint refinedNodes[]; };
 // Must match LodCuller.Request. keyYL bit 20: the node's children are missing, not the node.
 struct Request { uint keyXZ; uint keyYL; float priority; uint reserved; };
@@ -103,6 +104,9 @@ void draw(uint index, bool skirts, uint hidden)
     atomicAdd(drawnSum, scramble(scramble(index) + hidden));
 }
 
+// Entries are used again for other chunks, which must not take over what the last one did.
+uint markOf(LodNode node) { return scramble(scramble(node.keyXZ) + (node.keyYL & KEY)) | 1u; }
+
 void visitRoot()
 {
     int width = uRootRange.y, height = 2 * uRootRadius + 1, id = int(gl_GlobalInvocationID.x);
@@ -131,8 +135,8 @@ void main()
     float size = float(16 << level), away = distanceTo(corner, size);
 
     // Level 1 gives way to LOD0 wherever that is loaded.
-    bool refine = level == 1 || away < uRefine[level] * (refinedNodes[index] != 0u ? uHysteresis : 1.0);
-    refinedNodes[index] = refine ? 1u : 0u;
+    bool refine = level == 1 || away < uRefine[level] * (refinedNodes[index] == markOf(node) ? uHysteresis : 1.0);
+    refinedNodes[index] = refine ? markOf(node) : 0u;
     uint hidden = 0u;
     if (refine)
     {
@@ -158,7 +162,7 @@ void main()
             if (neighbor < 0 || (nodes[neighbor].keyYL & UNIFORM_NODE) != 0u) continue;
             // The neighbor's own refine test (its flag may already be this frame's; a frame late at worst).
             float distance = distanceTo(cornerOf(next, level), size);
-            if (distance >= uRefine[level] * (refinedNodes[neighbor] != 0u ? uHysteresis : 1.0)) continue;
+            if (distance >= uRefine[level] * (refinedNodes[neighbor] == markOf(nodes[neighbor]) ? uHysteresis : 1.0)) continue;
             // And a child on the face toward this node is loaded, so the finer level really draws there.
             int axis = side >> 1;
             for (int i = 0; i < 4; i++)

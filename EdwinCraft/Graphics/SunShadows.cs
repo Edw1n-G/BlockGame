@@ -42,11 +42,11 @@ public sealed class SunShadows : IDisposable
     /// <summary>How far around the player shadows are seen, in blocks.</summary>
     public float Reach { get; private set; }
 
-    internal SunShadows(Gpu gpu, ChunkMeshFactory meshes, BlockRegistry blocks)
+    internal SunShadows(Gpu gpu, ChunkMeshFactory meshes)
     {
         _gpu = gpu;
         _scene = gpu.Rays ?? throw new NotSupportedException("The graphics card cannot trace rays.");
-        _chunks = new(gpu, meshes, blocks);
+        _chunks = new(gpu, meshes);
     }
 
     /// <summary>Prepares the frame's shadows and fills in the sun's part of <paramref name="light"/>.</summary>

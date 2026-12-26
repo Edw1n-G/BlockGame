@@ -110,17 +110,16 @@ public class LodMipperTests
 
         var node = new ChunkCoord(0, 10, 0, 2);
         var plain = session.TerrainGenerator.GenerateSmoothChunk(node);
-        Assert.Null(plain.SmoothTriangles);
+        Assert.Empty(plain.SmoothTriangles);
         var data = session.TerrainGenerator.GenerateSmoothChunk(node, edits);
         Assert.False(data.IsUniform);
-        Assert.NotNull(data.SmoothTriangles);
+        Assert.NotEmpty(data.SmoothTriangles);
         // Corners of the non-skirt triangles stay around the cube: cells 0..8 (32 blocks at step 4), give or take one.
-        int end = data.SmoothSkirtStart ?? data.SmoothTriangles!.Length;
+        int end = data.SmoothSkirtStart ?? data.SmoothTriangles.Count;
         Assert.True(end > 0);
-        for (int w = 0; w < end; w += 4)
-        for (int c = 0; c < 3; c++)
+        foreach (var triangle in Core.Terrain.Meshing.SurfaceNets.Triangles(data.SmoothTriangles[..end]))
+        foreach (var p in new[] { triangle.A, triangle.B, triangle.C })
         {
-            var p = Core.Terrain.Meshing.SurfaceNets.Decode(data.SmoothTriangles![w + c]);
             Assert.InRange(p.X, -1f, 9f);
             Assert.InRange(p.Y, -1f, 9f);
             Assert.InRange(p.Z, -1f, 9f);

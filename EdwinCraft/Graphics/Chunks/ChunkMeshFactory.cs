@@ -46,43 +46,39 @@ internal sealed class ChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
         };
     }
 
-    /// <summary>Whether a mesh of <paramref name="faces"/> for <paramref name="use"/> fits into free pages now.</summary>
-    internal bool CanUpload(int faces, MeshUse use)
+    /// <summary>Whether a mesh of that many <paramref name="records"/> for <paramref name="use"/> fits into free pages now.</summary>
+    internal bool CanUpload(int records, MeshUse use)
     {
-        if (Allocator.CanAllocate(faces, use)) return true;
+        if (Allocator.CanAllocate(records, use)) return true;
         UploadDeferrals++;
         return false;
     }
 
     internal void UpdateBudget(ulong? availableBytes)
     {
-        ulong owned = (ulong)Allocator.ReservedBytes + (ulong)_slabs.Count * (ulong)Allocator.PagesPerSlab * MeshSlabBudget.CommandBytesPerPage;
-        Allocator.MaxSlabs = MeshSlabBudget.SlabLimit(availableBytes, owned, 0, Allocator.BytesPerSlab, Allocator.PagesPerSlab);
+        ulong owned = (ulong)Allocator.ReservedBytes + Culler.CommandBytes;
+        Allocator.MaxSlabs = MeshSlabBudget.SlabLimit(availableBytes, owned, 0, Allocator.BytesPerSlab);
         foreach (int id in Allocator.RetireEmpty(Now))
             if (_slabs.Remove(id, out var slab)) { slab.Dispose(); Culler.RemoveSlab(id); }
     }
 
-    public IChunkGpuMesh Create(ReadOnlySpan<uint> faces) => Create(faces, Matrix4x4.Identity);
-
-    public IChunkGpuMesh Create(ReadOnlySpan<uint> faces, Matrix4x4 model) => Create(faces, model, smooth: false);
-
-    public IChunkGpuMesh Create(ReadOnlySpan<uint> faces, Matrix4x4 model, bool smooth) => Create(faces, model, smooth, default);
-
-    public IChunkGpuMesh Create(ReadOnlySpan<uint> faces, Matrix4x4 model, FaceGroups groups) => Create(faces, model, smooth: false, groups);
-
-    // The shader takes origin and scale from the chunk's place in the node array, so model only says whether it is far terrain.
-    public IChunkGpuMesh Create(ReadOnlySpan<uint> faces, Matrix4x4 model, bool smooth, FaceGroups groups, int skirtStart = -1)
+    // The shader takes origin and scale from the chunk's place in the node array, so the model only says whether it is far terrain.
+    public IChunkGpuMesh Create(in MeshUpload mesh)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (faces.Length == 0 || faces.Length % 2 != 0) throw new ArgumentException("Expected packed faces.", nameof(faces));
-        // A triangle is two records; pages hold an even number of records, so no triangle spans two draw commands.
-        if (groups.IsGrouped && groups.Start(FaceGroups.Count) != (skirtStart >= 0 ? skirtStart : faces.Length / 2)) throw new ArgumentException("Groups do not cover the mesh.", nameof(groups));
-        if (smooth && faces.Length % 4 != 0) throw new ArgumentException("Expected whole smooth triangles.", nameof(faces));
-        if (skirtStart >= 0 && (skirtStart >= faces.Length / 2 || smooth && skirtStart % 2 != 0)) throw new ArgumentException("Skirts must start at a triangle inside the mesh.", nameof(skirtStart));
-        if (!Allocator.TryAllocate(faces.Length / 2, out var allocation, far: model.M11 > 1)) throw new MeshPageCapacityException();
+        int records = mesh.Words.Length / 2;
+        if (records == 0 || mesh.Words.Length % 2 != 0) throw new ArgumentException("Expected whole records.", nameof(mesh));
+        // A smooth quad is two records; pages hold an even number of records, so none spans two draw commands.
+        bool smooth = mesh.Format == MeshFormat.Smooth;
+        if (smooth && records % 2 != 0) throw new ArgumentException("Expected whole smooth quads.", nameof(mesh));
+        if (mesh.SkirtStart >= 0 && (mesh.SkirtStart >= records || smooth && mesh.SkirtStart % 2 != 0)) throw new ArgumentException("Skirts must start at a quad inside the mesh.", nameof(mesh));
+        if (mesh.Groups.IsGrouped && mesh.Groups.Start(FaceGroups.Count) is var end && (mesh.SkirtStart >= 0 ? end != mesh.SkirtStart
+            : (mesh.Format == MeshFormat.FarFaces ? (end + 1) / 2 : end) != (mesh.ShadowCount > 0 ? mesh.ShadowStart : records)))
+            throw new ArgumentException("Groups do not cover the mesh.", nameof(mesh));
+        if (!Allocator.TryAllocate(records, out var allocation, far: mesh.Model.M11 > 1)) throw new MeshPageCapacityException();
         try
         {
-            var staged = _gpu.Upload(faces);
+            var staged = _gpu.Upload(mesh.Words);
             ulong offset = 0;
             _parts.Clear();
             foreach (var run in allocation!.Runs)
@@ -95,7 +91,10 @@ internal sealed class ChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
             foreach (var slab in _parts.GroupBy(p => p.Slab.Handle)) _gpu.Copy(staged.Buffer, new Buffer(slab.Key), [.. slab.Select(p => p.Part)]);
             _peakReserved = Math.Max(_peakReserved, Allocator.ReservedBytes);
             _peakPadding = Math.Max(_peakPadding, Allocator.PaddingBytes);
-            return new ChunkMesh(this, allocation) { Smooth = smooth, Groups = groups, SkirtStart = skirtStart };
+            return new ChunkMesh(this, allocation) 
+            {
+                Format = mesh.Format, Groups = mesh.Groups, SkirtStart = mesh.SkirtStart, ShadowStart = mesh.ShadowStart, ShadowCount = mesh.ShadowCount
+            };
         }
         catch
         {
@@ -103,9 +102,6 @@ internal sealed class ChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
             throw;
         }
     }
-
-    // Remeshing creates a new handle; publishing retires the old handle only after the current draw.
-    public void Update(IChunkGpuMesh mesh, ReadOnlySpan<uint> faces) => throw new NotSupportedException("Replace page allocations instead of mutating live meshes.");
 
     internal GpuBuffer FaceBuffer(int slabId) => _slabs[slabId];
 

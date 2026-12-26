@@ -1,4 +1,5 @@
 using EdwinCraft.Core.Common;
+using EdwinCraft.Core.Terrain.Chunks;
 using EdwinCraft.Core.Terrain.Lod;
 using System.Runtime.CompilerServices;
 
@@ -12,12 +13,15 @@ public class ChunkData
     public const int BlockCount = 4096;
     
     private readonly object _blockGate = new();
-    private ushort[]? _blocks;
+    // Null for an all-air chunk, a ushort[] or, while the chunk rests, PackedBlocks.
+    private object? _blocks;
+    private long _lastUse = Environment.TickCount64;
     private bool _blocksShared;
     private long _meshRevision;
     internal long MeshRevision => Volatile.Read(ref _meshRevision);
     internal void InvalidateMesh() => Interlocked.Increment(ref _meshRevision);
     private long _editStamp;
+    private MeshSourcePool? _pool;
 
     /// <summary>Remembers when the oldest player edit not yet visible in an uploaded mesh happened.</summary>
     internal void StampEdit(long timestamp) => Interlocked.CompareExchange(ref _editStamp, timestamp, 0);
@@ -26,15 +30,45 @@ public class ChunkData
     internal long TakeEditStamp() => Interlocked.Exchange(ref _editStamp, 0);
 
     /// <summary>Immutable borrowed snapshot, or null for an all-air chunk. Never modify the returned array.</summary>
-    internal ushort[]? Blocks
+    internal ushort[]? Blocks => ReadBlocks();
+
+    /// <summary>
+    /// Like <see cref="Blocks"/>, for reading many chunks one after the other: the blocks of a resting chunk go into
+    /// <paramref name="buffer"/>, which the caller may use again once it is done with them.
+    /// </summary>
+    internal ushort[]? ReadBlocks(ushort[]? buffer = null)
     {
-        get
+        lock (_blockGate)
         {
-            lock (_blockGate)
+            _lastUse = Environment.TickCount64;
+            if (_blocks is PackedBlocks packed) return Unpack(packed, buffer);
+            _blocksShared = true;
+            return (ushort[]?)_blocks;
+        }
+    }
+
+    private static ushort[] Unpack(PackedBlocks packed, ushort[]? buffer = null)
+    {
+        buffer ??= GC.AllocateUninitializedArray<ushort>(BlockCount);
+        packed.Unpack(buffer);
+        return buffer;
+    }
+
+    /// <summary>
+    /// Packs the blocks when nobody has asked for all of them for a while: they are only needed again when something near
+    /// changes. False when it is too early.
+    /// </summary>
+    internal bool Rest(long unusedMilliseconds)
+    {
+        lock (_blockGate)
+        {
+            if (Environment.TickCount64 - _lastUse < unusedMilliseconds) return false;
+            if (_blocks is ushort[] blocks && PackedBlocks.Pack(blocks) is { } packed)
             {
-                _blocksShared = true;
-                return _blocks;
+                Volatile.Write(ref _blocks, packed);
+                _blocksShared = false;
             }
+            return true;
         }
     }
     
@@ -74,19 +108,20 @@ public class ChunkData
     }
 
     /// <summary>
-    /// A smooth far-terrain chunk (see <c>SurfaceNets</c>): no blocks, only its packed triangles (null when it has no
+    /// A smooth far-terrain chunk (see <c>SurfaceNets</c>): no blocks, only its packed triangles (empty when it has no
     /// surface). It needs no neighbors to mesh.
     /// </summary>
     /// <param name="skirtStart">Word at which the skirt triangles start (they come last); null without skirts.</param>
     /// <param name="groups">Direction groups of the triangles before the skirts (see <c>SurfaceNets.Build</c>).</param>
-    public static ChunkData Smooth(ChunkCoord coord, uint[]? triangles, bool uniform = false, int? skirtStart = null,
-        Meshing.FaceGroups groups = default, PlainOctants plain = default) =>
-        new(coord) { PlainOctants = plain, IsSmooth = true, SmoothTriangles = triangles, IsUniform = uniform, MeshesAlone = true, SmoothGroups = triangles is null ? default : groups,
-            SmoothSkirtStart = triangles is null ? null : skirtStart is { } start && start < triangles.Length ? start : null };
+    /// <param name="pool">Where the array of <paramref name="triangles"/> came from, to give it back once it is meshed.</param>
+    internal static ChunkData Smooth(ChunkCoord coord, ArraySegment<uint> triangles, bool uniform = false, int? skirtStart = null,
+        Meshing.FaceGroups groups = default, PlainOctants plain = default, MeshSourcePool? pool = null) =>
+        new(coord) { PlainOctants = plain, IsSmooth = true, SmoothTriangles = triangles.Count == 0 ? ArraySegment<uint>.Empty : triangles, IsUniform = uniform, MeshesAlone = true, SmoothGroups = triangles.Count == 0 ? default : groups,
+            SmoothSkirtStart = skirtStart is { } start && start < triangles.Count ? start : null, _pool = pool };
 
     /// <summary>A blocky far-terrain chunk that knows which cells around it are air (see <see cref="BorderAir"/>).</summary>
-    internal static ChunkData Far(ChunkCoord coord, ushort[]? blocks, uint[]? borderAir, bool uniform, PlainOctants plain = default) =>
-        new(coord) { PlainOctants = plain, _blocks = blocks, BorderAir = borderAir, IsUniform = uniform, MeshesAlone = true };
+    internal static ChunkData Far(ChunkCoord coord, ushort[]? blocks, uint[]? borderAir, bool uniform, PlainOctants plain = default, MeshSourcePool? pool = null) =>
+        new(coord) { PlainOctants = plain, _blocks = blocks, BorderAir = borderAir, IsUniform = uniform, MeshesAlone = true, _pool = pool };
 
     /// <summary>Whether the chunk carries everything its mesh needs, so it does not wait for its 26 neighbors.</summary>
     public bool MeshesAlone { get; private init; }
@@ -103,9 +138,12 @@ public class ChunkData
     {
         if (!MeshesAlone) return;
         MeshSourceReleased = true;
+        var (blocks, air, words) = (_blocks as ushort[], BorderAir, SmoothTriangles.Count > 0 ? SmoothTriangles.Array : null);
         _blocks = null;
         BorderAir = null;
-        SmoothTriangles = null;
+        SmoothTriangles = ArraySegment<uint>.Empty;
+        _pool?.Return(blocks, air, words);
+        _pool = null;
     }
 
     /// <summary>Whether no finer level shows a surface in here either, so the LOD tree stops at this chunk.</summary>
@@ -116,8 +154,8 @@ public class ChunkData
 
     /// <summary>Whether this is a smooth far-terrain chunk (no blocks; see <see cref="Smooth"/>).</summary>
     public bool IsSmooth { get; private init; }
-    /// <summary>Packed triangles of a smooth chunk, four words each; null when it has no surface.</summary>
-    public uint[]? SmoothTriangles { get; private set; }
+    /// <summary>Packed triangles of a smooth chunk, four words each; empty when it has no surface.</summary>
+    public ArraySegment<uint> SmoothTriangles { get; private set; } = ArraySegment<uint>.Empty;
     /// <summary>Word of <see cref="SmoothTriangles"/> at which the skirts start (see <c>SurfaceNets</c>); null without skirts.</summary>
     public int? SmoothSkirtStart { get; private init; }
     /// <summary>Direction groups (in records) of <see cref="SmoothTriangles"/> before the skirts; default when ungrouped.</summary>
@@ -133,8 +171,9 @@ public class ChunkData
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ushort GetBlock(int x, int y, int z)
     {
-        var blocks = Volatile.Read(ref _blocks);
-        return blocks == null ? (ushort)0 : blocks[x * 256 + y * 16 + z];
+        object? blocks = Volatile.Read(ref _blocks);
+        int index = x * 256 + y * 16 + z;
+        return blocks is ushort[] plain ? plain[index] : blocks is PackedBlocks packed ? packed[index] : (ushort)0;
     }
 
     /// <summary>Writes a local block without bounds checks; coordinates must be in 0..15.</summary>
@@ -143,7 +182,8 @@ public class ChunkData
     {
         lock (_blockGate)
         {
-            var blocks = _blocks;
+            _lastUse = Environment.TickCount64;
+            var blocks = _blocks is PackedBlocks packed ? Unpack(packed) : (ushort[]?)_blocks;
             if (blocks == null && blockId == 0) return;
             // Builders share snapshots without copying. Only the first edit after a
             // snapshot needs a private buffer; bulk writes before publication stay cheap.
@@ -207,10 +247,9 @@ public class ChunkData
     {
         lock (_blockGate)
         {
-            if (_blocks == null) return true;
-            for (int i = 0; i < BlockCount; i++)
+            for (int i = 0; i < BlockCount && _blocks != null; i++)
             {
-                if (_blocks[i] != 0) return false;
+                if (GetBlock(i >> 8, i >> 4 & 15, i & 15) != 0) return false;
             }
             return true;
         }

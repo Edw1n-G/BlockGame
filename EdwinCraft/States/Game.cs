@@ -476,6 +476,7 @@ public class Game : IStates, IGameHost
         }
         _playerRenderer.UpdateFarTerrain();
         _chunkProvider.RequestMeshes();
+        if (_benchmark == null) _spareMemory.Update(deltaTime, busy: _chunkRequestor.IsUpdating || !_playerRenderer.FarTerrainSettled || !_chunkProvider.AllRest);
     }
 
     private void FixedUpdate(double seconds)
@@ -512,6 +513,7 @@ public class Game : IStates, IGameHost
         _playerRenderer.FramebufferResize(newSize);
     }
 
+    private readonly SpareMemory _spareMemory = new();
     private double _sinceAutosave;
     private bool _played;
     private StateManager? _manager;

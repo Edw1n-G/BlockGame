@@ -33,6 +33,9 @@ public sealed class LightGrid
     // Cells to spread from, by level.
     private readonly List<int>[] _waiting = [.. Enumerable.Range(0, MaxLevel + 1).Select(_ => new List<int>())];
 
+    // For the blocks of chunks that keep them packed.
+    private readonly ushort[] _blocks = new ushort[ChunkData.BlockCount];
+
     /// <summary>The corner of the cube whose middle is nearest to a place: at most half a chunk away on each axis.</summary>
     public static ChunkCoord CornerAround(Vector3 place)
     {
@@ -57,7 +60,7 @@ public sealed class LightGrid
             Array.Fill(seesSky, true);
             for (int cy = Chunks - 1 + above; cy >= 0; cy--)
             {
-                var data = chunk(new ChunkCoord(WorldWrap.Chunk(corner.X + cx, 0), corner.Y + cy, WorldWrap.Chunk(corner.Z + cz, 0), 0))?.Blocks;
+                var data = chunk(new ChunkCoord(WorldWrap.Chunk(corner.X + cx, 0), corner.Y + cy, WorldWrap.Chunk(corner.Z + cz, 0), 0))?.ReadBlocks(_blocks);
                 if (cy >= Chunks) Shade(data, seesSky, passes);
                 else Fill(data, cx, cy, cz, seesSky, passes, emission);
             }

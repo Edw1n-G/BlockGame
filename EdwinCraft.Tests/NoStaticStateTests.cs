@@ -18,7 +18,7 @@ public class NoStaticStateTests
         // Messages of the graphics driver, which reach a static function.
         "VulkanDevice",
         // Buffers and settings of a single thread.
-        "SurfaceNets", "TerrainGenerator", "SafeFile"
+        "SurfaceNets", "TerrainGenerator", "RowMasks", "SafeFile"
     ];
 
     [Fact]

@@ -18,6 +18,8 @@ public sealed class MeshWorkload : IDisposable
     public ChunkProvider Provider { get; } = new(NullChunkGpuMeshFactory.Instance, settings: WorkloadCatalog.Settings());
     public ChunkData Data { get; }
     private readonly BlockRegistry _registry;
+    // A mesh without faces takes no list from the pool.
+    private bool IsEmpty => Scenario is "null-air" or "allocated-air" or "occluded-solid";
     public MeshWorkload(string scenario, BlockRegistry registry, byte lod = 0)
     {
         if (!WorkloadCatalog.MeshCases.Contains(scenario)) throw new ArgumentException(scenario);
@@ -79,7 +81,7 @@ public sealed class MeshWorkload : IDisposable
     };
     public static ReadOnlySpan<byte> Vertices(BaseMesher mesh) => PackedFaceDecoder.Vertices(mesh);
     public static ReadOnlySpan<uint> Indices(BaseMesher mesh) => PackedFaceDecoder.Indices(mesh);
-    public static int Summary(BaseMesher mesh) => mesh.CpuFaces.Length / 2 * 70;
+    public static int Summary(BaseMesher mesh) => mesh.CpuFaces.Length / (mesh.Format == MeshFormat.FarFaces ? 1 : 2) * 70;
 
     public string Fingerprint()
     {
@@ -94,7 +96,7 @@ public sealed class MeshWorkload : IDisposable
 
     public void ValidateRetainedState()
     {
-        if (Provider.Chunkdata.Count != 27 || Provider.FaceListPool.Count != 1 ||
+        if (Provider.Chunkdata.Count != 27 || Provider.FaceListPool.Count != (IsEmpty ? 0 : 1) ||
             !Provider.UploadQueue.IsEmpty || !Provider.UnloadQueue.IsEmpty ||
             Provider.LoadedChunks.Count != 0 || !Provider.PendingMeshRequests.IsEmpty || !Provider.QueuedForMeshing.IsEmpty)
             throw new InvalidOperationException("CPU workload leaked buffers or changed queues/neighborhood");

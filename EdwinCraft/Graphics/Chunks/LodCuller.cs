@@ -10,7 +10,7 @@ using Silk.NET.Vulkan;
 namespace EdwinCraft.Graphics.Chunks;
 
 /// <summary>
-/// Keeps the resident chunks in a flat node array on the GPU, lets <c>lod.comp</c> choose the LOD nodes to show and
+/// Keeps the resident chunks in a node array on the GPU, lets <c>lod.comp</c> choose the LOD nodes to show and
 /// <c>cull.comp</c> write the draw commands. The CPU only writes the entries whose mesh changed, so a frame in which
 /// nothing streams costs it no work per chunk. Nodes the view is missing come back as requests (<see cref="Requests"/>).
 /// With occlusion culling a frame has two passes (see <c>cull.comp</c>), each with its own command buffer.
@@ -30,8 +30,8 @@ internal sealed unsafe class LodCuller : IDisposable
     [StructLayout(LayoutKind.Sequential)]
     internal struct Request { public uint KeyXZ, KeyYL; public float Priority; public uint Reserved; }
 
-    internal const uint SmoothBit = 1u << 24, GroupedBit = 1u << 25, UniformBit = 1u << 26, SkirtsBit = 1u << 27, OccupiedBit = 1u << 31, ChildrenBit = 1u << 20;
-    private const int NodeBytes = 32, RunBytes = 16, TotalsBytes = 16, RequestBytes = 16, CommandBytes = 16, WorkGroup = 64;
+    internal const uint SmoothBit = 1u << 24, GroupedBit = 1u << 25, UniformBit = 1u << 26, SkirtsBit = 1u << 27, FarFacesBit = 1u << 28, OccupiedBit = 1u << 31, ChildrenBit = 1u << 20;
+    private const int NodeBytes = 32, RunBytes = 16, TotalsBytes = 16, RequestBytes = 16, DrawBytes = 16, WorkGroup = 64;
     /// <summary>Requests one frame can report; more come back in later frames.</summary>
     internal const int MaxRequests = 2048;
     // Read back: the counters of both passes, then the request count and the requests.
@@ -53,8 +53,8 @@ internal sealed unsafe class LodCuller : IDisposable
     private readonly Gpu _gpu;
     private readonly ChunkMeshFactory _meshes;
     private readonly Shader _program, _walk;
-    // Those below exist from the first Sync on; their size follows the render distance.
-    private GpuBuffer _nodeBuffer = null!, _hiddenBuffer = null!, _visibleBuffer = null!, _refinedBuffer = null!, _drawnBuffer = null!;
+    // Those below exist from the first Sync on. The cells follow the render distance, the others the number of chunks.
+    private GpuBuffer _cellBuffer = null!, _nodeBuffer = null!, _hiddenBuffer = null!, _visibleBuffer = null!, _refinedBuffer = null!, _drawnBuffer = null!;
     // lod.comp reads one level's nodes from one queue and appends their children to the other.
     private readonly GpuBuffer[] _queues = new GpuBuffer[2];
     private GpuBuffer _runBuffer;
@@ -92,11 +92,17 @@ internal sealed unsafe class LodCuller : IDisposable
     // GPU slab index -> slab ID; freed indices are reused, so the command buffer stays as small as the live slabs.
     private readonly List<int?> _slabs = new();
     private readonly Dictionary<int, int> _slabIndex = new();
-    private int _commandSlabs;
+    /// <summary>Per slab the runs in it, which limit its draw commands.</summary>
+    private readonly List<int> _slabRuns = new();
+    private int _commandSlabs, _commandsPerSlab;
+    /// <summary>What the draw commands take.</summary>
+    internal ulong CommandBytes => 2 * (ulong)_commandSlabs * (ulong)_commandsPerSlab * DrawBytes;
     // What Sync changed, written in one go at its end: every node once, runs by their first index.
-    private readonly HashSet<int> _changedNodes = new();
+    private readonly HashSet<int> _changedNodes = new(), _changedCells = new();
     private readonly Dictionary<int, int> _changedRuns = new();
     private readonly List<BufferCopy> _copies = new();
+    // Entries without a chunk, until no list of drawn nodes that is still to be read may name them.
+    private readonly Queue<(int Index, long Frame)> _resting = new();
 
     /// <summary>Draw commands, face records and chunks of the last finished frame.</summary>
     internal int FrameCommands { get; private set; }
@@ -147,15 +153,27 @@ internal sealed unsafe class LodCuller : IDisposable
         return buffer;
     }
 
+    /// <summary>Replaces a buffer by one of another size with the same contents; what is new is empty.</summary>
+    private GpuBuffer Resized(GpuBuffer? old, int bytes)
+    {
+        var buffer = Zeroed(null, bytes);
+        if (old == null) return buffer;
+        ulong kept = Math.Min(old.Size, buffer.Size);
+        _gpu.Copy(old.Slice(0, kept), buffer.Slice(0, kept));
+        old.Dispose();
+        return buffer;
+    }
+
     internal static uint PackXZ(ChunkCoord coord) => (ushort)coord.X | ((uint)(ushort)coord.Z << 16);
     internal static uint PackYL(ChunkCoord coord) => (ushort)coord.Y | ((uint)coord.LodLevel << 16) | OccupiedBit;
 
-    internal static Node NodeFor(ChunkCoord coord, int runStart, int runCount, bool smooth, FaceGroups groups, bool uniform = false, int skirtStart = -1)
+    internal static Node NodeFor(ChunkCoord coord, int runStart, int runCount, MeshFormat format, FaceGroups groups, bool uniform = false, int skirtStart = -1)
     {
         var node = new Node { KeyXZ = PackXZ(coord), KeyYL = PackYL(coord), RunStart = (uint)runStart, RunCount = (uint)runCount };
         // Reserved: the first skirt record; cull.comp leaves the skirts out unless lod.comp says a finer level is near.
         if (skirtStart >= 0) { node.KeyYL |= SkirtsBit; node.Reserved = (uint)skirtStart; }
-        if (smooth) node.KeyYL |= SmoothBit;
+        if (format == MeshFormat.Smooth) node.KeyYL |= SmoothBit;
+        if (format == MeshFormat.FarFaces) node.KeyYL |= FarFacesBit;
         if (uniform) node.KeyYL |= UniformBit;
         if (groups.IsGrouped)
         {
@@ -181,57 +199,72 @@ internal sealed unsafe class LodCuller : IDisposable
         {
             // Another render distance: every entry moves.
             _slots = new(grid);
-            _nodes = new Node[grid.Count];
+            _nodes = [];
             _runRanges.Clear();
+            CollectionsMarshal.AsSpan(_slabRuns).Clear();
             _changes.Clear();
             _changes.AddRange(loaded.Keys);
             _changedRuns.Clear();
-            _nodeBuffer = Zeroed(_nodeBuffer, grid.Count * NodeBytes);
-            // LOD0 entries are never hidden, so only lod.comp writes here.
-            _hiddenBuffer = Zeroed(_hiddenBuffer, grid.Count * sizeof(uint));
-            _visibleBuffer = Zeroed(_visibleBuffer, grid.Count * sizeof(uint));
-            _refinedBuffer = Zeroed(_refinedBuffer, grid.Count * sizeof(uint));
-            // A queue holds at most one level's nodes, the drawn list those of all far levels.
-            int farNodes = grid.Count - grid.Levels[0].Count, largest = 0;
-            foreach (var level in grid.Levels) largest = Math.Max(largest, level.Count);
-            _drawnBuffer = Zeroed(_drawnBuffer, DrawnHead + farNodes * DrawnBytes);
-            for (int i = 0; i < 2; i++) _queues[i] = Zeroed(_queues[i], (4 + largest) * sizeof(uint));
+            _resting.Clear();
+            _cellBuffer = Zeroed(_cellBuffer, grid.Count * sizeof(uint));
         }
+        while (_resting.TryPeek(out var rested) && rested.Frame + Gpu.FramesInFlight < _gpu.Frame) _slots.Free(_resting.Dequeue().Index);
         if (_slots.Waiting > 0) _slots.TakeWaiting(_changes);
         foreach (var coord in _changes)
         {
             if (loaded.TryGetValue(coord, out var mesh))
             {
-                if (_slots.Publish(coord, player, out int index)) WriteNode(index, coord, mesh.GpuMesh as ChunkMesh, mesh.SourceChunkData?.IsUniform == true);
+                if (!_slots.Publish(coord, player, out int index)) continue;
+                if (index >= _nodes.Length) Array.Resize(ref _nodes, Math.Max(4096, _nodes.Length * 3 / 2));
+                if (_nodes[index].KeyYL == 0) _changedCells.Add(grid.IndexOf(coord));
+                WriteNode(index, coord, mesh.GpuMesh as ChunkMesh, mesh.SourceChunkData?.IsUniform == true);
             }
-            else if (_slots.Remove(coord, out int index)) ClearNode(index);
+            else if (_slots.Remove(coord, out int index))
+            {
+                ClearNode(index);
+                _changedCells.Add(grid.IndexOf(coord));
+                _resting.Enqueue((index, _gpu.Frame));
+            }
         }
         WriteChanges();
     }
 
     private void WriteChanges()
     {
+        int entries = Math.Max(1, _nodes.Length);
+        if (_nodeBuffer is null || _nodeBuffer.Size != (ulong)entries * NodeBytes)
+        {
+            _nodeBuffer = Resized(_nodeBuffer, entries * NodeBytes);
+            _hiddenBuffer = Resized(_hiddenBuffer, entries * sizeof(uint));
+            _visibleBuffer = Resized(_visibleBuffer, entries * sizeof(uint));
+            _refinedBuffer = Resized(_refinedBuffer, entries * sizeof(uint));
+            // Written anew every frame, with every node once at most.
+            _drawnBuffer = Zeroed(_drawnBuffer, DrawnHead + entries * DrawnBytes);
+            for (int i = 0; i < 2; i++) _queues[i] = Zeroed(_queues[i], (4 + entries) * sizeof(uint));
+        }
         if ((ulong)_runs.Length * RunBytes > _runBuffer.Size)
         {
             _runBuffer.Dispose();
             _runBuffer = GpuBuffer.From<Run>(_gpu, _runs);
         }
-        else Write(_runBuffer, _runs, _changedRuns);
-        Write(_nodeBuffer, _nodes, _changedNodes.Select(index => KeyValuePair.Create(index, 1)));
+        else Write<Run>(_runBuffer, _runs, _changedRuns);
+        Write<Node>(_nodeBuffer, _nodes, _changedNodes.Select(index => KeyValuePair.Create(index, 1)));
+        Write(_cellBuffer, _slots!.Cells, _changedCells.Select(index => KeyValuePair.Create(index, 1)));
         if (_changedNodes.Count > 0) _nodesFrame = _gpu.Frame;
         _changedRuns.Clear();
         _changedNodes.Clear();
+        _changedCells.Clear();
     }
 
     /// <summary>Copies ranges (first index, count) of a table that do not overlap.</summary>
-    private void Write<T>(GpuBuffer buffer, T[] table, IEnumerable<KeyValuePair<int, int>> ranges) where T : unmanaged
+    private void Write<T>(GpuBuffer buffer, ReadOnlySpan<T> table, IEnumerable<KeyValuePair<int, int>> ranges) where T : unmanaged
     {
         var data = new List<T>();
         _copies.Clear();
         foreach (var (first, count) in ranges)
         {
             _copies.Add(new((ulong)(data.Count * sizeof(T)), (ulong)(first * sizeof(T)), (ulong)(count * sizeof(T))));
-            data.AddRange(table.AsSpan(first, count));
+            data.AddRange(table.Slice(first, count));
         }
         if (data.Count == 0) return;
         var staged = _gpu.Upload<T>(CollectionsMarshal.AsSpan(data));
@@ -242,22 +275,25 @@ internal sealed unsafe class LodCuller : IDisposable
     private void WriteNode(int index, ChunkCoord coord, ChunkMesh? mesh, bool uniform)
     {
         FreeRuns(_nodes[index]);
-        if (mesh is null) _nodes[index] = NodeFor(coord, 0, 0, smooth: false, default, uniform);
+        if (mesh is null) _nodes[index] = NodeFor(coord, 0, 0, MeshFormat.Faces, default, uniform);
         else
         {
             var source = mesh.Allocation.Runs;
             int start = _runRanges.Allocate(source.Length);
             if (_runRanges.End > _runs.Length) Array.Resize(ref _runs, Math.Max(_runRanges.End, _runs.Length * 2));
             for (int i = 0; i < source.Length; i++)
+            {
                 _runs[start + i] = new()
                 {
                     Slab = (uint)SlabIndex(source[i].SlabId),
                     First = checked((uint)(source[i].FirstPage * _meshes.Allocator.FacesPerPage)),
                     Count = (uint)source[i].UsedFaces
                 };
+                _slabRuns[(int)_runs[start + i].Slab]++;
+            }
             // A freed range is only used again for the same number of runs, so ranges never overlap in part.
             _changedRuns[start] = source.Length;
-            _nodes[index] = NodeFor(coord, start, source.Length, mesh.Smooth, mesh.Groups, skirtStart: mesh.SkirtStart);
+            _nodes[index] = NodeFor(coord, start, source.Length, mesh.Format, mesh.Groups, skirtStart: mesh.SkirtStart);
         }
         _changedNodes.Add(index);
     }
@@ -271,14 +307,16 @@ internal sealed unsafe class LodCuller : IDisposable
 
     private void FreeRuns(in Node node)
     {
-        if (node.RunCount != 0) _runRanges.Free((int)node.RunStart, (int)node.RunCount);
+        if (node.RunCount == 0) return;
+        foreach (var run in _runs.AsSpan((int)node.RunStart, (int)node.RunCount)) _slabRuns[(int)run.Slab]--;
+        _runRanges.Free((int)node.RunStart, (int)node.RunCount);
     }
 
     private int SlabIndex(int slabId)
     {
         if (_slabIndex.TryGetValue(slabId, out int index)) return index;
         index = _slabs.IndexOf(null);
-        if (index < 0) { index = _slabs.Count; _slabs.Add(slabId); }
+        if (index < 0) { index = _slabs.Count; _slabs.Add(slabId); _slabRuns.Add(0); }
         else _slabs[index] = slabId;
         _slabIndex.Add(slabId, index);
         return index;
@@ -289,8 +327,6 @@ internal sealed unsafe class LodCuller : IDisposable
     {
         if (_slabIndex.Remove(slabId, out int index)) _slabs[index] = null;
     }
-
-    private int CommandsPerSlab => _meshes.Allocator.PagesPerSlab * MeshSlabBudget.CommandsPerPage;
 
     /// <summary>
     /// Culls and draws the terrain with <paramref name="terrain"/> for <paramref name="camera"/>, the player's also while
@@ -310,20 +346,23 @@ internal sealed unsafe class LodCuller : IDisposable
             RequestResults();
             return;
         }
-        if (_commandSlabs < _slabs.Count)
+        int commands = _slabRuns.Max() * MeshSlabBudget.CommandsPerRun;
+        if (_commandSlabs < _slabs.Count || _commandsPerSlab < commands)
         {
-            _commandSlabs = _slabs.Count;
+            // Some more than now, so that a world that loads does not need others all the time.
+            _commandSlabs = Math.Max(_commandSlabs, _slabs.Count + _slabs.Count / 4);
+            _commandsPerSlab = Math.Max(_commandsPerSlab, commands + commands / 4);
             for (int i = 0; i < 2; i++)
             {
                 _commandBuffers[i]?.Dispose();
-                _commandBuffers[i] = new(_gpu, (ulong)_commandSlabs * (ulong)CommandsPerSlab * CommandBytes);
+                _commandBuffers[i] = new(_gpu, CommandBytes / 2);
                 _countBuffers[i].Dispose();
                 _countBuffers[i] = new(_gpu, (ulong)(TotalsBytes + _commandSlabs * sizeof(uint)));
             }
         }
         SetView(_program, frustum, camera);
         _program.SetUniform("uNearCount", _slots.Grid.Levels[0].Count);
-        _program.SetUniform("uCommandsPerSlab", CommandsPerSlab);
+        _program.SetUniform("uCommandsPerSlab", _commandsPerSlab);
         _program.SetUniform("uCullDirections", cullDirections);
         // The first pass does not look at the pyramid, but Vulkan wants every texture of a shader set.
         _program.SetTexture("uDepthPyramid", _gpu.Target.Depth!);
@@ -388,6 +427,7 @@ internal sealed unsafe class LodCuller : IDisposable
         _walk.SetUniform("uRootRange", first, width);
         _walk.SetUniform("uViewDistance", tree.ViewDistance);
         _walk.SetUniform("uHysteresis", LodTree.Hysteresis);
+        _walk.SetBuffer(0, _cellBuffer);
         _walk.SetBuffer(1, _nodeBuffer);
         _walk.SetBuffer(2, _hiddenBuffer);
         _walk.SetBuffer(5, _drawnBuffer);
@@ -431,6 +471,7 @@ internal sealed unsafe class LodCuller : IDisposable
         using var part = _gpu.Measure(pass == Pass.NewlyVisible ? "Cull newly visible" : "Cull");
         _gpu.Fill(_countBuffers[set]);
         _program.SetUniform("uPass", (int)pass);
+        _program.SetBuffer(0, _cellBuffer);
         _program.SetBuffer(1, _nodeBuffer);
         _program.SetBuffer(2, _drawnBuffer);
         _program.SetBuffer(3, _runBuffer);
@@ -448,13 +489,14 @@ internal sealed unsafe class LodCuller : IDisposable
         using var part = _gpu.Measure(set == 0 ? "Draw" : "Draw newly visible");
         terrain.SetBuffer(1, _nodeBuffer);
         terrain.SetBuffer(2, _hiddenBuffer);
+        terrain.SetBuffer(3, _cellBuffer);
         SetLevels(terrain, _slots!.Grid);
         for (int i = 0; i < _slabs.Count; i++)
         {
             if (_slabs[i] is not { } slabId) continue;
             terrain.SetBuffer(0, _meshes.FaceBuffer(slabId));
-            _gpu.DrawIndirectCount(terrain, state, _commandBuffers[set]!.Slice((ulong)i * (ulong)CommandsPerSlab * CommandBytes, (ulong)CommandsPerSlab * CommandBytes),
-                _countBuffers[set].Slice((ulong)(TotalsBytes + i * sizeof(uint)), sizeof(uint)), CommandsPerSlab);
+            _gpu.DrawIndirectCount(terrain, state, _commandBuffers[set]!.Slice((ulong)i * (ulong)_commandsPerSlab * DrawBytes, (ulong)_commandsPerSlab * DrawBytes),
+                _countBuffers[set].Slice((ulong)(TotalsBytes + i * sizeof(uint)), sizeof(uint)), _commandsPerSlab);
         }
     }
 
@@ -519,7 +561,7 @@ internal sealed unsafe class LodCuller : IDisposable
 
     public void Dispose()
     {
-        GpuBuffer?[] buffers = [_nodeBuffer, _hiddenBuffer, _visibleBuffer, _refinedBuffer, _drawnBuffer, _runBuffer, _requestBuffer, .. _results.SelectMany(r => new[] { r.Numbers, r.Drawn }), .. _queues, .. _commandBuffers, .. _countBuffers];
+        GpuBuffer?[] buffers = [_cellBuffer, _nodeBuffer, _hiddenBuffer, _visibleBuffer, _refinedBuffer, _drawnBuffer, _runBuffer, _requestBuffer, .. _results.SelectMany(r => new[] { r.Numbers, r.Drawn }), .. _queues, .. _commandBuffers, .. _countBuffers];
         foreach (var buffer in buffers) buffer?.Dispose();
         _program.Dispose();
         _walk.Dispose();

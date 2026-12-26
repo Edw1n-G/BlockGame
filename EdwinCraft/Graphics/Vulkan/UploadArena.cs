@@ -7,15 +7,17 @@ namespace EdwinCraft.Graphics.Vulkan;
 /// </summary>
 internal sealed unsafe class UploadArena(Gpu gpu) : IDisposable
 {
-    private const ulong BlockBytes = 16 << 20;
+    private const ulong BlockBytes = 4 << 20;
     /// <summary>Vulkan never asks for more than this for uniform and storage buffers.</summary>
     private const ulong Alignment = 256;
-    /// <summary>Blocks kept for the next frame; a loading world needs more for a moment.</summary>
-    private const int KeptBlocks = 4;
+    /// <summary>A block goes when no frame has needed it for so long; a loading world needs more for a moment.</summary>
+    private const int FramesUnused = 60;
 
     private readonly List<GpuBuffer> _blocks = [];
     private int _block;
     private ulong _used;
+    // The most blocks a frame has needed lately, and for how many frames none needed as many.
+    private int _needed, _frames;
 
     public BufferSlice Allocate(ulong size, out byte* pointer)
     {
@@ -35,9 +37,10 @@ internal sealed unsafe class UploadArena(Gpu gpu) : IDisposable
     /// <summary>Starts over. The frame that used the memory must be finished.</summary>
     public void Reset()
     {
+        if (_block + 1 >= _needed || ++_frames > FramesUnused) (_needed, _frames) = (_block + 1, 0);
         for (int i = _blocks.Count - 1; i >= 0; i--)
         {
-            if (i < KeptBlocks && _blocks[i].Size == BlockBytes) continue;
+            if (i < _needed && _blocks[i].Size == BlockBytes) continue;
             _blocks[i].Dispose();
             _blocks.RemoveAt(i);
         }

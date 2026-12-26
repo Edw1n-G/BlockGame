@@ -1,3 +1,4 @@
+using EdwinCraft.Core.Common;
 using Silk.NET.Vulkan;
 
 namespace EdwinCraft.Graphics.Vulkan;
@@ -14,20 +15,17 @@ public readonly unsafe record struct GpuAllocation(DeviceMemory Memory, ulong Of
 /// </summary>
 public sealed unsafe class GpuMemory(VulkanDevice device) : IDisposable
 {
-    private const ulong BlockBytes = 64 << 20;
+    private const ulong BlockBytes = 16 << 20;
     /// <summary>Blocks are split into units of this size.</summary>
-    private const ulong UnitBytes = 4 << 10;
-    private const ulong DedicatedBytes = 16 << 20;
+    private const ulong UnitBytes = 256;
+    private const ulong DedicatedBytes = 4 << 20;
 
     public sealed class Block
     {
         internal DeviceMemory Memory;
         internal nint Mapped;
         internal (uint Type, bool Image) Pool;
-        internal readonly bool[] Used = new bool[BlockBytes / UnitBytes];
-        internal int UsedUnits;
-        /// <summary>Since the last <see cref="Free"/> there was no gap for this many units, so there is none for more either.</summary>
-        internal int NoGap = int.MaxValue;
+        internal readonly FreeRanges Free = new((int)(BlockBytes / UnitBytes));
     }
 
     /// <summary>What one part of the game holds of one kind of thing.</summary>
@@ -54,7 +52,7 @@ public sealed unsafe class GpuMemory(VulkanDevice device) : IDisposable
 
     /// <summary>Bytes of shared blocks that nobody has.</summary>
     /// <param name="onCard">See <see cref="Use.OnCard"/>.</param>
-    public ulong FreeInBlocks(bool onCard) => (ulong)_blocks.Where(b => IsOnCard(b.Pool.Type) == onCard).Sum(b => (long)BlockBytes - (long)b.UsedUnits * (long)UnitBytes);
+    public ulong FreeInBlocks(bool onCard) => (ulong)_blocks.Where(b => IsOnCard(b.Pool.Type) == onCard).Sum(b => b.Free.Count * (long)UnitBytes);
 
     private bool IsOnCard(uint type) => _properties.MemoryTypes[(int)type].PropertyFlags.HasFlag(MemoryPropertyFlags.DeviceLocalBit);
 
@@ -78,17 +76,16 @@ public sealed unsafe class GpuMemory(VulkanDevice device) : IDisposable
         }
 
         int units = (int)((needs.Size + UnitBytes - 1) / UnitBytes), step = (int)Math.Max(1, needs.Alignment / UnitBytes);
-        foreach (var block in _blocks)
-            if (block.Pool == (type, image) && FindGap(block, units, step) is >= 0 and var start) return Take(block, start);
+        // The fullest block first, so that the others can become empty and go.
+        foreach (var block in _blocks.Where(b => b.Pool == (type, image) && b.Free.Longest >= units).OrderBy(b => b.Free.Count))
+            if (block.Free.Take(units, step) is >= 0 and var start) return Take(block, start);
         var (blockMemory, blockPointer) = Reserve(BlockBytes, type);
         var added = new Block { Memory = blockMemory, Mapped = blockPointer, Pool = (type, image) };
         _blocks.Add(added);
-        return Take(added, 0);
+        return Take(added, added.Free.Take(units));
 
         GpuAllocation Take(Block block, int first)
         {
-            block.Used.AsSpan(first, units).Fill(true);
-            block.UsedUnits += units;
             ulong offset = (ulong)first * UnitBytes;
             use.Bytes += (ulong)units * UnitBytes;
             return new(block.Memory, offset, block.Mapped == 0 ? 0 : block.Mapped + (nint)offset, block, (ulong)units * UnitBytes, use);
@@ -105,26 +102,10 @@ public sealed unsafe class GpuMemory(VulkanDevice device) : IDisposable
             return;
         }
         int units = (int)(allocation.Size / UnitBytes);
-        block.Used.AsSpan((int)(allocation.Offset / UnitBytes), units).Clear();
-        block.UsedUnits -= units;
-        block.NoGap = int.MaxValue;
-        if (block.UsedUnits > 0) return;
+        block.Free.Give((int)(allocation.Offset / UnitBytes), units);
+        if (block.Free.Count * (long)UnitBytes < (long)BlockBytes) return;
         _blocks.Remove(block);
         Release(block.Memory, BlockBytes);
-    }
-
-    /// <summary>First free place for that many units at a multiple of <paramref name="step"/>; -1 without one.</summary>
-    private static int FindGap(Block block, int units, int step)
-    {
-        if (block.Used.Length - block.UsedUnits < units || units >= block.NoGap) return -1;
-        for (int start = 0; start + units <= block.Used.Length;)
-        {
-            int used = block.Used.AsSpan(start, units).LastIndexOf(true);
-            if (used < 0) return start;
-            start = (start + used + step) / step * step;
-        }
-        if (step == 1) block.NoGap = units;
-        return -1;
     }
 
     private uint? FindType(uint allowed, MemoryPropertyFlags flags)

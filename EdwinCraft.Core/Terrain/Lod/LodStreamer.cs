@@ -15,8 +15,11 @@ namespace EdwinCraft.Core.Terrain.Lod;
 /// </summary>
 public sealed class LodStreamer(ChunkProvider provider, GameSettings settings)
 {
-    /// <summary>Nodes that may be loading at once: enough to keep every worker busy, few enough that priorities matter.</summary>
-    public const int MaxPending = 1024;
+    /// <summary>
+    /// Nodes that may be loading at once: enough to keep every worker busy until the next frame asks for more, few enough
+    /// that priorities matter.
+    /// </summary>
+    public const int MaxPending = 4096;
     private const float SweepDistance = 16;
     private const long RetryMilliseconds = 1000;
 

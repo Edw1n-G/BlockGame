@@ -4,8 +4,7 @@ public sealed class NullChunkGpuMeshFactory : IChunkGpuMeshFactory
 {
     public static NullChunkGpuMeshFactory Instance { get; } = new();
     private static readonly NullChunkGpuMesh Mesh = new();
-    public IChunkGpuMesh Create(ReadOnlySpan<uint> faces) => Mesh;
-    public void Update(IChunkGpuMesh mesh, ReadOnlySpan<uint> faces) { }
+    public IChunkGpuMesh Create(in MeshUpload mesh) => Mesh;
 }
 
 internal sealed class NullChunkGpuMesh : IChunkGpuMesh

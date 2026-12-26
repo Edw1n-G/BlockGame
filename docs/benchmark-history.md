@@ -631,3 +631,32 @@ timings; the noise time swings by 10 % or more between runs, so compare "own" ra
 | Sky, LOD0 | 390-405 | 45 | 32 |
 | LOD1 | 550-815 | 324 | 179 |
 | LOD3 | 590-715 | 250 | 179 |
+
+## 2026-12-26: Faster loading, less memory
+
+Own noise for the built-in world graph, surface nets and their materials, pooled mesh sources; one word per blocky far
+face, quads instead of triangles in smooth terrain, merged quads for shadow shapes, small pages and slabs, dense LOD nodes;
+packed blocks. Base `b494083`. Cloud container (4 shared cores, software Vulkan), default world, seed 1. GPU times mean
+nothing there and sizes of ray shapes are those of lavapipe, so both wait for a recording on a real card. No Tier C gate.
+
+Loading all chunks of the default view (18 chunks, 8,192 blocks) without graphics, old and new run alternately, median of 3:
+
+| | Before | After |
+|---|---:|---:|
+| Time until everything is loaded (s) | 28.1 | 13.4 |
+| CPU time (s) | 96.3 | 49.7 |
+| Time per chunk on a worker (µs) | 836 | 458 |
+| .NET memory allocated (MB) | 4,763 | 1,052 |
+
+The game itself, one run each. "Shadows": render distance 8, view 2,048, sun shadows; the old build still had chunks to load
+after 330 s, the new one was done within 110 s. "Light": render distance 4, view 256, no sun shadows, both loaded.
+
+| | Before | After |
+|---|---:|---:|
+| Shadows: graphics memory (MB) | 1,514 | 492 |
+| Shadows: process memory, graphics included (MB) | 1,858 | 1,054 |
+| Light: graphics memory (MB) | 402 | 110 |
+| Light: process memory, graphics included (MB) | 738 | 623 |
+| Light: CPU time per frame (ms) | 7.89 | 6.71 |
+
+Pictures of the same loaded scene are the same but for clouds, birds and a few single blocks of another kind on cliffs.

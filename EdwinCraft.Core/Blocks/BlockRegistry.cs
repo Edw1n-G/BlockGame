@@ -156,7 +156,7 @@ public class BlockRegistry : IDisposable
         _initialized = false;
         _lightEmitters = null;
         _seeThroughBlocks = null;
-        _seeThroughTable = null;
+        _seeThroughTable = _letsLightThrough = null;
         _fluidTable = null;
         _ores = null;
         _tools = null;
@@ -286,6 +286,18 @@ public class BlockRegistry : IDisposable
         {
             if (!_initialized) InitializeHeadless();
             return _seeThroughTable ??= _definitions.Select(d => d.SeeThrough).ToArray();
+        }
+    }
+
+    private bool[]? _letsLightThrough;
+    /// <summary>By ID: whether sun rays pass the block. Slabs, doors and small things only look see-through to the mesher.</summary>
+    internal bool[] LetsLightThrough
+    {
+        get
+        {
+            if (!_initialized) InitializeHeadless();
+            return _letsLightThrough ??= [.. Enumerable.Range(0, _definitions.Count)
+                .Select(id => _definitions[id].SeeThrough && ShapeOf((ushort)id) == BlockShape.Whole && !IsDoor((ushort)id))];
         }
     }
 

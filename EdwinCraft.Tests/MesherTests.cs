@@ -156,17 +156,24 @@ public class MesherTests : EngineTestBase
         var coord = new ChunkCoord(0, 0, 0, 0);
         Assert.Empty(Provider.FaceListPool);
 
-        var mesher = CreateMesher(0, coord, new ChunkData(coord));
+        var mesher = CreateMesher(0, coord, new ChunkData(coord, FloorBlocks()));
         mesher.Dispose();
 
         Assert.Single(Provider.FaceListPool);
     }
 
     [Fact]
+    public void AnEmptyMeshNeedsNoList()
+    {
+        CreateMesher(0, default, new ChunkData(default)).Dispose();
+        Assert.Empty(Provider.FaceListPool);
+    }
+
+    [Fact]
     public void Dispose_Twice_DoesNotPoolTheListsTwice()
     {
         var coord = new ChunkCoord(0, 0, 0, 0);
-        var mesher = CreateMesher(0, coord, new ChunkData(coord));
+        var mesher = CreateMesher(0, coord, new ChunkData(coord, FloorBlocks()));
 
         mesher.Dispose();
         mesher.Dispose();
@@ -178,10 +185,10 @@ public class MesherTests : EngineTestBase
     public void NewMesher_ReusesPooledLists()
     {
         var coord = new ChunkCoord(0, 0, 0, 0);
-        CreateMesher(0, coord, new ChunkData(coord)).Dispose();
+        CreateMesher(0, coord, new ChunkData(coord, FloorBlocks())).Dispose();
         Assert.Single(Provider.FaceListPool);
 
-        using var second = CreateMesher(0, coord, new ChunkData(coord));
+        using var second = CreateMesher(0, coord, new ChunkData(coord, FloorBlocks()));
 
         Assert.Empty(Provider.FaceListPool); // taken from the pool instead of allocating
     }

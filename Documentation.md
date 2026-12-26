@@ -390,7 +390,6 @@ Everything that touches Vulkan is in `Graphics/Vulkan`; the renderers see only i
 - Foliage tint: `shader.frag` multiplies grass tops and leaves (`ShaderManager.GrassLayer`/`LeavesLayer`) by a slow two-octave value noise of the world x/z (`foliageTint`, about 160 and 40 blocks), from dry yellow-green to lush blue-green, so meadows and forests vary by region. Grass sides keep their texture color. Purely visual; it does not change blocks.
 - Carried light: a block with `lightEmission` in the player's hand (`PlayerCharacter.HeldBlockId`) lights up to 14 blocks around the player. So do the blocks of other players on a server: up to four lights, the own one and the nearest others within 96 blocks. `Systems/CarriedLight` sets `Renderer.CarriedLights` (position and brightness, fading in and out); terrain, grass, trees and characters include `carried_light.glsl` and add it to their light with `add_light.glsl`, so by day it changes nothing. A new shader for things near the player should do the same; `SceneLight.SetOn` (`FrameContext.Light`) sets the uniforms of all lights. It is no block light: nothing is remeshed. Walls stop the lights of other players: `LightWays` floods the open cells around such a lantern (as `BlockLight` does for placed ones) when it gets to another cell and every half second, and says for each cell how much of the light finds its way there; `LightWaysTexture` holds the three cubes, and `carried_light.glsl` looks up the open cell before a face. Nothing stops the own light, because that is not seen from the own eyes. The held block itself glows (`held.frag`).
 - Clouds (`GameSettings.Clouds`, default on; needs Sky Gradient; settings page): `sky.frag` projects 4-octave value noise onto a plane above the camera, fading toward the horizon, drifting with `Clouds.Wind`. Cover is 40% in clear weather and rises to 85% with rain (`Clouds.Cover`); the color follows the fog color and daylight. No geometry, so terrain does not cast cloud shadows and you cannot fly through them. Frame benchmarks turn it off.
-- Retro Look (PS1) (`GameSettings.RetroLook`, default off; settings page; saved in settings.json): `RetroPostProcess` draws the world into a 240-line `RenderTarget` (width follows the window aspect), then `retro.frag` scales it up nearest-neighbour and reduces it to 15-bit color with a 4×4 Bayer dither, like the PS1 GPU. The UI is drawn afterwards at full resolution. Particles are sized for the scene height (the height of `Gpu.Target`). Terrain vertices also snap to whole pixels of that scene (`uSnapGrid` in `shader.vert`, `RetroPostProcess.SnapGrid`, `SnapPixels` = 1), so polygons jitter slightly as the camera moves, the PS1 "wobble" from its missing sub-pixel precision. Frame benchmarks turn it off. Not done: affine texture warping (would need a second shader variant).
 
 ### 5.2 Texture array
 
@@ -465,7 +464,7 @@ The world is drawn into a picture that holds more light than a screen can show (
 - **What glows:** blocks with `lightEmission`, by the bright texels of their texture (`TextureArray.Glow`, `block_glow.glsl`), so the frame of a lamp stays dark. A texture that is also on a block without light does not glow. Also the disc of the sun, lightning and fireflies.
 - **Glow** (`GameSettings.Glow`): `glow.frag` takes the light above white, makes it smaller six times and adds the sizes up again. Nothing at or below white glows, so snow and clouds do not.
 - **Onto the screen** (`show.frag`): `toneMap` leaves everything up to 0.76 (89 % on the screen) as it is and presses what is brighter below white, each color for itself, so very hot things turn yellow and then white. A little noise hides color bands.
-- The PS1 look has its own small HDR picture and `retro.frag` does the same without glow. `CharacterPreview` and `TreePreview` go through `HdrPostProcess` too.
+- `CharacterPreview` and `TreePreview` go through `HdrPostProcess` too.
 - Far plant pictures are stored as sRGB textures, because `tree.frag` writes linear light into them.
 
 ### 5.9 Shine and bumps (PBR materials)
@@ -477,7 +476,7 @@ Blocks have small bumps, and smooth ones mirror the sky and the sun (`GameSettin
 - **Bumps** make a texel up to 50 % darker or 40 % brighter, by how it leans towards the sun (towards a fixed direction at night). They fade out 40 blocks away.
 - **Mirrored** is no picture of the world, only sky color above and darker ground below, by the direction the light would come from. It is never darker than about half the light at the place, so metal is not black in a cave with a lantern. The flatter one looks at a surface, the more it mirrors. The sun is a spot of light on top, not in the shade (5.6), at night or in the rain.
 - **Water** and other fluids with `scroll` or `wobble` have waves in world space on their top side (`waveSlope` in `shader.frag`).
-- Terrain, the block in the hand and the blocks other characters carry use it. Doors, trees and characters do not. The PS1 look and a camera inside a fluid switch it off.
+- Terrain, the block in the hand and the blocks other characters carry use it. Doors, trees and characters do not. A camera inside a fluid switches it off.
 
 ## 6. Data-driven content
 
@@ -668,10 +667,10 @@ Per-engine-instance settings (`Clone()` supports session copies; the game uses o
 | `Worldtype` | encoded node tree | see 6.3 |
 | `MapSize` | 512 | chunks in ±X/±Z (min 10 via setter; the menu goes to 1024 in steps of 32 from 64 up, so the coarse LOD levels tile the planet). Saved worlds keep the size in `world.json`; older world folders without that file use 100 |
 | `WrapWorld` | true | planet world: X/Z wrap at the border (start-menu checkbox "Planet (Welt umrunden)", saved in settings.json); off in frame benchmarks |
-| `Glow` | true | light around what is brighter than white (lava, lamps, the sun); settings page; not with the PS1 look; see 5.8 |
-| `Shine` | true | bumps on blocks, and metal, water and smooth stone mirror the sky and the sun; settings page; not with the PS1 look; see 5.9 |
+| `Glow` | true | light around what is brighter than white (lava, lamps, the sun); settings page; see 5.8 |
+| `Shine` | true | bumps on blocks, and metal, water and smooth stone mirror the sky and the sun; settings page; see 5.9 |
 | `Antialiasing` | 4 | samples per pixel for smooth edges (MSAA): 1 (off), 2, 4 or 8, at most what the card can; takes effect at once; frame benchmarks use 2 |
-| `RenderScale` | 100 | width and height of the picture of the world in percent of the window (50–100), scaled up smoothly; the UI stays sharp; not with the PS1 look, which has its own size |
+| `RenderScale` | 100 | width and height of the picture of the world in percent of the window (50–100), scaled up smoothly; the UI stays sharp |
 | `PerformanceTips` | false | shows what slows the game down and which settings help; settings page; see 7 |
 | `FrameRate` | 120 | window FPS cap; `SetFrameRate` fires `OnFpsChanged` |
 | `VSync` | true | `SetVSync` fires `OnVSyncChanged`; frame benchmarks override it |

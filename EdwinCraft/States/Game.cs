@@ -58,7 +58,6 @@ public class Game : IStates, IGameHost
 
     private Renderer _playerRenderer = null!;
     private HdrPostProcess? _hdr;
-    private RetroPostProcess? _retro; // Created on first use of the PS1 look.
     private ChunkProvider _chunkProvider = null!;
     private ChunkRequestor _chunkRequestor = null!;
     private VisibleChunkLoader _visibleChunks = null!;
@@ -345,11 +344,7 @@ public class Game : IStates, IGameHost
                 ushort lava = _context.BlockRegistry.GetRoleBlock(BlockRoles.Lava);
                 _playerRenderer.CameraInLava = lava != 0 && _context.World.GetBlockAt(ex, ey, ez) == lava;
             }
-            var window = _app.Window.FramebufferSize;
-            bool retro = _context.Settings.RetroLook && _benchmark == null;
-            if (retro) (_retro ??= new RetroPostProcess(_gpu)).Begin(window.X, window.Y);
-            else (_hdr ??= new HdrPostProcess(_gpu)).Begin(_context.Settings.RenderScale);
-            _playerRenderer.VertexSnapGrid = retro ? RetroPostProcess.SnapGrid(RetroPostProcess.SceneSize(window.X, window.Y)) : System.Numerics.Vector2.Zero;
+            (_hdr ??= new HdrPostProcess(_gpu)).Begin(_context.Settings.RenderScale);
             _playerRenderer.Clear();
             if (_benchmark == null)
             {
@@ -365,8 +360,7 @@ public class Game : IStates, IGameHost
                 _playerRenderer.MiningProgress = _player.Mining.Target == _aimBlock ? _player.Mining.Progress : 0;
             }
             _playerRenderer.Render();
-            if (retro) _retro!.End();
-            else _hdr!.End(_context.Settings.Glow);
+            _hdr.End(_context.Settings.Glow);
         }
         finally { _benchmark?.EndGpuFrame(); }
 
@@ -741,8 +735,6 @@ public class Game : IStates, IGameHost
             _density = null;
             _hdr?.Dispose();
             _hdr = null;
-            _retro?.Dispose();
-            _retro = null;
             _aimedBlock = null; _aimBlock = _describedAim = null; _describedAimId = 0;
         }
         _exited = _resources?.TryShutdown() ?? true;

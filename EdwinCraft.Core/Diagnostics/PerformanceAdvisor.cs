@@ -15,11 +15,11 @@ public readonly record struct PerformanceSample(double FrameMs, double CpuMs, do
 /// <param name="CanCastShadows">Whether the card can trace rays; without them <see cref="IClientSettings.SunShadows"/> does nothing.</param>
 public sealed record PerformanceSetup(int? ScreenHz, (int Width, int Height) Window, bool CanCastShadows,
     bool VSync, int FrameRate, int RenderDistance, int VerticalRenderDistance, bool Lod, int ViewDistance, int Lod1Distance, int GrassDistance,
-    bool SunShadows, int Antialiasing, int RenderScale, bool Glow, bool Shine, bool RetroLook)
+    bool SunShadows, int Antialiasing, int RenderScale, bool Glow, bool Shine)
 {
     public static PerformanceSetup Of(IClientSettings s, int? screenHz, (int Width, int Height) window, bool canCastShadows) =>
         new(screenHz, window, canCastShadows, s.VSync, s.FrameRate, s.RenderDistance, s.VerticalRenderDistance, s.Lod, s.ViewDistance,
-            s.Lod1Distance, s.GrassDistance, s.SunShadows, s.Antialiasing, s.RenderScale, s.Glow, s.Shine, s.RetroLook);
+            s.Lod1Distance, s.GrassDistance, s.SunShadows, s.Antialiasing, s.RenderScale, s.Glow, s.Shine);
 }
 
 /// <summary>What keeps the game from running smoothly.</summary>
@@ -38,7 +38,7 @@ public enum Bottleneck
 /// <summary>What a player can do. The text is <c>performance.tip.*</c>, with <see cref="PerformanceTip.Value"/> as {0}.</summary>
 public enum PerformanceTipKind
 {
-    ShadowsOff, Antialiasing, AntialiasingOff, RenderScale, GrassDistance, GrassOff, ViewDistance, RenderDistance, ShineOff, GlowOff, RetroLook, VSyncOff,
+    ShadowsOff, Antialiasing, AntialiasingOff, RenderScale, GrassDistance, GrassOff, ViewDistance, RenderDistance, ShineOff, GlowOff, VSyncOff,
     /// <summary>Other programs use <see cref="PerformanceTip.Value"/> percent of the processor.</summary>
     CloseBusyPrograms,
     ClosePrograms
@@ -128,17 +128,12 @@ public sealed class PerformanceAdvisor
             int next = s.GrassDistance / 2;
             steps.Add(next >= LowestGrassDistance ? (grass / all * 0.75, new(PerformanceTipKind.GrassDistance, next)) : (grass / all, new(PerformanceTipKind.GrassOff)));
         }
-        // The PS1 look has few pixels and none of these.
-        if (!s.RetroLook)
-        {
-            if (s.Antialiasing > 2) steps.Add((0.2, new(PerformanceTipKind.Antialiasing, s.Antialiasing / 2)));
-            else if (s.Antialiasing == 2) steps.Add((0.15, new(PerformanceTipKind.AntialiasingOff)));
-            if (s.RenderScale > GameSettings.MinRenderScale)
-                steps.Add((0.25, new(PerformanceTipKind.RenderScale, Math.Max(GameSettings.MinRenderScale, s.RenderScale - ScaleStep))));
-            if (s.Shine) steps.Add((0.05, new(PerformanceTipKind.ShineOff)));
-            if (s.Glow) steps.Add((0.04, new(PerformanceTipKind.GlowOff)));
-            steps.Add((0, new(PerformanceTipKind.RetroLook)));
-        }
+        if (s.Antialiasing > 2) steps.Add((0.2, new(PerformanceTipKind.Antialiasing, s.Antialiasing / 2)));
+        else if (s.Antialiasing == 2) steps.Add((0.15, new(PerformanceTipKind.AntialiasingOff)));
+        if (s.RenderScale > GameSettings.MinRenderScale)
+            steps.Add((0.25, new(PerformanceTipKind.RenderScale, Math.Max(GameSettings.MinRenderScale, s.RenderScale - ScaleStep))));
+        if (s.Shine) steps.Add((0.05, new(PerformanceTipKind.ShineOff)));
+        if (s.Glow) steps.Add((0.04, new(PerformanceTipKind.GlowOff)));
         if (LowerViewDistance(s) is { } view) steps.Add((0.1, view));
         if (LowerRenderDistance(s) is { } near) steps.Add((0.08, near));
         // Sorting keeps the order of equals.

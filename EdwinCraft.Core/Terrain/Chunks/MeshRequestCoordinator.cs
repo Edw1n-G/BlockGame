@@ -47,6 +47,12 @@ internal sealed class MeshRequestCoordinator
         }
     }
 
+    /// <summary>A request the caller builds at once instead of waiting for <see cref="Dispatch"/>.</summary>
+    public MeshRequest Reserve(ChunkCoord coord)
+    {
+        lock (_dispatchGate) return new(coord, Queued[coord] = ++_generation);
+    }
+
     public bool Complete(MeshRequest request)
     {
         if (!Queued.TryRemove(new KeyValuePair<ChunkCoord, long>(request.Coord, request.Generation))) return false;

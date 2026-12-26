@@ -29,12 +29,10 @@ public class SunShadowTests : EngineTestBase
     {
         var blocks = new BlockRegistry();
         blocks.InitializeHeadless();
-        uint[] clear = ChunkRayShapes.ClearLayers(blocks);
         bool IsClear(string name)
         {
             Assert.True(blocks.TryGetBlockId(name, out ushort id));
-            int layer = blocks.Get(id, BlockRegistry.Top);
-            return (clear[layer >> 5] >> (layer & 31) & 1) != 0;
+            return blocks.LetsLightThrough[id];
         }
         Assert.True(IsClear("core:water"));
         Assert.True(IsClear("core:glass"));
@@ -56,13 +54,10 @@ public class SunShadowTests : EngineTestBase
     [Fact]
     public void NoRayTowardsTheSunEntersTheGroundByTheFacesLeftOut()
     {
-        // The first two groups look up and towards +Z.
         for (float time = 0; time < 1; time += 0.001f)
             if (SceneLight.ShadeAt(time, rain: 0) > 0)
                 Assert.True(DayCycle.SunDirection(time) is { Y: > 0, Z: > 0 });
-        var groups = new FaceGroups([0, 10, 25, 40, 41, 60, 80]);
-        Assert.Equal((25, 80), ChunkRayShapes.EntryFaces(groups, faces: 90));
-        Assert.Equal((0, 90), ChunkRayShapes.EntryFaces(default, faces: 90));
+        Assert.Equal([BlockRegistry.Bottom, BlockRegistry.Back, BlockRegistry.Left, BlockRegistry.Right], ShadowQuads.Faces.ToArray().Select(f => (int)f));
     }
 
     [Fact]

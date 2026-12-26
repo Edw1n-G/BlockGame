@@ -1,3 +1,4 @@
+using System.Runtime.Intrinsics;
 using EdwinCraft.Core.Common;
 
 namespace EdwinCraft.Core.Terrain.Lod;
@@ -7,7 +8,7 @@ namespace EdwinCraft.Core.Terrain.Lod;
 /// tell. A third of all far chunks are, and need no noise of their own, which is nearly all the work of making them.
 /// </summary>
 /// <param name="Air">One bit for every child without ground.</param>
-/// <param name="Rock">One bit for every child without air.</param>
+/// <param name="Rock">One bit for every child without air. Pockets of dirt in it are not known; nobody sees them.</param>
 public readonly record struct PlainOctants(byte Air, byte Rock)
 {
     /// <summary>True: only rock, false: only air, null: unknown.</summary>
@@ -38,20 +39,32 @@ public readonly record struct PlainOctants(byte Air, byte Rock)
 
     private static bool? IsPlain(ReadOnlySpan<float> field, int sizeX, int sizeY, int x0, int y0, int z0, int x1, int y1, int z1)
     {
-        int plane = sizeX * sizeY;
+        int plane = sizeX * sizeY, tail = x1 - Vector256<float>.Count - x0;
         bool solid = field[x0 + y0 * sizeX + z0 * plane] < 0;
-        float nearest = float.MaxValue, change = 0;
+        // Flipped to the side that should be positive, so one comparison finds the others and what is no number.
+        var flip = Vector256.Create(solid ? -0f : 0f);
+        Vector256<float> nearest = Vector256.Create(float.MaxValue), change = Vector256<float>.Zero;
         for (int z = z0; z < z1; z++)
         for (int y = y0; y < y1; y++)
-        for (int x = x0, i = x0 + y * sizeX + z * plane; x < x1; x++, i++)
         {
-            float d = field[i];
-            if (!float.IsFinite(d) || d < 0 != solid) return null;
-            nearest = MathF.Min(nearest, MathF.Abs(d));
-            if (x > x0) change = MathF.Max(change, MathF.Abs(d - field[i - 1]));
-            if (y > y0) change = MathF.Max(change, MathF.Abs(d - field[i - sizeX]));
-            if (z > z0) change = MathF.Max(change, MathF.Abs(d - field[i - plane]));
+            int row = x0 + y * sizeX + z * plane;
+            // A row is a little longer than a vector: two that overlap.
+            for (int i = row; ; i = row + tail)
+            {
+                var d = Vector256.Create(field[i..]);
+                var side = d ^ flip;
+                if (!Vector256.LessThanAll(side, Vector256.Create(float.PositiveInfinity)) ||
+                    !(solid ? Vector256.GreaterThanAll(side, Vector256<float>.Zero) : Vector256.GreaterThanOrEqualAll(side, Vector256<float>.Zero))) return null;
+                nearest = Vector256.MinNative(nearest, side);
+                if (i > row) change = Vector256.MaxNative(change, Vector256.Abs(d - Vector256.Create(field[(i - 1)..])));
+                else change = Vector256.MaxNative(change, Vector256.Abs(d - Vector256.Create(field[(i + 1)..])));
+                if (y > y0) change = Vector256.MaxNative(change, Vector256.Abs(d - Vector256.Create(field[(i - sizeX)..])));
+                if (z > z0) change = Vector256.MaxNative(change, Vector256.Abs(d - Vector256.Create(field[(i - plane)..])));
+                if (i > row) break;
+            }
         }
-        return nearest > change ? solid : null;
+        float least = float.MaxValue, most = 0;
+        for (int i = 0; i < Vector256<float>.Count; i++) (least, most) = (MathF.Min(least, nearest[i]), MathF.Max(most, change[i]));
+        return least > most ? solid : null;
     }
 }

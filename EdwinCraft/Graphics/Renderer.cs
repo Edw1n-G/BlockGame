@@ -109,7 +109,7 @@ public class Renderer : IDisposable
         _highlight = new BlockHighlight(gpu);
         if (grassId != 0) _grass = new GrassRenderer(gpu, _meshes, (int)grass);
         _sky = new Sky(gpu);
-        if (gpu.Rays != null) _shadows = new SunShadows(gpu, _meshes, registry);
+        if (gpu.Rays != null) _shadows = new SunShadows(gpu, _meshes);
         _terrainTexture = terrainTexture;
     }
 
@@ -130,7 +130,7 @@ public class Renderer : IDisposable
                 chunk.Dispose();
                 continue;
             }
-            if (!_meshes.CanUpload(checked((int)chunk.FaceCount), MeshUse.Edit))
+            if (!_meshes.CanUpload(chunk.RecordCount, MeshUse.Edit))
             {
                 queue.Enqueue(chunk);
                 return false;
@@ -156,7 +156,7 @@ public class Renderer : IDisposable
                 chunk.Dispose();
                 continue;
             }
-            if (!_meshes.CanUpload(checked((int)chunk.FaceCount), use))
+            if (!_meshes.CanUpload(chunk.RecordCount, use))
             {
                 // Keep CPU ownership and the previous resident mesh; retry after retirement, budget recovery
                 // or once the GPU has consumed earlier staged copies.

@@ -16,13 +16,7 @@ public class SurfaceNetsTests : EngineTestBase
         return field;
     }
 
-    private static List<(Vector3 A, Vector3 B, Vector3 C, uint Info)> Triangles(List<uint> words)
-    {
-        var result = new List<(Vector3, Vector3, Vector3, uint)>();
-        for (int i = 0; i < words.Count; i += SurfaceNets.WordsPerTriangle)
-            result.Add((SurfaceNets.Decode(words[i]), SurfaceNets.Decode(words[i + 1]), SurfaceNets.Decode(words[i + 2]), words[i + 3]));
-        return result;
-    }
+    private static List<SurfaceNets.Triangle> Triangles(IReadOnlyList<uint> words) => SurfaceNets.Triangles(words).ToList();
 
     [Fact]
     public void ASolidBallGivesAClosedSurfaceFacingOutwards()
@@ -35,9 +29,9 @@ public class SurfaceNetsTests : EngineTestBase
         var triangles = Triangles(words);
         Assert.NotEmpty(triangles);
         var edges = new Dictionary<(Vector3, Vector3), int>();
-        foreach (var (a, b, c, info) in triangles)
+        foreach (var (a, b, c, layer, _, _, _) in triangles)
         {
-            Assert.Equal(7u, info & 0xFFFF);
+            Assert.Equal(7, layer);
             Vector3 normal = Vector3.Cross(b - a, c - a);
             // Counter-clockwise seen from the air side: the normal points away from the solid centre.
             Assert.True(Vector3.Dot(normal, (a + b + c) / 3 - center) > 0);
@@ -65,9 +59,9 @@ public class SurfaceNetsTests : EngineTestBase
         Assert.NotEmpty(left);
         Assert.NotEmpty(right);
         var triangles = Triangles(left).Concat(Triangles(right).Select(t =>
-            (t.A + new Vector3(16, 0, 0), t.B + new Vector3(16, 0, 0), t.C + new Vector3(16, 0, 0), t.Info)));
+            t with { A = t.A + new Vector3(16, 0, 0), B = t.B + new Vector3(16, 0, 0), C = t.C + new Vector3(16, 0, 0) }));
         var edges = new Dictionary<(Vector3, Vector3), int>();
-        foreach (var (a, b, c, _) in triangles)
+        foreach (var (a, b, c, _, _, _, _) in triangles)
             foreach (var (p, q) in new[] { (a, b), (b, c), (c, a) })
             {
                 var key = p.X < q.X || (p.X == q.X && (p.Y < q.Y || (p.Y == q.Y && p.Z < q.Z))) ? (p, q) : (q, p);
@@ -81,9 +75,8 @@ public class SurfaceNetsTests : EngineTestBase
     {
         var words = new List<uint>();
         SurfaceNets.Build(Field(p => p.Y - 3.5f), words, (_, _) => 1);
-        foreach (var (a, b, c, info) in Triangles(words))
+        foreach (var (a, b, c, _, octant, _, _) in Triangles(words))
         {
-            uint octant = (info >> 16) & 7;
             float x = (a.X + b.X + c.X) / 3, z = (a.Z + b.Z + c.Z) / 3;
             Assert.Equal(0u, octant & 2); // y 3.5 is in the lower half
             if (x < 7) Assert.Equal(0u, octant & 4);
@@ -109,17 +102,18 @@ public class SurfaceNetsTests : EngineTestBase
     {
         // Search a column of LOD2 chunks for the terrain surface.
         ChunkData? surface = null;
-        for (int y = -4; y <= 8 && surface?.SmoothTriangles is null; y++)
+        for (int y = -4; y <= 8 && (surface?.SmoothTriangles.Count ?? 0) == 0; y++)
             surface = Session.TerrainGenerator.GenerateSmoothChunk(new ChunkCoord(3, y, -2, 2));
         Assert.NotNull(surface);
         Assert.True(surface.IsSmooth);
         Assert.Null(surface.Blocks);
-        Assert.NotNull(surface.SmoothTriangles);
-        Assert.Equal(0, surface.SmoothTriangles!.Length % SurfaceNets.WordsPerTriangle);
+        Assert.True(surface.SmoothTriangles.Count > 0);
+        Assert.Equal(0, surface.SmoothTriangles.Count % SurfaceNets.WordsPerQuad);
 
         Provider.Chunkdata[surface.Coord] = surface;
         using var mesh = new SmoothLodMesher(surface.Coord, surface, Provider, Session.BlockRegistry);
-        Assert.Equal((uint)(surface.SmoothTriangles.Length / 2), mesh.FaceCount);
+        Assert.Equal((uint)(surface.SmoothTriangles.Count / SurfaceNets.WordsPerQuad), mesh.FaceCount);
+        Assert.Equal(surface.SmoothTriangles.Count / 2, mesh.RecordCount);
         Assert.Equal(4f, mesh.Model.M11);
         Assert.Equal(surface.Coord.X * 64f, mesh.Model.M41);
 
@@ -136,12 +130,12 @@ public class SurfaceNetsTests : EngineTestBase
         for (int y = -3; y <= 3; y++)
         {
             var chunk = Session.TerrainGenerator.GenerateSmoothChunk(new ChunkCoord(x, y, 1, 2));
-            if (chunk.SmoothTriangles is not { } words) continue;
+            if (chunk.SmoothTriangles is not { Count: > 0 } words) continue;
             // Null when nothing has an open edge (only water, say).
-            int start = chunk.SmoothSkirtStart ?? words.Length;
-            Assert.Equal(0, start % SurfaceNets.WordsPerTriangle);
-            for (int i = 0; i < words.Length; i += SurfaceNets.WordsPerTriangle)
-                Assert.Equal(i >= start, (words[i + 3] & SurfaceNets.SkirtFlag) != 0);
+            int start = chunk.SmoothSkirtStart ?? words.Count;
+            Assert.Equal(0, start % SurfaceNets.WordsPerQuad);
+            for (int i = 0; i < words.Count; i += SurfaceNets.WordsPerQuad)
+                Assert.Equal(i >= start, (words[i] & SurfaceNets.SkirtBit) != 0);
             if (chunk.SmoothSkirtStart is not null) found++;
         }
         Assert.True(found > 0);
@@ -152,24 +146,19 @@ public class SurfaceNetsTests : EngineTestBase
     {
         var words = new List<uint> { 5, 6 }; // something before: groups count from the first appended word
         var sea = new List<uint>();
-        SurfaceNets.AddTopQuad(sea, 2, 16, 3, 9, 0);
+        SurfaceNets.AddTopQuad(sea, 2, 16, 3, 9);
         var (groups, skirtStart) = SurfaceNets.Build(Field(p => Vector3.Distance(p, new Vector3(7.5f, 8.2f, 6.9f)) - 6.1f),
             words, (_, _) => 1, skirts: true, top: sea.ToArray());
         Assert.True(groups.IsGrouped);
         Assert.Equal(2 + groups.Start(FaceGroups.Count) * 2, skirtStart);
-        var triangles = Triangles(words.Skip(2).Take(skirtStart - 2).ToList());
-        Assert.Equal(groups.Start(FaceGroups.Count), triangles.Count * 2);
         for (int group = 0; group < FaceGroups.Count; group++)
         {
             Assert.True(groups.Start(group + 1) > groups.Start(group)); // a ball faces every way
-            for (int record = groups.Start(group); record < groups.Start(group + 1); record += 2)
-            {
-                var (a, b, c, _) = triangles[record / 2];
+            foreach (var (a, b, c, _, _, _, _) in Triangles(words[(2 + groups.Start(group) * 2)..(2 + groups.Start(group + 1) * 2)]))
                 Assert.Equal(group, SurfaceNets.GroupOf(Vector3.Cross(b - a, c - a)));
-            }
         }
         // The sea quad is in the top group.
-        Assert.Contains(triangles.Take(groups.Start(1) / 2), t => (t.Info & 0xFFFF) == 9);
+        Assert.Contains(Triangles(words[2..(2 + groups.Start(1) * 2)]), t => t.Layer == 9);
     }
 
     [Fact]
@@ -213,9 +202,8 @@ public class SurfaceNetsTests : EngineTestBase
         for (int x = -20; x <= 20 && !found; x += 4)
         {
             var chunk = Session.TerrainGenerator.GenerateSmoothChunk(new ChunkCoord(x, -1, 7, 2));
-            if (chunk.SmoothTriangles is not { } words) continue;
-            for (int i = 0; i < words.Length; i += 4)
-                if ((words[i + 3] & 0xFFFF) == waterLayer && SurfaceNets.Decode(words[i]).Y == 16) { found = true; break; }
+            if (chunk.SmoothTriangles is not { Count: > 0 } words) continue;
+            found = SurfaceNets.Triangles(words).Any(t => t.Layer == waterLayer && t.A.Y == 16);
         }
         Assert.True(found);
     }
@@ -231,10 +219,10 @@ public class SurfaceNetsTests : EngineTestBase
     private static int RaysThroughLevelBorder(bool skirts)
     {
         var triangles = new List<(Vector3 A, Vector3 B, Vector3 C)>();
-        void Add(Vector3 origin, float scale, IEnumerable<(Vector3 A, Vector3 B, Vector3 C, uint Info)> chunk, int hiddenOctants)
+        void Add(Vector3 origin, float scale, IEnumerable<SurfaceNets.Triangle> chunk, int hiddenOctants)
         {
-            foreach (var (a, b, c, info) in chunk)
-                if ((hiddenOctants >> (int)((info >> 16) & 7) & 1) == 0)
+            foreach (var (a, b, c, _, octant, _, _) in chunk)
+                if ((hiddenOctants >> (int)octant & 1) == 0)
                     triangles.Add((origin + a * scale, origin + b * scale, origin + c * scale));
         }
         List<uint> Build(Vector3 origin, float scale)
@@ -298,12 +286,12 @@ public class SurfaceNetsTests : EngineTestBase
         var words = new List<uint>();
         SurfaceNets.Build(Field(p => Vector3.Distance(p, new Vector3(3.6f, 4.2f, 3.3f)) - 2.4f), words, (_, _) => 1, skirts: true);
         Assert.NotEmpty(words);
-        Assert.DoesNotContain(Triangles(words), t => (t.Info & SurfaceNets.SkirtFlag) != 0);
+        Assert.DoesNotContain(Triangles(words), t => t.Skirt);
 
         // A flat floor: strips along the chunk's faces and the planes between octants, sloping down and outward.
         words.Clear();
         SurfaceNets.Build(Field(p => p.Y - 3.5f), words, (_, _) => 1, skirts: true);
-        var skirts = Triangles(words).Where(t => (t.Info & SurfaceNets.SkirtFlag) != 0).ToList();
+        var skirts = Triangles(words).Where(t => t.Skirt).ToList();
         Assert.NotEmpty(skirts);
         static bool OnBorder(float v) => new[] { -0.5f, 7.5f, 15.5f }.Any(b => MathF.Abs(v - b) < 0.05f);
         Assert.All(skirts, t =>
@@ -317,7 +305,7 @@ public class SurfaceNetsTests : EngineTestBase
             Assert.Contains(corners, v => MathF.Abs(v.Y - 3.5f) < 0.05f && (OnBorder(v.X) || OnBorder(v.Z)));
             // And carry that side of their octant: -0.5 is the low side, 15.5 the high one, 7.5 the side facing the
             // other half.
-            uint octant = (t.Info >> 16) & 7;
+            uint octant = t.Octant;
             var top = corners.Where(v => MathF.Abs(v.Y - 3.5f) < 0.05f).ToList();
             // A triangle with one top corner does not show along which axis its edge runs.
             foreach (var (axis, bit) in top.Count < 2 ? [] : new[] { (0, 4u), (2, 1u) })
@@ -326,9 +314,9 @@ public class SurfaceNetsTests : EngineTestBase
                 if (!top.All(v => MathF.Abs((axis == 0 ? v.X : v.Z) - at) < 0.05f) || !OnBorder(at)) continue;
                 bool high = (octant & bit) != 0;
                 bool positive = at > 15 || (at > 7 && at < 8 && !high);
-                Assert.NotEqual(0u, t.Info & SurfaceNets.SkirtSide(axis, positive));
+                Assert.NotEqual(0u, t.Sides & SurfaceNets.SkirtSide(axis, positive));
             }
-            Assert.NotEqual(0u, t.Info & (0x3Fu << 20));
+            Assert.NotEqual(0u, t.Sides);
         });
     }
 }

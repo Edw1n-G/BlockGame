@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Engine;
@@ -8,6 +9,7 @@ using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain.Meshing;
 using System.Buffers;
 
+using EdwinCraft.Core.Terrain.Chunks;
 using EdwinCraft.Core.Terrain.Lod;
 using EdwinCraft.Core.Terrain.Caverns;
 using EdwinCraft.Core.Terrain.Structures;
@@ -38,6 +40,7 @@ public class TerrainGenerator
     // By biome; null for those whose ground follows from the block roles.
     private readonly BiomeSurface?[] _surfaces;
     private readonly bool _anyLayers;
+    private readonly MeshSourcePool _meshSources = new();
     // By block ID: whether caves may carve it (stone, dirt, ores and the rock of biomes).
     private readonly bool[] _carvable;
 
@@ -173,14 +176,18 @@ public class TerrainGenerator
             uniform = false;
         if (cells is null) return ChunkData.Far(coord, null, null, uniform, plain);
 
-        var blocks = new ushort[ChunkData.BlockCount];
+        var blocks = _meshSources.TakeBlocks();
         for (int x = 0; x < 16; x++)
         for (int y = 0; y < 16; y++)
             cells.AsSpan(((x + 1) * n + y + 1) * n + 1, 16).CopyTo(blocks.AsSpan(ChunkData.ToIndex(x, y, 0)));
-        if (blocks.AsSpan().IndexOfAnyExcept((ushort)0) < 0) return ChunkData.Far(coord, null, null, uniform, plain);
-        var air = new uint[RowMasks.Length];
+        if (blocks.AsSpan().IndexOfAnyExcept((ushort)0) < 0)
+        {
+            _meshSources.Return(blocks, null, null);
+            return ChunkData.Far(coord, null, null, uniform, plain);
+        }
+        var air = _meshSources.TakeAir();
         RowMasks.BuildAir(cells, air);
-        return ChunkData.Far(coord, blocks, air, uniform, plain);
+        return ChunkData.Far(coord, blocks, air, uniform, plain, _meshSources);
     }
 
     /// <summary>The edited chunks and those that hold a house.</summary>
@@ -217,7 +224,7 @@ public class TerrainGenerator
             var field = densityField.AsSpan(0, densityCount);
             if (allSolid is { } rock) field.Fill(rock ? -1f : 1f);
             else if (stepSize == 1 && IsSurelyAir(startX, startY, startZ, size)) field.Fill(1f);
-            else FillDensity(field, startX, startY, startZ, stepSize, size, sizeY, size);
+            else FillDensity(field, startX, startY, startZ, stepSize, size, sizeY, size, DensityUse.Blocks);
             // Only far levels have finer ones to ask for.
             uniform = stepSize > 1 && IsUniform(field, size, sizeY, size, startY, stepSize);
             plain = stepSize > 1 ? PlainOctants.From(field, size, sizeY, size) : default;
@@ -244,76 +251,7 @@ public class TerrainGenerator
                 return blocks;
             }
 
-            for (int x = 0; x < size; x++)
-            {
-                for (int z = 0; z < size; z++)
-                {
-                    // Only cells at the surface ask for it, and most columns have none.
-                    Biome? columnBiome = null, columnGround = null;
-                    for (int y = 0; y < size; y++)
-                    {
-                        int globalY = startY + y * stepSize;
-
-                        int blockIndex = (x * size + y) * size + z;
-
-                        int densityIndex = x + y * size + z * size * sizeY;
-                        int aboveIndex = densityIndex + size;
-
-                        float density = densityField[densityIndex];
-                        float densityAbove = densityField[aboveIndex];
-
-                        if (IsSolid(density))
-                        {
-                            bool isTopSolidBlock = !IsSolid(densityAbove);
-                            bool isNearSurface = isTopSolidBlock || IsNearSurface(density, densityAbove, stepSize);
-                            if (!isNearSurface && !layered)
-                            {
-                                blocks[blockIndex] = _stoneId;
-                                continue;
-                            }
-                            if (!isNearSurface)
-                            {
-                                Biome inside = columnBiome ??= Biomes.At(_settings, startX + x * stepSize, startZ + z * stepSize);
-                                blocks[blockIndex] = _surfaces[(int)inside]?.RockAt(globalY) ?? _stoneId;
-                                continue;
-                            }
-                            Biome biome = columnGround ??= Biomes.GroundAt(_settings, startX + x * stepSize, startZ + z * stepSize);
-
-                            if (isTopSolidBlock && biome == Biome.Snowy && globalY >= SeaLevel)
-                            {
-                                blocks[blockIndex] = _snowId;
-                            }
-                            else if (isTopSolidBlock && _sandId != 0 && _waterId != 0 && IsBeach(globalY))
-                            {
-                                blocks[blockIndex] = _sandId;
-                            }
-                            else if (isTopSolidBlock && belowSea && globalY < SeaLevel - 1)
-                            {
-                                // Sea and lake floors are dirt rather than grass.
-                                blocks[blockIndex] = _dirtId;
-                            }
-                            else if (globalY > SnowLine && isTopSolidBlock)
-                            {
-                                blocks[blockIndex] = _snowId;
-                            }
-                            else if (isTopSolidBlock)
-                            {
-                                blocks[blockIndex] = _surfaces[(int)biome]?.TopAt(_settings.Seed, startX + x * stepSize, startZ + z * stepSize)
-                                    ?? (biome == Biome.Desert && _sandId != 0 ? _sandId : _grassId);
-                            }
-                            else
-                            {
-                                blocks[blockIndex] = _surfaces[(int)biome] is { } surface ? surface.RockAt(globalY) ?? surface.Under
-                                    : biome == Biome.Desert && _sandId != 0 ? _sandId : _dirtId;
-                            }
-                        }
-                        else if (belowSea && globalY < SeaLevel)
-                        {
-                            blocks[blockIndex] = _waterId;
-                        }
-                    }
-                }
-            }
+            FillBlocks(field, blocks, size, startX, startY, startZ, stepSize, layered);
             return blocks;
         }
         finally
@@ -321,6 +259,95 @@ public class TerrainGenerator
             // No clearing needed: every value is overwritten before the next read.
             ArrayPool<float>.Shared.Return(densityField);
         }
+    }
+
+    /// <summary>Gives every cell of a field with ground its block; <paramref name="blocks"/> is all air before.</summary>
+    /// <param name="layered">Whether deep rock may be coloured.</param>
+    private void FillBlocks(ReadOnlySpan<float> field, ushort[] blocks, int size, int startX, int startY, int startZ, int step, bool layered)
+    {
+        const byte unknown = 255;
+        // Of a column (x * size + z); only cells at the surface ask for it, and most columns have none.
+        Span<byte> biomes = stackalloc byte[size * size], grounds = stackalloc byte[size * size];
+        biomes.Fill(unknown);
+        grounds.Fill(unknown);
+        var sampler = BiomesHere();
+        uint all = (1u << size) - 1;
+        for (int z = 0; z < size; z++)
+        {
+            int slab = z * size * (size + 1);
+            uint above = RowOf(field.Slice(slab, size), default, 0).Solid;
+            for (int y = 0; y < size; y++)
+            {
+                int row = slab + y * size, globalY = startY + y * step;
+                uint solid = above;
+                (above, uint near) = RowOf(field.Slice(row + size, size), field.Slice(row, size), step);
+                uint top = solid & ~above;
+                near &= solid & above;
+                uint deep = solid & ~top & ~near;
+                for (uint left = deep; left != 0; left &= left - 1)
+                {
+                    int x = BitOperations.TrailingZeroCount(left);
+                    ushort rock = _stoneId;
+                    if (layered && _surfaces[BiomeOf(biomes, x, false)] is { } inside) rock = inside.RockAt(globalY) ?? _stoneId;
+                    blocks[(x * size + y) * size + z] = rock;
+                }
+                for (uint left = near; left != 0; left &= left - 1)
+                {
+                    int x = BitOperations.TrailingZeroCount(left);
+                    byte biome = BiomeOf(grounds, x, true);
+                    blocks[(x * size + y) * size + z] = _surfaces[biome] is { } surface ? surface.RockAt(globalY) ?? surface.Under
+                        : biome == (byte)Biome.Desert && _sandId != 0 ? _sandId : _dirtId;
+                }
+                for (uint left = top; left != 0; left &= left - 1)
+                {
+                    int x = BitOperations.TrailingZeroCount(left);
+                    blocks[(x * size + y) * size + z] = TopBlock((Biome)BiomeOf(grounds, x, true), startX + x * step, globalY, startZ + z * step);
+                }
+                if (_waterId == 0 || globalY >= SeaLevel) continue;
+                for (uint left = ~solid & all; left != 0; left &= left - 1) blocks[(BitOperations.TrailingZeroCount(left) * size + y) * size + z] = _waterId;
+            }
+
+            byte BiomeOf(Span<byte> known, int x, bool ground)
+            {
+                ref byte biome = ref known[x * size + z];
+                if (biome == unknown) biome = (byte)(ground ? sampler.GroundAt(startX + x * step, startZ + z * step) : sampler.At(startX + x * step, startZ + z * step));
+                return biome;
+            }
+        }
+    }
+
+    private Biomes.Sampler BiomesHere() => new(_settings.Seed, _settings.Biomes);
+
+    private ushort TopBlock(Biome biome, int x, int y, int z)
+    {
+        if (biome == Biome.Snowy && y >= SeaLevel) return _snowId;
+        if (_sandId != 0 && _waterId != 0 && IsBeach(y)) return _sandId;
+        // Sea and lake floors are dirt rather than grass.
+        if (_waterId != 0 && y < SeaLevel - 1) return _dirtId;
+        if (y > SnowLine) return _snowId;
+        return _surfaces[(int)biome]?.TopAt(_settings.Seed, x, z) ?? (biome == Biome.Desert && _sandId != 0 ? _sandId : _grassId);
+    }
+
+    /// <summary>
+    /// Which samples of a row are solid, one bit each; and with the row below it, which of those are
+    /// <see cref="IsNearSurface"/> given this one above them.
+    /// </summary>
+    private static (uint Solid, uint NearBelow) RowOf(ReadOnlySpan<float> row, ReadOnlySpan<float> below, int step)
+    {
+        uint solid = 0, near = 0;
+        Vector256<float> negativeStep = Vector256.Create((float)-step), depth = Vector256.Create(SurfaceDepthBlocks);
+        for (int i = 0; i < row.Length; i += 8)
+        {
+            // The last vector goes over some samples again.
+            int at = Math.Min(i, row.Length - 8);
+            var d = Vector256.Create(row[at..]);
+            solid |= Vector256.LessThan(d, Vector256<float>.Zero).ExtractMostSignificantBits() << at;
+            if (below.IsEmpty) continue;
+            var under = Vector256.Create(below[at..]);
+            var gradient = d - under;
+            near |= (Vector256.GreaterThan(gradient, Vector256<float>.Zero) & Vector256.LessThanOrEqual(under * negativeStep, depth * gradient)).ExtractMostSignificantBits() << at;
+        }
+        return (solid, near);
     }
 
     // Distance between the samples of IsSurelyAir.
@@ -362,9 +389,10 @@ public class TerrainGenerator
     private bool MayBeLayered(int startX, int startZ, int length)
     {
         int step = Math.Max(1, Math.Min(length / 2, 32));
+        var biomes = BiomesHere();
         for (int x = 0; x <= length; x += step)
         for (int z = 0; z <= length; z += step)
-            if (_surfaces[(int)Biomes.At(_settings, startX + x, startZ + z)]?.Layers.Length > 0) return true;
+            if (_surfaces[(int)biomes.At(startX + x, startZ + z)]?.Layers.Length > 0) return true;
         return false;
     }
 
@@ -378,7 +406,21 @@ public class TerrainGenerator
     {
         bool solid = IsSolid(field[0]);
         float nearest = float.MaxValue;
-        foreach (float d in field)
+        int start = 0;
+        if (field.Length >= Vector256<float>.Count)
+        {
+            // Most fields hold both sides: find that out quickly.
+            var least = Vector256.Create(float.MaxValue);
+            for (; start <= field.Length - Vector256<float>.Count; start += Vector256<float>.Count)
+            {
+                var d = Vector256.Create(field[start..]);
+                if (Vector256.LessThan(d, Vector256<float>.Zero).ExtractMostSignificantBits() != (solid ? 0xFFu : 0)) return false;
+                if (!Vector256.LessThanAll(Vector256.Abs(d), Vector256.Create(float.PositiveInfinity))) return false;
+                least = Vector256.MinNative(least, Vector256.Abs(d));
+            }
+            for (int i = 0; i < Vector256<float>.Count; i++) nearest = Math.Min(nearest, least[i]);
+        }
+        foreach (float d in field[start..])
         {
             if (!float.IsFinite(d) || IsSolid(d) != solid) return false;
             nearest = Math.Min(nearest, MathF.Abs(d));
@@ -387,12 +429,22 @@ public class TerrainGenerator
         if (!solid && _waterId != 0 && startY <= SeaLevel && topY >= SeaLevel) return false;
         float limit = nearest / 2;
         for (int z = 0, i = 0; z < sizeZ; z++)
-        for (int y = 0; y < sizeY; y++)
-        for (int x = 0; x < sizeX; x++, i++)
-            if (x > 0 && MathF.Abs(field[i] - field[i - 1]) > limit ||
-                y > 0 && MathF.Abs(field[i] - field[i - sizeX]) > limit ||
-                z > 0 && MathF.Abs(field[i] - field[i - sizeX * sizeY]) > limit) return false;
+        for (int y = 0; y < sizeY; y++, i += sizeX)
+        {
+            if (Changes(field.Slice(i, sizeX - 1), field.Slice(i + 1, sizeX - 1), limit) ||
+                y > 0 && Changes(field.Slice(i, sizeX), field.Slice(i - sizeX, sizeX), limit) ||
+                z > 0 && Changes(field.Slice(i, sizeX), field.Slice(i - sizeX * sizeY, sizeX), limit)) return false;
+        }
         return true;
+    }
+
+    private static bool Changes(ReadOnlySpan<float> a, ReadOnlySpan<float> b, float limit)
+    {
+        int i = 0;
+        for (; i <= a.Length - Vector256<float>.Count; i += Vector256<float>.Count)
+            if (Vector256.GreaterThanAny(Vector256.Abs(Vector256.Create(a[i..]) - Vector256.Create(b[i..])), Vector256.Create(limit))) return true;
+        for (; i < a.Length; i++) if (MathF.Abs(a[i] - b[i]) > limit) return true;
+        return false;
     }
 
     /// <summary>
@@ -405,7 +457,7 @@ public class TerrainGenerator
     /// </summary>
     public ChunkData GenerateSmoothChunk(ChunkCoord coord, IEditedTerrain? edits = null, bool? allSolid = null)
     {
-        if (IsOutsideMap(coord)) return ChunkData.Smooth(coord, null, uniform: true);
+        if (IsOutsideMap(coord)) return ChunkData.Smooth(coord, default, uniform: true);
         int step = 1 << coord.LodLevel;
         int startX = coord.X * step * 16, startY = coord.Y * step * 16, startZ = coord.Z * step * 16;
         const int n = SurfaceNets.Points;
@@ -416,16 +468,18 @@ public class TerrainGenerator
             bool editsAround = edits is not null && coord.LodLevel <= LodMipper.MaxEditLevel && EditsAround(coord, edits);
             // Edits are mixed with the real densities around them.
             if (allSolid is { } rock && !editsAround) density.Fill(rock ? -1f : 1f);
-            else FillDensity(density, startX - step, startY - step, startZ - step, step, n, n, n);
+            else FillDensity(density, startX - step, startY - step, startZ - step, step, n, n, n, editsAround ? DensityUse.Exact : DensityUse.Surface);
             var plain = PlainOctants.From(density, n, n, n);
             bool edited = editsAround &&
                 LodMipper.OverlayDensity(density, n, startX - step, startY - step, startZ - step, step, edits!.Edited);
             bool water = _waterId != 0 && startY + 16 * step == SeaLevel;
             if (!water && !SurfaceNets.HasSurface(density))
-                return ChunkData.Smooth(coord, null, !edited && IsUniform(density, n, n, n, startY - step, step), plain: plain);
+                return ChunkData.Smooth(coord, default, !edited && IsUniform(density, n, n, n, startY - step, step), plain: plain);
 
-            var words = new List<uint>(1024);
-            var sea = new List<uint>();
+            var words = _smoothWords ??= new(8192);
+            var sea = _seaWords ??= [];
+            words.Clear();
+            sea.Clear();
             if (water)
             {
                 // Sea level is the chunk's top plane (local y 16): open water wherever a corner there is air.
@@ -436,21 +490,28 @@ public class TerrainGenerator
                     bool open = false;
                     for (int c = 0; c < 4 && !open; c++)
                         open = !IsSolid(density[(x + 1 + (c & 1)) + (16 + 1) * n + (z + 1 + (c >> 1)) * n * n]);
-                    if (open) SurfaceNets.AddTopQuad(sea, x, 16, z, waterLayer, (uint)((x >= 8 ? 4 : 0) | 2 | (z >= 8 ? 1 : 0)));
+                    if (open) SurfaceNets.AddTopQuad(sea, x, 16, z, waterLayer);
                 }
             }
             // Grouped by direction so a renderer can skip the groups facing away; skirts come last, so it can leave
             // them out where no finer level is next to the chunk.
+            var biomes = BiomesHere();
             var (groups, skirtStart) = SurfaceNets.Build(density, words, (center, normal) =>
-                SmoothMaterial(startX + center.X * step, startY + center.Y * step, startZ + center.Z * step, normal.Y),
+                SmoothMaterial(ref biomes, startX + center.X * step, startY + center.Y * step, startZ + center.Z * step, normal.Y),
                 skirts: true, top: CollectionsMarshal.AsSpan(sea));
-            return ChunkData.Smooth(coord, words.Count == 0 ? null : words.ToArray(), skirtStart: skirtStart, groups: groups, plain: plain);
+            if (words.Count == 0) return ChunkData.Smooth(coord, default, plain: plain);
+            var kept = _meshSources.TakeWords(words.Count);
+            words.CopyTo(kept);
+            return ChunkData.Smooth(coord, new(kept, 0, words.Count), skirtStart: skirtStart, groups: groups, plain: plain, pool: _meshSources);
         }
         finally
         {
             ArrayPool<float>.Shared.Return(field);
         }
     }
+
+    // Triangles pile up here before a chunk gets an array of just their size; each worker keeps its lists.
+    [ThreadStatic] private static List<uint>? _smoothWords, _seaWords;
 
     /// <summary>Whether the node or one of its 26 neighbors (whose cells the node's border samples reach) has edits.</summary>
     private static bool EditsAround(ChunkCoord coord, IEditedTerrain edits)
@@ -465,12 +526,12 @@ public class TerrainGenerator
     }
 
     /// <summary>Texture layer of a smooth surface triangle at a world position with the given normal Y.</summary>
-    internal ushort SmoothMaterial(float worldX, float worldY, float worldZ, float normalY)
+    private ushort SmoothMaterial(ref Biomes.Sampler biomes, float worldX, float worldY, float worldZ, float normalY)
     {
         int x = (int)MathF.Floor(worldX), y = (int)MathF.Floor(worldY), z = (int)MathF.Floor(worldZ);
         // Cliffs and overhangs show rock, slopes earth.
-        if (normalY < 0.55f) return _registry.Get(_surfaces[(int)Biomes.At(_settings, x, z)]?.RockAt(y) ?? _stoneId, BlockDefinitionLoader.Front);
-        Biome biome = Biomes.GroundAt(_settings, x, z);
+        if (normalY < 0.55f) return _registry.Get(_surfaces[(int)biomes.At(x, z)]?.RockAt(y) ?? _stoneId, BlockDefinitionLoader.Front);
+        Biome biome = biomes.GroundAt(x, z);
         var surface = _surfaces[(int)biome];
         ushort top;
         if (biome == Biome.Snowy && y >= SeaLevel) top = _snowId;
@@ -491,14 +552,14 @@ public class TerrainGenerator
     /// band cost nothing extra; band chunks cost two (corners four) noise fills.
     /// </summary>
     internal void FillDensity(Span<float> field, int startX, int startY, int startZ, int stepSize,
-        int sizeX = 16, int sizeY = 17, int sizeZ = 16)
+        int sizeX = 16, int sizeY = 17, int sizeZ = 16, DensityUse use = DensityUse.Exact)
     {
-        int count = sizeX * sizeY * sizeZ;
-        _noiseCalculator.FillNoiseValues(field, startX, startY, startZ, sizeX, sizeY, sizeZ, stepSize);
-        if (!WorldWrap.Enabled) return;
-        int last = (Math.Max(sizeX, sizeZ) - 1) * stepSize;
-        bool blendX = WorldWrap.InBlendBand(startX, startX + last);
-        bool blendZ = WorldWrap.InBlendBand(startZ, startZ + last);
+        int count = sizeX * sizeY * sizeZ, last = (Math.Max(sizeX, sizeZ) - 1) * stepSize;
+        bool blendX = WorldWrap.Enabled && WorldWrap.InBlendBand(startX, startX + last);
+        bool blendZ = WorldWrap.Enabled && WorldWrap.InBlendBand(startZ, startZ + last);
+        // What is mixed has to be exact on both sides.
+        if (blendX || blendZ) use = DensityUse.Exact;
+        _noiseCalculator.FillNoiseValues(field, startX, startY, startZ, sizeX, sizeY, sizeZ, stepSize, use);
         if (!blendX && !blendZ) return;
 
         int period = WorldWrap.PeriodBlocks;
@@ -791,7 +852,7 @@ public class TerrainGenerator
         return gradient > 0 && -density * stepSize <= SurfaceDepthBlocks * gradient;
     }
 
-    private const float SurfaceDepthBlocks = 4;
+    internal const float SurfaceDepthBlocks = 4;
 
     /// <summary>
     /// Whether no cell of the field is air, a top block or near the surface: most chunks underground. The same tests as

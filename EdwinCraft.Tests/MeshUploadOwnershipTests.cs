@@ -22,14 +22,12 @@ public class MeshUploadOwnershipTests
         public Matrix4x4 LastModel;
         public readonly List<Handle> Handles = new();
         public int Disposals;
-        public IChunkGpuMesh Create(ReadOnlySpan<uint> faces) => throw new InvalidOperationException("Transform must be provided.");
-        public IChunkGpuMesh Create(ReadOnlySpan<uint> faces, Matrix4x4 model)
+        public IChunkGpuMesh Create(in MeshUpload mesh)
         {
             if (Full) throw new InvalidOperationException("Capacity exhausted.");
-            LastModel = model;
+            LastModel = mesh.Model;
             var handle = new Handle(); Handles.Add(handle); return handle;
         }
-        public void Update(IChunkGpuMesh mesh, ReadOnlySpan<uint> faces) => throw new InvalidOperationException("Live allocations must not be overwritten.");
         public void Dispose() => Disposals++;
     }
 

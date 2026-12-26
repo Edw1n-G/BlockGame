@@ -164,7 +164,7 @@ public class LodTreeTests
         Assert.Equal(streamer.NodeCount, provider.LoadedChunks.Count);
         Assert.Contains(provider.LoadedChunks.Keys, c => c.LodLevel == 1);
         // The CPU copies of far meshes are gone once they are on the GPU.
-        Assert.All(provider.Chunkdata.Values, d => Assert.True(d.MeshSourceReleased && d.SmoothTriangles is null && d.BorderAir is null));
+        Assert.All(provider.Chunkdata.Values, d => Assert.True(d.MeshSourceReleased && d.SmoothTriangles.Count == 0 && d.BorderAir is null));
 
         // Far away nothing of the old surroundings stays.
         var away = new Vector3(6000, 0, 0);
@@ -239,9 +239,9 @@ public class LodTreeTests
             var chunk = generator.GenerateSmoothChunk(node);
             if (!chunk.IsUniform) continue;
             uniform++;
-            Assert.Null(chunk.SmoothTriangles);
+            Assert.True(chunk.SmoothTriangles.Count == 0);
             LodTree.Children(node, children);
-            foreach (var child in children) Assert.Null(generator.GenerateSmoothChunk(child).SmoothTriangles);
+            foreach (var child in children) Assert.True(generator.GenerateSmoothChunk(child).SmoothTriangles.Count == 0);
         }
         Assert.True(uniform > 0);
     }

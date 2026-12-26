@@ -81,7 +81,11 @@ public class TerrainGenerationTests
                 if (level > 4)
                     Assert.Equal(terrain.GenerateSmoothChunk(child).SmoothTriangles, terrain.GenerateSmoothChunk(child, null, solid).SmoothTriangles);
                 else
-                    Assert.Equal(terrain.GenerateChunk(child).Blocks, terrain.GenerateChunk(child, null, solid).Blocks);
+                {
+                    // Pockets of dirt deep in the rock may be missing: nobody sees them, as these chunks cannot be dug in.
+                    var blocks = terrain.GenerateChunk(child).Blocks;
+                    Assert.Equal(blocks?.Select(b => b != 0), terrain.GenerateChunk(child, null, solid).Blocks?.Select(b => b != 0));
+                }
             }
         }
         Assert.True(air > 100 && rock > 100, $"{air} of air and {rock} of rock recognized");

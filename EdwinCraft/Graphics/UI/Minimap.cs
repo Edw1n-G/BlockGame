@@ -26,6 +26,7 @@ internal sealed class Minimap
     private (byte R, byte G, byte B)[]? _colors;
     private ushort _waterId;
     private Task<byte[]>? _pending;
+    private byte[] _shown = [];
 
     public void Draw(Context ctx, World world, BlockRegistry registry, System.Numerics.Vector3 eye, System.Numerics.Vector3 front)
     {
@@ -70,6 +71,8 @@ internal sealed class Minimap
 
     private void Upload(Context ctx, byte[] pixels)
     {
+        if (pixels.AsSpan().SequenceEqual(_shown)) return; // Standing still; handing a picture to Egui is slow.
+        _shown = pixels;
         var image = ColorImage.FromRgbaUnmultiplied(new((nuint)Blocks, (nuint)Blocks), [.. pixels]);
         if (_texture == null) _texture = ctx.LoadTexture("minimap", new ImageData.Color(image), TextureOptions.Nearest);
         else _texture.Set(new ImageData.Color(image), TextureOptions.Nearest);

@@ -25,12 +25,15 @@ internal static class RowMasks
     /// <summary>Unit offsets of the face directions: top, bottom, +Z, -Z, -X, +X.</summary>
     public static readonly (int X, int Y, int Z)[] Directions = [(0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1), (-1, 0, 0), (1, 0, 0)];
 
+    // For neighbors that keep their blocks packed.
+    [ThreadStatic] private static ushort[][]? _unpacked;
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int Index(int x, int y) => (x + 1) * Size + y + 1;
 
     /// <summary>
     /// The block arrays of the 3x3x3 neighbourhood at the chunk's own level, slot (dx + 1) * 9 + (dy + 1) * 3 + dz + 1;
-    /// null where a chunk is missing or all air.
+    /// null where a chunk is missing or all air. Some belong to the thread, so they are only good until its next call.
     /// </summary>
     public static ushort[]?[] Neighborhood(ChunkProvider provider, ChunkCoord position, ushort[] center)
     {
@@ -39,7 +42,7 @@ internal static class RowMasks
         {
             if (slot == 13) { result[slot] = center; continue; }
             var coord = new ChunkCoord(position.X + slot / 9 - 1, position.Y + slot / 3 % 3 - 1, position.Z + slot % 3 - 1, position.LodLevel);
-            result[slot] = provider.Chunkdata.TryGetValue(coord, out var neighbor) ? neighbor.Blocks : null;
+            result[slot] = provider.Chunkdata.TryGetValue(coord, out var neighbor) ? neighbor.ReadBlocks((_unpacked ??= new ushort[27][])[slot] ??= new ushort[ChunkData.BlockCount]) : null;
         }
         return result;
     }

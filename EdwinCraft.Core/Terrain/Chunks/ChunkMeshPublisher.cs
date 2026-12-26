@@ -25,6 +25,20 @@ internal sealed class ChunkMeshPublisher(ChunkLifetimeStore lifetime, MeshReques
         }
     }
 
+    /// <summary>
+    /// Reserves the first mesh of a chunk that needs no neighbors, for the worker that just made the chunk; null when it
+    /// was unloaded meanwhile. Waiting for a frame to start it would limit how many can load per frame.
+    /// </summary>
+    public MeshRequest? ReserveFirst(ChunkCoord coord, ChunkData data)
+    {
+        lock (lifetime.Gate)
+        {
+            if (!lifetime.Data.TryGetValue(coord, out var current) || !ReferenceEquals(current, data)) return null;
+            data.InvalidateMesh();
+            return requests.Reserve(coord);
+        }
+    }
+
     public bool IsCurrent(BaseMesher mesh)
     {
         lock (lifetime.Gate) return CurrentSource(mesh) is not null;

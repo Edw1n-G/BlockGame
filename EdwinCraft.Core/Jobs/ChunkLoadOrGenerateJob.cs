@@ -19,6 +19,7 @@ public class ChunkLoadOrGenerateJob : IJob
     
     public void Execute(JobContext context)
     {
+        bool published = false;
         try
         {
             // Unloaded while it waited, as happens to far chunks in fast flight.
@@ -36,13 +37,20 @@ public class ChunkLoadOrGenerateJob : IJob
                 context.Provider.Metrics.GeneratedFromTree(System.Diagnostics.Stopwatch.GetTimestamp() - start);
             }
             context.Provider.Metrics.Generated();
-            if (!context.Provider.TryPublishChunkData(ChunkCoord, _generation, newChunk)) return;
+            if (!(published = context.Provider.TryPublishChunkData(ChunkCoord, _generation, newChunk))) return;
 
             // A far chunk meshes from its own samples; its neighbors do not wait for it.
-            if (newChunk.MeshesAlone) context.Provider.RemeshChunk(ChunkCoord);
+            if (newChunk.MeshesAlone)
+            {
+                if (context.Provider.ReserveFirstMesh(ChunkCoord, newChunk) is { } request) new MeshGenerateJob(request, context.Provider).Execute(context);
+            }
             else OnChunkDataGenerated(context.Provider, ChunkCoord);
         }
-        finally { context.Provider.CompleteChunkRequest(ChunkCoord, _generation); }
+        finally
+        {
+            // Publishing already ended the request.
+            if (!published) context.Provider.CompleteChunkRequest(ChunkCoord, _generation);
+        }
     }
 
     public void Discard(JobContext? context) => context?.Provider.CompleteChunkRequest(ChunkCoord, _generation);

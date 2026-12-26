@@ -92,7 +92,7 @@ internal sealed unsafe class GrassCollector : IDisposable
             if (outsideX * outsideX + outsideZ * outsideZ > radius * radius) continue;
             if (!IsVisible(planes, center, size / 2f, margin)) continue;
             if (!loaded.TryGetValue(new ChunkCoord(x, y, z, 0), out var chunk)) continue;
-            if (chunk.GpuMesh is not ChunkMesh { Smooth: false, Groups.IsGrouped: true } mesh) continue;
+            if (chunk.GpuMesh is not ChunkMesh { Format: MeshFormat.Faces, Groups.IsGrouped: true } mesh) continue;
             AddJobs(mesh.Allocation.Runs, _meshes.Allocator.FacesPerPage, mesh.Groups.Start(1), x * size, y * size, z * size, _jobs);
         }
 

@@ -31,6 +31,7 @@ public sealed class ChunkProvider : IDisposable, IChunkLoader, Lod.IEditedTerrai
     private readonly ChunkMeshPublisher _meshes;
     private readonly EditedChunks _edits;
     private readonly FarChunkRefresher _farChunks;
+    private readonly RestingChunks _resting = new();
     
     public BoundedConcurrentPool<List<uint>> FaceListPool => _resources.FaceListPool;
     
@@ -111,8 +112,12 @@ public sealed class ChunkProvider : IDisposable, IChunkLoader, Lod.IEditedTerrai
     /// <summary>Bounds scheduled/running mesh jobs plus completed uploads by MaxChunkMeshesInRam (far terrain by its own limit).</summary>
     public void RequestMeshes()
     {
+        _resting.Update();
         _meshRequests.Dispatch(_settings.MaxChunkMeshesInRam, UploadQueue, _jobScheduler, this, FarUploadQueue);
     }
+
+    /// <summary>Whether no chunk waits any more to pack its blocks (see <see cref="ChunkData.Rest"/>), as after loading or an edit.</summary>
+    internal bool AllRest => _resting.Waiting == 0;
 
     /// <summary>Edits a loaded chunk and invalidates meshes atomically with respect to unload.</summary>
     public bool ModifyBlock(int worldX, int worldY, int worldZ, ushort newBlockId)
@@ -132,6 +137,9 @@ public sealed class ChunkProvider : IDisposable, IChunkLoader, Lod.IEditedTerrai
     /// </summary>
     public void RemeshChunk(ChunkCoord coord, bool urgent = false) => _meshes.Remesh(coord, urgent);
 
+    /// <inheritdoc cref="ChunkMeshPublisher.ReserveFirst"/>
+    internal MeshRequest? ReserveFirstMesh(ChunkCoord coord, ChunkData data) => _meshes.ReserveFirst(coord, data);
+
     internal void QueueMesh(ChunkCoord coord) => _meshRequests.Queue(coord);
 
     internal bool CompleteMeshRequest(MeshRequest request) => _meshRequests.Complete(request);
@@ -140,7 +148,13 @@ public sealed class ChunkProvider : IDisposable, IChunkLoader, Lod.IEditedTerrai
     public bool IsUploadCurrent(BaseMesher mesh) => _meshes.IsCurrent(mesh);
 
     /// <summary>Installs only a mesh built from the current chunk lifetime.</summary>
-    public bool AcceptUpload(BaseMesher mesh) => _meshes.Accept(mesh);
+    public bool AcceptUpload(BaseMesher mesh)
+    {
+        if (!_meshes.Accept(mesh)) return false;
+        // Far chunks keep no blocks at all once they are meshed.
+        if (mesh.SourceChunkData is { MeshesAlone: false } data) _resting.Add(data);
+        return true;
+    }
 
     public ChunkData? GetChunkData(ChunkCoord coord)
     {
@@ -214,6 +228,7 @@ public sealed class ChunkProvider : IDisposable, IChunkLoader, Lod.IEditedTerrai
         (GpuMeshFactory as IDisposable)?.Dispose();
         SaveEditedChunks();
         Chunkdata.Clear();
+        _resting.Clear();
         lock (_lifetime.Gate) _lifetime.ClearPending();
         QueuedForMeshing.Clear();
         while (PendingMeshRequests.TryDequeue(out _)) { }

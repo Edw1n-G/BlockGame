@@ -3,6 +3,7 @@ using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Terrain.Chunks;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace EdwinCraft.Core.Terrain.Meshing;
 
@@ -96,6 +97,9 @@ public class Lod0Mesher : BaseMesher
             : BlockLight.Compute(neighborhood, EmitterIds(registry), registry.GetLightEmission,
                 id => id == 0 || (id < seeThrough.Length && seeThrough[id]));
 
+        var shadows = new ShadowQuads(stackalloc ushort[ShadowQuads.Length]);
+        bool[] letsLightThrough = registry.LetsLightThrough;
+        List<uint>? parted = null;
         Span<int> starts = stackalloc int[FaceGroups.Count + 1];
         for (int group = 0; group < FaceGroups.Count; group++)
         {
@@ -129,20 +133,33 @@ public class Lod0Mesher : BaseMesher
                     }
                 uint parts = anyShaped ? shaped[RowMasks.Index(x, y)] & RowMasks.Interior : 0;
                 visible &= ~parts;
-                if (visible != 0) AddRow(blocks, occluders, light, x, y, face, visible);
+                if (visible != 0)
+                {
+                    AddRow(blocks, occluders, light, x, y, face, visible);
+                    uint casting = visible >> 1;
+                    if (any)
+                        for (uint rest = visible & see[RowMasks.Index(x, y)]; rest != 0; rest &= rest - 1)
+                        {
+                            int z = BitOperations.TrailingZeroCount(rest) - 1;
+                            if (letsLightThrough[blocks[blockRow + z]]) casting &= ~(1u << z);
+                        }
+                    shadows.Add(face, x, y, casting);
+                }
                 for (; parts != 0; parts &= parts - 1)
                     AddParts(blocks[blockRow + BitOperations.TrailingZeroCount(parts) - 1], neighborhood, shapes, occluders, light,
-                        x, y, BitOperations.TrailingZeroCount(parts) - 1, face);
+                        x, y, BitOperations.TrailingZeroCount(parts) - 1, face, parted ??= []);
             }
         }
         starts[FaceGroups.Count] = (int)_faceCount;
         Groups = new FaceGroups(starts);
+        AddShadowQuads(shadows, CollectionsMarshal.AsSpan(parted), size: 16);
     }
 
     /// <summary>Adds the faces in one direction of the boxes a slab, stairs or a small block consist of.</summary>
-    private void AddParts(ushort block, ushort[]?[] neighborhood, BlockShape[] shapes, ReadOnlySpan<uint> occluders, BlockLight? light, int x, int y, int z, int face)
+    private void AddParts(ushort block, ushort[]?[] neighborhood, BlockShape[] shapes, ReadOnlySpan<uint> occluders, BlockLight? light, int x, int y, int z, int face, List<uint> shadowQuads)
     {
         var (dx, dy, dz) = RowMasks.Directions[face];
+        bool casts = ShadowQuads.Faces.Contains((byte)face);
         foreach (byte box in BlockShapes.BoxCodes(shapes[block]))
         {
             // The first box of stairs is under the step, and the floor under a small box.
@@ -172,6 +189,7 @@ public class Lod0Mesher : BaseMesher
             var words = AppendFaces(1);
             words[0] = (uint)x | ((uint)y << 4) | ((uint)z << 8) | ((uint)face << 12) | ((uint)_blockRegistry.Get(block, face) << 15);
             words[1] = AoTables[face * 512 + (int)around] | ((blockLight & 15) << 8) | ((uint)box << 12);
+            if (casts) shadowQuads.Add(ShadowQuads.Part(face, x, y, z, box));
         }
     }
 

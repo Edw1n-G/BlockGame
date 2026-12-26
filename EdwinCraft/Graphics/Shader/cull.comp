@@ -11,10 +11,11 @@ layout(local_size_x = 64) in;
 
 // Must match shader.vert and LodCuller.Node.
 // keyXZ: chunk x, z (16 bits each). keyYL: chunk y (16), LOD level (4), bit 24 smooth, bit 25 grouped by direction,
-// bit 26 uniform (see lod.comp), bit 27 has skirts, bit 31 occupied. starts: first record of direction groups 1..5 and the total, 16 bits
-// each (see FaceGroups). reserved: with skirts, their first record (they come last; see SurfaceNets).
+// bit 26 uniform (see lod.comp), bit 27 has skirts, bit 28 one word per face (MeshFormat.FarFaces), bit 31 occupied. starts: first
+// record, or face with bit 28, of direction groups 1..5 and the total, 16 bits each (see FaceGroups). reserved: with skirts, their first record (they come last; see SurfaceNets).
 struct LodNode { uint keyXZ; uint keyYL; uint runStart; uint runCount; uint starts12; uint starts34; uint starts56; uint reserved; };
 struct DrawCommand { uint count; uint instanceCount; uint first; uint baseInstance; };
+layout(std430, binding = 0) readonly buffer CellBuffer { uint cells[]; };
 layout(std430, binding = 1) readonly buffer NodeBuffer { LodNode nodes[]; };
 // The far nodes to draw, see lod.comp; bit 31: a finer level may be next to the node, so draw its skirts.
 layout(std430, binding = 2) readonly buffer DrawnBuffer { uint drawnGroups; uint drawnY; uint drawnZ; uint drawnCount; uvec2 drawnItems[]; };
@@ -24,10 +25,10 @@ layout(std430, binding = 4) writeonly buffer CommandBuffer { DrawCommand command
 layout(std430, binding = 5) buffer CountBuffer { uint drawnNodes; uint drawnCommands; uint drawnFaces; uint reservedCount; uint slabCommands[]; };
 layout(std430, binding = 6) buffer VisibleBuffer { uint visibleNodes[]; };
 
-const uint SMOOTH = 1u << 24, GROUPED = 1u << 25, SKIRTS = 1u << 27, OCCUPIED = 1u << 31, NEEDS_SKIRTS = 1u << 31;
+const uint SMOOTH = 1u << 24, GROUPED = 1u << 25, SKIRTS = 1u << 27, FAR_FACES = 1u << 28, OCCUPIED = 1u << 31, NEEDS_SKIRTS = 1u << 31;
 
 uniform bool uFar; // the drawn list, or every LOD0 cell
-uniform int uNearCount; // LOD0 cells, the first entries of the array
+uniform int uNearCount; // LOD0 cells, the first ones of the grid
 uniform int uCommandsPerSlab;
 // Planes relative to the culling camera: normal and distance.
 uniform vec4 uPlanes[6];
@@ -45,23 +46,22 @@ uint commandTotal = 0u, faceTotal = 0u;
 
 void emitRange(LodNode node, uint index, uint start, uint end)
 {
-    uint runStart = 0u;
+    uint runStart = 0u, perRecord = (node.keyYL & FAR_FACES) != 0u ? 2u : 1u;
     for (uint i = 0u; i < node.runCount && runStart < end; i++)
     {
         uvec4 run = runs[node.runStart + i];
-        uint from = max(start, runStart), to = min(end, runStart + run.z);
+        uint from = max(start, runStart), to = min(end, runStart + run.z * perRecord);
         if (from < to)
         {
-            uint first = run.y + from - runStart, count = to - from;
+            uint first = run.y * perRecord + from - runStart, count = to - from;
             uint slot = atomicAdd(slabCommands[run.x], 1u) + run.x * uint(uCommandsPerSlab);
-            // A smooth triangle is two records drawn as three vertices; a block face is one record drawn as six.
-            commands[slot] = (node.keyYL & SMOOTH) != 0u
-                ? DrawCommand(count / 2u * 3u, 1u, first / 2u * 3u, index)
-                : DrawCommand(count * 6u, 1u, first * 6u, index);
+            // Six vertices for a smooth quad, which is two records, and for a block face.
+            uint records = (node.keyYL & SMOOTH) != 0u ? 2u : 1u;
+            commands[slot] = DrawCommand(count / records * 6u, 1u, first / records * 6u, index);
             commandTotal++;
             faceTotal += count;
         }
-        runStart += run.z;
+        runStart += run.z * perRecord;
     }
 }
 
@@ -71,6 +71,8 @@ void main()
     if (index >= (uFar ? drawnCount : uint(uNearCount))) return;
     bool needsSkirts = true;
     if (uFar) { uint item = drawnItems[index].x; needsSkirts = (item & NEEDS_SKIRTS) != 0u; index = item & ~NEEDS_SKIRTS; }
+    else if (cells[index] == 0u) return;
+    else index = cells[index] - 1u;
     bool wasVisible = uPass != ALL && visibleNodes[index] != 0u;
     if (uPass == LAST_VISIBLE && !wasVisible) return;
     // Every early return below means "not visible".
@@ -105,8 +107,10 @@ void main()
 
     // Skirts are only drawn where a finer level may leave a crack next to the node.
     bool skirts = (node.keyYL & SKIRTS) != 0u;
-    uint end = skirts && !needsSkirts ? node.reserved : 0xFFFFFFFFu;
-    if ((node.keyYL & GROUPED) != 0u && uCullDirections)
+    // Behind the groups of block faces come only the quads that cast shadows.
+    bool grouped = (node.keyYL & GROUPED) != 0u;
+    uint end = skirts ? needsSkirts ? 0xFFFFFFFFu : node.reserved : grouped ? node.starts56 >> 16 : 0xFFFFFFFFu;
+    if (grouped && uCullDirections)
     {
         uint starts[7] = uint[7](0u, node.starts12 & 0xFFFFu, node.starts12 >> 16, node.starts34 & 0xFFFFu, node.starts34 >> 16,
             node.starts56 & 0xFFFFu, node.starts56 >> 16);

@@ -17,7 +17,7 @@ public class StaleUploadTests
         using var session = new EngineSession(new GameSettings());
         var provider = session.ChunkProvider;
         var coord = new ChunkCoord(0, 0, 0, (byte)lod);
-        var data = new ChunkData(coord);
+        var data = WithABlock(coord);
         provider.Chunkdata[coord] = data;
         var mesh = TestHelpers.CreateMesher(session, lod, coord, data);
         provider.UploadQueue.Enqueue(mesh);
@@ -38,13 +38,13 @@ public class StaleUploadTests
     {
         using var session = new EngineSession(new GameSettings());
         var provider = session.ChunkProvider;
-        var data = new ChunkData(Coord);
+        var data = WithABlock(Coord);
         provider.Chunkdata[Coord] = data;
         provider.Chunkdata[new(1, 0, 0, 0)] = new ChunkData(new(1, 0, 0, 0));
         var mesh = TestHelpers.CreateMesher(session, 0, Coord, data);
         Assert.True(provider.IsUploadCurrent(mesh));
         Assert.True(provider.ModifyBlock(16, 1, 1, session.BlockRegistry.GetBlockId("core:stone")));
-        Assert.True(data.IsEmpty());
+        Assert.Equal(0, data.GetBlock(15, 1, 1));
         Assert.False(provider.IsUploadCurrent(mesh));
         Assert.False(provider.AcceptUpload(mesh));
     }
@@ -56,7 +56,7 @@ public class StaleUploadTests
     {
         using var session = new EngineSession(new GameSettings());
         var provider = session.ChunkProvider;
-        var oldData = new ChunkData(Coord);
+        var oldData = WithABlock(Coord);
         provider.Chunkdata[Coord] = oldData;
         var oldMesh = TestHelpers.CreateMesher(session, 0, Coord, oldData);
         Assert.True(provider.IsUploadCurrent(oldMesh)); // Renderer has passed its early check.
@@ -81,7 +81,7 @@ public class StaleUploadTests
     {
         using var session = new EngineSession(new GameSettings());
         var provider = session.ChunkProvider;
-        var oldData = new ChunkData(Coord);
+        var oldData = WithABlock(Coord);
         provider.Chunkdata[Coord] = oldData;
         var oldMesh = TestHelpers.CreateMesher(session, 0, Coord, oldData);
         Assert.True(provider.AcceptUpload(oldMesh));
@@ -119,7 +119,7 @@ public class StaleUploadTests
     {
         using var session = new EngineSession(new GameSettings());
         var provider = session.ChunkProvider;
-        var oldData = new ChunkData(Coord);
+        var oldData = WithABlock(Coord);
         provider.Chunkdata[Coord] = oldData;
         var oldMesh = TestHelpers.CreateMesher(session, 0, Coord, oldData);
         using var start = new ManualResetEventSlim();
@@ -139,5 +139,13 @@ public class StaleUploadTests
         while (provider.UnloadQueue.TryDequeue(out var mesh)) mesh.Dispose();
         oldMesh.Dispose();
         Assert.Single(provider.FaceListPool);
+    }
+
+    // So that its mesh has a face and takes a list from the pool.
+    private static ChunkData WithABlock(ChunkCoord coord)
+    {
+        var blocks = new ushort[ChunkData.BlockCount];
+        blocks[0] = 1;
+        return new(coord, blocks);
     }
 }

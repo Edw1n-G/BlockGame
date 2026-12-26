@@ -14,8 +14,8 @@ namespace EdwinCraft.Graphics.Chunks;
 /// <summary>
 /// The blocky terrain as shapes rays can meet: every LOD0 chunk that is resident, and the coarser chunks up to
 /// <see cref="LastLevel"/> as <c>lod.comp</c> chose them for the picture, without the octants their children show. Only what
-/// is new or changed is built, nearest first and only some per frame. Water and glass let light through and are left out.
-/// So are the faces that no ray towards the sun can enter the ground by, see <see cref="EntryFaces"/>. Graphics thread only.
+/// is new or changed is built, nearest first and only some per frame. The meshers choose the surfaces, see <see cref="ShadowQuads"/>.
+/// Graphics thread only.
 /// </summary>
 internal sealed class ChunkRayShapes : IDisposable
 {
@@ -24,8 +24,8 @@ internal sealed class ChunkRayShapes : IDisposable
     /// of most cards, and begins so far away (see <see cref="ReachOf"/>) that the shadows can fade out unseen.
     /// </summary>
     private const int LastLevel = GameSettings.FirstSmoothLodLevel - 1;
-    /// <summary>What a frame builds at most: more while no shadows are shown yet. Every single chunk has fewer faces than this.</summary>
-    private const int ChunksPerFrame = 128, ChunksPerFrameUnseen = 1024, FacesPerFrame = 1 << 18;
+    /// <summary>What a frame builds at most: more while no shadows are shown yet. Every single chunk has fewer quads than this.</summary>
+    private const int ChunksPerFrame = 128, ChunksPerFrameUnseen = 1024, QuadsPerFrame = 1 << 16;
     /// <summary>Frames until the far chunks to build are known: the culler tells them when the card is done with a frame.</summary>
     private const int FramesUntilDrawn = Gpu.FramesInFlight + 2;
     private const int CornerBytes = 3 * sizeof(float);
@@ -33,7 +33,7 @@ internal sealed class ChunkRayShapes : IDisposable
     private readonly Gpu _gpu;
     private readonly ChunkMeshFactory _meshes;
     private readonly Shader _program;
-    private readonly GpuBuffer _clearLayers, _corners, _indices;
+    private readonly GpuBuffer _corners, _indices;
     private readonly Dictionary<ChunkCoord, Entry> _shapes = [];
     // Chunks to look at again, with the octants to leave out.
     private readonly Dictionary<ChunkCoord, byte> _waiting = [];
@@ -57,33 +57,16 @@ internal sealed class ChunkRayShapes : IDisposable
     }
 
 
-    internal ChunkRayShapes(Gpu gpu, ChunkMeshFactory meshes, BlockRegistry blocks)
+    internal ChunkRayShapes(Gpu gpu, ChunkMeshFactory meshes)
     {
         _gpu = gpu;
         _meshes = meshes;
         _program = new Shader(gpu, Shader.PathOf("ray_faces.comp"));
-        _clearLayers = GpuBuffer.From<uint>(gpu, ClearLayers(blocks));
-        _corners = new(gpu, FacesPerFrame * 4 * CornerBytes);
-        var indices = new uint[FacesPerFrame * 6];
+        _corners = new(gpu, QuadsPerFrame * 4 * CornerBytes);
+        var indices = new uint[QuadsPerFrame * 6];
         ReadOnlySpan<uint> quad = [0, 1, 2, 0, 2, 3];
         for (int i = 0; i < indices.Length; i++) indices[i] = (uint)(i / 6 * 4) + quad[i % 6];
         _indices = GpuBuffer.From<uint>(gpu, indices);
-    }
-
-    /// <summary>A bit for every texture layer of blocks that light goes through. Slabs, doors and small things only look see-through to the mesher.</summary>
-    internal static uint[] ClearLayers(BlockRegistry blocks)
-    {
-        var layers = new uint[(ushort.MaxValue + 1) / 32];
-        foreach (ushort block in blocks.SeeThroughBlocks)
-        {
-            if (blocks.ShapeOf(block) != BlockShape.Whole || blocks.IsDoor(block)) continue;
-            foreach (int face in (ReadOnlySpan<int>)[BlockRegistry.Top, BlockRegistry.Bottom, BlockRegistry.Front, BlockRegistry.Back, BlockRegistry.Left, BlockRegistry.Right])
-            {
-                int layer = blocks.Get(block, face);
-                layers[layer >> 5] |= 1u << (layer & 31);
-            }
-        }
-        return layers;
     }
 
     /// <summary>Brings the shapes up to date with the meshes and the far chunks <paramref name="culler"/> last drew.</summary>
@@ -152,36 +135,35 @@ internal sealed class ChunkRayShapes : IDisposable
         var meshes = new List<(ChunkCoord Coord, ChunkMesh Mesh, byte Hidden, float Distance)>();
         foreach (var (coord, hidden) in _waiting)
         {
-            if (loaded.TryGetValue(coord, out var mesher) && mesher.GpuMesh is ChunkMesh mesh && EntryFaces(mesh) is var (first, end) && end > first) meshes.Add((coord, mesh, hidden, LodTree.Distance(coord, player)));
+            if (loaded.TryGetValue(coord, out var mesher) && mesher.GpuMesh is ChunkMesh { ShadowCount: > 0 } mesh) meshes.Add((coord, mesh, hidden, LodTree.Distance(coord, player)));
             else Remove(coord);
         }
         _waiting.Clear();
         int most = Complete ? ChunksPerFrame : ChunksPerFrameUnseen;
         if (Complete && meshes.Count > most) meshes.Sort((a, b) => a.Distance.CompareTo(b.Distance));
 
-        int faces = 0, count = 0;
+        int quads = 0, count = 0;
         var parts = new List<RayTriangles[]>();
         _program.SetBuffer(1, _corners);
-        _program.SetBuffer(2, _clearLayers);
         foreach (var (_, mesh, hidden, _) in meshes)
         {
-            var (first, end) = EntryFaces(mesh);
-            int own = end - first;
-            if (count == most || faces + own > FacesPerFrame) break;
-            parts.Add([new(_corners.Slice((ulong)(faces * 4 * CornerBytes), (ulong)(own * 4 * CornerBytes)), CornerBytes, (uint)own * 4, _indices, (uint)own * 6)]);
+            int own = mesh.ShadowCount;
+            if (count == most || quads + own > QuadsPerFrame) break;
+            parts.Add([new(_corners.Slice((ulong)(quads * 4 * CornerBytes), (ulong)(own * 4 * CornerBytes)), CornerBytes, (uint)own * 4, _indices, (uint)own * 6)]);
             _program.SetUniform("uHidden", (int)hidden);
-            int runStart = 0;
+            // Two words to a record.
+            int first = mesh.ShadowStart * 2, runStart = 0;
             foreach (var run in mesh.Allocation.Runs)
             {
-                int from = Math.Max(first - runStart, 0), used = Math.Min(end - runStart, run.UsedFaces) - from;
-                runStart += run.UsedFaces;
+                int from = Math.Max(first - runStart, 0), used = Math.Min(first + own - runStart, run.UsedFaces * 2) - from;
+                runStart += run.UsedFaces * 2;
                 if (used <= 0) continue;
                 _program.SetBuffer(0, _meshes.FaceBuffer(run.SlabId));
-                _program.SetUniform("uFirstFace", run.FirstPage * _meshes.Allocator.FacesPerPage + from);
-                _program.SetUniform("uFirstTarget", faces);
-                _program.SetUniform("uFaces", used);
+                _program.SetUniform("uFirstWord", run.FirstPage * _meshes.Allocator.FacesPerPage * 2 + from);
+                _program.SetUniform("uFirstTarget", quads);
+                _program.SetUniform("uQuads", used);
                 _gpu.Dispatch(_program, (uint)(used + 63) / 64);
-                faces += used;
+                quads += used;
             }
             count++;
         }
@@ -194,15 +176,6 @@ internal sealed class ChunkRayShapes : IDisposable
             Place(meshes[i].Coord, built[i]);
         }
     }
-
-    /// <summary>
-    /// The records of a mesh that a ray towards the sun can enter the ground by. It enters every hill through a face that
-    /// looks away from the sun; the sun is above the horizon and always somewhat towards +Z (<see cref="DayCycle.SunDirection"/>), so tops
-    /// and +Z faces never do. They are the first two groups (see <see cref="FaceGroups"/>); skirts come last.
-    /// </summary>
-    internal static (int First, int End) EntryFaces(ChunkMesh mesh) => EntryFaces(mesh.Groups, mesh.Allocation.FaceCount);
-
-    internal static (int First, int End) EntryFaces(FaceGroups groups, int faces) => groups.IsGrouped ? (groups.Start(2), groups.Start(6)) : (0, faces);
 
     /// <summary>How far around the camera all terrain has shapes, in blocks.</summary>
     internal static float ReachOf(LodTree? tree, int renderDistance) =>
@@ -224,7 +197,6 @@ internal sealed class ChunkRayShapes : IDisposable
     {
         Clear();
         _program.Dispose();
-        _clearLayers.Dispose();
         _corners.Dispose();
         _indices.Dispose();
     }

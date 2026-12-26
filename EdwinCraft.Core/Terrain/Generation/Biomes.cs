@@ -107,27 +107,13 @@ public static class Biomes
     public static Biome At(IWorldSettings settings, int x, int z) => settings.Biomes ? At(settings.Seed, x, z) : Biome.Meadow;
 
     /// <summary>The biome of a column: what decides houses, animals, weather and rock.</summary>
-    public static Biome At(int seed, int x, int z) => At(seed, x, z, 0);
-
-    // Classify with only the noise it needs: the fields are most of the cost, and many climates leave no choice.
-    private static Biome At(int seed, int x, int z, float stray)
-    {
-        float temperature = TemperatureAt(seed, x, z) + stray;
-        if (temperature < TundraBelow) return Classify(temperature, 0, false);
-        float moisture = MoistureAt(seed, x, z) + stray;
-        Biome first = Classify(temperature, moisture, false), second = Classify(temperature, moisture, true);
-        return first == second || VarietyAt(seed, x, z) + stray < 0.5f ? first : second;
-    }
+    public static Biome At(int seed, int x, int z) => new Sampler(seed, true).At(x, z);
 
     /// <summary>
     /// The biome whose ground covers a column. The same as <see cref="At(IWorldSettings, int, int)"/> except near a
     /// border, where the two grounds reach into each other in patches instead of meeting in a line.
     /// </summary>
-    public static Biome GroundAt(IWorldSettings settings, int x, int z)
-    {
-        if (!settings.Biomes) return Biome.Meadow;
-        return At(settings.Seed, x, z, (ValueNoise(settings.Seed ^ 0x71F3, x / FringeScale, z / FringeScale) * 2 - 1) * Fringe);
-    }
+    public static Biome GroundAt(IWorldSettings settings, int x, int z) => new Sampler(settings.Seed, settings.Biomes).GroundAt(x, z);
 
     /// <summary>The biomes whose plants grow at a column.</summary>
     public static BiomeMix MixAt(IWorldSettings settings, int x, int z)
@@ -232,19 +218,65 @@ public static class Biomes
         _ => TerrainGenerator.BushChance
     };
 
-    // Two octaves of value noise, 0..1.
-    private static float Fractal(int seed, float x, float z) =>
-        (ValueNoise(seed, x, z) * 2f + ValueNoise(seed + 101, x * 3.1f + 17.3f, z * 3.1f - 5.7f)) / 3f;
-
-    private static float ValueNoise(int seed, float x, float z)
+    private static float Fractal(int seed, float x, float z)
     {
-        int x0 = (int)MathF.Floor(x), z0 = (int)MathF.Floor(z);
-        float fx = x - x0, fz = z - z0;
-        fx = fx * fx * (3 - 2 * fx);
-        fz = fz * fz * (3 - 2 * fz);
-        float a = Lattice(seed, x0, z0), b = Lattice(seed, x0 + 1, z0);
-        float c = Lattice(seed, x0, z0 + 1), d = Lattice(seed, x0 + 1, z0 + 1);
-        return a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz;
+        Cell low = default, high = default;
+        return Fractal(ref low, ref high, seed, x, z);
+    }
+
+    // Two octaves of value noise, 0..1.
+    private static float Fractal(ref Cell low, ref Cell high, int seed, float x, float z) =>
+        (low.At(seed, x, z) * 2f + high.At(seed + 101, x * 3.1f + 17.3f, z * 3.1f - 5.7f)) / 3f;
+
+    /// <summary>A cell of value noise with its corners, which are most of the work: kept while the positions stay in it.</summary>
+    private struct Cell
+    {
+        private int _x, _z;
+        private bool _filled;
+        private float _a, _b, _c, _d;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public float At(int seed, float x, float z)
+        {
+            float x0 = MathF.Floor(x), z0 = MathF.Floor(z), fx = x - x0, fz = z - z0;
+            if (!_filled || (int)x0 != _x || (int)z0 != _z) Fill(seed, (int)x0, (int)z0);
+            fx = fx * fx * (3 - 2 * fx);
+            fz = fz * fz * (3 - 2 * fz);
+            return _a + (_b - _a) * fx + (_c - _a) * fz + (_a - _b - _c + _d) * fx * fz;
+        }
+
+        private void Fill(int seed, int x, int z)
+        {
+            (_filled, _x, _z) = (true, x, z);
+            (_a, _b, _c, _d) = (Lattice(seed, x, z), Lattice(seed, x + 1, z), Lattice(seed, x, z + 1), Lattice(seed, x + 1, z + 1));
+        }
+    }
+
+    /// <summary>
+    /// Asks for the biomes of many columns near each other, several times faster than one by one and with the same
+    /// answers. Changes with every question, so it must not be copied or read-only.
+    /// </summary>
+    internal struct Sampler(int seed, bool biomes)
+    {
+        // Two octaves each.
+        private Cell _temperature, _temperature2, _moisture, _moisture2, _variety, _variety2, _fringe;
+
+        /// <summary><see cref="Biomes.At(IWorldSettings, int, int)"/></summary>
+        public Biome At(int x, int z) => biomes ? At(x, z, 0) : Biome.Meadow;
+
+        /// <summary><see cref="Biomes.GroundAt"/></summary>
+        public Biome GroundAt(int x, int z) =>
+            biomes ? At(x, z, (_fringe.At(seed ^ 0x71F3, x / FringeScale, z / FringeScale) * 2 - 1) * Fringe) : Biome.Meadow;
+
+        // Classify with only the noise it needs: the fields are most of the cost, and many climates leave no choice.
+        private Biome At(int x, int z, float stray)
+        {
+            float temperature = Fractal(ref _temperature, ref _temperature2, seed, x / TemperatureScale, z / TemperatureScale) + stray;
+            if (temperature < TundraBelow) return Classify(temperature, 0, false);
+            float moisture = Fractal(ref _moisture, ref _moisture2, seed ^ 0x5bd1e995, x / MoistureScale, z / MoistureScale) + stray;
+            Biome first = Classify(temperature, moisture, false), second = Classify(temperature, moisture, true);
+            return first == second || Fractal(ref _variety, ref _variety2, seed ^ 0x2C1B3C6D, x / VarietyScale, z / VarietyScale) + stray < 0.5f ? first : second;
+        }
     }
 
     private static float Lattice(int seed, int x, int z) => (TerrainGenerator.TreeHash(seed, x, z) >> 40) / (float)(1UL << 24);

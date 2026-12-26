@@ -7,7 +7,7 @@ namespace EdwinCraft.Core.Terrain.Meshing;
 
 /// <summary>
 /// Meshes blocky far-terrain chunks (LOD 1 and up), where each block covers 2^n world blocks per axis. Same face
-/// culling as LOD0 (<see cref="RowMasks"/>), without AO, light or see-through blocks. Octree chunks from the generator
+/// culling as LOD0 (<see cref="RowMasks"/>), without AO, light or see-through blocks, so a face is one word. Octree chunks from the generator
 /// (with <see cref="ChunkData.BorderAir"/>) also get skirts at the borders where a finer level can meet them. Generated chunks bring the cells
 /// around them along (<see cref="ChunkData.BorderAir"/>); others look up their neighbors at the chunk's own level.
 /// </summary>
@@ -45,6 +45,8 @@ public class CoarseLodMesher : BaseMesher
     private void Build(ushort[] blocks, ReadOnlySpan<uint> air, bool skirts)
     {
         Span<int> starts = stackalloc int[FaceGroups.Count + 1];
+        var shadows = new ShadowQuads(stackalloc ushort[ShadowQuads.Length]);
+        bool[] letsLightThrough = _blockRegistry.LetsLightThrough;
         for (int group = 0; group < FaceGroups.Count; group++)
         {
             starts[group] = (int)_faceCount;
@@ -66,19 +68,24 @@ public class CoarseLodMesher : BaseMesher
                     visible |= solid & border & air[RowMasks.Index(x, y + 1)];
                 }
                 if (visible == 0) continue;
-                var words = AppendFaces(BitOperations.PopCount(visible));
-                uint position = (uint)x | ((uint)y << 4) | ((uint)face << 12);
-                for (int i = 0; visible != 0; visible &= visible - 1, i += 2)
+                var words = AppendFaces(BitOperations.PopCount(visible), words: 1);
+                uint position = (uint)x | ((uint)y << 4) | ((uint)face << 12), casting = visible >> 1;
+                for (int i = 0; visible != 0; visible &= visible - 1, i++)
                 {
                     int z = BitOperations.TrailingZeroCount(visible) - 1;
-                    words[i] = position | ((uint)z << 8) | ((uint)_blockRegistry.Get(blocks[x * 256 + y * 16 + z], face) << 15);
-                    words[i + 1] = 0;
+                    ushort block = blocks[x * 256 + y * 16 + z];
+                    words[i] = position | ((uint)z << 8) | ((uint)_blockRegistry.Get(block, face) << 15);
+                    if (letsLightThrough[block]) casting &= ~(1u << z);
                 }
+                shadows.Add(face, x, y, casting);
             }
         }
         starts[FaceGroups.Count] = (int)_faceCount;
         Groups = new FaceGroups(starts);
+        AddShadowQuads(shadows, [], size: 8);
     }
+
+    internal override MeshFormat Format => MeshFormat.FarFaces;
 }
 
 /// <summary>Meshes LOD 1 chunks, where each block covers 2x2x2 world blocks.</summary>

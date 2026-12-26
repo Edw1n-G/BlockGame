@@ -2,6 +2,7 @@ using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Engine;
 using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain;
+using EdwinCraft.Core.Terrain.Lod;
 
 namespace EdwinCraft.Tests;
 
@@ -36,6 +37,54 @@ public class TerrainGenerationTests
 
             Assert.Equal(chunkA.Blocks, chunkB.Blocks);
         }
+    }
+
+    [Fact]
+    public void ChunksRecognizedAsAirHoldNoGround()
+    {
+        using var session = NewSession(1, mapSize: 500);
+        var random = new Random(3);
+        var field = new float[16 * 17 * 16];
+        int air = 0, recognized = 0;
+        for (int i = 0; i < 600; i++)
+        {
+            int x = random.Next(-400, 400) * 16, y = random.Next(-3, 9) * 16, z = random.Next(-400, 400) * 16;
+            session.TerrainGenerator.FillDensity(field, x, y, z, 1);
+            bool solid = Core.Terrain.Generation.TerrainGenerator.HasSolidVoxel(field);
+            if (!solid) air++;
+            if (!session.TerrainGenerator.IsSurelyAir(x, y, z, 16)) continue;
+            recognized++;
+            Assert.False(solid);
+        }
+        Assert.InRange(recognized, air / 2, air);
+    }
+
+    [Fact]
+    public void ChildrenAFarChunkKnowsToBePlainComeOutTheSameWithoutNoise()
+    {
+        using var session = NewSession(1, mapSize: 500);
+        var terrain = session.TerrainGenerator;
+        var random = new Random(5);
+        Span<ChunkCoord> children = stackalloc ChunkCoord[8];
+        int air = 0, rock = 0;
+        for (int i = 0; i < 200; i++)
+        {
+            int level = 2 + i % 4, size = 16 << level;
+            var parent = new ChunkCoord(random.Next(-4000, 4000) / size, random.Next(-500, 500) / size, random.Next(-4000, 4000) / size, (byte)level);
+            // The coarsest child level that is blocky here is made from a smooth parent.
+            var plain = (level >= 4 ? terrain.GenerateSmoothChunk(parent) : terrain.GenerateChunk(parent)).PlainOctants;
+            LodTree.Children(parent, children);
+            foreach (var child in children)
+            {
+                if (plain.Of(child) is not { } solid) continue;
+                if (solid) rock++; else air++;
+                if (level > 4)
+                    Assert.Equal(terrain.GenerateSmoothChunk(child).SmoothTriangles, terrain.GenerateSmoothChunk(child, null, solid).SmoothTriangles);
+                else
+                    Assert.Equal(terrain.GenerateChunk(child).Blocks, terrain.GenerateChunk(child, null, solid).Blocks);
+            }
+        }
+        Assert.True(air > 100 && rock > 100, $"{air} of air and {rock} of rock recognized");
     }
 
     [Fact]
@@ -89,7 +138,10 @@ public class TerrainGenerationTests
             registry.GetBlockId("core:water"),
             registry.GetBlockId("core:coal_ore"),
             registry.GetBlockId("core:iron_ore"),
+            registry.GetBlockId("core:diamond_ore"),
         };
+        foreach (var surface in EdwinCraft.Core.Terrain.Generation.BiomeSurface.Resolve(EdwinCraft.Core.Terrain.Generation.BiomeSurfaceDefinition.Shipped, registry))
+            if (surface is not null) allowed.UnionWith(surface.Layers.Append(surface.Top).Append(surface.Patch).Append(surface.Under));
 
         foreach (ChunkCoord coord in SampleCoords())
         {
@@ -146,5 +198,15 @@ public class TerrainGenerationTests
         })).ToArray();
         start.Set();
         await Task.WhenAll(tasks);
+    }
+
+    [Fact]
+    public void AFarChunkKeepsItsBlocksWhenTheSameThreadMakesTheNextOne()
+    {
+        using var session = new EngineSession(new GameSettings());
+        var first = session.TerrainGenerator.GenerateChunk(new ChunkCoord(0, 0, 0, 1));
+        var blocks = (ushort[])first.Blocks!.Clone();
+        for (int y = -3; y <= 3; y++) session.TerrainGenerator.GenerateChunk(new ChunkCoord(5, y, 5, 1));
+        Assert.Equal(blocks, first.Blocks);
     }
 }

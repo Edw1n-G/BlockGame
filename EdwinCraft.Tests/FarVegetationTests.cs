@@ -31,13 +31,17 @@ public class FarVegetationTests
     {
         var (terrain, registry) = NewTerrain();
         var generator = new VegetationGenerator(terrain, Species);
-        ushort grass = registry.RequireRoleBlock(BlockRoles.Grass), snow = registry.RequireRoleBlock(BlockRoles.Snow);
+        ushort grass = registry.RequireRoleBlock(BlockRoles.Grass), snow = registry.RequireRoleBlock(BlockRoles.Snow), sand = registry.RequireRoleBlock(BlockRoles.Sand);
+        var soils = new HashSet<ushort> { grass, snow };
+        foreach (var surface in BiomeSurface.Resolve(BiomeSurfaceDefinition.Shipped, registry)) if (surface is not null) soils.UnionWith([surface.Top, surface.Patch]);
         int trees = 0, shrubs = 0;
         foreach (var tile in SomeTiles)
         foreach (var plant in generator.Generate(tile).Where((_, i) => i % 23 == 0))
         {
             Assert.Equal(tile, VegetationTile.Of(plant.X, plant.Y - 1, plant.Z));
-            Assert.Contains(BlockAt(terrain, plant.X, plant.Y - 1, plant.Z), new[] { grass, snow });
+            ushort ground = BlockAt(terrain, plant.X, plant.Y - 1, plant.Z);
+            if (ground == sand) Assert.Equal(Biome.Desert, Biomes.GroundAt(terrain.Settings, plant.X, plant.Z));
+            else Assert.Contains(ground, soils);
             for (int up = 0; up < 3; up++) Assert.Equal(0, BlockAt(terrain, plant.X, plant.Y + up, plant.Z));
             if (plant.Species.Layer == TreeLayer.Tree) trees++; else shrubs++;
         }

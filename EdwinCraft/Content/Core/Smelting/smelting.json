@@ -1,0 +1,8 @@
+// What a furnace makes: "count" (1) of "output" from one "input" in "seconds" (8). Blocks are named like in Blocks/
+// ("namespace:file"); a recipe that names a missing block is left out. Fuel is "fuel" in the block files.
+[
+  { "input": "core:iron_ore", "output": "core:iron_ingot", "seconds": 8 },
+  { "input": "core:sand", "output": "core:glass", "seconds": 4 },
+  { "input": "core:tree_log", "output": "core:charcoal", "seconds": 8 },
+  { "input": "core:dirt", "output": "core:bricks", "seconds": 4 }
+]

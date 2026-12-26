@@ -2,18 +2,16 @@ using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Player;
 using EdwinCraft.Player;
 using EdwinCraft.Textures;
-using EdwinCraft.Window;
 using System.Numerics;
-using Silk.NET.OpenGL;
+using EdwinCraft.Graphics.Vulkan;
 
 namespace EdwinCraft.Graphics;
 
 /// <summary>Configures terrain shaders, view/projection uniforms, and texture binding.</summary>
 public class ShaderManager : IDisposable
 {
-    
+    private readonly Gpu _gpu;
     private readonly Shader _shader;
-    private GL _gl; 
 
     /// <summary>
     /// Camera-relative view (camera at the origin) and projection used by the last <see cref="Use"/> call, for overlays
@@ -28,12 +26,6 @@ public class ShaderManager : IDisposable
     public float FogEnd { get; set; }
     /// <summary>Fog color; matches the sky clear color.</summary>
     public Vector3 FogColor { get; set; } = new(100f / 255f, 149f / 255f, 237f / 255f);
-    /// <summary>Terrain light multiplier from the day cycle; 1 is full daylight.</summary>
-    public float Daylight { get; set; } = 1;
-    /// <summary>Lights in players' hands: world position and brightness in [0, 1]; see <see cref="Graphics.CarriedLights"/>.</summary>
-    public Vector4[] CarriedLights { get; set; } = Graphics.CarriedLights.None;
-    /// <summary><see cref="CarriedLights"/> relative to the viewing camera of the last <see cref="Use"/> call, as the shaders take it.</summary>
-    public Vector4[] RelativeCarriedLights { get; } = Graphics.CarriedLights.Create();
     /// <summary>Vertical field of view in degrees, used for both the player and debug cameras.</summary>
     public float FieldOfView { get; set; } = 45f;
     /// <summary>Texture layer drawn see-through (water) by a program built with FLUID_DITHER; -1 for none.</summary>
@@ -54,32 +46,19 @@ public class ShaderManager : IDisposable
     /// <summary>Fraction of <see cref="FogEnd"/> where fog begins.</summary>
     public const float FogStartFraction = 0.6f;
     
-    public ShaderManager(GL gl, string vertexShaderFile, string fragmentShaderFile, IReadOnlyList<string>? defines = null)
+    public ShaderManager(Gpu gpu, string vertexShaderFile, string fragmentShaderFile, IReadOnlyList<string>? defines = null)
     {
-        _gl = gl;
-
-        string vertPath = Path.Combine(AppContext.BaseDirectory, "Graphics", "Shader", vertexShaderFile);
-        string fragPath = Path.Combine(AppContext.BaseDirectory, "Graphics", "Shader", fragmentShaderFile);
-        
-        _shader = new Shader(gl, vertPath, fragPath, defines);
+        _gpu = gpu;
+        _shader = new Shader(gpu, Shader.PathOf(vertexShaderFile), Shader.PathOf(fragmentShaderFile), defines);
     }
     
     /// <summary>
-    /// Applies rendering state and camera uniforms, returning the camera's culling frustum. A <paramref name="viewCamera"/>
+    /// Sets all uniforms but the light (<see cref="SceneLight.SetOn"/>), returning the camera's culling frustum. A <paramref name="viewCamera"/>
     /// (the F1 debug camera) changes only what is shown: culling and the wrap centre stay on <paramref name="camera"/>.
     /// </summary>
-    public unsafe Frustum Use(GL gl, Camera camera, Camera? viewCamera = null)
+    public Frustum Use(Camera camera, Camera? viewCamera = null)
     {
-        gl.Enable(EnableCap.DepthTest);
-        gl.Enable(EnableCap.CullFace);
-        
-        gl.CullFace(GLEnum.Back);
-        gl.FrontFace(FrontFaceDirection.Ccw);
-        
-        _shader.Use();
-        
-        var size = WindowSetup.Window.FramebufferSize;
-        camera.AspectRatio = (float)size.X / size.Y; 
+        camera.AspectRatio = (float)_gpu.Screen.Width / _gpu.Screen.Height;
         
         // The frustum culls absolute chunk coordinates, so it keeps the absolute view; drawing uses the relative one.
         var projection = Matrix4x4.CreatePerspectiveFieldOfView(MathHelper.DegreesToRadians(FieldOfView), camera.AspectRatio, camera.nearPlane, camera.farPlane);
@@ -88,7 +67,7 @@ public class ShaderManager : IDisposable
         
         if (viewCamera != null)
         {
-            viewCamera.AspectRatio = (float)size.X / size.Y;
+            viewCamera.AspectRatio = camera.AspectRatio;
             var debugView = viewCamera.GetRelativeViewMatrix();
             var debugProjection = DepthConvention.Reverse(Matrix4x4.CreatePerspectiveFieldOfView(MathHelper.DegreesToRadians(FieldOfView), viewCamera.AspectRatio, viewCamera.nearPlane, viewCamera.farPlane));
             _shader.SetUniform("uView", debugView);
@@ -104,7 +83,6 @@ public class ShaderManager : IDisposable
             View = view; Projection = drawProjection;
         }
 
-        _shader.SetUniform("uTexture", 0);
         // Fog follows the viewing camera so the debug camera can inspect the streaming edge.
         var viewer = viewCamera ?? camera;
         Origin = CameraOrigin.From(viewer.Position);
@@ -116,10 +94,6 @@ public class ShaderManager : IDisposable
         _shader.SetUniform("uFogColor", FogColor);
         _shader.SetUniform("uFogStart", FogEnd * FogStartFraction);
         _shader.SetUniform("uFogEnd", FogEnd);
-        _shader.SetUniform("uDaylight", Daylight);
-        for (int i = 0; i < RelativeCarriedLights.Length; i++)
-            RelativeCarriedLights[i] = new Vector4(Origin.Relative(CarriedLights[i].AsVector3()), CarriedLights[i].W);
-        Graphics.CarriedLights.SetOn(_shader, RelativeCarriedLights);
         if (FluidLayer >= 0) _shader.SetUniform("uFluidLayer", FluidLayer);
         _shader.SetUniform("uGrassLayer", GrassLayer);
         _shader.SetUniform("uLeavesLayer", LeavesLayer);
@@ -135,14 +109,10 @@ public class ShaderManager : IDisposable
         return frustum;
     }
     
-    /// <summary>Makes the program current again after another one ran; keeps the uniforms of the last <see cref="Use"/>.</summary>
-    public void Bind() => _shader.Use();
+    /// <summary>The terrain program, with the uniforms of the last <see cref="Use"/>.</summary>
+    public Shader Shader => _shader;
 
-    /// <summary>Binds the terrain texture array to texture slot zero.</summary>
-    public void BindTexture(TextureArray texture)
-    {
-        texture.Bind(TextureUnit.Texture0);
-    }
+    public void BindTexture(TextureArray texture) => _shader.SetTexture("uTexture", texture.Texture);
 
     public void Dispose()
     {

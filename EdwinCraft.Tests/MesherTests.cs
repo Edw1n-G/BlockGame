@@ -5,7 +5,7 @@ using EdwinCraft.Core.Terrain;
 namespace EdwinCraft.Tests;
 
 /// <summary>
-/// Meshing is pure CPU work (packed face lists), so it runs without OpenGL. The tests only use the
+/// Meshing is pure CPU work (packed face lists), so it runs without a graphics card. The tests only use the
 /// public surface of the meshers (<c>IsEmpty</c>, <c>ChunkPosition</c>, <c>Dispose</c>).
 /// </summary>
 public class MesherTests : EngineTestBase

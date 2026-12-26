@@ -1,0 +1,17 @@
+// Red sand over rock in coloured layers, which cliffs show. Format: Documentation.md ("Biomes").
+{
+  "top": "core:red_sand",
+  "under": "core:red_sand",
+  // From sea level up, then again from the first.
+  "layers": [
+    { "block": "core:red_rock", "height": 4 },
+    { "block": "core:orange_rock", "height": 3 },
+    { "block": "core:pale_rock", "height": 1 },
+    { "block": "core:orange_rock", "height": 2 },
+    { "block": "core:brown_rock", "height": 2 },
+    { "block": "core:red_rock", "height": 5 },
+    { "block": "core:pale_rock", "height": 2 },
+    { "block": "core:orange_rock", "height": 4 },
+    { "block": "core:brown_rock", "height": 1 }
+  ]
+}

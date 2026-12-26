@@ -9,6 +9,7 @@ centroid in float fragBlockLight;
 centroid in float fragTiled;
 flat in int fragLevel;
 flat in int fragSkirt;
+flat in vec3 fragNormal;
 // Debug view (F4): tint by LOD level, skirts magenta.
 uniform int uLodColors;
 const vec3 levelColors[9] = vec3[9](vec3(1.0), vec3(0.2, 0.9, 0.2), vec3(0.2, 0.5, 1.0), vec3(1.0, 0.85, 0.1),
@@ -23,6 +24,8 @@ uniform float uFogEnd;
 uniform float uDaylight;
 #include "carried_light.glsl"
 #include "add_light.glsl"
+#include "sun_shadow.glsl"
+#include "light_grid.glsl"
 uniform ivec3 uCameraBlock;
 uniform vec3 uCameraFraction;
 // Texture layers of grass tops and leaves, tinted by region so large meadows and forests are not one flat green; -1 for none.
@@ -45,11 +48,23 @@ uniform vec4 uAnim[MAX_ANIMATIONS];
 uniform float uTime;
 
 out vec4 outColor;
+#include "hdr.glsl"
+#include "block_glow.glsl"
+#include "block_material.glsl"
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
 // Lattice values repeat every `cells` cells when cells > 0.
 float cellHash(vec2 i, float cells) { return hash(cells > 0.0 ? mod(i, cells) : i); }
+
+// Waves on moving fluids in world space, on top of the ripples of their texture: the slope along x and z.
+vec2 waveSlope(vec2 xz, float distance)
+{
+    vec2 slope = vec2(0.0);
+    const vec4 waves[4] = vec4[4](vec4(0.9, 0.5, 1.1, 0.09), vec4(-0.6, 1.3, 1.7, 0.08), vec4(2.1, -1.4, 2.3, 0.06), vec4(-2.7, -2.3, 3.1, 0.05));
+    for (int i = 0; i < 4; i++) slope += normalize(waves[i].xy) * waves[i].w * cos(dot(xz, waves[i].xy) + waves[i].z * uTime);
+    return slope / (1.0 + 0.02 * distance);
+}
 
 float valueNoise(vec2 p, float cells)
 {
@@ -84,7 +99,7 @@ void main()
     // Derivatives outside any branch, so mip selection stays right when an animated layer or tiled far terrain wraps
     // its coordinates; smooth far terrain repeats the texture per cell, so distant slopes blend to the average colour.
     vec2 uvDx = dFdx(fragTexCoords.xy), uvDy = dFdy(fragTexCoords.xy);
-    vec4 texColor;
+    vec3 place = fragTexCoords;
     int anim = -1;
     for (int i = 0; i < uAnimCount; i++)
         if (abs(fragTexCoords.z - uAnim[i].x) < 0.5) anim = i;
@@ -95,11 +110,10 @@ void main()
         // Ripples in world space, so neighbouring faces sway together without seams.
         uv += a.w * vec2(sin(6.2831853 * (fragWorld.z * 0.25 + fragWorld.y * 0.25 + uTime * 0.35)),
                          sin(6.2831853 * (fragWorld.x * 0.25 - fragWorld.y * 0.25 + uTime * 0.27)));
-        texColor = textureGrad(uTexture, vec3(fract(uv), fragTexCoords.z), uvDx, uvDy);
+        place.xy = fract(uv);
     }
-    else if (fragTiled > 0.5)
-        texColor = textureGrad(uTexture, vec3(fract(fragTexCoords.xy), fragTexCoords.z), uvDx, uvDy);
-    else texColor = texture(uTexture, fragTexCoords);
+    else if (fragTiled > 0.5) place.xy = fract(place.xy);
+    vec4 texColor = anim >= 0 || fragTiled > 0.5 ? textureGrad(uTexture, place, uvDx, uvDy) : texture(uTexture, place);
 #ifdef FLUID_DITHER
     // See-through blocks (glass) cut out their transparent texels; every other block texture is opaque.
     if (texColor.a < 0.5)
@@ -107,22 +121,37 @@ void main()
 #endif
     if (abs(fragTexCoords.z - uGrassLayer) < 0.5 || abs(fragTexCoords.z - uLeavesLayer) < 0.5)
         texColor.rgb *= foliageTint(fragWorld.xz);
-    // Lanterns light their surroundings with a warm colour; whichever is brighter, daylight or lantern light, wins.
     float blockLight = clamp(fragBlockLight, 0.0, 1.0);
-    vec3 light = max(vec3(uDaylight), blockLight * blockLight * vec3(1.0, 0.82, 0.55) * 1.1);
+    vec3 relative = fragWorld - vec3(uCameraBlock) - uCameraFraction;
+    // Half a block out of the face: the middle of the cell the light comes through.
+    vec2 grid = gridLight(relative + 0.5 * fragNormal);
+    // Where the sky does not reach, no ray has to look for the sun.
+    float sun = grid.x > 0.0 ? sunOn(relative, fragNormal, groundCasters(relative)) : 1.0;
+    float daylight = uDaylight * sun;
+    // Lantern light comes with the mesh here, so it also shows beyond the grid.
+    vec3 light = max(vec3(daylightAt(daylight, grid)), lanternLight(blockLight));
     if (uCarriedLights[0].w > 0.0)
-    {
-        vec3 relative = fragWorld - vec3(uCameraBlock) - uCameraFraction;
-        // Half a block out of the face, towards the viewer: the middle of the cell the light comes through.
-        vec3 normal = normalize(cross(dFdx(relative), dFdy(relative)));
-        light = addLight(light, carriedLight(relative, dot(normal, relative) > 0.0 ? -0.5 * normal : 0.5 * normal));
-    }
+        light = addLight(light, carriedLight(relative, 0.5 * fragNormal));
     // Corner values lie in 0..1; clamp in case a driver still evaluates slightly outside the face.
     vec3 color = texColor.rgb * clamp(fragbrightness, 0.0, 1.0) * light;
-    if (uFogEnd > 0.0)
-        color = mix(color, uFogColor, smoothstep(uFogStart, uFogEnd, fragHorizontalDistance));
+    Material material = Material(fragNormal, 0.0, 0.0);
+    if (uShine > 0.0)
+    {
+        float distance = length(relative);
+        material = materialOf(textureGrad(uBlockMaterial, place, uvDx, uvDy), fragNormal, distance);
+        if (anim >= 0 && fragNormal.y > 0.5)
+        {
+            vec2 slope = waveSlope(fragWorld.xz, distance);
+            material.normal = normalize(fragNormal - vec3(slope.x, 0.0, slope.y));
+        }
+        color *= bumpLight(material, fragNormal);
+    }
+    float fog = uFogEnd > 0.0 ? smoothstep(uFogStart, uFogEnd, fragHorizontalDistance) : 0.0;
+    color = mix(color, uFogColor, fog);
+    vec3 glow = (1.0 - fog) * glowOf(textureGrad(uBlockGlow, place, uvDx, uvDy).r, texColor.rgb);
     // After the fog, so the far levels stay readable.
     if (uLodColors != 0)
         color = fragSkirt != 0 ? vec3(1.0, 0.0, 1.0) : mix(color, levelColors[min(fragLevel, 8)], 0.5);
-    outColor = vec4(color, texColor.a);
+    vec3 linear = withShine(toLinear(color), texColor.rgb, material, fragNormal, relative, light, grid.x * grid.x, sun, uFogColor, 1.0 - fog);
+    outColor = vec4(linear + glow, texColor.a);
 }

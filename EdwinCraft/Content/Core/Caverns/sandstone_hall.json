@@ -1,0 +1,14 @@
+// Dry and warm under the desert. Format: Documentation.md ("Caverns").
+{
+  "weight": 4,
+  "biomes": ["desert"],
+  "floor": "core:sand",
+  "floorShare": 0.8,
+  "wall": "core:sandstone",
+  "wallShare": 0.9,
+  "light": "core:lantern",
+  "growths": [
+    { "kind": "spike", "block": "core:sandstone", "chance": 0.02, "minLength": 3, "maxLength": 12, "ceiling": true },
+    { "kind": "crystal", "block": "core:violet_crystal", "chance": 0.003, "minLength": 2, "maxLength": 5 }
+  ]
+}

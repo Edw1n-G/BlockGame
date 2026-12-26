@@ -24,5 +24,7 @@
   "leafColor": [0.47, 0.64, 0.23],
   "barkColor": [1, 1, 1],
   "growMinutes": 30,
+  // How it grows season by season (docs/trees.md, "Growth rules"). The game still draws the fixed form above.
+  "growth": { "seasons": 40, "shootLength": 0.4, "supply": 300, "lead": 0.62, "leadOld": 0.55, "branchAngle": 40, "reach": 0.32, "clearTrunk": 0.28, "shedding": 0.05, "waking": 0.12, "shade": 0.1, "ringArea": 1.8e-5, "leafSize": 0.85, "wobble": 18, "trunkWobble": 7 },
   "biomes": { "meadow": 0.05, "forest": 0.32 }
 }

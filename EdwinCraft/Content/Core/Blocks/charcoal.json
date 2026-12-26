@@ -1,0 +1,14 @@
+{
+  "name": "Charcoal",
+  "tags": [
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    // Burns almost as long as coal, for those who have found none yet.
+    "fuel": 48,
+    "carriedOnly": true
+  },
+  "textures": {
+    "sides": "core:charcoal"
+  }
+}

@@ -38,8 +38,8 @@ internal sealed class ThroughputView(ChunkProvider provider) : IUiElement
             _previousCounts = counts; _previousCost = cost; _previousUploadCost = uploadCost; _lastThroughput = now;
         }
         new Egui.Containers.Area("ChunkThroughput")
-            .Anchor(Align2.LeftBottom, new EVec2(10, -10))
-            .Show(ctx, ui => new Egui.Containers.Frame { Fill = Color32.Black }
+            .Anchor(Align2.LeftBottom, new EVec2(10, -120))
+            .Show(ctx, ui => UiTheme.ShadeFrame(4)
                 .Show(ui, content => { content.SetWidth(350); content.Label(_throughputText); }));
     }
 

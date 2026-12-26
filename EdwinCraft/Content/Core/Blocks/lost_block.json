@@ -1,0 +1,17 @@
+// Stands in for blocks of a mod that is not there any more (role "placeholder").
+{
+  "name": "Lost Block",
+  "tags": [
+    "tag:block",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.5,
+    "sound": "stone",
+    // Nothing: what it was comes back with its mod, not out of this block.
+    "drops": []
+  },
+  "textures": {
+    "sides": "core:lost_block"
+  }
+}

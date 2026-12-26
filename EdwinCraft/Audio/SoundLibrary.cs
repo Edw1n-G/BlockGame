@@ -57,10 +57,10 @@ public static class SoundLibrary
         _ => "step_grass"
     };
 
-    public const string Place = "place", Splash = "splash", Land = "land", Eat = "eat", RainLoop = "rain_loop", CricketLoop = "crickets_loop", BirdLoop = "birds_loop", WindLoop = "wind_loop";
+    public const string Place = "place", Splash = "splash", Land = "land", Eat = "eat", Bucket = "bucket", Sizzle = "sizzle", RainLoop = "rain_loop", CricketLoop = "crickets_loop", BirdLoop = "birds_loop", WindLoop = "wind_loop";
 
     /// <summary>Sound name of an NPC kind's voice, e.g. <c>npc_witch</c>.</summary>
-    public static string Voice(string kind) => "npc_" + kind;
+    public static string Voice(string kind) => EdwinCraft.Core.Characters.NpcTraits.VoiceOf(kind);
 
     /// <summary>All variants of a sound, at least one.</summary>
     public static IReadOnlyList<SoundClip> Load(string name)
@@ -101,10 +101,16 @@ public static class SoundLibrary
     private static bool TryLoad(string fileName, out SoundClip clip)
     {
         clip = null!;
-        if (ContentFolders.Find(Folder, fileName + ".wav") is not { } path) return false;
-        using var stream = File.OpenRead(path);
-        clip = ReadWav(stream);
-        return true;
+        // A mod's sound in a format the game cannot play leaves the one it was to replace.
+        foreach (var file in ContentFolders.Of().Named(Folder, fileName + ".wav"))
+            try
+            {
+                using var stream = File.OpenRead(file.Path);
+                clip = ReadWav(stream);
+                return true;
+            }
+            catch (Exception e) when (e is InvalidDataException or EndOfStreamException) { Console.Error.WriteLine($"[Sound] {file.Path}: {e.Message}"); }
+        return false;
     }
 
     /// <summary>Reads a RIFF WAV file holding mono 16-bit PCM.</summary>

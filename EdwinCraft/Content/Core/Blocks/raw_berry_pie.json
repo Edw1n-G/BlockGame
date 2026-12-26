@@ -1,0 +1,21 @@
+{
+  "name": "Raw Berry Pie",
+  "tags": [
+    "tag:block",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.1,
+    "isSolid": false,
+    "isTransparent": true,
+    "small": true,
+    "falls": true,
+    "becomes": { "block": "core:berry_pie", "seconds": 30, "over": "tag:heat" },
+    "sound": "snow"
+  },
+  "textures": {
+    "top": "core:raw_berry_pie_top",
+    "bottom": "core:raw_berry_pie",
+    "sides": "core:raw_berry_pie"
+  }
+}

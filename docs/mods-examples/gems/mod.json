@@ -1,0 +1,9 @@
+{
+  "id": "gems",
+  "name": "Gems",
+  "version": "1.2.0",
+  "authors": ["Example"],
+  "description": "Rubies in deep rock, and glowing lamps made of them.",
+  // Where it runs: "both" (the default), "client" or "server".
+  "side": "both"
+}

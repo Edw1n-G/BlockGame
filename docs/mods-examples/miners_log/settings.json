@@ -1,0 +1,3 @@
+{
+  "show_total": { "type": "bool", "name": "Show the number on the screen", "default": true, "personal": true }
+}

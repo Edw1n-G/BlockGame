@@ -1,0 +1,21 @@
+{
+  "name": "Raw Apple Pie",
+  "tags": [
+    "tag:block",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.1,
+    "isSolid": false,
+    "isTransparent": true,
+    "small": true,
+    "falls": true,
+    "becomes": { "block": "core:apple_pie", "seconds": 30, "over": "tag:heat" },
+    "sound": "snow"
+  },
+  "textures": {
+    "top": "core:raw_apple_pie_top",
+    "bottom": "core:raw_apple_pie",
+    "sides": "core:raw_apple_pie"
+  }
+}

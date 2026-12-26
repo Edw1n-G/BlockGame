@@ -1,6 +1,7 @@
 using System.Numerics;
 using EdwinCraft.Core.Common;
-using Silk.NET.OpenGL;
+using EdwinCraft.Graphics.Vulkan;
+using Silk.NET.Vulkan;
 
 namespace EdwinCraft.Graphics.Passes;
 
@@ -11,24 +12,19 @@ public sealed class LightningPass : IRenderPass
     /// <summary>Width of the glow at a distance of one block; the bolt looks equally wide at every distance.</summary>
     private const float AngularWidth = 0.02f;
 
-    private readonly GL _gl;
+    private static readonly DrawState State = DrawState.TwoSided with
+    {
+        Blend = Blend.Add, DepthWrite = false, Vertices = new(4 * sizeof(float), new VertexAttribute(0, Format.R32G32B32A32Sfloat, 0))
+    };
+
+    private readonly Gpu _gpu;
     private readonly Shader _shader;
-    private readonly uint _vao, _vbo;
     private readonly Vector4[] _vertices = new Vector4[(Points - 1 + BranchPoints - 1) * VerticesPerSegment];
 
-    public unsafe LightningPass(GL gl)
+    public LightningPass(Gpu gpu)
     {
-        _gl = gl;
-        string dir = Path.Combine(AppContext.BaseDirectory, "Graphics", "Shader");
-        _shader = new Shader(gl, Path.Combine(dir, "lightning.vert"), Path.Combine(dir, "lightning.frag"));
-        _vao = gl.GenVertexArray();
-        _vbo = gl.GenBuffer();
-        gl.BindVertexArray(_vao);
-        gl.BindBuffer(BufferTargetARB.ArrayBuffer, _vbo);
-        gl.BufferData(BufferTargetARB.ArrayBuffer, (nuint)(_vertices.Length * sizeof(Vector4)), null, BufferUsageARB.StreamDraw);
-        gl.EnableVertexAttribArray(0);
-        gl.VertexAttribPointer(0, 4, VertexAttribPointerType.Float, false, (uint)sizeof(Vector4), (void*)0);
-        gl.BindVertexArray(0);
+        _gpu = gpu;
+        _shader = new Shader(gpu, Shader.PathOf("lightning.vert"), Shader.PathOf("lightning.frag"));
     }
 
     public int Order => PassOrder.Lightning;
@@ -39,7 +35,7 @@ public sealed class LightningPass : IRenderPass
     /// <summary>Shape of the bolt.</summary>
     public long Seed { get; set; }
 
-    public unsafe void Draw(in FrameContext frame)
+    public void Draw(in FrameContext frame)
     {
         if (Brightness <= 0 || frame.CameraInWater) return;
         Span<Vector3> main = stackalloc Vector3[Points], branch = stackalloc Vector3[BranchPoints];
@@ -52,24 +48,10 @@ public sealed class LightningPass : IRenderPass
         int count = Ribbon(main, 1, 0);
         count = Ribbon(branch, 0.5f, count);
 
-        _gl.Enable(EnableCap.Blend);
-        _gl.BlendFunc(BlendingFactor.One, BlendingFactor.One);
-        _gl.DepthMask(false);
-        _gl.Disable(EnableCap.CullFace);
-        _shader.Use();
         _shader.SetUniform("uView", frame.View);
         _shader.SetUniform("uProjection", frame.Projection);
         _shader.SetUniform("uBrightness", Brightness);
-        _gl.BindVertexArray(_vao);
-        _gl.BindBuffer(BufferTargetARB.ArrayBuffer, _vbo);
-        fixed (Vector4* data = _vertices)
-            _gl.BufferSubData(BufferTargetARB.ArrayBuffer, 0, (nuint)(count * sizeof(Vector4)), data);
-        _gl.DrawArrays(PrimitiveType.Triangles, 0, (uint)count);
-        _gl.BindVertexArray(0);
-        _gl.Enable(EnableCap.CullFace);
-        _gl.DepthMask(true);
-        _gl.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
-        _gl.Disable(EnableCap.Blend);
+        _gpu.Draw(_shader, State, _gpu.Upload<Vector4>(_vertices.AsSpan(0, count)), count);
     }
 
     // Two triangles per segment, turned to the camera; it thins out towards the end. The sides at a joint are shared, so
@@ -95,7 +77,5 @@ public sealed class LightningPass : IRenderPass
     public void Dispose()
     {
         _shader.Dispose();
-        _gl.DeleteBuffer(_vbo);
-        _gl.DeleteVertexArray(_vao);
     }
 }

@@ -1,53 +1,28 @@
-using EdwinCraft.Core.Blocks;
+using EdwinCraft.Core.Player;
 using Egui;
 
 namespace EdwinCraft.Graphics.UI.Hud;
 
-/// <summary>The nine block slots at the bottom of the screen.</summary>
-internal sealed class HotbarView(HudState hud, BlockRegistry registry, HotbarIcons icons) : IUiElement
+/// <summary>The nine block slots at the bottom of the screen; while walking with how many the player carries (flying is unlimited).</summary>
+internal sealed class HotbarView(HudState hud, SlotPainter slots) : IUiElement
 {
+    /// <summary>Between two slots, and from the slots to the outer edge of the frame.</summary>
+    public const float Gap = 2, Edge = 12;
+
+    /// <summary>The bar with its frame. Hearts and tools are placed around it.</summary>
+    public static Rect Area(Rect screen) => UiTheme.RectAt(UiTheme.Look.Places.Hotbar, screen,
+        new EVec2(Inventory.HotbarSlots * (SlotPainter.Size + Gap) - Gap + 2 * Edge, SlotPainter.Size + 2 * Edge));
+
     public void Draw(Context ctx)
     {
-        var slots = hud.Hotbar;
-        ushort selected = hud.SelectedBlockId;
-        new Egui.Containers.Area("Hotbar")
-            .Anchor(Align2.CenterBottom, new EVec2(0, -60))
-            .Show(ctx, ui => new Egui.Containers.Frame { Fill = Color32.FromBlackAlpha(170), InnerMargin = Margin.Same(4) }
-                .Show(ui, content => content.Horizontal(row =>
-                {
-                    foreach (var (key, id, label) in slots)
-                        DrawSlot(ctx, row, key, id, label, id == selected);
-                })));
-    }
-
-    /// <summary>One hotbar slot: a dark square with the block's isometric icon, its key in the corner and a yellow frame when selected.</summary>
-    private void DrawSlot(Context ctx, Ui row, int key, ushort blockId, string label, bool isSelected)
-    {
-        const float slot = HotbarIcons.Size + 8;
-        var (rect, _) = row.AllocateExactSize(new EVec2(slot, slot), Sense.Hover);
-        var painter = row.Painter;
-        int? carried = hud.CarriedCount(blockId);
-        painter.Rect(rect, CornerRadius.Same(2), Color32.FromBlackAlpha((byte)(isSelected ? 120 : 60)),
-            new Stroke(isSelected ? 2 : 1, isSelected ? Color32.FromRgb(255, 220, 80) : Color32.FromGray(90)), StrokeKind.Inside);
-        if (icons.Get(ctx, registry, blockId) is { } icon)
+        var area = Area(ctx.ContentRect);
+        var painter = ctx.LayerPainter(new LayerId(Order.Background, new Id("hotbar")));
+        painter.Add(UiSkin.Framed(area));
+        foreach (var (key, id, label) in hud.Hotbar)
         {
-            var min = new EPos2(MathF.Round(rect.Min.X + 4), MathF.Round(rect.Min.Y + 4));
-            painter.Image(icon, Rect.FromMinSize(min, new EVec2(HotbarIcons.Size, HotbarIcons.Size)),
-                Rect.FromTwoPos(new EPos2(0, 0), new EPos2(1, 1)), carried == 0 ? Color32.FromRgbaUnmultiplied(255, 255, 255, 70) : Color32.White);
+            bool selected = key - 1 == hud.SelectedSlot;
+            slots.Paint(ctx, painter, area.Min + new EVec2(Edge + (key - 1) * (SlotPainter.Size + Gap), Edge), id, hud.CountOnBar(key - 1), key, selected);
+            if (selected) UiTheme.PaintText(painter, new EPos2(area.Center.X, area.Min.Y - 4 - SurvivalView.RowsHeight(hud)), Align2.CenterBottom, label, UiTheme.BodyFont, UiTheme.Text);
         }
-        // While walking, each slot shows how many of the block the player carries (flying is unlimited).
-        if (carried is { } count)
-        {
-            var corner = new EPos2(rect.Max.X - 3, rect.Max.Y - 1);
-            var font = new FontId(13, new FontFamily.Proportional());
-            painter.Text(corner + new EVec2(1, 1), Align2.RightBottom, count.ToString(), font, Color32.FromBlackAlpha(220));
-            painter.Text(corner, Align2.RightBottom, count.ToString(), font, count == 0 ? Color32.FromGray(120) : Color32.White);
-        }
-        painter.Text(new EPos2(rect.Min.X + 4, rect.Min.Y + 2), Align2.LeftTop, key.ToString(),
-            new FontId(11, new FontFamily.Proportional()), isSelected ? Color32.FromRgb(255, 220, 80) : Color32.FromGray(200));
-        // The selected block's name floats above its slot (painted, so it never wraps or resizes the bar).
-        if (isSelected)
-            painter.Text(new EPos2((rect.Min.X + rect.Max.X) / 2, rect.Min.Y - 10), Align2.CenterBottom, label,
-                new FontId(14, new FontFamily.Proportional()), Color32.FromRgb(255, 220, 80));
     }
 }

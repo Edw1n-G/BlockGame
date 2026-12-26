@@ -1,28 +1,25 @@
 #version 460 core
 
 layout(std430, binding = 0) readonly buffer FaceBuffer { uint faceWords[]; };
-// Whole-block origin (exact at any world coordinate) and LOD scale; must match GlChunkMeshFactory.ChunkTransform.
-// hiddenOctants: bit i hides faces in octant i (x >= 8 -> 4, y >= 8 -> 2, z >= 8 -> 1), where a child one level down
-// draws instead; bits 8-13 mark sides with a finer neighbor (see lod.comp). flags bit 0: smooth far-terrain triangles (SurfaceNets records) instead of block faces.
-struct ChunkTransform { ivec3 origin; float scale; uint hiddenOctants; uint flags; uint reserved1; uint reserved2; };
-#ifdef NODE_TABLE
-// GPU culling: gl_BaseInstance is an entry of the flat LOD node array. Must match cull.comp and GlLodCuller.Node.
+// gl_BaseInstance is an entry of the flat LOD node array. Must match cull.comp and LodCuller.Node.
 struct LodNode { uint keyXZ; uint keyYL; uint runStart; uint runCount; uint starts12; uint starts34; uint starts56; uint reserved; };
 layout(std430, binding = 1) readonly buffer NodeBuffer { LodNode nodes[]; };
+// Bit i hides faces in octant i (x >= 8 -> 4, y >= 8 -> 2, z >= 8 -> 1), where a child one level down draws instead;
+// bits 8-13 mark sides with a finer neighbor, bit 14 a coarse node with LOD0 chunks inside (see lod.comp).
 layout(std430, binding = 2) readonly buffer HiddenBuffer { uint hiddenOctants[]; };
 
-ChunkTransform loadChunk()
+// Whole-block origin (exact at any world coordinate) and LOD scale of a chunk; smoothTerrain: far-terrain triangles
+// (SurfaceNets records) instead of block faces.
+struct Chunk { ivec3 origin; float scale; uint hiddenOctants; bool smoothTerrain, overNear; };
+
+Chunk loadChunk()
 {
     LodNode node = nodes[gl_BaseInstance];
     int level = int((node.keyYL >> 16) & 15u);
     ivec3 coord = ivec3(bitfieldExtract(int(node.keyXZ), 0, 16), bitfieldExtract(int(node.keyYL), 0, 16), bitfieldExtract(int(node.keyXZ), 16, 16));
-    return ChunkTransform(coord * (16 << level), float(1 << level), hiddenOctants[gl_BaseInstance], (node.keyYL >> 24) & 1u, 0u, 0u);
+    return Chunk(coord * (16 << level), float(1 << level), hiddenOctants[gl_BaseInstance], (node.keyYL >> 24 & 1u) != 0u,
+        (hiddenOctants[gl_BaseInstance] >> 14 & 1u) != 0u);
 }
-#else
-layout(std430, binding = 1) readonly buffer ChunkBuffer { ChunkTransform chunks[]; };
-
-ChunkTransform loadChunk() { return chunks[gl_BaseInstance]; }
-#endif
 uniform mat4 uView;
 uniform mat4 uProjection;
 // Viewing camera split into whole blocks and a fraction in [0, 1); uView has no translation (see CameraOrigin).
@@ -47,12 +44,21 @@ centroid out float fragTiled;
 // Debug view (F4): LOD level of the chunk, and 1 for smooth-terrain skirts.
 flat out int fragLevel;
 flat out int fragSkirt;
+flat out vec3 fragNormal;
 
 #include "block_box.glsl"
+#include "lod_nodes.glsl"
+
+// Whether a LOD0 chunk already shows the ground around a point (in cells) of a coarser chunk.
+bool shownNear(Chunk chunk, vec3 point)
+{
+    return chunk.overNear && find(canonical((chunk.origin + ivec3(floor(point * chunk.scale))) >> 4, 0), 0) >= 0;
+}
 
 const float aoLookup[4] = float[4](1.0, 0.8, 0.6, 0.4);
 // Fixed light per face direction (top, bottom, +Z, -Z, -X, +X) so block edges stay readable.
 const float faceShade[6] = float[6](1.0, 0.55, 0.85, 0.85, 0.7, 0.7);
+const vec3 normals[6] = vec3[6](vec3(0,1,0), vec3(0,-1,0), vec3(0,0,1), vec3(0,0,-1), vec3(-1,0,0), vec3(1,0,0));
 const vec2 quadUVs[4] = vec2[4](vec2(0,0), vec2(1,0), vec2(1,1), vec2(0,1));
 const int defaultCorners[6] = int[6](0,1,2,0,2,3);
 const int flippedCorners[6] = int[6](1,2,3,1,3,0);
@@ -69,7 +75,7 @@ const vec3 corners[24] = vec3[24](
 void hide()
 {
     gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
-    fragLevel = 0; fragSkirt = 0;
+    fragLevel = 0; fragSkirt = 0; fragNormal = vec3(0.0);
     fragTexCoords = vec3(0.0); fragHorizontalDistance = 0.0; fragbrightness = 0.0; fragWorld = vec3(0.0); fragBlockLight = 0.0; fragTiled = 0.0;
 }
 
@@ -90,7 +96,7 @@ vec3 decodeCorner(uint word) { return vec3(word & 1023u, (word >> 10) & 1023u, (
 
 void main()
 {
-    ChunkTransform chunk = loadChunk();
+    Chunk chunk = loadChunk();
     fragLevel = findMSB(int(chunk.scale));
     fragSkirt = 0;
     ivec3 origin = chunk.origin;
@@ -101,7 +107,7 @@ void main()
         origin.xz -= ivec2(floor((chunkCenter - uWrapCenter) / uWrapPeriod + 0.5)) * int(uWrapPeriod);
     }
 
-    if ((chunk.flags & 1u) != 0u)
+    if (chunk.smoothTerrain)
     {
         // Smooth far terrain: four words per triangle (three corners, then layer and octant), see SurfaceNets.
         int triangle = gl_VertexID / 3;
@@ -127,10 +133,12 @@ void main()
         vec3 a = decodeCorner(faceWords[triangle * 4]);
         vec3 b = decodeCorner(faceWords[triangle * 4 + 1]);
         vec3 c = decodeCorner(faceWords[triangle * 4 + 2]);
+        if (shownNear(chunk, (a + b + c) / 3.0)) { hide(); return; }
         int cornerIndex = gl_VertexID % 3;
         vec3 position = cornerIndex == 0 ? a : cornerIndex == 1 ? b : c;
         // Flat normal per triangle: a faceted low-poly look, lit like the block faces (top 1, sides 0.85/0.7, bottom 0.55).
         vec3 n = normalize(cross(b - a, c - a));
+        fragNormal = n;
         vec3 n2 = n * n;
         fragbrightness = n2.x * faceShade[4] + n2.z * faceShade[2] + n2.y * (n.y > 0.0 ? faceShade[0] : faceShade[1]);
         // One texture repeat per cell, projected along the main axis of the normal.
@@ -160,10 +168,11 @@ void main()
     // A face belongs to the octant of its block (a boundary face to the block that emits it), so all six
     // vertices agree and the whole quad collapses to a point that rasterizes nothing.
     int octant = ((faceData & 8u) != 0u ? 4 : 0) | ((faceData & 128u) != 0u ? 2 : 0) | ((faceData & 2048u) != 0u ? 1 : 0);
-    if ((chunk.hiddenOctants & (1u << octant)) != 0u) { hide(); return; }
+    if ((chunk.hiddenOctants & (1u << octant)) != 0u || shownNear(chunk, blockPosition + 0.5)) { hide(); return; }
     place(origin, chunk.scale, position);
     fragTexCoords = vec3(uv, float((faceData >> 15) & 65535u));
     fragbrightness = aoLookup[(ao >> (2 * corner)) & 3u] * faceShade[face];
     fragBlockLight = float((ao >> 8) & 15u) / 15.0;
     fragTiled = 0.0;
+    fragNormal = normals[face];
 }

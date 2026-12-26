@@ -12,8 +12,12 @@ namespace EdwinCraft.Systems;
 /// </summary>
 /// <param name="viewer">Where the picture is taken from.</param>
 /// <param name="playSound">Plays a named sound at a position.</param>
-public sealed class Thunderstorm : IGameSystem
+public sealed class Thunderstorm : IGameFeature
 {
+    public static int Order => 230;
+
+    public static IGameSystem? Create(GameWorld game) => new Thunderstorm(game.Renderer, game.Clock, game.World, () => game.ViewPosition, game.PlaySound);
+
     public const string Sound = "thunder";
     /// <summary>Bolts start at this height above the viewer and end at sea level, behind the terrain.</summary>
     private const float CloudHeight = 300;
@@ -31,7 +35,7 @@ public sealed class Thunderstorm : IGameSystem
     public Thunderstorm(Renderer renderer, WorldClock clock, World world, Func<Vector3> viewer, Action<Vector3, string> playSound)
     {
         (_renderer, _clock, _world, _viewer, _playSound) = (renderer, clock, world, viewer, playSound);
-        _pass = new LightningPass(renderer.Gl);
+        _pass = new LightningPass(renderer.Gpu);
         renderer.AddPass(_pass);
     }
 

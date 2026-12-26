@@ -2,7 +2,7 @@ namespace EdwinCraft.Core.Diagnostics;
 
 public sealed record FrameBenchmarkSummary
 {
-    public const string CurrentGpuTimingMethod = "GL_TIME_ELAPSED/clear-render/v1";
+    public const string CurrentGpuTimingMethod = "VK_TIMESTAMP/clear-render/v1";
     public int SchemaVersion { get; init; } = 5;
     public EvidenceHeader Header { get; init; } = EvidenceHeader.Unknown;
     public long PeakWorkingSetBytes { get; init; }

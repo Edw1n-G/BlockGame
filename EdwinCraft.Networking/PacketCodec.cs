@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Numerics;
 using System.Text;
 using EdwinCraft.Core.Characters;
+using EdwinCraft.Core.Vegetation.Growth;
 
 namespace EdwinCraft.Networking;
 
@@ -23,6 +24,14 @@ public static class PacketCodec
                 writer.UShort(p.ProtocolVersion);
                 writer.String(p.PlayerName, Protocol.MaxNameLength);
                 writer.ULong(p.ContentFingerprint);
+                writer.String(p.Mods, Protocol.MaxModsLength);
+                break;
+            case ChallengePacket p:
+                writer.Bytes(p.Challenge, ClientIdentity.ChallengeBytes);
+                break;
+            case ProofPacket p:
+                writer.Bytes(p.PublicKey, ClientIdentity.PublicKeyBytes);
+                writer.Bytes(p.Signature, ClientIdentity.SignatureBytes);
                 break;
             case WelcomePacket p:
                 writer.UInt(p.ConnectionGeneration);
@@ -45,6 +54,7 @@ public static class PacketCodec
                 break;
             case GoodbyePacket p:
                 writer.UInt(p.ConnectionGeneration);
+                writer.Byte((byte)p.Reason);
                 writer.String(p.Detail, Protocol.MaxDetailLength);
                 break;
             case InputBatchPacket p:
@@ -90,6 +100,7 @@ public static class PacketCodec
                 WriteChanges(writer, p.ConnectionGeneration, p.Changes);
                 break;
             case BlockChangesPacket p:
+                writer.UInt(p.Handled);
                 WriteChanges(writer, p.ConnectionGeneration, p.Changes);
                 break;
             case TreeEditsPacket p:
@@ -97,6 +108,12 @@ public static class PacketCodec
                 break;
             case TreeChangesPacket p:
                 WriteTreeEvents(writer, p.ConnectionGeneration, p.Events);
+                break;
+            case TreeHistoryEditsPacket p:
+                WriteTreeChanges(writer, p.ConnectionGeneration, p.Changes);
+                break;
+            case TreeHistoryPacket p:
+                WriteTreeChanges(writer, p.ConnectionGeneration, p.Changes);
                 break;
             case ChestMovePacket p:
                 writer.UInt(p.ConnectionGeneration);
@@ -128,6 +145,10 @@ public static class PacketCodec
                 writer.UInt(p.ConnectionGeneration);
                 writer.Int(p.NpcId);
                 break;
+            case NpcFeedPacket p:
+                writer.UInt(p.ConnectionGeneration);
+                writer.Int(p.NpcId);
+                break;
             case NpcHurtPacket p:
                 writer.UInt(p.ConnectionGeneration);
                 writer.Int(p.AttackerId);
@@ -138,6 +159,17 @@ public static class PacketCodec
                 writer.UInt(p.ConnectionGeneration);
                 writer.Byte((byte)p.Names.Count);
                 foreach (string name in p.Names) writer.String(name, Protocol.MaxKindNameLength);
+                break;
+            case NpcHomesPacket p:
+                if (p.Homes.Count > Protocol.MaxNpcHomes) throw new ArgumentException($"at most {Protocol.MaxNpcHomes} homes per packet");
+                writer.UInt(p.ConnectionGeneration);
+                writer.Byte((byte)p.Homes.Count);
+                foreach (var (npc, house) in p.Homes)
+                {
+                    writer.Int(npc);
+                    writer.UInt((uint)(house >> 32));
+                    writer.UInt((uint)house);
+                }
                 break;
             case NpcSnapshotPacket p:
                 if (p.Npcs.Count > Protocol.MaxNpcsPerSnapshot) throw new ArgumentException($"at most {Protocol.MaxNpcsPerSnapshot} NPCs per snapshot");
@@ -153,7 +185,7 @@ public static class PacketCodec
                     writer.Float(n.Feet.Z);
                     // A full turn in 65,536 steps.
                     writer.UShort(unchecked((ushort)(int)MathF.Round(n.Yaw / MathF.Tau * 65536f)));
-                    writer.Byte((byte)((int)n.Action | (n.KnockedOut ? 128 : 0)));
+                    writer.Byte((byte)((int)n.Action | (n.KnockedOut ? KnockedOutFlag : 0) | (n.HasProduct ? HasProductFlag : 0)));
                     writer.Byte(n.Health);
                 }
                 break;
@@ -173,6 +205,50 @@ public static class PacketCodec
                 writer.Int(p.Bed?.Y ?? 0);
                 writer.Int(p.Bed?.Z ?? 0);
                 break;
+            case ChatSayPacket p:
+                writer.UInt(p.ConnectionGeneration);
+                writer.String(p.Text, Protocol.MaxChatLength);
+                break;
+            case ChatLinePacket p:
+                writer.UInt(p.ConnectionGeneration);
+                writer.String(p.Name, Protocol.MaxNameLength);
+                writer.String(p.Text, Protocol.MaxChatLength);
+                break;
+            case PlayerListPacket p:
+                writer.UInt(p.ConnectionGeneration);
+                writer.Byte(checked((byte)p.Players.Count));
+                foreach (var (id, name) in p.Players)
+                {
+                    writer.Int(id);
+                    writer.String(name, Protocol.MaxNameLength);
+                }
+                break;
+            case BelongingsPacket p:
+                writer.UInt(p.ConnectionGeneration);
+                writer.Byte((byte)(p.Belongings == null ? 0 : p.Belongings.Bed.HasValue ? 2 : 1));
+                if (p.Belongings is not { } b) break;
+                if (b.Stacks.Count > Protocol.MaxStacks || b.Wear.Count > Protocol.MaxStacks) throw new ArgumentException($"at most {Protocol.MaxStacks} stacks and worn tools");
+                writer.UShort((ushort)b.Stacks.Count);
+                foreach (var stack in b.Stacks)
+                {
+                    writer.UShort(stack.Slot);
+                    writer.UShort(stack.Item);
+                    writer.UShort(stack.Count);
+                }
+                writer.Byte(b.Slot);
+                writer.Float(b.Health);
+                writer.Float(b.Food);
+                writer.UShort((ushort)b.Wear.Count);
+                foreach (var worn in b.Wear)
+                {
+                    writer.UShort(worn.Item);
+                    writer.UShort(worn.Uses);
+                }
+                if (b.Bed is not { } bed) break;
+                writer.Int(bed.X);
+                writer.Int(bed.Y);
+                writer.Int(bed.Z);
+                break;
             default:
                 throw new ArgumentException($"no encoding for {packet.GetType().Name}");
         }
@@ -189,15 +265,20 @@ public static class PacketCodec
         {
             PacketId.Hello => ReadHello(ref reader),
             PacketId.Welcome => ReadWelcome(ref reader),
+            PacketId.Challenge => reader.Bytes(ClientIdentity.ChallengeBytes, out byte[] challenge) ? new ChallengePacket(challenge) : null,
+            PacketId.Proof => reader.Bytes(ClientIdentity.PublicKeyBytes, out byte[] key) && reader.Bytes(ClientIdentity.SignatureBytes, out byte[] signature)
+                ? new ProofPacket(key, signature) : null,
             PacketId.Reject => ReadReject(ref reader),
             PacketId.Ready => reader.UInt(out uint g) ? new ReadyPacket(g) : null,
             PacketId.Goodbye => ReadGoodbye(ref reader),
             PacketId.InputBatch => ReadInputBatch(ref reader),
             PacketId.PlayerSnapshot => ReadSnapshot(ref reader),
             PacketId.BlockEdits => ReadChanges(ref reader, out uint eg) is { } edits ? new BlockEditsPacket(eg, edits) : null,
-            PacketId.BlockChanges => ReadChanges(ref reader, out uint cg) is { } changes ? new BlockChangesPacket(cg, changes) : null,
+            PacketId.BlockChanges => reader.UInt(out uint handled) && ReadChanges(ref reader, out uint cg) is { } changes ? new BlockChangesPacket(cg, handled, changes) : null,
             PacketId.TreeEdits => ReadTreeEvents(ref reader, out uint tg) is { } tree ? new TreeEditsPacket(tg, tree) : null,
             PacketId.TreeChanges => ReadTreeEvents(ref reader, out uint ug) is { } trees ? new TreeChangesPacket(ug, trees) : null,
+            PacketId.TreeHistoryEdits => ReadTreeChanges(ref reader, out uint eg) is { } made ? new TreeHistoryEditsPacket(eg, made) : null,
+            PacketId.TreeHistory => ReadTreeChanges(ref reader, out uint yg) is { } history ? new TreeHistoryPacket(yg, history) : null,
             PacketId.ChestMove => reader.UInt(out uint mg) && reader.Int(out int mx) && reader.Int(out int my) && reader.Int(out int mz)
                 && reader.UShort(out ushort block) && reader.UShort(out ushort amount) ? new ChestMovePacket(mg, mx, my, mz, block, unchecked((short)amount)) : null,
             PacketId.ChestContents => reader.UInt(out uint kg) && reader.Int(out int kx) && reader.Int(out int ky) && reader.Int(out int kz)
@@ -205,13 +286,20 @@ public static class PacketCodec
             PacketId.Hit => reader.UInt(out uint hg) && reader.Int(out int target) ? new HitPacket(hg, target) : null,
             PacketId.PlayerHit => reader.UInt(out uint pg) && reader.Int(out int attacker) && reader.Int(out int hitTarget) && reader.Float(out float damage)
                 ? new PlayerHitPacket(pg, attacker, hitTarget, damage) : null,
+            PacketId.NpcFeed => reader.UInt(out uint fg) && reader.Int(out int fed) ? new NpcFeedPacket(fg, fed) : null,
             PacketId.NpcHit => reader.UInt(out uint ng) && reader.Int(out int npc) ? new NpcHitPacket(ng, npc) : null,
             PacketId.NpcHurt => reader.UInt(out uint qg) && reader.Int(out int puncher) && reader.Int(out int hurt) ? new NpcHurtPacket(qg, puncher, hurt) : null,
             PacketId.NpcKinds => ReadNpcKinds(ref reader),
+            PacketId.NpcHomes => ReadNpcHomes(ref reader),
             PacketId.NpcSnapshot => ReadNpcs(ref reader),
             PacketId.WorldClock => ReadWorldClock(ref reader),
             PacketId.Sleep => reader.UInt(out uint sg) ? new SleepPacket(sg) : null,
             PacketId.Respawn => ReadRespawn(ref reader),
+            PacketId.ChatSay => reader.UInt(out uint yg) && reader.String(Protocol.MaxChatLength, out string say) ? new ChatSayPacket(yg, say) : null,
+            PacketId.ChatLine => reader.UInt(out uint lg) && reader.String(Protocol.MaxNameLength, out string speaker) && reader.String(Protocol.MaxChatLength, out string line)
+                ? new ChatLinePacket(lg, speaker, line) : null,
+            PacketId.PlayerList => ReadPlayerList(ref reader),
+            PacketId.Belongings => ReadBelongings(ref reader),
             _ => null,
         };
         if (packet == null)
@@ -229,9 +317,13 @@ public static class PacketCodec
         return true;
     }
 
-    private static HelloPacket? ReadHello(ref PacketReader r) =>
-        r.UShort(out ushort version) && r.String(Protocol.MaxNameLength, out string name) && r.ULong(out ulong fingerprint)
-            ? new HelloPacket(version, name, fingerprint) : null;
+    private static HelloPacket? ReadHello(ref PacketReader r)
+    {
+        if (!(r.UShort(out ushort version) && r.String(Protocol.MaxNameLength, out string name) && r.ULong(out ulong fingerprint))) return null;
+        // Clients from before mods end here. They must still learn that their version is the problem.
+        if (version < Protocol.Version && r.Remaining == 0) return new HelloPacket(version, name, fingerprint);
+        return r.String(Protocol.MaxModsLength, out string mods) ? new HelloPacket(version, name, fingerprint, mods) : null;
+    }
 
     private static WelcomePacket? ReadWelcome(ref PacketReader r)
     {
@@ -252,8 +344,12 @@ public static class PacketCodec
         return new RejectPacket((RejectReason)reason, detail);
     }
 
-    private static GoodbyePacket? ReadGoodbye(ref PacketReader r) =>
-        r.UInt(out uint generation) && r.String(Protocol.MaxDetailLength, out string detail) ? new GoodbyePacket(generation, detail) : null;
+    private static GoodbyePacket? ReadGoodbye(ref PacketReader r)
+    {
+        if (!(r.UInt(out uint generation) && r.Byte(out byte reason) && r.String(Protocol.MaxDetailLength, out string detail))) return null;
+        if (!Enum.IsDefined((GoodbyeReason)reason)) { r.Fail($"unknown goodbye reason {reason}"); return null; }
+        return new GoodbyePacket(generation, (GoodbyeReason)reason, detail);
+    }
 
     private static InputBatchPacket? ReadInputBatch(ref PacketReader r)
     {
@@ -345,6 +441,38 @@ public static class PacketCodec
         return events;
     }
 
+    private static void WriteTreeChanges(PacketWriter writer, uint generation, IReadOnlyList<TreeChange> changes)
+    {
+        if (changes.Count > Protocol.MaxTreeEventsPerPacket) throw new ArgumentException($"at most {Protocol.MaxTreeEventsPerPacket} tree changes per packet");
+        writer.UInt(generation);
+        writer.UShort((ushort)changes.Count);
+        foreach (var change in changes)
+        {
+            writer.Byte((byte)change.Kind);
+            writer.Int(change.X);
+            writer.Int(change.Y);
+            writer.Int(change.Z);
+            writer.UInt(change.Value);
+            writer.Float(change.Height);
+            writer.Double(change.Time);
+        }
+    }
+
+    private static TreeChange[]? ReadTreeChanges(ref PacketReader r, out uint generation)
+    {
+        if (!(r.UInt(out generation) && r.UShort(out ushort count))) return null;
+        if (count > Protocol.MaxTreeEventsPerPacket) { r.Fail($"{count} tree changes, at most {Protocol.MaxTreeEventsPerPacket}"); return null; }
+        var changes = new TreeChange[count];
+        for (int i = 0; i < count; i++)
+        {
+            if (!(r.Byte(out byte kind) && r.Int(out int x) && r.Int(out int y) && r.Int(out int z) && r.UInt(out uint value)
+                && r.Float(out float height) && r.Double(out double time))) return null;
+            changes[i] = new TreeChange((TreeChangeKind)kind, x, y, z, value, height, time);
+            if (!changes[i].IsValid) { r.Fail("bad tree change"); return null; }
+        }
+        return changes;
+    }
+
     private static void WriteItems(PacketWriter writer, IReadOnlyList<(ushort Block, int Count)> items)
     {
         if (items.Count > Protocol.MaxChestItems) throw new ArgumentException($"at most {Protocol.MaxChestItems} kinds of blocks in a chest");
@@ -369,6 +497,49 @@ public static class PacketCodec
         return items;
     }
 
+    private static BelongingsPacket? ReadBelongings(ref PacketReader r)
+    {
+        // 0: nothing, 1: without a bed, 2: with one.
+        if (!(r.UInt(out uint generation) && r.Byte(out byte kind))) return null;
+        if (kind > 2) { r.Fail("bad belongings"); return null; }
+        if (kind == 0) return new BelongingsPacket(generation, null);
+        if (!r.UShort(out ushort count)) return null;
+        if (count > Protocol.MaxStacks) { r.Fail($"{count} stacks, at most {Protocol.MaxStacks}"); return null; }
+        var stacks = new WireStack[count];
+        for (int i = 0; i < count; i++)
+        {
+            if (!(r.UShort(out ushort slot) && r.UShort(out ushort item) && r.UShort(out ushort number))) return null;
+            stacks[i] = new WireStack(slot, item, number);
+        }
+        if (!(r.Byte(out byte selected) && r.Float(out float health) && r.Float(out float food) && r.UShort(out ushort worn))) return null;
+        if (worn > Protocol.MaxStacks) { r.Fail($"{worn} worn tools, at most {Protocol.MaxStacks}"); return null; }
+        var wear = new WireWear[worn];
+        for (int i = 0; i < worn; i++)
+        {
+            if (!(r.UShort(out ushort item) && r.UShort(out ushort uses))) return null;
+            wear[i] = new WireWear(item, uses);
+        }
+        (int, int, int)? bed = null;
+        if (kind == 2)
+        {
+            if (!(r.Int(out int x) && r.Int(out int y) && r.Int(out int z))) return null;
+            bed = (x, y, z);
+        }
+        return new BelongingsPacket(generation, new Belongings(stacks, selected, health, bed, wear, food));
+    }
+
+    private static PlayerListPacket? ReadPlayerList(ref PacketReader r)
+    {
+        if (!(r.UInt(out uint generation) && r.Byte(out byte count))) return null;
+        var players = new (int, string)[count];
+        for (int i = 0; i < count; i++)
+        {
+            if (!(r.Int(out int id) && r.String(Protocol.MaxNameLength, out string name))) return null;
+            players[i] = (id, name);
+        }
+        return new PlayerListPacket(generation, players);
+    }
+
     private static NpcKindsPacket? ReadNpcKinds(ref PacketReader r)
     {
         if (!(r.UInt(out uint generation) && r.Byte(out byte count))) return null;
@@ -377,6 +548,22 @@ public static class PacketCodec
             if (!r.String(Protocol.MaxKindNameLength, out names[i])) return null;
         return new NpcKindsPacket(generation, names);
     }
+
+    private static NpcHomesPacket? ReadNpcHomes(ref PacketReader r)
+    {
+        if (!(r.UInt(out uint generation) && r.Byte(out byte count))) return null;
+        if (count > Protocol.MaxNpcHomes) { r.Fail($"{count} homes, at most {Protocol.MaxNpcHomes}"); return null; }
+        var homes = new (int, ulong)[count];
+        for (int i = 0; i < count; i++)
+        {
+            if (!(r.Int(out int npc) && r.UInt(out uint high) && r.UInt(out uint low))) return null;
+            homes[i] = (npc, (ulong)high << 32 | low);
+        }
+        return new NpcHomesPacket(generation, homes);
+    }
+
+    // One byte holds what an NPC does and these.
+    private const int KnockedOutFlag = 128, HasProductFlag = 64, ActionMask = 63;
 
     private static NpcSnapshotPacket? ReadNpcs(ref PacketReader r)
     {
@@ -388,8 +575,8 @@ public static class PacketCodec
             if (!(r.Int(out int id) && r.Byte(out byte kind) && r.Float(out float x) && r.Float(out float y) && r.Float(out float z)
                   && r.UShort(out ushort yaw) && r.Byte(out byte flags) && r.Byte(out byte health)))
                 return null;
-            if ((flags & 127) > (int)NpcAction.Swim) { r.Fail($"unknown NPC action {flags & 127}"); return null; }
-            npcs[i] = new WireNpc(id, kind, new Vector3(x, y, z), yaw / 65536f * MathF.Tau, (NpcAction)(flags & 127), health, (flags & 128) != 0);
+            if ((flags & ActionMask) > (int)NpcAction.Work) { r.Fail($"unknown NPC action {flags & ActionMask}"); return null; }
+            npcs[i] = new WireNpc(id, kind, new Vector3(x, y, z), yaw / 65536f * MathF.Tau, (NpcAction)(flags & ActionMask), health, (flags & KnockedOutFlag) != 0, (flags & HasProductFlag) != 0);
         }
         return new NpcSnapshotPacket(generation, tick, npcs);
     }
@@ -454,6 +641,13 @@ internal sealed class PacketWriter
         Encoding.UTF8.GetBytes(value, Take(bytes));
     }
 
+    /// <summary>Bytes of a fixed number, which is not written.</summary>
+    public void Bytes(byte[] value, int count)
+    {
+        if (value.Length != count) throw new ArgumentException($"{value.Length} bytes instead of {count}");
+        value.CopyTo(Take(count));
+    }
+
     public byte[] ToArray() => _buffer.AsSpan(0, _length).ToArray();
 }
 
@@ -509,6 +703,8 @@ internal ref struct PacketReader(ReadOnlySpan<byte> data)
         v = BinaryPrimitives.ReadDoubleLittleEndian(s);
         return double.IsFinite(v) || Fail("non-finite float");
     }
+
+    public bool Bytes(int count, out byte[] v) { bool ok = Take(count, out var s); v = ok ? s.ToArray() : []; return ok; }
 
     public bool String(int maxChars, out string v)
     {

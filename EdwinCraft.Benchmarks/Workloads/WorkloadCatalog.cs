@@ -1,7 +1,6 @@
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain.Selection;
-using EdwinCraft.Terrain.Selection;
 
 namespace EdwinCraft.Benchmarks.Workloads;
 
@@ -17,7 +16,7 @@ public static class WorkloadCatalog
     public static IEnumerable<string> NoiseCases => ["grid-s1", "grid-s42"];
     public static IEnumerable<string> SelectionCases => ["zero", "vertical", "negative", "typical"];
     // Trees and water were added after the terrain workload was frozen; keep generated blocks unchanged.
-    public static GameSettings Settings(int seed = 1) => new() { Seed = seed, Worldtype = NodeTree, MapSize = 100, Trees = false, Water = false, Caves = false, Ores = false, Lava = false, Structures = false, Biomes = false };
+    public static GameSettings Settings(int seed = 1) => new() { Seed = seed, Worldtype = NodeTree, MapSize = 100, Trees = false, Water = false, Caves = false, Ores = false, Lava = false, Structures = false, Landmarks = false, Caverns = false, Biomes = false };
 
     public static (int Seed, ChunkCoord Coord, string Kind) Terrain(string id)
     {

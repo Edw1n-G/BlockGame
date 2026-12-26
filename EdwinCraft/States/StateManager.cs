@@ -2,7 +2,7 @@ using EdwinCraft.Input;
 using EdwinCraft.Window;
 using Silk.NET.Input;
 using Silk.NET.Maths;
-using Silk.NET.OpenGL;
+using EdwinCraft.Graphics.Vulkan;
 
 namespace EdwinCraft.States
 {
@@ -13,7 +13,9 @@ namespace EdwinCraft.States
         
         private IStates _currentState = null!;
         
-        private GL _gl = null!;
+        // Null in tests, which only try the order of the states.
+        private readonly AppSession _app = null!;
+        private Gpu _gpu = null!;
         
         private IInputContext _inputContext = null!;
         private InputManager _inputManager = null!;
@@ -23,10 +25,11 @@ namespace EdwinCraft.States
         private bool _closing;
         private bool _closed;
 
-        public StateManager()
+        public StateManager(AppSession app)
         {
-            _enterState = state => state.Enter(_gl, _inputContext, _inputManager, this);
-            _disposeWindowResources = () => { _inputContext?.Dispose(); _gl?.Dispose(); };
+            _app = app;
+            _enterState = state => state.Enter(_gpu, _inputContext, _inputManager, this);
+            _disposeWindowResources = () => { _inputContext?.Dispose(); _gpu?.Dispose(); };
         }
 
         internal StateManager(IStates initial, Action<IStates> enterState, Action? disposeWindowResources = null)
@@ -38,40 +41,57 @@ namespace EdwinCraft.States
         
         public void Run()
         {
-            WindowSetup.CreateWindow();
+            VulkanDevice.RequireVulkan();
+            _app.WindowSetup.CreateWindow();
         
-            WindowSetup.Window.Load += onLoad;
-            WindowSetup.Window.Render += onRender;
-            WindowSetup.Window.Update += onUpdate;
-            WindowSetup.Window.FramebufferResize += onFramebufferResize;
+            _app.Window.Load += onLoad;
+            _app.Window.Render += DrawFrame;
+            _app.Window.Update += onUpdate;
+            _app.Window.FramebufferResize += onFramebufferResize;
             // Closing can fire inside Render or input callbacks. Defer disposal until
-            // the loop has unwound, retaining the native context throughout retries.
-            WindowSetup.Window.Closing += () =>
+            // the loop has unwound, retaining the graphics card throughout retries.
+            _app.Window.Closing += () =>
             {
                 _closing = true;
                 _inputManager.Enabled = false;
             };
-            WindowSetup.Run(TryShutdown);
+            _app.WindowSetup.Run(TryShutdown);
         }
 
         private void onLoad()
         {
-            _gl = WindowSetup.Window.CreateOpenGL();
-            _inputContext = WindowSetup.Window.CreateInput();
+            var surface = _app.Window.VkSurface ?? throw VulkanException.Unsupported("Vulkan is not available. Please update the graphics driver.");
+            _gpu = new Gpu(surface) { VSync = _app.Settings.VSync };
+            _app.Settings.OnVSyncChanged += on => _gpu.VSync = on;
+            Console.WriteLine($"[Graphics] {_gpu.Device.Description}");
+            _app.CrashReport.Graphics = _gpu.Device.Description;
+            _inputContext = _app.Window.CreateInput();
             
             _inputManager = new InputManager();
             _inputManager.Initialize(_inputContext);
-            _inputManager.Bindings.Apply(EdwinCraft.Core.Settings.GameSettings.Current.KeyBindings);
-            EdwinCraft.Core.Content.UiText.Load(EdwinCraft.Core.Settings.GameSettings.Current.Language);
+            _inputManager.Bindings.Apply(_app.Settings.KeyBindings);
+            EdwinCraft.Core.Content.UiText.Load(_app.Settings.Language
+                ?? EdwinCraft.Core.Content.UiText.ForSystem(System.Globalization.CultureInfo.CurrentUICulture));
             
-            PrintedKeys.Install(WindowSetup.Window);
-            WindowSetup.BindWindowActions(_inputManager);
+            PrintedKeys.Install(_app.Window);
+            _app.WindowSetup.BindWindowActions(_inputManager);
             
-            _currentState = new Menu();
-            _currentState.Enter(_gl, _inputContext, _inputManager, this);
-            if (EdwinCraft.Diagnostics.FrameBenchmarkRun.Options != null) StateChange(new Game());
-            else if (CharacterPreview.Options != null) StateChange(new CharacterPreview());
-            else if (TreePreview.Options != null) StateChange(new TreePreview());
+            _currentState = new Menu(_app);
+            _currentState.Enter(_gpu, _inputContext, _inputManager, this);
+            if (_app.Benchmark != null) StateChange(new Game(_app));
+            else if (_app.Characters is { } characters) StateChange(new CharacterPreview(_app.Window, characters));
+            else if (_app.Trees is { } trees) StateChange(new TreePreview(_app.Window, trees));
+        }
+
+        private void DrawFrame(double delta)
+        {
+            // Between two states the window keeps the last picture.
+            if (_exiting || _closing) return;
+            var size = _app.Window.FramebufferSize;
+            _gpu.Samples = _app.Settings.Antialiasing;
+            _gpu.BeginFrame(size.X, size.Y);
+            onRender(delta);
+            _gpu.EndFrame();
         }
 
         internal void onRender(double delta)
@@ -117,6 +137,19 @@ namespace EdwinCraft.States
             return true;
         }
 
+        /// <summary>Saves the world when an error is about to end the program.</summary>
+        public void SaveAfterError()
+        {
+            try
+            {
+                _currentState?.SaveAfterError();
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"The world could not be saved: {ex}");
+            }
+        }
+
         /// <summary>Schedules a state transition for the end of the update callback.</summary>
         public void StateChange(IStates newState)
         {
@@ -126,7 +159,7 @@ namespace EdwinCraft.States
         /// <summary>Requests shutdown; resources remain valid until state cleanup succeeds outside the window loop.</summary>
         public void CloseEngine()
         {
-            WindowSetup.Window.Close();
+            _app.Window.Close();
         }
     }
 }

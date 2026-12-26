@@ -20,7 +20,7 @@ public static class OrePlacer
             var ore = ores[o];
             // Skip chunks entirely outside the ore's height band.
             if (startY + 15 < ore.MinY || startY > ore.MaxY) continue;
-            ulong state = Hash(seed, chunkX, chunkY, chunkZ, ore.BlockId);
+            ulong state = Hash(seed, chunkX, chunkY, chunkZ, ore.Seed);
             int veins = (int)ore.VeinsPerChunk;
             if (Next01(ref state) < ore.VeinsPerChunk - veins) veins++;
             for (int v = 0; v < veins; v++)

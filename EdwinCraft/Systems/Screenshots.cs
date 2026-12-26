@@ -1,52 +1,53 @@
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Settings;
+using EdwinCraft.Graphics.Vulkan;
 using EdwinCraft.Input;
 using EdwinCraft.Player;
-using Silk.NET.OpenGL;
 
 namespace EdwinCraft.Systems;
 
 /// <summary>F2: saves the finished frame as a PNG in the screenshots folder next to the saves folder.</summary>
-public sealed class Screenshots : IGameSystem
+public sealed class Screenshots : IGameFeature
 {
-    private readonly GL _gl;
+    public static int Order => 270;
+
+    public static IGameSystem? Create(GameWorld game) => new Screenshots(game.Gpu, game.Input);
+
+    private readonly Gpu _gpu;
     private bool _requested;
 
     /// <summary>Folder for F2 screenshots, next to the saves folder.</summary>
     public static string Directory =>
         Path.Combine(Path.GetDirectoryName(GameSettings.DefaultSaveDirectory)!, "screenshots");
 
-    public Screenshots(GL gl, InputManager input)
+    public Screenshots(Gpu gpu, InputManager input)
     {
-        _gl = gl;
+        _gpu = gpu;
         input.SetActionBindings(Actions.Screenshot, () => _requested = true);
     }
 
     /// <summary>Call after the frame (world and UI) is drawn: takes the requested screenshot.</summary>
-    public void AfterFrame(int width, int height)
+    public void AfterFrame()
     {
         if (!_requested) return;
         _requested = false;
-        Take(width, height);
+        Take();
     }
 
     /// <summary>Reads the finished frame and writes it as a PNG on a background thread.</summary>
-    private unsafe void Take(int width, int height)
+    private void Take()
     {
-        if (width <= 0 || height <= 0) return;
-        byte[] pixels = new byte[width * height * 4];
-        _gl.PixelStore(PixelStoreParameter.PackAlignment, 1);
-        fixed (byte* data = pixels)
-            _gl.ReadPixels(0, 0, (uint)width, (uint)height, PixelFormat.Rgba, PixelType.UnsignedByte, data);
+        var screen = _gpu.Screen;
+        var (width, height) = ((int)screen.Width, (int)screen.Height);
+        byte[] pixels = _gpu.ReadPixels(screen);
         string directory = Directory;
         string path = Path.Combine(directory, $"{DateTime.Now:yyyy-MM-dd_HH-mm-ss-fff}.png");
         _ = Task.Run(() =>
         {
             try
             {
-                // The back buffer may carry alpha below 1; screenshots are opaque.
+                // The picture may carry alpha below 1; screenshots are opaque.
                 for (int i = 3; i < pixels.Length; i += 4) pixels[i] = 255;
-                PngWriter.FlipRows(pixels, width, height);
                 System.IO.Directory.CreateDirectory(directory);
                 File.WriteAllBytes(path, PngWriter.Encode(pixels, width, height));
                 Console.WriteLine($"[Screenshot] {path}");

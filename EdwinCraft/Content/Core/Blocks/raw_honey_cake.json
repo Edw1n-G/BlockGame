@@ -1,0 +1,21 @@
+{
+  "name": "Raw Honey Cake",
+  "tags": [
+    "tag:block",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.1,
+    "isSolid": false,
+    "isTransparent": true,
+    "small": true,
+    "falls": true,
+    "becomes": { "block": "core:honey_cake", "seconds": 30, "over": "tag:heat" },
+    "sound": "snow"
+  },
+  "textures": {
+    "top": "core:raw_honey_cake_top",
+    "bottom": "core:raw_honey_cake",
+    "sides": "core:raw_honey_cake"
+  }
+}

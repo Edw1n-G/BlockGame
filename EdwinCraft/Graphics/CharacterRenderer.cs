@@ -1,11 +1,14 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using EdwinCraft.Core.Characters;
-using Silk.NET.OpenGL;
+using EdwinCraft.Graphics.Vulkan;
+using Silk.NET.Vulkan;
 
 namespace EdwinCraft.Graphics;
 
 /// <summary>One character to draw this frame: its model, feet position, facing, animated part matrices and the block in its hand (0 for none).</summary>
-public readonly record struct CharacterDraw(CharacterModel Model, Vector3 Feet, float Yaw, Matrix4x4[] Pose, float Flash = 0, float Lying = 0, ushort Held = 0);
+/// <param name="Hidden">Only its shadow shows: the player's own figure in first person.</param>
+public readonly record struct CharacterDraw(CharacterModel Model, Vector3 Feet, float Yaw, Matrix4x4[] Pose, float Flash = 0, float Lying = 0, ushort Held = 0, bool Hidden = false);
 
 /// <summary>
 /// Draws low-poly <see cref="CharacterModel"/>s. Each model's triangles are uploaded once into their own vertex buffer;
@@ -14,26 +17,31 @@ public readonly record struct CharacterDraw(CharacterModel Model, Vector3 Feet, 
 /// </summary>
 public sealed class CharacterRenderer : IDisposable
 {
-    private readonly GL _gl;
+    private static readonly DrawState State = DrawState.World with
+    {
+        Vertices = new(CharacterMesh.Stride * sizeof(float), new(0, Format.R32G32B32Sfloat, 0), new(1, Format.R32G32B32Sfloat, 12), new(2, Format.R32G32B32Sfloat, 24),
+            new(3, Format.R32G32Sfloat, 36), new(4, Format.R32G32B32A32Sfloat, 44), new(5, Format.R32G32B32A32Sfloat, 60))
+    };
+
+    private readonly Gpu _gpu;
     private readonly Shader _shader;
-    private readonly Dictionary<CharacterModel, (uint Vao, uint Vbo, uint Count, uint Texture, Vector3 Center, float Radius)> _meshes = new(ReferenceEqualityComparer.Instance);
-    private uint _white;
-    private readonly uint _commandBuffer;
+    private readonly Dictionary<CharacterModel, (GpuBuffer? Vertices, uint Count, GpuTexture Texture, Vector3 Center, float Radius)> _meshes = new(ReferenceEqualityComparer.Instance);
+    // The shape of each part that has triangles, made when the first shadow needs it.
+    private readonly Dictionary<CharacterModel, (int Part, RayShape Shape)[]> _shapes = new(ReferenceEqualityComparer.Instance);
+    private readonly GpuTexture _white;
     private readonly List<CharacterDraw> _visible = [];
-    private readonly List<DrawArraysIndirectCommand> _commands = [];
+    private readonly List<DrawIndirectCommand> _commands = [];
     private readonly List<OcclusionBox> _boxes = [];
     private readonly Matrix4x4[] _parts = new Matrix4x4[CharacterModel.MaxParts];
 
     /// <summary>Direction towards the light: high and a little to the side, so the faceted shapes read.</summary>
     public static readonly Vector3 LightDirection = Vector3.Normalize(new Vector3(0.4f, 1f, 0.3f));
 
-    public CharacterRenderer(GL gl)
+    public CharacterRenderer(Gpu gpu)
     {
-        _gl = gl;
-        string dir = Path.Combine(AppContext.BaseDirectory, "Graphics", "Shader");
-        _shader = new Shader(gl, Path.Combine(dir, "character.vert"), Path.Combine(dir, "character.frag"));
+        _gpu = gpu;
+        _shader = new Shader(gpu, Shader.PathOf("character.vert"), Shader.PathOf("character.frag"));
         _white = CreateTexture([255, 255, 255, 255], 1, 1);
-        _commandBuffer = gl.CreateBuffer();
     }
 
     /// <summary>Light that reaches faces turned away from the sun: high, since textures carry their own shading.</summary>
@@ -42,45 +50,42 @@ public sealed class CharacterRenderer : IDisposable
     /// <summary>
     /// Draws <paramref name="characters"/> with the camera at <paramref name="cameraPosition"/>, leaving out those outside
     /// <paramref name="culling"/> (the player's frustum, whose camera is at <paramref name="cullingPosition"/>); null draws all.
-    /// With <paramref name="occlusion"/>, those the terrain hides are left out, too.
+    /// With <paramref name="occlusion"/>, those the terrain hides are left out, too. <paramref name="held"/> is for the own
+    /// arm in first person: whatever its position, it is in the sun when the eyes are.
     /// </summary>
-    public void Draw(IReadOnlyList<CharacterDraw> characters, Vector3 cameraPosition, Matrix4x4 view, Matrix4x4 projection,
-        float daylight, Vector3 fogColor, float fogStart, float fogEnd, Frustum? culling = null, Vector3 cullingPosition = default,
-        ObjectOcclusion? occlusion = null, Vector4[]? carriedLights = null)
+    public unsafe void Draw(IReadOnlyList<CharacterDraw> characters, Vector3 cameraPosition, Matrix4x4 view, Matrix4x4 projection,
+        SceneLight light, Vector3 fogColor, float fogStart, float fogEnd, Frustum? culling = null, Vector3 cullingPosition = default,
+        ObjectOcclusion? occlusion = null, bool held = false)
     {
         SelectVisible(characters, culling, cullingPosition);
         if (_visible.Count == 0) return;
-        CullOccluded(occlusion);
+        // One command per character; the GPU empties those of hidden ones.
+        var commands = _gpu.Upload<DrawIndirectCommand>(CollectionsMarshal.AsSpan(_commands));
+        occlusion?.Cull(commands, sizeof(DrawIndirectCommand) / sizeof(uint), CollectionsMarshal.AsSpan(_boxes));
         var viewRotation = view;
         viewRotation.M41 = viewRotation.M42 = viewRotation.M43 = 0;
-        _shader.Use();
         _shader.SetUniform("uViewRotation", viewRotation);
         _shader.SetUniform("uProjection", projection);
         _shader.SetUniform("uLightDirection", LightDirection);
         _shader.SetUniform("uAmbient", Ambient);
-        _shader.SetUniform("uTexture", 0);
-        _shader.SetUniform("uDaylight", daylight);
-        CarriedLights.SetOn(_shader, carriedLights);
+        light.SetOn(_shader);
+        _shader.SetUniform("uHeld", held);
         _shader.SetUniform("uFogColor", fogColor);
         _shader.SetUniform("uFogStart", fogStart);
         _shader.SetUniform("uFogEnd", fogEnd);
         for (int d = 0; d < _visible.Count; d++)
         {
             var c = _visible[d];
-            var (vao, _, _, texture, _, _) = MeshFor(c.Model);
+            var (vertices, _, texture, _, _) = MeshFor(c.Model);
             int n = Math.Min(c.Pose.Length, _parts.Length);
             for (int i = 0; i < n; i++) _parts[i] = c.Model.InverseRest[i] * c.Pose[i];
-            _gl.ActiveTexture(TextureUnit.Texture0);
-            _gl.BindTexture(TextureTarget.Texture2D, texture);
-            _shader.SetUniform("uParts[0]", _parts.AsSpan(0, n));
+            _shader.SetTexture("uTexture", texture);
+            _shader.SetUniform("uParts", _parts.AsSpan(0, n));
             var feet = EdwinCraft.Core.Common.WorldWrap.NearestImage(c.Feet, cameraPosition) - cameraPosition;
             _shader.SetUniform("uModel", Placement(c, feet));
             _shader.SetUniform("uFlash", c.Flash);
-            _gl.BindVertexArray(vao);
-            unsafe { _gl.DrawArraysIndirect(PrimitiveType.Triangles, (void*)(d * sizeof(DrawArraysIndirectCommand))); }
+            _gpu.DrawIndirect(_shader, State, vertices!, commands.From((ulong)(d * sizeof(DrawIndirectCommand))));
         }
-        _gl.BindVertexArray(0);
-        _gl.BindBuffer(BufferTargetARB.DrawIndirectBuffer, 0);
     }
 
     // The characters in view, with a draw command and a box relative to the culling camera for each.
@@ -91,24 +96,16 @@ public sealed class CharacterRenderer : IDisposable
         _boxes.Clear();
         foreach (var c in characters)
         {
-            var (_, _, count, _, center, radius) = MeshFor(c.Model);
+            if (c.Hidden) continue;
+            var (_, count, _, center, radius) = MeshFor(c.Model);
             if (count == 0) continue;
             var middle = Vector3.Transform(center, Placement(c, EdwinCraft.Core.Common.WorldWrap.NearestImage(c.Feet, cullingPosition)));
             float reach = radius * c.Model.Scale;
             if (culling is { } frustum && !frustum.IntersectsSphere(middle, reach)) continue;
             _visible.Add(c);
-            _commands.Add(new() { Count = count, InstanceCount = 1 });
+            _commands.Add(new(count, 1, 0, 0));
             _boxes.Add(OcclusionBox.Around(middle - cullingPosition, new Vector3(reach)));
         }
-    }
-
-    // Uploads the commands and leaves them bound for the draws; the GPU empties those of hidden characters.
-    private unsafe void CullOccluded(ObjectOcclusion? occlusion)
-    {
-        fixed (DrawArraysIndirectCommand* p = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_commands))
-            _gl.NamedBufferData(_commandBuffer, (nuint)(_commands.Count * sizeof(DrawArraysIndirectCommand)), p, GLEnum.StreamDraw);
-        occlusion?.Cull(_commandBuffer, sizeof(DrawArraysIndirectCommand) / sizeof(uint), System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_boxes));
-        _gl.BindBuffer(BufferTargetARB.DrawIndirectBuffer, _commandBuffer);
     }
 
     /// <summary>Model to world space, or to the space <paramref name="feet"/> are given in.</summary>
@@ -119,31 +116,12 @@ public sealed class CharacterRenderer : IDisposable
         return c.Lying > 0 ? Matrix4x4.CreateRotationX(-MathF.PI / 2 * c.Lying) * model : model;
     }
 
-    private unsafe (uint Vao, uint Vbo, uint Count, uint Texture, Vector3 Center, float Radius) MeshFor(CharacterModel model)
+    private (GpuBuffer? Vertices, uint Count, GpuTexture Texture, Vector3 Center, float Radius) MeshFor(CharacterModel model)
     {
         if (_meshes.TryGetValue(model, out var mesh)) return mesh;
         float[] data = CharacterMesh.Build(model);
         var (center, radius) = CharacterMesh.BoundingSphere(model, data);
-        uint vao = _gl.GenVertexArray(), vbo = _gl.GenBuffer();
-        _gl.BindVertexArray(vao);
-        _gl.BindBuffer(BufferTargetARB.ArrayBuffer, vbo);
-        fixed (float* p = data)
-            _gl.BufferData(BufferTargetARB.ArrayBuffer, (nuint)(data.Length * sizeof(float)), p, BufferUsageARB.StaticDraw);
-        uint stride = CharacterMesh.Stride * sizeof(float);
-        _gl.EnableVertexAttribArray(0);
-        _gl.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, stride, (void*)0);
-        _gl.EnableVertexAttribArray(1);
-        _gl.VertexAttribPointer(1, 3, VertexAttribPointerType.Float, false, stride, (void*)(3 * sizeof(float)));
-        _gl.EnableVertexAttribArray(2);
-        _gl.VertexAttribPointer(2, 3, VertexAttribPointerType.Float, false, stride, (void*)(6 * sizeof(float)));
-        _gl.EnableVertexAttribArray(3);
-        _gl.VertexAttribPointer(3, 2, VertexAttribPointerType.Float, false, stride, (void*)(9 * sizeof(float)));
-        _gl.EnableVertexAttribArray(4);
-        _gl.VertexAttribPointer(4, 4, VertexAttribPointerType.Float, false, stride, (void*)(11 * sizeof(float)));
-        _gl.EnableVertexAttribArray(5);
-        _gl.VertexAttribPointer(5, 4, VertexAttribPointerType.Float, false, stride, (void*)(15 * sizeof(float)));
-        _gl.BindVertexArray(0);
-        uint texture = _white;
+        var texture = _white;
         if (model.Skin?.Texture is { } encoded)
         {
             try
@@ -156,45 +134,64 @@ public sealed class CharacterRenderer : IDisposable
                 Console.Error.WriteLine($"[Characters] {model.Name}: texture could not be decoded ({e.Message})");
             }
         }
-        mesh = (vao, vbo, (uint)(data.Length / CharacterMesh.Stride), texture, center, radius);
+        mesh = (data.Length > 0 ? GpuBuffer.From<float>(_gpu, data) : null, (uint)(data.Length / CharacterMesh.Stride), texture, center, radius);
         _meshes[model] = mesh;
         return mesh;
+    }
+
+    /// <summary>
+    /// Adds the characters to the frame's shadows. Each part is a rigid shape that moves with its bone, so
+    /// no triangle has to be posed anew; the skin between two bones bends a little differently, which a shadow does not show.
+    /// </summary>
+    public void CastShadows(SunShadows shadows, IReadOnlyList<CharacterDraw> characters)
+    {
+        foreach (var c in characters)
+        {
+            if (!_shapes.TryGetValue(c.Model, out var shapes)) _shapes[c.Model] = shapes = BuildShapes(c.Model);
+            var placement = Placement(c, Vector3.Zero);
+            foreach (var (part, shape) in shapes)
+                shadows.Add(shape, c.Model.InverseRest[part] * c.Pose[part] * placement, c.Feet, ShadowKind.Characters);
+        }
+    }
+
+    private (int, RayShape)[] BuildShapes(CharacterModel model)
+    {
+        var (vertices, count, _, _, _) = MeshFor(model);
+        if (vertices == null) return [];
+        var parts = CharacterMesh.TrianglesByPart(CharacterMesh.Build(model));
+        var shapes = RayShape.BuildAll(_gpu, [.. parts.Select(p => new[]
+        {
+            new RayTriangles(vertices, CharacterMesh.Stride * sizeof(float), count, _gpu.Upload<uint>(p.Value.ToArray()), (uint)p.Value.Count)
+        })]);
+        return [.. parts.Keys.Zip(shapes)];
     }
 
     /// <summary>Frees every uploaded model mesh (after models were reloaded).</summary>
     public void ClearMeshes()
     {
-        foreach (var (vao, vbo, _, texture, _, _) in _meshes.Values)
+        foreach (var (vertices, _, texture, _, _) in _meshes.Values)
         {
-            _gl.DeleteBuffer(vbo);
-            _gl.DeleteVertexArray(vao);
-            if (texture != _white) _gl.DeleteTexture(texture);
+            vertices?.Dispose();
+            if (texture != _white) texture.Dispose();
         }
         _meshes.Clear();
+        foreach (var (_, shape) in _shapes.Values.SelectMany(s => s)) shape.Dispose();
+        _shapes.Clear();
     }
 
     /// <summary>An RGBA texture with nearest filtering and no mipmaps, so texels stay crisp like on the PlayStation.
     /// Rows are uploaded top first, matching glTF texture coordinates (v = 0 at the top).</summary>
-    private unsafe uint CreateTexture(byte[] rgba, int width, int height)
+    private GpuTexture CreateTexture(byte[] rgba, int width, int height)
     {
-        uint texture = _gl.GenTexture();
-        _gl.BindTexture(TextureTarget.Texture2D, texture);
-        _gl.PixelStore(PixelStoreParameter.UnpackAlignment, 1);
-        fixed (byte* p = rgba)
-            _gl.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Rgba8, (uint)width, (uint)height, 0, PixelFormat.Rgba, PixelType.UnsignedByte, p);
-        _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Nearest);
-        _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Nearest);
-        _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
-        _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
-        _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMaxLevel, 0);
+        var texture = new GpuTexture(_gpu, Format.R8G8B8A8Unorm, (uint)width, (uint)height, Sampling.Nearest);
+        texture.Write<byte>(rgba);
         return texture;
     }
 
     public void Dispose()
     {
         ClearMeshes();
-        _gl.DeleteTexture(_white);
-        _gl.DeleteBuffer(_commandBuffer);
+        _white.Dispose();
         _shader.Dispose();
     }
 }

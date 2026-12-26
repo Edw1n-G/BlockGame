@@ -13,8 +13,19 @@ namespace EdwinCraft.Systems;
 /// which checks reach and rate and knocks them back. The
 /// player's figure plays the punch clip. Works in walking and flying mode alike.
 /// </summary>
-public sealed class Combat : IAimTarget, IGameSystem
+public sealed class Combat : IAimTarget, IGameFeature
 {
+    public static int Order => 140;
+
+    public static IGameSystem? Create(GameWorld game)
+    {
+        var feeding = new Feeding(game.Player, game.Registry, () => game.Multiplayer, game.PlaySound);
+        return new Combat(game.Player, game.Characters, () => game.Multiplayer, game.PlaySound)
+        {
+            UseOf = entity => game.Find<Conversations>()?.UseOf(entity) ?? feeding.UseOf(entity)
+        };
+    }
+
     /// <summary>Punch reach in blocks (shorter than the block reach).</summary>
     public const float Reach = 3.5f;
     /// <summary>Seconds between punches while the button is held.</summary>
@@ -43,6 +54,9 @@ public sealed class Combat : IAimTarget, IGameSystem
         mp.NpcHit += OnNpcHit;
     }
 
+    /// <summary>What the place button does with a character under the crosshair; null for nothing.</summary>
+    public Func<Entity, Action<bool>?>? UseOf { get; init; }
+
     /// <summary>Punches thrown and landed this session (for the overlay and tests).</summary>
     public int Landed { get; private set; }
 
@@ -51,6 +65,7 @@ public sealed class Combat : IAimTarget, IGameSystem
         float limit = MathF.Min(maxDistance, Reach);
         float best = float.MaxValue;
         Action<bool>? act = null;
+        Entity? aimed = null;
         long key = 0;
         string? label = null;
         foreach (var entity in _cast.Entities.All)
@@ -59,6 +74,7 @@ public sealed class Combat : IAimTarget, IGameSystem
             if (entity.Animator.Model.Body.Raycast(eye, direction, entity.Body.Position, entity.Yaw, limit, HitMargin) is { } t && t < best)
             {
                 best = t;
+                aimed = entity;
                 key = 1L << 40 | (uint)entity.Id;
                 label = $"NPC, {entity.Health}/{Npc.MaxHealth} health";
                 act = _ => PunchNpc(entity, eye);
@@ -70,13 +86,14 @@ public sealed class Combat : IAimTarget, IGameSystem
                 if (CharacterBody.Person.Raycast(eye, direction, feet, 0, limit, HitMargin) is { } t && t < best)
                 {
                     best = t;
+                    aimed = null;
                     key = 2L << 40 | (uint)id;
                     label = $"player {id}";
                     int target = id;
                     act = _ => PunchPlayer(mp, target, feet);
                 }
             }
-        return act == null ? null : new AimHit(best, key, 0, act, Cooldown, label);
+        return act == null ? null : new AimHit(best, key, 0, act, Cooldown, label, Use: aimed == null ? null : UseOf?.Invoke(aimed));
     }
 
     private void PunchNpc(Entity npc, Vector3 eye)

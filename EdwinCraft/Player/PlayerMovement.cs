@@ -1,5 +1,4 @@
 using EdwinCraft.Core.Player;
-using EdwinCraft.Core.Engine;
 using EdwinCraft.Input;
 using EdwinCraft.Core.Settings;
 using System.Numerics;
@@ -18,13 +17,13 @@ public class PlayerMovement : IDisposable
     public const float SneakWalkSpeed = PlayerMotion.SneakWalkSpeed;
     public const float SprintFlightMultiplier = PlayerMotion.SprintFlightMultiplier;
 
-    public PlayerMovement(PlayerCharacter player, InputManager inputManager, GameSettings? settings = null)
-        : this(player, new RealMovementInput(inputManager, settings ?? GameSettings.Current), settings) { }
+    public PlayerMovement(PlayerCharacter player, InputManager inputManager, GameSettings settings)
+        : this(player, new RealMovementInput(inputManager, settings), settings) { }
 
-    public PlayerMovement(PlayerCharacter player, IMovementInput input, GameSettings? settings = null)
+    public PlayerMovement(PlayerCharacter player, IMovementInput input, GameSettings settings)
     {
         _player = player; _input = input;
-        _settings = settings ?? EngineContext.Current?.Settings ?? GameSettings.Current;
+        _settings = settings;
         _activeCamera = player.Camera;
     }
 
@@ -71,6 +70,12 @@ public class PlayerMovement : IDisposable
         {
             // Gravity runs even without input.
             _player.Walk((float)deltaTime, PlayerMotion.WalkVelocity(command), command.Jump, command.Sneak);
+            return;
+        }
+
+        if (player && !_player.CanFly)
+        {
+            _player.Land();
             return;
         }
 

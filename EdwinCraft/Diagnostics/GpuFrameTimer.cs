@@ -1,4 +1,4 @@
-using Silk.NET.OpenGL;
+using EdwinCraft.Graphics.Vulkan;
 
 namespace EdwinCraft.Diagnostics;
 
@@ -13,7 +13,7 @@ internal interface IGpuTimerQueries
     void Delete(uint query);
 }
 
-/// <summary>Bounded asynchronous queries, owned and polled exclusively by the GL thread.</summary>
+/// <summary>Bounded asynchronous queries, owned and polled exclusively by the main thread.</summary>
 internal sealed class GpuFrameTimer : IDisposable
 {
     public const string Method = EdwinCraft.Core.Diagnostics.FrameBenchmarkSummary.CurrentGpuTimingMethod;
@@ -79,33 +79,33 @@ internal sealed class GpuFrameTimer : IDisposable
     }
 }
 
-internal sealed class GlTimerQueries : IGpuTimerQueries
+/// <summary>Two time stamps per query: one before and one after what is measured.</summary>
+internal sealed class TimerQueries(Gpu gpu) : IGpuTimerQueries
 {
-    private readonly GL _gl;
-    public bool Supported { get; }
+    private const int Most = 64;
+    private readonly TimeStamps _stamps = new(gpu, Most * 2);
+    private uint _created, _deleted, _active;
 
-    public GlTimerQueries(GL gl)
+    public bool Supported => _stamps.Supported;
+
+    // Numbers start at 1; 0 means none.
+    public uint Create() => _created < Most ? ++_created : throw new InvalidOperationException("Too many timers.");
+
+    public void Begin(uint query)
     {
-        _gl = gl;
-        gl.GetInteger(GetPName.MajorVersion, out int major);
-        gl.GetInteger(GetPName.MinorVersion, out int minor);
-        if (major < 3 || major == 3 && minor < 3) return;
-        gl.GetQuery(QueryTarget.TimeElapsed, QueryParameterName.QueryCounterBits, out int bits);
-        Supported = bits >= 64;
+        _active = query;
+        _stamps.Reset(First(query), 2);
+        _stamps.Stamp(First(query));
     }
 
-    public uint Create() => _gl.GenQuery();
-    public void Begin(uint query) => _gl.BeginQuery(QueryTarget.TimeElapsed, query);
-    public void End() => _gl.EndQuery(QueryTarget.TimeElapsed);
-    public bool Available(uint query)
+    public void End() => _stamps.Stamp(First(_active) + 1);
+    public bool Available(uint query) => _stamps.Finished(First(query) + 1);
+    public ulong ReadNanoseconds(uint query) => _stamps.Nanoseconds(First(query));
+
+    public void Delete(uint query)
     {
-        _gl.GetQueryObject(query, QueryObjectParameterName.QueryResultAvailable, out int available);
-        return available != 0;
+        if (++_deleted >= _created) _stamps.Dispose();
     }
-    public ulong ReadNanoseconds(uint query)
-    {
-        _gl.GetQueryObject(query, QueryObjectParameterName.QueryResult, out ulong nanoseconds);
-        return nanoseconds;
-    }
-    public void Delete(uint query) => _gl.DeleteQuery(query);
+
+    private static uint First(uint query) => (query - 1) * 2;
 }

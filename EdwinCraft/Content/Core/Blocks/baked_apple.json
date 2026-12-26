@@ -1,0 +1,21 @@
+{
+  "name": "Baked Apple",
+  "tags": [
+    "tag:block",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.1,
+    "isSolid": false,
+    "isTransparent": true,
+    "small": true,
+    "falls": true,
+    "food": 7,
+    "sound": "leaves"
+  },
+  "textures": {
+    "top": "core:baked_apple_top",
+    "bottom": "core:baked_apple",
+    "sides": "core:baked_apple"
+  }
+}

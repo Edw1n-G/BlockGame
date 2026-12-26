@@ -12,29 +12,31 @@
 // Skirts: hiddenOctants bits 8-13 (+X, -X, +Y, -Y, +Z, -Z) mark the sides where the neighbor of the same size is
 // refined and has a child loaded on the shared face, so a finer level meets this node there. shader.vert draws a skirt only on such a side or toward a hidden
 // octant. A drawn entry carries bit 31 when the node needs any skirt; otherwise cull.comp leaves them all out.
+//
+// LOD0 is loaded whether or not the levels between it and a coarse node are there, so while a world loads both would
+// show the same ground. Bit 14 marks such a coarse node: shader.vert leaves out its faces where a LOD0 chunk is resident.
 layout(local_size_x = 64) in;
 
-// Must match cull.comp, shader.vert and GlLodCuller.Node.
+// Must match cull.comp, shader.vert and LodCuller.Node.
 struct LodNode { uint keyXZ; uint keyYL; uint runStart; uint runCount; uint starts12; uint starts34; uint starts56; uint reserved; };
 layout(std430, binding = 1) readonly buffer NodeBuffer { LodNode nodes[]; };
 layout(std430, binding = 2) writeonly buffer HiddenBuffer { uint hiddenOctants[]; };
 // Node indices; the first three words are the group count of the dispatch that reads them.
 layout(std430, binding = 3) readonly buffer QueueBuffer { uint queueGroups; uint queueY; uint queueZ; uint queueCount; uint queueItems[]; };
 layout(std430, binding = 4) buffer NextBuffer { uint nextGroups; uint nextY; uint nextZ; uint nextCount; uint nextItems[]; };
-layout(std430, binding = 5) buffer DrawnBuffer { uint drawnGroups; uint drawnY; uint drawnZ; uint drawnCount; uint drawnItems[]; };
+layout(std430, binding = 5) buffer DrawnBuffer { uint drawnGroups; uint drawnY; uint drawnZ; uint drawnCount; uvec2 drawnItems[]; };
 // Whether a node showed its children in the last frame.
 layout(std430, binding = 6) buffer RefinedBuffer { uint refinedNodes[]; };
-// Must match GlLodCuller.Request. keyYL bit 20: the node's children are missing, not the node.
+// Must match LodCuller.Request. keyYL bit 20: the node's children are missing, not the node.
 struct Request { uint keyXZ; uint keyYL; float priority; uint reserved; };
-layout(std430, binding = 7) buffer RequestBuffer { uint requestCount; uint reserved1; uint reserved2; uint reserved3; Request requests[]; };
+layout(std430, binding = 7) buffer RequestBuffer { uint requestCount; uint drawnSum; uint reserved2; uint reserved3; Request requests[]; };
 
-const uint SKIRTS = 1u << 27, UNIFORM_NODE = 1u << 26, OCCUPIED = 1u << 31, KEY = OCCUPIED | 0xFFFFFu, CHILDREN = 1u << 20;
+const uint SKIRTS = 1u << 27, UNIFORM_NODE = 1u << 26, CHILDREN = 1u << 20;
 
 uniform bool uRoots;
 uniform int uTop;
 uniform int uRootRadius;
 uniform ivec2 uRootRange; // first offset and count on x and z; a planet has no more roots than fit around it
-uniform ivec4 uLevels[9]; // first entry, size x, y, z
 uniform float uRefine[9];
 uniform float uViewDistance;
 uniform float uHysteresis;
@@ -45,31 +47,7 @@ uniform vec3 uCameraFraction;
 uniform float uWrapPeriod; // blocks; 0 = off
 uniform vec2 uWrapCenter;
 
-// GLSL leaves % undefined for negative operands, so it only ever sees non-negative ones.
-int floorMod(int value, int size) { return value >= 0 ? value % size : size - 1 - (-1 - value) % size; }
-
-// Canonical coordinate, as in WorldWrap.Chunk.
-ivec3 canonical(ivec3 coord, int level)
-{
-    if (uWrapPeriod > 0.0)
-    {
-        int period = int(uWrapPeriod) >> (4 + level), halfPeriod = period >> 1;
-        coord.x = floorMod(coord.x + halfPeriod, period) - halfPeriod;
-        coord.z = floorMod(coord.z + halfPeriod, period) - halfPeriod;
-    }
-    return coord;
-}
-
-uint packXZ(ivec3 coord) { return (uint(coord.x) & 0xFFFFu) | (uint(coord.z) << 16); }
-uint packYL(ivec3 coord, int level) { return (uint(level) << 16) | (uint(coord.y) & 0xFFFFu); }
-
-// Array index of a canonical coordinate, or -1 when that node is not resident.
-int find(ivec3 coord, int level)
-{
-    ivec4 grid = uLevels[level];
-    int index = grid.x + (floorMod(coord.x, grid.y) * grid.z + floorMod(coord.y, grid.z)) * grid.w + floorMod(coord.z, grid.w);
-    return nodes[index].keyXZ == packXZ(coord) && (nodes[index].keyYL & KEY) == (OCCUPIED | packYL(coord, level)) ? index : -1;
-}
+#include "lod_nodes.glsl"
 
 // Lowest corner of a node relative to the camera, at the copy shader.vert draws.
 vec3 cornerOf(ivec3 coord, int level)
@@ -106,13 +84,23 @@ void enqueue(int index)
     if (slot % gl_WorkGroupSize.x == 0u) atomicAdd(nextGroups, 1u);
 }
 
-const uint NEEDS_SKIRTS = 1u << 31;
+const uint NEEDS_SKIRTS = 1u << 31, OVER_NEAR = 1u << 14;
 
-void draw(uint index, bool skirts)
+// Different for every list of nodes and hidden octants, whatever its order: tells the processor when to read it.
+uint scramble(uint value)
+{
+    value = (value ^ (value >> 16)) * 0x45D9F3Bu;
+    value = (value ^ (value >> 16)) * 0x45D9F3Bu;
+    return value ^ (value >> 16);
+}
+
+// An entry: the node with the flag, and its hidden octants, which ChunkRayShapes wants to know, too.
+void draw(uint index, bool skirts, uint hidden)
 {
     uint slot = atomicAdd(drawnCount, 1u);
-    drawnItems[slot] = index | (skirts ? NEEDS_SKIRTS : 0u);
+    drawnItems[slot] = uvec2(index | (skirts ? NEEDS_SKIRTS : 0u), hidden);
     if (slot % gl_WorkGroupSize.x == 0u) atomicAdd(drawnGroups, 1u);
+    atomicAdd(drawnSum, scramble(scramble(index) + hidden));
 }
 
 void visitRoot()
@@ -182,7 +170,9 @@ void main()
                 if (find(canonical(child, level - 1), level - 1) >= 0) { sides |= 1u << side; break; }
             }
         }
-    hiddenOctants[index] = hidden | sides << 8;
+    // Every LOD0 chunk lies within the refine distance of level 2 (see LodTree).
+    uint overNear = level >= 2 && away < uRefine[2] ? OVER_NEAR : 0u;
+    hiddenOctants[index] = hidden | sides << 8 | overNear;
     if (hidden != 0xFFu && node.runCount != 0u)
-        draw(index, hidden != 0u || sides != 0u);
+        draw(index, hidden != 0u || sides != 0u, hidden | overNear);
 }

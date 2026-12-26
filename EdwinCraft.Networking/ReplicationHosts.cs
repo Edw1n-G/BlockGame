@@ -28,8 +28,16 @@ public sealed class PlayerReplicationServer : IDisposable
             if (Blocks != null)
                 foreach (var backlog in Blocks.Backlog(player)) network.Send(player, backlog);
             foreach (var backlog in Trees.Backlog(player)) network.Send(player, backlog);
+            foreach (var history in TreeHistory?.Backlog(player) ?? []) network.Send(player, history);
             if (Clock != null) network.Send(player, Clock.PacketFor(player));
             if (Npcs != null) network.Send(player, Npcs.KindsFor(player));
+            if (Belongings != null)
+            {
+                var kept = Belongings(player);
+                if (kept != null) _belongings[player.PlayerId] = kept;
+                network.Send(player, new BelongingsPacket(player.ConnectionGeneration, kept));
+            }
+            SendPlayerList();
         };
         network.PlayerLeft += (player, _) =>
         {
@@ -37,10 +45,15 @@ public sealed class PlayerReplicationServer : IDisposable
             Players.Remove(player.PlayerId);
             Blocks?.Remove(player.PlayerId);
             Combat.Remove(player.PlayerId);
+            Chat.Remove(player.PlayerId);
             Trees.Remove(player.PlayerId);
+            TreeHistory?.Remove(player.PlayerId);
             Chests?.Remove(player.PlayerId);
+            Npcs?.Forget(player);
             Clock?.Remove(player.PlayerId);
             _respawnedAt.Remove(player.PlayerId);
+            _belongings.Remove(player.PlayerId);
+            SendPlayerList();
         };
         network.PacketReceived += (player, packet) =>
         {
@@ -48,15 +61,38 @@ public sealed class PlayerReplicationServer : IDisposable
             else if (packet is BlockEditsPacket edits) Blocks?.Admit(player, edits);
             else if (packet is HitPacket hit) Combat.Admit(player, hit);
             else if (packet is NpcHitPacket npcHit) Npcs?.Admit(player, npcHit);
+            else if (packet is NpcFeedPacket feed) Npcs?.Admit(player, feed);
             else if (packet is TreeEditsPacket trees) Trees.Admit(player, trees);
+            else if (packet is TreeHistoryEditsPacket history) TreeHistory?.Admit(player, history);
             else if (packet is ChestMovePacket chest) Chests?.Admit(player, chest);
             else if (packet is SleepPacket sleep) Clock?.Sleep(player, sleep);
             else if (packet is RespawnPacket respawn) Respawn(player, respawn);
+            else if (packet is ChatSayPacket say) Chat.Admit(player, say);
+            else if (packet is BelongingsPacket { Belongings: { } now } && Belongings != null) _belongings[player.PlayerId] = now;
         };
     }
 
+    private void SendPlayerList()
+    {
+        var players = Network.Players.Select(p => (p.PlayerId, p.Name)).ToList();
+        foreach (var player in Network.Players) Network.Send(player, new PlayerListPacket(player.ConnectionGeneration, players));
+    }
+
+    /// <summary>What players say to each other.</summary>
+    public ServerChat Chat { get; } = new();
+
     /// <summary>Where a joining player starts; null, or null for a player, is the spawn.</summary>
     public Func<ConnectedPlayer, PlayerSimState?>? StartOf { get; set; }
+
+    /// <summary>
+    /// What this server kept for a joining player (inventory, health, bed), null for nothing. Without this function players
+    /// keep it in their own games. The server believes what their games report from then on; it does not check how a player got something.
+    /// </summary>
+    public Func<ConnectedPlayer, Belongings?>? Belongings { get; set; }
+    private readonly Dictionary<int, Belongings> _belongings = new();
+
+    /// <summary>What a joined player has, as their game last said; null before it did.</summary>
+    public Belongings? BelongingsOf(int playerId) => _belongings.GetValueOrDefault(playerId);
 
     /// <summary>A joined player's connection ended; with where they were.</summary>
     public event Action<ConnectedPlayer, PlayerSimState>? PlayerLeaving;
@@ -67,25 +103,91 @@ public sealed class PlayerReplicationServer : IDisposable
     /// <summary>Tree cuts and planted saplings, relayed to everyone.</summary>
     public ServerTrees Trees { get; }
 
+    /// <summary>What was done to trees that grow by rules; null until <see cref="EnableTreeHistory"/>, which no server does yet.</summary>
+    public ServerTreeHistory? TreeHistory { get; private set; }
+
+    /// <summary>Keeps <paramref name="history"/> for all players, in the time of <paramref name="clock"/>. Call it with the clock of <see cref="EnableClock"/>.</summary>
+    public void EnableTreeHistory(Core.Vegetation.Growth.TreeHistory history, WorldClock clock) =>
+        TreeHistory = new ServerTreeHistory(history, clock, Players.StateOf);
+
     /// <summary>Block edit authority; null until <see cref="EnableBlocks"/> (then edits from clients are ignored).</summary>
     public ServerBlocks? Blocks { get; private set; }
 
     /// <summary>Accepts block edits from players, changing the server's world through <paramref name="setBlock"/>.</summary>
-    public void EnableBlocks(Func<int, int, int, ushort> getBlock, Action<int, int, int, ushort> setBlock, int blockCount) =>
-        Blocks = new ServerBlocks(getBlock, setBlock, blockCount, Players.StateOf);
+    public void EnableBlocks(Func<int, int, int, ushort> getBlock, Action<int, int, int, ushort> setBlock, int blockCount, Func<ushort, bool>? canStand = null) =>
+        Blocks = new ServerBlocks(getBlock, setBlock, blockCount, Players.StateOf, canStand);
 
     /// <summary>What is in the chests; null until <see cref="EnableChests"/>.</summary>
     public ServerChests? Chests { get; private set; }
 
     /// <summary>Lets players use the chests of this server's world. Call it after <see cref="EnableBlocks"/>.</summary>
     /// <param name="chest">The chest block.</param>
-    public void EnableChests(Core.Player.Chests chests, Func<int, int, int, ushort> getBlock, ushort chest, int blockCount)
+    /// <param name="furnace">The furnace block, cold and burning; 0 for none.</param>
+    /// <param name="smelting">What furnaces do; null for none.</param>
+    public void EnableChests(Core.Player.Chests chests, Func<int, int, int, ushort> getBlock, ushort chest, int blockCount,
+        (ushort Cold, ushort Lit) furnace = default, Core.Player.Smelting? smelting = null)
     {
-        var server = Chests = new ServerChests(chests, (x, y, z) => getBlock(x, y, z) == chest, blockCount, Players.StateOf);
+        var furnaces = furnace.Cold == 0 || smelting == null ? null : new Core.Player.Furnaces(chests, smelting, furnace.Cold, furnace.Lit,
+            (x, y, z) => getBlock(x, y, z), (x, y, z, block) => Blocks!.Change(new BlockChange(x, y, z, block)));
+        var server = Chests = new ServerChests(chests, getBlock, chest, blockCount, Players.StateOf, furnaces);
+        if (furnaces != null) furnaces.Changed += server.Refresh;
         Blocks!.Changing += (player, change) =>
         {
-            if (change.Block != chest && getBlock(change.X, change.Y, change.Z) == chest) server.Break(player, change.X, change.Y, change.Z);
+            ushort old = getBlock(change.X, change.Y, change.Z);
+            // A cold furnace and a burning one are the same furnace.
+            bool same = change.Block == old || furnaces != null && furnaces.IsFurnace(old) && furnaces.IsFurnace(change.Block);
+            if (!same && server.Holds(old)) server.Break(player, change.X, change.Y, change.Z);
         };
+    }
+
+    /// <summary>Plants and food that change over time; null until <see cref="EnableSlowChanges"/>.</summary>
+    public Core.Rules.SlowChanges? SlowChanges { get; private set; }
+
+    /// <summary>Lets plants grow and food cook in this server's world. Call it after <see cref="EnableBlocks"/>.</summary>
+    public void EnableSlowChanges(Core.Blocks.BlockRegistry registry, Func<int, int, int, ushort> getBlock)
+    {
+        var blocks = Blocks!;
+        var changes = SlowChanges = new Core.Rules.SlowChanges(registry, (x, y, z) => getBlock(x, y, z), (x, y, z, block) => blocks.Change(new BlockChange(x, y, z, block)));
+        blocks.Changed += e => changes.Notice(e.X, e.Y, e.Z, e.Block);
+    }
+
+    /// <summary>Water and lava that run into gaps; null until <see cref="EnableFluids"/>.</summary>
+    public Core.Rules.FluidFlow? Fluids { get; private set; }
+
+    /// <summary>Cells that fluids change per second, for all players together.</summary>
+    public const double FluidChangesPerSecond = 120;
+    /// <summary>Fluids stop this far from every player, in blocks along each axis, like at the edge of the loaded world in a local game.</summary>
+    public const float FluidReach = 128;
+
+    /// <summary>Lets fluids run into the gaps that players make in this server's world. Call it after <see cref="EnableBlocks"/>.</summary>
+    public void EnableFluids(Core.Blocks.BlockRegistry registry, Func<int, int, int, ushort> getBlock)
+    {
+        var blocks = Blocks!;
+        var fluids = Fluids = new Core.Rules.FluidFlow(registry, (x, y, z) => IsNearAPlayer(x, y, z) ? getBlock(x, y, z) : null,
+            (x, y, z, block) => blocks.Change(new BlockChange(x, y, z, block)), registry.GetRoleBlock(Core.Blocks.BlockRoles.Stone), FluidChangesPerSecond);
+        blocks.Edited += e =>
+        {
+            FindFeet();
+            if (e.Block == 0) fluids.Open(e.X, e.Y, e.Z);
+            else if (registry.IsFluid(e.Block)) fluids.Placed(e.X, e.Y, e.Z);
+        };
+    }
+
+    // Where the players are, looked up once per tick: a step of the fluids asks for hundreds of cells.
+    private readonly List<System.Numerics.Vector3> _feet = new();
+
+    private void FindFeet()
+    {
+        _feet.Clear();
+        foreach (var player in Network.Players)
+            if (Players.StateOf(player.PlayerId) is { } state) _feet.Add(state.Feet);
+    }
+
+    private bool IsNearAPlayer(int x, int y, int z)
+    {
+        foreach (var feet in _feet)
+            if (Math.Abs(x - feet.X) <= FluidReach && Math.Abs(y - feet.Y) <= FluidReach && Math.Abs(z - feet.Z) <= FluidReach) return true;
+        return false;
     }
 
     /// <summary>The time of day and weather everyone follows; null until <see cref="EnableClock"/> (then every player keeps an own time).</summary>
@@ -98,7 +200,10 @@ public sealed class PlayerReplicationServer : IDisposable
     public ServerNpcs? Npcs { get; private set; }
 
     /// <summary>Runs <paramref name="population"/> on this server for all players.</summary>
-    public void EnableNpcs(Core.Characters.NpcPopulation population) => Npcs = new ServerNpcs(population, Players, Combat);
+    /// <param name="isFood">Whether a block in the hand of a player lures animals.</param>
+    /// <param name="nameOf">The name of a block, for what animals give into a jug.</param>
+    public void EnableNpcs(Core.Characters.NpcPopulation population, Func<ushort, bool>? isFood = null, Func<ushort, string?>? nameOf = null) =>
+        Npcs = new ServerNpcs(population, Players, Combat, isFood, nameOf);
 
     public NetworkServer Network { get; }
     public ServerPlayers Players { get; }
@@ -127,14 +232,26 @@ public sealed class PlayerReplicationServer : IDisposable
         {
             Players.Step();
             Blocks?.Advance(_tick.StepSeconds);
+            SlowChanges?.Tick(_tick.StepSeconds);
+            if (Fluids is { Busy: true } fluids)
+            {
+                FindFeet();
+                fluids.Tick(_tick.StepSeconds);
+            }
             Chests?.Advance(_tick.StepSeconds);
             Combat.Advance(_tick.StepSeconds);
+            Chat.Advance(_tick.StepSeconds);
             Trees.Advance(_tick.StepSeconds);
             if (Clock?.Advance(_tick.StepSeconds, Network.Players) == true)
                 foreach (var player in Network.Players) Network.Send(player, Clock.PacketFor(player));
             Npcs?.Advance(_tick.StepSeconds, Network.Players);
             if (Npcs != null && Players.Tick % ServerNpcs.SnapshotEveryTicks == 0)
-                foreach (var player in Network.Players) Network.Send(player, Npcs.SnapshotFor(player));
+                foreach (var player in Network.Players)
+                {
+                    var snapshot = Npcs.SnapshotFor(player);
+                    if (Npcs.HomesFor(player, snapshot) is { } homes) Network.Send(player, homes);
+                    Network.Send(player, snapshot);
+                }
             if (Players.Tick % SnapshotEveryTicks == 0)
                 foreach (var player in Network.Players) Network.Send(player, Players.SnapshotFor(player));
         }
@@ -143,6 +260,13 @@ public sealed class PlayerReplicationServer : IDisposable
             foreach (var player in Network.Players)
             foreach (var packet in ServerTrees.Packets(player.ConnectionGeneration, treeEvents))
                 Network.Send(player, packet);
+        if (TreeHistory?.Drain() is { Count: > 0 } treeChanges)
+            foreach (var player in Network.Players)
+            foreach (var packet in ServerTreeHistory.Packets(player.ConnectionGeneration, treeChanges))
+                Network.Send(player, packet);
+        foreach (var (name, text) in Chat.Drain())
+            foreach (var player in Network.Players)
+                Network.Send(player, new ChatLinePacket(player.ConnectionGeneration, name, text));
         var hits = Combat.Drain();
         if (hits.Count > 0)
             foreach (var player in Network.Players)
@@ -160,9 +284,9 @@ public sealed class PlayerReplicationServer : IDisposable
         var (accepted, corrections) = Blocks.Drain();
         foreach (var player in Network.Players)
         {
-            foreach (var packet in ServerBlocks.Packets(player.ConnectionGeneration, accepted)) Network.Send(player, packet);
+            foreach (var packet in ServerBlocks.Packets(player.ConnectionGeneration, Blocks.HandledOf(player.PlayerId), accepted)) Network.Send(player, packet);
             if (corrections.TryGetValue(player.PlayerId, out var mine))
-                foreach (var packet in ServerBlocks.Packets(player.ConnectionGeneration, mine)) Network.Send(player, packet);
+                foreach (var packet in ServerBlocks.Packets(player.ConnectionGeneration, Blocks.HandledOf(player.PlayerId), mine)) Network.Send(player, packet);
         }
     }
 

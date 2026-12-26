@@ -19,11 +19,8 @@ public class PngWriterTests
     }
 
     [Fact]
-    public void FlipRowsReversesRowOrder()
+    public void TooFewPixelsAreRefused()
     {
-        byte[] rgba = [1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3];
-        PngWriter.FlipRows(rgba, 1, 3);
-        Assert.Equal(new byte[] { 3, 3, 3, 3, 2, 2, 2, 2, 1, 1, 1, 1 }, rgba);
         Assert.Throws<ArgumentException>(() => PngWriter.Encode(new byte[3], 1, 1));
     }
 }

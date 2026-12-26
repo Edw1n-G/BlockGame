@@ -6,7 +6,7 @@ namespace EdwinCraft.Graphics.UI.Pages;
 /// <summary>The open pages; only the top one is drawn and gets input. Escape goes back one page.</summary>
 public sealed class PageStack(InputManager input)
 {
-    private const float Margin = 12;
+    private const float Margin = 20;
     private readonly Stack<IUiPage> _pages = new();
 
     public IUiPage? Current => _pages.TryPeek(out var page) ? page : null;
@@ -36,8 +36,7 @@ public sealed class PageStack(InputManager input)
         if (Current is not { } page) return false;
         bool close = false;
         var screen = ctx.ContentRect;
-        ctx.LayerPainter(new LayerId(Order.Background, new Id("page-background")))
-            .RectFilled(screen, CornerRadius.Same(0), UiTheme.PageFill);
+        UiSkin.PaintPage(ctx.LayerPainter(new LayerId(Order.Background, new Id("page-background"))), screen);
         var inner = screen.Shrink(Margin);
         new Egui.Containers.Area("page").FixedPos(inner.Min).Constrain(false).FadeIn(false).Show(ctx, ui =>
         {

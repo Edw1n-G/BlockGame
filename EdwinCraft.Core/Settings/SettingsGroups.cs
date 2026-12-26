@@ -5,7 +5,8 @@ namespace EdwinCraft.Core.Settings;
 // belongs to exactly one group (checked by SettingsGroupsTests): add a new setting to one of them.
 
 /// <summary>
-/// What a world is. Fixed when the world is created and saved in world.json (<see cref="Persistence.WorldManifest"/>);
+/// What a world is. What one chooses for a world is saved in world.json (<see cref="Persistence.WorldManifest"/>); the
+/// other parts of the generator are in every world, also in one from before they existed. It is
 /// the same for every player in it, so a server sends it to its clients. Terrain generation reads only this.
 /// </summary>
 public interface IWorldSettings
@@ -24,6 +25,10 @@ public interface IWorldSettings
     bool Lava { get; }
     /// <summary>Houses and ruins (<c>Content/&lt;Namespace&gt;/Structures</c>) here and there.</summary>
     bool Structures { get; }
+    /// <summary>Places to discover (structure files with <c>landmark</c>) where no house stands; needs <see cref="Structures"/>.</summary>
+    bool Landmarks { get; }
+    /// <summary>Large rooms deep in the rock with a way down from the surface (<c>Content/&lt;Namespace&gt;/Caverns</c>); needs <see cref="Caves"/>.</summary>
+    bool Caverns { get; }
     bool Biomes { get; }
     bool Water { get; }
 }
@@ -42,9 +47,20 @@ public interface ISessionRules
     /// <summary>Simulation ticks per second.</summary>
     int UpdateRate { get; }
     float PlayerMoveSpeed { get; }
+    /// <summary>Whether players may fly; without it they always walk. Kept with the world.</summary>
+    bool CanFly { get; }
+    /// <summary>How much the world hurts a walking player. Kept with the world.</summary>
+    Difficulty Difficulty { get; }
+    /// <summary>Whether walking players get hungry. Kept with the world.</summary>
+    bool Hunger { get; }
     /// <summary>Where worlds are saved; null saves nothing.</summary>
     string? SaveDirectory { get; }
 }
+
+/// <summary>
+/// How much the world hurts: nothing at all, half as much, normally, or half again as much and wounds only heal by eating.
+/// </summary>
+public enum Difficulty { Peaceful, Easy, Normal, Hard }
 
 /// <summary>Which blocks of keys a keyboard has: everything, no number pad, or only the main block.</summary>
 public enum KeyboardFormat { Full, Tenkeyless, Sixty }
@@ -65,13 +81,21 @@ public interface IClientSettings
     float MouseSensitivity { get; }
     bool InvertMouseY { get; }
     float FieldOfView { get; }
-    int Msaa { get; }
     bool Fog { get; }
     bool SeeThroughWater { get; }
     bool SkyGradient { get; }
     bool Clouds { get; }
     int GrassDistance { get; }
+    bool SunShadows { get; }
+    int Antialiasing { get; }
+    /// <summary>Size of the picture of the world in percent of the window.</summary>
+    int RenderScale { get; }
+    bool PerformanceTips { get; }
+    bool Glow { get; }
+    bool Shine { get; }
     bool RetroLook { get; }
+    bool FilmGrain { get; }
+    float UiSize { get; }
     bool Sound { get; }
     bool Music { get; }
     float SoundVolume { get; }
@@ -85,6 +109,12 @@ public interface IClientSettings
     KeyboardFormat KeyboardFormat { get; }
     /// <summary>ISO keyboard (Europe) instead of ANSI (US) on the controls page.</summary>
     bool KeyboardIso { get; }
-    /// <summary>UI language (a file name in Content/&lt;namespace&gt;/Text).</summary>
-    string Language { get; }
+    /// <summary>UI language (a file name in Content/&lt;namespace&gt;/Text); null for the system's.</summary>
+    string? Language { get; }
+    /// <summary>Name and server last typed in the join panel.</summary>
+    string? PlayerName { get; }
+    string? ServerAddress { get; }
+    /// <summary>Mods the player switched off, and their own loading order.</summary>
+    IReadOnlyList<string> DisabledMods { get; }
+    IReadOnlyList<string> ModOrder { get; }
 }

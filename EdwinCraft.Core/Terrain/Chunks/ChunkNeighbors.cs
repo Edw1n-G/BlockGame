@@ -3,9 +3,11 @@ using System.Collections.Concurrent;
 
 namespace EdwinCraft.Core.Terrain.Chunks;
 
-internal static class ChunkNeighbors
+/// <summary>Checks which chunks around one are loaded.</summary>
+internal sealed class ChunkNeighbors(ConcurrentDictionary<ChunkCoord, ChunkData> chunks)
 {
-    public static bool HasAll(ConcurrentDictionary<ChunkCoord, ChunkData> chunks, ChunkCoord c)
+    /// <summary>Whether all 26 neighbors are loaded, which a mesh with correct borders needs.</summary>
+    public bool HasAll(ChunkCoord c)
     {
         // Six face neighbors
         if (!chunks.ContainsKey(new ChunkCoord(c.X + 1, c.Y, c.Z, c.LodLevel))) return false;

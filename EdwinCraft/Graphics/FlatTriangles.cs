@@ -1,40 +1,33 @@
 using System.Numerics;
 using EdwinCraft.Graphics.Passes;
-using Silk.NET.OpenGL;
+using EdwinCraft.Graphics.Vulkan;
+using Silk.NET.Vulkan;
 
 namespace EdwinCraft.Graphics;
 
 /// <summary>
-/// Coloured triangles that are posed on the CPU every frame and drawn in one call with daylight and fog. For small
+/// Coloured triangles that are posed on the CPU every frame and drawn in one call with the light of the place and fog. For small
 /// moving things of a few dozen triangles, where a skinned model or instancing would cost more than it saves.
 /// </summary>
 public sealed class FlatTriangles : IDisposable
 {
     private const int FloatsPerVertex = 6;
 
-    private readonly GL _gl;
+    private static readonly DrawState State = DrawState.TwoSided with
+    {
+        Vertices = new(FloatsPerVertex * sizeof(float), new(0, Format.R32G32B32Sfloat, 0), new(1, Format.R32G32B32Sfloat, 12))
+    };
+
+    private readonly Gpu _gpu;
     private readonly Shader _shader;
-    private readonly uint _vao, _vbo;
     private readonly float[] _data;
     private int _length;
 
-    public unsafe FlatTriangles(GL gl, int maxVertices)
+    public FlatTriangles(Gpu gpu, int maxVertices)
     {
-        _gl = gl;
+        _gpu = gpu;
         _data = new float[maxVertices * FloatsPerVertex];
-        string dir = Path.Combine(AppContext.BaseDirectory, "Graphics", "Shader");
-        _shader = new Shader(gl, Path.Combine(dir, "flat_triangles.vert"), Path.Combine(dir, "flat_triangles.frag"));
-        _vao = gl.GenVertexArray();
-        _vbo = gl.GenBuffer();
-        gl.BindVertexArray(_vao);
-        gl.BindBuffer(BufferTargetARB.ArrayBuffer, _vbo);
-        gl.BufferData(BufferTargetARB.ArrayBuffer, (nuint)(_data.Length * sizeof(float)), null, BufferUsageARB.StreamDraw);
-        uint stride = FloatsPerVertex * sizeof(float);
-        gl.EnableVertexAttribArray(0);
-        gl.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, stride, (void*)0);
-        gl.EnableVertexAttribArray(1);
-        gl.VertexAttribPointer(1, 3, VertexAttribPointerType.Float, false, stride, (void*)(3 * sizeof(float)));
-        gl.BindVertexArray(0);
+        _shader = new Shader(gpu, Shader.PathOf("flat_triangles.vert"), Shader.PathOf("flat_triangles.frag"));
     }
 
     /// <summary>Adds triangles, three corners each, around a position relative to the camera.</summary>
@@ -49,32 +42,21 @@ public sealed class FlatTriangles : IDisposable
     }
 
     /// <summary>Draws everything added since the last call, from both sides.</summary>
-    public unsafe void Draw(in FrameContext frame)
+    public void Draw(in FrameContext frame)
     {
         if (_length == 0) return;
-        bool cull = _gl.IsEnabled(EnableCap.CullFace);
-        _gl.Disable(EnableCap.CullFace);
-        _shader.Use();
         _shader.SetUniform("uView", frame.View);
         _shader.SetUniform("uProjection", frame.Projection);
-        _shader.SetUniform("uDaylight", frame.Daylight);
+        frame.Light.SetOn(_shader);
         _shader.SetUniform("uFogColor", frame.FogColor);
         _shader.SetUniform("uFogStart", frame.FogStart);
         _shader.SetUniform("uFogEnd", frame.FogEnd);
-        _gl.BindVertexArray(_vao);
-        _gl.BindBuffer(BufferTargetARB.ArrayBuffer, _vbo);
-        fixed (float* data = _data)
-            _gl.BufferSubData(BufferTargetARB.ArrayBuffer, 0, (nuint)(_length * sizeof(float)), data);
-        _gl.DrawArrays(PrimitiveType.Triangles, 0, (uint)(_length / FloatsPerVertex));
-        _gl.BindVertexArray(0);
-        if (cull) _gl.Enable(EnableCap.CullFace);
+        _gpu.Draw(_shader, State, _gpu.Upload<float>(_data.AsSpan(0, _length)), _length / FloatsPerVertex);
         _length = 0;
     }
 
     public void Dispose()
     {
         _shader.Dispose();
-        _gl.DeleteBuffer(_vbo);
-        _gl.DeleteVertexArray(_vao);
     }
 }

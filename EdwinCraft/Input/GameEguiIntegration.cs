@@ -1,49 +1,86 @@
 using System.Collections.Immutable;
+using EdwinCraft.Graphics.UI;
+using EdwinCraft.Graphics.Vulkan;
 using Egui;
-using Egui.Silk.NET;
 using Silk.NET.Input;
 using Silk.NET.Windowing;
 
 namespace EdwinCraft.Input;
 
-/// <summary>Wraps the package integration and suppresses Egui pointer movement while the game locks the mouse.</summary>
+/// <summary>
+/// Wraps the package integration, suppresses Egui pointer movement while the game locks the mouse and spares Egui work:
+/// without a key, a click or a move of the mouse little changes, so it runs <see cref="RunsPerSecond"/> times and its last
+/// picture is drawn in the frames between.
+/// </summary>
 public sealed class GameEguiIntegration : IDisposable
 {
-    private readonly SilkGlIntegration _integration;
+    private readonly EguiPainter _integration;
     private readonly InputManager _inputManager;
+    private readonly IWindow _window;
+    private Silk.NET.Maths.Vector2D<int> _size;
+    private long _lastRun;
+
+    /// <summary>How often the UI is made anew without input. Making it takes the processor longer than the world does.</summary>
+    internal const double RunsPerSecond = 30;
 
     public GameEguiIntegration(
+        Gpu gpu,
         Context context,
         IWindow window,
         IInputContext input,
         InputManager inputManager)
     {
-        _integration = new SilkGlIntegration(context, window, input);
+        _integration = new EguiPainter(gpu, context, window, input);
         _inputManager = inputManager;
+        _window = window;
     }
 
-    public void Run(Action<Ui> uiAction)
+    /// <param name="chosenSize">How large the player wants the UI; less when the window is too small for it.</param>
+    public void Run(Action<Ui> uiAction, float chosenSize = 1)
     {
+        var points = _integration.WindowPoints;
+        float scale = UiTheme.SizeFor(chosenSize, points.X, points.Y);
         var events = _integration._rawInput.Events;
         if (!events.IsDefaultOrEmpty)
-            _integration._rawInput.Events = Prepare(events, _inputManager.IsMouseLocked);
+            _integration._rawInput.Events = events = Prepare(events, _inputManager.IsMouseLocked, scale);
 
-        _integration.Run(uiAction);
+        var size = _window.FramebufferSize;
+        double seconds = System.Diagnostics.Stopwatch.GetElapsedTime(_lastRun).TotalSeconds;
+        if (!NeedsRun(!events.IsDefaultOrEmpty, size != _size, seconds))
+        {
+            _integration.DrawAgain();
+            return;
+        }
+        (_size, _lastRun) = (size, System.Diagnostics.Stopwatch.GetTimestamp());
+        _integration.Run(uiAction, scale);
     }
+
+    /// <summary>Whether the UI has to be made anew; otherwise the last picture still does.</summary>
+    internal static bool NeedsRun(bool input, bool resized, double secondsSinceLast) =>
+        input || resized || secondsSinceLast >= 1 / RunsPerSecond;
 
     /// <summary>
     /// The collected input as Egui should see it: no pointer moves while the mouse is locked, and wheel turns as moves.
-    /// The package leaves their phase at Start, which only announces a gesture, so no list would ever scroll.
+    /// The package leaves their phase at Start, which only announces a gesture, so no list would ever scroll. It also
+    /// knows nothing of a larger UI, so places are given in its points here.
     /// </summary>
-    internal static ImmutableArray<Event> Prepare(ImmutableArray<Event> events, bool mouseLocked)
+    internal static ImmutableArray<Event> Prepare(ImmutableArray<Event> events, bool mouseLocked, float scale = 1)
     {
         var builder = ImmutableArray.CreateBuilder<Event>(events.Length);
         foreach (var e in events)
         {
             if (mouseLocked && e.Inner is Event.PointerMoved) continue;
-            builder.Add(e.Inner is Event.MouseWheel wheel ? wheel with { Phase = TouchPhase.Move } : e);
+            builder.Add(e.Inner switch
+            {
+                Event.MouseWheel wheel => wheel with { Phase = TouchPhase.Move },
+                Event.PointerMoved moved => moved with { Value = Scaled(moved.Value) },
+                Event.PointerButton button => button with { Pos = Scaled(button.Pos) },
+                _ => e
+            });
         }
         return builder.ToImmutable();
+
+        EPos2 Scaled(EPos2 at) => new(at.X / scale, at.Y / scale);
     }
 
     public void Dispose() => _integration.Dispose();

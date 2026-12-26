@@ -7,7 +7,7 @@ using EdwinCraft.Player;
 
 namespace EdwinCraft.Tests;
 
-[Collection("StaticFacades")]
+[Collection("ProcessWide")]
 public class PlayerSaveTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "edwincraft-player-" + Guid.NewGuid().ToString("N"));
@@ -32,7 +32,11 @@ public class PlayerSaveTests : IDisposable
         Assert.True(save.TrySave(_root));
         Assert.Null(PlayerSave.TryLoad(_root)!.TimeOfDay);
 
-        File.WriteAllText(Path.Combine(_root, PlayerSave.FileName), "{ not json");
+        // After a power failure a file can be full of zeros: the version before it counts then.
+        string path = Path.Combine(_root, PlayerSave.FileName);
+        File.WriteAllBytes(path, new byte[200]);
+        Assert.Equal(0.75f, PlayerSave.TryLoad(_root)!.TimeOfDay);
+        File.WriteAllText(path + SafeFile.BackupSuffix, "{ not json");
         Assert.Null(PlayerSave.TryLoad(_root));
     }
 
@@ -40,19 +44,21 @@ public class PlayerSaveTests : IDisposable
     public void PlayerRestoresPositionViewModeAndBlock()
     {
         using var session = new EngineSession(new GameSettings { RenderDistance = 2, VerticalRenderDistance = 2, MapSize = 1000 });
-        using var player = new PlayerCharacter(Vector3.Zero, new InputManager(), session.World, session.Physics);
+        using var player = new PlayerCharacter(Vector3.Zero, new InputManager(), session.World, session.Physics, session.Rules);
         player.Restore(new PlayerSave(40.5f, 12f, -7f, 30f, -15f, true, "core:stone"));
 
         Assert.Equal(new Vector3(40.5f, 12f, -7f), player.Camera.Position);
         Assert.Equal(30f, player.Camera.Yaw, 3);
         Assert.Equal(-15f, player.Camera.Pitch, 3);
         Assert.True(player.IsWalking);
-        Assert.Equal("core:stone", player.SelectedBlockName);
+        Assert.Equal(0, player.SelectedBlockId); // Walking without any stone; it is the flying player's block.
 
         var captured = player.CaptureSave();
         Assert.Equal(40.5f, captured.X);
         Assert.True(captured.Walking);
         Assert.Equal("core:stone", captured.SelectedBlock);
+        player.ToggleWalkMode();
+        Assert.Equal("core:stone", player.SelectedBlockName);
     }
 
     [Fact]

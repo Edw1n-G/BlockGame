@@ -1,0 +1,26 @@
+{
+  "name": "Young Wheat",
+  "tags": [
+    "tag:block",
+    "tag:plant",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.1,
+    "isSolid": false,
+    "isTransparent": true,
+    "seeThrough": true,
+    "layered": true,
+    "low": true,
+    "becomes": { "block": "core:wheat_green", "seconds": 180, "over": "tag:field" },
+    "drops": [
+      { "block": "core:wheat_seeds" }
+    ],
+    "sound": "leaves"
+  },
+  "textures": {
+    "top": "core:wheat_young_top",
+    "bottom": "core:wheat_young",
+    "sides": "core:wheat_young"
+  }
+}

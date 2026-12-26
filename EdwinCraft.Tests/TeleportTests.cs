@@ -38,14 +38,14 @@ public class TeleportTargetTests
     }
 }
 
-[Collection("StaticFacades")]
+[Collection("ProcessWide")]
 public class PlayerTeleportTests
 {
     [Fact]
     public void TeleportMovesAndSwitchesToFlying()
     {
         using var session = new EngineSession(new GameSettings());
-        using var player = new PlayerCharacter(Vector3.Zero, new InputManager(), session.World, session.Physics);
+        using var player = new PlayerCharacter(Vector3.Zero, new InputManager(), session.World, session.Physics, session.Rules);
         player.ToggleWalkMode();
         Assert.True(player.IsWalking);
 

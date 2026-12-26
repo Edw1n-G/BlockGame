@@ -8,8 +8,12 @@ using EdwinCraft.Player;
 namespace EdwinCraft.Systems;
 
 /// <summary>Water splashes up where the walking player falls in, and a hard landing raises pieces of the ground.</summary>
-public sealed class ImpactEffects(PlayerCharacter player, World world, BlockRegistry registry, BlockParticles particles) : IGameSystem
+public sealed class ImpactEffects(PlayerCharacter player, World world, BlockRegistry registry, BlockParticles particles) : IGameFeature
 {
+    public static int Order => 100;
+
+    public static IGameSystem? Create(GameWorld game) => new ImpactEffects(game.Player, game.World, game.Registry, game.Particles);
+
     private readonly ImpactDetector _impacts = new();
 
     public void Update(float seconds)

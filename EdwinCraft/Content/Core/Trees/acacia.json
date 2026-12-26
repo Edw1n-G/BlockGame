@@ -1,0 +1,30 @@
+// A tree of the savanna: a bare forked trunk under a wide flat crown.
+// Sizes are in blocks (1 block = 1 m; the player is 1.8 tall) for a full-grown plant. Format: docs/trees.md.
+{
+  "form": "broadleaf",
+  "height": 9,
+  "sizeVariation": 0.2,
+  "trunkRadius": 0.26,
+  "crownBase": 0.62,
+  "leaderStart": 0.5,
+  "leaders": 4,
+  "branches": 9,
+  "branchAngle": 72,
+  "branchAngleVariation": 14,
+  "branchLength": 0.62,
+  "branchUpturn": 0.15,
+  "twigs": 6,
+  "twigAngle": 48,
+  "twigLength": 0.5,
+  "lean": 9,
+  "wobble": 12,
+  "leafSize": 1.3,
+  "leafDensity": 1.2,
+  "leaves": "broad",
+  "bark": "oak",
+  "leafColor": [0.5, 0.56, 0.22],
+  "barkColor": [0.95, 0.8, 0.62],
+  "growMinutes": 40,
+  // Chance per 8x8 block cell to stand there, per biome.
+  "biomes": {"savanna": 0.09}
+}

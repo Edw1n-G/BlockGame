@@ -22,4 +22,13 @@ public class EguiInputTests
         Assert.IsType<Event.PointerGone>(Assert.Single(GameEguiIntegration.Prepare(events, mouseLocked: true)).Inner);
         Assert.Equal(2, GameEguiIntegration.Prepare(events, mouseLocked: false).Length);
     }
+
+    [Fact]
+    public void WithoutInputTheUiIsMadeAnewOnlyNowAndThen()
+    {
+        Assert.False(GameEguiIntegration.NeedsRun(input: false, resized: false, secondsSinceLast: 0.01));
+        Assert.True(GameEguiIntegration.NeedsRun(input: false, resized: false, secondsSinceLast: 0.04));
+        Assert.True(GameEguiIntegration.NeedsRun(input: true, resized: false, secondsSinceLast: 0.01));
+        Assert.True(GameEguiIntegration.NeedsRun(input: false, resized: true, secondsSinceLast: 0.01));
+    }
 }

@@ -1,5 +1,3 @@
-using EdwinCraft.Core.Engine;
-
 namespace EdwinCraft.Core.Common;
 
 /// <summary>Chooses the worker count for terrain generation and meshing.</summary>
@@ -21,7 +19,8 @@ public class CoreAvailability
         }
         else
         {
-            _taskCores = AvailableCores / 2 + 4;
+            // All but two cores: a world loads as fast as they can build it. Small machines get a few more workers than that.
+            _taskCores = Math.Max(AvailableCores, AvailableCores / 2 + 4);
         }
     }
 
@@ -29,14 +28,4 @@ public class CoreAvailability
     {
         return _taskCores;
     }
-
-    // =========================================================================
-    // Static facade with a fallback for callers outside an engine context.
-    // =========================================================================
-
-    private static CoreAvailability? _defaultInstance;
-    public static CoreAvailability Current =>
-        EngineContext.Current?.CoreAvailability ?? (_defaultInstance ??= new CoreAvailability());
-
-    public static int GetTaskCores() => Current._taskCores;
 }

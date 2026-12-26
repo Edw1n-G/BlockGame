@@ -1,3 +1,4 @@
+using EdwinCraft.Core.Content;
 using System.Diagnostics;
 using System.Numerics;
 using EdwinCraft.Core.Blocks;
@@ -28,6 +29,8 @@ public sealed record ServerOptions
     public string? EditsFile { get; init; }
     /// <summary>Whether people and animals live on this server; without, every player has their own.</summary>
     public bool Npcs { get; init; } = true;
+    /// <summary>Whether only players who were here before may join.</summary>
+    public bool KnownPlayersOnly { get; init; }
     /// <summary>Seconds between automatic saves of the edits.</summary>
     public double SaveSeconds { get; init; } = 60;
 }
@@ -44,8 +47,12 @@ public sealed class DedicatedServer : IDisposable
     /// <summary>The server's view of the world (generated terrain plus edits).</summary>
     public TerrainCollision Terrain => _terrain;
     private readonly List<PlayerReplicationClient> _bots = new();
+    private readonly ClientIdentity _botIdentity = ClientIdentity.Create();
     private readonly Action<string> _log;
     private readonly BlockRegistry _registry;
+    /// <summary>The blocks by name and id.</summary>
+    public BlockRegistry Registry => _registry;
+    private readonly ServerFeatures _features;
     private double _sinceSave;
     private PlayerStore _players = new();
     private readonly SharedTrunks? _trunks;
@@ -58,6 +65,7 @@ public sealed class DedicatedServer : IDisposable
     {
         _log = log ?? Console.WriteLine;
         Options = options;
+        _features = new ServerFeatures(_log);
         // Saved edits do not name the map size they were made on, so every server world keeps the one servers always had.
         var settings = new GameSettings { Seed = options.Seed, MapSize = GameSettings.LegacyMapSize };
         // The job threads only work out trees.
@@ -68,7 +76,7 @@ public sealed class DedicatedServer : IDisposable
         {
             var species = TreeSpecies.LoadAll();
             _trunks = new SharedTrunks(_session.JobScheduler, new VegetationGenerator(_session.TerrainGenerator, species), species,
-                (x, z) => settings.Biomes ? Biomes.At(settings.Seed, x, z) : Biome.Meadow, _terrain.IsSolidBlock);
+                (x, z) => Biomes.At(settings, x, z), _terrain.IsSolidBlock);
             _terrain.ExtraSolid = _trunks.IsTrunkCell;
         }
         var spawnFeet = new Vector3(0.5f, (_terrain.SurfaceY(0, 0) ?? 100) + 0.01f, 0.5f);
@@ -77,35 +85,58 @@ public sealed class DedicatedServer : IDisposable
             settings.Biomes, settings.Water, PlayerSimulation.TickRate, settings.PlayerMoveSpeed);
         var network = new NetworkOptions { Port = options.Port, MaxPlayers = options.MaxPlayers };
         Fingerprint = BlockManifest.From(registry).Fingerprint;
-        Replication = new PlayerReplicationServer(new NetworkServer(new LiteNetTransport(network, _log), network, Fingerprint, world),
+        Replication = new PlayerReplicationServer(new NetworkServer(new LiteNetTransport(network, _log), network, Fingerprint, world, mods: ContentFolders.Mods.SharedMods),
             new PlayerSimulation(_terrain.IsSolid, _terrain.IsFluid, settings.PlayerMoveSpeed, _terrain.ShapeAt),
             _ => new PlayerSimState(spawnFeet, 0, false, 0, 0, true));
-        Replication.EnableBlocks(_terrain.GetBlock, _terrain.SetBlock, registry.BlockCount);
+        Replication.EnableBlocks(_terrain.GetBlock, _terrain.SetBlock, registry.BlockCount, registry.CanStand);
+        Replication.EnableSlowChanges(registry, _terrain.GetBlock);
+        Replication.EnableFluids(registry, _terrain.GetBlock);
         ushort bed = registry.GetRoleBlock(BlockRoles.Bed);
         Replication.IsBed = (x, y, z) => bed != 0 && _terrain.GetBlock(x, y, z) == bed;
         if (registry.GetRoleBlock(BlockRoles.Chest) is var chest and not 0)
         {
             var structures = _session.TerrainGenerator.Structures;
-            Replication.EnableChests(new Chests((x, y, z) => structures?.LootAt(x, y, z, chest)), _terrain.GetBlock, chest, registry.BlockCount);
+            Replication.EnableChests(new Chests((x, y, z) => structures?.LootAt(x, y, z, chest)), _terrain.GetBlock, chest, registry.BlockCount,
+                (registry.GetRoleBlock(BlockRoles.Furnace), registry.GetRoleBlock(BlockRoles.FurnaceLit)), Smelting.Load(registry));
         }
         _registry = registry;
         var saved = options.EditsFile is { } edits ? ClockStore.Load(ClockStore.PathFor(edits)) : null;
         _worldClock = new WorldClock(settings, saved?.TimeOfDay ?? DayCycle.StartTime, saved?.WeatherSeconds ?? 0);
         Replication.EnableClock(_worldClock, settings.DayLengthSeconds);
-        if (options.Npcs) Replication.EnableNpcs(_npcs = CreateNpcs(settings));
+        if (options.Npcs)
+        {
+            Replication.EnableNpcs(_npcs = CreateNpcs(settings), _registry.IsFodder, id => _registry.GetBlockName(id));
+            _npcs.Fields = FieldWork.In(_registry, _terrain.GetBlock, (x, y, z, plant) =>
+            {
+                Replication.Blocks!.Change(new BlockChange(x, y, z, plant));
+                Replication.SlowChanges!.Notice(x, y, z, plant);
+            });
+            _npcs.Lay = (x, y, z, name) =>
+            {
+                if (_terrain.GetBlock(x, y, z) != 0 || !_registry.TryGetBlockId(name, out ushort laid)) return false;
+                Replication.Blocks!.Change(new BlockChange(x, y, z, laid));
+                return true;
+            };
+        }
         if (_trunks is { } trunks)
             Replication.Trees.Kept += trunks.Apply;
         Replication.Network.PlayerJoined += p => _log($"[Server] {p.Name} joined as player {p.PlayerId}.");
         Replication.Network.JoinRejected += why => _log($"[Server] Join rejected: {why}");
         Replication.Network.PlayerLeft += (p, cause) => _log($"[Server] {p.Name} left ({cause}).");
+        Replication.Chat.Said += (name, text) => _log($"[Chat] {name}: {text}");
         Replication.StartOf = StartOf;
-        Replication.PlayerLeaving += (player, state) => _players.Remember(player.Name, state);
+        Replication.Belongings = player => _players.BelongingsOf(player.Name)?.ToWire(name => _registry.TryGetBlockId(name, out ushort id) ? id : null);
+        Replication.PlayerLeaving += Remember;
+        KnownPlayersOnly = options.KnownPlayersOnly;
+        Replication.Network.Refuses = (name, key) => key == _botIdentity.Id ? null
+            : !_players.MayUse(name, key) ? RejectReason.NameTaken
+            : KnownPlayersOnly && !_players.Knows(name) ? RejectReason.NotInvited : null;
     }
 
     // The same rules as in a local game (CharacterCast), on the server's own terrain and clocks.
     private NpcPopulation CreateNpcs(GameSettings settings)
     {
-        Biome BiomeAt(int x, int z) => Biomes.At(settings.Seed, x, z);
+        Biome BiomeAt(int x, int z) => Biomes.At(settings, x, z);
         ushort leaves = _registry.GetRoleBlock(BlockRoles.Leaves);
         return new NpcPopulation(CharacterModel.NpcKinds(CharacterModel.LoadContent()), _terrain.IsSolid, _terrain.IsFluid,
             (x, y, z) => _terrain.IsSolid(x, y, z) && (leaves == 0 || _terrain.GetBlock(x, y, z) != leaves),
@@ -115,12 +146,14 @@ public sealed class DedicatedServer : IDisposable
             badWeather: place => _worldClock.RainIntensity > 0.1f && Precipitation.At(
                 settings.Biomes ? BiomeAt((int)MathF.Floor(place.X), (int)MathF.Floor(place.Z)) : Biome.Meadow, place.Y) != PrecipitationKind.None,
             isSolidForPeople: (x, y, z) => _terrain.IsSolid(x, y, z) && !_registry.IsDoor(_terrain.GetBlock(x, y, z)),
-            shapeAt: _terrain.ShapeAt);
+            shapeAt: _terrain.ShapeAt, timeOfDay: () => _worldClock.TimeOfDay);
     }
 
     public ServerOptions Options { get; }
     public PlayerReplicationServer Replication { get; }
     public ulong Fingerprint { get; }
+    /// <summary>What the residents of villages do with their fields; null without NPCs.</summary>
+    public FieldWork? Fields => _npcs?.Fields;
     public Vector3 SpawnFeet { get; }
     public IReadOnlyList<PlayerReplicationClient> Bots => _bots;
 
@@ -130,13 +163,19 @@ public sealed class DedicatedServer : IDisposable
         {
             try
             {
-                var edits = EditStore.Load(file, name => _registry.TryGetBlockId(name, out ushort id) ? id : null);
+                var edits = EditStore.Load(file, name => _registry.TryGetBlockId(name, out ushort id) ? id : null, _registry.GetRoleBlock(BlockRoles.Placeholder), _lostBlocks);
                 Replication.Blocks!.Restore(edits);
+                SlowChangeStore.Load(GrowingPathFor(file), Replication.SlowChanges!);
                 var (treeEvents, picked, ages) = TreeStore.Load(TreeStore.PathFor(file));
                 Replication.Trees.Restore(treeEvents);
                 Replication.Trees.RestorePicked(picked);
                 Replication.Trees.RestoreAges(ages);
-                if (Replication.Chests is { } chests) ChestStore.Load(ChestsPathFor(file), chests.Chests, _registry);
+                if (Replication.Chests is { } chests)
+                {
+                    ChestStore.Load(ChestsPathFor(file), chests.Chests, _registry);
+                    if (chests.Furnaces is { } furnaces) FurnaceStore.Load(FurnacesPathFor(file), furnaces, _registry);
+                }
+                _npcs?.RestoreTame(AnimalStore.Load(AnimalsPathFor(file)));
                 _players = PlayerStore.Load(PlayerStore.PathFor(file));
                 _log($"[Server] Loaded {edits.Count} edited blocks from {file}, {Replication.Trees.Count} tree changes and {_players.Count} players.");
             }
@@ -155,15 +194,18 @@ public sealed class DedicatedServer : IDisposable
         _log($"[Server] Players join with <address>:{Replication.Network.Port}. Forwarded ports must be UDP and point to this port (--port N to change it).");
         for (int i = 0; i < Options.Bots; i++)
         {
-            var bot = new PlayerReplicationClient(new NetworkClient(new LiteNetTransport(new NetworkOptions()), new NetworkOptions(), Fingerprint),
+            var bot = new PlayerReplicationClient(new NetworkClient(new LiteNetTransport(new NetworkOptions()), new NetworkOptions(), Fingerprint, identity: _botIdentity, mods: ContentFolders.Mods.SharedMods),
                 _terrain.IsSolid, _terrain.IsFluid, shapeAt: _terrain.ShapeAt);
             bot.Network.Connect("127.0.0.1", Replication.Network.Port, $"Bot{i + 1}");
             _bots.Add(bot);
         }
+        _features.Start(this, ContentFolders.Mods);
         return true;
     }
 
     private readonly WorldClock _worldClock;
+    // Blocks of mods that are gone, for saving them under their names.
+    private readonly Dictionary<(int X, int Y, int Z), string> _lostBlocks = [];
     private double _clock;
 
     /// <summary>Runs <paramref name="seconds"/> of real time: bots, network and simulation ticks.</summary>
@@ -178,6 +220,7 @@ public sealed class DedicatedServer : IDisposable
         }
         PrepareTrunks(seconds);
         Replication.Update(seconds);
+        _features.Update(seconds);
         _sinceSave += seconds;
         if (Options.SaveSeconds > 0 && _sinceSave >= Options.SaveSeconds) SaveEdits();
     }
@@ -192,29 +235,30 @@ public sealed class DedicatedServer : IDisposable
         foreach (var npc in _npcs?.Npcs ?? []) _trunks.Prepare(npc.Body.Position);
     }
 
-    /// <summary>Writes the edits and the clocks to <see cref="ServerOptions.EditsFile"/> (if set); logs instead of throwing.</summary>
-    public void SaveEdits()
+    /// <summary>Writes the edits and the clocks to <see cref="ServerOptions.EditsFile"/> (if set); logs and returns false instead of throwing.</summary>
+    public bool SaveEdits()
     {
         _sinceSave = 0;
-        if (Options.EditsFile is not { } file || Replication.Blocks is not { } blocks) return;
+        if (Options.EditsFile is not { } file || Replication.Blocks is not { } blocks) return false;
         try
         {
             SaveTreesAndPlayers(file);
-            EditStore.Save(file, blocks.Edits, id => _registry.GetBlockName(id));
+            ushort placeholder = _registry.GetRoleBlock(BlockRoles.Placeholder);
+            EditStore.Save(file, blocks.Edits, e => e.Block == placeholder && _lostBlocks.TryGetValue((e.X, e.Y, e.Z), out string? lost) ? lost : _registry.GetBlockName(e.Block));
             ClockStore.Save(ClockStore.PathFor(file), _worldClock.TimeOfDay, _worldClock.WeatherSeconds);
+            _features.Save(file);
+            return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             _log($"[Server] Could not save {file}: {e.Message}");
+            return false;
         }
     }
 
-    /// <summary>
-    /// A returning player goes on where they were. A second player under a name that is in use starts at the spawn.
-    /// </summary>
+    /// <summary>A returning player goes on where they were.</summary>
     private PlayerSimState? StartOf(ConnectedPlayer player)
     {
-        if (Replication.Network.Players.Any(p => p.PlayerId != player.PlayerId && p.Name == player.Name)) return null;
         if (_players.Find(player.Name) is not { } state) return null;
         if (!state.Walking) return state;
         // Someone may have built there meanwhile: up to the next free place.
@@ -229,27 +273,79 @@ public sealed class DedicatedServer : IDisposable
 
     private const int MaxLift = 64;
 
+    /// <summary>Writes a line to the server's log.</summary>
+    public void Log(string text) => _log(text);
+
+    /// <summary>Whether only players who were here before may join (their names are proven, so nobody else can pass as them).</summary>
+    public bool KnownPlayersOnly { get; set; }
+
+    /// <summary>Ends a player's connection; false when nobody here has the name.</summary>
+    public bool Kick(string name)
+    {
+        if (Replication.Network.Players.FirstOrDefault(p => PlayerNames.Same(p.Name, name)) is not { } player) return false;
+        Replication.Network.Kick(player, GoodbyeReason.SentAway, "the server sent you away");
+        return true;
+    }
+
+    /// <summary>Ends a player's connection if there is one and deletes their name, place and belongings; false for an unknown name.</summary>
+    public bool Forget(string name)
+    {
+        var here = Replication.Network.Players.FirstOrDefault(p => PlayerNames.Same(p.Name, name));
+        if (here != null)
+        {
+            _forgotten.Add(here.PlayerId);
+            Kick(name);
+        }
+        return _players.Forget(name) || here != null;
+    }
+
+    // Players who are on their way out and must not be remembered when they are gone.
+    private readonly HashSet<int> _forgotten = new();
+
+    // Bots own no names: their key is a new one every time.
+    private void Remember(ConnectedPlayer player, PlayerSimState state)
+    {
+        if (_forgotten.Contains(player.PlayerId)) return;
+        _players.Remember(player.Name, state, player.KeyId == _botIdentity.Id ? null : player.KeyId,
+            Replication.BelongingsOf(player.PlayerId) is { } has ? SavedBelongings.From(has.Checked(_registry.BlockCount), _registry.GetBlockName)
+                .KeepingLost(_players.BelongingsOf(player.Name), name => _registry.TryGetBlockId(name, out ushort id) ? id : null) : null);
+    }
+
     private void RememberPlayers()
     {
         foreach (var player in Replication.Network.Players)
-            if (Replication.Players.StateOf(player.PlayerId) is { } state) _players.Remember(player.Name, state);
+            if (Replication.Players.StateOf(player.PlayerId) is { } state) Remember(player, state);
     }
 
     /// <summary>The chest file that belongs to an edits file.</summary>
+    public static string AnimalsPathFor(string editsFile) => editsFile + "." + AnimalStore.FileName;
     public static string ChestsPathFor(string editsFile) => editsFile + "." + ChestStore.FileName;
+
+    /// <summary>The file with the fires of the furnaces that belongs to an edits file.</summary>
+    public static string FurnacesPathFor(string editsFile) => editsFile + "." + FurnaceStore.FileName;
+
+    /// <summary>The file with what grows and cooks that belongs to an edits file.</summary>
+    public static string GrowingPathFor(string editsFile) => editsFile + "." + SlowChangeStore.FileName;
 
     /// <summary>Everything kept in files beside <paramref name="editsFile"/>.</summary>
     private void SaveTreesAndPlayers(string editsFile)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(editsFile))!);
         TreeStore.Save(TreeStore.PathFor(editsFile), Replication.Trees.History, Replication.Trees.Picked, Replication.Trees.Ages);
-        if (Replication.Chests is { } chests) ChestStore.Save(ChestsPathFor(editsFile), chests.Chests, _registry);
+        if (_npcs != null) AnimalStore.Save(AnimalsPathFor(editsFile), _npcs.Tame);
+        if (Replication.Chests is { } chests)
+        {
+            ChestStore.Save(ChestsPathFor(editsFile), chests.Chests, _registry);
+            if (chests.Furnaces is { } furnaces) FurnaceStore.Save(FurnacesPathFor(editsFile), furnaces, _registry);
+        }
+        if (Replication.SlowChanges is { } growing) SlowChangeStore.Save(GrowingPathFor(editsFile), growing);
         RememberPlayers();
         _players.Save(PlayerStore.PathFor(editsFile));
     }
 
     /// <summary>Runs until <paramref name="stop"/> is cancelled (or <see cref="ServerOptions.Seconds"/> passed).</summary>
-    public void Run(CancellationToken stop)
+    /// <param name="eachRound">Runs on the server's thread in every round of the loop (console commands).</param>
+    public void Run(CancellationToken stop, Action? eachRound = null)
     {
         var watch = Stopwatch.StartNew();
         double last = 0, nextStatus = 10;
@@ -257,6 +353,7 @@ public sealed class DedicatedServer : IDisposable
         {
             double now = watch.Elapsed.TotalSeconds;
             Update(now - last);
+            eachRound?.Invoke();
             last = now;
             if (now >= nextStatus)
             {
@@ -274,7 +371,7 @@ public sealed class DedicatedServer : IDisposable
     {
         foreach (var bot in _bots) bot.Network.Disconnect();
         RememberPlayers(); // Kicked players no longer count as joined, but may not have left yet either.
-        foreach (var player in Replication.Network.Players.ToList()) Replication.Network.Kick(player, "the server is shutting down");
+        foreach (var player in Replication.Network.Players.ToList()) Replication.Network.Kick(player, GoodbyeReason.Stopping, "the server is shutting down");
         var watch = Stopwatch.StartNew();
         while (watch.Elapsed.TotalSeconds < 0.3)
         {
@@ -282,6 +379,7 @@ public sealed class DedicatedServer : IDisposable
             Thread.Sleep(10);
         }
         SaveEdits();
+        _features.Stop();
         _log("[Server] Stopped.");
     }
 
@@ -289,6 +387,7 @@ public sealed class DedicatedServer : IDisposable
     {
         foreach (var bot in _bots) bot.Dispose();
         Replication.Dispose();
+        _botIdentity.Dispose();
         _session.Dispose();
     }
 }

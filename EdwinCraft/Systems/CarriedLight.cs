@@ -13,8 +13,12 @@ namespace EdwinCraft.Systems;
 /// </summary>
 /// <param name="others">Feet and held blocks of the other players, by id.</param>
 public sealed class CarriedLight(PlayerCharacter player, World world, BlockRegistry blocks, Renderer renderer,
-    Func<IEnumerable<(int Id, Vector3 Feet, ushort Held)>> others) : IGameSystem
+    Func<IEnumerable<(int Id, Vector3 Feet, ushort Held)>> others) : IGameFeature
 {
+    public static int Order => 160;
+
+    public static IGameSystem? Create(GameWorld game) => new CarriedLight(game.Player, game.World, game.Registry, game.Renderer, () => game.Characters.RemoteHands);
+
     /// <summary>Highest <c>lightEmission</c> of a block.</summary>
     private const float MaxEmission = 15;
     /// <summary>How fast the light comes and goes, in full brightness per second: a change of block takes a moment.</summary>
@@ -43,7 +47,7 @@ public sealed class CarriedLight(PlayerCharacter player, World world, BlockRegis
 
     public void Update(float seconds)
     {
-        _strength = Fade(_strength, Emission(player.HeldBlockId), seconds);
+        _strength = Fade(_strength, Emission(player.SelectedBlockId), seconds);
         var gone = _others.Keys.ToHashSet();
         foreach (var (id, feet, held) in others())
         {

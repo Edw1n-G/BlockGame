@@ -21,9 +21,6 @@ internal sealed class Minimap
     public const int ScanAbove = 24;
     private const double RebuildSeconds = 0.4;
 
-    /// <summary>Toggled with M; not saved.</summary>
-    public static bool Visible { get; set; } = true;
-
     private TextureHandle? _texture;
     private readonly System.Diagnostics.Stopwatch _clock = new();
     private (byte R, byte G, byte B)[]? _colors;
@@ -32,7 +29,6 @@ internal sealed class Minimap
 
     public void Draw(Context ctx, World world, BlockRegistry registry, System.Numerics.Vector3 eye, System.Numerics.Vector3 front)
     {
-        if (!Visible) return;
         if (_pending is { IsCompleted: true } done)
         {
             _pending = null;
@@ -47,9 +43,9 @@ internal sealed class Minimap
         if (_texture is not { } texture) return;
 
         var screen = ctx.ContentRect;
-        var rect = Rect.FromMinSize(new EPos2(screen.Max.X - DisplaySize - 12, screen.Min.Y + 12), new EVec2(DisplaySize, DisplaySize));
+        var rect = UiTheme.RectAt(UiTheme.Look.Places.Minimap, screen, new EVec2(DisplaySize, DisplaySize));
         var painter = ctx.LayerPainter(new LayerId(Order.Background, new Id("minimap")));
-        painter.Rect(rect.Expand(3), CornerRadius.Same(2), Color32.FromBlackAlpha(170), new Stroke(1, Color32.FromGray(90)), StrokeKind.Outside);
+        painter.Add(UiSkin.Framed(rect.Expand(3 * UiTheme.Look.Pixel)));
         painter.Image(Egui.Load.SizedTexture.FromHandle(texture).Id, rect, Rect.FromTwoPos(new EPos2(0, 0), new EPos2(1, 1)), Color32.White);
 
         // The player is the centre pixel; the arrow follows the horizontal view direction (x right, z down = south).
@@ -57,8 +53,8 @@ internal sealed class Minimap
         var dir = new System.Numerics.Vector2(front.X, front.Z);
         if (dir.LengthSquared() > 1e-6f) dir = System.Numerics.Vector2.Normalize(dir) * 12;
         painter.Arrow(center - new EVec2(dir.X * 0.5f, dir.Y * 0.5f), new EVec2(dir.X, dir.Y), new Stroke(3, Color32.FromBlackAlpha(200)));
-        painter.Arrow(center - new EVec2(dir.X * 0.5f, dir.Y * 0.5f), new EVec2(dir.X, dir.Y), new Stroke(1.5f, Color32.FromRgb(255, 220, 80)));
-        painter.Text(new EPos2(center.X, rect.Min.Y + 2), Align2.CenterTop, "N", new FontId(12, new FontFamily.Proportional()), Color32.FromGray(230));
+        painter.Arrow(center - new EVec2(dir.X * 0.5f, dir.Y * 0.5f), new EVec2(dir.X, dir.Y), new Stroke(1.5f, UiTheme.Text));
+        UiTheme.PaintText(painter, new EPos2(center.X, rect.Min.Y + 1), Align2.CenterTop, PlaceTexts.Point(0), UiTheme.BodyFont, UiTheme.Text);
     }
 
     // Block reads are thread-safe (meshing reads the same chunks on workers); unloaded columns stay transparent.

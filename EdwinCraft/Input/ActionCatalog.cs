@@ -1,10 +1,12 @@
+using System.Text.Json;
+using EdwinCraft.Core.Content.Mods;
 using Silk.NET.Input;
 using static EdwinCraft.Core.Content.UiText;
 
 namespace EdwinCraft.Input;
 
 /// <summary>Groups for the control lists.</summary>
-public enum ActionCategory { Movement, Blocks, View, Window, Development }
+public enum ActionCategory { Movement, Blocks, View, Window, Development, Mods }
 
 /// <summary>
 /// One action's default input, the text key of its label for the control lists (Content/Core/Text) and its category.
@@ -12,7 +14,11 @@ public enum ActionCategory { Movement, Blocks, View, Window, Development }
 /// same label share one row in the lists; <paramref name="Name"/> is then the text key that tells them apart.
 /// </summary>
 public sealed record ActionInfo(Actions Action, Key? Key, MouseButton? Mouse, string Label, ActionCategory Category, string? Hint = null,
-    string? Name = null);
+    string? Name = null)
+{
+    /// <summary>What the player's settings call it: "ToggleMinimap", or "my_mod:open" for the key of a mod.</summary>
+    public string Id { get; init; } = Action.ToString();
+}
 
 /// <summary>
 /// The single table of actions: <see cref="InputManager"/> takes its default bindings from it, and the start menu and
@@ -21,7 +27,7 @@ public sealed record ActionInfo(Actions Action, Key? Key, MouseButton? Mouse, st
 /// </summary>
 public static class ActionCatalog
 {
-    public static readonly IReadOnlyList<ActionInfo> All =
+    private static readonly ActionInfo[] Own =
     [
         new(Actions.Forward, Key.W, null, "action.move", ActionCategory.Movement, Name: "action.move.forward"),
         new(Actions.Left, Key.A, null, "action.move", ActionCategory.Movement, Name: "action.move.left"),
@@ -44,11 +50,16 @@ public static class ActionCatalog
         new(Actions.HotbarSlot8, Key.Number8, null, "action.hotbar", ActionCategory.Blocks, "hint.wheel", "action.hotbar.slot"),
         new(Actions.HotbarSlot9, Key.Number9, null, "action.hotbar", ActionCategory.Blocks, "hint.wheel", "action.hotbar.slot"),
         new(Actions.ToggleCrafting, Key.E, null, "action.crafting", ActionCategory.Blocks),
+        new(Actions.ToggleInventory, Key.I, null, "action.inventory", ActionCategory.Blocks),
+        new(Actions.ToggleGoals, Key.J, null, "action.goals", ActionCategory.View),
+        new(Actions.TogglePlaces, Key.O, null, "action.places", ActionCategory.View),
         new(Actions.ToggleMinimap, Key.M, null, "action.minimap", ActionCategory.View),
         new(Actions.Zoom, Key.C, null, "action.zoom", ActionCategory.View, "hint.hold"),
         new(Actions.ToggleThirdPerson, Key.F5, null, "action.third_person", ActionCategory.View),
         new(Actions.Screenshot, Key.F2, null, "action.screenshot", ActionCategory.View),
         new(Actions.ToggleDebugUi, Key.F3, null, "action.debug_ui", ActionCategory.View),
+        new(Actions.OpenChat, Key.T, null, "action.chat", ActionCategory.Window),
+        new(Actions.ShowPlayers, Key.P, null, "action.players", ActionCategory.Window, "hint.hold"),
         new(Actions.ToggleMouseLock, Key.F, null, "action.mouse_lock", ActionCategory.Window),
         new(Actions.Close, Key.Escape, null, "action.pause", ActionCategory.Window),
         new(Actions.Fullscreen, Key.F11, null, "action.fullscreen", ActionCategory.Window),
@@ -61,6 +72,50 @@ public static class ActionCatalog
         new(Actions.StartNodeEditor, Key.F7, null, "action.start_node_editor", ActionCategory.Development),
         new(Actions.CopyNodeTree, Key.F8, null, "action.copy_node_tree", ActionCategory.Development),
     ];
+
+    // Mods' actions get numbers behind those of the enum. A name keeps its number, whatever is loaded later.
+    private const int FirstOfMods = 1000;
+    private static readonly List<string> ModNames = [];
+
+    /// <summary>
+    /// The actions of the game and, behind them, those of the mods in use. Static because it follows the content of the
+    /// process (<see cref="ContentFolders"/>); what a player binds them to is in <see cref="KeyBindings"/>.
+    /// </summary>
+    public static IReadOnlyList<ActionInfo> All { get; private set; } = Own;
+
+    /// <summary>The action the settings call so; null when there is none.</summary>
+    public static ActionInfo? Find(string id) => All.FirstOrDefault(info => info.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+
+    private sealed record KeyFile(string? Key, string Label);
+
+    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true, ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
+
+    /// <summary>
+    /// Takes the actions from the mods' <c>Keys/keys.json</c>: name to default key (a name of <see cref="Silk.NET.Input.Key"/>, or none) and
+    /// the text key of its label. Afterwards the bindings must be read again (<see cref="KeyBindings.Reload"/>).
+    /// </summary>
+    public static void UseMods(ContentSet content) => All = Read(content);
+
+    internal static IReadOnlyList<ActionInfo> Read(ContentSet content)
+    {
+        var all = Own.ToList();
+        foreach (var file in content.Files("Keys"))
+        {
+            try
+            {
+                foreach (var (name, key) in file.Read(text => JsonSerializer.Deserialize<Dictionary<string, KeyFile>>(text, JsonOptions)) ?? [])
+                {
+                    string id = $"{file.Namespace}:{name}";
+                    Key? usual = Enum.TryParse<Key>(key.Key, ignoreCase: true, out var found) && Enum.IsDefined(found) && found != Key.Unknown ? found : null;
+                    if (usual == null && key.Key != null) Console.Error.WriteLine($"[Mods] {id}: there is no key '{key.Key}'");
+                    if (!ModNames.Contains(id)) ModNames.Add(id);
+                    all.Add(new((Actions)(FirstOfMods + ModNames.IndexOf(id)), usual, null, key.Label ?? id, ActionCategory.Mods) { Id = id });
+                }
+            }
+            catch (InvalidDataException e) { Console.Error.WriteLine($"[Mods] {file.Namespace}: {e.Message}"); }
+        }
+        return all;
+    }
 
     /// <summary>The action's own name, also where several actions share a label ("Block wählen 3").</summary>
     public static string NameOf(ActionInfo info) => info.Name is { } name ? T(name, info.Action - Actions.HotbarSlot1 + 1) : T(info.Label);

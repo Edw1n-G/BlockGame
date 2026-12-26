@@ -20,12 +20,15 @@ out vec3 fragUv;
 flat out float fragNear;
 flat out float fragFar;
 out float fragHorizontalDistance;
+flat out float fragSun;
+
+#include "sun_shadow.glsl"
 
 const vec2 corners[6] = vec2[6](vec2(0, 0), vec2(1, 0), vec2(1, 1), vec2(0, 0), vec2(1, 1), vec2(0, 1));
 
 void main()
 {
-    uvec2 plant = plants[gl_BaseInstance + gl_InstanceID];
+    uvec2 plant = plants[gl_InstanceIndex];
     vec3 cell = vec3(plant.x & 255u, (plant.x >> 8) & 255u, (plant.x >> 16) & 255u);
     uint picture = plant.x >> 24;
     float height = float(plant.y & 65535u) / 256.0;
@@ -41,6 +44,7 @@ void main()
         gl_Position = vec4(0.0, 0.0, 0.0, -1.0); // Outside the clip volume.
         fragUv = vec3(0.0);
         fragHorizontalDistance = 0.0;
+        fragSun = 1.0;
         return;
     }
 
@@ -60,6 +64,8 @@ void main()
     // taken from a point nearer to the camera, so that ground does not swallow it.
     vec4 pulled = uProjection * uViewRotation * vec4(p * (1.0 - uDepthPull), 1.0);
     gl_Position.z = pulled.z / pulled.w * gl_Position.w;
-    fragUv = vec3(corner, float(picture));
+    fragUv = vec3(corner.x, 1.0 - corner.y, float(picture)); // the pictures' first row is their top
     fragHorizontalDistance = length(p.xz);
+    // One ray from the tip for the whole plant: only the corners that triangles start with pass theirs on.
+    fragSun = gl_VertexID % 3 == 0 ? sunAt(base + vec3(0.0, height, 0.0), SHADOW_OF_WORLD) : 1.0;
 }

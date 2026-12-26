@@ -3,7 +3,9 @@ using System.Runtime.InteropServices;
 using EdwinCraft.Core.Characters;
 using EdwinCraft.Core.Vegetation;
 using EdwinCraft.Graphics;
+using EdwinCraft.Graphics.Vulkan;
 using EdwinCraft.Player;
+using Silk.NET.Vulkan;
 
 namespace EdwinCraft.Tests;
 
@@ -90,10 +92,10 @@ public class ObjectCullingTests
         Assert.Equal(12, (int)Marshal.OffsetOf<OcclusionBox>("<DepthPull>k__BackingField"));
         Assert.Equal(16, (int)Marshal.OffsetOf<OcclusionBox>("<High>k__BackingField"));
         // occlusion.comp clears the second word of either command.
-        Assert.Equal(16, Marshal.SizeOf<DrawArraysIndirectCommand>());
-        Assert.Equal(20, Marshal.SizeOf<DrawElementsIndirectCommand>());
-        Assert.Equal(4, (int)Marshal.OffsetOf<DrawArraysIndirectCommand>("InstanceCount"));
-        Assert.Equal(4, (int)Marshal.OffsetOf<DrawElementsIndirectCommand>("InstanceCount"));
+        Assert.Equal(16, Marshal.SizeOf<DrawIndirectCommand>());
+        Assert.Equal(20, Marshal.SizeOf<DrawIndexedIndirectCommand>());
+        Assert.Equal(4, (int)Marshal.OffsetOf<DrawIndirectCommand>("InstanceCount"));
+        Assert.Equal(4, (int)Marshal.OffsetOf<DrawIndexedIndirectCommand>("InstanceCount"));
     }
 
     [Theory]
@@ -101,7 +103,7 @@ public class ObjectCullingTests
     [InlineData("occlusion.comp")]
     public void OcclusionShaders_IncludeTheSharedTest(string file)
     {
-        string source = Shader.ReadSource(Path.Combine(AppContext.BaseDirectory, "Graphics", "Shader", file));
+        string source = Shader.ReadSource(Shader.PathOf(file));
         Assert.DoesNotContain("#include", source);
         Assert.StartsWith("#version", source);
         Assert.Contains("bool isUnoccluded(vec3 low, vec3 high, float depthPull)", source);

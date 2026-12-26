@@ -7,7 +7,8 @@ namespace EdwinCraft.Core.Terrain.Persistence;
 /// <c>world.json</c> in a world's save folder: everything that shapes the world's terrain and its shared state, so a
 /// world always reopens the way it was created, whatever the start menu shows now. The folder name (seed plus a hash
 /// of the graph) only finds the world; this file describes it. Worlds saved before the file existed get one, from the
-/// settings of the session that opens them, on their next save.
+/// settings of the session that opens them, on their next save. What later versions add to the generator is not in it:
+/// every world gets it wherever nobody has built.
 /// </summary>
 public sealed record WorldManifest
 {
@@ -16,6 +17,8 @@ public sealed record WorldManifest
     public const int CurrentVersion = 1;
 
     public int Version { get; init; } = CurrentVersion;
+    /// <summary>What the player calls the world; null for no name.</summary>
+    public string? Name { get; init; }
     public int Seed { get; init; }
     /// <summary>The full encoded FastNoise2 node tree (the folder name only holds its hash).</summary>
     public string Worldtype { get; init; } = "";
@@ -23,17 +26,15 @@ public sealed record WorldManifest
     /// <summary>Planet world: crossing the border leads to the opposite side.</summary>
     public bool WrapWorld { get; init; }
     public bool Trees { get; init; }
-    /// <summary>Mesh trees that grow and can be felled instead of block trees; null in worlds made before them, which get them too (their unedited chunks are generated again without block trees).</summary>
-    public bool? NaturalTrees { get; init; }
     public bool Caves { get; init; }
-    /// <summary>Ore veins; missing (null) in worlds made before ores existed, which stay without them.</summary>
-    public bool? Ores { get; init; }
-    /// <summary>Lava in deep caves; null in worlds made before lava existed, which stay without it.</summary>
-    public bool? Lava { get; init; }
-    /// <summary>Houses and ruins; null in worlds made before they existed, which stay without them.</summary>
-    public bool? Structures { get; init; }
     public bool Biomes { get; init; }
     public bool Water { get; init; }
+    /// <summary>Whether players may fly; null in worlds made before one could choose, where they may.</summary>
+    public bool? CanFly { get; init; }
+    /// <summary>Null in worlds made before one could choose, which are normal.</summary>
+    public Difficulty? Difficulty { get; init; }
+    /// <summary>Whether players get hungry; null in worlds made before one could choose, where they do.</summary>
+    public bool? Hunger { get; init; }
     /// <summary>World time of day (see DayCycle), shared by everyone in the world.</summary>
     public float? TimeOfDay { get; init; }
     /// <summary>Seconds on the weather clock, so rain continues where it stopped.</summary>
@@ -48,13 +49,12 @@ public sealed record WorldManifest
         MapSize = settings.MapSize,
         WrapWorld = settings.WrapWorld,
         Trees = settings.Trees,
-        NaturalTrees = settings.NaturalTrees,
         Caves = settings.Caves,
-        Ores = settings.Ores,
-        Lava = settings.Lava,
-        Structures = settings.Structures,
         Biomes = settings.Biomes,
         Water = settings.Water,
+        CanFly = settings.CanFly,
+        Difficulty = settings.Difficulty,
+        Hunger = settings.Hunger,
         TimeOfDay = timeOfDay,
         WeatherSeconds = weatherSeconds,
         CreatedUtc = createdUtc ?? DateTime.UtcNow
@@ -69,25 +69,31 @@ public sealed record WorldManifest
         if (MapSize > 0) settings.SetMapSize(MapSize);
         settings.WrapWorld = WrapWorld;
         settings.Trees = Trees;
-        settings.NaturalTrees = NaturalTrees ?? true;
         settings.Caves = Caves;
-        settings.Ores = Ores ?? false;
-        settings.Lava = Lava ?? false;
-        settings.Structures = Structures ?? false;
         settings.Biomes = Biomes;
         settings.Water = Water;
+        settings.CanFly = CanFly ?? true;
+        settings.Difficulty = Difficulty is { } known && Enum.IsDefined(known) ? known : Settings.Difficulty.Normal;
+        settings.Hunger = Hunger ?? true;
     }
 
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
-    /// <summary>Loads the manifest, or null when it is missing, unreadable or from a newer format.</summary>
+    /// <summary>Loads the manifest, or null when it and the version before it are missing, unreadable or from a newer format.</summary>
     public static WorldManifest? TryLoad(string worldDirectory)
     {
         try
         {
-            string path = Path.Combine(worldDirectory, FileName);
-            if (!File.Exists(path)) return null;
-            var manifest = JsonSerializer.Deserialize<WorldManifest>(File.ReadAllText(path), Options);
+            return SafeFile.Read(Path.Combine(worldDirectory, FileName), Read);
+        }
+        catch (InvalidDataException)
+        {
+            return null;
+        }
+
+        static WorldManifest? Read(Stream stream)
+        {
+            var manifest = JsonSerializer.Deserialize<WorldManifest>(stream, Options);
             if (manifest == null || manifest.Version > CurrentVersion) return null;
             return manifest with
             {
@@ -95,22 +101,15 @@ public sealed record WorldManifest
                 WeatherSeconds = manifest.WeatherSeconds is { } w && double.IsFinite(w) && w >= 0 ? w : null
             };
         }
-        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
-        {
-            return null;
-        }
     }
 
-    /// <summary>Writes the manifest atomically (temporary file, then move). Returns false on I/O failure.</summary>
+    /// <summary>Writes the manifest safely (see <see cref="SafeFile"/>). Returns false on I/O failure.</summary>
     public bool TrySave(string worldDirectory)
     {
         try
         {
             Directory.CreateDirectory(worldDirectory);
-            string path = Path.Combine(worldDirectory, FileName);
-            string temp = path + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(this, Options));
-            File.Move(temp, path, overwrite: true);
+            SafeFile.Write(Path.Combine(worldDirectory, FileName), stream => JsonSerializer.Serialize(stream, this, Options));
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

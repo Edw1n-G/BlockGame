@@ -1,0 +1,21 @@
+{
+  "name": "Dough",
+  "tags": [
+    "tag:block",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.1,
+    "isSolid": false,
+    "isTransparent": true,
+    "small": true,
+    "falls": true,
+    "becomes": { "block": "core:bread", "seconds": 20, "over": "tag:heat" },
+    "sound": "snow"
+  },
+  "textures": {
+    "top": "core:dough_top",
+    "bottom": "core:dough",
+    "sides": "core:dough"
+  }
+}

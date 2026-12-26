@@ -7,7 +7,7 @@ namespace EdwinCraft.Networking;
 public static class Protocol
 {
     /// <summary>Raised whenever a packet layout or meaning changes.</summary>
-    public const ushort Version = 9;
+    public const ushort Version = 22;
 
     /// <summary>Transport connection key: filters out stray traffic before the handshake. Not a password.</summary>
     public const string ConnectionKey = "EdwinCraft";
@@ -21,6 +21,10 @@ public static class Protocol
     public const int MaxWorldGraphLength = 16 * 1024;
     /// <summary>Longest free-text detail (reject and goodbye reasons).</summary>
     public const int MaxDetailLength = 256;
+    /// <summary>Longest list of mods in a hello, in characters.</summary>
+    public const int MaxModsLength = 16 * 1024;
+    /// <summary>Longest chat line in characters.</summary>
+    public const int MaxChatLength = 200;
     /// <summary>Most movement commands in one input batch (the recent history is repeated against loss).</summary>
     public const int MaxCommandsPerBatch = 32;
     /// <summary>Most players in one snapshot.</summary>
@@ -33,10 +37,15 @@ public static class Protocol
     /// <summary>Most kinds of blocks in one list of a chest packet.</summary>
     public const int MaxChestItems = 4096;
 
+    /// <summary>Most inventory slots a player can have on the wire.</summary>
+    public const int MaxStacks = 1024;
+
     /// <summary>Most NPCs in one snapshot: a sequenced message is never split, so it has to fit one datagram.</summary>
     public const int MaxNpcsPerSnapshot = 44;
     /// <summary>Most NPC kinds a server may name, and the longest name.</summary>
     public const int MaxNpcKinds = 255, MaxKindNameLength = 64;
+    /// <summary>Most residents in one <see cref="PacketId.NpcHomes"/> packet.</summary>
+    public const int MaxNpcHomes = 64;
 
     /// <summary>Channel 0, reliable ordered: handshake, player lifecycle, view and subscription control.</summary>
     public const byte ControlChannel = 0;
@@ -57,7 +66,7 @@ public static class Protocol
         PacketId.InputBatch or PacketId.PlayerSnapshot => (PlayerChannel, Delivery.Sequenced),
         PacketId.NpcSnapshot => (NpcChannel, Delivery.Sequenced),
         PacketId.BlockEdits or PacketId.BlockChanges or PacketId.TreeEdits or PacketId.TreeChanges
-            or PacketId.ChestMove or PacketId.ChestContents => (WorldChannel, Delivery.ReliableOrdered),
+            or PacketId.ChestMove or PacketId.ChestContents or PacketId.TreeHistoryEdits or PacketId.TreeHistory => (WorldChannel, Delivery.ReliableOrdered),
         _ => (ControlChannel, Delivery.ReliableOrdered),
     };
 }
@@ -70,6 +79,8 @@ public enum PacketId : byte
     Reject = 3,
     Ready = 4,
     Goodbye = 5,
+    Challenge = 6,
+    Proof = 7,
     InputBatch = 16,
     PlayerSnapshot = 17,
     BlockEdits = 32,
@@ -78,13 +89,21 @@ public enum PacketId : byte
     TreeChanges = 35,
     ChestMove = 36,
     ChestContents = 37,
+    TreeHistoryEdits = 38,
+    TreeHistory = 39,
     Hit = 48,
     PlayerHit = 49,
     NpcHit = 50,
     NpcHurt = 51,
     NpcKinds = 52,
     NpcSnapshot = 53,
+    NpcFeed = 54,
+    NpcHomes = 55,
     WorldClock = 64,
     Sleep = 65,
     Respawn = 66,
+    ChatSay = 80,
+    ChatLine = 81,
+    PlayerList = 82,
+    Belongings = 96,
 }

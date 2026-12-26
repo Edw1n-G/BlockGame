@@ -8,13 +8,13 @@ public class JobScheduler
     private enum State { Created, Running, Stopping, Stopped }
     private readonly object _gate = new();
     private readonly Queue<IJob>[] _queues = [new(), new(), new(), new()];
-    // Non-critical work gets 8:4:1 dispatch opportunities per cycle; empty slots are skipped.
+    // Non-critical work gets 8:4:3 dispatch opportunities per cycle; empty slots are skipped.
     private static readonly JobPriority[] ServiceOrder =
     [
         JobPriority.Interactive, JobPriority.Interactive, JobPriority.Interactive, JobPriority.Interactive,
         JobPriority.Interactive, JobPriority.Interactive, JobPriority.Interactive, JobPriority.Interactive,
         JobPriority.Streaming, JobPriority.Streaming, JobPriority.Streaming, JobPriority.Streaming,
-        JobPriority.Background
+        JobPriority.Background, JobPriority.Background, JobPriority.Background
     ];
     private int _serviceSlot;
     private readonly List<Thread> _workers = new();
@@ -48,7 +48,12 @@ public class JobScheduler
             _state = State.Running;
             for (int i = 0; i < workerCount; i++)
             {
-                var worker = new Thread(WorkerLoop) { IsBackground = true, Name = $"Chunk worker {i}" };
+                var worker = new Thread(WorkerLoop)
+                {
+                    IsBackground = true, Name = $"Chunk worker {i}",
+                    // With a worker on nearly every core, drawing still goes first.
+                    Priority = ThreadPriority.BelowNormal
+                };
                 _workers.Add(worker);
                 worker.Start();
             }

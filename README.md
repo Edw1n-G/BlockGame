@@ -3,7 +3,7 @@
 Voxel terrain engine in C#/.NET 10 with streaming chunks, ambient occlusion and an Egui UI.
 
 Build/run requirements: the SDK pinned in `global.json`, Windows or Linux x64,
-and OpenGL 4.6 core for the game. Platform-native FastNoise2 1.1.1 (`903c1f2`)
+and Vulkan 1.3 for the game. Platform-native FastNoise2 1.1.1 (`903c1f2`)
 libraries are included under `native/` and copied automatically; Linux also needs
 its C/C++ runtime. See [architecture and native provenance](Documentation.md).
 
@@ -14,6 +14,8 @@ dotnet test --solution EdwinCraft.sln -c Release
 dotnet run --project EdwinCraft.Benchmarks -c Release -- cpu run --mode Smoke --output artifacts/smoke
 dotnet run --project EdwinCraft.Server -c Release -- --port 25570 --seed 1 --bots 2   # headless server (multiplayer groundwork)
 ```
+
+Mods are folders with a `mod.json`; see [how to make one](docs/mods.md).
 
 PowerShell users can use `./bench.ps1 cpu run ...`. The [benchmarking guide](docs/benchmarking.md)
 defines measurement, comparison and baseline rules; [history](docs/benchmark-history.md)

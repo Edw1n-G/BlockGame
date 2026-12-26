@@ -1,0 +1,21 @@
+{
+  "name": "Honey Cake",
+  "tags": [
+    "tag:block",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.1,
+    "isSolid": false,
+    "isTransparent": true,
+    "small": true,
+    "falls": true,
+    "food": 16,
+    "sound": "leaves"
+  },
+  "textures": {
+    "top": "core:honey_cake_top",
+    "bottom": "core:honey_cake",
+    "sides": "core:honey_cake"
+  }
+}

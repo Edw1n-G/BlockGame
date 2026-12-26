@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.Intrinsics;
 using static EdwinCraft.Core.Terrain.Generation.Noise.NoiseMath;
 
@@ -8,6 +9,12 @@ internal sealed class ValueField(float scaleX, float scaleY, float scaleZ, float
 {
     private readonly float _frequency = 1f / featureScale;
     private readonly OutputRange _range = new(min, max, -ValueBounds, ValueBounds);
+
+    // More than the built-in terrain has on the coarsest level.
+    private const float MostCorners = 1 << 20;
+
+    /// <summary>See <see cref="TerrainNoise.Fits"/>.</summary>
+    public bool Fits(Vector3 size) => TerrainNoise.AtMost(MostCorners, size, new Vector3(scaleX, scaleY, scaleZ) * _frequency);
 
     public sealed class Buffers
     {

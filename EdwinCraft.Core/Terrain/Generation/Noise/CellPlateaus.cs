@@ -62,6 +62,13 @@ internal sealed class CellPlateaus(float featureScale, int seedOffset, Slope slo
     // Up to this step samples lie so close that many share a box.
     private const int BoxedStep = 2;
 
+    // Boxes hold up to 27 points each; without them the cells are only counted.
+    private const float MostBoxes = 1 << 14, MostCells = 1 << 30;
+
+    /// <summary>See <see cref="TerrainNoise.Fits"/>.</summary>
+    public bool Fits(Vector3 size, int step) =>
+        step <= BoxedStep ? TerrainNoise.AtMost(MostBoxes, size, new(_frequency * 2)) : TerrainNoise.AtMost(MostCells, size, new(_frequency));
+
     /// <summary>Begins with another grid, and tells what the values can be at each sample.</summary>
     public void Bounds(in SampleGrid grid, int seed, float[] low, float[] high, Buffers b)
     {

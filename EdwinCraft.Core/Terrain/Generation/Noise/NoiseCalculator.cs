@@ -101,9 +101,10 @@ public class NoiseCalculator : IDisposable
         if (stepSize < 1) stepSize = 1;
 
         int seed = _customSeed ?? _settings?.Seed ?? 1;
-        if (_terrain is { } terrain)
+        var grid = new SampleGrid(startX, startY, startZ, sizeX, sizeY, sizeZ, stepSize);
+        if (_terrain is { } terrain && terrain.Fits(grid))
         {
-            terrain.Fill(noiseOutput, new(startX, startY, startZ, sizeX, sizeY, sizeZ, stepSize), seed, use);
+            terrain.Fill(noiseOutput, grid, seed, use);
             return;
         }
         _Node!.GenUniformGrid3D(

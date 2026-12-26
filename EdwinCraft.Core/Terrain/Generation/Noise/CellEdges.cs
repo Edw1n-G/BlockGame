@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
 using static EdwinCraft.Core.Terrain.Generation.Noise.NoiseMath;
@@ -19,7 +20,14 @@ internal sealed class CellEdges(float featureScale, int seedOffset, float min, f
     // A little more than rounding can change a distance by.
     private const float Tolerance = 1e-5f;
 
+    private const float MostPoints = 1 << 16;
+
     public OutputRange Range => _range;
+
+    /// <summary>See <see cref="TerrainNoise.Fits"/>.</summary>
+    /// <param name="alongAxes">Whether the samples lie on a grid along the axes; the shifts and sizes of others take no room.</param>
+    public bool Fits(Vector3 extent, bool alongAxes) =>
+        TerrainNoise.AtMost(MostPoints, extent, new(_frequency)) && (!alongAxes || shift.Fits(extent) && size.Fits(extent));
 
     /// <summary>The points of cells, moved by a shift noise and with distances stretched by a size noise.</summary>
     internal sealed class Points

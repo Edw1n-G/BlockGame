@@ -62,30 +62,30 @@ internal sealed class TerrainNoise
     {
         Expect(tree, Kind.MinSmooth);
         var lookup = Expect(tree.Sources[0], Kind.CellularLookup);
-        _smoothness = Number(tree, 1, 0.1f);
+        _smoothness = Scale(Number(tree, 1, 0.1f));
 
         // Plateaus: slope - simplex at the points.
         Require(lookup.Int(2, 1) == 1 && Number(lookup, 1, 1) == 1 && Number(lookup, 2, 0) == 0);
         var difference = Expect(lookup.Sources[0], Kind.Subtract);
         var gradient = Expect(difference.InputAt(0, 0).Node, Kind.Gradient);
         var simplex = Expect(difference.InputAt(1, 0).Node, Kind.Simplex);
-        _plateaus = new(lookup.Float(0, 100), lookup.Int(1, 0),
+        _plateaus = new(Scale(lookup.Float(0, 100)), lookup.Int(1, 0),
             new(new(gradient.Float(0, 0), gradient.Float(1, 0), gradient.Float(2, 0)), new(Number(gradient, 0, 0), Number(gradient, 1, 0), Number(gradient, 2, 0))),
-            new(simplex.Float(0, 100), simplex.Int(1, 0), simplex.Float(2, -1), simplex.Float(3, 1)));
+            new(Scale(simplex.Float(0, 100)), simplex.Int(1, 0), simplex.Float(2, -1), simplex.Float(3, 1)));
 
         var rest = Expect(tree.InputAt(0, 0).Node, Kind.Subtract);
         var product = Expect(rest.InputAt(0, 0).Node, Kind.Multiply);
         _roughnessFactor = Number(product, 0, 0);
         var octaves = Expect(product.Sources[0], Kind.FractalFBm);
         var perlin = Expect(octaves.Sources[0], Kind.Perlin);
-        _roughness = new(perlin.Float(0, 100), perlin.Int(1, 0), perlin.Float(2, -1), perlin.Float(3, 1),
+        _roughness = new(Scale(perlin.Float(0, 100)), perlin.Int(1, 0), perlin.Float(2, -1), perlin.Float(3, 1),
             octaves.Int(0, 3), octaves.Float(1, 2), Number(octaves, 0, 0.5f), Number(octaves, 1, 0));
 
         var (lowest, highest) = _roughness.Bounds;
         (_roughnessLow, _roughnessHigh) = (MathF.Min(lowest * _roughnessFactor, highest * _roughnessFactor), MathF.Max(lowest * _roughnessFactor, highest * _roughnessFactor));
 
         var both = Expect(rest.InputAt(1, 0).Node, Kind.MinSmooth);
-        _wallSmoothness = Number(both, 1, 0.1f);
+        _wallSmoothness = Scale(Number(both, 1, 0.1f));
         var turned = Expect(both.Sources[0], Kind.DomainRotatePlane);
         Require(turned.Int(0, 0) == 1);
         var seed = Expect(turned.Sources[0], Kind.SeedOffset);
@@ -93,20 +93,44 @@ internal sealed class TerrainNoise
         _turnedWalls = Walls(seed.Sources[0]);
         _walls = Walls(both.InputAt(0, 0).Node);
 
-        static CellEdges Walls(NodeTree? node)
+        CellEdges Walls(NodeTree? node)
         {
             node = Expect(node, Kind.CellularDistance);
             // Manhattan distance, nearest minus second nearest.
             Require(node.Int(4, 1) == 2 && node.Int(5, 0) == 0 && node.Int(6, 1) == 1 && node.Int(7, 0) == 2);
-            return new(node.Float(0, 100), node.Int(1, 0), node.Float(2, -1), node.Float(3, 1), Field(node.InputAt(1, 1).Node), Field(node.InputAt(2, 0).Node));
+            return new(Scale(node.Float(0, 100)), node.Int(1, 0), node.Float(2, -1), node.Float(3, 1), Field(node.InputAt(1, 1).Node), Field(node.InputAt(2, 0).Node));
         }
 
-        static ValueField Field(NodeTree? node)
+        ValueField Field(NodeTree? node)
         {
             var scale = Expect(node, Kind.DomainAxisScale);
             var value = Expect(scale.Sources[0], Kind.Value);
-            return new(scale.Float(0, 1), scale.Float(1, 1), scale.Float(2, 1), value.Float(0, 100), value.Int(1, 0), value.Float(2, -1), value.Float(3, 1));
+            return new(Scale(scale.Float(0, 1)), Scale(scale.Float(1, 1)), Scale(scale.Float(2, 1)), Scale(value.Float(0, 100)), value.Int(1, 0), value.Float(2, -1), value.Float(3, 1));
         }
+    }
+
+    // Zero and less turn a noise around or into nothing: FastNoise2 knows what to do then.
+    private static float Scale(float scale)
+    {
+        Require(scale > 0 && float.IsFinite(scale));
+        return scale;
+    }
+
+    /// <summary>
+    /// Whether the noises are coarse enough for a grid. They first work out all cells the grid lies in, and a live edit
+    /// can make these so small that they would take all memory.
+    /// </summary>
+    public bool Fits(in SampleGrid grid)
+    {
+        var size = new Vector3(grid.SizeX, grid.SizeY, grid.SizeZ) * grid.Step;
+        return _plateaus.Fits(size, grid.Step) && _walls.Fits(size, true) && _turnedWalls.Fits(new(size.Length()), false);
+    }
+
+    /// <summary>Whether there are at most so many cells in a grid, with those around it.</summary>
+    internal static bool AtMost(float most, Vector3 size, Vector3 cellsPerBlock)
+    {
+        var cells = size * cellsPerBlock + new Vector3(4);
+        return cells.X * cells.Y * cells.Z <= most;
     }
 
     private sealed class OtherShapeException : Exception;
@@ -126,7 +150,7 @@ internal sealed class TerrainNoise
         return value.Number;
     }
 
-    /// <summary>Null when the tree is built differently; its numbers may be any.</summary>
+    /// <summary>Null when the tree is built differently or a scale or smoothness in it is not positive; other numbers may be any.</summary>
     public static TerrainNoise? TryCreate(string encodedTree)
     {
         if (NodeTree.Decode(encodedTree) is not { } tree) return null;

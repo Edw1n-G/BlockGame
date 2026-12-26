@@ -44,6 +44,49 @@ public class TerrainNoiseTests
     [Fact]
     public void LeavesOtherGraphsToFastNoise() => Assert.Null(TerrainNoise.TryCreate("not a graph"));
 
+    // The built-in graph without the text's own shortening, so that single numbers can be changed like the Node Editor does.
+    private const string Plain =
+        "HAkMAAAApkEJFgIECKabRDsbAAAAPwQKBhDsUTi+GI/C9T0UAhYCFwkNCQgAAADwQAQD4XoUPwt7FC4/BAOPwnW8BAocCS4AAQAAAAklCQsAAAAlRBCPwvU9" +
+        "GGZmJsAgAgAAADgCAAAACiQIzczMPgkJAAAAPkIQH4XrPhjNzEw/DBIkCM3MzD4JCQAAADBCCAEAAAAQzczMvhgAAAA/JAL/CwAL7FE4PgwLAACAPwQ=";
+    private const int PlateauSize = 4, RoughnessFactor = 62, ShiftSize = 115, Smoothness = 171;
+
+    [Theory]
+    [InlineData(RoughnessFactor, -0.05f, true)]
+    [InlineData(PlateauSize, 40, true)]
+    [InlineData(PlateauSize, 0.2f, true)]
+    [InlineData(ShiftSize, 0.05f, true)]
+    [InlineData(PlateauSize, -20, false)]
+    [InlineData(ShiftSize, 0, false)]
+    [InlineData(ShiftSize, -47.5f, false)]
+    [InlineData(Smoothness, 0, false)]
+    public void LiveEditsOfNumbersGiveWhatFastNoiseGives(int at, float number, bool ownNoise)
+    {
+        byte[] bytes = Convert.FromBase64String(Plain);
+        BitConverter.GetBytes(number).CopyTo(bytes, at);
+        string tree = Convert.ToBase64String(bytes);
+        Assert.Equal(ownNoise, TerrainNoise.TryCreate(tree) != null);
+
+        using var calculator = new NoiseCalculator(new GameSettings { Seed = 1 });
+        Assert.True(calculator.TrySetNodeTree(tree));
+        using var node = FastNoise.FromEncodedNodeTree(tree)!;
+        foreach (int step in (int[])[1, 16])
+        {
+            var native = new float[Count];
+            node.GenUniformGrid3D(native, -40, 0, 70, Size, Size, Size, step, step, step, 1);
+            float[] own = calculator.GetNoiseValues(-40, 0, 70, Size, Size, Size, step);
+            int different = Enumerable.Range(0, Count).Count(i => !(MathF.Abs(native[i] - own[i]) <= 0.01f) && !(float.IsNaN(native[i]) && float.IsNaN(own[i])));
+            Assert.InRange(different, 0, Count / 1000);
+        }
+    }
+
+    /// <summary>Falling back to FastNoise2 is only for edited graphs: the built-in one fits on every level.</summary>
+    [Fact]
+    public void TheBuiltInGraphFitsOnEveryLevel()
+    {
+        var noise = TerrainNoise.TryCreate(GameSettings.DefaultWorldtype)!;
+        for (int step = 1; step <= 256; step *= 2) Assert.True(noise.Fits(new(0, 0, 0, Size + 1, Size + 1, Size + 1, step)));
+    }
+
     private static float[] Fill(int x, int y, int z, int step, DensityUse use)
     {
         var field = new float[Count];

@@ -254,7 +254,6 @@ public class Game : IStates, IGameHost
         _inputManager.SetActionBindings(Actions.ToggleWireframe, () => _playerRenderer.Wireframe = !_playerRenderer.Wireframe);
         _inputManager.SetActionBindings(Actions.ToggleChunkBorders, () => _playerRenderer.ChunkBorders = !_playerRenderer.ChunkBorders);
         _inputManager.SetActionBindings(Actions.ToggleLodColors, () => _playerRenderer.LodColors = !_playerRenderer.LodColors);
-        _inputManager.SetActionBindings(Actions.ToggleMinimap, () => _app.Overlays.Minimap = !_app.Overlays.Minimap);
         _inputManager.SetActionBindings(Actions.ToggleCrafting, ToggleCrafting);
         _inputManager.SetActionBindings(Actions.OpenChat, OpenChat);
         _inputManager.SetActionBindings(Actions.ToggleInventory, ToggleInventory);

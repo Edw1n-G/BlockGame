@@ -1,0 +1,13 @@
+{
+  "name": "Ink",
+  "tags": [
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    // Draws the lines of a map, see Map/paints.json.
+    "carriedOnly": true
+  },
+  "textures": {
+    "sides": "core:ink"
+  }
+}

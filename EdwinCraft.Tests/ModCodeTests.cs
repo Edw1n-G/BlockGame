@@ -89,8 +89,8 @@ public sealed class ModCodeTests : IDisposable
     public void KeysChosenForAModThatIsNotLoadedAreKept()
     {
         var bindings = new KeyBindings();
-        bindings.Apply(new Dictionary<string, string> { ["gone:dance"] = "K", ["ToggleMinimap"] = "N", ["Nonsense"] = "L" });
-        Assert.Equal(new Dictionary<string, string> { ["gone:dance"] = "K", ["ToggleMinimap"] = "N" }, bindings.ToSettings());
+        bindings.Apply(new Dictionary<string, string> { ["gone:dance"] = "K", ["OpenMap"] = "N", ["Nonsense"] = "L" });
+        Assert.Equal(new Dictionary<string, string> { ["gone:dance"] = "K", ["OpenMap"] = "N" }, bindings.ToSettings());
     }
 
     private sealed class Host : IGameHost

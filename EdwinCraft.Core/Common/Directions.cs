@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace EdwinCraft.Core.Common;
 
-/// <summary>Horizontal directions in degrees: 0 is north (-Z), 90 is east (+X), as on the minimap.</summary>
+/// <summary>Horizontal directions in degrees: 0 is north (-Z), 90 is east (+X), as on the map.</summary>
 public static class Directions
 {
     /// <summary>The direction a horizontal vector points to, in [0, 360).</summary>

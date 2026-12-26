@@ -234,7 +234,6 @@ public class Renderer : IDisposable
         float far = FarPlaneFor(terrainEnd);
         _camera.farPlane = far;
         if (ViewCamera is { } view) view.farPlane = far;
-        _activeShader.SnapGrid = VertexSnapGrid;
         _activeShader.LodColors = LodColors;
         // Wrapped hourly so the float keeps its precision in long sessions (moving textures jump once an hour).
         _activeShader.AnimationTime = (float)(_cloudClock.Elapsed.TotalSeconds % 3600);
@@ -243,7 +242,7 @@ public class Renderer : IDisposable
         float time = TimeOfDay ?? 0.5f;
         var zenith = System.Numerics.Vector3.Lerp(DayCycle.ZenithColor(time) * (1 - RainDarkening * Math.Clamp(RainIntensity, 0, 1)), LightningSky, 0.5f * Lightning);
         // Seen from inside a fluid nothing mirrors the sky.
-        _light.Shine = settings.Shine && !settings.RetroLook && !CameraInWater && !CameraInLava;
+        _light.Shine = settings.Shine && !CameraInWater && !CameraInLava;
         _light.SunShine = SceneLight.SunShineAt(time, RainIntensity);
         _light.SunDirection = DayCycle.SunDirection(time);
         _light.SkyZenith = zenith;
@@ -292,7 +291,7 @@ public class Renderer : IDisposable
         _light.SetOn(_activeShader.Shader);
         // What hides terrain is seen from the player, so the debug views draw without it.
         LodCuller.Target? occlusion = ViewCamera != null || Wireframe ? null
-            : new(_activeShader.View * _activeShader.Projection, target.Width, target.Height, VertexSnapGrid);
+            : new(_activeShader.View * _activeShader.Projection, target.Width, target.Height);
         PartTimer?.Start(GpuPart.Terrain);
         using (_gpu.Measure("Terrain")) _meshes.Render(frustum, _camera.Position, occlusion, _activeShader.Shader, DrawState.World with { Wireframe = Wireframe });
         PartTimer?.Stop(GpuPart.Terrain);
@@ -374,9 +373,6 @@ public class Renderer : IDisposable
             MathF.Floor(position.X / ChunkData.ChunkSize),
             MathF.Floor(position.Y / ChunkData.ChunkSize),
             MathF.Floor(position.Z / ChunkData.ChunkSize)) * ChunkData.ChunkSize;
-
-    /// <summary>Terrain vertex snapping grid for the PS1 look (cells per half screen); zero is off.</summary>
-    public System.Numerics.Vector2 VertexSnapGrid { get; set; }
 
     /// <summary>How far the highlighted block has been mined (0..1); cracks are drawn on it while above 0.</summary>
     public float MiningProgress { get; set; }

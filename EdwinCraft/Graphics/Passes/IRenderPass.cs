@@ -33,9 +33,9 @@ public static class PassOrder
 
 /// <summary>
 /// What every pass needs about the frame being drawn: the view's camera, fog and light. <c>ViewerPosition</c> is the
-/// viewing camera (the debug camera while it is on); <c>ViewportHeight</c> is the scene height in pixels (240 with the
-/// PS1 look), <c>FramebufferHeight</c> the window's. <c>CullingFrustum</c> (absolute world coordinates) and
-/// <c>CullingPosition</c> belong to the player's camera also while the debug camera is on: passes cull with these, never
+/// viewing camera (the debug camera while it is on); <c>ViewportHeight</c> is the scene height in pixels (smaller
+/// than the window with a render scale below 100), <c>FramebufferHeight</c> the window's.
+/// <c>CullingFrustum</c> (absolute world coordinates) and <c>CullingPosition</c> belong to the player's camera also while the debug camera is on: passes cull with these, never
 /// with View and Projection, so the debug camera shows what the player's view keeps. In a wrap-around world test the copy
 /// nearest <c>CullingPosition</c>. <c>Occlusion</c> hides what lies behind the terrain; it is null when the frame has no
 /// occlusion culling, and set only while the viewer is the culling camera.

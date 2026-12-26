@@ -3,7 +3,6 @@
 uniform sampler2D uDepthPyramid;
 uniform mat4 uViewProjection; // relative to the culling camera, with y pointing down like the rows of the pyramid
 uniform vec2 uViewport;
-uniform vec2 uSnapMargin; // NDC distance the PS1 look may move a vertex
 
 // Whether some pixel of the box (relative to the culling camera) may lie in front of what is drawn. depthPull is the
 // share of its distance the object's depth is moved towards the camera (see fartree.vert), 0 for most.
@@ -24,8 +23,8 @@ bool isUnoccluded(vec3 low, vec3 high, float depthPull)
     }
     // One pixel of margin: multisampling covers pixels whose centers lie outside the box.
     ivec2 last = ivec2(uViewport) - 1;
-    ivec2 from = clamp(ivec2(floor(((ndcLow - uSnapMargin) * 0.5 + 0.5) * uViewport)) - 1, ivec2(0), last);
-    ivec2 to = clamp(ivec2(floor(((ndcHigh + uSnapMargin) * 0.5 + 0.5) * uViewport)) + 1, ivec2(0), last);
+    ivec2 from = clamp(ivec2(floor((ndcLow * 0.5 + 0.5) * uViewport)) - 1, ivec2(0), last);
+    ivec2 to = clamp(ivec2(floor((ndcHigh * 0.5 + 0.5) * uViewport)) + 1, ivec2(0), last);
     // The finest level where the rectangle spans at most 2x2 texels; level n has texels of 2^(n + 1) pixels.
     int level = max(0, findMSB(max(to.x - from.x, to.y - from.y)) - 1);
     while (any(greaterThan((to >> (level + 1)) - (from >> (level + 1)), ivec2(1)))) level++;

@@ -31,7 +31,6 @@ uniform vec3 uCameraFraction;
 // each chunk is drawn. Chosen per chunk (by its center) so a chunk is never split between copies.
 uniform float uWrapPeriod;
 uniform vec2 uWrapCenter;
-uniform vec2 uSnapGrid; // PS1 look: cells per half screen; zero = no snapping
 // centroid: with MSAA a pixel that a face only partly covers is shaded once at the pixel center, which can lie
 // outside the face. For a face seen almost edge-on (a block top at eye level) the values there are extrapolated
 // far past the corner values and lit thin white dashes along block edges. Centroid keeps the shading point inside the face.
@@ -87,9 +86,6 @@ void place(ivec3 origin, float scale, vec3 position)
     // Camera-relative: the integer subtraction is exact, so precision depends only on the distance to the camera.
     vec3 relative = vec3(origin - uCameraBlock) - uCameraFraction + position * scale;
     gl_Position = uProjection * uView * vec4(relative, 1.0);
-    // PS1-style wobble: snap vertices to a coarse screen grid (only in front of the camera).
-    if (uSnapGrid.x > 0.0 && gl_Position.w > 0.0)
-        gl_Position.xy = round(gl_Position.xy / gl_Position.w * uSnapGrid) / uSnapGrid * gl_Position.w;
     fragWorld = vec3(origin) + position * scale;
     fragHorizontalDistance = length(relative.xz);
 }

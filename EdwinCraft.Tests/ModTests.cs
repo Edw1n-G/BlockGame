@@ -321,8 +321,8 @@ public sealed class ModTests : IDisposable
         inventory.LoadStacks(saved, Ids(with));
         Assert.Equal(new ItemStack(with.GetBlockId("aa:brick"), 5), inventory.Slots[3]);
         var chest = new Inventory();
-        chest.LoadNames(new Dictionary<string, int> { ["aa:brick"] = 7 }, Ids(without));
-        Assert.Equal(7, chest.ToNames(without.GetBlockName)["aa:brick"]);
+        chest.LoadStacks([new(2, "aa:brick", 7)], Ids(without));
+        Assert.Equal([new SavedStack(2, "aa:brick", 7)], chest.ToStacks(without.GetBlockName));
     }
 
     [Fact]

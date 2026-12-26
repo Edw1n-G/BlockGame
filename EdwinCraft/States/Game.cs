@@ -237,7 +237,8 @@ public class Game : IStates, IGameHost
             FromFeatures = _features?.PauseEntries ?? []
         };
         _uiManager = new UIManager(_context, _chunkRequestor, _hud, _inputManager.Bindings, _pages, pauseMenu,
-            new HotbarActions(_player.SelectSlot, block => _player.Choose(block), () => _inputManager.IsShiftHeld), _app.Overlays, time => _clock.TimeOfDay = time, _features?.Display);
+            new HotbarActions(_player.SelectSlot, block => _player.Choose(block), () => _inputManager.IsShiftHeld, () => _inputManager.IsControlHeld,
+                () => _player.ToDrop.Enqueue((_player.Inventory.TakeHand(), true))), _app.Overlays, time => _clock.TimeOfDay = time, _features?.Display);
 
         // Request the initial chunk selection around the player.
         LookAround();
@@ -577,6 +578,7 @@ public class Game : IStates, IGameHost
         if (_craftingOpen || _systems.Exists(system => system.HasMenu)) { TogglePause(); return; }
         if (_benchmark != null || !_player.IsWalking || _paused && !_inventoryOpen) return;
         _craftingOpen = true;
+        _player.Inventory.PutAway();
         var eye = _playerCamera.Position;
         _hud.Stations = Crafting.StationsNear((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z), _recipes, _context.World.GetBlockAt);
         _inventoryOpen = false;
@@ -671,6 +673,7 @@ public class Game : IStates, IGameHost
             _craftingOpen = false;
             _inventoryOpen = false;
             foreach (var system in _systems) system.CloseMenu();
+            _player.Inventory.PutAway();
         }
         _player.InteractionEnabled = !_paused;
         if (_paused) _inputManager.UnlockMouse();

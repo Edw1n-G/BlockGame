@@ -58,10 +58,16 @@ public class CraftingTests
     public void ACraftThatWouldOverflowTheStackIsRefused()
     {
         var inventory = new Inventory();
-        inventory.Add(Ids["core:tree_log"]);
+        inventory.Add(Ids["core:tree_log"], 2);
         inventory.Add(Ids["core:wood_planks"], Inventory.MaxCount - 3);
+        for (ushort id = 100; inventory.RoomFor(id) > 0; id++) inventory.Add(id);
         Assert.False(Crafting.TryCraft(inventory, Planks));
-        Assert.Equal(1, inventory.Count(Ids["core:tree_log"]));
+        Assert.Equal((2, 0), (inventory.Count(Ids["core:tree_log"]), Crafting.MostCrafts(inventory, Planks)));
+        // The last log makes the room itself.
+        inventory.TryTake(Ids["core:tree_log"]);
+        Assert.Equal(1, Crafting.MostCrafts(inventory, Planks));
+        Assert.True(Crafting.TryCraft(inventory, Planks));
+        Assert.Equal(Inventory.MaxCount + 1, inventory.Count(Ids["core:wood_planks"]));
     }
 
     [Fact]
@@ -109,7 +115,9 @@ public class CraftingStationTests
         inventory.Add(3, 9);
         Assert.Equal(3, Crafting.MostCrafts(inventory, Tool));
         inventory.Add(4, 999);
+        for (ushort id = 100; inventory.RoomFor(id) > 0; id++) inventory.Add(id);
         Assert.Equal((999 - 9) / 4, Crafting.MostCrafts(inventory, Plank));
+        inventory.TryTake(100, inventory.Count(100));
         for (int i = 0; i < 3; i++) Assert.True(Crafting.TryCraft(inventory, Tool));
         Assert.False(Crafting.TryCraft(inventory, Tool));
     }

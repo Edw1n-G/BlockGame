@@ -63,6 +63,8 @@ public static class BlockDefinitionLoader
         public float Hardness { get; set; } = 1;
         /// <summary>Makes this a tool, which is carried but never placed (see <see cref="Blocks.Tool"/>).</summary>
         public ToolFile? Tool { get; set; }
+        /// <summary>The cells it takes in the backpack and how many make a stack (see <see cref="ItemShape"/>).</summary>
+        public ItemFile? Item { get; set; }
         /// <summary>Makes this a material (an ingot): carried, crafted with and stored, but never placed.</summary>
         public bool CarriedOnly { get; set; }
         public float LightEmission { get; set; }
@@ -142,6 +144,13 @@ public static class BlockDefinitionLoader
         public float[]? Scroll { get; set; }
         /// <summary>How far, in texture widths, the terrain shader sways the block's texels over time (ripples); 0 for none.</summary>
         public float Wobble { get; set; }
+    }
+
+    internal sealed class ItemFile
+    {
+        public int? Width { get; set; }
+        public int? Height { get; set; }
+        public int? Stack { get; set; }
     }
 
     internal sealed class BucketFile

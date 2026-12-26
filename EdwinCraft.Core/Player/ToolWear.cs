@@ -3,8 +3,8 @@ using EdwinCraft.Core.Blocks;
 namespace EdwinCraft.Core.Player;
 
 /// <summary>
-/// How worn the player's tools are. Only one tool of each kind and material is in use at a time, however many are
-/// carried, so one number per item is enough and tools stack like everything else. It belongs to the player and not to
+/// How worn the player's tools are. Only one tool of each kind is in use at a time (the worn one), however many
+/// lie in the backpack, so one number per item is enough. It belongs to the player and not to
 /// the stack: putting a tool into a chest and taking it out again does not mend it.
 /// </summary>
 public sealed class ToolWear
@@ -25,7 +25,7 @@ public sealed class ToolWear
             return false;
         }
         _used.Remove(tool.Id);
-        return inventory.TryTake(tool.Id);
+        return inventory.WearOut(tool.Id);
     }
 
     /// <summary>Makes the tool in use like new.</summary>

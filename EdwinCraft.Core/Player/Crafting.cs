@@ -90,19 +90,24 @@ public static class Crafting
     }
 
     /// <summary>How often a recipe can be made in a row: as long as there are inputs and room for the output.</summary>
-    public static int MostCrafts(Inventory inventory, Recipe recipe) =>
-        recipe.Inputs.Aggregate((Inventory.MaxCount - inventory.Count(recipe.Output)) / recipe.Count,
-            (most, input) => Math.Min(most, inventory.Count(input.Block) / input.Count));
+    public static int MostCrafts(Inventory inventory, Recipe recipe)
+    {
+        int most = recipe.Inputs.Min(input => inventory.Count(input.Block) / input.Count);
+        if (most == 0) return 0;
+        int fit = inventory.RoomFor(recipe.Output, (int)Math.Min(int.MaxValue, (long)most * recipe.Count)) / recipe.Count;
+        // Without room for one the inputs may still make some.
+        return fit > 0 ? fit : CanCraft(inventory, recipe) ? 1 : 0;
+    }
 
     /// <summary>Whether the inventory holds every input and has room for the whole output.</summary>
     public static bool CanCraft(Inventory inventory, Recipe recipe)
     {
         foreach (var (block, count) in recipe.Inputs)
-        {
-            // An output that is also an input frees room, but no recipe does that; keep the rule simple.
             if (inventory.Count(block) < count) return false;
-        }
-        return inventory.Count(recipe.Output) + recipe.Count <= Inventory.MaxCount;
+        // What is used up can make the room.
+        var after = inventory.Clone();
+        foreach (var (block, count) in recipe.Inputs) after.TryTake(block, count);
+        return after.Fill(recipe.Output, recipe.Count) == recipe.Count;
     }
 
     /// <summary>Crafts once; false (and nothing changes) when <see cref="CanCraft"/> is false.</summary>

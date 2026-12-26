@@ -110,7 +110,7 @@ public sealed class Furnaces(Chests chests, Smelting smelting, ushort cold, usho
         SmeltingRecipe? first = null;
         foreach (var (block, _) in contents.Items)
         {
-            if (smelting.RecipeFor(block) is not { } recipe || contents.Count(recipe.Output) + recipe.Count > Inventory.MaxCount) continue;
+            if (smelting.RecipeFor(block) is not { } recipe || contents.RoomFor(recipe.Output, recipe.Count) < recipe.Count) continue;
             if (block == current) return recipe;
             first ??= recipe;
         }

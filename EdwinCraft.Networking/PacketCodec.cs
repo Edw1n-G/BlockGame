@@ -122,13 +122,14 @@ public static class PacketCodec
                 writer.Int(p.Z);
                 writer.UShort(p.Block);
                 writer.UShort(unchecked((ushort)p.Amount));
+                writer.UShort(p.Slot);
                 break;
             case ChestContentsPacket p:
                 writer.UInt(p.ConnectionGeneration);
                 writer.Int(p.X);
                 writer.Int(p.Y);
                 writer.Int(p.Z);
-                WriteItems(writer, p.Contents);
+                WriteStacks(writer, p.Contents);
                 WriteItems(writer, p.Given);
                 break;
             case HitPacket p:
@@ -227,14 +228,8 @@ public static class PacketCodec
                 writer.UInt(p.ConnectionGeneration);
                 writer.Byte((byte)(p.Belongings == null ? 0 : p.Belongings.Bed.HasValue ? 2 : 1));
                 if (p.Belongings is not { } b) break;
-                if (b.Stacks.Count > Protocol.MaxStacks || b.Wear.Count > Protocol.MaxStacks) throw new ArgumentException($"at most {Protocol.MaxStacks} stacks and worn tools");
-                writer.UShort((ushort)b.Stacks.Count);
-                foreach (var stack in b.Stacks)
-                {
-                    writer.UShort(stack.Slot);
-                    writer.UShort(stack.Item);
-                    writer.UShort(stack.Count);
-                }
+                if (b.Wear.Count > Protocol.MaxStacks) throw new ArgumentException($"at most {Protocol.MaxStacks} worn tools");
+                WriteStacks(writer, b.Stacks);
                 writer.Byte(b.Slot);
                 writer.Float(b.Health);
                 writer.Float(b.Food);
@@ -280,9 +275,10 @@ public static class PacketCodec
             PacketId.TreeHistoryEdits => ReadTreeChanges(ref reader, out uint eg) is { } made ? new TreeHistoryEditsPacket(eg, made) : null,
             PacketId.TreeHistory => ReadTreeChanges(ref reader, out uint yg) is { } history ? new TreeHistoryPacket(yg, history) : null,
             PacketId.ChestMove => reader.UInt(out uint mg) && reader.Int(out int mx) && reader.Int(out int my) && reader.Int(out int mz)
-                && reader.UShort(out ushort block) && reader.UShort(out ushort amount) ? new ChestMovePacket(mg, mx, my, mz, block, unchecked((short)amount)) : null,
+                && reader.UShort(out ushort block) && reader.UShort(out ushort amount) && reader.UShort(out ushort chestSlot)
+                ? new ChestMovePacket(mg, mx, my, mz, block, unchecked((short)amount), chestSlot) : null,
             PacketId.ChestContents => reader.UInt(out uint kg) && reader.Int(out int kx) && reader.Int(out int ky) && reader.Int(out int kz)
-                && ReadItems(ref reader) is { } contents && ReadItems(ref reader) is { } given ? new ChestContentsPacket(kg, kx, ky, kz, contents, given) : null,
+                && ReadStacks(ref reader) is { } contents && ReadItems(ref reader) is { } given ? new ChestContentsPacket(kg, kx, ky, kz, contents, given) : null,
             PacketId.Hit => reader.UInt(out uint hg) && reader.Int(out int target) ? new HitPacket(hg, target) : null,
             PacketId.PlayerHit => reader.UInt(out uint pg) && reader.Int(out int attacker) && reader.Int(out int hitTarget) && reader.Float(out float damage)
                 ? new PlayerHitPacket(pg, attacker, hitTarget, damage) : null,
@@ -497,12 +493,20 @@ public static class PacketCodec
         return items;
     }
 
-    private static BelongingsPacket? ReadBelongings(ref PacketReader r)
+    private static void WriteStacks(PacketWriter writer, IReadOnlyList<WireStack> stacks)
     {
-        // 0: nothing, 1: without a bed, 2: with one.
-        if (!(r.UInt(out uint generation) && r.Byte(out byte kind))) return null;
-        if (kind > 2) { r.Fail("bad belongings"); return null; }
-        if (kind == 0) return new BelongingsPacket(generation, null);
+        if (stacks.Count > Protocol.MaxStacks) throw new ArgumentException($"at most {Protocol.MaxStacks} stacks");
+        writer.UShort((ushort)stacks.Count);
+        foreach (var stack in stacks)
+        {
+            writer.UShort(stack.Slot);
+            writer.UShort(stack.Item);
+            writer.UShort(stack.Count);
+        }
+    }
+
+    private static WireStack[]? ReadStacks(ref PacketReader r)
+    {
         if (!r.UShort(out ushort count)) return null;
         if (count > Protocol.MaxStacks) { r.Fail($"{count} stacks, at most {Protocol.MaxStacks}"); return null; }
         var stacks = new WireStack[count];
@@ -511,6 +515,16 @@ public static class PacketCodec
             if (!(r.UShort(out ushort slot) && r.UShort(out ushort item) && r.UShort(out ushort number))) return null;
             stacks[i] = new WireStack(slot, item, number);
         }
+        return stacks;
+    }
+
+    private static BelongingsPacket? ReadBelongings(ref PacketReader r)
+    {
+        // 0: nothing, 1: without a bed, 2: with one.
+        if (!(r.UInt(out uint generation) && r.Byte(out byte kind))) return null;
+        if (kind > 2) { r.Fail("bad belongings"); return null; }
+        if (kind == 0) return new BelongingsPacket(generation, null);
+        if (ReadStacks(ref r) is not { } stacks) return null;
         if (!(r.Byte(out byte selected) && r.Float(out float health) && r.Float(out float food) && r.UShort(out ushort worn))) return null;
         if (worn > Protocol.MaxStacks) { r.Fail($"{worn} worn tools, at most {Protocol.MaxStacks}"); return null; }
         var wear = new WireWear[worn];

@@ -79,14 +79,17 @@ public sealed class FurnaceTests : IDisposable
     public void NothingBurnsWithoutWorkOrRoom()
     {
         Put(Coal, 3);
-        Put(Ingot, Inventory.MaxCount);
+        // Everything but the cells of the coal and the ore is full.
+        Put(Ingot, (Inventory.GridCells - 2) * Inventory.MaxCount);
         Put(Ore, 1);
         Run(5);
         Assert.Equal((3, 1, Cold), (Contents.Count(Coal), Contents.Count(Ore), Block));
         // What has room goes first, whatever its place in the list.
+        for (int i = 0; i < 2; i++) Contents.TakeAt(Contents.SlotOf(Ingot), Inventory.MaxCount);
+        Put(Glass, 1);
         Put(Sand, 1);
         Run(5);
-        Assert.Equal((2, 1), (Contents.Count(Coal), Contents.Count(Glass)));
+        Assert.Equal((2, 2), (Contents.Count(Coal), Contents.Count(Glass)));
     }
 
     [Fact]
@@ -197,7 +200,7 @@ public sealed class FurnaceTests : IDisposable
         Send(Coal, 2);
         Go(9);
         Assert.Contains(new BlockChange(0, 0, 0, Lit), changes);
-        Assert.Equal([(Ore, 1), (Ingot, 1), (Coal, 1)], answers[^1].Contents);
+        Assert.Equal([(Ore, 1), (Ingot, 1), (Coal, 1)], answers[^1].Contents.Select(s => (s.Item, (int)s.Count)).OrderBy(s => s.Item));
         Assert.Empty(answers[^1].Given);
 
         // The one who breaks it gets what is in it, and the fire is gone.

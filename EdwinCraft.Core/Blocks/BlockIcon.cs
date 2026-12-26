@@ -11,6 +11,18 @@ public readonly record struct RgbaImage(int Width, int Height, byte[] Pixels)
         int i = (y * Width + x) * 4;
         return (Pixels[i], Pixels[i + 1], Pixels[i + 2], Pixels[i + 3]);
     }
+
+    /// <summary>The image in the middle of another size: cut off, or with nothing around it.</summary>
+    public RgbaImage Middle(int width, int height)
+    {
+        if (width == Width && height == Height) return this;
+        var pixels = new byte[width * height * 4];
+        int left = (width - Width) / 2, top = (height - Height) / 2;
+        for (int y = Math.Max(0, top); y < Math.Min(height, top + Height); y++)
+        for (int x = Math.Max(0, left); x < Math.Min(width, left + Width); x++)
+            Array.Copy(Pixels, ((y - top) * Width + x - left) * 4, pixels, (y * width + x) * 4, 4);
+        return new RgbaImage(width, height, pixels);
+    }
 }
 
 /// <summary>
@@ -36,6 +48,27 @@ public static class BlockIcon
             (pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]) = c;
         }
         return new RgbaImage(size, size, pixels);
+    }
+
+    /// <summary>
+    /// A picture whose object lies from the lower left to the upper right corner, like a tool with a long handle, turned
+    /// upright so that it fills a high and narrow icon.
+    /// </summary>
+    public static RgbaImage RenderUpright(int width, int height, RgbaImage picture)
+    {
+        if (width <= 0 || height <= 0) throw new ArgumentOutOfRangeException(nameof(width));
+        var pixels = new byte[width * height * 4];
+        for (int y = 0; y < height; y++)
+        for (int x = 0; x < width; x++)
+        {
+            // From the middle, in lengths of the diagonal; (1, -1) in the picture is up in the icon.
+            float along = 0.5f - (y + 0.5f) / height, across = (x + 0.5f - width / 2f) / height;
+            float u = 0.5f + along + across, v = 0.5f - along + across;
+            if (u < 0 || u >= 1 || v < 0 || v >= 1) continue;
+            int i = (y * width + x) * 4;
+            (pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]) = picture.At((int)(u * picture.Width), (int)(v * picture.Height));
+        }
+        return new RgbaImage(width, height, pixels);
     }
 
     /// <summary>

@@ -25,6 +25,20 @@ public sealed class ToolWearTests
     }
 
     [Fact]
+    public void TheNextToolOfTheKindTakesThePlaceOfAWornOne()
+    {
+        var rules = new ItemRules(_ => new ItemShape(1, 2, 1), id => id is not (5 or 6), ["axe"], id => id is 5 or 6 ? "axe" : null);
+        var inventory = Inventory.ForPlayer(rules);
+        foreach (ushort id in new[] { Weak.Id, Lasting.Id, Weak.Id }) inventory.Add(id);
+        var wear = new ToolWear();
+        void WearOut() { for (int i = 0; i < Weak.Uses; i++) wear.Use(Weak, inventory); }
+        WearOut();
+        Assert.Equal((new ItemStack(Weak.Id, 1), 1), (inventory.Slots[Inventory.FirstPlace], inventory.Count(Weak.Id)));
+        WearOut();
+        Assert.True(inventory.Works(Lasting.Id));
+    }
+
+    [Fact]
     public void AToolWithoutUsesLasts()
     {
         var wear = new ToolWear();

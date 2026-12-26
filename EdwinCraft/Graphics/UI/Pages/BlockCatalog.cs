@@ -21,7 +21,7 @@ internal sealed class BlockCatalog(HudState hud, SlotPainter slots, ItemInfo inf
                 if (found.Count == 0) menu.ColoredLabel(UiTheme.WeakText, T("inventory.nothing_found"));
                 Egui.Containers.ScrollArea.Vertical.MaxHeight(ctx.ContentRect.Height * 0.45f).Show(menu, list =>
                 {
-                    foreach (var blocks in found.Chunk(Inventory.RowSlots))
+                    foreach (var blocks in found.Chunk(Inventory.HotbarSlots))
                         list.Horizontal(row =>
                         {
                             foreach (ushort block in blocks)

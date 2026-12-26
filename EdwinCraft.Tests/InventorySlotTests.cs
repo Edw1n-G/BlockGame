@@ -1,4 +1,5 @@
 using System.Numerics;
+using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Engine;
 using EdwinCraft.Core.Player;
 using EdwinCraft.Core.Settings;
@@ -19,216 +20,255 @@ public class InventorySlotTests : IDisposable
         if (Directory.Exists(_root)) Directory.Delete(_root, true);
     }
 
-    private static Inventory Player() => Inventory.ForPlayer(id => id != Tool);
+    // 50s take 2 x 2 cells, the tool 1 x 3; tens stack to ten.
+    private static readonly ItemRules Rules = new(id => id == Tool ? new ItemShape(1, 3, 1) : id is >= 50 and < 60 ? new ItemShape(2, 2, 10) : new ItemShape(1, 1, 10),
+        id => id != Tool, ["shovel"], id => id == Tool ? "shovel" : null);
+
+    private static Inventory Player() => Inventory.ForPlayer(Rules);
+    private static int Grid(int x, int y) => Inventory.HotbarSlots + y * Inventory.GridWidth + x;
     private static string? NameOf(ushort id) => $"b{id}";
     private static ushort? IdOf(string name) => ushort.TryParse(name[1..], out ushort id) ? id : null;
 
+    private static void FillBar(Inventory inventory)
+    {
+        for (ushort id = 1; id <= Inventory.HotbarSlots; id++) inventory.Add(id);
+    }
+
     [Fact]
-    public void NewItemsFillTheBarThenTheBackpackAndToolsSkipTheBar()
+    public void NewItemsFillTheBarThenTheGridAndAToolGoesToItsPlace()
     {
         var inventory = Player();
+        inventory.Add(Tool, 2);
+        Assert.Equal((new ItemStack(Tool, 1), new ItemStack(Tool, 1)), (inventory.Slots[Inventory.FirstPlace], inventory.Slots[Grid(0, 0)]));
+        FillBar(inventory);
+        inventory.Add(50);
+        // Column by column: there is just room for two by two under the tool.
+        Assert.Equal((8, Grid(0, 3)), (inventory.SlotOf(9), inventory.SlotOf(50)));
+        inventory.Add(9, 12);
+        Assert.Equal((new ItemStack(9, 10), new ItemStack(9, 3)), (inventory.Slots[8], inventory.Slots[Grid(1, 0)]));
+        Assert.Equal(Grid(0, 3), inventory.Covering(Grid(1, 4)));
+        Assert.Equal(-1, inventory.Covering(Grid(3, 1)));
+    }
+
+    [Fact]
+    public void WhatHasNoRoomOverflows()
+    {
+        var inventory = Player();
+        FillBar(inventory);
+        var lost = new List<ItemStack>();
+        inventory.Overflowed += lost.Add;
+        // Six by two of them, and the lowest row stays free.
+        Assert.Equal(120, inventory.RoomFor(50, 500));
+        Assert.Equal(120, inventory.Add(50, 125));
+        Assert.Equal([new ItemStack(50, 5)], lost);
+        Assert.Equal((12, 0), (inventory.RoomFor(20, 500) / 10, inventory.RoomFor(51)));
+        Assert.Equal(0, inventory.Fill(50, 4));
+        Assert.Single(lost);
         inventory.Add(Tool);
-        Assert.Equal(Inventory.HotbarSlots, inventory.SlotOf(Tool));
-        for (ushort id = 1; id <= 10; id++) inventory.Add(id, id);
-        Assert.Equal((0, 8, 10), (inventory.SlotOf(1), inventory.SlotOf(9), inventory.SlotOf(10)));
-        inventory.Add(9, 5);
-        Assert.Equal(new ItemStack(9, 14), inventory.Slots[8]);
-        Assert.Equal(Inventory.MaxCount, inventory.Add(9, int.MaxValue));
-    }
-
-    [Fact]
-    public void SwappingMovesStacksButNoToolOntoTheBar()
-    {
-        var inventory = Player();
-        inventory.Add(1, 3);
-        inventory.Add(2, 4);
         inventory.Add(Tool);
-        Assert.True(inventory.Swap(0, 20));
-        Assert.Equal((true, 20), (inventory.Slots[0].IsEmpty, inventory.SlotOf(1)));
-        Assert.True(inventory.Swap(1, 20));
-        Assert.Equal((new ItemStack(1, 3), new ItemStack(2, 4)), (inventory.Slots[1], inventory.Slots[20]));
-        int tool = inventory.SlotOf(Tool);
-        Assert.False(inventory.Swap(tool, 0));
-        Assert.False(inventory.Swap(1, tool)); // The tool would come back onto the bar.
-        Assert.False(inventory.Swap(1, 99));
-        Assert.Equal(3, inventory.Items.Count);
+        Assert.Equal(new ItemStack(Tool, 1), lost[^1]);
+        Assert.True(inventory.TryTake(50, 10));
+        Assert.Equal(10, inventory.RoomFor(50, 500));
     }
 
     [Fact]
-    public void SendAcrossGoesBetweenBarAndBackpack()
+    public void ThingsFitOnlyWhereTheyDoNotStickOut()
     {
         var inventory = Player();
-        for (ushort id = 1; id <= 10; id++) inventory.Add(id);
-        Assert.False(inventory.SendAcross(9)); // The bar is full.
-        Assert.True(inventory.SendAcross(3));
-        Assert.Equal(10, inventory.SlotOf(4));
-        Assert.True(inventory.SendAcross(9));
-        Assert.Equal(3, inventory.SlotOf(10));
-        Assert.False(inventory.SendAcross(30));
-        inventory.Add(Tool);
-        inventory.TryTake(1);
-        Assert.False(inventory.SendAcross(inventory.SlotOf(Tool)));
+        Assert.True(inventory.Fits(50, Grid(10, 3)));
+        Assert.False(inventory.Fits(50, Grid(11, 0)) || inventory.Fits(50, Grid(0, 4)) || inventory.Fits(Tool, Grid(0, 3)));
+        Assert.True(inventory.Fits(50, 0) && inventory.Fits(Tool, Inventory.FirstPlace));
+        Assert.False(inventory.Fits(Tool, 0) || inventory.Fits(1, Inventory.FirstPlace) || inventory.Fits(1, Inventory.HandSlot) || inventory.Fits(0, 0) || inventory.Fits(1, 500) || inventory.Fits(1, -1));
     }
 
     [Fact]
-    public void AFullInventoryGrowsByARowAndLosesNothing()
+    public void PuttingDownExchangesOneThingButNotTwo()
     {
         var inventory = Player();
-        for (ushort id = 1; id <= Inventory.PlayerSlots; id++) inventory.Add(id);
-        Assert.Equal(Inventory.PlayerSlots, inventory.Slots.Count);
-        inventory.Add(200, 7);
-        Assert.Equal((Inventory.PlayerSlots + Inventory.RowSlots, 7), (inventory.Slots.Count, inventory.Count(200)));
-        var restored = Player();
-        restored.LoadStacks(inventory.ToStacks(NameOf), IdOf);
-        Assert.Equal(inventory.Items, restored.Items);
-        Assert.True(inventory.TryTake(200, 7));
-        Assert.Equal(Inventory.PlayerSlots, inventory.Slots.Count);
-    }
+        inventory.LoadStacks([new(Grid(0, 0), "b50", 2), new(Grid(4, 0), "b1", 3), new(Grid(5, 1), "b2", 4)], IdOf);
+        Assert.True(inventory.PickUp(Grid(0, 0)));
+        Assert.Equal((new ItemStack(50, 2), -1), (inventory.Hand, inventory.Covering(Grid(1, 1))));
+        Assert.False(inventory.PickUp(Grid(4, 0))); // The hand is full.
+        Assert.False(inventory.PutDown(Grid(4, 0))); // Two things lie there.
+        Assert.False(inventory.PutDown(Grid(11, 0)));
+        Assert.Equal((new ItemStack(50, 2), 9), (inventory.Hand, inventory.Items.Sum(i => i.Count)));
 
-    [Fact]
-    public void StacksKeepTheirSlotsWhenSaved()
-    {
-        var inventory = Player();
-        inventory.Add(5, 12);
-        inventory.Add(6, 2);
-        inventory.Swap(0, 31);
-        var restored = Player();
-        restored.LoadStacks(inventory.ToStacks(NameOf), IdOf);
-        Assert.Equal(inventory.Slots, restored.Slots);
-        // Damaged entries are skipped; a slot that is taken, missing or not allowed is replaced by an empty one.
-        restored.LoadStacks([new(0, "b5", 1), new(0, "b6", 2), new(500, "b7", 3), new(2, "b90", 1), new(3, "?", 1), new(4, "b8", -1), new(5, null!, 1), null], IdOf);
-        Assert.Equal([(5, 1), (6, 2), (7, 3), (Tool, 1)], restored.Items);
-        Assert.True(restored.SlotOf(Tool) >= Inventory.HotbarSlots);
-    }
-
-    [Fact]
-    public void ASaveWithoutSlotsPutsItemsWhereTheBarHadThem()
-    {
-        var inventory = Player();
-        inventory.LoadNames(new Dictionary<string, int> { ["b3"] = 4, ["b7"] = 5, ["b8"] = 0 }, IdOf, ["b1", null, "b7", "b8"]);
-        Assert.Equal((2, 0), (inventory.SlotOf(7), inventory.SlotOf(3)));
-        Assert.Equal(2, inventory.Items.Count);
-    }
-
-    [Fact]
-    public void AHeldStackStaysInItsSlotUntilItIsPutDown()
-    {
-        var inventory = Player();
-        inventory.Add(1, 3);
-        var mover = new SlotMover();
-        mover.Click(inventory, 4);
-        Assert.Null(mover.Held);
-        mover.Click(inventory, 0);
-        Assert.Equal((new HeldStack(false, 0, 1, 3), 0), (mover.Held, inventory.SlotOf(1)));
-        mover.Click(inventory, 15);
-        Assert.Equal((null, 15), (mover.Held, inventory.SlotOf(1)));
-        mover.Take(inventory, 15);
-        mover.Drop();
-        mover.Click(inventory, 20);
-        Assert.Equal(15, inventory.SlotOf(1));
+        Assert.False(inventory.PutDown(Grid(5, 0), 1)); // A part does not change places.
+        Assert.True(inventory.PutDown(Grid(5, 0)));
+        Assert.Equal((new ItemStack(2, 4), Grid(5, 0)), (inventory.Hand, inventory.Covering(Grid(6, 1))));
+        Assert.True(inventory.PutDown(Grid(4, 0)));
+        Assert.Equal(new ItemStack(1, 3), inventory.Hand);
+        // Moving something by one cell onto its own old place.
+        Assert.True(inventory.PutDown(Grid(0, 4)));
+        Assert.True(inventory.PickUp(Grid(5, 0)) && inventory.PutDown(Grid(6, 0)));
+        Assert.Equal((-1, Grid(6, 0)), (inventory.Covering(Grid(5, 0)), inventory.Covering(Grid(7, 1))));
+        Assert.True(inventory.Hand.IsEmpty);
     }
 
     [Fact]
     public void StacksAreSplitAndMerged()
     {
         var inventory = Player();
+        inventory.Add(1, 9);
+        var clicks = new ItemClicks(inventory, null);
+        ItemSpot At(int slot) => new(false, inventory.Covering(slot), slot);
+        clicks.RightClick(At(0));
+        Assert.Equal((5, 4), (inventory.Hand.Count, inventory.Slots[0].Count)); // The bigger half.
+        clicks.RightClick(At(Grid(3, 3)));
+        clicks.Click(At(Grid(3, 3)));
+        Assert.Equal((true, 5), (inventory.Hand.IsEmpty, inventory.Slots[Grid(3, 3)].Count));
         inventory.Add(1, 5);
-        inventory.Add(2, 7);
-        var mover = new SlotMover();
-        mover.RightClick(inventory, 0);
-        Assert.Equal(3, mover.Held!.Value.Amount); // The bigger half.
-        mover.RightClick(inventory, 20);
-        Assert.Equal((2, 4, 1), (mover.Held!.Value.Amount, inventory.Slots[0].Count, inventory.Slots[20].Count));
-        mover.Click(inventory, 1); // A part cannot change places with something else.
-        Assert.Equal((null, 7, 4), (mover.Held, inventory.Slots[1].Count, inventory.Slots[0].Count));
-        mover.RightClick(inventory, 0);
-        mover.Click(inventory, 20);
-        Assert.Equal((2, 3, 5), (inventory.Slots[0].Count, inventory.Slots[20].Count, inventory.Count(1)));
-        Assert.Equal([(1, 5), (2, 7)], inventory.Items);
+        clicks.Click(At(Grid(3, 3)), split: true);
+        Assert.Equal(3, inventory.Hand.Count);
+        clicks.Click(At(0)); // Only one has room there.
+        Assert.Equal((2, 10), (inventory.Hand.Count, inventory.Slots[0].Count));
+        clicks.Click(new ItemSpot(false, -1, null));
+        Assert.Equal(2, inventory.Hand.Count);
+        inventory.PutAway();
+        Assert.Equal((true, 14), (inventory.Hand.IsEmpty, inventory.Count(1)));
 
-        // Using up starts with the wanted stack, then the backpack; the save keeps both stacks.
+        // Using up starts with the wanted stack, then the grid; what is held counts, too.
+        inventory.PickUp(0, 2);
+        Assert.True(inventory.TryTake(1, 1, preferred: 0));
+        Assert.True(inventory.TryTake(1, 5));
+        Assert.Equal((7, 8), (inventory.Slots[0].Count, inventory.Count(1)));
+        Assert.False(inventory.TryTake(1, 9));
+    }
+
+    [Fact]
+    public void SendAcrossGoesWhereAThingIsUsedAndBack()
+    {
+        var inventory = Player();
+        FillBar(inventory);
+        inventory.Add(10);
+        Assert.False(inventory.SendAcross(Grid(0, 0))); // The bar is full.
+        Assert.True(inventory.SendAcross(3));
+        Assert.Equal(Grid(0, 1), inventory.SlotOf(4));
+        Assert.True(inventory.SendAcross(Grid(0, 0)));
+        Assert.Equal(3, inventory.SlotOf(10));
+        Assert.False(inventory.SendAcross(30));
+        inventory.Add(Tool);
+        Assert.True(inventory.SendAcross(Inventory.FirstPlace));
+        int spare = inventory.SlotOf(Tool);
+        Assert.False(inventory.Works(Tool));
+        Assert.True(inventory.SendAcross(spare));
+        Assert.True(inventory.Works(Tool));
+    }
+
+    [Fact]
+    public void SwappingChangesNothingWhenOneOfThemHasNoPlace()
+    {
+        var inventory = Player();
+        inventory.LoadStacks([new(0, "b50", 1), new(Grid(0, 0), "b1", 1)], IdOf);
+        Assert.True(inventory.Swap(Grid(0, 0), 0));
+        Assert.Equal((0, Grid(0, 0)), (inventory.SlotOf(1), inventory.SlotOf(50)));
+        inventory.Add(Tool, 2);
+        Assert.False(inventory.Swap(inventory.SlotOf(Tool), 0));
+        Assert.False(inventory.Swap(0, 999) || inventory.Swap(5, 0));
+
+        // Everything is full: the large thing on the bar has nowhere to go.
+        inventory = Player();
+        inventory.LoadStacks([new(0, "b50", 1)], IdOf);
+        for (ushort id = 100; inventory.RoomFor(id) > 0; id++) inventory.Add(id);
+        var before = inventory.Slots.ToArray();
+        Assert.False(inventory.Swap(Grid(3, 3), 0));
+        Assert.Equal(before, inventory.Slots);
+    }
+
+    [Fact]
+    public void StacksKeepTheirSlotsWhenSaved()
+    {
+        var inventory = Player();
+        inventory.LoadStacks([new(4, "b5", 10), new(Grid(7, 2), "b50", 2), new(Inventory.FirstPlace, "b90", 1)], IdOf);
         var restored = Player();
         restored.LoadStacks(inventory.ToStacks(NameOf), IdOf);
         Assert.Equal(inventory.Slots, restored.Slots);
-        Assert.True(inventory.TryTake(1, preferred: 0));
-        Assert.True(inventory.TryTake(1));
-        Assert.Equal((1, 2), (inventory.Slots[0].Count, inventory.Slots[20].Count));
-        Assert.False(inventory.TryTake(1, 4));
-        Assert.True(inventory.TryTake(1, 3, preferred: 0));
-        Assert.Equal(-1, inventory.SlotOf(1));
-        // The last one put down one by one empties the hand.
-        inventory.Add(3);
-        mover.Take(inventory, 0);
-        mover.RightClick(inventory, 30);
-        Assert.Equal((null, 30), (mover.Held, inventory.SlotOf(3)));
+        Assert.Equal((4, Grid(7, 2), Inventory.FirstPlace), (restored.SlotOf(5), restored.SlotOf(50), restored.SlotOf(Tool)));
+        // Damaged entries are skipped; what cannot lie in its slot, or was in the hand, goes elsewhere.
+        restored.LoadStacks([new(0, "b5", 1), new(0, "b6", 2), new(500, "b7", 3), new(2, "b90", 1), new(3, "?", 1), new(4, "b8", -1), new(5, null!, 1), null,
+            new(Grid(3, 0), "b50", 1), new(Grid(4, 1), "b9", 25), new(Inventory.HandSlot, "b10", 4)], IdOf);
+        Assert.Equal([(5, 1), (6, 2), (7, 3), (9, 25), (10, 4), (50, 1), (Tool, 1)], restored.Items);
+        Assert.True(restored.Hand.IsEmpty);
+        Assert.Equal((Grid(3, 0), Inventory.FirstPlace), (restored.Covering(Grid(4, 1)), restored.SlotOf(Tool)));
     }
 
     [Fact]
-    public void SortingTidiesTheBackpackAndLeavesTheBar()
+    public void SortingPacksTheGridAndLeavesTheRest()
     {
         var inventory = Player();
-        for (ushort id = 1; id <= Inventory.PlayerSlots; id++) inventory.Add(id, 4);
-        inventory.Add(200);
-        inventory.Move(0, 14, 4);
-        for (ushort id = 20; id <= 30; id++) inventory.TryTake(id, 4);
-        inventory.Move(30, 20, 1); // Splits a stack.
-        var (bar, items) = (inventory.Slots.Take(Inventory.HotbarSlots).ToArray(), inventory.Items);
-        inventory.SortBackpack();
-        Assert.Equal(bar, inventory.Slots.Take(Inventory.HotbarSlots));
+        FillBar(inventory);
+        inventory.LoadStacks([new(1, "b1", 3), new(Grid(0, 0), "b7", 4), new(Grid(5, 3), "b7", 4), new(Grid(3, 1), "b50", 1), new(Grid(8, 2), "b90", 1), new(Grid(9, 0), "b7", 4)], IdOf);
+        var items = inventory.Items;
+        Assert.True(inventory.Sort());
         Assert.Equal(items, inventory.Items);
-        var backpack = inventory.Slots.Skip(Inventory.HotbarSlots).ToList();
-        Assert.Equal(Inventory.PlayerSlots, inventory.Slots.Count);
-        Assert.Equal(backpack.Where(s => !s.IsEmpty).OrderBy(s => s.Item), backpack.TakeWhile(s => !s.IsEmpty));
+        Assert.Equal((new ItemStack(1, 3), Grid(0, 0), Grid(0, 3)), (inventory.Slots[1], inventory.SlotOf(Tool), inventory.SlotOf(50)));
+        Assert.Equal([10, 2], inventory.Slots.Where(s => s.Item == 7).Select(s => s.Count));
     }
 
-    [Fact]
-    public void SplitStacksTogetherKeepTheLimit()
+    private sealed class LocalChest(Inventory carried) : IChestMoves
     {
-        var inventory = Player();
-        inventory.Add(1, Inventory.MaxCount - 1);
-        Assert.True(inventory.Move(0, 12, 400));
-        Assert.Equal(Inventory.MaxCount, inventory.Add(1, 50));
-        Assert.True(inventory.SendAcross(12));
-        Assert.Equal(new ItemStack(1, Inventory.MaxCount), inventory.Slots[0]);
-        inventory.LoadStacks([new(0, "b1", 900), new(1, "b1", 900)], IdOf);
-        Assert.Equal((Inventory.MaxCount, 99), (inventory.Count(1), inventory.Slots[1].Count));
-    }
-
-    [Fact]
-    public void StacksMoveBetweenAChestAndTheWantedSlot()
-    {
-        var (carried, chest) = (Player(), new Inventory());
-        chest.Add(5, 10);
-        carried.Add(6, 4);
-        void Move(ushort block, int amount, int? slot)
+        public Inventory Contents { get; } = new(Rules);
+        public void Put(int from, int amount, int? slot) => Give(Chests.Move(Contents, carried.Slots[from].Item, carried.TakeAt(from, amount).Count, slot), from == Inventory.HandSlot);
+        public void Take(int slot, int amount, bool intoHand) => Give(Chests.Move(Contents, Contents.Slots[slot].Item, -amount, slot), intoHand);
+        private void Give(ItemStack given, bool intoHand)
         {
-            if (amount > 0) Chests.Move(carried, chest, block, amount, fromSlot: slot);
-            else Chests.Move(chest, carried, block, -amount, toSlot: slot);
+            if (intoHand) carried.Hold(given.Item, given.Count);
+            else carried.Add(given.Item, given.Count);
         }
-        var mover = new SlotMover();
-        mover.Take(chest, 0, half: true, inChest: true);
-        mover.Click(carried, 13, Move);
-        Assert.Equal((null, new ItemStack(5, 5), 5), (mover.Held, carried.Slots[13], chest.Count(5)));
-        mover.Take(chest, 0, inChest: true);
-        mover.Click(carried, 0, Move); // Something else lies there.
-        Assert.Equal((null, 5, 5), (mover.Held, chest.Count(5), carried.Count(5)));
-        mover.Take(carried, 0);
-        mover.PutIntoChest(Move, one: true);
-        Assert.Equal((3, 1), (mover.Held!.Value.Amount, chest.Count(6)));
-        mover.PutIntoChest(Move);
-        Assert.Equal((null, 4, 0), (mover.Held, chest.Count(6), carried.Count(6)));
     }
 
     [Fact]
-    public void NewCountsFromAServerLeaveTheRestInItsSlot()
+    public void ThingsMoveBetweenAChestAndThePlayer()
     {
-        var chest = new Inventory();
-        for (ushort id = 1; id <= 4; id++) chest.Add(id, 10);
-        chest.SetCounts([(1, 12), (3, 4), (9, 1)]);
-        Assert.Equal((0, 2), (chest.SlotOf(1), chest.SlotOf(3)));
-        Assert.Equal([(1, 12), (3, 4), (9, 1)], chest.Items);
-        chest.SetCounts([]);
-        Assert.Empty(chest.Items);
+        var carried = Player();
+        FillBar(carried);
+        var chest = new LocalChest(carried);
+        chest.Contents.Add(50, 3);
+        var clicks = new ItemClicks(carried, chest);
+        ItemSpot Chest(int cell) => new(true, chest.Contents.Covering(cell), cell);
+        ItemSpot Mine(int slot) => new(false, carried.Covering(slot), slot);
+
+        clicks.RightClick(Chest(13)); // Its lower right cell.
+        Assert.Equal((2, 1), (carried.Hand.Count, chest.Contents.Count(50)));
+        clicks.Click(Mine(Grid(2, 2)));
+        clicks.Click(Mine(0));
+        clicks.Click(Chest(1)); // In exchange for the large one.
+        Assert.Equal((new ItemStack(50, 1), 1), (carried.Hand, chest.Contents.SlotOf(1)));
+        clicks.RightClick(Chest(24));
+        Assert.True(carried.Hand.IsEmpty);
+
+        clicks.Click(Mine(Grid(2, 2)), across: true);
+        Assert.Equal((0, 3), (carried.Count(50), chest.Contents.Count(50)));
+        clicks.Click(Chest(24), across: true);
+        Assert.Equal(3, carried.Count(50));
+        clicks.TakeEverything();
+        Assert.Empty(chest.Contents.Items);
+        Assert.Equal(12, carried.Items.Sum(i => i.Count));
+    }
+
+    [Fact]
+    public void AFullPlayerLeavesTheRestInTheChest()
+    {
+        var carried = Player();
+        FillBar(carried);
+        carried.Add(50, 119);
+        var chest = new LocalChest(carried);
+        chest.Contents.Add(50, 8);
+        chest.Contents.Add(51, 1);
+        carried.Overflowed += _ => Assert.Fail("lost");
+        new ItemClicks(carried, chest).TakeEverything();
+        Assert.Equal([(50, 7), (51, 1)], chest.Contents.Items);
+    }
+
+    [Fact]
+    public void TheContentHasAPlaceForEveryKindOfToolAndRoomForEveryItem()
+    {
+        using var session = new EngineSession(new GameSettings());
+        var registry = session.BlockRegistry;
+        Assert.Equal(["axe", "pickaxe", "shovel"], registry.ItemRules.Places);
+        for (ushort id = 1; id < registry.BlockCount; id++) Assert.True(Inventory.ForPlayer(registry.ItemRules).RoomFor(id) > 0, registry.GetBlockName(id));
+        Assert.Equal((new ItemShape(1, 3, 1), new ItemShape(2, 2, 1), new ItemShape(1, 1, 100)), (registry.ItemShapeOf(registry.GetBlockId("core:iron_shovel")),
+            registry.ItemShapeOf(registry.GetBlockId("core:iron_axe")), registry.ItemShapeOf(registry.GetBlockId("core:stone"))));
     }
 
     [Fact]

@@ -14,11 +14,9 @@ public sealed class CarriedBlockPass(Gpu gpu, IReadOnlyList<CharacterDraw> chara
     private const float Size = 0.2f;
     // Room a character with an outstretched arm takes, around its middle.
     private const float Reach = 1.6f;
-    private static readonly int[] Faces = [BlockRegistry.Top, BlockRegistry.Bottom, BlockRegistry.Front, BlockRegistry.Back, BlockRegistry.Left, BlockRegistry.Right];
 
-    private readonly Shader _shader = new(gpu, Shader.PathOf("carried_block.vert"), Shader.PathOf("carried_block.frag"));
+    private readonly SingleBlocks _painter = new(gpu, blocks);
     private readonly Dictionary<CharacterModel, Vector3?> _palms = new(ReferenceEqualityComparer.Instance);
-    private readonly float[] _layers = new float[6];
 
     public int Order => PassOrder.CarriedBlocks;
 
@@ -32,9 +30,9 @@ public sealed class CarriedBlockPass(Gpu gpu, IReadOnlyList<CharacterDraw> chara
             if (!_palms.TryGetValue(c.Model, out var palm)) _palms[c.Model] = palm = FirstPersonArm.PalmOf(c.Model);
             if (palm is not { } hand) continue;
             if (!frame.CullingFrustum.IntersectsSphere(WorldWrap.NearestImage(c.Feet, frame.CullingPosition) + Vector3.UnitY, Reach)) continue;
-            if (!ready) Prepare(frame);
+            if (!ready) _painter.Begin(frame);
             ready = true;
-            DrawBlock(c.Held, InHand(c, hand, blocks, frame.ViewerPosition));
+            _painter.Draw(c.Held, InHand(c, hand, blocks, frame.ViewerPosition));
         }
     }
 
@@ -42,7 +40,9 @@ public sealed class CarriedBlockPass(Gpu gpu, IReadOnlyList<CharacterDraw> chara
     internal static Matrix4x4 Shaped(BlockRegistry blocks, ushort block)
     {
         // A door shows the picture of the whole leaf on its sides.
-        var size = blocks.IsDoor(block) ? new Vector3(0.7f, 1.4f, Door.Thickness) : Vector3.One;
+        var size = blocks.IsDoor(block) ? new Vector3(0.7f, 1.4f, Door.Thickness)
+            // What cannot stand is only a picture.
+            : blocks.CanStand(block) || blocks.IsBucket(block) ? Vector3.One : new Vector3(1, 1, 0.08f);
         var shape = blocks.ShapeOf(block);
         // A small block would be lost in the hand.
         if (shape == BlockShape.Small) size *= 1.7f;
@@ -64,35 +64,5 @@ public sealed class CarriedBlockPass(Gpu gpu, IReadOnlyList<CharacterDraw> chara
             * c.Pose[forearm] * CharacterRenderer.Placement(c, feet);
     }
 
-    private void DrawBlock(ushort block, Matrix4x4 place)
-    {
-        for (int i = 0; i < _layers.Length; i++) _layers[i] = blocks.Get(block, Faces[i]);
-        _shader.SetUniform("uModel", place);
-        _shader.SetUniform("uLayers", _layers);
-        _shader.SetUniform("uGlow", blocks.GetLightEmission(block) > 0 ? 1f : 0f);
-        foreach (byte box in BlockShapes.BoxCodes(blocks.ShapeOf(block)))
-        {
-            _shader.SetUniform("uBox", (int)box);
-            gpu.Draw(_shader, DrawState.World, 36);
-        }
-    }
-
-    private void Prepare(in FrameContext frame)
-    {
-        // Positions are relative to the viewer already.
-        var viewRotation = frame.View;
-        viewRotation.M41 = viewRotation.M42 = viewRotation.M43 = 0;
-        _shader.SetUniform("uView", viewRotation);
-        _shader.SetUniform("uProjection", frame.Projection);
-        frame.Light.SetOn(_shader);
-        _shader.SetUniform("uFogColor", frame.FogColor);
-        _shader.SetUniform("uFogStart", frame.FogStart);
-        _shader.SetUniform("uFogEnd", frame.FogEnd);
-        _shader.SetTexture("uTexture", frame.TerrainTexture.Texture);
-    }
-
-    public void Dispose()
-    {
-        _shader.Dispose();
-    }
+    public void Dispose() => _painter.Dispose();
 }

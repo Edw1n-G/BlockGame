@@ -8,6 +8,7 @@
   ],
   // Food with "becomes" over tag:heat gets done on top of it.
   "properties": {
+    "item": { "width": 2, "height": 2, "stack": 10 },
     "hardness": 1.8,
     "isSolid": true,
     "isTransparent": false,

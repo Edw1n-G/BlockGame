@@ -34,6 +34,8 @@ A mod is a folder with a `mod.json`. It adds content (blocks, recipes, structure
 
 The folders are those of `Content/Core` (see section 6 of [Documentation.md](../Documentation.md)): `Blocks`, `Textures`, `Recipes`, `Smelting`, `Goals`, `Structures`, `Caverns`, `Biomes`, `Characters`, `Trees`, `Sounds`, `Music`, `Text`. Block pictures must be as large as those of the game (32x32).
 
+How much room an item takes in the inventory is `properties.item` in its block file, such as `{ "width": 1, "height": 3, "stack": 1 }`. A new kind of tool gets its own equipment place by itself; its name is the text `inventory.place.<kind>`.
+
 ## Changing other mods
 
 `Changes/<id>/...` holds changes to the files of another mod or of `core`, at the same path as the original. The other mod must be named in `requires` or `optional`; `core` need not be. Changes to an optional mod that is missing are skipped.

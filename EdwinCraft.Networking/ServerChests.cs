@@ -14,8 +14,8 @@ public sealed class ServerChests(Chests chests, Func<int, int, int, ushort> getB
 {
     /// <summary>Furthest a chest may be from the player's eyes.</summary>
     public const float MaxReach = 12f;
-    /// <summary>Sustained requests per second per player; bursts up to <see cref="Burst"/>.</summary>
-    public const float MovesPerSecond = 20f, Burst = 40f;
+    /// <summary>Sustained requests per second per player; bursts up to <see cref="Burst"/>, so that a full chest can be emptied at once.</summary>
+    public const float MovesPerSecond = 20f, Burst = 80f;
 
     private readonly Dictionary<int, (int X, int Y, int Z)> _viewing = new();
     private readonly Dictionary<int, (float Tokens, double At)> _buckets = new();
@@ -37,7 +37,7 @@ public sealed class ServerChests(Chests chests, Func<int, int, int, ushort> getB
     public bool Holds(ushort block) => block != 0 && (block == chest || furnaces?.IsFurnace(block) == true);
 
     /// <summary>Something else changed what is in a chest: tells everyone who looks into it.</summary>
-    public void Refresh(int x, int y, int z) => TellOthers(-1, x, y, z, chests.At(x, y, z).Items);
+    public void Refresh(int x, int y, int z) => TellOthers(-1, x, y, z, WireStack.Of(chests.At(x, y, z)));
 
     public void Admit(ConnectedPlayer sender, ChestMovePacket move)
     {
@@ -58,10 +58,12 @@ public sealed class ServerChests(Chests chests, Func<int, int, int, ushort> getB
         _viewing[sender.PlayerId] = (x, y, z);
         bool furnace = furnaces?.IsFurnace(container) == true;
         bool refused = furnace && move.Amount > 0 && !furnaces!.Smelting.Accepts(move.Block);
-        int given = refused ? move.Amount : move.Amount > 0 ? move.Amount - chests.Put(x, y, z, move.Block, move.Amount) : chests.Take(x, y, z, move.Block, -move.Amount);
+        // A furnace sorts by itself.
+        int? slot = furnace && move.Amount > 0 || move.Slot == ChestMovePacket.AnySlot ? null : move.Slot;
+        var given = refused ? new ItemStack(move.Block, move.Amount) : Chests.Move(chests.At(x, y, z), move.Block, move.Amount, slot);
         if (furnace) furnaces!.Wake(x, y, z);
-        var contents = chests.At(x, y, z).Items;
-        Answer(sender.PlayerId, x, y, z, contents, given > 0 ? [(move.Block, given)] : []);
+        var contents = WireStack.Of(chests.At(x, y, z));
+        Answer(sender.PlayerId, x, y, z, contents, given.IsEmpty ? [] : [(given.Item, given.Count)]);
         if (move.Amount != 0) TellOthers(sender.PlayerId, x, y, z, contents);
     }
 
@@ -74,14 +76,14 @@ public sealed class ServerChests(Chests chests, Func<int, int, int, ushort> getB
         TellOthers(playerId, x, y, z, []);
     }
 
-    private void TellOthers(int playerId, int x, int y, int z, IReadOnlyList<(ushort, int)> contents)
+    private void TellOthers(int playerId, int x, int y, int z, IReadOnlyList<WireStack> contents)
     {
         foreach (var (viewer, cell) in _viewing)
             if (viewer != playerId && cell == (x, y, z)) Answer(viewer, x, y, z, contents, []);
     }
 
     // The generation is filled in when it is sent.
-    private void Answer(int playerId, int x, int y, int z, IReadOnlyList<(ushort, int)> contents, IReadOnlyList<(ushort, int)> given) =>
+    private void Answer(int playerId, int x, int y, int z, IReadOnlyList<WireStack> contents, IReadOnlyList<(ushort, int)> given) =>
         _answers.Add((playerId, new ChestContentsPacket(0, x, y, z, contents, given)));
 
     public void Remove(int playerId)

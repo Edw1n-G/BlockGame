@@ -26,10 +26,10 @@ public sealed class ToolTests : IDisposable
     }
 
     [Fact]
-    public void TheFastestCarriedToolForTheBlockIsUsed()
+    public void TheWornToolForTheBlockIsUsed()
     {
         ushort stone = Registry.GetBlockId("core:stone"), dirt = Registry.GetBlockId("core:dirt");
-        var inventory = new Inventory();
+        var inventory = Inventory.ForPlayer(Registry.ItemRules);
         Assert.Null(Toolbox.For(stone, inventory, Registry));
 
         inventory.Add(ToolNamed("core:iron_shovel").Id);
@@ -38,8 +38,13 @@ public sealed class ToolTests : IDisposable
 
         inventory.Add(ToolNamed("core:stone_pickaxe").Id);
         inventory.Add(ToolNamed("core:wooden_pickaxe").Id);
+        // The first one went to its place, the better one waits in the backpack until it is put there.
+        inventory.Add(ToolNamed("core:iron_pickaxe").Id);
         Assert.Equal(ToolNamed("core:stone_pickaxe"), Toolbox.For(stone, inventory, Registry));
         Assert.Equal([ToolNamed("core:stone_pickaxe"), ToolNamed("core:iron_shovel")], Toolbox.Best(inventory, Registry));
+        Assert.True(inventory.SendAcross(inventory.SlotOf(ToolNamed("core:iron_pickaxe").Id)));
+        Assert.Equal(ToolNamed("core:iron_pickaxe"), Toolbox.For(stone, inventory, Registry));
+        Assert.Equal(1, inventory.Count(ToolNamed("core:stone_pickaxe").Id));
         Assert.Null(Toolbox.For(0, inventory, Registry));
     }
 

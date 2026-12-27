@@ -27,6 +27,7 @@
   "places": {
     "hotbar": { "anchor": "bottom", "x": 0, "y": -14 },
     "compass": { "anchor": "top", "x": 0, "y": 10 },
+    "giant": { "anchor": "top", "x": 0, "y": 56 },
     "chat": { "anchor": "bottom_left", "x": 12, "y": -140 },
     "performance": { "anchor": "top_left", "x": 12, "y": 12 },
     "players": { "anchor": "top", "x": 0, "y": 70 },

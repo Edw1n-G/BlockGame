@@ -141,6 +141,7 @@ public class Game : IStates, IGameHost
             settings.SetMapSize(GameSettings.LegacyMapSize);
         // New worlds have hunger, whatever the world played last had.
         settings.Hunger = true;
+        settings.GiantsBreakBlocks = true;
         savedWorld?.ApplyTo(settings);
         _world = savedWorld ?? WorldManifest.From(settings);
         // Wrap-around ("planet") world: configured before any chunk coordinate of this world exists.
@@ -701,7 +702,7 @@ public class Game : IStates, IGameHost
     {
         if (_player == null || _features?.ShowsLiveTree == true || _context?.ChunkStore is not { } store) return;
         _player.CaptureSave().TrySave(store.Directory);
-        (_world with { Hunger = _context.Settings.Hunger, Difficulty = _context.Settings.Difficulty, TimeOfDay = _clock.TimeOfDay, WeatherSeconds = _clock.WeatherSeconds }).TrySave(store.Directory);
+        (_world with { Hunger = _context.Settings.Hunger, GiantsBreakBlocks = _context.Settings.GiantsBreakBlocks, Difficulty = _context.Settings.Difficulty, TimeOfDay = _clock.TimeOfDay, WeatherSeconds = _clock.WeatherSeconds }).TrySave(store.Directory);
         foreach (var system in _systems) system.Save();
     }
 

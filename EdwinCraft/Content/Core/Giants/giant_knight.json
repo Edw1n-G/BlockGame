@@ -1,0 +1,87 @@
+// The giant knight: an empty suit of armour, without a weapon. Format: docs/giants.md. Mesh: giant_knight.glb from tools/characters/build_characters.py.
+{
+  "mesh": "giant_knight.glb",
+  "scale": 5.2,
+  "walkSpeed": 2.6,
+  "lookPart": "head",
+  "giant": {
+    "health": 140,
+    "summon": "core:knight_idol",
+    "drops": { "core:diamond": 4, "core:iron_block": 6 },
+    "root": "hips",
+    "turnDegrees": 55,
+    "climb": 2,
+    "strength": 3,
+    "power": 16,
+    // With bent knees there is room to step down.
+    "stand": 0.93,
+    "sway": 0.3,
+    "steps": { "seconds": 0.62, "length": 2.2, "lift": 0.8, "least": 1 },
+    "legs": [
+      { "upper": "thighL", "lower": "shinL", "sole": "footL", "group": 0, "radius": 0.1 },
+      { "upper": "thighR", "lower": "shinR", "sole": "footR", "group": 1, "radius": 0.1 }
+    ],
+    // A leg that has taken this much gives way: the knight goes down on its knees and the head comes within reach.
+    "legHealth": 14,
+    "legTool": "pickaxe",
+    "kneelSeconds": 9,
+    "kneel": 0.42,
+    "body": [
+      { "part": "hips", "from": [0, 0.84, 0], "to": [0, 0.93, 0], "radius": 0.17, "damage": 0.6, "tool": "pickaxe" },
+      { "part": "torso", "from": [0, 1.08, 0.01], "to": [0, 1.32, 0.01], "radius": 0.22, "damage": 0.6, "tool": "pickaxe" },
+      { "part": "torso", "from": [-0.3, 1.36, 0], "to": [0.3, 1.36, 0], "radius": 0.12, "damage": 0.6, "tool": "pickaxe" },
+      { "part": "head", "from": [0, 1.58, 0], "to": [0, 1.7, 0], "radius": 0.14, "damage": 3, "tool": "pickaxe" },
+      { "part": "armL", "from": [0.31, 1.33, 0], "to": [0.39, 1.09, 0], "radius": 0.08, "damage": 0.5, "tool": "pickaxe", "hull": false },
+      { "part": "armR", "from": [-0.31, 1.33, 0], "to": [-0.39, 1.09, 0], "radius": 0.08, "damage": 0.5, "tool": "pickaxe", "hull": false },
+      { "part": "forearmL", "from": [0.39, 1.05, 0.01], "to": [0.5, 0.72, 0.12], "radius": 0.08, "damage": 0.5, "tool": "pickaxe", "hull": false },
+      { "part": "forearmR", "from": [-0.39, 1.05, 0.01], "to": [-0.5, 0.72, 0.12], "radius": 0.08, "damage": 0.5, "tool": "pickaxe", "hull": false }
+    ],
+    "attacks": [
+      { "kind": "stamp", "from": 0, "to": 3.6, "windUp": 0.75, "seconds": 1.2, "rest": 1.6, "damage": 8, "radius": 2.4, "strength": 1.6 },
+      // The fist: "crouch" is how far it goes down into its knees, "arm" and "hand" are the limb that reaches for the spot.
+      { "kind": "slam", "from": 3, "to": 6.5, "windUp": 0.95, "seconds": 1.8, "rest": 2.2, "damage": 10, "radius": 3, "strength": 2,
+        "crouch": 0.62, "upper": "armR", "lower": "forearmR", "hand": [-0.5, 0.72, 0.12] }
+    ],
+    "sounds": { "step": "land", "impact": "thunder", "hurt": "break_stone", "die": "tree_fall", "appear": "thunder" }
+  },
+  "clips": {
+    "idle": { "length": 5, "keys": {
+      "torso":    [ { "time": 0, "rotate": [5, 0, 0] }, { "time": 2.5, "rotate": [8, 0, 0] } ],
+      "head":     [ { "time": 0, "rotate": [4, -14, 0] }, { "time": 2, "rotate": [6, 12, 0] }, { "time": 3.6, "rotate": [4, 12, 0] } ],
+      "forearmL": [ { "time": 0, "rotate": [-14, 0, 0] } ],
+      "forearmR": [ { "time": 0, "rotate": [-14, 0, 0] } ]
+    } },
+    // Two steps long; the arms swing against the legs.
+    "walk": { "length": 2.48, "speed": 2.6, "keys": {
+      "torso":    [ { "time": 0, "rotate": [8, 5, 0] }, { "time": 1.24, "rotate": [8, -5, 0] } ],
+      "armL":     [ { "time": 0, "rotate": [24, 0, 0] }, { "time": 1.24, "rotate": [-24, 0, 0] } ],
+      "armR":     [ { "time": 0, "rotate": [-24, 0, 0] }, { "time": 1.24, "rotate": [24, 0, 0] } ],
+      "forearmL": [ { "time": 0, "rotate": [-16, 0, 0] }, { "time": 1.24, "rotate": [-34, 0, 0] } ],
+      "forearmR": [ { "time": 0, "rotate": [-34, 0, 0] }, { "time": 1.24, "rotate": [-16, 0, 0] } ]
+    } },
+    "stamp": { "length": 1.2, "loop": false, "keys": {
+      "torso": [ { "time": 0, "rotate": [6, 0, 0] }, { "time": 0.6, "rotate": [-8, 0, 0] }, { "time": 0.78, "rotate": [16, 0, 0] }, { "time": 1.2, "rotate": [6, 0, 0] } ],
+      "armL":  [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 0.6, "rotate": [-20, 0, 26] }, { "time": 1.2, "rotate": [0, 0, 0] } ],
+      "armR":  [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 0.6, "rotate": [-20, 0, -26] }, { "time": 1.2, "rotate": [0, 0, 0] } ]
+    } },
+    "slam": { "length": 1.8, "loop": false, "keys": {
+      "torso":    [ { "time": 0, "rotate": [6, 0, 0] }, { "time": 0.7, "rotate": [-14, -22, 0] }, { "time": 0.95, "rotate": [58, 12, 0] }, { "time": 1.25, "rotate": [58, 12, 0] }, { "time": 1.8, "rotate": [6, 0, 0] } ],
+      "head":     [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 0.95, "rotate": [-30, 0, 0] }, { "time": 1.25, "rotate": [-30, 0, 0] }, { "time": 1.8, "rotate": [0, 0, 0] } ],
+      "armR":     [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 0.7, "rotate": [-165, 0, 0] }, { "time": 0.95, "rotate": [-70, 0, 0] }, { "time": 1.25, "rotate": [-70, 0, 0] }, { "time": 1.8, "rotate": [0, 0, 0] } ],
+      "forearmR": [ { "time": 0, "rotate": [-14, 0, 0] }, { "time": 0.7, "rotate": [-60, 0, 0] }, { "time": 0.95, "rotate": [-10, 0, 0] }, { "time": 1.8, "rotate": [-14, 0, 0] } ],
+      "armL":     [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 0.95, "rotate": [35, 0, 20] }, { "time": 1.8, "rotate": [0, 0, 0] } ]
+    } },
+    "kneel": { "length": 1.6, "keys": {
+      "torso":    [ { "time": 0, "rotate": [38, 0, 0] }, { "time": 0.8, "rotate": [42, 0, 0] } ],
+      "head":     [ { "time": 0, "rotate": [14, 0, 0] } ],
+      "armL":     [ { "time": 0, "rotate": [-34, 0, 0] } ],
+      "armR":     [ { "time": 0, "rotate": [-34, 0, 0] } ]
+    } },
+    "die": { "length": 2, "loop": false, "keys": {
+      "torso":    [ { "time": 0, "rotate": [10, 0, 0] }, { "time": 1.2, "rotate": [48, 0, 0] }, { "time": 2, "rotate": [68, 0, 6] } ],
+      "head":     [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 2, "rotate": [30, 0, 10] } ],
+      "armL":     [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 2, "rotate": [-60, 0, 0] } ],
+      "armR":     [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 2, "rotate": [-60, 0, 0] } ]
+    } }
+  }
+}

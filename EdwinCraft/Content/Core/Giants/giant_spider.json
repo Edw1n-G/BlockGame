@@ -1,0 +1,60 @@
+// The giant spider. Format: docs/giants.md. Mesh: giant_spider.glb from tools/characters/build_characters.py.
+{
+  "mesh": "giant_spider.glb",
+  "scale": 4.5,
+  "walkSpeed": 4.2,
+  "lookPart": "head",
+  "giant": {
+    "health": 90,
+    "summon": "core:spider_idol",
+    "drops": { "core:diamond": 3, "core:wool": 12 },
+    "root": "body",
+    "turnDegrees": 100,
+    "climb": 4,
+    "raise": 1.5,
+    "strength": 2,
+    "power": 10,
+    "steps": { "seconds": 0.26, "length": 1.6, "lift": 0.9, "least": 3 },
+    // From the hip to the knee and from the knee to the tip; "foot" is the tip in the picture of the model.
+    // Legs of one group step together. Those that hang on the same side and next to each other are never in the same one.
+    "legs": [
+      { "upper": "leg1L", "lower": "shin1L", "foot": [0.970, 0, 1.254], "group": 0, "radius": 0.07 },
+      { "upper": "leg2L", "lower": "shin2L", "foot": [1.330, 0, 0.467], "group": 1, "radius": 0.07 },
+      { "upper": "leg3L", "lower": "shin3L", "foot": [1.362, 0, -0.392], "group": 0, "radius": 0.07 },
+      { "upper": "leg4L", "lower": "shin4L", "foot": [1.120, 0, -1.245], "group": 1, "radius": 0.07 },
+      { "upper": "leg1R", "lower": "shin1R", "foot": [-0.970, 0, 1.254], "group": 1, "radius": 0.07 },
+      { "upper": "leg2R", "lower": "shin2R", "foot": [-1.330, 0, 0.467], "group": 0, "radius": 0.07 },
+      { "upper": "leg3R", "lower": "shin3R", "foot": [-1.362, 0, -0.392], "group": 1, "radius": 0.07 },
+      { "upper": "leg4R", "lower": "shin4R", "foot": [-1.120, 0, -1.245], "group": 0, "radius": 0.07 }
+    ],
+    "legHealth": 9,
+    "legTool": "axe",
+    // What must not get into blocks and what one can hit.
+    "body": [
+      { "part": "body", "from": [0, 0.68, 0.2], "to": [0, 0.68, -0.2], "radius": 0.2, "tool": "axe" },
+      { "part": "head", "from": [0, 0.66, 0.4], "to": [0, 0.64, 0.52], "radius": 0.16, "damage": 2.5, "tool": "axe" },
+      { "part": "abdomen", "from": [0, 0.83, -0.66], "to": [0, 0.84, -0.95], "radius": 0.33, "damage": 1.3, "tool": "axe" }
+    ],
+    "attacks": [
+      { "kind": "stamp", "from": 0, "to": 7.5, "windUp": 0.55, "seconds": 0.9, "rest": 1.3, "damage": 5, "radius": 1.6, "strength": 1.1 },
+      { "kind": "leap", "from": 9, "to": 22, "windUp": 0.7, "seconds": 1, "rest": 7, "damage": 7, "radius": 3.5, "strength": 1.1 }
+    ],
+    "sounds": { "step": "step_wood", "impact": "land", "hurt": "bat", "die": "tree_fall", "appear": "thunder" }
+  },
+  "clips": {
+    "idle": { "length": 3, "keys": {
+      "abdomen": [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 1.5, "rotate": [5, 0, 0] } ],
+      "head":    [ { "time": 0, "rotate": [0, -5, 0] }, { "time": 1.1, "rotate": [4, 6, 0] }, { "time": 2, "rotate": [0, 2, 0] } ]
+    } },
+    "walk": { "length": 0.52, "speed": 4.2, "keys": {
+      "abdomen": [ { "time": 0, "rotate": [2, -3, 0] }, { "time": 0.26, "rotate": [2, 3, 0] } ]
+    } },
+    "stamp": { "length": 0.9, "loop": false, "keys": {
+      "head": [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 0.5, "rotate": [-22, 0, 0] }, { "time": 0.62, "rotate": [12, 0, 0] }, { "time": 0.9, "rotate": [0, 0, 0] } ]
+    } },
+    "die": { "length": 1.5, "loop": false, "keys": {
+      "abdomen": [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 1.5, "rotate": [-8, 0, 6] } ],
+      "head":    [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 1.5, "rotate": [25, 0, 8] } ]
+    } }
+  }
+}

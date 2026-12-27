@@ -53,6 +53,8 @@ public interface ISessionRules
     Difficulty Difficulty { get; }
     /// <summary>Whether walking players get hungry. Kept with the world.</summary>
     bool Hunger { get; }
+    /// <summary>Whether giants break blocks and fell trees. Kept with the world.</summary>
+    bool GiantsBreakBlocks { get; }
     /// <summary>Where worlds are saved; null saves nothing.</summary>
     string? SaveDirectory { get; }
 }

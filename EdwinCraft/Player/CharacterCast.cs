@@ -198,6 +198,9 @@ public sealed class CharacterCast
         foreach (int gone in _remote.Keys.Where(id => !seen.Contains(id)).ToList()) _remote.Remove(gone);
     }
 
+    /// <summary>Asked for more figures to draw, with how far the frame is between two ticks (0 to 1).</summary>
+    public List<Action<List<CharacterDraw>, float>> MoreDraws { get; } = [];
+
     /// <summary>Replaces <paramref name="draws"/> with this frame's characters; NPCs are drawn <paramref name="tickAlpha"/> of the way to their next tick.</summary>
     /// <param name="showPlayer">Whether the player's own figure is seen; in first person only its shadow is.</param>
     public void FillDraws(List<CharacterDraw> draws, bool showPlayer, Vector3 playerFeet, Vector3 look, float tickAlpha = 1)
@@ -210,5 +213,6 @@ public sealed class CharacterCast
         Entities.Snapshot(_snapshots, tickAlpha);
         foreach (var entity in _snapshots)
             draws.Add(new CharacterDraw(entity.Model, entity.Feet, entity.Yaw, entity.Pose, entity.Flash, entity.Lying));
+        foreach (var more in MoreDraws) more(draws, tickAlpha);
     }
 }

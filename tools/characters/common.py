@@ -12,6 +12,7 @@ from PIL import Image
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 OUT_DIR = os.path.join(ROOT, "EdwinCraft", "Content", "Core", "Characters")
+GIANTS_DIR = os.path.join(ROOT, "EdwinCraft", "Content", "Core", "Giants")
 TEX = 256
 TMP_DIR = os.environ.get("TMPDIR", "/tmp")  # the painted PNG is also left here for inspection
 

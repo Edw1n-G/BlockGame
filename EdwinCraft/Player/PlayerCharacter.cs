@@ -297,11 +297,22 @@ public class PlayerCharacter : IDisposable, IChunkFocus
     /// <summary>Height the player is put back to after falling into the void.</summary>
     public const float RescueY = 100;
 
+    private const float PushDecay = 3.5f;
+    private Vector2 _push, _pressure;
+
+    /// <summary>Knocks a walking player away; the speed fades within about a second.</summary>
+    public void Push(Vector2 velocity) => _push = velocity;
+
+    /// <summary>Moves a walking player with something that is in their way, during the next step only.</summary>
+    public void Press(Vector2 velocity) => _pressure = velocity;
+
     /// <summary>Advances the walking body and moves the camera to its eyes.</summary>
     public void Walk(float seconds, Vector2 horizontalVelocity, bool jump, bool sneak = false)
     {
         if (!CheckBed() || Body is not { } body) return;
-        body.Step(seconds, horizontalVelocity, jump, sneak);
+        body.Step(seconds, horizontalVelocity + _push + _pressure, jump, sneak);
+        _push *= MathF.Exp(-PushDecay * seconds);
+        _pressure = default;
         if (body.Position.Y < VoidY)
         {
             // Flying, so the player is not stuck falling again or inside terrain at the rescue height.
@@ -445,6 +456,7 @@ public class PlayerCharacter : IDisposable, IChunkFocus
     public void Teleport(Vector3 position)
     {
         Body = null;
+        (_push, _pressure) = (default, default);
         Health.ResetFall();
         SetPosition(position);
     }
@@ -567,6 +579,7 @@ public class PlayerCharacter : IDisposable, IChunkFocus
             if (_targetCooldown > 0) return true;
             _targetCooldown = hit.BreakSeconds <= 0 ? hit.Cooldown : TargetRepeatSeconds;
             hit.Act(IsWalking);
+            if (IsWalking) WearDown(hit.Tool);
             return true;
         }
         if (!held) return true;

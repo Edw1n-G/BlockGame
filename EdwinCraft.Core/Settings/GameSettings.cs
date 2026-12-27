@@ -191,6 +191,8 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     public bool Npcs { get; set; } = true;
     /// <summary>Walking players get hungry and food fills them up; off, food heals directly. Each world keeps its own choice (world.json).</summary>
     public bool Hunger { get; set; } = true;
+    /// <summary>Giants break blocks and fell trees; off, they go around them. Each world keeps its own choice (world.json).</summary>
+    public bool GiantsBreakBlocks { get; set; } = true;
     /// <summary>Seconds between autosaves of edited chunks and the player; 0 saves only on exit.</summary>
     public float AutosaveSeconds { get; set; } = 30;
     /// <summary>Length of a full day-night cycle in seconds.</summary>
@@ -275,6 +277,7 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
                 Weather = this.Weather,
                 Npcs = this.Npcs,
                 Hunger = this.Hunger,
+                GiantsBreakBlocks = this.GiantsBreakBlocks,
                 AutosaveSeconds = this.AutosaveSeconds,
                 DayLengthSeconds = this.DayLengthSeconds,
                 FrameRate = this.FrameRate,

@@ -50,6 +50,9 @@
   { "output": "core:bee_hive", "count": 1, "inputs": { "core:wood_planks": 4, "core:wheat": 2, "core:berries": 3 } },
   { "output": "core:fishing_rod", "count": 1, "inputs": { "core:wood_planks": 2, "core:tree_leaves": 4 } },
   // Maps: right click with one in the hand opens it. It is drawn with ink and colored with paint, see Map/paints.json.
+  // Used in the open, they call a giant (Giants/): one that is made of what it leaves behind.
+  { "output": "core:spider_idol", "count": 1, "station": "core:workbench", "inputs": { "core:wool": 8, "core:charcoal": 4, "core:violet_crystal": 1 } },
+  { "output": "core:knight_idol", "count": 1, "station": "core:workbench", "inputs": { "core:iron_block": 4, "core:diamond": 1 } },
   { "output": "core:map", "count": 1, "inputs": { "core:wood_planks": 2, "core:tree_leaves": 2 } },
   { "output": "core:ink", "count": 4, "inputs": { "core:charcoal": 1 } },
   { "output": "core:ink", "count": 4, "inputs": { "core:coal_ore": 1 } },

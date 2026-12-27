@@ -24,7 +24,11 @@ internal sealed class WorldTab(GameSettings settings, WorldTab.Place place) : IS
             rows.Toggle(T("settings.weather"), settings.Weather, on => settings.Weather = on);
             rows.Toggle(T("settings.npcs"), settings.Npcs, on => settings.Npcs = on);
             // Each world keeps its own, so there is nothing to choose before one is open.
-            if (place == Place.OwnWorld) rows.Toggle(T("settings.hunger"), settings.Hunger, on => settings.Hunger = on);
+            if (place == Place.OwnWorld)
+            {
+                rows.Toggle(T("settings.hunger"), settings.Hunger, on => settings.Hunger = on);
+                rows.Toggle(T("settings.giants_break_blocks"), settings.GiantsBreakBlocks, on => settings.GiantsBreakBlocks = on);
+            }
             rows.Slider(T("settings.player_speed"), settings.PlayerMoveSpeed, 1, 100, 1, speed => settings.SetPlayerMoveSpeed((float)speed));
         });
     }

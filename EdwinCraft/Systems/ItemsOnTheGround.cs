@@ -72,6 +72,9 @@ public sealed class ItemsOnTheGround : IGameFeature
             _playSound(_player.Camera.Position, Sound);
     }
 
+    /// <summary>Lets something lie in the world that nobody carried.</summary>
+    public void Drop(ItemStack stack, Vector3 from, Vector3 velocity) => _items.Drop(stack, from, velocity, thrown: false);
+
     private void LayDown()
     {
         while (_player.ToDrop.TryDequeue(out var drop))

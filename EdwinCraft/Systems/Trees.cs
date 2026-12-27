@@ -443,6 +443,14 @@ public sealed class Trees : IGameFeature, IAimTarget
         if (_context.BlockRegistry.TryGetBlockId(tree.Species.Fruit, out ushort fruit)) _player.Inventory.Add(fruit, cut.Fruits);
     }
 
+    /// <summary>Fells a tree with force: it tips away from <paramref name="from"/> and nobody gets the wood.</summary>
+    public void Topple(Tree tree, Vector3 from)
+    {
+        StartFall(tree, tree.Skeleton, WorldWrap.NearestImage(tree.Base, _player.Camera.Position), WorldWrap.NearestImage(from, _player.Camera.Position));
+        Forest.Cut(new TreeHit(tree, 0, 0));
+        Send(new TreeEvent(TreeEventKind.Cut, tree.X, tree.Y, tree.Z, 0));
+    }
+
     /// <summary>
     /// What a cut gives a walking player: a log per half cubic block of wood, a leaves block per ten leaf clusters, and
     /// saplings from felled trees (one or two from grown trees; a felled sapling gives itself back).

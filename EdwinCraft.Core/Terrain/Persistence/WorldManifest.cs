@@ -35,6 +35,8 @@ public sealed record WorldManifest
     public Difficulty? Difficulty { get; init; }
     /// <summary>Whether players get hungry; null in worlds made before one could choose, where they do.</summary>
     public bool? Hunger { get; init; }
+    /// <summary>Whether giants break blocks; null in worlds made before there were any, where they do.</summary>
+    public bool? GiantsBreakBlocks { get; init; }
     /// <summary>World time of day (see DayCycle), shared by everyone in the world.</summary>
     public float? TimeOfDay { get; init; }
     /// <summary>Seconds on the weather clock, so rain continues where it stopped.</summary>
@@ -55,6 +57,7 @@ public sealed record WorldManifest
         CanFly = settings.CanFly,
         Difficulty = settings.Difficulty,
         Hunger = settings.Hunger,
+        GiantsBreakBlocks = settings.GiantsBreakBlocks,
         TimeOfDay = timeOfDay,
         WeatherSeconds = weatherSeconds,
         CreatedUtc = createdUtc ?? DateTime.UtcNow
@@ -75,6 +78,7 @@ public sealed record WorldManifest
         settings.CanFly = CanFly ?? true;
         settings.Difficulty = Difficulty is { } known && Enum.IsDefined(known) ? known : Settings.Difficulty.Normal;
         settings.Hunger = Hunger ?? true;
+        settings.GiantsBreakBlocks = GiantsBreakBlocks ?? true;
     }
 
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };

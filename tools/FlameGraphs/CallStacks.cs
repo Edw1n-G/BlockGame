@@ -18,7 +18,7 @@ internal static partial class CallStacks
     public static bool IsWaiting(IReadOnlyList<string> stack, bool native)
     {
         // The runtime does not name the call with which these loops wait for work, and they call nothing else that is native.
-        if (native && stack[^1].Contains("JobScheduler.WorkerLoop")) return true;
+        if (native && (stack[^1].Contains("JobScheduler.WorkerLoop") || stack[^1].Contains("VisibleChunkLoader.Update"))) return true;
         // The innermost frames may be a helper of the call that waits.
         for (int i = stack.Count - 1; i >= Math.Max(0, stack.Count - 4); i--)
             if (Waits.Any(stack[i].Contains)) return true;

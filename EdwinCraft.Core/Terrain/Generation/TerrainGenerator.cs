@@ -598,6 +598,24 @@ public class TerrainGenerator
         }
     }
 
+    /// <summary>Whether there is rock at single blocks, given by a number each. See <see cref="SampleDensity"/>.</summary>
+    internal bool[] SampleSolid(int count, Func<int, (float X, float Y, float Z)> blockAt)
+    {
+        if (count == 0) return [];
+        // The searches for caverns and buildings ask for millions of blocks a second while the player flies.
+        var buffer = ArrayPool<float>.Shared.Rent(count * 4);
+        try
+        {
+            Span<float> x = buffer.AsSpan(0, count), y = buffer.AsSpan(count, count), z = buffer.AsSpan(2 * count, count), density = buffer.AsSpan(3 * count, count);
+            for (int i = 0; i < count; i++) (x[i], y[i], z[i]) = blockAt(i);
+            SampleDensity(density, x, y, z);
+            var solid = new bool[count];
+            for (int i = 0; i < count; i++) solid[i] = IsSolid(density[i]);
+            return solid;
+        }
+        finally { ArrayPool<float>.Shared.Return(buffer); }
+    }
+
     /// <summary>
     /// The density at single block positions (canonical X and Z), with the same seam blending as
     /// <see cref="FillDensity"/>. Tells where the ground is without generating chunks.

@@ -155,7 +155,7 @@ public sealed class CavernPlacement(TerrainGenerator terrain, IReadOnlyList<Cave
                 points.Add(p);
                 p += new Vector3(MathF.Cos(heading) * WayStep, outside ? Climb * WayStep : 0, MathF.Sin(heading) * WayStep);
                 heading += bend * WayStep;
-                outside |= !rooms.Any(r => r.Distance(p) < CavernVoxels.Rough + 0.1f);
+                outside = outside || !IsInside(rooms, p);
             }
             if (Mouth(points) is not { } end) continue;
             var way = points.Take(end + 1).ToArray();
@@ -163,6 +163,12 @@ public sealed class CavernPlacement(TerrainGenerator terrain, IReadOnlyList<Cave
             return way;
         }
         return null;
+    }
+
+    private static bool IsInside(CavernRoom[] rooms, Vector3 p)
+    {
+        foreach (var room in rooms) if (room.Distance(p) < CavernVoxels.Rough + 0.1f) return true;
+        return false;
     }
 
     private bool IsInRegion(Vector3 p, int regionX, int regionZ)
@@ -176,6 +182,8 @@ public sealed class CavernPlacement(TerrainGenerator terrain, IReadOnlyList<Cave
     // Index of the first point in the open, or null when the sea or a gap below comes near the way before it.
     private int? Mouth(List<Vector3> points)
     {
+        // Most ways never leave the rock, which their middle alone tells.
+        if (!Solid(points).Contains(false)) return null;
         const float around = CavernSite.WayRadius + CavernSite.Shell + 1;
         const int perPoint = 7;
         var cells = new List<Vector3>(points.Count * perPoint);
@@ -205,12 +213,6 @@ public sealed class CavernPlacement(TerrainGenerator terrain, IReadOnlyList<Cave
         return null;
     }
 
-    private bool[] Solid(List<Vector3> cells)
-    {
-        if (cells.Count == 0) return [];
-        var (x, y, z, density) = (new float[cells.Count], new float[cells.Count], new float[cells.Count], new float[cells.Count]);
-        for (int i = 0; i < cells.Count; i++) (x[i], y[i], z[i]) = (MathF.Floor(cells[i].X), MathF.Floor(cells[i].Y), MathF.Floor(cells[i].Z));
-        terrain.SampleDensity(density, x, y, z);
-        return Array.ConvertAll(density, TerrainGenerator.IsSolid);
-    }
+    private bool[] Solid(List<Vector3> cells) =>
+        terrain.SampleSolid(cells.Count, i => (MathF.Floor(cells[i].X), MathF.Floor(cells[i].Y), MathF.Floor(cells[i].Z)));
 }

@@ -19,9 +19,9 @@ internal enum DensityUse
 }
 
 /// <summary>
-/// The density of the world graph with the sea (the default one before the current), worked out only as far as it is needed.
-/// The graph is the lower of two parts:
-/// plateaus that follow the height, and walls between large cells (twice, once turned) with a little roughness.
+/// The density of the default world graph and of the one with the sea before it, worked out only as far as it is needed.
+/// The graph is the lower of two parts: plateaus that follow the height, and walls between large cells (twice, once
+/// turned) with a little roughness. The default one adds a slope over the height, which ends the ground.
 /// FastNoise2 computes all of it for every sample; here most samples are settled by the first walls.
 /// </summary>
 internal sealed class TerrainNoise
@@ -32,12 +32,14 @@ internal sealed class TerrainNoise
     private readonly CellEdges _walls, _turnedWalls;
     private readonly int _turnedSeed;
     private readonly float _wallSmoothness, _smoothness;
+    // Added to all of it.
+    private readonly Slope _slope;
     private readonly ThreadLocal<Buffers> _buffers = new(() => new());
 
     private sealed class Buffers
     {
         // For every sample; what a sample did not need holds an old value. Low and High: what its density can still be.
-        public float[] X = [], Y = [], Z = [], Walls = [], TurnedWalls = [], Plateaus = [], PlateauLow = [], PlateauHigh = [], Low = [], High = [];
+        public float[] X = [], Y = [], Z = [], Slope = [], Walls = [], TurnedWalls = [], Plateaus = [], PlateauLow = [], PlateauHigh = [], Low = [], High = [];
         public Known[] Known = [];
         public byte[] Wanted = [];
         // For the samples that need a noise, one after the other.
@@ -51,6 +53,7 @@ internal sealed class TerrainNoise
             if (X.Length >= length) return;
             (X, Y, Z, Walls, TurnedWalls, Plateaus, Low, High) = (New(), New(), New(), New(), New(), New(), New(), New());
             (PlateauLow, PlateauHigh, SomeX, SomeY, SomeZ, Values) = (New(), New(), New(), New(), New(), New());
+            Slope = New();
             (Which, Missing, Known, Wanted) = (new int[length], new int[length], new Known[length], new byte[length]);
             float[] New() => new float[length];
         }
@@ -61,6 +64,11 @@ internal sealed class TerrainNoise
 
     private TerrainNoise(NodeTree tree)
     {
+        if (tree.Type == Kind.Add)
+        {
+            _slope = SlopeOf(Expect(tree.Sources[0], Kind.Gradient));
+            tree = tree.InputAt(0, 0).Node ?? throw new OtherShapeException();
+        }
         Expect(tree, Kind.MinSmooth);
         var lookup = Expect(tree.Sources[0], Kind.CellularLookup);
         _smoothness = Scale(Number(tree, 1, 0.1f));
@@ -70,8 +78,7 @@ internal sealed class TerrainNoise
         var difference = Expect(lookup.Sources[0], Kind.Subtract);
         var gradient = Expect(difference.InputAt(0, 0).Node, Kind.Gradient);
         var simplex = Expect(difference.InputAt(1, 0).Node, Kind.Simplex);
-        _plateaus = new(Scale(lookup.Float(0, 100)), lookup.Int(1, 0),
-            new(new(gradient.Float(0, 0), gradient.Float(1, 0), gradient.Float(2, 0)), new(Number(gradient, 0, 0), Number(gradient, 1, 0), Number(gradient, 2, 0))),
+        _plateaus = new(Scale(lookup.Float(0, 100)), lookup.Int(1, 0), SlopeOf(gradient),
             new(Scale(simplex.Float(0, 100)), simplex.Int(1, 0), simplex.Float(2, -1), simplex.Float(3, 1)));
 
         var rest = Expect(tree.InputAt(0, 0).Node, Kind.Subtract);
@@ -93,6 +100,9 @@ internal sealed class TerrainNoise
         _turnedSeed = seed.Int(0, 1);
         _turnedWalls = Walls(seed.Sources[0]);
         _walls = Walls(both.InputAt(0, 0).Node);
+
+        static Slope SlopeOf(NodeTree node) =>
+            new(new(node.Float(0, 0), node.Float(1, 0), node.Float(2, 0)), new(Number(node, 0, 0), Number(node, 1, 0), Number(node, 2, 0)));
 
         CellEdges Walls(NodeTree? node)
         {
@@ -193,20 +203,24 @@ internal sealed class TerrainNoise
         b.Values.AsSpan(0, count).CopyTo(density);
     }
 
-    private static void Place(in SampleGrid grid, Buffers b)
+    private void Place(in SampleGrid grid, Buffers b)
     {
         int row = 0;
         for (int iz = 0; iz < grid.SizeZ; iz++)
         for (int iy = 0; iy < grid.SizeY; iy++, row += grid.SizeX)
         for (int ix = 0; ix < grid.SizeX; ix += 8)
         {
-            Store(Vector256.ConvertToSingle(Vector256.Create(grid.StartX) + (Vector256.Create(ix) + Counting) * Vector256.Create(grid.Step)), b.X, row + ix);
-            Store(Vector256.Create(grid.Y(iy)), b.Y, row + ix);
-            Store(Vector256.Create(grid.Z(iz)), b.Z, row + ix);
+            var x = Vector256.ConvertToSingle(Vector256.Create(grid.StartX) + (Vector256.Create(ix) + Counting) * Vector256.Create(grid.Step));
+            Vector256<float> y = Vector256.Create(grid.Y(iy)), z = Vector256.Create(grid.Z(iz));
+            Store(x, b.X, row + ix);
+            Store(y, b.Y, row + ix);
+            Store(z, b.Z, row + ix);
+            Store(_slope.At(x, y, z), b.Slope, row + ix);
         }
         Repeat(b.X, row);
         Repeat(b.Y, row);
         Repeat(b.Z, row);
+        Repeat(b.Slope, row);
     }
 
     // Rounding may put a value a little outside the bounds worked out before it was known.
@@ -225,9 +239,9 @@ internal sealed class TerrainNoise
         Vector256<float> turnedLow = Vector256.Create(_turnedWalls.Range.Lowest), turnedHigh = Vector256.Create(_turnedWalls.Range.Highest);
         for (int i = 0; i < count; i += 8)
         {
-            var walls = Load(b.Walls, i);
-            Store(Lowest(Load(b.PlateauLow, i), turnedHigh, walls), b.Low, i);
-            Store(Highest(Load(b.PlateauHigh, i), turnedLow, walls), b.High, i);
+            Vector256<float> walls = Load(b.Walls, i), slope = Load(b.Slope, i);
+            Store(Lowest(Load(b.PlateauLow, i), turnedHigh, walls) + slope, b.Low, i);
+            Store(Highest(Load(b.PlateauHigh, i), turnedLow, walls) + slope, b.High, i);
         }
     }
 
@@ -354,7 +368,7 @@ internal sealed class TerrainNoise
         for (int i = 0; i < whole; i += 8)
         {
             var at = Load(list, i);
-            Vector256<float> walls = Pick(b.Walls, at), low, high;
+            Vector256<float> walls = Pick(b.Walls, at), slope = Pick(b.Slope, at), low, high;
             if (next == Known.TurnedWalls)
             {
                 var turned = Load(b.Values, i);
@@ -373,8 +387,8 @@ internal sealed class TerrainNoise
                 var roughness = _roughness.At(Load(b.SomeX, i), Load(b.SomeY, i), Load(b.SomeZ, i), seed) * Vector256.Create(_roughnessFactor);
                 low = high = Combine(Pick(b.Plateaus, at), Pick(b.TurnedWalls, at), walls, roughness);
             }
-            Spread(low, b.Low, list, i);
-            Spread(high, b.High, list, i);
+            Spread(low + slope, b.Low, list, i);
+            Spread(high + slope, b.High, list, i);
         }
         for (int i = 0; i < count; i++) b.Known[list[i]] = next;
     }

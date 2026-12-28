@@ -683,3 +683,26 @@ build, 2 to 4 runs each; runs swing by up to 20 %. No Tier C gate.
 On the ground most of the work is in the surface, which is needed; the hidden chunks are the cheap ones. Four more places on
 the ground load 77 to 89 % of the chunks. The flood takes about 60 ms on one core each time the player enters another chunk,
 which is what flight costs more. At three views the loaded scene looks the same as before, pixel by pixel.
+
+## 2026-12-28: Own noise for the new default graph, cheaper plants
+
+The recording of a flight on the PC (RTX 5070 Ti, `bbc3acb`) showed chunks computed by FastNoise2 again, since `TerrainNoise`
+did not know the new default graph, and two thirds of all memory requests in the search for places of plants. Its 28 % for
+`VisibleChunkLoader.Update` were waiting, which the flame graphs no longer count. Base `bbc3acb`. Cloud container (4 shared
+cores), no graphics unless noted; runs swing by 20 %, old and new alternately. No Tier C gate.
+
+| | Before | After |
+|---|---:|---:|
+| Default view at (40, 230, -40), seed 1, loaded after (s), median of 4 | 11.6 | 7.7 |
+| CPU time for it (s), median | 42.5 | 27.2 |
+| .NET allocations for it (MB) | 1,294 | 718 |
+| Chunks generated for it | 95,591 | 75,711 |
+| Generating one chunk, best of 9 (us): LOD0 / 1 / 2 / 3 / 4 / 5 / 6 | 155 / 250 / 311 / 333 / 337 / 269 / 362 | 120 / 128 / 140 / 177 / 144 / 122 / 203 |
+| Plants of 192 tiles, seed 36 (ms), best of 4 | 857 | 639 |
+| .NET allocations for them (MB) | 247 | 43 |
+| Game in flight, 30 FPS cap, software graphics, 20 s: CPU time of the game's own code (s) | 11.5 | 7.4 |
+| Same flight: .NET allocations (MB) | 719 | 408 |
+
+The bounds of the own noise tell more far chunks from ones with a surface than its samples do, so the LOD tree ends earlier.
+1,510 such chunks were checked block by block (every second one for LOD4), 827 million blocks: no surface was missed.
+The 78,525 plants are the same.

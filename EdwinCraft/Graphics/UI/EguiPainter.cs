@@ -35,9 +35,14 @@ public sealed class EguiPainter : SilkIntegration
     private readonly IWindow _window;
     private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
     private bool _focused = true;
+    private readonly Action<string> _copy;
 
-    public EguiPainter(Gpu gpu, Context context, IWindow window, IInputContext input) : base(context, window, input)
+    /// <param name="copy">Puts a text on the clipboard; the package drops what Egui wants copied.</param>
+    public EguiPainter(Gpu gpu, Context context, IWindow window, IInputContext input, Action<string> copy) : base(context, window, input)
     {
+        _copy = copy;
+        // Ctrl with plus or minus would change the size behind the back of GameSettings.UiSize.
+        context.OptionsMut((ref Options options) => options.ZoomWithKeyboard = false);
         _gpu = gpu;
         _window = window;
         window.FocusChanged += OnFocus;
@@ -79,8 +84,19 @@ public sealed class EguiPainter : SilkIntegration
 
     private void OnFocus(bool focused) => _focused = focused;
 
+    /// <summary>The text that Egui wants on the clipboard after a run; null when nothing was copied or cut.</summary>
+    internal static string? CopiedText(in FullOutput output)
+    {
+        string? copied = null;
+        foreach (var command in output.PlatformOutput.Commands)
+            if (command.Inner is OutputCommand.CopyText { Value: { Length: > 0 } text }) copied = text;
+        return copied;
+    }
+
     protected override void DrawOutput(in FullOutput output)
     {
+        if (CopiedText(output) is { } copied) _copy(copied);
+
         // Egui is done with these after the run before, but that may have been drawn until now.
         foreach (var id in _unused)
             if (_textures.Remove(id, out var texture)) texture.Dispose();

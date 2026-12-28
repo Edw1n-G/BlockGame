@@ -10,6 +10,7 @@ public class FakeKeyboard : IKeyboard
 
     public void PressKey(Key key) => _pressedKeys.Add(key);
     public void ReleaseKey(Key key) => _pressedKeys.Remove(key);
+    public void RaiseDown(Key key) => KeyDown?.Invoke(this, key, 0);
     public bool IsKeyPressed(Key key) => _pressedKeys.Contains(key);
 
     public event Action<IKeyboard, Key, int>? KeyDown;

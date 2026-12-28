@@ -30,7 +30,7 @@ public sealed class GameEguiIntegration : IDisposable
         IInputContext input,
         InputManager inputManager)
     {
-        _integration = new EguiPainter(gpu, context, window, input);
+        _integration = new EguiPainter(gpu, context, window, input, text => inputManager.SetClipboardText(text));
         _inputManager = inputManager;
         _window = window;
     }
@@ -42,7 +42,7 @@ public sealed class GameEguiIntegration : IDisposable
         float scale = UiTheme.SizeFor(chosenSize, points.X, points.Y);
         var events = _integration._rawInput.Events;
         if (!events.IsDefaultOrEmpty)
-            _integration._rawInput.Events = events = Prepare(events, _inputManager.IsMouseLocked, scale);
+            _integration._rawInput.Events = events = Prepare(events, _inputManager.IsMouseLocked, scale, KeyNames.Printed);
 
         var size = _window.FramebufferSize;
         double seconds = System.Diagnostics.Stopwatch.GetElapsedTime(_lastRun).TotalSeconds;
@@ -63,8 +63,12 @@ public sealed class GameEguiIntegration : IDisposable
     /// The collected input as Egui should see it: no pointer moves while the mouse is locked, and wheel turns as moves.
     /// The package leaves their phase at Start, which only announces a gesture, so no list would ever scroll. It also
     /// knows nothing of a larger UI, so places are given in its points here.
+    /// Shortcuts need two more things that it leaves out: Egui listens to "Command", which is Ctrl on Windows and Linux,
+    /// and to the letter printed on the key, while the package names keys by their place on a US keyboard.
     /// </summary>
-    internal static ImmutableArray<Event> Prepare(ImmutableArray<Event> events, bool mouseLocked, float scale = 1)
+    /// <param name="printed">What is printed on a key, like <see cref="KeyNames.Printed"/>; null for a US keyboard.</param>
+    internal static ImmutableArray<Event> Prepare(ImmutableArray<Event> events, bool mouseLocked, float scale = 1,
+        Func<Silk.NET.Input.Key, string?>? printed = null)
     {
         var builder = ImmutableArray.CreateBuilder<Event>(events.Length);
         foreach (var e in events)
@@ -75,10 +79,18 @@ public sealed class GameEguiIntegration : IDisposable
                 Event.MouseWheel wheel => wheel with { Phase = TouchPhase.Move },
                 Event.PointerMoved moved => moved with { Value = Scaled(moved.Value) },
                 Event.PointerButton button => button with { Pos = Scaled(button.Pos) },
+                Event.Key key => key with { LogicalKey = Letter(key.LogicalKey), Modifiers = key.Modifiers with { Command = key.Modifiers.Ctrl } },
                 _ => e
             });
         }
         return builder.ToImmutable();
+
+        Egui.Key Letter(Egui.Key key) =>
+            key is >= Egui.Key.A and <= Egui.Key.Z
+            && printed?.Invoke(Silk.NET.Input.Key.A + (key - Egui.Key.A)) is { Length: 1 } text
+            && char.ToUpperInvariant(text[0]) is >= 'A' and <= 'Z' and var letter
+                ? Egui.Key.A + (letter - 'A')
+                : key;
 
         EPos2 Scaled(EPos2 at) => new(at.X / scale, at.Y / scale);
     }

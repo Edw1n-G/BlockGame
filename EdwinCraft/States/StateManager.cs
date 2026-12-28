@@ -65,7 +65,7 @@ namespace EdwinCraft.States
             _app.Settings.OnVSyncChanged += on => _gpu.VSync = on;
             Console.WriteLine($"[Graphics] {_gpu.Device.Description}");
             _app.CrashReport.Graphics = _gpu.Device.Description;
-            _inputContext = _app.Window.CreateInput();
+            _inputContext = TextClipboardInput.Create(_app.Window);
             
             _inputManager = new InputManager();
             _inputManager.Initialize(_inputContext);

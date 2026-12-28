@@ -1,5 +1,7 @@
 using System.Numerics;
+using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Terrain.Generation;
+using EdwinCraft.Core.Terrain.Persistence;
 using EdwinCraft.Core.Vegetation;
 
 namespace EdwinCraft.Tests;
@@ -62,7 +64,8 @@ public class FruitPickingTests
             int all = TheOak(forest).Skeleton.Fruits.Count;
             forest.Pick(TheOak(forest), TheOak(forest).Skeleton.Fruits[0].Hash);
             Pass(forest, 400);
-            ForestStore.Save(forest, dir);
+            // The way the autosave does it.
+            using (var store = new ChunkStore(dir, new BlockRegistry())) SafeFile.WriteLater(store.Enqueue, () => ForestStore.Save(forest, dir));
 
             var loaded = OakForest();
             Assert.True(ForestStore.TryLoad(loaded, dir));

@@ -60,14 +60,3 @@ public class WaterMeshingTests : EngineTestBase
         Assert.False(FrameBenchmarkOptions.Parse(["--benchmark", "--render-distance", "12"]).Settings().SeeThroughWater);
     }
 }
-
-public class ShaderDefineTests
-{
-    [Fact]
-    public void DefinesGoRightAfterTheVersionLine()
-    {
-        Assert.Equal("#version 460 core\n#define A\n#define B\nvoid main(){}",
-            EdwinCraft.Graphics.Shader.InsertDefines("#version 460 core\nvoid main(){}", ["A", "B"]));
-        Assert.Equal("x", EdwinCraft.Graphics.Shader.InsertDefines("x", []));
-    }
-}

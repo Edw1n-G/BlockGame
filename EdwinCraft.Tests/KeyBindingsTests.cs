@@ -70,7 +70,7 @@ public class KeyBindingsTests
         input.SetActionBindings(Actions.DestroyBlock, () => destroyed++);
         input.SetActionBindings(Actions.PlaceBlock, () => placed++);
         keyboard.PressKey(Key.AltLeft);
-        mouse.RaiseClick(MouseButton.Right, Vector2.Zero);
+        mouse.RaiseDown(MouseButton.Right);
         Assert.Equal((1, 0), (destroyed, placed));
     }
 
@@ -80,11 +80,11 @@ public class KeyBindingsTests
         var (input, keyboard, mouse) = Create();
         int calls = 0;
         var seen = new List<InputButton>();
-        input.SetActionBindings(Actions.ToggleMinimap, () => calls++);
+        input.SetActionBindings(Actions.OpenMap, () => calls++);
         input.RawInput = seen.Add;
         keyboard.PressKey(Key.W);
         input.KeyDown(keyboard, Key.M, 0);
-        mouse.RaiseClick(MouseButton.Button4, Vector2.Zero);
+        mouse.RaiseDown(MouseButton.Button4);
         Assert.Equal([Key.M, MouseButton.Button4], seen);
         Assert.Equal(0, calls);
         Assert.False(input.IsActionPressed(Actions.Forward));

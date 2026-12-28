@@ -1,4 +1,6 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace EdwinCraft.Core.Terrain.Meshing;
 
@@ -14,11 +16,22 @@ namespace EdwinCraft.Core.Terrain.Meshing;
 /// crack.
 /// </para>
 /// <para>
-/// Output: two packed records (16 bytes) per triangle. Words 0-2 hold the three corners as 10-bit fixed point per
-/// axis, (position + <see cref="Offset"/>) * <see cref="Steps"/>, position in cells from the chunk origin. Word 3 holds the texture layer
-/// in bits 0-15 and the octant (x &gt;= 8 -&gt; 4, y &gt;= 8 -&gt; 2, z &gt;= 8 -&gt; 1) of the edge that made the triangle in
-/// bits 16-18, so a far chunk can hide the octants where the level below draws. The shader computes a flat normal
-/// from the corners (faceted low-poly look). Corners face the air side counter-clockwise.
+/// Output: one quad, two packed records (16 bytes), for the two triangles around an edge. The four cells around the edge
+/// follow from the edge, so a corner needs only its place inside its cell: 6 bits per axis, in 1/<see cref="Steps"/> of
+/// a cell. Bits from the lowest up:
+/// <list type="bullet">
+/// <item>Word 0: corner 0 (18); the edge's start point + 1, x and y (5 each); its axis (2); whether the triangles share
+/// corners 1 and 3 rather than 0 and 2 (1); 0 (1, see <see cref="SkirtBit"/>).</item>
+/// <item>Word 1: corner 1 (18), z of the start point + 1 (5), per triangle whether it turns the other way round (2) and
+/// whether it is there (2), the highest bits of corner 3 (4).</item>
+/// <item>Word 2: corner 2 (18), the lowest bits of corner 3 (14).</item>
+/// <item>Word 3: the texture layers of both triangles (16 each).</item>
+/// </list>
+/// Corners 0 to 3 lie before the edge on both other axes, before it on the second one, behind it on both, and before it on
+/// the first one, where the axes after x are y and z, after y are z and x, and after z are x and y. The octant
+/// (x &gt;= 8 -&gt; 4, y &gt;= 8 -&gt; 2, z &gt;= 8 -&gt; 1) of the edge's start point is that of its triangles, so a far
+/// chunk can hide the octants where the level below draws. The shader computes a flat normal
+/// from the corners (faceted low-poly look). Corners face the air side counter-clockwise. <see cref="Triangles"/> reads it all back.
 /// </para>
 /// <para>
 /// Skirts: where a neighbor at another level (a coarser parent's octant next to finer children, or the other way
@@ -26,10 +39,12 @@ namespace EdwinCraft.Core.Terrain.Meshing;
 /// <c>skirts</c> on, every open edge of an octant's part of the mesh (the chunk's faces and the planes between its
 /// octants) gets a strip that slopes <see cref="SkirtDepth"/> cells into the solid side and as far outward, facing away
 /// from the octant.
-/// Between neighbors at the same level the strips lie under the surface and stay hidden. Skirt triangles carry
-/// <see cref="SkirtFlag"/> in word 3, the octant of the quad they hang from, so they hide with it, and in bits 20-25
-/// the sides of that octant they lie on (<see cref="SkirtSide"/>), so the shader can drop them where the octant or node
-/// across is drawn at the same level and the strip would only stick out.
+/// Between neighbors at the same level the strips lie under the surface and stay hidden. A strip also takes two records.
+/// Words 0 and 1 hold the corners at its open edge, 10 bits per axis: (position + <see cref="Offset"/>) * <see cref="Steps"/>,
+/// position in cells from the chunk origin; word 0 has <see cref="SkirtBit"/> set. Word 2 holds the way from them to the
+/// other two corners (7 bits per axis, signed), the octant of the quad the strip hangs from (3), so it hides with it, and the
+/// sides of that octant it lies on (6, see <see cref="SkirtSide"/>), so the shader can drop it where the octant or node
+/// across is drawn at the same level and the strip would only stick out. Word 3 is the texture layer.
 /// </para>
 /// </summary>
 public static class SurfaceNets
@@ -41,47 +56,72 @@ public static class SurfaceNets
     public const int Steps = 32;
     /// <summary>Packed corners cover -Offset .. 32 - Offset cells: vertices lie in -1..16, skirts reach one cell further.</summary>
     public const int Offset = 2;
-    /// <summary>Records (8 bytes) per triangle.</summary>
-    public const int RecordsPerTriangle = 2;
-    public const int WordsPerTriangle = 4;
-    /// <summary>Bit in word 3 of a skirt triangle.</summary>
-    public const uint SkirtFlag = 1u << 19;
+    /// <summary>Words per quad, which is two records of 8 bytes.</summary>
+    public const int WordsPerQuad = 4;
+    /// <summary>Bit in word 0 of a skirt.</summary>
+    public const uint SkirtBit = 1u << 31;
     /// <summary>How far skirts reach into the solid side, in cells of the chunk's level.</summary>
     public const float SkirtDepth = 1f;
-    /// <summary>Bit of a skirt's side in bits 20-25 of word 3: +X, -X, +Y, -Y, +Z, -Z.</summary>
-    public static uint SkirtSide(int axis, bool positive) => 1u << (20 + axis * 2 + (positive ? 0 : 1));
+    /// <summary>Bit of a skirt's side, from the lowest: +X, -X, +Y, -Y, +Z, -Z.</summary>
+    public static uint SkirtSide(int axis, bool positive) => 1u << (axis * 2 + (positive ? 0 : 1));
 
     private const int Cells = Points - 1; // cells -1..15
 
     /// <summary>Chooses a texture layer for a triangle from its centre (cells, chunk-local) and its unit normal.</summary>
     public delegate ushort MaterialFunc(Vector3 center, Vector3 normal);
 
-    [ThreadStatic] private static Vector3[]? _vertices;
-    [ThreadStatic] private static bool[]? _hasVertex;
-    [ThreadStatic] private static List<Quad>? _quads;
-    [ThreadStatic] private static byte[]? _edgeUses;
-    [ThreadStatic] private static byte[]? _solids;
-    [ThreadStatic] private static List<uint>[]? _groups;
+    /// <summary>What a thread builds surfaces in; each keeps one.</summary>
+    private sealed class Workspace
+    {
+        /// <summary>
+        /// Per cell: the vertex, its place in the cell as it is packed, and where the shader then sees it. Only cells that
+        /// have one are up to date.
+        /// </summary>
+        public readonly Vector3[] Vertices = new Vector3[Cells * Cells * Cells], Rounded = new Vector3[Cells * Cells * Cells];
+        public readonly uint[] Places = new uint[Cells * Cells * Cells];
+        public readonly List<Quad> Quads = [];
+        /// <summary>How often an edge is used (see <see cref="AddSkirts"/>); all zero between two chunks.</summary>
+        public readonly byte[] EdgeUses = new byte[Cells * Cells * Cells * 3 * 8];
+        /// <summary>Solid points as bits along x, one number per row (y + z * <see cref="Points"/>).</summary>
+        public readonly uint[] Solids = new uint[Points * Points];
+        public readonly List<uint>[] Groups = [[], [], [], [], [], []];
+    }
+
+    [ThreadStatic] private static Workspace? _workspace;
 
     /// <summary>A surface quad: its four vertex cells (in winding order around the edge), octant, layer and normal.</summary>
-    private record struct Quad(int C0, int C1, int C2, int C3, uint Octant, ushort Layer, Vector3 Normal);
+    private readonly record struct Quad(int C0, int C1, int C2, int C3, int Axis, uint Octant, ushort Layer, Vector3 Normal);
 
-    private static int Index(int x, int y, int z) => (x + 1) + (y + 1) * Points + (z + 1) * Points * Points;
+    private static ReadOnlySpan<int> NextAxis => [1, 2, 0];
+    // Corner i of a cell at (i & 1, i >> 1 & 1, i >> 2), and one step along each axis, as x, y, z and nothing.
+    private static ReadOnlySpan<float> CornerPlaces =>
+        [0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1, 0, 1, 1, 1, 0];
+    private static ReadOnlySpan<float> AxisSteps => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+
     private static bool Solid(float density) => density < 0;
 
     /// <summary>Whether the field has both solid and air samples (otherwise there is no surface).</summary>
     public static bool HasSurface(ReadOnlySpan<float> field)
     {
-        bool first = Solid(field[0]);
-        for (int i = 1; i < PointCount; i++)
-            if (Solid(field[i]) != first) return true;
+        uint first = Solid(field[0]) ? 0xFFu : 0;
+        for (int i = 0; i < PointCount; i += 8)
+            if (Vector256.LessThan(Vector256.Create(field[i..]), Vector256<float>.Zero).ExtractMostSignificantBits() != first) return true;
         return false;
     }
 
+    // The solid points of a row as bits.
+    private static uint SolidRow(ReadOnlySpan<float> row)
+    {
+        uint bits = Vector256.LessThan(Vector256.Create(row), Vector256<float>.Zero).ExtractMostSignificantBits()
+            | Vector256.LessThan(Vector256.Create(row[8..]), Vector256<float>.Zero).ExtractMostSignificantBits() << 8;
+        for (int x = 16; x < Points; x++) if (Solid(row[x])) bits |= 1u << x;
+        return bits;
+    }
+
     /// <summary>
-    /// Appends the packed triangles of the surface in <paramref name="field"/> to <paramref name="words"/>, grouped by
-    /// the main axis of their normal in <see cref="FaceGroups.StorageOrder"/> (top, +Z, +X, bottom, -Z, -X), then the
-    /// skirts. <paramref name="top"/> holds extra triangles facing straight up (the sea surface) for the top group.
+    /// Appends the packed quads of the surface in <paramref name="field"/> to <paramref name="words"/>, grouped by
+    /// the main axis of their triangles' normals in <see cref="FaceGroups.StorageOrder"/> (top, +Z, +X, bottom, -Z, -X), then the
+    /// skirts. <paramref name="top"/> holds extra quads facing straight up (the sea surface) for the top group.
     /// </summary>
     /// <returns>
     /// The groups in records from the first appended word (ungrouped if a group would not fit 16 bits), and the word
@@ -90,96 +130,54 @@ public static class SurfaceNets
     public static (FaceGroups Groups, int SkirtStart) Build(ReadOnlySpan<float> field, List<uint> words, MaterialFunc material,
         bool skirts = false, ReadOnlySpan<uint> top = default)
     {
-        var groups = _groups ??= [[], [], [], [], [], []];
+        if (field.Length < PointCount) throw new ArgumentException("Field too small.", nameof(field));
+        var work = _workspace ??= new();
+        var groups = work.Groups;
         foreach (var group in groups) group.Clear();
         groups[0].AddRange(top);
-        if (field.Length < PointCount) throw new ArgumentException("Field too small.", nameof(field));
-        var vertices = _vertices ??= new Vector3[Cells * Cells * Cells];
-        var hasVertex = _hasVertex ??= new bool[Cells * Cells * Cells];
-        var quads = _quads ??= [];
+        var quads = work.Quads;
         quads.Clear();
-
-        // Solid bits first: most cells are all air or all solid and need no float work.
-        var solids = _solids ??= new byte[PointCount];
-        for (int i = 0; i < PointCount; i++) solids[i] = Solid(field[i]) ? (byte)1 : (byte)0;
-
-        // One vertex per cell -1..15 with a sign change.
-        const int P = Points, P2 = Points * Points;
-        Span<float> corner = stackalloc float[8];
-        for (int z = -1; z < 16; z++)
-        for (int y = -1; y < 16; y++)
-        for (int x = -1; x < 16; x++)
-        {
-            int cell = (x + 1) + (y + 1) * Cells + (z + 1) * Cells * Cells;
-            int point = Index(x, y, z);
-            // Corner i is at (i & 1, i >> 1 & 1, i >> 2).
-            int mask = solids[point] | solids[point + 1] << 1 | solids[point + P] << 2 | solids[point + P + 1] << 3 |
-                solids[point + P2] << 4 | solids[point + P2 + 1] << 5 | solids[point + P2 + P] << 6 | solids[point + P2 + P + 1] << 7;
-            if (mask == 0 || mask == 0xFF) { hasVertex[cell] = false; continue; }
-            for (int i = 0; i < 8; i++) corner[i] = field[point + (i & 1) + ((i >> 1) & 1) * P + (i >> 2) * P2];
-            Vector3 sum = Vector3.Zero;
-            int crossings = 0;
-            for (int e = 0; e < 12; e++)
-            {
-                int a = EdgeCorners[e * 2], b = EdgeCorners[e * 2 + 1];
-                if (((mask >> a) & 1) == ((mask >> b) & 1)) continue;
-                float da = corner[a], db = corner[b];
-                // NaN is air: put the crossing at the middle of the edge.
-                float t = float.IsFinite(da) && float.IsFinite(db) && da != db ? Math.Clamp(da / (da - db), 0f, 1f) : 0.5f;
-                sum += Vector3.Lerp(CornerOffset(a), CornerOffset(b), t);
-                crossings++;
-            }
-            vertices[cell] = new Vector3(x, y, z) + sum / crossings;
-            hasVertex[cell] = true;
-        }
+        var solids = work.Solids;
+        for (int row = 0; row < solids.Length; row++) solids[row] = SolidRow(field.Slice(row * Points, Points));
+        PlaceVertices(field, work);
 
         // One quad per owned edge with a sign change. An edge across the chunk's face (from point -1 to 0, or 15 to 16)
         // belongs to the chunk holding its solid end, like a block face: when only the air side is refined, the finer
         // blocky level draws nothing there, so the face must come from this side.
+        const uint owned = 0x1FFFE; // Start points 0..15; bit 0 is point -1.
         for (int z = -1; z < 16; z++)
         for (int y = -1; y < 16; y++)
-        for (int x = -1; x < 16; x++)
         {
-            int point = Index(x, y, z);
-            bool solid = solids[point] != 0;
-            uint octant = (uint)((x >= 8 ? 4 : 0) | (y >= 8 ? 2 : 0) | (z >= 8 ? 1 : 0));
-            for (int axis = 0; axis < 3; axis++)
+            // Only the edge's own axis may start outside the chunk.
+            if (y < 0 && z < 0) continue;
+            int row = y + 1 + (z + 1) * Points;
+            uint solid = solids[row], changeX = 0, changeY = 0, changeZ = 0;
+            if (y >= 0 && z >= 0)
             {
-                int along = axis == 0 ? x : axis == 1 ? y : z;
-                // Only the edge's own axis may start outside the chunk.
-                if ((x < 0 || y < 0 || z < 0) && along >= 0) continue;
-                if ((x < 0 ? 1 : 0) + (y < 0 ? 1 : 0) + (z < 0 ? 1 : 0) > 1) continue;
-                bool next = solids[point + (axis == 0 ? 1 : axis == 1 ? P : P2)] != 0;
-                if (next == solid) continue;
-                if (along == -1 && !next || along == 15 && !solid) continue;
-                // The four cells around the edge: offsets -1/0 on the two other axes.
-                int u = (axis + 1) % 3, v = (axis + 2) % 3;
-                Span<int> p = [x, y, z];
-                int i00 = CellIndex(p, u, v, -1, -1), i10 = CellIndex(p, u, v, 0, -1);
-                int i11 = CellIndex(p, u, v, 0, 0), i01 = CellIndex(p, u, v, -1, 0);
-                Vector3 c00 = vertices[i00], c10 = vertices[i10], c11 = vertices[i11], c01 = vertices[i01];
-                // Outward: from the solid end of the edge towards the air end.
-                Vector3 outward = Axis(axis) * (solid ? 1 : -1);
-                // Split along the shorter diagonal for better-shaped triangles.
-                int layer;
-                if (Vector3.DistanceSquared(c00, c11) <= Vector3.DistanceSquared(c10, c01))
-                {
-                    layer = AddTriangle(groups, c00, c10, c11, outward, octant, material);
-                    layer = Math.Max(layer, AddTriangle(groups, c00, c11, c01, outward, octant, material));
-                }
-                else
-                {
-                    layer = AddTriangle(groups, c00, c10, c01, outward, octant, material);
-                    layer = Math.Max(layer, AddTriangle(groups, c10, c11, c01, outward, octant, material));
-                }
-                if (skirts && layer >= 0)
-                {
-                    Vector3 normal = Vector3.Cross(c11 - c00, c01 - c10);
-                    if (Vector3.Dot(normal, outward) < 0) normal = -normal;
-                    float length = normal.Length();
-                    normal = length > 1e-6f ? normal / length : outward;
-                    quads.Add(new Quad(i00, i10, i11, i01, octant, (ushort)layer, normal));
-                }
+                changeX = (solid ^ solid >> 1) & 0x1FFFF;
+                if ((solid & 2) == 0) changeX &= ~1u;
+                if ((solid & 1u << 16) == 0) changeX &= ~(1u << 16);
+            }
+            if (z >= 0)
+            {
+                uint next = solids[row + 1];
+                changeY = (solid ^ next) & owned;
+                if (y < 0) changeY &= next; else if (y == 15) changeY &= solid;
+            }
+            if (y >= 0)
+            {
+                uint next = solids[row + Points];
+                changeZ = (solid ^ next) & owned;
+                if (z < 0) changeZ &= next; else if (z == 15) changeZ &= solid;
+            }
+            for (uint left = changeX | changeY | changeZ; left != 0; left &= left - 1)
+            {
+                int bit = BitOperations.TrailingZeroCount(left), cell = bit + (y + 1) * Cells + (z + 1) * Cells * Cells;
+                bool isSolid = (solid >> bit & 1) != 0;
+                uint octant = (uint)((bit > 8 ? 4 : 0) | (y >= 8 ? 2 : 0) | (z >= 8 ? 1 : 0));
+                if ((changeX >> bit & 1) != 0) AddQuad(work, cell, Cells, Cells * Cells, 0, isSolid, octant, material, skirts);
+                if ((changeY >> bit & 1) != 0) AddQuad(work, cell, Cells * Cells, 1, 1, isSolid, octant, material, skirts);
+                if ((changeZ >> bit & 1) != 0) AddQuad(work, cell, 1, Cells, 2, isSolid, octant, material, skirts);
             }
         }
         int first = words.Count;
@@ -191,30 +189,121 @@ public static class SurfaceNets
         }
         starts[FaceGroups.Count] = (words.Count - first) / 2;
         int skirtStart = words.Count;
-        if (skirts) AddSkirts(words, quads, vertices);
+        if (skirts) AddSkirts(words, work);
         return (starts[FaceGroups.Count] <= ushort.MaxValue ? new FaceGroups(starts) : default, skirtStart);
+    }
+
+    /// <summary>One vertex for every cell -1..15 with a sign change.</summary>
+    private static void PlaceVertices(ReadOnlySpan<float> field, Workspace work)
+    {
+        var solids = work.Solids;
+        for (int z = 0; z < Cells; z++)
+        for (int y = 0; y < Cells; y++)
+        {
+            int row = y + z * Points;
+            uint a = solids[row], b = solids[row + 1], c = solids[row + Points], d = solids[row + Points + 1];
+            uint any = a | b | c | d, all = a & b & c & d;
+            // Corners are both solid and air.
+            for (uint left = (any | any >> 1) & ~(all & all >> 1) & (1u << Cells) - 1; left != 0; left &= left - 1)
+            {
+                int x = BitOperations.TrailingZeroCount(left);
+                // Corner i is at (i & 1, i >> 1 & 1, i >> 2).
+                uint corners = (a >> x & 3) | (b >> x & 3) << 2 | (c >> x & 3) << 4 | (d >> x & 3) << 6;
+                PlaceVertex(field, work, x, y, z, corners);
+            }
+        }
+    }
+
+    private static void PlaceVertex(ReadOnlySpan<float> field, Workspace work, int x, int y, int z, uint corners)
+    {
+        // Edges along an axis join the corners that differ in its bit.
+        uint changes = ((corners ^ corners >> 1) & 0x55) | ((corners ^ corners >> 2) & 0x33) << 8 | ((corners ^ corners >> 4) & 0x0F) << 16;
+        int point = x + y * Points + z * Points * Points, crossings = BitOperations.PopCount(changes);
+        var sum = Vector128<float>.Zero;
+        for (; changes != 0; changes &= changes - 1)
+        {
+            int edge = BitOperations.TrailingZeroCount(changes), axis = edge >> 3, corner = edge & 7;
+            int from = point + (corner & 1) + (corner >> 1 & 1) * Points + (corner >> 2) * Points * Points;
+            float da = field[from], db = field[from + (axis == 0 ? 1 : axis == 1 ? Points : Points * Points)];
+            // NaN is air: put the crossing at the middle of the edge.
+            float t = float.IsFinite(da) && float.IsFinite(db) ? Math.Clamp(da / (da - db), 0f, 1f) : 0.5f;
+            sum += Vector128.Create(CornerPlaces[(corner * 4)..]) + Vector128.Create(AxisSteps[(axis * 4)..]) * t;
+        }
+        int cell = x + y * Cells + z * Cells * Cells;
+        var vertex = new Vector3(x - 1, y - 1, z - 1) + (sum / crossings).AsVector3();
+        work.Vertices[cell] = vertex;
+        uint packed = Quantize(vertex);
+        work.Rounded[cell] = Decode(packed);
+        // The cell reaches from x - 1 to x.
+        packed -= (uint)((x + 1) * Steps | (y + 1) * Steps << 10 | (z + 1) * Steps << 20);
+        work.Places[cell] = packed & 63 | (packed >> 10 & 63) << 6 | packed >> 20 << 12;
+    }
+
+    /// <summary>
+    /// Adds the quad of the edge that starts at the lowest corner of <paramref name="cell"/> and joins the vertices of the
+    /// four cells around it, the others <paramref name="u"/> and <paramref name="v"/> before it.
+    /// </summary>
+    private static void AddQuad(Workspace work, int cell, int u, int v, int axis, bool solid, uint octant, MaterialFunc material, bool skirts)
+    {
+        int i00 = cell - u - v, i10 = cell - v, i11 = cell, i01 = cell - u;
+        var vertices = work.Vertices;
+        Vector3 c00 = vertices[i00], c10 = vertices[i10], c11 = vertices[i11], c01 = vertices[i01];
+        // Outward: from the solid end of the edge towards the air end.
+        var outward = Vector128.Create(AxisSteps[(axis * 4)..]).AsVector3();
+        if (!solid) outward = -outward;
+        // Split along the shorter diagonal for better-shaped triangles.
+        bool other = Vector3.DistanceSquared(c00, c11) > Vector3.DistanceSquared(c10, c01);
+        var first = other ? Describe(work, i00, i10, i01, outward, material) : Describe(work, i00, i10, i11, outward, material);
+        var second = other ? Describe(work, i10, i11, i01, outward, material) : Describe(work, i00, i11, i01, outward, material);
+        var places = work.Places;
+        uint last = places[i01];
+        uint word0 = places[i00] | (uint)(cell % Cells) << 18 | (uint)(cell / Cells % Cells) << 23 | (uint)axis << 28 | (other ? 1u << 30 : 0);
+        uint word1 = places[i10] | (uint)(cell / (Cells * Cells)) << 18 | (first.Turned ? 1u << 23 : 0) | (second.Turned ? 1u << 24 : 0) | last >> 14 << 27;
+        uint word2 = places[i11] | last << 18;
+        uint word3 = first.Layer | (uint)second.Layer << 16;
+        if (first.Group == second.Group && first.Group >= 0) Append(work.Groups[first.Group], word0, word1 | 3u << 25, word2, word3);
+        else
+        {
+            if (first.Group >= 0) Append(work.Groups[first.Group], word0, word1 | 1u << 25, word2, word3);
+            if (second.Group >= 0) Append(work.Groups[second.Group], word0, word1 | 2u << 25, word2, word3);
+        }
+        int layer = Math.Max(first.Group < 0 ? -1 : first.Layer, second.Group < 0 ? -1 : second.Layer);
+        if (!skirts || layer < 0) return;
+        Vector3 normal = Vector3.Cross(c11 - c00, c01 - c10);
+        if (Vector3.Dot(normal, outward) < 0) normal = -normal;
+        float length = normal.Length();
+        normal = length > 1e-6f ? normal / length : outward;
+        work.Quads.Add(new Quad(i00, i10, i11, i01, axis, octant, (ushort)layer, normal));
+    }
+
+    private static void Append(List<uint> words, uint word0, uint word1, uint word2, uint word3)
+    {
+        int start = words.Count;
+        CollectionsMarshal.SetCount(words, start + WordsPerQuad);
+        var to = CollectionsMarshal.AsSpan(words)[start..];
+        to[3] = word3;
+        (to[0], to[1], to[2]) = (word0, word1, word2);
     }
 
     /// <summary>
     /// Adds the skirts: finds the quad edges that only one quad of an octant uses (the open border of that octant's
     /// part of the mesh) and hangs a strip from each.
     /// </summary>
-    private static void AddSkirts(List<uint> words, List<Quad> quads, Vector3[] vertices)
+    private static void AddSkirts(List<uint> words, Workspace work)
     {
+        var quads = CollectionsMarshal.AsSpan(work.Quads);
+        var (vertices, uses) = (work.Vertices, work.EdgeUses);
         // How often each edge (lower cell, axis) is used per octant; an edge used once is open.
-        var uses = _edgeUses ??= new byte[Cells * Cells * Cells * 3 * 8];
-        Array.Clear(uses);
-        foreach (var quad in quads)
+        foreach (ref readonly var quad in quads)
             for (int e = 0; e < 4; e++)
             {
                 int slot = EdgeSlot(quad, e);
                 if (uses[slot] < 2) uses[slot]++;
             }
-        for (int q = 0; q < quads.Count; q++)
+        foreach (ref readonly var quad in quads)
         for (int e = 0; e < 4; e++)
         {
-            if (uses[EdgeSlot(quads[q], e)] != 1) continue;
-            var quad = quads[q];
+            if (uses[EdgeSlot(quad, e)] != 1) continue;
             (int a, int b) = Corners(quad, e);
             Vector3 pa = vertices[a], pb = vertices[b];
             Vector3 center = (vertices[quad.C0] + vertices[quad.C1] + vertices[quad.C2] + vertices[quad.C3]) / 4;
@@ -230,17 +319,19 @@ public static class SurfaceNets
             Vector3 qa = pa + offset, qb = pb + offset;
             // Face away from the quad, toward the neighbor the strip covers.
             if (Vector3.Dot(Vector3.Cross(pb - pa, qa - pa), away) < 0) (pa, pb, qa, qb) = (pb, pa, qb, qa);
-            uint info = quad.Octant | (SkirtFlag >> 16) | (Sides(a, b, quad.Octant) >> 16);
-            Pack(words, pa, pb, qb, quad.Layer, info);
-            Pack(words, pa, qb, qa, quad.Layer, info);
+            uint start = Quantize(pa), down = Quantize(qa);
+            uint Way(int shift) => ((down >> shift & 1023) - (start >> shift & 1023)) & 127;
+            Append(words, start | SkirtBit, Quantize(pb), Way(0) | Way(10) << 7 | Way(20) << 14 | quad.Octant << 21 | Sides(a, b, quad.Octant) << 24, quad.Layer);
         }
+        foreach (ref readonly var quad in quads)
+            for (int e = 0; e < 4; e++) uses[EdgeSlot(quad, e)] = 0;
     }
 
-    private static int EdgeSlot(Quad quad, int edge)
+    // The lower cell of an edge, and the axis from there to the other: see the order of the corners in AddQuad.
+    private static int EdgeSlot(in Quad quad, int edge)
     {
-        (int a, int b) = Corners(quad, edge);
-        int low = Math.Min(a, b), step = Math.Abs(a - b);
-        int axis = step == 1 ? 0 : step == Cells ? 1 : 2;
+        int low = edge switch { 1 => quad.C1, 2 => quad.C3, _ => quad.C0 }, axis = NextAxis[quad.Axis];
+        if ((edge & 1) != 0) axis = NextAxis[axis];
         return ((low * 3 + axis) << 3) | (int)quad.Octant;
     }
 
@@ -267,7 +358,7 @@ public static class SurfaceNets
         _ => cell / (Cells * Cells) - 1,
     };
 
-    private static (int A, int B) Corners(Quad quad, int edge) => edge switch
+    private static (int A, int B) Corners(in Quad quad, int edge) => edge switch
     {
         0 => (quad.C0, quad.C1),
         1 => (quad.C1, quad.C2),
@@ -275,41 +366,28 @@ public static class SurfaceNets
         _ => (quad.C3, quad.C0),
     };
 
-    /// <summary>Appends a flat quad (two triangles) on the plane y = <paramref name="y"/> over cell (x, z), facing up.</summary>
-    public static void AddTopQuad(List<uint> words, int x, float y, int z, ushort layer, uint octant)
+    /// <summary>Appends a flat quad on the plane y = <paramref name="y"/> (1 to 16) over cell (x, z), facing up.</summary>
+    public static void AddTopQuad(List<uint> words, int x, int y, int z, ushort layer)
     {
-        Vector3 a = new(x, y, z), b = new(x + 1, y, z), c = new(x + 1, y, z + 1), d = new(x, y, z + 1);
-        // Counter-clockwise seen from above (+Y): a, d, c and a, c, b.
-        Pack(words, a, d, c, layer, octant);
-        Pack(words, a, c, b, layer, octant);
+        // As if it lay around the upright edge that ends at (x, y, z): every corner at the far end of its cell.
+        const uint end = Steps | Steps << 6 | Steps << 12;
+        words.AddRange([end | (uint)(x + 1) << 18 | (uint)y << 23 | 1u << 28, end | (uint)(z + 1) << 18 | 3u << 25 | end >> 14 << 27, end | end << 18, layer | (uint)layer << 16]);
     }
 
-    private static int CellIndex(ReadOnlySpan<int> p, int u, int v, int du, int dv)
+    /// <returns>The triangle's group, or -1 if it is degenerate and left out; its texture layer; and whether its last two corners change places.</returns>
+    private static (int Group, ushort Layer, bool Turned) Describe(Workspace work, int ia, int ib, int ic, Vector3 outward, MaterialFunc material)
     {
-        Span<int> c = [p[0], p[1], p[2]];
-        c[u] += du;
-        c[v] += dv;
-        return (c[0] + 1) + (c[1] + 1) * Cells + (c[2] + 1) * Cells * Cells;
-    }
-
-    /// <returns>The triangle's texture layer, or -1 if it was degenerate and left out.</returns>
-    private static int AddTriangle(List<uint>[] groups, Vector3 a, Vector3 b, Vector3 c, Vector3 outward, uint octant, MaterialFunc material)
-    {
+        Vector3 a = work.Vertices[ia], b = work.Vertices[ib], c = work.Vertices[ic];
         Vector3 normal = Vector3.Cross(b - a, c - a);
-        if (Vector3.Dot(normal, outward) < 0) { (b, c) = (c, b); normal = -normal; }
+        bool turned = Vector3.Dot(normal, outward) < 0;
+        if (turned) { (b, c, ib, ic) = (c, b, ic, ib); normal = -normal; }
         float length = normal.Length();
         // Degenerate (all corners on one line): nothing to draw.
-        if (length < 1e-6f) return -1;
+        if (length < 1e-6f) return (-1, 0, false);
         ushort layer = material((a + b + c) / 3, normal / length);
         // Grouped by the corners as the shader sees them, so rounding cannot move a normal out of its group's cone.
-        uint wa = Quantize(a), wb = Quantize(b), wc = Quantize(c);
-        Vector3 qa = Decode(wa);
-        var words = groups[GroupOf(Vector3.Cross(Decode(wb) - qa, Decode(wc) - qa))];
-        words.Add(wa);
-        words.Add(wb);
-        words.Add(wc);
-        words.Add(layer | (octant << 16));
-        return layer;
+        Vector3 qa = work.Rounded[ia];
+        return (GroupOf(Vector3.Cross(work.Rounded[ib] - qa, work.Rounded[ic] - qa)), layer, turned);
     }
 
     /// <summary>
@@ -324,32 +402,59 @@ public static class SurfaceNets
         return normal.X >= 0 ? 2 : 5;
     }
 
-    private static void Pack(List<uint> words, Vector3 a, Vector3 b, Vector3 c, ushort layer, uint octant)
-    {
-        words.Add(Quantize(a));
-        words.Add(Quantize(b));
-        words.Add(Quantize(c));
-        words.Add(layer | (octant << 16));
-    }
-
     private static uint Quantize(Vector3 p)
     {
-        static uint Q(float value) => (uint)Math.Clamp((int)MathF.Round((value + Offset) * Steps), 0, 1023);
-        return Q(p.X) | (Q(p.Y) << 10) | (Q(p.Z) << 20);
+        // Rounds halves to even.
+        var steps = Vector128.ConvertToInt32(Vector128.Round((p.AsVector128() + Vector128.Create((float)Offset)) * Steps));
+        steps = Vector128.Min(Vector128.Max(steps, Vector128<int>.Zero), Vector128.Create(1023));
+        return (uint)(steps[0] | steps[1] << 10 | steps[2] << 20);
     }
 
-    /// <summary>Decodes one packed corner back to cells (for tests and tools).</summary>
-    public static Vector3 Decode(uint word) =>
+    /// <summary>A triangle as the shader sees it; <paramref name="Sides"/> (see <see cref="SkirtSide"/>) is 0 unless it is part of a skirt.</summary>
+    public readonly record struct Triangle(Vector3 A, Vector3 B, Vector3 C, ushort Layer, uint Octant, bool Skirt, uint Sides);
+
+    /// <summary>Reads packed quads the way shader.vert does (for tests and tools).</summary>
+    public static IEnumerable<Triangle> Triangles(IReadOnlyList<uint> words)
+    {
+        for (int i = 0; i < words.Count; i += WordsPerQuad)
+        {
+            uint word0 = words[i], word1 = words[i + 1], word2 = words[i + 2], word3 = words[i + 3];
+            if ((word0 & SkirtBit) != 0)
+            {
+                Vector3 pa = Decode(word0), pb = Decode(word1);
+                Vector3 qa = Lower(word0), qb = Lower(word1);
+                Vector3 Lower(uint word)
+                {
+                    int Q(int axis) => Math.Max(0, (int)(word >> axis * 10 & 1023) + ((int)(word2 << 25 - axis * 7) >> 25));
+                    return new Vector3(Q(0), Q(1), Q(2)) / Steps - new Vector3(Offset);
+                }
+                yield return new(pa, pb, qb, (ushort)word3, word2 >> 21 & 7, true, word2 >> 24);
+                yield return new(pa, qb, qa, (ushort)word3, word2 >> 21 & 7, true, word2 >> 24);
+                continue;
+            }
+            var edge = new Vector3(word0 >> 18 & 31, word0 >> 23 & 31, word1 >> 18 & 31);
+            int axis = (int)(word0 >> 28 & 3);
+            uint octant = (edge.X > 8 ? 4u : 0) | (edge.Y > 8 ? 2u : 0) | (edge.Z > 8 ? 1u : 0);
+            Vector3 Corner(uint place, int first, int second)
+            {
+                var at = edge - Vector3.One + new Vector3(place & 63, place >> 6 & 63, place >> 12 & 63) / Steps;
+                at[(axis + 1) % 3] -= 1 - first;
+                at[(axis + 2) % 3] -= 1 - second;
+                return at;
+            }
+            Vector3[] corners = [Corner(word0, 0, 0), Corner(word1, 1, 0), Corner(word2, 1, 1), Corner(word2 >> 18 | word1 >> 27 << 14, 0, 1)];
+            bool other = (word0 >> 30 & 1) != 0;
+            for (int triangle = 0; triangle < 2; triangle++)
+            {
+                if ((word1 >> 25 + triangle & 1) == 0) continue;
+                var (a, b, c) = triangle == 0 ? (0, 1, other ? 3 : 2) : (other ? 1 : 0, 2, 3);
+                if ((word1 >> 23 + triangle & 1) != 0) (b, c) = (c, b);
+                yield return new(corners[a], corners[b], corners[c], (ushort)(word3 >> 16 * triangle), octant, false, 0);
+            }
+        }
+    }
+
+    /// <summary>Decodes one corner of a skirt back to cells.</summary>
+    private static Vector3 Decode(uint word) =>
         new Vector3(word & 1023, (word >> 10) & 1023, (word >> 20) & 1023) / Steps - new Vector3(Offset);
-
-    private static Vector3 Axis(int axis) => axis == 0 ? Vector3.UnitX : axis == 1 ? Vector3.UnitY : Vector3.UnitZ;
-    private static Vector3 CornerOffset(int i) => new(i & 1, (i >> 1) & 1, i >> 2);
-
-    // Corner pairs of the 12 cube edges (corner i = x bit 0, y bit 1, z bit 2).
-    private static readonly int[] EdgeCorners =
-    [
-        0, 1, 2, 3, 4, 5, 6, 7, // along x
-        0, 2, 1, 3, 4, 6, 5, 7, // along y
-        0, 4, 1, 5, 2, 6, 3, 7, // along z
-    ];
 }

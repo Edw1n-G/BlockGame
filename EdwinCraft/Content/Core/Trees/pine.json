@@ -24,5 +24,5 @@
   "barkColor": [1.25, 0.82, 0.62],
   "growMinutes": 45,
   // Chance per 8x8 block cell to stand there, per biome.
-  "biomes": { "plains": 0.06, "snowy": 0.08, "forest": 0.06 }
+  "biomes": { "plains": 0.06, "snowy": 0.08, "tundra": 0.015, "forest": 0.06, "autumn": 0.03 }
 }

@@ -5,8 +5,8 @@
 // exactly the pixels [x << (n + 1), (x + 1) << (n + 1)).
 layout(local_size_x = 8, local_size_y = 8) in;
 
-layout(binding = 1) uniform sampler2D uSource; // the depth copy for level 0, then the pyramid itself
-layout(r32f, binding = 0) writeonly uniform image2D uTarget;
+uniform sampler2D uSource; // the depth buffer for level 0, then the pyramid itself
+layout(r32f) writeonly uniform image2D uTarget;
 uniform int uSourceLevel;
 uniform ivec2 uSourceSize; // texels with content; those outside count as nearest, so they never lower the minimum
 

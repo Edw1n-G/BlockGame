@@ -144,6 +144,75 @@ public class SharedNpcTests
         npc.Follow(state with { Health = 0, KnockedOut = true });
         for (int i = 0; i < 60; i++) npc.Tick(1 / 60f);
         Assert.Equal((0f, 1f, true), (npc.HurtFlash, npc.Lying, npc.KnockedOut));
+
+        // Milk is taken once, also while the server's older news still shows it.
+        npc.Follow(state with { HasProduct = true });
+        Assert.True(npc.TakeProduct());
+        npc.Tick(1 / 60f);
+        Assert.False(npc.TakeProduct());
+    }
+
+    [Fact]
+    public void PlayersHearOnceWhoLivesWhere()
+    {
+        var house = new Residence(0xFEDCBA9876543210, new(5.5f, 0, 1.5f), new(5.5f, 0, 4.5f), new(5.5f, 0, 9.5f));
+        var population = new NpcPopulation([Kind("cow", "{ \"animal\": true }"), Kind("villager", "{ \"resident\": true }")], Floor, Dry, Floor, new Random(5), housesNear: (_, _) => [house]);
+        var (npcs, _, _, joined) = Server(population, Vector3.Zero, new Vector3(3, 0, 0));
+        for (int i = 0; i < 60 * 20; i++) npcs.Advance(1 / 60.0, joined);
+        var resident = population.Npcs.Single(n => n.House != null);
+        Assert.True(population.Npcs.Count > 1);
+        var snapshot = npcs.SnapshotFor(joined[0]);
+        var homes = npcs.HomesFor(joined[0], snapshot)!;
+        Assert.Equal([(resident.Id, house.Seed)], homes.Homes);
+        Assert.Null(npcs.HomesFor(joined[0], snapshot));
+        Assert.NotNull(npcs.HomesFor(joined[1], snapshot));
+        npcs.Forget(joined[0]);
+        Assert.NotNull(npcs.HomesFor(joined[0], snapshot));
+
+        var client = new ClientNpcs();
+        client.OnPacket(npcs.KindsFor(joined[0]));
+        client.OnPacket(homes);
+        client.OnPacket(snapshot);
+        Assert.All(client.States(snapshot.ServerTick, 0), s => Assert.Equal(s.Id == resident.Id ? house.Seed : null, s.House));
+    }
+
+    [Fact]
+    public void AnimalsEatFromAHandWithFoodInReach()
+    {
+        const ushort apple = 9, stone = 4, jug = 5;
+        var population = Population(Kind("cow", """{ "animal": true, "product": { "block": "core:milk", "seconds": 1, "into": "core:jug" } }"""));
+        population.MaxAnimals = 1;
+        var players = new ServerPlayers(new PlayerSimulation(Floor, null, 10f), _ => new PlayerSimState(Vector3.Zero, 0, true, 0, 0, true));
+        var player = Player(1);
+        players.Add(player);
+        var combat = new ServerCombat(players);
+        var npcs = new ServerNpcs(population, players, combat, block => block == apple, block => block == jug ? "core:jug" : null);
+        while (npcs.Count == 0) npcs.Advance(1 / 60.0, [player]);
+        var cow = population.Npcs[0];
+        bool Feeds(ushort held)
+        {
+            players.Admit(player, new InputBatchPacket(7, 0, [], held));
+            combat.Advance(1);
+            npcs.Admit(player, new NpcFeedPacket(7, cow.Id));
+            return cow.IsFed;
+        }
+        Assert.False(Feeds(apple)); // Too far away.
+        players.Teleport(1, cow.Body.Position + new Vector3(1.5f, 0, 0));
+        Assert.False(Feeds(stone));
+        npcs.Admit(player, new NpcFeedPacket(6, cow.Id)); // Old connection.
+        Assert.False(cow.IsFed);
+        Assert.True(Feeds(apple));
+
+        // A second later everyone sees that she has milk, until a jug takes it.
+        bool Milk() => npcs.SnapshotFor(player).Npcs.Single(n => n.Id == cow.Id).HasProduct;
+        Assert.False(Milk());
+        for (int i = 0; i < 90; i++) npcs.Advance(1 / 60.0, [player]);
+        Assert.True(Milk());
+        players.Teleport(1, cow.Body.Position + new Vector3(1.5f, 0, 0));
+        Feeds(stone);
+        Assert.True(Milk());
+        Feeds(jug);
+        Assert.False(Milk());
     }
 
     [Fact]
@@ -195,6 +264,11 @@ public class SharedNpcTests
         Assert.True(hurt.Count >= 2, $"{client.State} {client.FailureReason}");
         Assert.Equal(hurt[0], hurt[1]);
         Assert.Equal(client.Welcome!.PlayerId, hurt[0].Attacker);
+        // Feeding is known to both ends of the connection, too.
+        client.Send(new NpcFeedPacket(client.Welcome.ConnectionGeneration, hurt[0].Npc));
+        nextPunch = watch.Elapsed.TotalSeconds + 0.3;
+        RunUntil(() => watch.Elapsed.TotalSeconds > nextPunch);
+        Assert.Equal(2, server.Replication.Network.Players.Count());
         server.Shutdown();
     }
 

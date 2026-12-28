@@ -45,10 +45,10 @@ public class JobPriorityTests
                 session.JobScheduler.Enqueue(new Job(() => order.Enqueue(priority)), priority);
         Start(session);
         Assert.True(await TestHelpers.WaitUntil(() => order.Count == 120));
-        var firstCycle = order.Take(13).ToArray();
+        var firstCycle = order.Take(15).ToArray();
         Assert.Equal(8, firstCycle.Count(p => p == JobPriority.Interactive));
         Assert.Equal(4, firstCycle.Count(p => p == JobPriority.Streaming));
-        Assert.Equal(JobPriority.Background, firstCycle[12]);
+        Assert.All(firstCycle[12..], p => Assert.Equal(JobPriority.Background, p));
     }
 
     [Fact]

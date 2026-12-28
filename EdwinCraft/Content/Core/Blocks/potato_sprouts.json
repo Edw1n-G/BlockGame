@@ -1,0 +1,26 @@
+{
+  "name": "Potato Sprouts",
+  "tags": [
+    "tag:block",
+    "tag:plant",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.1,
+    "isSolid": false,
+    "isTransparent": true,
+    "seeThrough": true,
+    "layered": true,
+    "low": true,
+    "becomes": { "block": "core:potato_young", "seconds": 220, "over": "tag:field" },
+    "drops": [
+      { "block": "core:potato", "count": 1 }
+    ],
+    "sound": "leaves"
+  },
+  "textures": {
+    "top": "core:potato_sprouts_top",
+    "bottom": "core:potato_sprouts",
+    "sides": "core:potato_sprouts"
+  }
+}

@@ -1,13 +1,13 @@
 using System.Numerics;
 using EdwinCraft.Core.Common;
-using Silk.NET.OpenGL;
+using EdwinCraft.Graphics.Vulkan;
 
 namespace EdwinCraft.Graphics.Passes;
 
 /// <summary>Rain, its splashes and snow; not drawn under water.</summary>
-public sealed class RainPass(GL gl, Rain rain) : IRenderPass
+public sealed class RainPass(Gpu gpu, Rain rain) : IRenderPass
 {
-    private readonly RainRenderer _renderer = new(gl);
+    private readonly RainRenderer _renderer = new(gpu);
     public int Order => PassOrder.Rain;
 
     public void Draw(in FrameContext frame)
@@ -21,24 +21,24 @@ public sealed class RainPass(GL gl, Rain rain) : IRenderPass
 }
 
 /// <summary>Block break particles, textured like the broken block.</summary>
-public sealed class ParticlePass(GL gl, BlockParticles particles) : IRenderPass
+public sealed class ParticlePass(Gpu gpu, BlockParticles particles) : IRenderPass
 {
-    private readonly ParticleRenderer _renderer = new(gl);
+    private readonly ParticleRenderer _renderer = new(gpu);
     public int Order => PassOrder.Particles;
 
     public void Draw(in FrameContext frame)
     {
         if (particles.Count == 0) return;
-        _renderer.Draw(particles, frame.Origin, frame.View, frame.Projection, frame.TerrainTexture, frame.ViewportHeight, frame.Daylight);
+        _renderer.Draw(particles, frame.Origin, frame.View, frame.Projection, frame.TerrainTexture, frame.ViewportHeight, frame.Light);
     }
 
     public void Dispose() => _renderer.Dispose();
 }
 
 /// <summary>Glowing fireflies at night; not drawn under water.</summary>
-public sealed class FireflyPass(GL gl, Fireflies fireflies) : IRenderPass
+public sealed class FireflyPass(Gpu gpu, Fireflies fireflies) : IRenderPass
 {
-    private readonly FireflyRenderer _renderer = new(gl);
+    private readonly FireflyRenderer _renderer = new(gpu);
     public int Order => PassOrder.Fireflies;
 
     public void Draw(in FrameContext frame)
@@ -51,18 +51,20 @@ public sealed class FireflyPass(GL gl, Fireflies fireflies) : IRenderPass
 }
 
 /// <summary>Skinned low-poly characters: NPCs and the player's figure. The owner refills <see cref="Draws"/> every frame.</summary>
-public sealed class CharacterPass(GL gl) : IRenderPass
+public sealed class CharacterPass(Gpu gpu) : IRenderPass, IShadowCaster
 {
-    private readonly CharacterRenderer _renderer = new(gl);
+    private readonly CharacterRenderer _renderer = new(gpu);
     public int Order => PassOrder.Characters;
     public List<CharacterDraw> Draws { get; } = [];
 
     public void Draw(in FrameContext frame)
     {
         if (Draws.Count == 0) return;
-        _renderer.Draw(Draws, frame.ViewerPosition, frame.View, frame.Projection, frame.Daylight, frame.FogColor, frame.FogStart, frame.FogEnd,
-            frame.CullingFrustum, frame.CullingPosition, frame.Occlusion, frame.CarriedLights);
+        _renderer.Draw(Draws, frame.ViewerPosition, frame.View, frame.Projection, frame.Light, frame.FogColor, frame.FogStart, frame.FogEnd,
+            frame.CullingFrustum, frame.CullingPosition, frame.Occlusion);
     }
+
+    public void CastShadows(SunShadows shadows) => _renderer.CastShadows(shadows, Draws);
 
     public void Dispose() => _renderer.Dispose();
 }

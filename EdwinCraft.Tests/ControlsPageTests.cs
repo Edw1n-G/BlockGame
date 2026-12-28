@@ -19,7 +19,7 @@ public class ControlsPageTests
         bindings.Add(Actions.Zoom, Key.M);
         var shared = usage.Of(Key.M, null);
         Assert.Equal(KeyUse.Shared, shared.Use);
-        Assert.Equal([Actions.ToggleMinimap, Actions.Zoom], shared.Actions);
+        Assert.Equal([Actions.OpenMap, Actions.Zoom], shared.Actions);
         Assert.True(shared.HasOtherKeys);
         Assert.True(usage.Of(Key.C, null).HasOtherKeys);
 

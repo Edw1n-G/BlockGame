@@ -10,7 +10,6 @@ using Silk.NET.Input;
 
 namespace EdwinCraft.Tests;
 
-[Collection("StaticFacades")]
 public class WalkModeTests
 {
     private static EngineSession FloorWorld()
@@ -40,7 +39,7 @@ public class WalkModeTests
         var input = new InputManager();
         var keyboard = new FakeKeyboard();
         input.InitializeDevices(keyboard, new FakeMouse());
-        using var player = new PlayerCharacter(new Vector3(8.5f, 10, 0.5f), input, session.World, session.Physics);
+        using var player = new PlayerCharacter(new Vector3(8.5f, 10, 0.5f), input, session.World, session.Physics, session.Rules);
         using var movement = new PlayerMovement(player, input, new GameSettings());
 
         player.ToggleWalkMode();
@@ -75,7 +74,7 @@ public class WalkModeTests
             session.ChunkProvider.Chunkdata[new ChunkCoord(0, y, 0, 0)] = new ChunkData(new ChunkCoord(0, y, 0, 0));
         var input = new InputManager();
         input.InitializeDevices(new FakeKeyboard(), new FakeMouse());
-        using var player = new PlayerCharacter(new Vector3(8.5f, 10, 8.5f), input, session.World, session.Physics);
+        using var player = new PlayerCharacter(new Vector3(8.5f, 10, 8.5f), input, session.World, session.Physics, session.Rules);
 
         player.ToggleWalkMode();
         for (int i = 0; i < 60 * 60 && player.IsWalking; i++) player.Walk(1f / 60, Vector2.Zero, false);
@@ -87,10 +86,9 @@ public class WalkModeTests
     public void DoubleTappingSpaceSwitchesBetweenFlyingAndWalking()
     {
         using var session = FloorWorld();
-        using var scope = session.Activate();
         var input = new InputManager();
         input.InitializeDevices(new FakeKeyboard(), new FakeMouse());
-        using var player = new PlayerCharacter(new Vector3(8.5f, 10, 0.5f), input, session.World, session.Physics);
+        using var player = new PlayerCharacter(new Vector3(8.5f, 10, 0.5f), input, session.World, session.Physics, session.Rules);
         double now = 100;
         player.Clock = () => now;
 

@@ -1,22 +1,18 @@
 using System.Numerics;
-using Silk.NET.OpenGL;
+using EdwinCraft.Graphics.Vulkan;
 
 namespace EdwinCraft.Graphics;
 
 /// <summary>Draws a vertical sky gradient with a sun, a moon, stars and clouds behind the terrain. Main thread only.</summary>
 public sealed class Sky : IDisposable
 {
-    private readonly GL _gl;
+    private readonly Gpu _gpu;
     private readonly Shader _shader;
-    private readonly uint _vao;
 
-    public Sky(GL gl)
+    public Sky(Gpu gpu)
     {
-        _gl = gl;
-        string dir = Path.Combine(AppContext.BaseDirectory, "Graphics", "Shader");
-        _shader = new Shader(gl, Path.Combine(dir, "sky.vert"), Path.Combine(dir, "sky.frag"));
-        // Core profile requires a bound VAO even though vertices come from gl_VertexID.
-        _vao = gl.GenVertexArray();
+        _gpu = gpu;
+        _shader = new Shader(gpu, Shader.PathOf("sky.vert"), Shader.PathOf("sky.frag"));
     }
 
     /// <summary>How far the stars have turned, in radians (<see cref="DayCycle.SkyAngle"/>).</summary>
@@ -35,10 +31,6 @@ public sealed class Sky : IDisposable
     public void Draw(Matrix4x4 view, Matrix4x4 projection, Vector3 horizon, Vector3 zenith, Vector3 sunDirection, float night = 0,
         float cloudCover = 0, Vector2 cloudOffset = default, Vector3 cloudColor = default)
     {
-        _gl.Disable(EnableCap.DepthTest);
-        _gl.Disable(EnableCap.CullFace);
-        _gl.DepthMask(false);
-        _shader.Use();
         _shader.SetUniform("uInverseViewProjection", InverseViewProjection(view, projection));
         _shader.SetUniform("uHorizon", horizon);
         _shader.SetUniform("uZenith", zenith);
@@ -49,16 +41,11 @@ public sealed class Sky : IDisposable
         _shader.SetUniform("uCloudCover", cloudCover);
         _shader.SetUniform("uCloudOffset", cloudOffset);
         _shader.SetUniform("uCloudColor", cloudColor);
-        _gl.BindVertexArray(_vao);
-        _gl.DrawArrays(PrimitiveType.Triangles, 0, 3);
-        _gl.DepthMask(true);
-        _gl.Enable(EnableCap.CullFace);
-        _gl.Enable(EnableCap.DepthTest);
+        _gpu.Draw(_shader, DrawState.Overlay, 3);
     }
 
     public void Dispose()
     {
         _shader.Dispose();
-        _gl.DeleteVertexArray(_vao);
     }
 }

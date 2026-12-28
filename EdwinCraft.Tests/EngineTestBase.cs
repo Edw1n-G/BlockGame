@@ -10,7 +10,7 @@ namespace EdwinCraft.Tests;
 /// <summary>
 /// Base class for tests that need an isolated engine. xUnit creates a new instance of the test
 /// class for every test, so each test gets a fresh <see cref="EngineSession"/> and it is
-/// disposed afterwards. No GL context is needed (the block registry is initialised headless).
+/// disposed afterwards. No graphics card is needed (the block registry is initialised headless).
 /// </summary>
 public abstract class EngineTestBase : IDisposable
 {

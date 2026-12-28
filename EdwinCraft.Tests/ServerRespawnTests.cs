@@ -59,8 +59,7 @@ public class ServerRespawnTests
     public void AFollowingPlayerTakesFallDamageHealsAndAsksTheServerWhenDead()
     {
         using var session = new EngineSession(new GameSettings());
-        using var scope = session.Activate();
-        using var player = new PlayerCharacter(new Vector3(0, 90, 0), new InputManager(), session.World, session.Physics);
+        using var player = new PlayerCharacter(new Vector3(0, 90, 0), new InputManager(), session.World, session.Physics, session.Rules);
         player.ToggleWalkMode();
         var asked = new List<(int, int, int)?>();
         int respawned = 0;
@@ -93,5 +92,21 @@ public class ServerRespawnTests
         Assert.Single(asked);
         Assert.True(player.IsWalking);
         Assert.Equal((1, 2, 3), player.Bed);
+    }
+
+    [Fact]
+    public void TheDeadWaitUntilTheyWakeUp()
+    {
+        using var session = new EngineSession(new GameSettings());
+        using var player = new PlayerCharacter(new Vector3(0, 90, 0), new InputManager(), session.World, session.Physics, session.Rules);
+        player.ToggleWalkMode();
+        int died = 0, respawned = 0;
+        player.Died = () => died++;
+        player.Respawned += () => respawned++;
+        player.Health.TakeDamage(100);
+        for (int i = 0; i < 3; i++) player.Follow(new PlayerSimState(new Vector3(5, 10, 5), 0, true, 0, 0, true), new Vector3(5, 10, 5), 0.1f, false);
+        Assert.Equal((1, 0, true), (died, respawned, player.Health.IsDead));
+        player.Respawn();
+        Assert.Equal((1, 1, false), (died, respawned, player.Health.IsDead));
     }
 }

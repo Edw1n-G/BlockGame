@@ -106,7 +106,7 @@ public class BitmaskMeshingTests : EngineTestBase
 
     private static ulong[] Records(BaseMesher mesh)
     {
-        var words = mesh.CpuFaces;
+        var words = EdwinCraft.Benchmarks.Workloads.PackedFaceDecoder.Faces(mesh);
         var result = new ulong[words.Length / 2];
         for (int i = 0; i < result.Length; i++) result[i] = words[2 * i] | (ulong)words[2 * i + 1] << 32;
         return result;

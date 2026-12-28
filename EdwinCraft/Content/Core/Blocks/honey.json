@@ -1,0 +1,21 @@
+{
+  "name": "Honey",
+  "tags": [
+    "tag:block",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.1,
+    "isSolid": false,
+    "isTransparent": true,
+    "small": true,
+    "falls": true,
+    "food": 8,
+    "sound": "stone"
+  },
+  "textures": {
+    "top": "core:honey_top",
+    "bottom": "core:honey",
+    "sides": "core:honey"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "name": "Ripe Carrots",
+  "tags": [
+    "tag:block",
+    "tag:plant",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.1,
+    "isSolid": false,
+    "isTransparent": true,
+    "seeThrough": true,
+    "layered": true,
+    "low": true,
+    "drops": [
+      { "block": "core:carrot", "count": 3 }
+    ],
+    "sound": "leaves"
+  },
+  "textures": {
+    "top": "core:carrot_ripe_top",
+    "bottom": "core:carrot_ripe",
+    "sides": "core:carrot_ripe"
+  }
+}

@@ -34,24 +34,21 @@ public class SessionLifecycleTests
         {
             var settings = new GameSettings { Seed = i * 10 + 1, MapSize = 100, RenderDistance = 10 };
             using var session = new EngineSession(settings);
-            using (session.Activate())
+            AssertPristine(session, $"iteration {i}");
+
+            for (int x = -1; x <= 1; x++)
+            for (int z = -1; z <= 1; z++)
             {
-                AssertPristine(session, $"iteration {i}");
-
-                for (int x = -1; x <= 1; x++)
-                for (int z = -1; z <= 1; z++)
-                {
-                    var c = new ChunkCoord(x, 0, z, 0);
-                    session.ChunkProvider.Chunkdata[c] = session.TerrainGenerator.GenerateChunk(c);
-                }
-
-                Assert.Equal(9, session.ChunkProvider.Chunkdata.Count);
-
-                ushort stone = session.BlockRegistry.GetBlockId("core:stone");
-                Assert.True(World.Current.SetBlock(0, 5, 0, stone));
-                Assert.Equal(stone, World.GetBlock(0, 5, 0));
-                Assert.Equal(settings.Seed, GameSettings.Current.Seed);
+                var c = new ChunkCoord(x, 0, z, 0);
+                session.ChunkProvider.Chunkdata[c] = session.TerrainGenerator.GenerateChunk(c);
             }
+
+            Assert.Equal(9, session.ChunkProvider.Chunkdata.Count);
+
+            ushort stone = session.BlockRegistry.GetBlockId("core:stone");
+            Assert.True(session.World.SetBlock(0, 5, 0, stone));
+            Assert.Equal(stone, session.World.GetBlockAt(0, 5, 0));
+            Assert.Equal(settings.Seed, session.Settings.Seed);
         }
     }
 
@@ -92,18 +89,6 @@ public class SessionLifecycleTests
         var exception = Record.Exception(session.Dispose);
 
         Assert.Null(exception);
-    }
-
-    [Fact]
-    public void Dispose_RemovesTheSessionFromTheScopedContext()
-    {
-        var session = new EngineSession(new GameSettings());
-        IDisposable scope = session.Activate();
-
-        session.Dispose();
-        scope.Dispose();
-
-        Assert.NotSame(session.Context, EngineContext.Current);
     }
 
     [Fact]

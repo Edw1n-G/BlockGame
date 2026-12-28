@@ -32,13 +32,27 @@ public static class BlockRoles
     public const string Bed = "bed";
     /// <summary>Using it while walking opens it; blocks can be stored in it (see <c>Player.Chests</c>).</summary>
     public const string Chest = "chest";
+    /// <summary>Using it while walking opens it; it melts and burns what is put in while it has fuel (see <c>Player.Furnaces</c>).</summary>
+    public const string Furnace = "furnace";
+    /// <summary>What a <see cref="Furnace"/> is while its fire burns; needs that role, too.</summary>
+    public const string FurnaceLit = "furnace_lit";
     /// <summary>Placed on soil it becomes a young tree that grows (see <c>Vegetation.Forest</c>); felled trees give some back.</summary>
     public const string Sapling = "sapling";
     /// <summary>Ways between the houses of a village.</summary>
     public const string Path = "path";
+    /// <summary>Tilled soil: what dirt and grass turn into when something is sown on them.</summary>
+    public const string Field = "field";
+    /// <summary>What a player throws a line with, and what bites (see <c>Player.Angling</c>).</summary>
+    public const string FishingRod = "fishing_rod", Fish = "fish";
     /// <summary>Block a new player holds before choosing one.</summary>
     public const string StartingBlock = "starting_block";
 
+    /// <summary>
+    /// Stands where a saved block is no longer known, because its mod is gone or took it away. The saves remember which
+    /// block it was, so it comes back with the mod. Without this role such cells are air.
+    /// </summary>
+    public const string Placeholder = "placeholder";
+
     /// <summary>Every role the engine reads, for checks and documentation.</summary>
-    public static IReadOnlyList<string> All { get; } = [Dirt, Grass, Stone, Snow, Sand, Log, Leaves, Cactus, Water, Lava, Bed, Chest, Sapling, Path, StartingBlock];
+    public static IReadOnlyList<string> All { get; } = [Dirt, Grass, Stone, Snow, Sand, Log, Leaves, Cactus, Water, Lava, Bed, Chest, Furnace, FurnaceLit, Sapling, Path, Field, FishingRod, Fish, StartingBlock, Placeholder];
 }

@@ -1,4 +1,5 @@
 using System.Numerics;
+using EdwinCraft.Core.Common;
 using Silk.NET.OpenAL;
 
 namespace EdwinCraft.Audio;
@@ -11,12 +12,16 @@ namespace EdwinCraft.Audio;
 public sealed unsafe class SoundPlayer : IDisposable
 {
     private const int SourceCount = 8;
+    // How many different block sounds go on at the same time; there are only a few kinds.
+    private const int HumCount = 3;
+    private const float HumGain = 0.8f;
 
     private readonly ALContext _alc;
     private readonly AL _al;
     private readonly Device* _device;
     private readonly Context* _context;
     private readonly uint[] _sources = new uint[SourceCount];
+    private readonly (uint Source, string? Sound)[] _hums = new (uint, string?)[HumCount];
     private readonly Dictionary<string, uint[]> _buffers = [];
     private readonly RoomEffect? _room;
     private readonly List<uint> _allBuffers = [];
@@ -39,7 +44,14 @@ public sealed unsafe class SoundPlayer : IDisposable
             // Full volume within 4 blocks, then fading with distance.
             al.SetSourceProperty(_sources[i], SourceFloat.ReferenceDistance, 4f);
         }
-        _room = RoomEffect.TryCreate(al, _sources);
+        for (int i = 0; i < HumCount; i++)
+        {
+            _hums[i].Source = al.GenSource();
+            // A fire is small: it is loud beside it and faint a few blocks on.
+            al.SetSourceProperty(_hums[i].Source, SourceFloat.ReferenceDistance, 2f);
+            al.SetSourceProperty(_hums[i].Source, SourceBoolean.Looping, true);
+        }
+        _room = RoomEffect.TryCreate(al, [.. _sources, .. _hums.Select(h => h.Source)]);
         _rain = new AmbientLoop(al, Buffers(SoundLibrary.RainLoop)[0], 0.8f);
         _crickets = new AmbientLoop(al, Buffers(SoundLibrary.CricketLoop)[0], 0.25f);
         _birds = new AmbientLoop(al, Buffers(SoundLibrary.BirdLoop)[0], 0.3f);
@@ -115,6 +127,38 @@ public sealed unsafe class SoundPlayer : IDisposable
 
     /// <summary>Daytime birdsong loudness 0..1; 0 stops the loop.</summary>
     public void SetBirds(float loudness) => _birds.SetLoudness(loudness);
+
+    /// <summary>The blocks around that go on sounding (<see cref="NearbyHums"/>); what is not in the list stops.</summary>
+    public void SetHums(IReadOnlyList<Hum> hums)
+    {
+        foreach (ref var playing in _hums.AsSpan())
+        {
+            if (playing.Sound == null || IndexOf(hums, playing.Sound) >= 0) continue;
+            _al.SourceStop(playing.Source);
+            playing.Sound = null;
+        }
+        foreach (var hum in hums)
+        {
+            int at = Array.FindIndex(_hums, h => h.Sound == hum.Sound);
+            if (at < 0)
+            {
+                if ((at = Array.FindIndex(_hums, h => h.Sound == null)) < 0 || OptionalBuffers(hum.Sound) is not [var buffer, ..]) continue;
+                _hums[at].Sound = hum.Sound;
+                _al.SetSourceProperty(_hums[at].Source, SourceInteger.Buffer, (int)buffer);
+                _al.SetSourceProperty(_hums[at].Source, SourceFloat.Gain, 0f);
+                _al.SourcePlay(_hums[at].Source);
+            }
+            _al.SetSourceProperty(_hums[at].Source, SourceVector3.Position, hum.Position.X, hum.Position.Y, hum.Position.Z);
+            _al.SetSourceProperty(_hums[at].Source, SourceFloat.Gain, hum.Loudness * HumGain);
+        }
+    }
+
+    private static int IndexOf(IReadOnlyList<Hum> hums, string sound)
+    {
+        for (int i = 0; i < hums.Count; i++)
+            if (hums[i].Sound == sound) return i;
+        return -1;
+    }
 
     /// <summary>A looping sound that moves with the listener (ambience), started and stopped by its loudness.</summary>
     private sealed class AmbientLoop
@@ -201,13 +245,17 @@ public sealed unsafe class SoundPlayer : IDisposable
     /// <summary>Plays a random variant of an NPC's call (<paramref name="sound"/>, e.g. "npc_witch"); silent when it has none.</summary>
     public void PlayVoice(Vector3 position, string sound)
     {
-        if (!_buffers.TryGetValue(sound, out var buffers))
-        {
-            try { buffers = SoundLibrary.Load(sound).Select(Upload).ToArray(); }
-            catch (FileNotFoundException) { buffers = []; }
-            _buffers[sound] = buffers;
-        }
+        var buffers = OptionalBuffers(sound);
         if (buffers.Length > 0) Play(buffers[_random.Next(buffers.Length)], position, 0.8f);
+    }
+
+    /// <summary>All variants of a sound a content file names; empty when there is no such sound.</summary>
+    private uint[] OptionalBuffers(string sound)
+    {
+        if (_buffers.TryGetValue(sound, out var buffers)) return buffers;
+        try { buffers = SoundLibrary.Load(sound).Select(Upload).ToArray(); }
+        catch (FileNotFoundException) { buffers = []; }
+        return _buffers[sound] = buffers;
     }
 
     private uint AnyVariant(string sound)
@@ -249,6 +297,11 @@ public sealed unsafe class SoundPlayer : IDisposable
     public void Dispose()
     {
         foreach (uint source in _sources)
+        {
+            _al.SourceStop(source);
+            _al.DeleteSource(source);
+        }
+        foreach (var (source, _) in _hums)
         {
             _al.SourceStop(source);
             _al.DeleteSource(source);

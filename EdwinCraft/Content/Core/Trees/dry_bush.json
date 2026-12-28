@@ -1,0 +1,31 @@
+// A thin shrub of dry land.
+// Sizes are in blocks (1 block = 1 m; the player is 1.8 tall) for a full-grown plant. Format: docs/trees.md.
+{
+  "form": "broadleaf",
+  "layer": "shrub",
+  "height": 1.1,
+  "sizeVariation": 0.3,
+  "trunkRadius": 0.05,
+  "crownBase": 0.05,
+  "leaderStart": 0.2,
+  "leaders": 5,
+  "branches": 8,
+  "branchAngle": 75,
+  "branchAngleVariation": 15,
+  "branchLength": 0.5,
+  "branchUpturn": 0.8,
+  "twigs": 3,
+  "twigAngle": 45,
+  "twigLength": 0.5,
+  "lean": 6,
+  "wobble": 12,
+  "leafSize": 0.6,
+  "leafDensity": 0.5,
+  "leaves": "broad",
+  "bark": "oak",
+  "leafColor": [0.66, 0.54, 0.28],
+  "barkColor": [0.9, 0.76, 0.58],
+  "growMinutes": 12,
+  // Chance per 4x4 block cell to stand there, per biome.
+  "biomes": {"savanna": 0.2, "badlands": 0.035, "tundra": 0.03}
+}

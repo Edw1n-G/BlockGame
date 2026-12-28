@@ -1,21 +1,42 @@
+using System.Numerics;
+using EdwinCraft.Core.Terrain.Meshing;
+
 namespace EdwinCraft.Core.Terrain.Chunks;
 
 /// <summary>Uploads completed CPU mesh data on the main thread.</summary>
 public interface IChunkGpuMeshFactory
 {
-    IChunkGpuMesh Create(ReadOnlySpan<uint> faces);
-    IChunkGpuMesh Create(ReadOnlySpan<uint> faces, System.Numerics.Matrix4x4 model) => Create(faces);
+    IChunkGpuMesh Create(in MeshUpload mesh);
+}
+
+/// <summary>What the words of a chunk's mesh are. Two of them are a record, the unit of <see cref="SkirtStart"/> and <see cref="ShadowStart"/>.</summary>
+public enum MeshFormat
+{
+    /// <summary>Block faces with light, a record each.</summary>
+    Faces,
+    /// <summary>Block faces of far terrain, a word each: they are all lit the same.</summary>
+    FarFaces,
+    /// <summary>Quads of smooth far terrain, two records each (see <see cref="SurfaceNets"/>).</summary>
+    Smooth
+}
+
+/// <summary>A finished mesh for <see cref="IChunkGpuMeshFactory.Create"/>, valid only during the call.</summary>
+public readonly ref struct MeshUpload
+{
+    /// <summary>The whole mesh, an even number.</summary>
+    public required ReadOnlySpan<uint> Words { get; init; }
+    /// <summary>From the chunk's cells to the world.</summary>
+    public required Matrix4x4 Model { get; init; }
+    public MeshFormat Format { get; init; }
     /// <summary>
-    /// Uploads a mesh; <paramref name="smooth"/> marks smooth far-terrain triangles (<c>SurfaceNets</c> format: two
-    /// 8-byte records per triangle) instead of packed block faces.
+    /// Direction groups, which a renderer may skip when they face away; default: ungrouped. They count faces with
+    /// <see cref="MeshFormat.FarFaces"/> and otherwise records.
     /// </summary>
-    IChunkGpuMesh Create(ReadOnlySpan<uint> faces, System.Numerics.Matrix4x4 model, bool smooth) => Create(faces, model);
-    /// <summary>
-    /// The same, with direction groups (default: ungrouped) and the record at which skirts start (-1: none); the
-    /// groups end where the skirts start. A renderer may skip groups facing away and leave the skirts out.
-    /// </summary>
-    IChunkGpuMesh Create(ReadOnlySpan<uint> faces, System.Numerics.Matrix4x4 model, bool smooth, Meshing.FaceGroups groups, int skirtStart) => Create(faces, model, smooth);
-    /// <summary>Uploads block faces whose records are grouped by direction, so a renderer can skip whole groups.</summary>
-    IChunkGpuMesh Create(ReadOnlySpan<uint> faces, System.Numerics.Matrix4x4 model, Meshing.FaceGroups groups) => Create(faces, model);
-    void Update(IChunkGpuMesh mesh, ReadOnlySpan<uint> faces);
+    public FaceGroups Groups { get; init; }
+    /// <summary>First record of the skirts, which follow the groups and can be left out where no finer level is near; -1 for none.</summary>
+    public int SkirtStart { get; init; }
+    /// <summary>First record of the quads that cast shadows (see <see cref="ShadowQuads"/>). They come last and are not drawn.</summary>
+    public int ShadowStart { get; init; }
+    /// <summary>How many there are, a word each.</summary>
+    public int ShadowCount { get; init; }
 }

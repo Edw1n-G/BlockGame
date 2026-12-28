@@ -1,0 +1,21 @@
+{
+  "name": "Cooked Fish",
+  "tags": [
+    "tag:block",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.1,
+    "isSolid": false,
+    "isTransparent": true,
+    "small": true,
+    "falls": true,
+    "food": 7,
+    "sound": "leaves"
+  },
+  "textures": {
+    "top": "core:cooked_fish_top",
+    "bottom": "core:cooked_fish",
+    "sides": "core:cooked_fish"
+  }
+}

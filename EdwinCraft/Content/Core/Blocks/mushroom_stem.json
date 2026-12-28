@@ -1,0 +1,21 @@
+{
+  "name": "Mushroom Stem",
+  "tags": [
+    "tag:block",
+    "tag:mineable_axe",
+    "tag:plant",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.5,
+    "isSolid": true,
+    "isTransparent": false,
+    "lightEmission": 0,
+    "sound": "wood"
+  },
+  "textures": {
+    "top": "core:mushroom_stem",
+    "bottom": "core:mushroom_stem",
+    "sides": "core:mushroom_stem"
+  }
+}

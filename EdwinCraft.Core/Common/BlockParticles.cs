@@ -4,7 +4,7 @@ namespace EdwinCraft.Core.Common;
 
 /// <summary>
 /// Small pieces of a block's texture: debris of a broken block, water splashing up, dust of a hard landing. Pure
-/// simulation (no GL): pieces fly outward, fall with gravity, come to rest on the ground and sink into it at the end of
+/// simulation (no graphics card): pieces fly outward, fall with gravity, come to rest on the ground and sink into it at the end of
 /// their lifetime. Main thread only.
 /// </summary>
 public sealed class BlockParticles

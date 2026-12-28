@@ -6,6 +6,8 @@
     "tag:not_on_starting_hotbar"
   ],
   "properties": {
+    // Seconds one keeps a furnace burning.
+    "fuel": 3,
     "hardness": 0.1,
     // Placed on grass, dirt or snow it turns into a young tree right away (see docs/trees.md); it never stays a block.
     "isSolid": false,

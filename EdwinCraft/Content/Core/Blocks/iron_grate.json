@@ -6,6 +6,8 @@
     "tag:not_on_starting_hotbar"
   ],
   "properties": {
+    "smoothness": 0.65,
+    "metal": 1,
     "hardness": 3,
     "isSolid": true,
     "isTransparent": true,

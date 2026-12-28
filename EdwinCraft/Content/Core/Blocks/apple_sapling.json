@@ -1,0 +1,24 @@
+{
+  "name": "Apple Sapling",
+  "tags": [
+    "tag:block",
+    "tag:plant",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.1,
+    // Grows into a tree that bears this fruit, where the biome has one.
+    "bears": "core:apple",
+    // Placed on grass, dirt or snow it turns into a young tree right away (see docs/trees.md); it never stays a block.
+    "isSolid": false,
+    "isTransparent": true,
+    "seeThrough": true,
+    "lightEmission": 0,
+    "sound": "leaves"
+  },
+  "textures": {
+    "top": "core:apple_sapling",
+    "bottom": "core:apple_sapling",
+    "sides": "core:apple_sapling"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "Teal Crystal",
+  "tags": [
+    "tag:block",
+    "tag:mineable_pickaxe",
+    "tag:light",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 1.5,
+    "isSolid": true,
+    "isTransparent": false,
+    "lightEmission": 14,
+    "sound": "stone"
+  },
+  "textures": {
+    "top": "core:teal_crystal",
+    "bottom": "core:teal_crystal",
+    "sides": "core:teal_crystal"
+  }
+}

@@ -114,6 +114,7 @@ internal sealed class ActionList(BindingEditor editor)
         ActionCategory.Blocks => T("controls.category.blocks"),
         ActionCategory.View => T("controls.category.view"),
         ActionCategory.Window => T("controls.category.window"),
+        ActionCategory.Mods => T("controls.category.mods"),
         _ => T("controls.category.development"),
     };
 }

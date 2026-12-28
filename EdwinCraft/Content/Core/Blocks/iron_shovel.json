@@ -1,0 +1,15 @@
+{
+    "name": "Iron Shovel",
+    "tags": [
+        "tag:tool",
+        "tag:not_on_starting_hotbar"
+    ],
+    "properties": {
+        "item": { "width": 1, "height": 3 },
+        // Breaks blocks tagged "tag:mineable_shovel" this many times faster while a walking player has it in its equipment place; worn out after "uses" blocks.
+        "tool": { "kind": "shovel", "speed": 4, "uses": 500 }
+    },
+    "textures": {
+        "sides": "core:iron_shovel"
+    }
+}

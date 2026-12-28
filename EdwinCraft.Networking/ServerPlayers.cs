@@ -61,6 +61,9 @@ public sealed class ServerPlayers
 
     public PlayerSimState? StateOf(int playerId) => _players.TryGetValue(playerId, out var e) ? e.State : null;
 
+    /// <summary>The block in a player's hand, as their game says; 0 for none.</summary>
+    public ushort HeldBy(int playerId) => _players.TryGetValue(playerId, out var e) ? e.Held : (ushort)0;
+
     /// <summary>Newest processed command of a player, or null before the first.</summary>
     public uint? LastProcessed(int playerId) => _players.TryGetValue(playerId, out var e) ? e.LastProcessed : null;
 

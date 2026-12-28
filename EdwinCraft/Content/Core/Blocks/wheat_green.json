@@ -1,0 +1,25 @@
+{
+  "name": "Green Wheat",
+  "tags": [
+    "tag:block",
+    "tag:plant",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.1,
+    "isSolid": false,
+    "isTransparent": true,
+    "seeThrough": true,
+    "layered": true,
+    "becomes": { "block": "core:wheat_ripe", "seconds": 180, "over": "tag:field" },
+    "drops": [
+      { "block": "core:wheat_seeds" }
+    ],
+    "sound": "leaves"
+  },
+  "textures": {
+    "top": "core:wheat_green_top",
+    "bottom": "core:wheat_green",
+    "sides": "core:wheat_green"
+  }
+}

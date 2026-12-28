@@ -1,0 +1,30 @@
+// A small tree full of blossoms.
+// Sizes are in blocks (1 block = 1 m; the player is 1.8 tall) for a full-grown plant. Format: docs/trees.md.
+{
+  "form": "broadleaf",
+  "height": 8,
+  "sizeVariation": 0.2,
+  "trunkRadius": 0.24,
+  "crownBase": 0.3,
+  "leaderStart": 0.4,
+  "leaders": 4,
+  "branches": 9,
+  "branchAngle": 60,
+  "branchAngleVariation": 14,
+  "branchLength": 0.55,
+  "branchUpturn": 0.3,
+  "twigs": 6,
+  "twigAngle": 48,
+  "twigLength": 0.5,
+  "lean": 7,
+  "wobble": 11,
+  "leafSize": 1.3,
+  "leafDensity": 1.35,
+  "leaves": "blossom",
+  "bark": "oak",
+  "leafColor": [0.98, 0.66, 0.78],
+  "barkColor": [0.62, 0.48, 0.46],
+  "growMinutes": 35,
+  // Chance per 8x8 block cell to stand there, per biome.
+  "biomes": {"blossom": 0.2}
+}

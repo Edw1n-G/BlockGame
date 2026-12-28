@@ -1,0 +1,9 @@
+{
+  "id": "welcome",
+  "name": "Welcome",
+  "version": "1.0.0",
+  "authors": ["EdwinCraft"],
+  "description": "Example with C# for the dedicated server: greets everybody who joins in the chat. Players do not need it.",
+  "side": "server",
+  "serverCode": "Code/Welcome.dll"
+}

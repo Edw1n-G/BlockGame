@@ -8,14 +8,12 @@ using EdwinCraft.Player;
 using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain.Chunks;
 using EdwinCraft.Core.Terrain.Selection;
-using EdwinCraft.Terrain.Selection;
 
 namespace EdwinCraft.Diagnostics;
 
 /// <summary>One cold process, one game entry. All methods run on the window thread.</summary>
 public sealed class FrameBenchmarkRun
 {
-    public static FrameBenchmarkOptions? Options { get; set; }
     private readonly FrameBenchmarkOptions _options;
     private readonly FrameMetrics _metrics;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
@@ -38,7 +36,7 @@ public sealed class FrameBenchmarkRun
     public bool Finished { get; private set; }
     public bool Started => _start >= 0;
     public bool MeasurementComplete => _measurementEnd.HasValue;
-    public FrameBenchmarkRun(FrameBenchmarkOptions options, GameSettings settings, string graphics)
+    public FrameBenchmarkRun(FrameBenchmarkOptions options, GameSettings settings, int workers, string graphics)
     {
         _options = options; _graphics = graphics;
         Input = new(options.Duration);
@@ -47,7 +45,7 @@ public sealed class FrameBenchmarkRun
         _shape = ChunkSelectionShape.Create(settings.RenderDistance, settings.VerticalRenderDistance)!;
         _environment = JsonSerializer.SerializeToElement(BenchmarkEvidence.EnvironmentInfo(graphics), BenchmarkEvidence.Json);
         _header = BenchmarkEvidence.Capture(options.Mode, _environment, AppContext.BaseDirectory);
-        _workload = FormattableString.Invariant($"{options.Script}/v{ScriptedMovementInput.Version}; duration={options.Duration}; seed={settings.Seed}; start={ScriptedMovementInput.StartPosition.X},{ScriptedMovementInput.StartPosition.Y},{ScriptedMovementInput.StartPosition.Z}; yaw={ScriptedMovementInput.StartYawDegrees}; pitch={options.PitchDegrees}; speed={settings.PlayerMoveSpeed}; yawRate={ScriptedMovementInput.YawDegreesPerSecond}; rd={settings.RenderDistance}; vertical={settings.VerticalRenderDistance}; msaa={settings.Msaa}; vsync=false; cap={options.FrameCapHz}; updates={ScriptedMovementInput.NominalUpdatesPerSecond}; size={options.WindowSize.Width}x{options.WindowSize.Height}; overlay=false; meshLimit={settings.MaxChunkMeshesInRam}; workers={EdwinCraft.Core.Common.CoreAvailability.GetTaskCores()}; warmup=initial-streaming-settled-30-consecutive-under-50ms; worldName={options.World}; mapSize={settings.MapSize}; viewDistance={(settings.Lod ? settings.ViewDistance : 0)}; lodDistance={settings.Lod1Distance}; grass={settings.GrassDistance}; world={settings.Worldtype}");
+        _workload = FormattableString.Invariant($"{options.Script}/v{ScriptedMovementInput.Version}; duration={options.Duration}; seed={settings.Seed}; start={ScriptedMovementInput.StartPosition.X},{ScriptedMovementInput.StartPosition.Y},{ScriptedMovementInput.StartPosition.Z}; yaw={ScriptedMovementInput.StartYawDegrees}; pitch={options.PitchDegrees}; speed={settings.PlayerMoveSpeed}; yawRate={ScriptedMovementInput.YawDegreesPerSecond}; rd={settings.RenderDistance}; vertical={settings.VerticalRenderDistance}; vsync=false; antialiasing={settings.Antialiasing}; cap={options.FrameCapHz}; updates={ScriptedMovementInput.NominalUpdatesPerSecond}; size={options.WindowSize.Width}x{options.WindowSize.Height}; overlay=false; meshLimit={settings.MaxChunkMeshesInRam}; workers={workers}; warmup=initial-streaming-settled-30-consecutive-under-50ms; worldName={options.World}; mapSize={settings.MapSize}; viewDistance={(settings.Lod ? settings.ViewDistance : 0)}; lodDistance={settings.Lod1Distance}; grass={settings.GrassDistance}; world={settings.Worldtype}");
     }
     internal ChunkSelectionRegion Region(Camera camera) => new(camera.GetChunkCoord(camera.Position), _shape);
 

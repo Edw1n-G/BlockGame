@@ -4,7 +4,7 @@ namespace EdwinCraft.Core.Common;
 
 /// <summary>
 /// Small flocks of birds that cross the sky on dry days. A flock appears far away, passes near the viewer some way
-/// above the ground, climbs over hills and disappears far away again. Pure simulation (no GL); main thread only.
+/// above the ground, climbs over hills and disappears far away again. Pure simulation (no graphics card); main thread only.
 /// </summary>
 public sealed class BirdFlocks
 {

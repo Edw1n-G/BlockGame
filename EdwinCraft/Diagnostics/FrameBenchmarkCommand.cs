@@ -8,8 +8,11 @@ namespace EdwinCraft.Diagnostics;
 
 public static class FrameBenchmarkCommand
 {
-    public static bool Handle(string[] args)
+    /// <summary>Runs what the command line asks for; true when that was all.</summary>
+    /// <param name="run">The one run that this process shall do itself, or null.</param>
+    public static bool Handle(string[] args, out FrameBenchmarkOptions? run)
     {
+        run = null;
         if (args.Length == 0 || args[0] != "--benchmark") return false;
         var options = FrameBenchmarkOptions.Parse(args);
         if (options.Sweep != null)
@@ -19,8 +22,7 @@ public static class FrameBenchmarkCommand
         }
         if (options.Repeats == 1)
         {
-            FrameBenchmarkRun.Options = options;
-            EdwinCraft.Core.Settings.GameSettings.SetGlobalDefault(options.Settings());
+            run = options;
             return false;
         }
         RunRepeats(options);

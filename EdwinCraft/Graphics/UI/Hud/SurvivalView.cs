@@ -4,16 +4,22 @@ using static EdwinCraft.Core.Content.UiText;
 
 namespace EdwinCraft.Graphics.UI.Hud;
 
-/// <summary>Hearts and air bubbles above the hotbar while walking, a red flash after damage, and short messages.</summary>
+/// <summary>Hearts, food and air bubbles above the hotbar while walking, a red flash after damage, and short messages.</summary>
 internal sealed class SurvivalView(HudState hud) : IUiElement
 {
     // 7x6 pixel heart; '#' is filled. Drawn as small squares so it matches the blocky look at any UI scale.
     private static readonly string[] HeartPixels = [".##.##.", "#######", "#######", ".#####.", "..###..", "...#..."];
     private static readonly string[] BubblePixels = [".###.", "#..##", "#...#", "#...#", ".###."];
-    private const float IconPixel = 2.5f;
+    private static readonly string[] AppleMeat = [".......", "..#.#..", ".#####.", ".#####.", ".#####.", "..#.#.."];
+    private static readonly string[] AppleStem = ["...##..", "...#..."];
+    private const float IconPixel = 2f;
     private const float DamageFlashSeconds = 0.4f;
-    private const double DeathMessageSeconds = 3;
-    private const double NoticeSeconds = 3;
+
+    /// <summary>From one row above the bar to the next.</summary>
+    private const float RowHeight = 9 * IconPixel;
+
+    /// <summary>How much room the rows above the hotbar take now, so that other text can stay clear of them.</summary>
+    public static float RowsHeight(HudState hud) => hud is { IsWalking: true, Health: { } health } ? RowHeight * (health.Air < PlayerHealth.MaxAir ? 2 : 1) : 0;
 
     public void Draw(Context ctx)
     {
@@ -28,37 +34,47 @@ internal sealed class SurvivalView(HudState hud) : IUiElement
             painter.Rect(screen, CornerRadius.Same(0), Color32.FromRgbaUnmultiplied(200, 0, 0, alpha), new Stroke(0, Color32.Transparent), StrokeKind.Inside);
         }
 
-        if (hud.SecondsSinceDeath is { } sinceDeath && sinceDeath < DeathMessageSeconds)
+        if (hud.Notice is { } notice && hud.SecondsSinceNotice is { } sinceNotice && sinceNotice < HudState.NoticeSeconds)
         {
             var center = new EPos2((screen.Min.X + screen.Max.X) / 2, (screen.Min.Y + screen.Max.Y) / 2 - 60);
-            painter.Text(center + new EVec2(2, 2), Align2.CenterCenter, T("hud.died"), new FontId(32, new FontFamily.Proportional()), Color32.FromBlackAlpha(200));
-            painter.Text(center, Align2.CenterCenter, T("hud.died"), new FontId(32, new FontFamily.Proportional()), Color32.FromRgb(230, 60, 50));
+            UiTheme.PaintText(painter, center, Align2.CenterCenter, notice, UiTheme.EntryFont, UiTheme.Text);
         }
 
-        if (hud.Notice is { } notice && hud.SecondsSinceNotice is { } sinceNotice && sinceNotice < NoticeSeconds)
-        {
-            var center = new EPos2((screen.Min.X + screen.Max.X) / 2, (screen.Min.Y + screen.Max.Y) / 2 - 60);
-            painter.Text(center + new EVec2(2, 2), Align2.CenterCenter, notice, new FontId(24, new FontFamily.Proportional()), Color32.FromBlackAlpha(200));
-            painter.Text(center, Align2.CenterCenter, notice, new FontId(24, new FontFamily.Proportional()), Color32.FromRgb(235, 225, 170));
-        }
-
-        if (!hud.IsWalking) return;
-        // Centered just above the hotbar.
+        // These rows belong to the bar.
+        if (!hud.IsWalking || !hud.BarShown) return;
+        // Just above the hotbar: hearts on the left, food on the right and the air above it.
         float heartWidth = 8 * IconPixel;
-        var origin = new EPos2((screen.Min.X + screen.Max.X) / 2 - 5 * heartWidth, screen.Max.Y - 60 - 70);
+        var bar = HotbarView.Area(screen);
+        var origin = new EPos2(bar.Min.X + 4, bar.Min.Y - RowHeight);
+        var right = new EPos2(bar.Max.X - 4 - 10 * heartWidth, origin.Y);
         int halfHearts = (int)MathF.Ceiling(health.Health);
         for (int i = 0; i < 10; i++)
         {
             var at = origin + new EVec2(i * heartWidth, 0);
             DrawPixels(painter, at, HeartPixels, Color32.FromBlackAlpha(160), outline: true);
             int fill = Math.Clamp(halfHearts - i * 2, 0, 2);
-            if (fill > 0) DrawPixels(painter, at, HeartPixels, Color32.FromRgb(220, 30, 40), maxColumn: fill == 2 ? 7 : 4);
+            if (fill > 0) DrawPixels(painter, at, HeartPixels, UiTheme.Title, maxColumn: fill == 2 ? 7 : 4);
+        }
+        if (health.Hunger)
+        {
+            int halves = (int)MathF.Ceiling(health.Food);
+            // Too hungry to heal: the apples turn brown.
+            var color = health.Food > PlayerHealth.HungryBelow ? UiTheme.Good : UiTheme.Accent.LerpToGamma(Color32.Black, 0.35f);
+            for (int i = 0; i < 10; i++)
+            {
+                var at = right + new EVec2(i * heartWidth, 0);
+                DrawPixels(painter, at, AppleMeat, Color32.FromBlackAlpha(160), outline: true);
+                int fill = Math.Clamp(halves - i * 2, 0, 2);
+                if (fill == 0) continue;
+                DrawPixels(painter, at, AppleMeat, color, maxColumn: fill == 2 ? 7 : 4);
+                DrawPixels(painter, at, AppleStem, Color32.FromRgb(110, 70, 35));
+            }
         }
         if (health.Air < PlayerHealth.MaxAir)
         {
             int bubbles = (int)MathF.Ceiling(health.Air / PlayerHealth.MaxAir * 10);
             for (int i = 0; i < bubbles; i++)
-                DrawPixels(painter, origin + new EVec2(i * heartWidth + IconPixel, -7 * IconPixel), BubblePixels, Color32.FromRgb(150, 200, 255));
+                DrawPixels(painter, right + new EVec2(i * heartWidth + IconPixel, -RowHeight), BubblePixels, UiTheme.Info);
         }
     }
 

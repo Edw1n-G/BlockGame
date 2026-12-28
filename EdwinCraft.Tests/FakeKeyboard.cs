@@ -10,6 +10,7 @@ public class FakeKeyboard : IKeyboard
 
     public void PressKey(Key key) => _pressedKeys.Add(key);
     public void ReleaseKey(Key key) => _pressedKeys.Remove(key);
+    public void RaiseDown(Key key) => KeyDown?.Invoke(this, key, 0);
     public bool IsKeyPressed(Key key) => _pressedKeys.Contains(key);
 
     public event Action<IKeyboard, Key, int>? KeyDown;
@@ -72,5 +73,5 @@ public class FakeMouse : IMouse
     public int Index => 0;
     public bool IsConnected => true;
     
-    public void RaiseClick(MouseButton button, Vector2 pos) => Click?.Invoke(this, button, pos);
+    public void RaiseDown(MouseButton button) => MouseDown?.Invoke(this, button);
 }

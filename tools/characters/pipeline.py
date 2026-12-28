@@ -355,7 +355,7 @@ def build(spec):
     material(spec, ob, png)
     tris = sum(len(p.vertices) - 2 for p in ob.data.polygons)
     print(f"  {tris} triangles, {len(ob.data.vertices)} vertices")
-    glb = os.path.join(OUT_DIR, spec["name"] + ".glb")
+    glb = os.path.join(spec.get("outDir", OUT_DIR), spec["name"] + ".glb")
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.gltf(filepath=glb, export_format="GLB", use_selection=True, export_skins=True,
                               export_animations=False, export_yup=True, export_texcoords=True,

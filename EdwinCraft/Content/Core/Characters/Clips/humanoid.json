@@ -10,6 +10,24 @@
     "armL":     [ { "time": 0, "rotate": [-30, 0, 10] }, { "time": 0.36, "rotate": [0, 0, 0] } ],
     "forearmL": [ { "time": 0, "rotate": [-70, 0, 0] }, { "time": 0.36, "rotate": [0, 0, 0] } ]
   } },
+  // Telling something: one hand, then both, and nods.
+  "talk": { "length": 2.4, "fps": 12, "keys": {
+    "torso":    [ { "time": 0, "rotate": [2, 0, 0] }, { "time": 1.2, "rotate": [5, 6, 0] } ],
+    "head":     [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 0.4, "rotate": [10, 8, 0] }, { "time": 0.8, "rotate": [-3, 0, 0] }, { "time": 1.4, "rotate": [8, -10, 4] }, { "time": 2, "rotate": [-2, -4, 0] } ],
+    "armR":     [ { "time": 0, "rotate": [-15, 0, 0] }, { "time": 0.5, "rotate": [-38, 0, -8] }, { "time": 1, "rotate": [-25, 0, -4] }, { "time": 1.6, "rotate": [-42, 0, -14] } ],
+    "forearmR": [ { "time": 0, "rotate": [-35, 0, 0] }, { "time": 0.5, "rotate": [-75, 0, 0] }, { "time": 1, "rotate": [-50, 0, 0] }, { "time": 1.6, "rotate": [-70, 0, 0] } ],
+    "armL":     [ { "time": 0, "rotate": [0, 0, 0] }, { "time": 1, "rotate": [-8, 0, 0] }, { "time": 1.6, "rotate": [-36, 0, 14] }, { "time": 2, "rotate": [-20, 0, 6] } ],
+    "forearmL": [ { "time": 0, "rotate": [-5, 0, 0] }, { "time": 1, "rotate": [-15, 0, 0] }, { "time": 1.6, "rotate": [-65, 0, 0] }, { "time": 2, "rotate": [-40, 0, 0] } ]
+  } },
+  // Bent over a plant, one hand after the other reaches down.
+  "work": { "length": 1.6, "fps": 12, "keys": {
+    "torso":    [ { "time": 0, "rotate": [52, 6, 0] }, { "time": 0.8, "rotate": [58, -6, 0] } ],
+    "head":     [ { "time": 0, "rotate": [-14, 0, 0] }, { "time": 0.8, "rotate": [-6, 0, 0] } ],
+    "armR":     [ { "time": 0, "rotate": [-84, 0, 4] }, { "time": 0.4, "rotate": [-50, 0, 0] }, { "time": 0.8, "rotate": [-62, 0, -6] } ],
+    "forearmR": [ { "time": 0, "rotate": [-8, 0, 0] }, { "time": 0.4, "rotate": [-45, 0, 0] }, { "time": 0.8, "rotate": [-25, 0, 0] } ],
+    "armL":     [ { "time": 0, "rotate": [-62, 0, 6] }, { "time": 0.8, "rotate": [-84, 0, -4] }, { "time": 1.2, "rotate": [-50, 0, 0] } ],
+    "forearmL": [ { "time": 0, "rotate": [-25, 0, 0] }, { "time": 0.8, "rotate": [-8, 0, 0] }, { "time": 1.2, "rotate": [-45, 0, 0] } ]
+  } },
   // Arms flung out while in the air.
   "fall": { "length": 0.4, "fps": 12, "keys": {
     "armL": [ { "time": 0, "rotate": [-25, 0, 55] }, { "time": 0.2, "rotate": [-25, 0, 70] } ],

@@ -1,0 +1,21 @@
+{
+  "name": "Ice",
+  "tags": [
+    "tag:block",
+    "tag:mineable_pickaxe",
+    "tag:earth",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.8,
+    "isSolid": true,
+    "isTransparent": false,
+    "lightEmission": 0,
+    "sound": "stone"
+  },
+  "textures": {
+    "top": "core:ice",
+    "bottom": "core:ice",
+    "sides": "core:ice"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "name": "Young Carrots",
+  "tags": [
+    "tag:block",
+    "tag:plant",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.1,
+    "isSolid": false,
+    "isTransparent": true,
+    "seeThrough": true,
+    "layered": true,
+    "low": true,
+    "becomes": { "block": "core:carrot_ripe", "seconds": 190, "over": "tag:field" },
+    "drops": [
+      { "block": "core:carrot", "count": 1 }
+    ],
+    "sound": "leaves"
+  },
+  "textures": {
+    "top": "core:carrot_young_top",
+    "bottom": "core:carrot_young",
+    "sides": "core:carrot_young"
+  }
+}

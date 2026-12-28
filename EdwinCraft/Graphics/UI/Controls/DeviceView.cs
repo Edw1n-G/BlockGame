@@ -7,8 +7,8 @@ namespace EdwinCraft.Graphics.UI.Controls;
 /// <summary>Draws the keys of a <see cref="DeviceLayout"/>, colored by what they do, and reports clicks to the editor.</summary>
 internal sealed class DeviceView(BindingEditor editor)
 {
-    private static readonly Color32 CapFill = Color32.FromRgb(42, 49, 61);
-    private static readonly Color32 FreeBorder = Color32.FromRgb(75, 85, 101);
+    private static Color32 CapFill => UiTheme.Key;
+    private static Color32 FreeBorder => UiTheme.PanelBorder;
 
     /// <summary>The action under the pointer in the action list; its keys light up.</summary>
     public Actions? Highlighted { get; set; }
@@ -55,7 +55,7 @@ internal sealed class DeviceView(BindingEditor editor)
 
         // Borders of both parts first, then both fills: an L-shaped key gets one outline without a seam.
         var painter = ui.Painter;
-        var corner = CornerRadius.Same((byte)Math.Clamp(unit * 0.12f, 2, 8));
+        var corner = CornerRadius.Same((byte)Math.Clamp(unit * 0.05f, 1, 3));
         var extra = cap.Extra is { } part ? ToScreen(part, origin, unit) : (Rect?)null;
         if (selected)
         {

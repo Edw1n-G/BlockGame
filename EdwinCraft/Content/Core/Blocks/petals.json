@@ -1,0 +1,21 @@
+{
+  "name": "Fallen Petals",
+  "tags": [
+    "tag:block",
+    "tag:mineable_shovel",
+    "tag:dirt",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.5,
+    "isSolid": true,
+    "isTransparent": false,
+    "lightEmission": 0,
+    "sound": "leaves"
+  },
+  "textures": {
+    "top": "core:petals",
+    "bottom": "core:dirt",
+    "sides": "core:petals_side"
+  }
+}

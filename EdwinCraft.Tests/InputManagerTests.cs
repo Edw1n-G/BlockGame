@@ -18,14 +18,14 @@ public class InputManagerTests
         mouse.PressButton(MouseButton.Left);
         manager.Enabled = false;
         manager.KeyDown(keyboard, Key.W, 0);
-        mouse.RaiseClick(MouseButton.Left, Vector2.Zero);
+        mouse.RaiseDown(MouseButton.Left);
         manager.OnMouseMove(mouse, Vector2.One);
         Assert.False(manager.IsActionPressed(Actions.Forward));
         Assert.False(manager.IsActionPressed(Actions.DestroyBlock));
         Assert.Equal(0, calls);
         manager.Enabled = true;
         manager.KeyDown(keyboard, Key.W, 0);
-        mouse.RaiseClick(MouseButton.Left, Vector2.Zero);
+        mouse.RaiseDown(MouseButton.Left);
         manager.OnMouseMove(mouse, Vector2.One);
         Assert.True(manager.IsActionPressed(Actions.Forward));
         Assert.Equal(3, calls);
@@ -236,7 +236,7 @@ public class InputManagerTests
         int callCount = 0;
         manager.SetActionBindings(Actions.DestroyBlock, () => callCount++);
 
-        manager.OnMouseClick(mouse, MouseButton.Left, Vector2.Zero);
+        manager.OnMouseDown(mouse, MouseButton.Left);
 
         Assert.Equal(1, callCount);
     }
@@ -246,7 +246,7 @@ public class InputManagerTests
     {
         var (manager, _, mouse) = CreateInitializedManager();
 
-        var exception = Record.Exception(() => manager.OnMouseClick(mouse, MouseButton.Middle, Vector2.Zero));
+        var exception = Record.Exception(() => manager.OnMouseDown(mouse, MouseButton.Middle));
 
         Assert.Null(exception);
     }

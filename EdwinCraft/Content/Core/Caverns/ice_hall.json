@@ -1,0 +1,14 @@
+// Under the snow: icicles, icy walls and teal light. Format: Documentation.md ("Caverns").
+{
+  "weight": 4,
+  "biomes": ["snowy"],
+  "floor": "core:snow",
+  "floorShare": 0.6,
+  "wall": "core:ice",
+  "wallShare": 0.75,
+  "light": "core:teal_crystal",
+  "growths": [
+    { "kind": "spike", "block": "core:ice", "chance": 0.05, "minLength": 2, "maxLength": 8, "ceiling": true },
+    { "kind": "crystal", "block": "core:teal_crystal", "chance": 0.005, "minLength": 3, "maxLength": 6 }
+  ]
+}

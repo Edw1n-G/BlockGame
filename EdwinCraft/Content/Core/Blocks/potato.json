@@ -1,0 +1,24 @@
+{
+  "name": "Potato",
+  "tags": [
+    "tag:block",
+    "tag:not_on_starting_hotbar"
+  ],
+  // Its own seed. In dug up grass now and then, and in the chests of farmers.
+  "properties": {
+    "hardness": 0.1,
+    "isSolid": false,
+    "isTransparent": true,
+    "small": true,
+    "falls": true,
+    "food": 2,
+    "sows": "core:potato_sprouts",
+    "becomes": { "block": "core:baked_potato", "seconds": 20, "over": "tag:heat" },
+    "sound": "dirt"
+  },
+  "textures": {
+    "top": "core:potato_top",
+    "bottom": "core:potato",
+    "sides": "core:potato"
+  }
+}

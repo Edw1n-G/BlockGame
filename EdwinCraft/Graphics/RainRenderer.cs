@@ -1,6 +1,7 @@
 using System.Numerics;
 using EdwinCraft.Core.Common;
-using Silk.NET.OpenGL;
+using EdwinCraft.Graphics.Vulkan;
+using Silk.NET.Vulkan;
 
 namespace EdwinCraft.Graphics;
 
@@ -16,28 +17,23 @@ public sealed class RainRenderer : IDisposable
     public const float SplashSize = 0.18f;
     private const int SplashLines = 3;
 
-    private readonly GL _gl;
+    private static readonly DrawState State = DrawState.World with
+    {
+        Topology = PrimitiveTopology.LineList, Vertices = new(3 * sizeof(float), new VertexAttribute(0, Format.R32G32B32Sfloat, 0))
+    };
+
+    private readonly Gpu _gpu;
     private readonly Shader _shader;
-    private readonly uint _vao, _vbo;
     private readonly float[] _data = new float[(Rain.MaxDrops + Rain.MaxSplashes * SplashLines) * 6];
 
-    public unsafe RainRenderer(GL gl)
+    public RainRenderer(Gpu gpu)
     {
-        _gl = gl;
-        string dir = Path.Combine(AppContext.BaseDirectory, "Graphics", "Shader");
-        _shader = new Shader(gl, Path.Combine(dir, "rain.vert"), Path.Combine(dir, "rain.frag"));
-        _vao = gl.GenVertexArray();
-        _vbo = gl.GenBuffer();
-        gl.BindVertexArray(_vao);
-        gl.BindBuffer(BufferTargetARB.ArrayBuffer, _vbo);
-        gl.BufferData(BufferTargetARB.ArrayBuffer, (nuint)(_data.Length * sizeof(float)), null, BufferUsageARB.StreamDraw);
-        gl.EnableVertexAttribArray(0);
-        gl.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, 3 * sizeof(float), (void*)0);
-        gl.BindVertexArray(0);
+        _gpu = gpu;
+        _shader = new Shader(gpu, Shader.PathOf("rain.vert"), Shader.PathOf("rain.frag"));
     }
 
     /// <summary>Draws rain streaks in <paramref name="color"/>, snowflakes and splashes in <paramref name="snowColor"/>.</summary>
-    public unsafe void Draw(Rain rain, CameraOrigin origin, Matrix4x4 view, Matrix4x4 projection, Vector3 color, Vector3 snowColor)
+    public void Draw(Rain rain, CameraOrigin origin, Matrix4x4 view, Matrix4x4 projection, Vector3 color, Vector3 snowColor)
     {
         // Rain first, then what is bright (splashes and snow), so each colour is one draw call.
         int lines = 0;
@@ -48,24 +44,19 @@ public sealed class RainRenderer : IDisposable
         foreach (var drop in rain.Drops)
             if (drop.Snow) Line(origin.Relative(drop.Position), new Vector3(0, FlakeLength, 0));
         if (lines == 0) return;
-        _shader.Use();
         _shader.SetUniform("uView", view);
         _shader.SetUniform("uProjection", projection);
-        _gl.BindVertexArray(_vao);
-        _gl.BindBuffer(BufferTargetARB.ArrayBuffer, _vbo);
-        fixed (float* data = _data)
-            _gl.BufferSubData(BufferTargetARB.ArrayBuffer, 0, (nuint)(lines * 6 * sizeof(float)), data);
+        var vertices = _gpu.Upload<float>(_data.AsSpan(0, lines * 6));
         if (rainLines > 0)
         {
             _shader.SetUniform("uColor", color);
-            _gl.DrawArrays(PrimitiveType.Lines, 0, (uint)(rainLines * 2));
+            _gpu.Draw(_shader, State, vertices, rainLines * 2);
         }
         if (lines > rainLines)
         {
             _shader.SetUniform("uColor", snowColor);
-            _gl.DrawArrays(PrimitiveType.Lines, rainLines * 2, (uint)((lines - rainLines) * 2));
+            _gpu.Draw(_shader, State, vertices, (lines - rainLines) * 2, first: rainLines * 2);
         }
-        _gl.BindVertexArray(0);
 
         void Line(Vector3 from, Vector3 along)
         {
@@ -92,7 +83,5 @@ public sealed class RainRenderer : IDisposable
     public void Dispose()
     {
         _shader.Dispose();
-        _gl.DeleteBuffer(_vbo);
-        _gl.DeleteVertexArray(_vao);
     }
 }

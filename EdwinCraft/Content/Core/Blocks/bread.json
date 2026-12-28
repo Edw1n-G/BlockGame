@@ -1,0 +1,21 @@
+{
+  "name": "Bread",
+  "tags": [
+    "tag:block",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.1,
+    "isSolid": false,
+    "isTransparent": true,
+    "small": true,
+    "falls": true,
+    "food": 10,
+    "sound": "leaves"
+  },
+  "textures": {
+    "top": "core:bread_top",
+    "bottom": "core:bread",
+    "sides": "core:bread"
+  }
+}

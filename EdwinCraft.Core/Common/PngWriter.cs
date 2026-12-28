@@ -41,21 +41,6 @@ public static class PngWriter
         return output.ToArray();
     }
 
-    /// <summary>Flips bottom-up rows (as glReadPixels returns them) into top-down order in place.</summary>
-    public static void FlipRows(Span<byte> rgba, int width, int height)
-    {
-        int stride = width * 4;
-        byte[] temp = new byte[stride];
-        for (int top = 0, bottom = height - 1; top < bottom; top++, bottom--)
-        {
-            var a = rgba.Slice(top * stride, stride);
-            var b = rgba.Slice(bottom * stride, stride);
-            a.CopyTo(temp);
-            b.CopyTo(a);
-            temp.CopyTo(b);
-        }
-    }
-
     private static void WriteChunk(Stream output, string type, ReadOnlySpan<byte> data)
     {
         Span<byte> length = stackalloc byte[4];

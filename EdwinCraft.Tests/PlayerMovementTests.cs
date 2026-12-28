@@ -1,4 +1,6 @@
+using EdwinCraft.Core.Engine;
 using System.Numerics;
+using EdwinCraft.Core.Engine;
 using EdwinCraft.Core.Player;
 using EdwinCraft.Core.Settings;
 using EdwinCraft.Input;
@@ -7,7 +9,6 @@ using Silk.NET.Input;
 
 namespace EdwinCraft.Tests;
 
-[Collection("StaticFacades")]
 public class PlayerMovementTests
 {
     [Fact]
@@ -16,7 +17,8 @@ public class PlayerMovementTests
         var input = new InputManager();
         var keyboard = new FakeKeyboard();
         input.InitializeDevices(keyboard, new FakeMouse());
-        using var player = new PlayerCharacter(Vector3.Zero, input);
+        using var session = new EngineSession(new GameSettings());
+        using var player = new PlayerCharacter(Vector3.Zero, input, session.World, session.Physics, session.Rules);
         using var movement = new PlayerMovement(player, input, new GameSettings { PlayerMoveSpeed = 32 });
         int changes = 0;
         player.OnChunkChanged += _ => changes++;
@@ -37,7 +39,8 @@ public class PlayerMovementTests
         var input = new InputManager();
         var keyboard = new FakeKeyboard();
         input.InitializeDevices(keyboard, new FakeMouse());
-        using var player = new PlayerCharacter(Vector3.Zero, input);
+        using var session = new EngineSession(new GameSettings());
+        using var player = new PlayerCharacter(Vector3.Zero, input, session.World, session.Physics, session.Rules);
         using var movement = new PlayerMovement(player, input, new GameSettings { PlayerMoveSpeed = 10 });
         keyboard.PressKey(Key.W); keyboard.PressKey(Key.ControlLeft);
         movement.MovementUpdate(1);
@@ -52,7 +55,8 @@ public class PlayerMovementTests
     public void DebugCameraResetsLookAndMovesWithoutStreamingThenReturnsToPlayer()
     {
         var input = new SampleInput();
-        using var player = new PlayerCharacter(Vector3.Zero, new InputManager());
+        using var session = new EngineSession(new GameSettings());
+        using var player = new PlayerCharacter(Vector3.Zero, new InputManager(), session.World, session.Physics, session.Rules);
         using var movement = new PlayerMovement(player, input, new GameSettings { PlayerMoveSpeed = 32 });
         var debug = new Camera(Vector3.Zero);
         int changes = 0;

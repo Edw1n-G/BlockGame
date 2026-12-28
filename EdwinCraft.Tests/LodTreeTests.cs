@@ -10,7 +10,7 @@ using EdwinCraft.Graphics.Chunks;
 
 namespace EdwinCraft.Tests;
 
-[Collection("StaticFacades")]
+[Collection("ProcessWide")]
 public class LodTreeTests
 {
     private static GameSettings Small() => new()
@@ -133,8 +133,8 @@ public class LodTreeTests
     public void GpuRequestsDecodeToTheNodeTheShaderPacked()
     {
         // keyXZ and keyYL as packXZ and packYL in lod.comp write them.
-        var request = new GlLodCuller.Request { KeyXZ = 0xFFFFu | (7u << 16), KeyYL = 0xFFFEu | (5u << 16) | GlLodCuller.ChildrenBit, Priority = 3 };
-        Assert.Equal(new LodRequest(new ChunkCoord(-1, -2, 7, 5), true, 3), GlLodCuller.Unpack(request));
+        var request = new LodCuller.Request { KeyXZ = 0xFFFFu | (7u << 16), KeyYL = 0xFFFEu | (5u << 16) | LodCuller.ChildrenBit, Priority = 3 };
+        Assert.Equal(new LodRequest(new ChunkCoord(-1, -2, 7, 5), true, 3), LodCuller.Unpack(request));
     }
 
     [Fact]
@@ -164,7 +164,7 @@ public class LodTreeTests
         Assert.Equal(streamer.NodeCount, provider.LoadedChunks.Count);
         Assert.Contains(provider.LoadedChunks.Keys, c => c.LodLevel == 1);
         // The CPU copies of far meshes are gone once they are on the GPU.
-        Assert.All(provider.Chunkdata.Values, d => Assert.True(d.MeshSourceReleased && d.SmoothTriangles is null && d.BorderAir is null));
+        Assert.All(provider.Chunkdata.Values, d => Assert.True(d.MeshSourceReleased && d.SmoothTriangles.Count == 0 && d.BorderAir is null));
 
         // Far away nothing of the old surroundings stays.
         var away = new Vector3(6000, 0, 0);
@@ -239,9 +239,9 @@ public class LodTreeTests
             var chunk = generator.GenerateSmoothChunk(node);
             if (!chunk.IsUniform) continue;
             uniform++;
-            Assert.Null(chunk.SmoothTriangles);
+            Assert.True(chunk.SmoothTriangles.Count == 0);
             LodTree.Children(node, children);
-            foreach (var child in children) Assert.Null(generator.GenerateSmoothChunk(child).SmoothTriangles);
+            foreach (var child in children) Assert.True(generator.GenerateSmoothChunk(child).SmoothTriangles.Count == 0);
         }
         Assert.True(uniform > 0);
     }

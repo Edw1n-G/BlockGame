@@ -1,0 +1,26 @@
+{
+  "name": "Wheat Sprouts",
+  "tags": [
+    "tag:block",
+    "tag:plant",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.1,
+    "isSolid": false,
+    "isTransparent": true,
+    "seeThrough": true,
+    "layered": true,
+    "low": true,
+    "becomes": { "block": "core:wheat_young", "seconds": 150, "over": "tag:field" },
+    "drops": [
+      { "block": "core:wheat_seeds" }
+    ],
+    "sound": "leaves"
+  },
+  "textures": {
+    "top": "core:wheat_sprouts_top",
+    "bottom": "core:wheat_sprouts",
+    "sides": "core:wheat_sprouts"
+  }
+}

@@ -1,0 +1,30 @@
+// A tree of the swamp: a short trunk, and long branches that hang down again.
+// Sizes are in blocks (1 block = 1 m; the player is 1.8 tall) for a full-grown plant. Format: docs/trees.md.
+{
+  "form": "broadleaf",
+  "height": 12,
+  "sizeVariation": 0.2,
+  "trunkRadius": 0.42,
+  "crownBase": 0.36,
+  "leaderStart": 0.45,
+  "leaders": 4,
+  "branches": 14,
+  "branchAngle": 50,
+  "branchAngleVariation": 14,
+  "branchLength": 0.6,
+  "branchUpturn": -1.3,
+  "twigs": 7,
+  "twigAngle": 35,
+  "twigLength": 0.55,
+  "lean": 8,
+  "wobble": 8,
+  "leafSize": 1.3,
+  "leafDensity": 1.3,
+  "leaves": "broad",
+  "bark": "oak",
+  "leafColor": [0.36, 0.46, 0.2],
+  "barkColor": [0.72, 0.68, 0.6],
+  "growMinutes": 45,
+  // Chance per 8x8 block cell to stand there, per biome.
+  "biomes": {"swamp": 0.26}
+}

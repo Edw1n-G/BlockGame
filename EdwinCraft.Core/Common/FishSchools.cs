@@ -4,7 +4,7 @@ namespace EdwinCraft.Core.Common;
 
 /// <summary>
 /// Small schools of fish in the water around the viewer. A school wanders, turns before shores and the sea bed, and
-/// darts away from a viewer who comes close. No fish ever leaves the water. Pure simulation (no GL); main thread only.
+/// darts away from a viewer who comes close. No fish ever leaves the water. Pure simulation (no graphics card); main thread only.
 /// </summary>
 public sealed class FishSchools
 {

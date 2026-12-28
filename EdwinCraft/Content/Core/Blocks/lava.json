@@ -18,6 +18,7 @@
     "flow": 3,
     "flowSeconds": 0.6,
     "sound": "stone",
+    "hum": "lava_loop",
     // Slow crawl and a heavy sway.
     "scroll": [0.008, 0.012],
     "wobble": 0.06

@@ -9,7 +9,7 @@ public class CoreBoundaryTests
     {
         string[] graphicsPrefixes =
         [
-            "Silk.NET.OpenGL", "Silk.NET.Windowing", "Silk.NET.Input", "Silk.NET.GLFW",
+            "Silk.NET.Vulkan", "Silk.NET.OpenGL", "Silk.NET.Windowing", "Silk.NET.Input", "Silk.NET.GLFW",
             "Egui", "System.Drawing", "StbImageSharp"
         ];
 

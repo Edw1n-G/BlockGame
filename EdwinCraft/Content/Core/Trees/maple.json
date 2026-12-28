@@ -1,0 +1,32 @@
+// A broad tree in autumn colours.
+// Sizes are in blocks (1 block = 1 m; the player is 1.8 tall) for a full-grown plant. Format: docs/trees.md.
+{
+  "form": "broadleaf",
+  "height": 15,
+  "sizeVariation": 0.18,
+  "trunkRadius": 0.36,
+  "crownBase": 0.26,
+  "leaderStart": 0.55,
+  "leaders": 3,
+  "branches": 9,
+  "branchAngle": 58,
+  "branchAngleVariation": 14,
+  "branchLength": 0.42,
+  "branchUpturn": 0.35,
+  "twigs": 6,
+  "twigAngle": 48,
+  "twigLength": 0.5,
+  "lean": 5,
+  "wobble": 9,
+  "leafSize": 1.7,
+  "leafDensity": 1.15,
+  "leaves": "broad",
+  "bark": "oak",
+  "leafColor": [0.82, 0.34, 0.1],
+  "barkColor": [0.86, 0.8, 0.76],
+  "growMinutes": 45,
+  // How it grows season by season (docs/trees.md, "Growth rules"). The game still draws the fixed form above.
+  "growth": { "shootLength": 0.45, "supply": 380 },
+  // Chance per 8x8 block cell to stand there, per biome.
+  "biomes": {"autumn": 0.3}
+}

@@ -17,7 +17,7 @@ public enum TreeForm
 public enum BarkKind { Oak, Birch, Spruce }
 
 /// <summary>Leaf card texture layer of <see cref="TreeTextures"/>.</summary>
-public enum LeafKind { Broad, Needle }
+public enum LeafKind { Broad, Needle, Blossom }
 
 /// <summary>Where a species grows: trees share the 8×8 tree cells, shrubs fill their own denser grid between the trees.</summary>
 public enum TreeLayer { Tree, Shrub }
@@ -80,6 +80,9 @@ public sealed class TreeSpecies
     /// <summary>Chance per 8×8 cell that this species stands there, per biome ("forest": 0.5). Missing biomes get none.</summary>
     public Dictionary<string, float> Biomes { get; init; } = new();
 
+    /// <summary>How it grows season by season; null for a species that has only the fixed form. The game does not use it yet.</summary>
+    public Growth.GrowthRules? Growth { get; init; }
+
     public Vector3 LeafRgb => Rgb(LeafColor);
     public Vector3 BarkRgb => Rgb(BarkColor);
     public Vector3 FruitRgb => Rgb(FruitColor);
@@ -88,6 +91,9 @@ public sealed class TreeSpecies
 
     /// <summary>Chance per placement cell in <paramref name="biome"/>.</summary>
     public float DensityIn(Biome biome) => (_densities ??= ReadDensities())[(int)biome];
+
+    /// <summary>Chance per placement cell where biomes meet: the mean of theirs.</summary>
+    public float DensityIn(in BiomeMix biomes) => biomes.Mean(_densities ??= ReadDensities());
 
     // Per biome, looked up once: placement asks millions of times for the far terrain.
     private float[]? _densities;
@@ -121,6 +127,7 @@ public sealed class TreeSpecies
             Bark = species.Bark, LeafColor = species.LeafColor, BarkColor = species.BarkColor, GrowMinutes = species.GrowMinutes,
             Fruit = species.Fruit ?? "", FruitPerHundredLeaves = Math.Clamp(species.FruitPerHundredLeaves, 0, 100),
             FruitSize = Math.Clamp(species.FruitSize, 0.02f, 2), FruitColor = species.FruitColor, FruitPieces = Math.Clamp(species.FruitPieces, 1, 8),
+            Growth = species.Growth?.Clamped(),
             Biomes = new Dictionary<string, float>(species.Biomes, StringComparer.OrdinalIgnoreCase)
         };
     }
@@ -134,14 +141,12 @@ public sealed class TreeSpecies
     public static IReadOnlyList<TreeSpecies> LoadAll(string? contentRoot = null)
     {
         var byName = new SortedDictionary<string, TreeSpecies>(StringComparer.Ordinal);
-        foreach (string folder in Content.ContentFolders.Folders(Folder, contentRoot))
-        foreach (string file in Directory.EnumerateFiles(folder, "*.json").Order(StringComparer.Ordinal))
+        foreach (var file in Content.ContentFolders.Files(Folder, contentRoot))
         {
-            string name = Path.GetFileNameWithoutExtension(file);
-            try { byName[name] = Parse(name, File.ReadAllText(file)); }
+            try { byName[file.Name] = Parse(file.Name, file.ReadText()); }
             catch (Exception e) when (e is JsonException or FormatException or IOException)
             {
-                Console.Error.WriteLine($"[Trees] {file}: {e.Message}");
+                Console.Error.WriteLine($"[Trees] {file.Path}: {e.Message}");
             }
         }
         return [.. byName.Values];

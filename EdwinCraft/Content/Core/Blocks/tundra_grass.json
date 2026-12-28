@@ -1,0 +1,21 @@
+{
+  "name": "Tundra Grass",
+  "tags": [
+    "tag:block",
+    "tag:mineable_shovel",
+    "tag:dirt",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.5,
+    "isSolid": true,
+    "isTransparent": false,
+    "lightEmission": 0,
+    "sound": "dirt"
+  },
+  "textures": {
+    "top": "core:tundra_grass",
+    "bottom": "core:dirt",
+    "sides": "core:tundra_grass_side"
+  }
+}

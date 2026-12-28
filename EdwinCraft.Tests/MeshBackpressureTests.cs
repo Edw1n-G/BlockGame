@@ -29,23 +29,19 @@ public class MeshBackpressureTests
     }
 
     [Fact]
-    public void FarMeshesWaitForNearOnesAndHaveTheirOwnLimit()
+    public void FarMeshesHaveTheirOwnLimitAndDoNotWaitForAllNearOnes()
     {
         using var session = new EngineSession(new GameSettings { MaxChunkMeshesInRam = 1 });
         var provider = session.ChunkProvider;
         const int far = EdwinCraft.Core.Terrain.Chunks.MeshRequestCoordinator.FarLimit;
         for (short i = 0; i < far + 6; i++) provider.QueueMesh(new(i, 0, 0, 2));
         provider.QueueMesh(new(0, 0, 0, 0));
-        provider.RequestMeshes();
-        // The LOD0 request goes first (Interactive); far requests fill their own limit on the Streaming queue.
-        Assert.Empty(provider.PendingMeshRequests);
-        Assert.Equal(new JobQueueDepths(0, 1, far, 0), session.JobScheduler.PriorityQueueDepths);
-        Assert.Equal(6, provider.FarPendingMeshRequests.Count);
-        // Far meshes take no slot from LOD0, and the reverse.
         provider.QueueMesh(new(1, 0, 0, 0));
         provider.RequestMeshes();
+        // One LOD0 request goes (Interactive) and one waits; far requests fill their own limit on the Streaming queue.
         Assert.Single(provider.PendingMeshRequests);
         Assert.Equal(new JobQueueDepths(0, 1, far, 0), session.JobScheduler.PriorityQueueDepths);
+        Assert.Equal(6, provider.FarPendingMeshRequests.Count);
         Assert.True(session.Context.JobScheduler.Stop());
         Assert.Equal(0, provider.MeshJobsInFlight);
     }

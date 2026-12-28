@@ -1,3 +1,4 @@
+using EdwinCraft.Graphics.Vulkan;
 using System.Numerics;
 
 namespace EdwinCraft.Graphics;
@@ -24,5 +25,5 @@ public static class CarriedLights
 
     /// <summary>Sets the lights of a shader that includes carried_light.glsl; null for none.</summary>
     /// <param name="lights">Positions relative to the viewing camera.</param>
-    public static void SetOn(Shader shader, Vector4[]? lights) => shader.SetUniform("uCarriedLights[0]", (ReadOnlySpan<Vector4>)(lights ?? None));
+    public static void SetOn(Shader shader, Vector4[]? lights) => shader.SetUniform("uCarriedLights", (ReadOnlySpan<Vector4>)(lights ?? None));
 }

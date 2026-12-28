@@ -54,7 +54,7 @@ public sealed class SlabTests : IDisposable
         var registry = _session.BlockRegistry;
         Assert.Equal((_stone, BlockShape.LowerHalf), (_slab.Full, registry.ShapeOf(_slab.Bottom)));
         Assert.Equal((BlockShape.UpperHalf, "core:stone_slab_top"), (registry.ShapeOf(_slab.Top), registry.GetBlockName(_slab.Top)));
-        Assert.Equal("Stone Slab", registry.GetDisplayName(_slab.Bottom));
+        Assert.Equal("Steinstufe", registry.GetDisplayName(_slab.Bottom));
         Assert.Equal(registry.GetHardness(_stone), registry.GetHardness(_slab.Top));
         Assert.Equal(registry.Get(_stone, BlockRegistry.Front), registry.Get(_slab.Bottom, BlockRegistry.Front));
         Assert.Null(registry.SlabOf(_stone));

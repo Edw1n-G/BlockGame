@@ -2,7 +2,7 @@ using EdwinCraft.Input;
 using EdwinCraft.States;
 using Silk.NET.Input;
 using Silk.NET.Maths;
-using Silk.NET.OpenGL;
+using EdwinCraft.Graphics.Vulkan;
 
 namespace EdwinCraft.Tests;
 
@@ -48,7 +48,7 @@ public class StateManagerTests
         public string Name => name;
         public Action? OnUpdate;
         public bool CanExit = true;
-        public void Enter(GL gl, IInputContext input, InputManager manager, StateManager states) { }
+        public void Enter(Gpu gpu, IInputContext input, InputManager manager, StateManager states) { }
         public void Update(double delta) { calls.Add(name + ".update"); OnUpdate?.Invoke(); }
         public bool TryExit() { calls.Add(name + ".exit"); return CanExit; }
         public void Render(double delta) => calls.Add(name + ".render");
@@ -81,7 +81,7 @@ public class StateManagerTests
         var manager = new StateManager(first, _ => calls.Add("enter"), () =>
         {
             calls.Add("input.dispose");
-            calls.Add("gl.dispose");
+            calls.Add("gpu.dispose");
         });
         manager.StateChange(new State("second", calls));
         manager.onUpdate(.1);
@@ -94,6 +94,6 @@ public class StateManagerTests
         Assert.True(manager.TryShutdown());
         Assert.True(manager.TryShutdown());
         manager.onUpdate(.1);
-        Assert.Equal(["first.update", "first.exit", "first.exit", "first.exit", "input.dispose", "gl.dispose"], calls);
+        Assert.Equal(["first.update", "first.exit", "first.exit", "first.exit", "input.dispose", "gpu.dispose"], calls);
     }
 }

@@ -12,7 +12,7 @@ using EdwinCraft.Benchmarks.Harness;
 
 namespace EdwinCraft.Tests;
 
-[Collection("StaticFacades")]
+[Collection("ProcessWide")]
 public class BenchmarkFamilySmokeTests
 {
     [Fact]

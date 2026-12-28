@@ -6,8 +6,12 @@ using EdwinCraft.Player;
 namespace EdwinCraft.Systems;
 
 /// <summary>Crumbs fall down before the player's mouth with every bite.</summary>
-public sealed class EatingEffects : IGameSystem
+public sealed class EatingEffects : IGameFeature
 {
+    public static int Order => 110;
+
+    public static IGameSystem? Create(GameWorld game) => new EatingEffects(game.Player, game.Registry, game.Particles);
+
     /// <summary>Crumbs start this far ahead of the eyes: nearer ones would fill the picture.</summary>
     private const float Ahead = 0.75f, Below = 0.15f;
 

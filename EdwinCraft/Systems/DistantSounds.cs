@@ -8,8 +8,12 @@ namespace EdwinCraft.Systems;
 /// <summary>Plays the <see cref="DistantCalls"/> (owls, wolves, dripping caves, bats) around the camera.</summary>
 /// <param name="biomeAt">Biome of a column; null without biomes.</param>
 public sealed class DistantSounds(World world, WorldClock clock, Func<Vector3> viewer, Func<int, int, Biome>? biomeAt,
-    Action<Vector3, string> play) : IGameSystem
+    Action<Vector3, string> play) : IGameFeature
 {
+    public static int Order => 280;
+
+    public static IGameSystem? Create(GameWorld game) => game.Find<Ambience>() is { } ambience ? new DistantSounds(game.World, game.Clock, () => game.ViewPosition, game.BiomeAt, ambience.PlayEffect) : null;
+
     // Looking for a roof reads up to 40 blocks, and nobody hears whether that happens every frame.
     private const float CheckSeconds = 0.5f;
 

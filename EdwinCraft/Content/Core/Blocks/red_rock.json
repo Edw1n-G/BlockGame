@@ -1,0 +1,21 @@
+{
+  "name": "Red Rock",
+  "tags": [
+    "tag:block",
+    "tag:mineable_pickaxe",
+    "tag:earth",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 1.5,
+    "isSolid": true,
+    "isTransparent": false,
+    "lightEmission": 0,
+    "sound": "stone"
+  },
+  "textures": {
+    "top": "core:red_rock",
+    "bottom": "core:red_rock",
+    "sides": "core:red_rock"
+  }
+}

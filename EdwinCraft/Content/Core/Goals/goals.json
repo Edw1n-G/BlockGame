@@ -1,0 +1,25 @@
+// Goals for new players (J), in the order they are meant to be reached. "kind" is "have" (carry "count" of the items
+// together), "placed", "eaten" or "slept"; any of "items" counts. The texts are "goal.<id>" and "goal.<id>.hint" in Text/.
+// Blocks are named like in Blocks/ ("namespace:file"). Missing blocks are left out, and a goal without any block, too.
+[
+  { "id": "wood", "kind": "have", "items": ["core:tree_log"], "count": 4 },
+  { "id": "planks", "kind": "have", "items": ["core:wood_planks"], "count": 8 },
+  { "id": "wooden_pickaxe", "kind": "have", "items": ["core:wooden_pickaxe"] },
+  { "id": "stone", "kind": "have", "items": ["core:stone"], "count": 14 },
+  { "id": "workbench", "kind": "placed", "items": ["core:workbench"] },
+  { "id": "stone_pickaxe", "kind": "have", "items": ["core:stone_pickaxe"] },
+  { "id": "eat", "kind": "eaten", "items": ["core:apple", "core:berries", "core:baked_apple", "core:potato", "core:baked_potato", "core:bread"] },
+  { "id": "coal", "kind": "have", "items": ["core:coal_ore"], "count": 3 },
+  { "id": "light", "kind": "placed", "items": ["core:lantern", "core:iron_lamp"] },
+  { "id": "bed", "kind": "slept", "items": ["core:bed"] },
+  { "id": "chest", "kind": "placed", "items": ["core:chest"] },
+  { "id": "door", "kind": "placed", "items": ["core:door"] },
+  { "id": "furnace", "kind": "placed", "items": ["core:furnace"] },
+  { "id": "iron_ore", "kind": "have", "items": ["core:iron_ore"], "count": 3 },
+  { "id": "iron", "kind": "have", "items": ["core:iron_ingot"], "count": 3 },
+  { "id": "iron_pickaxe", "kind": "have", "items": ["core:iron_pickaxe"] },
+  { "id": "seeds", "kind": "placed", "items": ["core:wheat_sprouts"] },
+  { "id": "harvest", "kind": "have", "items": ["core:wheat"], "count": 2 },
+  { "id": "stove", "kind": "placed", "items": ["core:stove"] },
+  { "id": "bread", "kind": "have", "items": ["core:bread"] }
+]

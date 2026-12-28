@@ -1,0 +1,36 @@
+// A small patch, one half potatoes and one half carrots, with a ditch between them.
+{
+  // Only beside the houses of a village.
+  "weight": 0,
+  "garden": true,
+  "biomes": ["meadow", "plains", "forest"],
+  "foundation": "core:dirt",
+  "blocks": {
+    "l": "core:tree_log",
+    "p": "core:path",
+    "w": "core:water",
+    "f": "core:wet_field",
+    "r": "core:potato_ripe",
+    "c": "core:carrot_ripe"
+  },
+  "layers": [
+    [
+      "lllplll",
+      "lffwffl",
+      "lffwffl",
+      "lffwffl",
+      "lffwffl",
+      "lffwffl",
+      "lllllll"
+    ],
+    [
+      ".......",
+      ".rr.cc.",
+      ".rr.cc.",
+      ".rr.cc.",
+      ".rr.cc.",
+      ".rr.cc.",
+      "......."
+    ]
+  ]
+}

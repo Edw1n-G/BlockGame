@@ -5,7 +5,7 @@ namespace EdwinCraft.Core.Common;
 /// <summary>
 /// Fireflies on summer nights: small glowing points that hover and blink a little above grass near the camera.
 /// They appear as the light fades (the same night curve as the crickets) and stay away in rain.
-/// Pure simulation (no GL); main thread only.
+/// Pure simulation (no graphics card); main thread only.
 /// </summary>
 public sealed class Fireflies
 {

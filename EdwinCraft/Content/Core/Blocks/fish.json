@@ -1,0 +1,21 @@
+{
+  "name": "Fish",
+  "tags": [
+    "tag:block",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.1,
+    "isSolid": false,
+    "isTransparent": true,
+    "small": true,
+    "falls": true,
+    "becomes": { "block": "core:cooked_fish", "seconds": 15, "over": "tag:heat" },
+    "sound": "stone"
+  },
+  "textures": {
+    "top": "core:fish_top",
+    "bottom": "core:fish",
+    "sides": "core:fish"
+  }
+}

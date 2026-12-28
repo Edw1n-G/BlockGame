@@ -7,8 +7,8 @@ namespace EdwinCraft.Core.Terrain.Meshing;
 
 /// <summary>
 /// Mesh of a smooth far-terrain chunk. The generator already built the triangles from the density field
-/// (<see cref="SurfaceNets"/>, <see cref="ChunkData.SmoothTriangles"/>), so this only copies them into the pooled
-/// buffer; a chunk without a surface gives an empty mesh, which still marks the chunk as resident.
+/// (<see cref="SurfaceNets"/>, <see cref="ChunkData.SmoothTriangles"/>), so this only hands them
+/// on; a chunk without a surface gives an empty mesh, which still marks the chunk as resident.
 /// </summary>
 public sealed class SmoothLodMesher : BaseMesher
 {
@@ -19,9 +19,9 @@ public sealed class SmoothLodMesher : BaseMesher
         ChunkPosition = position;
         SourceChunkData = chunkData;
         SourceMeshRevision = chunkData.MeshRevision;
-        if (chunkData.SmoothTriangles is { } triangles)
+        if (chunkData.SmoothTriangles is { Count: > 0 } triangles)
         {
-            AddRecords(triangles);
+            UseRecords(triangles);
             if (chunkData.SmoothSkirtStart is { } skirts) SkirtStart = skirts / 2;
             Groups = chunkData.SmoothGroups;
         }
@@ -30,5 +30,5 @@ public sealed class SmoothLodMesher : BaseMesher
             new Vector3(position.X * 16 * scale, position.Y * 16 * scale, position.Z * 16 * scale));
     }
 
-    protected override bool Smooth => true;
+    internal override MeshFormat Format => MeshFormat.Smooth;
 }

@@ -13,6 +13,9 @@ uniform float uCloudCover;
 uniform vec2 uCloudOffset;
 uniform vec3 uCloudColor;
 out vec4 outColor;
+#include "hdr.glsl"
+
+const float SUN = 25.0; // How much brighter than white the disc of the sun is.
 
 float hash2(vec2 p)
 {
@@ -95,8 +98,8 @@ void main()
     vec3 color = mix(uHorizon, uZenith, sqrt(height));
     float sun = dot(direction, uSunDirection);
     float visible = smoothstep(-0.05, 0.05, uSunDirection.y);
-    color += visible * (smoothstep(0.9990, 0.9995, sun) * vec3(1.0, 0.95, 0.8)
-                        + pow(max(sun, 0.0), 64.0) * 0.25 * vec3(1.0, 0.8, 0.5));
+    color += visible * pow(max(sun, 0.0), 64.0) * 0.25 * vec3(1.0, 0.8, 0.5);
+    vec3 disc = visible * smoothstep(0.9990, 0.9995, sun) * SUN * vec3(1.0, 0.88, 0.62);
     // Moon opposite the sun, and stars; both only above the horizon at night.
     if (uNight > 0.0)
     {
@@ -119,6 +122,7 @@ void main()
         float density = smoothstep(threshold - 0.05, threshold + 0.2, n);
         float fade = smoothstep(0.01, 0.25, direction.y);
         color = mix(color, uCloudColor, density * fade * 0.9);
+        disc *= 1.0 - 0.99 * density * fade;
     }
-    outColor = vec4(min(color, vec3(1.0)), 1.0);
+    outColor = vec4(toLinear(min(color, vec3(1.0))) + disc, 1.0);
 }

@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flame Graphs vom Spiel</title>
+<meta name="claude:search" content="Interactive flame graphs of a running voxel game in German: CPU time by call stack, memory by owner, new allocations, graphics card time per frame and graphics memory. Pick a graph with the buttons, tap a box to zoom in, search for a name. Also known as icicle graph or profiler view.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#f2f3f4);--soft:light-dark(#505a64,#aab4be);--line:light-dark(#d5dade,#343c44);--slab:#ffd84a;
+--k0:light-dark(#f28c38,#e07b2a);--k1:light-dark(#a9b8c9,#8295ab);--k2:light-dark(#5fb3a8,#4aa196);--k3:light-dark(#d9a5b8,#c48ca2);--k4:light-dark(#d8cf9a,#bdb377)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,"Segoe UI",sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:auto;padding:24px max(16px,3vw) 48px}
+h1{font-size:clamp(28px,5vw,40px);line-height:1.05;margin:0 0 8px;font-weight:700}
+h2{font-size:20px;margin:28px 0 6px;line-height:1.2}
+p{margin:0 0 10px;max-width:70ch}
+.soft{color:var(--soft);font-size:14px}
+.warn{background:var(--slab);color:#101418;padding:10px 14px;margin:14px 0;max-width:none}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 12px}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);min-height:44px;padding:8px 14px;border-radius:4px;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:3px solid #0a6cff;outline-offset:2px}
+#tools{display:flex;gap:8px;margin:10px 0}
+#find{flex:1 1 180px;max-width:360px;font:inherit;font-size:16px;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:8px 12px;min-height:44px}
+#graph{position:relative;overflow:hidden;touch-action:pan-y}
+#graph div{position:absolute;height:24px;line-height:23px;font-size:13px;color:#101418;padding:0 5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:pointer;border-right:1px solid var(--bg);border-bottom:1px solid var(--bg)}
+#graph div.up{opacity:.55}
+#graph div.off{opacity:.25}
+#graph div:hover,#graph div.on{filter:brightness(1.15);box-shadow:inset 0 0 0 2px #101418}
+#info{border-top:3px solid var(--ink);padding:10px 0;min-height:104px;overflow-wrap:anywhere}
+#info b{font-size:18px}
+#key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;margin:10px 0}
+#key i{display:inline-block;width:14px;height:14px;margin-right:6px;vertical-align:-2px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+td,th{text-align:right;padding:6px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;white-space:nowrap}
+td:first-child,th:first-child{text-align:left;white-space:normal;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<main>
+<h1>Flame Graphs vom Spiel</h1>
+<p class="warn" id="warn" hidden></p>
+<nav id="tabs" aria-label="Was gezeigt wird"></nav>
+<p id="lead"></p>
+<p class="soft">Je breiter ein Kasten, desto mehr. Er enthält alles, was unter ihm hängt. Antippen vergrößert.</p>
+<div id="tools"><input id="find" type="search" placeholder="Name suchen" aria-label="Name suchen"><button id="back" hidden>Ganz zeigen</button></div>
+<div id="info" aria-live="polite"></div>
+<div id="graph"></div>
+<div id="key"></div>
+<h2 id="tablehead">Die größten Einzelposten</h2>
+<p class="soft" id="tablenote"></p>
+<div class="scroll"><table><thead><tr><th>Name</th><th>Selbst</th><th>Anteil</th></tr></thead><tbody id="rows"></tbody></table></div>
+<h2>Zur Aufnahme</h2>
+<p id="note" hidden></p>
+<p id="about"></p>
+</main>
+<script>
+{
+const DATA = /*DATA*/null;
+const byId = id => document.getElementById(id);
+const number = (v, digits) => v.toLocaleString('de-DE', {maximumFractionDigits: digits, minimumFractionDigits: digits});
+const frames = Math.max(1, DATA.frames);
+const show = {
+  ms: v => `${number(v, v < 10 ? 1 : 0)} ms`,
+  us: v => v >= 1000 ? `${number(v / 1000, 2)} ms` : `${number(v, 0)} µs`,
+  bytes: v => v >= 1048576 ? `${number(v / 1048576, v < 10485760 ? 1 : 0)} MB` : `${number(v / 1024, 0)} KB`
+};
+const tabs = {
+  cpu: ['CPU', () => `Wo der Prozessor in ${number(DATA.seconds, 0)} Sekunden gearbeitet hat, je Methode mit allem, was sie aufruft. Warten zählt nicht: Der Haupt-Thread hat ${number(DATA.mainWait * 100, 0)} % der Zeit gewartet, meist auf die Grafikkarte oder das nächste Bild.`,
+    v => `${show.ms(v / frames)} je Bild`],
+  ram: ['RAM', () => 'Was im Arbeitsspeicher liegt und wer es festhält. Jedes Objekt steht einmal da, unter dem kürzesten Weg zu ihm.'],
+  alloc: ['RAM: Anforderungen', () => `Wer in ${number(DATA.seconds, 0)} Sekunden neuen Speicher angefordert hat (Stichprobe alle 100 KB). Das meiste davon wird schnell zu Müll, den der Garbage Collector wegräumen muss.`,
+    v => `${show.bytes(v / DATA.seconds)} je Sekunde`],
+  gpu: ['GPU', () => `Wie lange die Grafikkarte im Durchschnitt über ${number(DATA.frames, 0)} Bilder an den Teilen eines Bildes arbeitet.`],
+  vram: ['VRAM', () => 'Grafikspeicher nach der Klasse im Code, die ihn angefordert hat, und wofür.' + (DATA.cardHasMemory ? '' : ' Diese Grafikkarte hat keinen eigenen Speicher, er liegt im RAM.')]
+};
+const kinds = ['Code oder Daten des Spiels', '.NET', 'Grafik', 'Nativer Code, Treiber', 'Daten'];
+
+// Rows of the data are [name, own amount, kind, detail, children].
+let depthOf = 0;
+const build = ([name, self, kind, detail, children], parent = null, depth = 0) => {
+  const node = {name, self, kind, detail, parent, depth};
+  node.children = children.map(c => build(c, node, depth + 1));
+  node.total = self + node.children.reduce((sum, c) => sum + c.total, 0);
+  return node;
+};
+for (const graph of Object.values(DATA.graphs)) graph.root = build(graph.root);
+
+let tab = 'cpu', focus, chosen, wanted = '';
+const box = byId('graph');
+const amount = v => show[DATA.graphs[tab].unit](v);
+const share = (v, of) => `${number(of ? v / of * 100 : 0, 1)} %`;
+const matches = n => n.name.toLowerCase().includes(wanted) || n.detail.toLowerCase().includes(wanted);
+
+function describe(node) {
+  chosen = node;
+  const root = DATA.graphs[tab].root, extra = tabs[tab][2];
+  const info = byId('info');
+  info.replaceChildren();
+  const line = (text, tag, soft) => { const e = document.createElement(tag); e.textContent = text; if (soft) e.className = 'soft'; info.append(e); };
+  line(node.name, 'b');
+  const parts = [amount(node.total), `${share(node.total, root.total)} von allem`];
+  if (extra) parts.splice(1, 0, extra(node.total));
+  if (node.children.length && node.self) parts.push(`davon selbst ${amount(node.self)}`);
+  line(parts.join(' · '), 'div');
+  if (node.detail) line(node.detail, 'div', true);
+  if (wanted) {
+    // A match inside a match is already counted.
+    const found = n => matches(n) ? n.total : n.children.reduce((sum, c) => sum + found(c), 0);
+    line(`Treffer für „${wanted}“: ${amount(found(root))}, ${share(found(root), root.total)}`, 'div', true);
+  }
+}
+
+function draw() {
+  const width = box.clientWidth, row = 24;
+  box.replaceChildren();
+  const path = [];
+  for (let n = focus.parent; n; n = n.parent) path.unshift(n);
+  let deepest = 0;
+  const put = (node, x, w, y, up) => {
+    const e = document.createElement('div');
+    e.textContent = w > 28 ? node.name : '';
+    e.title = `${node.name}: ${amount(node.total)}`;
+    e.style.cssText = `left:${x}px;width:${Math.max(w, 1)}px;top:${y * row}px;background:var(--k${node.kind})` + (w > 28 ? '' : ';padding:0');
+    if (up) e.classList.add('up');
+    if (wanted && !matches(node)) e.classList.add('off');
+    if (node === chosen) e.classList.add('on');
+    e.onclick = () => { focus = node; describe(node); draw(); };
+    e.onpointerenter = event => { if (event.pointerType === 'mouse') describe(node); };
+    box.append(e);
+    deepest = Math.max(deepest, y);
+  };
+  path.forEach((n, i) => put(n, 0, width, i, true));
+  const walk = (node, x, y) => {
+    const w = node.total / focus.total * width;
+    if (w < 1.5) return;
+    put(node, x, w, y, false);
+    for (const c of node.children) { walk(c, x, y + 1); x += c.total / focus.total * width; }
+  };
+  walk(focus, 0, path.length);
+  box.style.height = `${(deepest + 1) * row}px`;
+  byId('back').hidden = !focus.parent;
+}
+
+function table() {
+  const own = new Map(), root = DATA.graphs[tab].root;
+  const walk = n => { if (n.self && !/^\d+ kleinere$/.test(n.name)) {
+    // These names say something only with their owner's.
+    const name = n.parent && /^(Buffer|Texture|Depth|nativer Code|Draw|Free pages)/.test(n.name) ? `${n.parent.name === 'Buffer' ? n.parent.parent.name : n.parent.name}: ${n.name}` : n.name;
+    own.set(name, (own.get(name) ?? 0) + n.self);
+  } n.children.forEach(walk); };
+  walk(root);
+  byId('rows').replaceChildren(...[...own].sort((a, b) => b[1] - a[1]).slice(0, 15).map(([name, self]) => {
+    const tr = document.createElement('tr');
+    for (const text of [name, amount(self), share(self, root.total)]) { const td = document.createElement('td'); td.textContent = text; tr.append(td); }
+    return tr;
+  }));
+}
+
+function open(name) {
+  tab = name;
+  focus = DATA.graphs[tab].root;
+  for (const b of byId('tabs').children) b.setAttribute('aria-pressed', b.dataset.tab === tab);
+  byId('lead').textContent = tabs[tab][1]();
+  byId('tablenote').textContent = 'Nur der eigene Anteil, ohne das, was darunter hängt. Gleiche Namen sind zusammengezählt.';
+  const used = new Set(), walk = n => { used.add(n.kind); n.children.forEach(walk); };
+  walk(focus);
+  byId('key').replaceChildren(...[...used].sort().map(k => { const s = document.createElement('span'), i = document.createElement('i'); i.style.background = `var(--k${k})`; s.append(i, kinds[k]); return s; }));
+  describe(focus); draw(); table();
+}
+
+byId('about').textContent = `Aufnahme vom ${DATA.date}: ${number(DATA.seconds, 0)} Sekunden, ${number(DATA.frames, 0)} Bilder, ${DATA.card}, ${DATA.machine}. Das ganze Programm hat ${number(DATA.cpuSeconds, 1)} s Prozessorzeit gebraucht, davon stehen ${number(DATA.graphs.cpu.root.total / 1000, 1)} s im CPU-Bild. Der Rest gehört Threads, die von außen nicht zu sehen sind, etwa denen des Grafiktreibers und des Garbage Collectors.`;
+if (DATA.note) { byId('note').hidden = false; byId('note').textContent = DATA.note; }
+if (DATA.softwareCard) {
+  byId('warn').hidden = false;
+  byId('warn').textContent = 'Ohne echte Grafikkarte aufgenommen: Hier rechnet der Prozessor die Bilder. GPU-Zeiten und ihre Anteile gelten nicht für einen echten PC.';
+}
+for (const [name, [label]] of Object.entries(tabs)) {
+  const b = document.createElement('button');
+  b.textContent = label; b.dataset.tab = name; b.id = `tab-${name}`;
+  b.onclick = () => open(name);
+  byId('tabs').append(b);
+}
+byId('back').onclick = () => { focus = DATA.graphs[tab].root; describe(focus); draw(); };
+byId('find').oninput = e => { wanted = e.target.value.trim().toLowerCase(); describe(chosen); draw(); };
+let drawnWidth = 0;
+const watch = new ResizeObserver(() => { if (box.clientWidth !== drawnWidth) { drawnWidth = box.clientWidth; draw(); } });
+open('cpu');
+watch.observe(box);
+}
+</script>
+</body>
+</html>

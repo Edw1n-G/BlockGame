@@ -39,12 +39,6 @@ public class EngineSession : IDisposable
         IsHeadless = isHeadless;
     }
 
-    /// <summary>Activates this session's context for the current async flow.</summary>
-    public IDisposable Activate()
-    {
-        return Context.Activate();
-    }
-
     public void Dispose()
     {
         Context.Dispose();

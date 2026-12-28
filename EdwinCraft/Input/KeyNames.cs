@@ -9,6 +9,7 @@ public static class KeyNames
     /// <summary>
     /// What the player's real keyboard prints on a letter or punctuation key. Key codes name positions on a US
     /// keyboard, so without this a German keyboard's Z would be shown as Y. Null (tests) uses the US characters.
+    /// Static because the player has one keyboard layout, set once when the window opens.
     /// </summary>
     public static Func<Key, string?>? Printed { get; set; }
 

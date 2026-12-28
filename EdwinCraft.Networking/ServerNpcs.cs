@@ -1,5 +1,6 @@
 using System.Numerics;
 using EdwinCraft.Core.Characters;
+using EdwinCraft.Core.Player;
 
 namespace EdwinCraft.Networking;
 
@@ -21,10 +22,16 @@ public sealed class ServerNpcs
     private readonly Dictionary<CharacterModel, byte> _kinds = [];
     private readonly string[] _names;
     private readonly List<Vector3> _feet = [];
+    private readonly List<bool> _food = [];
+    private readonly Func<ushort, bool>? _isFood;
+    private readonly Func<ushort, string?>? _nameOf;
     private readonly List<(int Attacker, int Npc)> _hits = [];
 
-    public ServerNpcs(NpcPopulation population, ServerPlayers players, ServerCombat combat)
+    public ServerNpcs(NpcPopulation population, ServerPlayers players, ServerCombat combat, Func<ushort, bool>? isFood = null,
+        Func<ushort, string?>? nameOf = null)
     {
+        _nameOf = nameOf;
+        _isFood = isFood;
         _population = population;
         _players = players;
         _combat = combat;
@@ -38,14 +45,36 @@ public sealed class ServerNpcs
     public void Advance(double seconds, IEnumerable<ConnectedPlayer> players)
     {
         _feet.Clear();
+        _food.Clear();
         foreach (var player in players)
-            if (_players.StateOf(player.PlayerId) is { } state) _feet.Add(state.Feet);
-        _population.Update((float)seconds, _feet);
+            if (_players.StateOf(player.PlayerId) is { } state)
+            {
+                _feet.Add(state.Feet);
+                _food.Add(_isFood?.Invoke(_players.HeldBy(player.PlayerId)) ?? false);
+            }
+        _population.Update((float)seconds, _feet, _food);
         _population.Entities.Tick((float)seconds);
     }
 
     /// <summary>Tells a joining player that the server has the NPCs, and which kinds.</summary>
     public NpcKindsPacket KindsFor(ConnectedPlayer player) => new(player.ConnectionGeneration, _names);
+
+    // What each player has been told about homes; a player who joins again has a new generation and hears it again.
+    private readonly Dictionary<(int Player, uint Generation), HashSet<int>> _told = [];
+
+    /// <summary>The homes of the residents in a snapshot that its receiver has not heard of yet; null when there are none.</summary>
+    public NpcHomesPacket? HomesFor(ConnectedPlayer viewer, NpcSnapshotPacket snapshot)
+    {
+        var key = (viewer.PlayerId, viewer.ConnectionGeneration);
+        if (!_told.TryGetValue(key, out var told)) _told[key] = told = [];
+        var shown = snapshot.Npcs.Select(n => n.Id).ToHashSet();
+        var homes = _population.Npcs.Where(n => n.House != null && shown.Contains(n.Id) && !told.Contains(n.Id))
+            .Take(Protocol.MaxNpcHomes).Select(n => (n.Id, n.House!.Value.Seed)).ToList();
+        foreach (var (npc, _) in homes) told.Add(npc);
+        return homes.Count == 0 ? null : new NpcHomesPacket(viewer.ConnectionGeneration, homes);
+    }
+
+    public void Forget(ConnectedPlayer player) => _told.Remove((player.PlayerId, player.ConnectionGeneration));
 
     /// <summary>The NPCs around a player, the nearest ones when there are too many for one packet.</summary>
     public NpcSnapshotPacket SnapshotFor(ConnectedPlayer viewer)
@@ -57,7 +86,7 @@ public sealed class ServerNpcs
                 var feet = npc.Body.Position;
                 float distance = new Vector2(feet.X - state.Feet.X, feet.Z - state.Feet.Z).Length();
                 if (distance <= ViewDistance && _kinds.TryGetValue(npc.Animator.Model, out byte kind))
-                    near.Add((distance, new WireNpc(npc.Id, kind, feet, npc.Yaw, npc.Action, (byte)Math.Clamp(npc.Health, 0, 255), npc.KnockedOut)));
+                    near.Add((distance, new WireNpc(npc.Id, kind, feet, npc.Yaw, npc.Action, (byte)Math.Clamp(npc.Health, 0, 255), npc.KnockedOut, npc.HasProduct)));
             }
         if (near.Count > Protocol.MaxNpcsPerSnapshot)
         {
@@ -72,10 +101,27 @@ public sealed class ServerNpcs
         if (sender.ConnectionGeneration != packet.ConnectionGeneration || _players.StateOf(sender.PlayerId) is not { } attacker) return;
         // It may have gone, or fallen over, while the packet was on its way.
         if (_population.Npcs.FirstOrDefault(n => n.Id == packet.NpcId) is not { KnockedOut: false } npc) return;
+        if (!Reaches(sender, attacker, npc)) return;
+        if (npc.Hit(attacker.Eye, Damage)) _hits.Add((sender.PlayerId, npc.Id));
+    }
+
+    public void Admit(ConnectedPlayer sender, NpcFeedPacket packet)
+    {
+        if (sender.ConnectionGeneration != packet.ConnectionGeneration || _players.StateOf(sender.PlayerId) is not { } giver) return;
+        if (_population.Npcs.FirstOrDefault(n => n.Id == packet.NpcId) is not { } npc) return;
+        ushort held = _players.HeldBy(sender.PlayerId);
+        bool takes = npc.Animator.Model.Npc.Product?.Tool is { } tool && _nameOf?.Invoke(held) == tool;
+        if (!takes && _isFood?.Invoke(held) != true || !Reaches(sender, giver, npc)) return;
+        if (takes) npc.TakeProduct();
+        else npc.Feed();
+    }
+
+    // A hand reaches as far, and is as quick, as a fist.
+    private bool Reaches(ConnectedPlayer player, in PlayerSimState state, Npc npc)
+    {
         var body = npc.Animator.Model.Body;
         float reach = MathF.Max(body.Front, body.Back) - CharacterBody.Person.Front;
-        if (!_combat.Lands(sender.PlayerId, attacker.Eye, npc.Body.Position + new Vector3(0, body.Height / 2, 0), MathF.Max(0, reach))) return;
-        if (npc.Hit(attacker.Eye, Damage)) _hits.Add((sender.PlayerId, npc.Id));
+        return _combat.Lands(player.PlayerId, state.Eye, npc.Body.Position + new Vector3(0, body.Height / 2, 0), MathF.Max(0, reach));
     }
 
     /// <summary>What one punch takes from an NPC (hits).</summary>

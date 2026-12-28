@@ -16,11 +16,7 @@ internal sealed class PlayerInformationView(HudState hud, GameSettings settings,
             .Anchor(Align2.RightTop, new EVec2(-10, 10))
             .Show(ctx, ui =>
             {
-                var backgroundFrame = new Egui.Containers.Frame
-                {
-                    Fill = Color32.Black,
-                    CornerRadius = new CornerRadius { Nw = 5, Ne = 5, Sw = 5, Se = 5 }
-                };
+                var backgroundFrame = UiTheme.ShadeFrame(6);
 
                 backgroundFrame.Show(ui, frameUi =>
                 {
@@ -28,6 +24,7 @@ internal sealed class PlayerInformationView(HudState hud, GameSettings settings,
 
                     new Egui.Grid("player_info_grid")
                         .Striped(true)
+                        .MinRowHeight(0)
                         .Show(frameUi, gridUi =>
                         {
                             gridUi.Label("X:");
@@ -56,6 +53,15 @@ internal sealed class PlayerInformationView(HudState hud, GameSettings settings,
                             gridUi.Label(T("info.worst_frame_ms"));
                             gridUi.Label(hud.WorstFrameMilliseconds.ToString("0.00"));
                             gridUi.EndRow();
+                            Milliseconds(gridUi, T("info.cpu_ms"), hud.CpuMilliseconds);
+                            if (hud.GpuTimes is { } gpu)
+                            {
+                                Milliseconds(gridUi, T("info.gpu_ms"), gpu.Frame);
+                                Milliseconds(gridUi, T("info.gpu_terrain"), gpu.Terrain);
+                                Milliseconds(gridUi, T("info.gpu_shadows"), gpu.Shadows);
+                                Milliseconds(gridUi, T("info.gpu_grass"), gpu.Grass);
+                                Milliseconds(gridUi, T("info.gpu_objects"), gpu.Objects);
+                            }
 
                             gridUi.Label(T("info.block"));
                             gridUi.Label(hud.SelectedBlockName);
@@ -104,5 +110,12 @@ internal sealed class PlayerInformationView(HudState hud, GameSettings settings,
                         });
                 });
             });
+    }
+
+    private static void Milliseconds(Ui ui, string label, double? value)
+    {
+        ui.Label(label);
+        ui.Label(value?.ToString("0.00") ?? "-");
+        ui.EndRow();
     }
 }

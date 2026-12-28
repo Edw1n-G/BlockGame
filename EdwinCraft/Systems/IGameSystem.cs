@@ -1,11 +1,12 @@
+using EdwinCraft.Graphics.UI;
 using EdwinCraft.Player;
 
 namespace EdwinCraft.Systems;
 
 /// <summary>
 /// A feature that plugs into a running world. <see cref="States.Game"/> keeps an ordered list of systems and calls
-/// these hooks; a system that a mode does not need (frame benchmarks, the Node Editor link when it is off) is simply
-/// not created. Every hook has an empty default, so a system implements only what it uses.
+/// these hooks. Systems register themselves (<see cref="IGameFeature"/>); one that a mode does not need (frame benchmarks,
+/// the Node Editor link when it is off) is simply not created. Every hook has an empty default, so a system implements only what it uses.
 /// </summary>
 public interface IGameSystem
 {
@@ -17,6 +18,21 @@ public interface IGameSystem
 
     /// <summary>Every drawn frame, also while paused, before the world is drawn; <paramref name="viewer"/> is the camera the picture is taken from.</summary>
     void BeforeRender(Camera viewer, bool paused) { }
+
+    /// <summary>Every drawn frame, after the world and the UI are drawn.</summary>
+    void AfterFrame() { }
+
+    /// <summary>Instead of <see cref="Update"/> and <see cref="Tick"/> while the game is paused.</summary>
+    void WhilePaused(double seconds) { }
+
+    /// <summary>Every drawn frame: tells the UI what to show of this feature.</summary>
+    void FillHud(HudState hud) { }
+
+    /// <summary>Whether a menu of this feature is open. The keys for the inventory and for crafting close it then.</summary>
+    bool HasMenu => false;
+
+    /// <summary>The game goes on: close what is open.</summary>
+    void CloseMenu() { }
 
     /// <summary>When the world is saved (autosave, return to the menu, exit).</summary>
     void Save() { }

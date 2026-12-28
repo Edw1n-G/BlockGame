@@ -12,8 +12,8 @@ public sealed class BlockMining
     /// <summary>Even the softest block takes a moment, so a held button doesn't mow through leaves every frame.</summary>
     public const float MinBreakSeconds = 0.1f;
 
-    public static float BreakSeconds(float hardness) =>
-        float.IsFinite(hardness) ? MathF.Max(MinBreakSeconds, hardness * SecondsPerHardness) : MinBreakSeconds;
+    public static float BreakSeconds(float hardness, float speed = 1) =>
+        float.IsFinite(hardness) ? MathF.Max(MinBreakSeconds, hardness * SecondsPerHardness / speed) : MinBreakSeconds;
 
     /// <summary>The block being mined; null when nothing is.</summary>
     public (int X, int Y, int Z)? Target { get; private set; }
@@ -22,10 +22,11 @@ public sealed class BlockMining
 
     /// <summary>
     /// Advances mining. <paramref name="target"/> is the aimed block (null for none), <paramref name="hardness"/> its hardness
-    /// and <paramref name="holding"/> whether the break button is held. Returns true once the block should break; mining then
+    /// <paramref name="holding"/> whether the break button is held and <paramref name="speed"/> how many times faster than
+    /// by hand the player works (see <see cref="Toolbox"/>). Returns true once the block should break; mining then
     /// starts over, so a still-held button keeps digging into the next block.
     /// </summary>
-    public bool Update(float seconds, (int X, int Y, int Z)? target, float hardness, bool holding)
+    public bool Update(float seconds, (int X, int Y, int Z)? target, float hardness, bool holding, float speed = 1)
     {
         if (!holding || target == null)
         {
@@ -37,7 +38,7 @@ public sealed class BlockMining
             Target = target;
             Progress = 0;
         }
-        Progress += MathF.Max(0, seconds) / BreakSeconds(hardness);
+        Progress += MathF.Max(0, seconds) / BreakSeconds(hardness, speed);
         if (Progress < 1) return false;
         Cancel();
         return true;

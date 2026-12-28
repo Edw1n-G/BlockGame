@@ -19,7 +19,7 @@ public static class TreePlacement
     public const int CellMargin = 1;
 
     /// <summary>The tree in cell (<paramref name="cellX"/>, <paramref name="cellZ"/>), or null when the cell has none.</summary>
-    public static TreeCandidate? InCell(int worldSeed, int cellX, int cellZ, Func<int, int, Biome> biomeAt, IReadOnlyList<TreeSpecies> species)
+    public static TreeCandidate? InCell(int worldSeed, int cellX, int cellZ, Func<int, int, BiomeMix> biomeAt, IReadOnlyList<TreeSpecies> species)
     {
         if (species.Count == 0) return null;
         ulong hash = TerrainGenerator.TreeHash(worldSeed ^ 0x7EE5EED, cellX, cellZ);
@@ -28,18 +28,13 @@ public static class TreePlacement
         int z = cellZ * CellSize + CellMargin + (int)((hash >> 8) % (ulong)span);
         float roll = ((hash >> 16) & 0xFFFF) / 65536f;
         if (roll >= DensestTotal(species)) return null; // In no biome: skip the biome lookup.
-        Biome biome = biomeAt(x, z);
+        BiomeMix biome = biomeAt(x, z);
         float total = 0;
-        foreach (var s in species) total += s.DensityIn(biome);
+        for (int i = 0; i < species.Count; i++) total += species[i].DensityIn(biome); // foreach would make garbage for every cell
         if (total <= 0) return null;
         if (roll >= Math.Min(0.95f, total)) return null;
         float pick = ((hash >> 32) & 0xFFFF) / 65536f * total;
-        TreeSpecies chosen = species[^1];
-        foreach (var s in species)
-        {
-            pick -= s.DensityIn(biome);
-            if (pick < 0 && s.DensityIn(biome) > 0) { chosen = s; break; }
-        }
+        var chosen = Pick(species, biome, pick);
         return new TreeCandidate(x, z, chosen, (uint)(hash >> 24) ^ (uint)hash, StartMaturity(hash >> 48));
     }
 
@@ -47,7 +42,7 @@ public static class TreePlacement
     private static float DensestTotal(IReadOnlyList<TreeSpecies> species)
     {
         float most = 0;
-        for (var biome = Biome.Meadow; biome <= Biome.Snowy; biome++)
+        for (var biome = Biome.Meadow; biome <= Biome.Tundra; biome++)
         {
             float total = 0;
             for (int i = 0; i < species.Count; i++) total += species[i].DensityIn(biome);
@@ -65,7 +60,7 @@ public static class TreePlacement
     /// The shrub in shrub cell (<paramref name="cellX"/>, <paramref name="cellZ"/>), or null. Shrubs come from their own
     /// hash and chances (<paramref name="shrubs"/>), and leave room around the tree of the surrounding tree cell.
     /// </summary>
-    public static TreeCandidate? ShrubInCell(int worldSeed, int cellX, int cellZ, Func<int, int, Biome> biomeAt,
+    public static TreeCandidate? ShrubInCell(int worldSeed, int cellX, int cellZ, Func<int, int, BiomeMix> biomeAt,
         IReadOnlyList<TreeSpecies> shrubs, IReadOnlyList<TreeSpecies> trees)
     {
         if (shrubs.Count == 0) return null;
@@ -74,9 +69,9 @@ public static class TreePlacement
         int z = cellZ * ShrubCellSize + (int)((hash >> 8) % ShrubCellSize);
         float roll = ((hash >> 16) & 0xFFFF) / 65536f;
         if (roll >= DensestTotal(shrubs)) return null;
-        Biome biome = biomeAt(x, z);
+        BiomeMix biome = biomeAt(x, z);
         float total = 0;
-        foreach (var s in shrubs) total += s.DensityIn(biome);
+        for (int i = 0; i < shrubs.Count; i++) total += shrubs[i].DensityIn(biome);
         if (total <= 0) return null;
         if (roll >= Math.Min(0.95f, total)) return null;
         int treeCellX = (int)MathF.Floor((float)x / CellSize), treeCellZ = (int)MathF.Floor((float)z / CellSize);
@@ -86,12 +81,7 @@ public static class TreePlacement
                 && new System.Numerics.Vector2(tree.X - x, tree.Z - z).Length() < ShrubClearance)
                 return null;
         float pick = ((hash >> 32) & 0xFFFF) / 65536f * total;
-        TreeSpecies chosen = shrubs[^1];
-        foreach (var s in shrubs)
-        {
-            pick -= s.DensityIn(biome);
-            if (pick < 0 && s.DensityIn(biome) > 0) { chosen = s; break; }
-        }
+        var chosen = Pick(shrubs, biome, pick);
         // Shrubs are mostly full-grown, a few young.
         float r = ((hash >> 48) & 0xFFFF) / 65536f;
         float maturity = r < 0.2f ? 0.3f + r / 0.2f * 0.6f : 0.9f + (r - 0.2f) / 0.8f * 0.6f;
@@ -123,6 +113,18 @@ public static class TreePlacement
         ForPlanting(biome, trees, roll) is { } species
             ? new GeneratedPlant(WorldWrap.Block(x), y, WorldWrap.Block(z), species, roll * 2654435761u ^ 0x9E37u, maturity) : null;
 
+    /// <summary>A roll for <see cref="Planted"/> that gives a tree with this fruit; null when none grows in the biome.</summary>
+    public static uint? RollFor(string fruit, Biome biome, IReadOnlyList<TreeSpecies> trees, Random random)
+    {
+        if (!trees.Any(s => s.Fruit == fruit && s.DensityIn(biome) > 0)) return null;
+        for (int tries = 0; tries < 10_000; tries++)
+        {
+            uint roll = (uint)random.Next();
+            if (ForPlanting(biome, trees, roll)?.Fruit == fruit) return roll;
+        }
+        return null;
+    }
+
     /// <summary>The species for a sapling planted at a column: weighted by the biome's chances, else the first species.</summary>
     public static TreeSpecies? ForPlanting(Biome biome, IReadOnlyList<TreeSpecies> species, uint roll)
     {
@@ -130,10 +132,17 @@ public static class TreePlacement
         float total = species.Sum(s => s.DensityIn(biome));
         if (total <= 0) return species[0];
         float pick = (roll & 0xFFFF) / 65536f * total;
-        foreach (var s in species)
+        return Pick(species, biome, pick);
+    }
+
+    /// <summary>The species at <paramref name="pick"/>, from 0 to the sum of their chances in the biome.</summary>
+    private static TreeSpecies Pick(IReadOnlyList<TreeSpecies> species, in BiomeMix biome, float pick)
+    {
+        for (int i = 0; i < species.Count; i++)
         {
-            pick -= s.DensityIn(biome);
-            if (pick < 0 && s.DensityIn(biome) > 0) return s;
+            float density = species[i].DensityIn(biome);
+            pick -= density;
+            if (pick < 0 && density > 0) return species[i];
         }
         return species[^1];
     }

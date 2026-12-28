@@ -14,49 +14,6 @@ namespace EdwinCraft.Core.Engine;
 /// <summary>Owns the subsystems and lifetime of one engine instance.</summary>
 public class EngineContext : IDisposable
 {
-    private static readonly AsyncLocal<EngineContext?> _currentContext = new();
-    private static EngineContext? _globalContext;
-
-    /// <summary>Resolves the context for the current async flow, falling back to the process-wide context.</summary>
-    public static EngineContext? Current
-    {
-        get => _currentContext.Value ?? _globalContext;
-        set => _currentContext.Value = value;
-    }
-
-    public static void SetGlobal(EngineContext? context)
-    {
-        _globalContext = context;
-    }
-
-    /// <summary>Activates this context for the current async flow until the returned scope is disposed.</summary>
-    public IDisposable Activate()
-    {
-        return new ContextScope(this);
-    }
-
-    /// <summary>Activates a context for the current async flow until the returned scope is disposed.</summary>
-    public static IDisposable Use(EngineContext context)
-    {
-        return new ContextScope(context);
-    }
-
-    private sealed class ContextScope : IDisposable
-    {
-        private readonly EngineContext? _previous;
-
-        public ContextScope(EngineContext context)
-        {
-            _previous = _currentContext.Value;
-            _currentContext.Value = context;
-        }
-
-        public void Dispose()
-        {
-            _currentContext.Value = _previous;
-        }
-    }
-
     public GameSettings Settings { get; }
     public CoreAvailability CoreAvailability { get; }
     public BlockRegistry BlockRegistry { get; }
@@ -128,15 +85,6 @@ public class EngineContext : IDisposable
         ChunkStore?.Dispose();
         NoiseCalculator.Dispose();
         BlockRegistry.Dispose();
-
-        if (ReferenceEquals(_globalContext, this))
-        {
-            _globalContext = null;
-        }
-        if (ReferenceEquals(_currentContext.Value, this))
-        {
-            _currentContext.Value = null;
-        }
         return true;
     }
 

@@ -13,7 +13,13 @@
   "lava": "core:lava",
   "bed": "core:bed",
   "chest": "core:chest",
+  "furnace": "core:furnace",
+  "furnace_lit": "core:furnace_lit",
   "sapling": "core:tree_sapling",
   "path": "core:path",
-  "starting_block": "core:dirt"
+  "field": "core:field",
+  "fishing_rod": "core:fishing_rod",
+  "fish": "core:fish",
+  "starting_block": "core:dirt",
+  "placeholder": "core:lost_block"
 }

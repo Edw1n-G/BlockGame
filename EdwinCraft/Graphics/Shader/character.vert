@@ -22,6 +22,8 @@ out vec3 fragColor;
 out vec2 fragUv;
 out float fragHorizontalDistance;
 out vec3 fragCarriedLight;
+out vec3 fragPlace; // relative to the viewing camera
+uniform bool uHeld; // The own arm in first person, which has a space of its own: the light at the eyes counts.
 #include "carried_light.glsl"
 
 void main()
@@ -38,5 +40,6 @@ void main()
     fragColor = aColor * light;
     fragUv = aUv;
     fragHorizontalDistance = length(relative.xz);
+    fragPlace = uHeld ? vec3(0.0) : relative.xyz;
     fragCarriedLight = carriedLight(relative.xyz, vec3(0.0));
 }

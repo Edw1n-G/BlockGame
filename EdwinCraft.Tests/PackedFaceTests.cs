@@ -46,9 +46,10 @@ public class PackedFaceTests : EngineTestBase
         if (nonempty) mesh.Emit(0, 0, 0, 0, 0, 0, 0, 0, 0);
         mesh.UploadToGpu();
         mesh.UploadToGpu();
-        Assert.Single(Provider.FaceListPool);
+        // A mesh without faces took none.
+        Assert.Equal(nonempty ? 1 : 0, Provider.FaceListPool.Count);
         Assert.Throws<InvalidOperationException>(() => { _ = mesh.CpuFaces.Length; });
         mesh.Dispose();
-        Assert.Single(Provider.FaceListPool);
+        Assert.Equal(nonempty ? 1 : 0, Provider.FaceListPool.Count);
     }
 }

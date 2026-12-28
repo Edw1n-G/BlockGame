@@ -31,5 +31,6 @@ void main()
     // Loose chips appear near the cracks late in the progress.
     bool chip = hash(cell + seed + 11.0) > 1.05 - uProgress * 0.25 && line < 0.2 && reach < uProgress;
     if (!cracked && !chip) discard;
-    outColor = vec4(0.0, 0.0, 0.0, cracked ? 0.7 : 0.45);
+    // Of the linear light: on the screen that is 70 % and 45 % darker.
+    outColor = vec4(0.0, 0.0, 0.0, cracked ? 0.93 : 0.74);
 }

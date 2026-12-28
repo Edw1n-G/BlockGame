@@ -69,6 +69,25 @@ public static class CharacterMesh
         return sum;
     }
 
+    /// <summary>
+    /// The vertex numbers of a <see cref="Build"/> result's triangles, sorted by the part that moves each triangle's first
+    /// corner most.
+    /// </summary>
+    public static SortedDictionary<int, List<uint>> TrianglesByPart(ReadOnlySpan<float> data)
+    {
+        var parts = new SortedDictionary<int, List<uint>>();
+        for (int v = 0; v < data.Length / Stride; v += 3)
+        {
+            var corner = data.Slice(v * Stride, Stride);
+            int strongest = 0;
+            for (int i = 1; i < 4; i++) if (corner[15 + i] > corner[15 + strongest]) strongest = i;
+            int part = (int)corner[11 + strongest];
+            if (!parts.TryGetValue(part, out var list)) parts[part] = list = [];
+            list.AddRange([(uint)v, (uint)v + 1, (uint)v + 2]);
+        }
+        return parts;
+    }
+
     /// <summary>Number of triangles the model draws.</summary>
     public static int TriangleCount(CharacterModel model) => Build(model).Length / (Stride * 3);
 

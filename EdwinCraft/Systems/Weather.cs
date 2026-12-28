@@ -14,8 +14,13 @@ namespace EdwinCraft.Systems;
 /// Rain and snow particles for the world clock's rain (<see cref="WorldClock.RainIntensity"/>), and fireflies over grass
 /// at night. Both are only visuals, advanced every frame around the viewer; the renderer draws them.
 /// </summary>
-public sealed class Weather : IGameSystem
+public sealed class Weather : IGameFeature
 {
+    public static int Order => 220;
+
+    public static IGameSystem? Create(GameWorld game) => new Weather(game.World, game.Registry, game.Renderer, game.Player,
+        () => game.ViewPosition, game.Clock, () => game.Find<CameraRig>()?.Debug != null, game.BiomeAt);
+
     private readonly World _world;
     private readonly Renderer _renderer;
     private readonly Func<Vector3> _viewer;
@@ -37,8 +42,8 @@ public sealed class Weather : IGameSystem
         _viewer = viewer;
         _clock = clock;
         _grass = registry.GetRoleBlock(BlockRoles.Grass);
-        renderer.AddPass(new RainPass(renderer.Gl, _rain));
-        renderer.AddPass(new FireflyPass(renderer.Gl, _fireflies));
+        renderer.AddPass(new RainPass(renderer.Gpu, _rain));
+        renderer.AddPass(new FireflyPass(renderer.Gpu, _fireflies));
         // Effects near the player move along when it wraps to the other side of the world.
         player.Wrapped += offset =>
         {

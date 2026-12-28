@@ -1,0 +1,14 @@
+// Mushrooms as tall as trees on moss, between shallow pools. Format: Documentation.md ("Caverns").
+{
+  "weight": 3,
+  "biomes": ["meadow", "forest", "plains"],
+  "floor": "core:moss",
+  "floorShare": 0.85,
+  "wall": "core:moss",
+  "wallShare": 0.3,
+  "pool": "core:water",
+  "light": "core:glowing_mushroom",
+  "growths": [
+    { "kind": "mushroom", "block": "core:glowing_mushroom", "stem": "core:mushroom_stem", "chance": 0.022, "minLength": 2, "maxLength": 8 }
+  ]
+}

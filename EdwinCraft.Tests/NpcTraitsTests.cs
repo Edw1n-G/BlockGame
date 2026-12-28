@@ -29,7 +29,7 @@ public class NpcTraitsTests
     }
 
     [Theory]
-    [InlineData("""{ "biomes": ["jungle"] }""", "unknown npc biome")]
+    [InlineData("""{ "biomes": ["moon"] }""", "unknown npc biome")]
     [InlineData("""{ "time": "dusk" }""", "npc time")]
     [InlineData("""{ "weight": 0 }""", "weight")]
     public void BrokenNpcBlocksNameTheProblem(string npc, string message)

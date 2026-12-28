@@ -15,20 +15,25 @@ public sealed record LootEntry(string Block, int Count = 1, float Chance = 1);
 /// <param name="Foundation">Block that fills the gap below the floor on uneven ground.</param>
 /// <param name="Inhabited">Whether someone lives in it: needs a door in the middle of the front and room behind it.</param>
 /// <param name="Square">Whether it stands in the middle of a village, in every biome.</param>
+/// <param name="Garden">Whether it is a field that villages of its biomes lay out beside the houses.</param>
 /// <param name="Loot">What its chests may hold when they are found; a server decides that alone.</param>
+/// <param name="Landmark">A place to discover rather than a house: only in worlds with <see cref="Settings.IWorldSettings.Landmarks"/>, where no house stands.</param>
+/// <param name="Sunk">How many of the lowest layers lie below the ground, for rooms under the earth.</param>
+/// <param name="Slope">How many blocks more than usual the ground below may rise or fall; large ones find no place without it.</param>
 /// <param name="Cells">Block names in order x, y, z; "" is air and null leaves the terrain as it is.</param>
 public sealed record StructureDefinition(string Name, float Weight, float Decay, IReadOnlySet<Biome> Biomes, string Foundation,
-    int SizeX, int SizeY, int SizeZ, string?[] Cells, bool Inhabited = false, bool Square = false, IReadOnlyList<LootEntry>? Loot = null)
+    int SizeX, int SizeY, int SizeZ, string?[] Cells, bool Inhabited = false, bool Square = false, IReadOnlyList<LootEntry>? Loot = null,
+    bool Garden = false, bool Landmark = false, int Sunk = 0, int Slope = 0)
 {
     /// <summary>Structure files: <c>Content/&lt;Namespace&gt;/Structures/*.json</c>, one building each.</summary>
     public const string Folder = "Structures";
     /// <summary>Largest width and depth, so a building fits between the borders of its region.</summary>
     public const int MaxWidth = 32;
     public const int MaxHeight = 32;
+    public const int MaxSlope = 8;
 
-    private static StructureDefinition[]? _shipped;
     /// <summary>All structures of the content folder, loaded once.</summary>
-    public static IReadOnlyList<StructureDefinition> Shipped => _shipped ??= Load(ContentFolders.Root);
+    public static IReadOnlyList<StructureDefinition> Shipped => ContentFolders.Of().Once(() => Load(ContentFolders.Root));
 
     private sealed class StructureFile
     {
@@ -36,6 +41,10 @@ public sealed record StructureDefinition(string Name, float Weight, float Decay,
         public float Decay { get; set; }
         public bool Inhabited { get; set; }
         public bool Square { get; set; }
+        public bool Garden { get; set; }
+        public bool Landmark { get; set; }
+        public int Sunk { get; set; }
+        public int Slope { get; set; }
         public string[]? Biomes { get; set; }
         public string? Foundation { get; set; }
         public Dictionary<string, string>? Blocks { get; set; }
@@ -54,12 +63,11 @@ public sealed record StructureDefinition(string Name, float Weight, float Decay,
     public static StructureDefinition[] Load(string contentRoot)
     {
         var byName = new SortedDictionary<string, StructureDefinition>(StringComparer.Ordinal);
-        foreach (string folder in ContentFolders.Folders(Folder, contentRoot))
-            foreach (string file in Directory.EnumerateFiles(folder, "*.json", SearchOption.AllDirectories))
-            {
-                string name = Path.GetFileNameWithoutExtension(file).ToLowerInvariant();
-                byName[name] = Parse(name, File.ReadAllText(file));
-            }
+        foreach (var file in ContentFolders.Files(Folder, contentRoot))
+        {
+            string name = file.Name.ToLowerInvariant();
+            byName[name] = file.Read(text => Parse(name, text));
+        }
         return [.. byName.Values];
     }
 
@@ -93,11 +101,16 @@ public sealed record StructureDefinition(string Name, float Weight, float Decay,
             }
         }
         if (file.Loot?.Any(l => string.IsNullOrWhiteSpace(l?.Block) || l.Count is < 1 or > Player.Inventory.MaxCount) == true) throw Bad($"loot needs a block and a count of 1 to {Player.Inventory.MaxCount}");
+        if (file.Sunk < 0 || file.Sunk >= sizeY) throw Bad("sunk must leave a layer above the ground");
+        // Residents and villages reckon with a floor on the ground, and a ruin loses what stands on missing blocks.
+        if (file.Sunk > 0 && (!file.Landmark || file.Decay > 0)) throw Bad("only an intact landmark can be sunk");
+        if (file.Slope is < 0 or > MaxSlope) throw Bad($"slope must be 0 to {MaxSlope}");
+        if (file.Landmark && (file.Inhabited || file.Square)) throw Bad("a landmark has no resident and no village");
         var biomes = (file.Biomes ?? Enum.GetNames<Biome>())
-            .Select(b => Enum.TryParse(b, true, out Biome biome) ? biome : throw Bad($"unknown biome {b}")).ToHashSet();
-        return new StructureDefinition(name, Math.Max(0, file.Weight), Math.Clamp(file.Decay, 0, 1), biomes,
+            .Select(b => Enum.TryParse(b, true, out Biome biome) ? biome : throw Bad($"unknown biome {b}")).ToArray();
+        return new StructureDefinition(name, Math.Max(0, file.Weight), Math.Clamp(file.Decay, 0, 1), Generation.Biomes.Named(biomes),
             file.Foundation.Trim().ToLowerInvariant(), sizeX, sizeY, sizeZ, cells, file.Inhabited, file.Square,
-            [.. (file.Loot ?? []).Select(l => l with { Block = l.Block.Trim().ToLowerInvariant() })]);
+            [.. (file.Loot ?? []).Select(l => l with { Block = l.Block.Trim().ToLowerInvariant() })], file.Garden, file.Landmark, file.Sunk, file.Slope);
     }
 
     /// <summary>Everything that decides what is built, for comparing the content of a server and its clients.</summary>
@@ -106,7 +119,7 @@ public sealed record StructureDefinition(string Name, float Weight, float Decay,
         var invariant = System.Globalization.CultureInfo.InvariantCulture;
         text.Append(Name).Append(' ').Append(Weight.ToString("R", invariant)).Append(' ').Append(Decay.ToString("R", invariant))
             .Append(' ').AppendJoin(',', Biomes.Order()).Append(' ').Append(Foundation)
-            .Append(' ').Append(Inhabited).Append(' ').Append(Square).Append(' ').Append(SizeX).Append('x').Append(SizeY).Append('x').Append(SizeZ).Append(' ')
+            .Append(' ').Append(Inhabited).Append(' ').Append(Square).Append(' ').Append(Garden).Append(' ').Append(Landmark).Append(' ').Append(Sunk).Append(' ').Append(Slope).Append(' ').Append(SizeX).Append('x').Append(SizeY).Append('x').Append(SizeZ).Append(' ')
             .AppendJoin(',', Cells.Select(c => c ?? "-")).Append('\n');
     }
 }
@@ -120,7 +133,7 @@ public sealed record Structure(StructureDefinition Definition, ushort Foundation
     /// <summary>The block at a place counted as in the file, as it stands in a building with these quarter turns.</summary>
     public int At(int x, int y, int z, int turns) => Turned[turns][(x * Definition.SizeY + y) * Definition.SizeZ + z];
 
-    /// <summary>The structures whose blocks all exist; others are left out, like recipes.</summary>
+    /// <summary>The structures whose blocks all exist; others are left out, like recipes. Where a mod removed a block there is air, or a mod without lanterns would be one without houses.</summary>
     public static IReadOnlyList<Structure> Resolve(IEnumerable<StructureDefinition> definitions, BlockRegistry registry)
     {
         var result = new List<Structure>();
@@ -128,7 +141,7 @@ public sealed record Structure(StructureDefinition Definition, ushort Foundation
         {
             if (!registry.TryGetBlockId(definition.Foundation, out ushort foundation)) continue;
             var ids = definition.Cells.Select(name => name is null ? -1 : name == "" ? 0
-                : registry.TryGetBlockId(name, out ushort id) ? id : -2).ToArray();
+                : registry.TryGetBlockId(name, out ushort id) ? id : registry.IsRemoved(name) ? 0 : -2).ToArray();
             if (ids.Contains(-2)) continue;
             var turned = new int[4][];
             for (int turns = 0; turns < 4; turns++)

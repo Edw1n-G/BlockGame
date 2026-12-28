@@ -253,14 +253,14 @@ revisions with five baseline and three candidate repeats, then apply the frame c
 
 The script starts at `(0,150,0)`, yaw -90°, pitch -45°, flies horizontally at
 32 blocks/s, and adds 12°/s yaw halfway through. Seed is 1, VSync off, frame cap
-500 Hz maximum, MSAA 2, window 800×600, nominal updates 60 Hz. Checkerboard uses the exact
+500 Hz maximum, window 800×600, nominal updates 60 Hz. Checkerboard uses the exact
 FastNoise tree `Ag@BBABA==`. World graph and script settings are recorded in the workload.
 Do not resize, minimize or interact with the window. Escape aborts.
 
 `--world landscape` shows what players see instead: the default terrain with trees, water and far terrain up to `--view-distance` (512–8192 blocks, default 8192), at
 1920×1080 and pitch -12°. Day cycle, clouds, weather, NPCs and sound stay off so repeats match. Use it for changes to
 far terrain, culling and draw submission. The summary also reports `renderCpuP50Ms` and the mean draw commands and
-faces per frame. `EDWINCRAFT_GPU_CULLING`, `EDWINCRAFT_OCCLUSION_CULLING` and `EDWINCRAFT_DIRECTION_CULLING` (`off`)
+faces per frame. `EDWINCRAFT_OCCLUSION_CULLING` and `EDWINCRAFT_DIRECTION_CULLING` (`off`)
 compare the culling paths on one build. Render CPU time covers the graphics thread only; the driver may submit on a
 thread of its own.
 
@@ -277,7 +277,7 @@ Each repeat writes `summary.json`, `frames.csv`, `updates.csv` and `streaming.cs
 Parents write `repeats.json`; sweeps write `sweep.json`. Benchmarks generates report Markdown.
 Reports include frame p50/p95/p99, update gaps, streaming throughput/queues and coverage,
 plus common revision header, Smoke/Measure mode, OS/runtime, CPU, worker count,
-mesh limit, both distance axes and GL device/driver. Output inside the source repository
+mesh limit, both distance axes and graphics card and driver. Output inside the source repository
 must be under artifacts/; external directories are allowed, so earlier repeats cannot
 dirty the measured source. CPU render duration excludes swap;
 frame intervals include loop scheduling, updates and prior swap. GPU elapsed timing
@@ -309,20 +309,20 @@ Frame schema v5 records `render_gpu_ms` in `frames.csv` and `renderGpuP50Ms`,
 `gpuDroppedSamples` and `gpuPendingSamples` in each summary. Missing GPU values
 are null/blank, never zero. Only measured frames issue queries; warm-up is excluded.
 
-The app uses 64-bit `GL_TIME_ELAPSED` queries around clear + `Renderer.Render()`:
+The app uses two Vulkan time stamps per frame around clear + `Renderer.Render()`:
 mesh uploads, terrain submission and retirement are inside the scope; UI, buffer
 swap and the FPS limiter are outside. This is elapsed GPU timeline time for the
 scope, not shader-only busy time or utilization: command-submission gaps and GPU
 clock/power behavior can affect it. Keep the same cap, hardware/driver, workload
-and power conditions for comparisons. See the [Khronos timer query specification](https://registry.khronos.org/OpenGL/extensions/ARB/ARB_timer_query.txt).
+and power conditions for comparisons.
 
 A preallocated 32-query ring checks availability before retrieving 64-bit results.
 It never waits for a result or reuses a pending query. Each delayed result is attached
 to its original frame. At the end of measurement, CPU/streaming evidence is frozen
 and capped callbacks drain pending queries for up to two seconds without more
-rendering. Unsupported timers (including counters below 64 bits), a full ring or
+rendering. Unsupported timers, a full ring or
 undrained results remain explicit; incomplete GPU evidence cannot establish improvement.
-Queries are created, polled and deleted on the main GL thread, only in benchmarks.
+Queries are created, polled and deleted on the main thread, only in benchmarks.
 
 `bench frame compare` now includes GPU p50/p95/p99 rows and separate frame/GPU
 exit codes in its context. GPU comparison retains clean Measure provenance, schema,
@@ -348,7 +348,7 @@ to the new instrumentation.
 |---|---|
 | `mesh/*` | LOD0 air, exposed/occluded solid, floor, checkerboard and frozen terrain; pooled buffers and AO |
 | `mesh-lod1/*`, `mesh-lod2/*` | Same seven voxel fixtures at each coarse LOD, with all neighbors at the matching level. Each operation builds one CPU mesh and returns both buffers. |
-| `mesh-pages/*` | Warm allocation, fragmented remesh (allocate before free), and unload of 256 varied meshes at 128/256/512/1024/2048 faces per page; pure CPU allocator, no GL |
+| `mesh-pages/*` | Warm allocation, fragmented remesh (allocate before free), and unload of 256 varied meshes at 128/256/512/1024/2048 faces per page; pure CPU allocator |
 | `frustum/*` | Full six-plane culling scans of fully resident LOD0 selections at distances 20 and 32; excludes dictionary traversal and GPU drawing |
 | `terrain/*` | Air, solid, surface and outside-map generation for seeds 1 and 42 |
 | `noise/*` | Native density grids and output allocation for both seeds |
@@ -368,7 +368,7 @@ to the new instrumentation.
 The full test suite covers geometry/AO, coordinates, raycasts, generation/storage,
 selection cancellation/reset/failure/wraparound, scheduler shutdown, stale uploads,
 engine isolation, workload contracts and comparison rejection paths. Tests do not
-require a GL context. GPU behavior needs the real-game frame run.
+require a graphics card. GPU behavior needs the real-game frame run.
 
 Both requestor benchmarks begin each iteration with a fresh player, requestor,
 provider and scheduler. Timing includes notification, background planning, provider

@@ -6,40 +6,35 @@ namespace EdwinCraft.Core.Terrain.Persistence;
 
 /// <summary>
 /// The contents of <see cref="Chests"/> on disk, with blocks by name. Used for a world folder and beside a server's
-/// edits file. Written to a temporary file and moved into place, so a crash never leaves half a file.
+/// edits file. Written with <see cref="SafeFile"/>, so a crash costs at most the last autosave.
 /// </summary>
 public static class ChestStore
 {
     /// <summary>Name in a world folder; a server appends it to the name of its edits file.</summary>
     public const string FileName = "chests.json";
 
-    private sealed record Saved(int X, int Y, int Z, Dictionary<string, int>? Items);
+    private sealed record Saved(int X, int Y, int Z, List<SavedStack?>? Stacks);
 
     /// <summary>Throws <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> when the file cannot be written.</summary>
     public static void Save(string path, Chests chests, BlockRegistry registry)
     {
-        var saved = chests.Known.Select(c => new Saved(c.Cell.X, c.Cell.Y, c.Cell.Z, c.Contents.ToNames(registry.GetBlockName))).ToList();
+        var saved = chests.Known.Select(c => new Saved(c.Cell.X, c.Cell.Y, c.Cell.Z, c.Contents.ToStacks(registry.GetBlockName)!)).ToList();
         if (saved.Count == 0 && !File.Exists(path)) return;
-        string temp = path + ".tmp";
-        File.WriteAllText(temp, JsonSerializer.Serialize(saved));
-        File.Move(temp, path, overwrite: true);
+        SafeFile.Write(path, stream => JsonSerializer.Serialize(stream, saved));
     }
 
     /// <summary>
     /// Reads a file into <paramref name="chests"/>; an absent file is none. Throws <see cref="InvalidDataException"/> for
-    /// a broken one: going on without it would overwrite what players stored.
+    /// one that is broken together with its last version: going on without it would overwrite what players stored.
     /// </summary>
     public static void Load(string path, Chests chests, BlockRegistry registry)
     {
-        if (!File.Exists(path)) return;
-        List<Saved?>? saved;
-        try { saved = JsonSerializer.Deserialize<List<Saved?>>(File.ReadAllText(path)); }
-        catch (JsonException e) { throw new InvalidDataException($"{path} is not a chest file: {e.Message}"); }
+        var saved = SafeFile.Read(path, stream => JsonSerializer.Deserialize<List<Saved?>>(stream));
         foreach (var chest in saved ?? [])
         {
             if (chest == null) continue;
-            var contents = new Inventory();
-            contents.LoadNames(chest.Items, name => registry.TryGetBlockId(name, out ushort id) ? id : null);
+            var contents = chests.NewContents();
+            contents.LoadStacks(chest.Stacks ?? [], name => registry.TryGetBlockId(name, out ushort id) ? id : null);
             chests.Restore(chest.X, chest.Y, chest.Z, contents);
         }
     }

@@ -1,0 +1,23 @@
+{
+  "name": "Wheat Seeds",
+  "tags": [
+    "tag:block",
+    "tag:fodder",
+    "tag:not_on_starting_hotbar"
+  ],
+  // Now and then in dug up grass. On dirt, grass or a field they become a plant.
+  "properties": {
+    "hardness": 0.1,
+    "isSolid": false,
+    "isTransparent": true,
+    "small": true,
+    "falls": true,
+    "sows": "core:wheat_sprouts",
+    "sound": "leaves"
+  },
+  "textures": {
+    "top": "core:wheat_seeds",
+    "bottom": "core:wheat_seeds",
+    "sides": "core:wheat_seeds"
+  }
+}

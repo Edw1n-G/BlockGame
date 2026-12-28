@@ -52,6 +52,9 @@ public sealed class DoorSwings(World world, BlockRegistry registry)
         }
     }
 
+    // For the blocks of chunks that keep them packed.
+    private readonly ushort[] _buffer = new ushort[ChunkData.BlockCount];
+
     private void Scan(Vector3 viewer)
     {
         _seen.Clear();
@@ -61,7 +64,7 @@ public sealed class DoorSwings(World world, BlockRegistry registry)
         for (int z = cz - ChunkRadius; z <= cz + ChunkRadius; z++)
         {
             if (y is < short.MinValue or > short.MaxValue) continue;
-            if (world.Provider.GetChunkData(new ChunkCoord(WorldWrap.Chunk(x, 0), y, WorldWrap.Chunk(z, 0), 0))?.Blocks is not { } blocks) continue;
+            if (world.Provider.GetChunkData(new ChunkCoord(WorldWrap.Chunk(x, 0), y, WorldWrap.Chunk(z, 0), 0))?.ReadBlocks(_buffer) is not { } blocks) continue;
             for (int from = 0; ;)
             {
                 int next = blocks.AsSpan(from).IndexOfAny(_blocks);

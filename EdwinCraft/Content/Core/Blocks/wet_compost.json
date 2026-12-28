@@ -1,0 +1,24 @@
+{
+  "name": "Wet Compost",
+  "tags": [
+    "tag:block",
+    "tag:mineable_shovel",
+    "tag:dirt",
+    "tag:field",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.6,
+    "isSolid": true,
+    "isTransparent": false,
+    "pace": 3,
+    "drops": [
+      { "block": "core:compost" }
+    ]
+  },
+  "textures": {
+    "top": "core:wet_compost",
+    "bottom": "core:compost",
+    "sides": "core:compost"
+  }
+}

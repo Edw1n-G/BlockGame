@@ -1,0 +1,25 @@
+{
+  "name": "Wet Field",
+  "tags": [
+    "tag:block",
+    "tag:mineable_shovel",
+    "tag:dirt",
+    "tag:field",
+    "tag:not_on_starting_hotbar"
+  ],
+  // Water within four blocks; plants grow twice as fast.
+  "properties": {
+    "hardness": 0.8,
+    "isSolid": true,
+    "isTransparent": false,
+    "pace": 2,
+    "drops": [
+      { "block": "core:dirt" }
+    ]
+  },
+  "textures": {
+    "top": "core:wet_field",
+    "bottom": "core:dirt",
+    "sides": "core:dirt"
+  }
+}

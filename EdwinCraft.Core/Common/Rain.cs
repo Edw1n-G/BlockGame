@@ -7,7 +7,7 @@ namespace EdwinCraft.Core.Common;
 /// Simple rain: a deterministic weather schedule plus drops that fall in a column around the
 /// camera, as rain or snowflakes depending on the place (<see cref="Precipitation"/>). Drops that start or land inside a
 /// solid block vanish, so there is no rain in caves or under overhangs; rain splashes where it lands. Pure simulation
-/// (no GL); main thread only.
+/// (no graphics card); main thread only.
 /// </summary>
 public sealed class Rain
 {

@@ -2,7 +2,17 @@
 // and checks his wristwatch while idle. Mesh: official.glb from tools/characters/build_characters.py.
 {
   // Spawning (see docs/characters.md): chance among the kinds that fit, biomes, day/night, stroll distance.
-  "npc": { "weight": 1, "biomes": ["plains", "meadow"], "time": "day", "homeRadius": 6, "resident": true },
+  "npc": { "weight": 1, "biomes": ["plains", "meadow"], "time": "day", "homeRadius": 6, "resident": true, "trades": [
+    // What it gives and wants for it.
+    { "gives": "core:bricks", "count": 12, "wants": { "core:iron_ore": 3 } },
+    { "gives": "core:polished_stone", "count": 8, "wants": { "core:apple": 4 } },
+    { "gives": "core:path", "count": 16, "wants": { "core:stone": 8 } }
+  ], "errands": [
+    // Favours it asks for, a new one each day; the texts are npc.official.errand.0, .1, ...
+    { "gives": "core:iron_block", "count": 1, "wants": { "core:stone_bricks": 12 } },
+    { "gives": "core:chest", "count": 2, "wants": { "core:apple": 6 } },
+    { "gives": "core:bricks", "count": 16, "wants": { "core:lantern": 2 } }
+  ] },
   "walkSpeed": 1.8,
   "mesh": "official.glb",
   // fall and swim come from Clips/humanoid.json unless defined below.

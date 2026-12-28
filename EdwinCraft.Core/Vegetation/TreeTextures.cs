@@ -1,18 +1,21 @@
 namespace EdwinCraft.Core.Vegetation;
 
 /// <summary>
-/// Small procedural RGBA textures for trees, in the game's low-resolution look: three barks, two leaf cards
+/// Small procedural RGBA textures for trees, in the game's low-resolution look: three barks, three leaf cards
 /// (transparent where there is no leaf) and the skin of fruit. Layer order matches <see cref="BarkLayer"/> and <see cref="LeafLayer"/>.
 /// Generated, not loaded, so the headless tools and tests can build tree meshes without image files.
 /// </summary>
 public static class TreeTextures
 {
     public const int Size = 32;
-    public const int LayerCount = 6;
+    public const int LayerCount = 7;
     public const ushort FruitLayer = 5;
 
     public static int BarkLayer(BarkKind bark) => (int)bark;
-    public static int LeafLayer(LeafKind leaf) => 3 + (int)leaf;
+    public static int LeafLayer(LeafKind leaf) => leaf == LeafKind.Blossom ? 6 : 3 + (int)leaf;
+
+    /// <summary>Whether a layer is a leaf card, with holes between the leaves.</summary>
+    public static bool IsLeafLayer(int layer) => layer is >= 3 and < FruitLayer;
 
     /// <summary>All layers, each Size×Size RGBA, one after another.</summary>
     public static byte[] Generate()
@@ -26,9 +29,11 @@ public static class TreeTextures
                 case 0: Oak(span); break;
                 case 1: Birch(span); break;
                 case 2: Spruce(span); break;
-                case 3: Broad(span); break;
+                case 3: Broad(span, 0.78f, 0.95f, 0.62f); break;
                 case 4: Needle(span); break;
-                default: Fruit(span); break;
+                case FruitLayer: Fruit(span); break;
+                // The same clump without any green in it, so the species' colour shows as it is.
+                default: Broad(span, 1, 0.97f, 1); break;
             }
         }
         return data;
@@ -118,7 +123,7 @@ public static class TreeTextures
     }
 
     // A loose clump of small leaves around the centre, light on top, transparent between.
-    private static void Broad(Span<byte> span)
+    private static void Broad(Span<byte> span, float red, float green, float blue)
     {
         span.Clear();
         var r = new TreeRandom(11);
@@ -137,7 +142,7 @@ public static class TreeTextures
                 if (u * u / 9f + v * v / 3.2f > 1) continue;
                 float vein = MathF.Abs(v) < 0.5f ? 0.85f : 1f;
                 float s = shade * vein;
-                Put(span, x, y, 0.78f * s, 0.95f * s, 0.62f * s);
+                Put(span, x, y, red * s, green * s, blue * s);
             }
         }
     }

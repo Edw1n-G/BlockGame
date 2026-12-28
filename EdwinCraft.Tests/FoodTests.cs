@@ -18,12 +18,10 @@ namespace EdwinCraft.Tests;
 public sealed class FoodTests : IDisposable
 {
     private readonly EngineSession _session = new(new GameSettings());
-    private readonly IDisposable _scope;
     private readonly ushort _apple, _stone;
 
     public FoodTests()
     {
-        _scope = _session.Activate();
         _apple = _session.BlockRegistry.GetBlockId("core:apple");
         _stone = _session.BlockRegistry.GetBlockId("core:stone");
         // A stone floor below y = 1.
@@ -39,12 +37,12 @@ public sealed class FoodTests : IDisposable
         var input = new InputManager();
         var mouse = new FakeMouse();
         input.InitializeDevices(new FakeKeyboard(), mouse);
-        var player = new PlayerCharacter(new Vector3(8.5f, 2.7f, 8.5f), input, _session.World, _session.Physics);
+        var player = new PlayerCharacter(new Vector3(8.5f, 2.7f, 8.5f), input, _session.World, _session.Physics, _session.Rules);
         player.Camera.Rotate(0, pitch);
         player.ToggleWalkMode();
         player.SelectBlock("core:apple");
         player.Inventory.Add(_apple, 3);
-        return (player, () => input.OnMouseClick(mouse, MouseButton.Right, Vector2.Zero));
+        return (player, () => input.OnMouseDown(mouse, MouseButton.Right));
     }
 
     [Theory]
@@ -150,7 +148,6 @@ public sealed class FoodTests : IDisposable
 
     public void Dispose()
     {
-        _scope.Dispose();
         _session.Dispose();
     }
 }

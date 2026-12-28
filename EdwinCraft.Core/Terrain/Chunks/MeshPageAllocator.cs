@@ -1,3 +1,5 @@
+using EdwinCraft.Core.Common;
+
 namespace EdwinCraft.Core.Terrain.Chunks;
 
 /// <summary>What a mesh is for, most important first; see <see cref="MeshPageAllocator.CanAllocate"/>.</summary>
@@ -14,8 +16,8 @@ public enum MeshUse
 /// <summary>Main-thread page ownership, independent of graphics APIs. Slab IDs remain stable until retirement.</summary>
 public sealed class MeshPageAllocator
 {
-    public const int SlabBytes = 128 * 1024 * 1024;
-    public const int PageFaces = 512;
+    public const int SlabBytes = 16 * 1024 * 1024;
+    public const int PageFaces = 64;
     public const double EmptySlabSeconds = 3;
     /// <summary>
     /// Room far terrain leaves to near terrain, at most half of the budget. Far terrain takes all it gets, so without this
@@ -46,9 +48,12 @@ public sealed class MeshPageAllocator
     public long PaddingBytes => (long)UsedPages * FacesPerPage * 8 - UsedFaces * 8;
     public IEnumerable<int> SlabIds => _slabs.Keys;
 
+    /// <summary>A mesh is split into this many runs at most before the storage grows, as each may need draw commands of its own.</summary>
+    private const int MostRuns = 4;
+
     private sealed class Slab(int pages)
     {
-        public readonly Stack<int> Free = new(Enumerable.Range(0, pages).Reverse());
+        public readonly FreeRanges Pages = new(pages);
         public double? EmptySince;
     }
 
@@ -75,7 +80,10 @@ public sealed class MeshPageAllocator
         PagesPerSlab = slabBytes / (pageFaces * 8); MaxSlabs = maxSlabs;
     }
 
-    /// <summary>Failure leaves ownership unchanged. Fill the fullest available slab first, including fragmented free pages.</summary>
+    /// <summary>
+    /// Failure leaves ownership unchanged. Goes in one piece into the fullest slab where it fits, else in a few pieces into
+    /// one slab, else into a new slab, and only when there may be none, wherever pages are free.
+    /// </summary>
     /// <remarks>Only checks the space itself; ask <see cref="CanAllocate"/> first to keep the reserves.</remarks>
     public bool TryAllocate(int faces, out Allocation? allocation, bool far = false)
     {
@@ -87,26 +95,35 @@ public sealed class MeshPageAllocator
         int remaining = faces;
         while (remaining > 0)
         {
-            int id = -1, fewest = int.MaxValue;
-            foreach (var pair in _slabs)
-                if (pair.Value.Free.Count > 0 && pair.Value.Free.Count < fewest)
-                { id = pair.Key; fewest = pair.Value.Free.Count; }
-            if (id < 0) { id = _nextSlab++; _slabs.Add(id, new(PagesPerSlab)); }
+            int left = (remaining + FacesPerPage - 1) / FacesPerPage;
+            int id = runs.Count > 0 && _slabs[runs[^1].SlabId].Pages.Count > 0 ? runs[^1].SlabId
+                : Fullest(s => s.Pages.Longest >= left) ?? Fullest(s => s.Pages.Fits(left, MostRuns)) ?? (SlabCount < MaxSlabs ? Grow() : Fullest(s => s.Pages.Count > 0)!.Value);
             var slab = _slabs[id];
             slab.EmptySince = null;
-            while (remaining > 0 && slab.Free.TryPop(out int page))
-            {
-                int used = Math.Min(remaining, FacesPerPage);
-                if (runs.Count > 0 && runs[^1] is var last && last.SlabId == id && last.FirstPage + last.PageCount == page)
-                    runs[^1] = last with { PageCount = last.PageCount + 1, UsedFaces = last.UsedFaces + used };
-                else runs.Add(new(id, page, 1, used));
-                remaining -= used;
-            }
+            // In one piece where that leaves the smallest rest, or else the longest piece there is.
+            int taken = Math.Min(left, slab.Pages.Longest), first = slab.Pages.Take(taken);
+            int used = Math.Min(remaining, taken * FacesPerPage);
+            runs.Add(new(id, first, taken, used));
+            remaining -= used;
         }
         UsedPages += pages; UsedFaces += faces;
         if (far) FarPages += pages;
         allocation = new(this, runs.ToArray(), faces, far);
         return true;
+    }
+
+    private int? Fullest(Func<Slab, bool> suits)
+    {
+        int? best = null;
+        int fewest = int.MaxValue;
+        foreach (var (id, slab) in _slabs) if (slab.Pages.Count < fewest && suits(slab)) (best, fewest) = (id, slab.Pages.Count);
+        return best;
+    }
+
+    private int Grow()
+    {
+        _slabs.Add(_nextSlab, new(PagesPerSlab));
+        return _nextSlab++;
     }
 
     /// <summary>
@@ -117,7 +134,7 @@ public sealed class MeshPageAllocator
     {
         if (faces < 0) throw new ArgumentOutOfRangeException(nameof(faces));
         long available = (long)Math.Max(0, MaxSlabs - SlabCount) * PagesPerSlab;
-        foreach (var slab in _slabs.Values) available += slab.Free.Count;
+        foreach (var slab in _slabs.Values) available += slab.Pages.Count;
         long pages = ((long)faces + FacesPerPage - 1) / FacesPerPage;
         // Empty meshes need no page.
         if (pages == 0) return true;
@@ -133,11 +150,10 @@ public sealed class MeshPageAllocator
         foreach (var run in allocation.Runs)
         {
             var slab = _slabs[run.SlabId];
-            // Reverse push preserves ascending runs on the next allocation.
-            for (int p = run.FirstPage + run.PageCount - 1; p >= run.FirstPage; p--) slab.Free.Push(p);
+            slab.Pages.Give(run.FirstPage, run.PageCount);
             UsedPages -= run.PageCount;
             if (allocation.Far) FarPages -= run.PageCount;
-            if (slab.Free.Count == PagesPerSlab) slab.EmptySince = nowSeconds;
+            if (slab.Pages.Count == PagesPerSlab) slab.EmptySince = nowSeconds;
         }
         UsedFaces -= allocation.FaceCount;
         allocation.Freed = true;

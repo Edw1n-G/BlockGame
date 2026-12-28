@@ -4,7 +4,7 @@
 const int CARRIED_LIGHTS = 4;
 const float LIGHT_WAYS_SIZE = 32.0, LIGHT_WAYS_CUBES = 3.0;
 uniform vec4 uCarriedLights[2 * CARRIED_LIGHTS];
-layout(binding = 7) uniform sampler3D uLightWays;
+uniform sampler3D uLightWays;
 
 float lightWay(vec3 relative, vec4 cube)
 {

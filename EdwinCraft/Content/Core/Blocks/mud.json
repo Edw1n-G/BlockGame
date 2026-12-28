@@ -1,0 +1,21 @@
+{
+  "name": "Mud",
+  "tags": [
+    "tag:block",
+    "tag:mineable_shovel",
+    "tag:dirt",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 0.6,
+    "isSolid": true,
+    "isTransparent": false,
+    "lightEmission": 0,
+    "sound": "dirt"
+  },
+  "textures": {
+    "top": "core:mud",
+    "bottom": "core:mud",
+    "sides": "core:mud"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "name": "Burning Furnace",
+  "tags": [
+    "tag:block",
+    "tag:mineable_pickaxe",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "hardness": 2.5,
+    "isSolid": true,
+    "lightEmission": 13,
+    // Breaking it gives a cold one.
+    "gives": "core:furnace",
+    "sound": "stone",
+    // Its fire crackles.
+    "hum": "fire_loop"
+  },
+  // Its job comes from roles.json ("furnace_lit"): what a furnace is while its fire burns.
+  "textures": {
+    "top": "core:furnace_top",
+    "bottom": "core:furnace_top",
+    "sides": "core:furnace_side_lit"
+  }
+}

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Outside of the game's repository, build with the folder of the installed server:
+    dotnet build -p:EdwinCraftFolder=C:\Games\EdwinCraft
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(EdwinCraftFolder)' == ''">
+    <!-- Private=false: the game brings its own assemblies, the mod must not. -->
+    <ProjectReference Include="../../../../EdwinCraft.Server/EdwinCraft.Server.csproj" Private="false" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(EdwinCraftFolder)' != ''">
+    <Reference Include="$(EdwinCraftFolder)/EdwinCraft*.dll" Private="false" />
+  </ItemGroup>
+
+</Project>

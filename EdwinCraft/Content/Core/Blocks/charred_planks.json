@@ -6,6 +6,8 @@
     "tag:not_on_starting_hotbar"
   ],
   "properties": {
+    // Seconds one keeps a furnace burning.
+    "fuel": 8,
     "hardness": 2,
     "isSolid": true,
     "isTransparent": false,

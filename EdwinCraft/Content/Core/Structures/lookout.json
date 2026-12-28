@@ -1,0 +1,181 @@
+// A lookout of mud and wood: the way winds up around the pillar.
+{
+  "landmark": true,
+  "weight": 2,
+  "biomes": ["savanna"],
+  "foundation": "core:mud",
+  "blocks": {
+    "m": "core:mud",
+    "w": "core:wood_planks",
+    "f": "core:wood_planks_slab",
+    "l": "core:tree_log",
+    "h": "core:thatch",
+    "t": "core:chest",
+    "i": "core:lantern"
+  },
+  // What a chest may hold when it is found.
+  "loot": [
+    { "block": "core:dry_grass", "count": 10, "chance": 0.4 },
+    { "block": "core:apple", "count": 5, "chance": 0.6 },
+    { "block": "core:iron_ore", "count": 6, "chance": 0.5 },
+    { "block": "core:glass", "count": 5, "chance": 0.5 },
+    { "block": "core:lantern", "count": 2, "chance": 0.5 },
+    { "block": "core:iron_block", "count": 1, "chance": 0.4 }
+  ],
+  "layers": [
+    [
+      "   mmm   ",
+      "   mmm   ",
+      "  mmmmm  ",
+      "  mmmmm  ",
+      "  mmmmm  ",
+      "  mmmmm  ",
+      "  mmmmm  ",
+      "         ",
+      "         "
+    ],
+    [
+      "   ...   ",
+      "   ...   ",
+      "  ..mmm  ",
+      "  .mmmm  ",
+      "  .mmmm  ",
+      "  .mmmm  ",
+      "  ..mmm  ",
+      "         ",
+      "         "
+    ],
+    [
+      "   ...   ",
+      "   ...   ",
+      "  ...mm  ",
+      "  .mmmm  ",
+      "  .mmmm  ",
+      "  .mmmm  ",
+      "  ..mmm  ",
+      "         ",
+      "         "
+    ],
+    [
+      "   ...   ",
+      "   ...   ",
+      "  ....m  ",
+      "  .mmmm  ",
+      "  .mmmm  ",
+      "  .mmmm  ",
+      "  ..mmm  ",
+      "         ",
+      "         "
+    ],
+    [
+      "   ...   ",
+      "   ...   ",
+      "  .....  ",
+      "  .mmmm  ",
+      "  .mmmm  ",
+      "  .mmmm  ",
+      "  ..mmm  ",
+      "         ",
+      "         "
+    ],
+    [
+      "   ...   ",
+      "   ...   ",
+      "  .....  ",
+      "  .mmm.  ",
+      "  .mmmm  ",
+      "  .mmmm  ",
+      "  ..mmm  ",
+      "         ",
+      "         "
+    ],
+    [
+      "   ...   ",
+      "   ...   ",
+      "  .....  ",
+      "  .mmm.  ",
+      "  .mmm.  ",
+      "  .mmmm  ",
+      "  ..mmm  ",
+      "         ",
+      "         "
+    ],
+    [
+      "   ...   ",
+      "   ...   ",
+      "  .....  ",
+      "  .mmm.  ",
+      "  .mmm.  ",
+      "  .mmm.  ",
+      "  ..mmm  ",
+      "         ",
+      "         "
+    ],
+    [
+      "   ...   ",
+      "   ...   ",
+      "  .....  ",
+      "  .mmm.  ",
+      "  .mmm.  ",
+      "  .mmm.  ",
+      "  ..mm.  ",
+      "         ",
+      "         "
+    ],
+    [
+      "wwwwwwwww",
+      "wwwwwwwww",
+      "wwwwwwwww",
+      "wwwwwwwww",
+      "wwwwww.ww",
+      "wwwwww.ww",
+      "wwwwm..ww",
+      "wwwwwwwww",
+      "wwwwwwwww"
+    ],
+    [
+      "lfffffffl",
+      "f  ...  f",
+      "f ..... f",
+      "f ..... f",
+      "f ..t.. f",
+      "f ..... f",
+      "f ..... f",
+      "f       f",
+      "lfffffffl"
+    ],
+    [
+      "l  ...  l",
+      "   ...   ",
+      "  .....  ",
+      "  .....  ",
+      "  .....  ",
+      "  .....  ",
+      "  .....  ",
+      "         ",
+      "l       l"
+    ],
+    [
+      "l  ...  l",
+      "   ...   ",
+      "  .....  ",
+      "  .....  ",
+      "  ..i..  ",
+      "  .....  ",
+      "  .....  ",
+      "         ",
+      "l       l"
+    ],
+    [
+      "hhhhhhhhh",
+      "hhhhhhhhh",
+      "hhhhhhhhh",
+      "hhhhhhhhh",
+      "hhhhhhhhh",
+      "hhhhhhhhh",
+      "hhhhhhhhh",
+      "hhhhhhhhh",
+      "hhhhhhhhh"
+    ]
+  ]
+}

@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using EdwinCraft.Core.Terrain.Chunks;
 using EdwinCraft.Core.Terrain.Meshing;
 
 namespace EdwinCraft.Benchmarks.Workloads;
@@ -16,9 +17,18 @@ public static class PackedFaceDecoder
         (1,0,1), (1,0,0), (1,1,0), (1,1,1)
     ];
 
+    /// <summary>The faces of a mesh, two words each; far ones have no light, so their second word is 0.</summary>
+    public static uint[] Faces(BaseMesher mesh)
+    {
+        if (mesh.Format != MeshFormat.FarFaces) return mesh.CpuFaces.ToArray();
+        var faces = new uint[mesh.CpuFaces.Length * 2];
+        for (int i = 0; i < mesh.CpuFaces.Length; i++) faces[i * 2] = mesh.CpuFaces[i];
+        return faces;
+    }
+
     public static byte[] Vertices(BaseMesher mesh)
     {
-        var faces = mesh.CpuFaces;
+        var faces = Faces(mesh);
         var vertices = new byte[faces.Length / 2 * 64];
         for (int i = 0; i < faces.Length; i += 2)
         {
@@ -40,7 +50,7 @@ public static class PackedFaceDecoder
 
     public static uint[] Indices(BaseMesher mesh)
     {
-        var faces = mesh.CpuFaces;
+        var faces = Faces(mesh);
         var indices = new uint[faces.Length / 2 * 6];
         ReadOnlySpan<uint> normal = [0, 1, 2, 0, 2, 3];
         ReadOnlySpan<uint> flipped = [1, 2, 3, 1, 3, 0];

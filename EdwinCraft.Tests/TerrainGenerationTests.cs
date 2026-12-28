@@ -48,7 +48,7 @@ public class TerrainGenerationTests
         int air = 0, recognized = 0;
         for (int i = 0; i < 600; i++)
         {
-            int x = random.Next(-400, 400) * 16, y = random.Next(-3, 9) * 16, z = random.Next(-400, 400) * 16;
+            int x = random.Next(-400, 400) * 16, y = random.Next(0, 36) * 16, z = random.Next(-400, 400) * 16;
             session.TerrainGenerator.FillDensity(field, x, y, z, 1);
             bool solid = Core.Terrain.Generation.TerrainGenerator.HasSolidVoxel(field);
             if (!solid) air++;
@@ -126,7 +126,7 @@ public class TerrainGenerationTests
     [Fact]
     public void GeneratedBlocks_AreAllRegisteredTerrainBlocks()
     {
-        using var session = NewSession(1);
+        using var session = new EngineSession(new GameSettings { Seed = 1, Worldtype = TestHelpers.SeaWorld });
         var registry = session.BlockRegistry;
         var allowed = new HashSet<ushort>
         {

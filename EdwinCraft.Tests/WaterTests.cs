@@ -15,8 +15,8 @@ public class WaterTests
     public void AirBelowSeaLevelBecomesWaterAndNothingElseChanges()
     {
         // Without houses: their wells hold water above the sea.
-        using var wet = new EngineSession(new GameSettings { Seed = 1, Caves = false, Structures = false });
-        using var dry = new EngineSession(new GameSettings { Seed = 1, Water = false, Caves = false, Structures = false });
+        using var wet = new EngineSession(new GameSettings { Seed = 1, Worldtype = TestHelpers.SeaWorld, Caves = false, Structures = false });
+        using var dry = new EngineSession(new GameSettings { Seed = 1, Worldtype = TestHelpers.SeaWorld, Water = false, Caves = false, Structures = false });
         var registry = wet.BlockRegistry;
         ushort water = registry.GetBlockId("core:water"), dirt = registry.GetBlockId("core:dirt"), grass = registry.GetBlockId("core:grass");
         int waterBlocks = 0;

@@ -189,7 +189,7 @@ public class BiomeGenerationTests
     [InlineData(Biome.Snowy)]
     public void SurfaceBlocksFollowTheBiome(Biome wanted)
     {
-        using var session = new EdwinCraft.Core.Engine.EngineSession(new EdwinCraft.Core.Settings.GameSettings { Seed = 1 });
+        using var session = new EdwinCraft.Core.Engine.EngineSession(new EdwinCraft.Core.Settings.GameSettings { Seed = 1, Worldtype = TestHelpers.SeaWorld });
         var registry = session.BlockRegistry;
         ushort expected = registry.GetBlockId(wanted == Biome.Desert ? "core:sand" : "core:snow");
         ushort grass = registry.GetBlockId("core:grass");

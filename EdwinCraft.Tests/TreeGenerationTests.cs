@@ -19,9 +19,9 @@ public class TreeGenerationTests
     [Fact]
     public void TreesGrowOnGrassInsideTheirChunkAndAreDeterministic()
     {
-        using var a = new EngineSession(new GameSettings { Seed = 1, Biomes = false, NaturalTrees = false });
-        using var b = new EngineSession(new GameSettings { Seed = 1, Biomes = false, NaturalTrees = false });
-        using var bare = new EngineSession(new GameSettings { Seed = 1, Trees = false, Biomes = false, NaturalTrees = false });
+        using var a = new EngineSession(new GameSettings { Seed = 1, Worldtype = TestHelpers.SeaWorld, Biomes = false, NaturalTrees = false });
+        using var b = new EngineSession(new GameSettings { Seed = 1, Worldtype = TestHelpers.SeaWorld, Biomes = false, NaturalTrees = false });
+        using var bare = new EngineSession(new GameSettings { Seed = 1, Worldtype = TestHelpers.SeaWorld, Trees = false, Biomes = false, NaturalTrees = false });
         var registry = a.BlockRegistry;
         ushort log = registry.GetBlockId("core:tree_log"), leaves = registry.GetBlockId("core:tree_leaves");
         ushort grass = registry.GetBlockId("core:grass");
@@ -75,7 +75,7 @@ public class TreeGenerationTests
     {
         int Count(bool trees)
         {
-            using var session = new EngineSession(new GameSettings { Seed = 1, Trees = trees, Biomes = false, NaturalTrees = false });
+            using var session = new EngineSession(new GameSettings { Seed = 1, Worldtype = TestHelpers.SeaWorld, Trees = trees, Biomes = false, NaturalTrees = false });
             var registry = session.BlockRegistry;
             ushort leaves = registry.GetBlockId("core:tree_leaves"), grass = registry.GetBlockId("core:grass");
             int bushes = 0;

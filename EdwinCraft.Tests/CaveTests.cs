@@ -11,8 +11,8 @@ public class CaveTests
     [Fact]
     public void CavesOnlyRemoveUndergroundBlocksBelowTheLimit()
     {
-        using var caves = new EngineSession(new GameSettings { Seed = 1 });
-        using var solid = new EngineSession(new GameSettings { Seed = 1, Caves = false });
+        using var caves = new EngineSession(new GameSettings { Seed = 1, Worldtype = TestHelpers.SeaWorld });
+        using var solid = new EngineSession(new GameSettings { Seed = 1, Worldtype = TestHelpers.SeaWorld, Caves = false });
         var registry = caves.BlockRegistry;
         ushort stone = registry.GetBlockId("core:stone"), dirt = registry.GetBlockId("core:dirt"), water = registry.FluidId;
         ushort lava = registry.GetRoleBlock(BlockRoles.Lava);

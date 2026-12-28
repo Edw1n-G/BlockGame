@@ -1,5 +1,7 @@
 using System.Numerics;
 using EdwinCraft.Core.Common;
+using EdwinCraft.Core.Engine;
+using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain;
 using EdwinCraft.Core.Terrain.Meshing;
 
@@ -196,12 +198,13 @@ public class SurfaceNetsTests : EngineTestBase
     [Fact]
     public void TheSeaLevelChunkGetsAWaterSurface()
     {
+        using var session = new EngineSession(new GameSettings { Seed = 1, Worldtype = TestHelpers.SeaWorld });
         // Chunk Y -1 ends at sea level (y 0); deep sea far out has water quads on top.
-        ushort waterLayer = Session.BlockRegistry.Get(Session.BlockRegistry.GetBlockId("core:water"), 0);
+        ushort waterLayer = session.BlockRegistry.Get(session.BlockRegistry.GetBlockId("core:water"), 0);
         bool found = false;
         for (int x = -20; x <= 20 && !found; x += 4)
         {
-            var chunk = Session.TerrainGenerator.GenerateSmoothChunk(new ChunkCoord(x, -1, 7, 2));
+            var chunk = session.TerrainGenerator.GenerateSmoothChunk(new ChunkCoord(x, -1, 7, 2));
             if (chunk.SmoothTriangles is not { Count: > 0 } words) continue;
             found = SurfaceNets.Triangles(words).Any(t => t.Layer == waterLayer && t.A.Y == 16);
         }

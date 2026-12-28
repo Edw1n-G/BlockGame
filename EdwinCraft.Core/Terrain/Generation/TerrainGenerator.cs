@@ -357,8 +357,8 @@ public class TerrainGenerator
     /// Whether a full-resolution chunk holds no ground, found with a tenth of the samples: half of all chunks around a
     /// player are plain air, and sampling the density is most of the work of loading them. All samples of a coarse grid
     /// must lie outside the ground by more than the density changes between two of them, and the lowest layer must be
-    /// free, which catches hilltops that only just reach in. In 400,000 chunks of the default world a single block was
-    /// missed. Pure function of the position, so all sides leave out the same ones.
+    /// free, which catches hilltops that only just reach in. In 400,000 chunks of the world
+    /// before the current default one a single block was missed. Pure function of the position, so all sides leave out the same ones.
     /// </summary>
     internal bool IsSurelyAir(int startX, int startY, int startZ, int size)
     {

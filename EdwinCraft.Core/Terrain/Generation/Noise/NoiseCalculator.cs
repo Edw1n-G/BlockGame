@@ -122,11 +122,18 @@ public class NoiseCalculator : IDisposable
 
     }
 
+    // About what a chunk of single blocks is computed from.
+    private static readonly SampleGrid ChunkGrid = new(0, 0, 0, 18, 18, 18, 1);
+
     /// <summary>Samples the density at single positions (block coordinates), for callers that need few scattered values.</summary>
     internal void FillNoiseValues(Span<float> noiseOutput, ReadOnlySpan<float> x, ReadOnlySpan<float> y, ReadOnlySpan<float> z, float offsetX = 0, float offsetZ = 0)
     {
         if (x.Length == 0) return;
         if (_Node == null) SetNoiseParameters();
-        _Node!.GenPositionArray3D(noiseOutput, x, y, z, offsetX, 0, offsetZ, _customSeed ?? _settings?.Seed ?? 1);
+        int seed = _customSeed ?? _settings?.Seed ?? 1;
+        // Must be the noise the chunks get: FastNoise2 differs a little from one processor to the next, so a path or a
+        // plant placed with it could miss the ground there.
+        if (_terrain is { } terrain && terrain.Fits(ChunkGrid)) terrain.Fill(noiseOutput, x, y, z, offsetX, offsetZ, seed);
+        else _Node!.GenPositionArray3D(noiseOutput, x, y, z, offsetX, 0, offsetZ, seed);
     }
 }

@@ -41,6 +41,26 @@ public class TerrainNoiseTests
             Compare(Fill(graph, x, y, z, step, DensityUse.Exact), Fill(graph, x, y, z, step, DensityUse.Surface), Fill(graph, x, y, z, step, DensityUse.Blocks));
     }
 
+    /// <summary>Plants, caverns and buildings ask for single places and have to find the ground of the chunks.</summary>
+    [Theory]
+    [MemberData(nameof(Places))]
+    public void SinglePlacesHaveTheDensityOfTheGrid(int x, int y, int z, int step)
+    {
+        foreach (string graph in Graphs)
+        {
+            float[] grid = Fill(graph, x, y, z, step, DensityUse.Exact), single = new float[Count];
+            // In an order that jumps through the grid; 1009 and the count have no common divisor.
+            int[] order = [.. Enumerable.Range(0, Count).Select(i => (int)(i * 1009L % Count))];
+            foreach (int[] places in (int[][])[order, [.. order.Order()]])
+            {
+                float[] px = [.. places.Select(i => (float)(x + i % Size * step - 700))], py = [.. places.Select(i => (float)(y + i / Size % Size * step))],
+                    pz = [.. places.Select(i => (float)(z + i / (Size * Size) * step + 900))];
+                TerrainNoise.TryCreate(graph)!.Fill(single, px, py, pz, 700, -900, 1);
+                for (int i = 0; i < Count; i++) Assert.Equal(grid[places[i]], single[i], 1e-5f);
+            }
+        }
+    }
+
     private static void Compare(float[] exact, float[] surface, float[] blocks)
     {
         for (int i = 0; i < Count; i++)

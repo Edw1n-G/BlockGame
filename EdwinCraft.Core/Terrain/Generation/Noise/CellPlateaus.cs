@@ -65,19 +65,28 @@ internal sealed class CellPlateaus(float featureScale, int seedOffset, Slope slo
     // Boxes hold up to 27 points each; without them the cells are only counted.
     private const float MostBoxes = 1 << 14, MostCells = 1 << 30;
 
+    /// <summary>See <see cref="TerrainNoise.Cells"/>.</summary>
+    public float CellsIn(Vector3 size) => TerrainNoise.Cells(size, new(_frequency));
+
     /// <summary>See <see cref="TerrainNoise.Fits"/>.</summary>
     public bool Fits(Vector3 size, int step) =>
         step <= BoxedStep ? TerrainNoise.AtMost(MostBoxes, size, new(_frequency * 2)) : TerrainNoise.AtMost(MostCells, size, new(_frequency));
 
-    /// <summary>Begins with another grid, and tells what the values can be at each sample.</summary>
-    public void Bounds(in SampleGrid grid, int seed, float[] low, float[] high, Buffers b)
+    /// <summary>Begins with other samples, given by the box they lie in.</summary>
+    public void Begin(Vector3 low, Vector3 high, Buffers b)
     {
-        (b.FirstX, b.FirstY, b.FirstZ) = (CellOf(grid.X(0)) - 1, CellOf(grid.Y(0)) - 1, CellOf(grid.Z(0)) - 1);
-        int cellsX = CellOf(grid.X(grid.SizeX - 1)) + 2 - b.FirstX, cellsY = CellOf(grid.Y(grid.SizeY - 1)) + 2 - b.FirstY, cellsZ = CellOf(grid.Z(grid.SizeZ - 1)) + 2 - b.FirstZ;
+        (b.FirstX, b.FirstY, b.FirstZ) = (CellOf(low.X) - 1, CellOf(low.Y) - 1, CellOf(low.Z) - 1);
+        int cellsX = CellOf(high.X) + 2 - b.FirstX, cellsY = CellOf(high.Y) + 2 - b.FirstY, cellsZ = CellOf(high.Z) + 2 - b.FirstZ;
         b.Width = cellsX + 7 & ~7;
         b.Plane = b.Width * cellsY;
         b.Count = b.Plane * cellsZ;
-        b.Ready = false;
+        b.Ready = b.Boxed = false;
+    }
+
+    /// <summary>Begins with another grid, and tells what the values can be at each sample.</summary>
+    public void Bounds(in SampleGrid grid, int seed, float[] low, float[] high, Buffers b)
+    {
+        Begin(new(grid.X(0), grid.Y(0), grid.Z(0)), new(grid.X(grid.SizeX - 1), grid.Y(grid.SizeY - 1), grid.Z(grid.SizeZ - 1)), b);
         b.Boxed = grid.Step <= BoxedStep;
         if (b.Boxed)
         {

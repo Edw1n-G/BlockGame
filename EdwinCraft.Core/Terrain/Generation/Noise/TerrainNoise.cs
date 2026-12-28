@@ -138,10 +138,13 @@ internal sealed class TerrainNoise
     }
 
     /// <summary>Whether there are at most so many cells in a grid, with those around it.</summary>
-    internal static bool AtMost(float most, Vector3 size, Vector3 cellsPerBlock)
+    internal static bool AtMost(float most, Vector3 size, Vector3 cellsPerBlock) => Cells(size, cellsPerBlock) <= most;
+
+    /// <summary>About how many cells a box touches, with those around it.</summary>
+    internal static float Cells(Vector3 size, Vector3 cellsPerBlock)
     {
         var cells = size * cellsPerBlock + new Vector3(4);
-        return cells.X * cells.Y * cells.Z <= most;
+        return cells.X * cells.Y * cells.Z;
     }
 
     private sealed class OtherShapeException : Exception;
@@ -201,6 +204,49 @@ internal sealed class TerrainNoise
         }
         for (int i = 0; i < whole; i += 8) Store((Load(b.Low, i) + Load(b.High, i)) * Vector256.Create(0.5f), b.Values, i);
         b.Values.AsSpan(0, count).CopyTo(density);
+    }
+
+    // Single samples worked out together, and how many cells they may lie in.
+    private const int Together = 1024;
+    private const float MostWallCells = 256, MostPlateauCells = 1 << 14;
+
+    /// <summary>
+    /// The density at single positions, up to rounding what <see cref="Fill(Span{float}, in SampleGrid, int, DensityUse)"/>
+    /// gives there. Positions in a row should lie close together.
+    /// </summary>
+    public void Fill(Span<float> density, ReadOnlySpan<float> x, ReadOnlySpan<float> y, ReadOnlySpan<float> z, float offsetX, float offsetZ, int seed)
+    {
+        var b = _buffers.Value!;
+        var offset = new Vector3(offsetX, 0, offsetZ);
+        for (int first = 0, end; first < x.Length; first = end)
+        {
+            Vector3 low = new(float.PositiveInfinity), high = -low;
+            for (end = first; end < x.Length && end - first < Together; end++)
+            {
+                var position = new Vector3(x[end], y[end], z[end]) + offset;
+                Vector3 lower = Vector3.Min(low, position), upper = Vector3.Max(high, position);
+                if (end > first && !(_walls.CellsIn(upper - lower) <= MostWallCells && _plateaus.CellsIn(upper - lower) <= MostPlateauCells)) break;
+                (low, high) = (lower, upper);
+            }
+            FillSome(density[first..end], x[first..end], y[first..end], z[first..end], offset, low, high, seed, b);
+        }
+    }
+
+    private void FillSome(Span<float> density, ReadOnlySpan<float> x, ReadOnlySpan<float> y, ReadOnlySpan<float> z, Vector3 offset, Vector3 low, Vector3 high, int seed, Buffers b)
+    {
+        int count = x.Length, whole = count + 7 & ~7;
+        b.Grow(whole + 8);
+        for (int i = 0; i < whole; i++)
+        {
+            int from = Math.Min(i, count - 1);
+            (b.X[i], b.Y[i], b.Z[i], b.Which[i]) = (x[from] + offset.X, y[from], z[from] + offset.Z, i);
+        }
+        for (int i = 0; i < whole; i += 8) Store(_slope.At(Load(b.X, i), Load(b.Y, i), Load(b.Z, i)), b.Slope, i);
+        _walls.Fill(null, b.X, b.Y, b.Z, whole, seed, b.Walls, b.Edges);
+        _plateaus.Begin(low, high, b.Points);
+        Array.Clear(b.Known, 0, whole);
+        AddMissing(b, whole, seed);
+        for (int i = 0; i < count; i++) density[i] = (b.Low[i] + b.High[i]) * 0.5f;
     }
 
     private void Place(in SampleGrid grid, Buffers b)

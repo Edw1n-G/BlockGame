@@ -115,13 +115,13 @@ public class ChunkData
     /// <param name="groups">Direction groups of the triangles before the skirts (see <c>SurfaceNets.Build</c>).</param>
     /// <param name="pool">Where the array of <paramref name="triangles"/> came from, to give it back once it is meshed.</param>
     internal static ChunkData Smooth(ChunkCoord coord, ArraySegment<uint> triangles, bool uniform = false, int? skirtStart = null,
-        Meshing.FaceGroups groups = default, PlainOctants plain = default, MeshSourcePool? pool = null) =>
-        new(coord) { PlainOctants = plain, IsSmooth = true, SmoothTriangles = triangles.Count == 0 ? ArraySegment<uint>.Empty : triangles, IsUniform = uniform, MeshesAlone = true, SmoothGroups = triangles.Count == 0 ? default : groups,
+        Meshing.FaceGroups groups = default, PlainOctants plain = default, SolidParts solid = default, MeshSourcePool? pool = null) =>
+        new(coord) { PlainOctants = plain, SolidParts = solid, IsSmooth = true, SmoothTriangles = triangles.Count == 0 ? ArraySegment<uint>.Empty : triangles, IsUniform = uniform, MeshesAlone = true, SmoothGroups = triangles.Count == 0 ? default : groups,
             SmoothSkirtStart = skirtStart is { } start && start < triangles.Count ? start : null, _pool = pool };
 
     /// <summary>A blocky far-terrain chunk that knows which cells around it are air (see <see cref="BorderAir"/>).</summary>
-    internal static ChunkData Far(ChunkCoord coord, ushort[]? blocks, uint[]? borderAir, bool uniform, PlainOctants plain = default, MeshSourcePool? pool = null) =>
-        new(coord) { PlainOctants = plain, _blocks = blocks, BorderAir = borderAir, IsUniform = uniform, MeshesAlone = true, _pool = pool };
+    internal static ChunkData Far(ChunkCoord coord, ushort[]? blocks, uint[]? borderAir, bool uniform, PlainOctants plain = default, SolidParts solid = default, MeshSourcePool? pool = null) =>
+        new(coord) { PlainOctants = plain, SolidParts = solid, _blocks = blocks, BorderAir = borderAir, IsUniform = uniform, MeshesAlone = true, _pool = pool };
 
     /// <summary>Whether the chunk carries everything its mesh needs, so it does not wait for its 26 neighbors.</summary>
     public bool MeshesAlone { get; private init; }
@@ -151,6 +151,9 @@ public class ChunkData
 
     /// <summary>What a far chunk's samples already tell about its eight children.</summary>
     internal PlainOctants PlainOctants { get; private init; }
+
+    /// <summary>Where a far chunk is mostly solid; stays when what it was meshed from goes. Empty for LOD0, which keeps its blocks.</summary>
+    internal SolidParts SolidParts { get; private init; }
 
     /// <summary>Whether this is a smooth far-terrain chunk (no blocks; see <see cref="Smooth"/>).</summary>
     public bool IsSmooth { get; private init; }

@@ -187,7 +187,7 @@ public class TerrainGenerator
         }
         var air = _meshSources.TakeAir();
         RowMasks.BuildAir(cells, air);
-        return ChunkData.Far(coord, blocks, air, uniform, plain, _meshSources);
+        return ChunkData.Far(coord, blocks, air, uniform, plain, SolidParts.Of(blocks, _registry.PassesLight), _meshSources);
     }
 
     /// <summary>The edited chunks and those that hold a house.</summary>
@@ -472,9 +472,10 @@ public class TerrainGenerator
             var plain = PlainOctants.From(density, n, n, n);
             bool edited = editsAround &&
                 LodMipper.OverlayDensity(density, n, startX - step, startY - step, startZ - step, step, edits!.Edited);
+            var solid = SolidParts.OfDensity(density, n);
             bool water = _waterId != 0 && startY + 16 * step == SeaLevel;
             if (!water && !SurfaceNets.HasSurface(density))
-                return ChunkData.Smooth(coord, default, !edited && IsUniform(density, n, n, n, startY - step, step), plain: plain);
+                return ChunkData.Smooth(coord, default, !edited && IsUniform(density, n, n, n, startY - step, step), plain: plain, solid: solid);
 
             var words = _smoothWords ??= new(8192);
             var sea = _seaWords ??= [];
@@ -499,10 +500,10 @@ public class TerrainGenerator
             var (groups, skirtStart) = SurfaceNets.Build(density, words, (center, normal) =>
                 SmoothMaterial(ref biomes, startX + center.X * step, startY + center.Y * step, startZ + center.Z * step, normal.Y),
                 skirts: true, top: CollectionsMarshal.AsSpan(sea));
-            if (words.Count == 0) return ChunkData.Smooth(coord, default, plain: plain);
+            if (words.Count == 0) return ChunkData.Smooth(coord, default, plain: plain, solid: solid);
             var kept = _meshSources.TakeWords(words.Count);
             words.CopyTo(kept);
-            return ChunkData.Smooth(coord, new(kept, 0, words.Count), skirtStart: skirtStart, groups: groups, plain: plain, pool: _meshSources);
+            return ChunkData.Smooth(coord, new(kept, 0, words.Count), skirtStart: skirtStart, groups: groups, plain: plain, solid: solid, pool: _meshSources);
         }
         finally
         {

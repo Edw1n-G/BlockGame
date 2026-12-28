@@ -34,12 +34,13 @@ public sealed class SceneLight
     public Vector3 ShadowOrigin { get; set; }
     /// <summary>From this distance on the ground takes the shadows of far plants, where those of tree meshes end.</summary>
     public float FarPlantShadows { get; set; }
-    /// <summary>Lowest corner of the <see cref="EdwinCraft.Core.Terrain.LightGrid"/> relative to the viewing camera.</summary>
-    public Vector3 GridCorner { get; set; }
-    /// <summary>The player relative to the viewing camera: the grid counts up to <see cref="GridReach"/> blocks from there.</summary>
+    /// <summary>
+    /// The cubes of <see cref="LightGridTexture"/>, from near to far: the lowest corner relative to the viewing camera, and
+    /// how many blocks around the player it counts. 0 without a cube: everything is under the open sky and no lantern stands near.
+    /// </summary>
+    public Vector4[] Grids { get; } = new Vector4[1 + LightGridTexture.FarCubes];
+    /// <summary>The player relative to the viewing camera.</summary>
     public Vector3 GridCenter { get; set; }
-    /// <summary>0 without a grid: everything is under the open sky and no lantern stands near.</summary>
-    public float GridReach { get; set; }
 
     /// <summary>Share of the daylight that shade takes under a high sun and a clear sky.</summary>
     public const float DeepestShade = 0.4f;
@@ -66,7 +67,8 @@ public sealed class SceneLight
         (Daylight, SunShadow, SunDirection) = (other.Daylight, other.SunShadow, other.SunDirection);
         (ShadowCenter, ShadowRadius, ShadowOrigin, FarPlantShadows) = (other.ShadowCenter, other.ShadowRadius, other.ShadowOrigin, other.FarPlantShadows);
         (Shine, SunShine, SkyZenith) = (other.Shine, other.SunShine, other.SkyZenith);
-        (GridCorner, GridCenter, GridReach) = (other.GridCorner, other.GridCenter, other.GridReach);
+        GridCenter = other.GridCenter;
+        other.Grids.CopyTo(Grids, 0);
     }
 
     /// <summary>Sets <see cref="Carried"/> from world positions.</summary>
@@ -88,7 +90,7 @@ public sealed class SceneLight
         shader.SetUniform("uShadowRadius", ShadowRadius);
         shader.SetUniform("uShadowOrigin", ShadowOrigin);
         shader.SetUniform("uFarPlantShadows", FarPlantShadows);
-        shader.SetUniform("uLightGrid", new Vector4(GridCorner, GridReach));
+        shader.SetUniform("uLightGrid", (ReadOnlySpan<Vector4>)Grids);
         shader.SetUniform("uLightGridCenter", GridCenter);
     }
 }

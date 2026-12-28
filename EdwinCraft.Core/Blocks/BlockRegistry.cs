@@ -157,7 +157,7 @@ public class BlockRegistry : IDisposable
         _initialized = false;
         _lightEmitters = null;
         _seeThroughBlocks = null;
-        _seeThroughTable = _letsLightThrough = null;
+        _seeThroughTable = _letsLightThrough = _passesLight = null;
         _fluidTable = null;
         _ores = null;
         _tools = null;
@@ -316,6 +316,10 @@ public class BlockRegistry : IDisposable
                 .Select(id => _definitions[id].SeeThrough && ShapeOf((ushort)id) == BlockShape.Whole && !IsDoor((ushort)id))];
         }
     }
+
+    private bool[]? _passesLight;
+    /// <summary>By ID: whether light of the sky and of lanterns gets through the block's cell; air is one of those.</summary>
+    internal bool[] PassesLight => _passesLight ??= [.. Enumerable.Range(0, BlockCount).Select(id => id == 0 || IsSeeThrough((ushort)id))];
 
     private ushort[]? _doorTable;
     // By ID: the block a door turns into when used, 0 for everything that is no door.

@@ -447,14 +447,15 @@ A render pass whose things should cast shadows implements `IShadowCaster`. A sha
 
 ### 5.7 Light grid
 
-Around the player it is known how much light gets to every open cell, from the sky and from placed lanterns. That makes caves and rooms dark, and lets lanterns light trees, characters, doors, held blocks, particles and fish as they light the ground.
+It is known how much light of the sky gets to every open cell far around the player, and how much of placed lanterns close by. That makes caves, rooms and ravines under rock dark, and lets lanterns light trees, characters, doors, held blocks, particles and fish as they light the ground.
 
-- `LightGrid` (Core) is a cube of 8x8x8 chunks. Light of the sky falls straight down without loss and else loses one of 15 levels per block; lantern light always does. See-through blocks let both pass. Chunks above the cube still shade it; chunks that are not loaded count as open.
-- `LightGridTexture` lets a worker compute it anew (15 to 30 ms) when the player has moved half a chunk away from its middle or a mesh of it changed, and uploads it as one 3D texture (4 MB). Until then the last one stays.
-- `light_grid.glsl` reads it: `gridLight(place)`, then `daylightAt` for the daylight that is left and `lanternLight` for the lanterns. `DARKEST` is the brightness that every cave keeps, by day and by night. From 42 to 54 blocks around the player it fades out: beyond that every cave is as bright as the land.
+- **The rule** (`SkyLight`, Core) asks only for the terrain within 256 blocks above a place, never for the camera, so a place looks the same from everywhere. Under the open sky a place has full light. A roof darkens it, the less the higher it is (hardly any light under 60 blocks, half of it at 128, all of it from 256 on), as light comes in from the sides. From there light spreads through open cells and loses a fifteenth per block. See-through blocks let it pass.
+- **Four cubes** of 128 cells per axis lie around the player, with cells of 1, 8, 16 and 32 blocks. They count up to 54, about 480, 950 and 1,900 blocks and fade into each other; only beyond the last every cave is as bright as the land. The first (`LightGrid`) is made of blocks and also has the lanterns, which lose one of 15 levels per block. The others (`FarSkyLight`) are made of the `SolidParts` of far chunks: 64 bits that say where a chunk is mostly solid and that stay when its blocks are gone. A chunk that is not loaded, for example because nobody can see it, counts as the coarser one around it has it. Without far terrain ("LOD" off) there is only the first cube.
+- `LightGridTexture` lets a worker compute a cube anew (40 to 70 ms in the cloud container) when the player has moved half a chunk of its level away from its middle or a chunk of it changed, for far chunks every two seconds at most, and uploads it as a 3D texture (4 MB for the first, 2 MB for each other). Until then the last one stays.
+- `light_grid.glsl` reads them: `gridLight(place)`, then `daylightAt` for the daylight that is left and `lanternLight` for the lanterns. `DARKEST` is the brightness that every cave keeps, by day and by night.
 - Terrain takes only the sky from the grid. Its lantern light comes with the mesh (`BlockLight`) and so has no such limit.
 
-A new shader for things near the player includes `light_grid.glsl` next to the other lights; `SceneLight.SetOn` sets its uniforms.
+A new shader for things in the world includes `light_grid.glsl` next to the other lights; `SceneLight.SetOn` sets its uniforms.
 
 ### 5.8 HDR and glow
 

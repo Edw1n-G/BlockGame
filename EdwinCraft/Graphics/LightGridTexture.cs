@@ -1,85 +1,139 @@
+using System.Diagnostics;
 using System.Numerics;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Jobs;
 using EdwinCraft.Core.Terrain;
 using EdwinCraft.Core.Terrain.Chunks;
+using EdwinCraft.Core.Terrain.Lod;
 using EdwinCraft.Graphics.Vulkan;
 using Silk.NET.Vulkan;
 
 namespace EdwinCraft.Graphics;
 
 /// <summary>
-/// Keeps the <see cref="LightGrid"/> around the player up to date and on the graphics card, where <c>light_grid.glsl</c>
-/// reads it. A worker computes it anew when the player enters another chunk or a chunk of it changes; until that is done
-/// the last one stays. Graphics thread only, but for the job.
+/// Keeps the light around the player up to date and on the graphics card, where <c>light_grid.glsl</c> reads it: the
+/// <see cref="LightGrid"/> close by, and three cubes of <see cref="FarSkyLight"/> that reach some 500, 1,000 and
+/// 2,000 blocks.
+/// Graphics thread only, but for the jobs.
 /// </summary>
 public sealed class LightGridTexture : IDisposable
 {
-    // Every shader that includes light_grid.glsl reads it.
-    private const string ShaderName = "uLightGridCells";
-    /// <summary>How far around the player the grid counts, in blocks: to its nearest side when the player is as far from the middle as can be.</summary>
-    private const float MaxReach = LightGrid.Size / 2 - ChunkData.ChunkSize / 2 - 2;
+    /// <summary>Far cubes; the first is made of LOD1 chunks, with cells of 8 blocks, and each has cells twice as large as the one before.</summary>
+    internal const int FarCubes = 3;
 
-    private readonly Gpu _gpu;
-    private readonly GpuTexture _texture;
-    private readonly LightGrid _grid = new();
-    private ChunkCoord? _shown, _asked;
-    private bool _changed;
-    private volatile bool _working, _finished;
+    private readonly Cube[] _cubes;
 
     public LightGridTexture(Gpu gpu)
     {
-        _gpu = gpu;
-        _texture = new(gpu, Format.B4G4R4A4UnormPack16, LightGrid.Size, LightGrid.Size, Sampling.Linear, depth: LightGrid.Size);
-        gpu.SharedTextures[ShaderName] = _texture;
+        // Every shader that includes light_grid.glsl reads all of them.
+        _cubes = new Cube[1 + FarCubes];
+        var near = new LightGrid();
+        _cubes[0] = new(gpu, "uLightGridCells", Format.R5G6B5UnormPack16, near, texture => texture.WriteSlices<ushort>(near.Cells, 0, SkyLight.Size));
+        for (int i = 1; i <= FarCubes; i++)
+        {
+            var far = new FarSkyLight((byte)i);
+            _cubes[i] = new(gpu, $"uFarSkyCells{i}", Format.R8Unorm, far, texture => texture.WriteSlices<byte>(far.Cells, 0, SkyLight.Size));
+        }
     }
 
-    /// <summary>Asks for a new grid where needed and tells <paramref name="light"/> where the present one is.</summary>
+    /// <summary>Asks for new light where needed and tells <paramref name="light"/> where the present one is.</summary>
     /// <param name="changed">Chunks whose mesh changed since the last call.</param>
     /// <param name="origin">The viewing camera.</param>
     internal void Update(ChunkProvider provider, IReadOnlyList<ChunkCoord> changed, Vector3 player, in CameraOrigin origin, SceneLight light)
     {
-        if (_finished)
-        {
-            _finished = _working = false;
-            _texture.WriteSlices<ushort>(_grid.Cells, 0, LightGrid.Size);
-            _shown = _grid.Corner;
-        }
-        var corner = LightGrid.CornerAround(player);
-        int above = provider.Settings.VerticalRenderDistance;
-        foreach (var coord in changed)
-            _changed |= coord.LodLevel == 0 && coord.Y >= corner.Y && Within(coord.X - corner.X) && Within(coord.Z - corner.Z);
-        if ((_changed || _asked != corner) && !_working && provider.JobScheduler is { } jobs)
-        {
-            (_asked, _changed, _working) = (corner, false, true);
-            if (!jobs.Enqueue(new Job(this, corner, above), JobPriority.Interactive)) _working = false;
-        }
-        if (_shown is not { } shown) return;
-        const float half = LightGrid.Size / 2;
-        var middle = WorldWrap.NearestImage(new Vector3(shown.X, shown.Y, shown.Z) * ChunkData.ChunkSize + new Vector3(half), player);
-        var away = Vector3.Abs(player - middle);
-        light.GridCorner = origin.Relative(middle - new Vector3(half));
         light.GridCenter = origin.Relative(player);
-        // Less while the grid lags behind a fast player, and nothing after a jump to another place.
-        light.GridReach = Math.Clamp(half - 2 - MathF.Max(away.X, MathF.Max(away.Y, away.Z)), 0, MaxReach);
-
-        static bool Within(int difference) => (uint)WorldWrap.ChunkDelta(difference, 0) < LightGrid.Chunks;
+        for (int i = 0; i < _cubes.Length; i++) light.Grids[i] = _cubes[i].Update(provider, changed, player, origin);
     }
 
-    private sealed class Job(LightGridTexture owner, ChunkCoord corner, int above) : IJob
+    /// <summary>
+    /// One cube and its texture. A worker computes it anew when the player gets nearer to the middle of another place for
+    /// it or a chunk of it changes; until that is done the last one stays.
+    /// </summary>
+    private sealed class Cube : IDisposable
     {
-        public void Execute(JobContext context)
+        // While a world loads, far chunks come in with every frame.
+        private const double SecondsBetweenFarChanges = 2;
+
+        private readonly Gpu _gpu;
+        private readonly string _name;
+        private readonly GpuTexture _texture;
+        private readonly ILightCube _light;
+        private readonly Action<GpuTexture> _upload;
+        private ChunkCoord? _shown, _asked;
+        private bool _changed, _changedFar;
+        private long _started;
+        private volatile bool _working, _finished;
+
+        internal Cube(Gpu gpu, string name, Format format, ILightCube light, Action<GpuTexture> upload)
         {
-            owner._grid.Compute(corner, above, context.Provider.GetChunkData, context.BlockRegistry);
-            owner._finished = true;
+            (_gpu, _name, _light, _upload) = (gpu, name, light, upload);
+            _texture = new(gpu, format, SkyLight.Size, SkyLight.Size, Sampling.Linear, depth: SkyLight.Size);
+            gpu.SharedTextures[name] = _texture;
         }
 
-        public void Discard(JobContext? context) => owner._working = false;
+        /// <summary>The lowest corner relative to the viewing camera, and how far the light counts around the player.</summary>
+        internal Vector4 Update(ChunkProvider provider, IReadOnlyList<ChunkCoord> changed, Vector3 player, in CameraOrigin origin)
+        {
+            if (_finished)
+            {
+                _finished = _working = false;
+                _upload(_texture);
+                _shown = _light.Corner;
+            }
+            var corner = _light.CornerAround(player);
+            foreach (var coord in changed)
+            {
+                if (coord.LodLevel < _light.Level || !Shades(coord, corner)) continue;
+                if (coord.LodLevel == 0) _changed = true;
+                else _changedFar = true;
+            }
+            bool due = _changed || _asked != corner || _changedFar && Stopwatch.GetElapsedTime(_started).TotalSeconds > SecondsBetweenFarChanges;
+            if (due && !_working && provider.JobScheduler is { } jobs)
+            {
+                (_asked, _changed, _changedFar, _working, _started) = (corner, false, false, true, Stopwatch.GetTimestamp());
+                if (!jobs.Enqueue(new Job(this, corner), JobPriority.Interactive)) _working = false;
+            }
+            if (_shown is not { } shown) return default;
+            int chunk = LodTree.Size(_light.Level);
+            float half = _light.Blocks() / 2f, cell = 2 * half / SkyLight.Size;
+            var middle = WorldWrap.NearestImage(new Vector3(shown.X, shown.Y, shown.Z) * chunk + new Vector3(half), player);
+            var away = Vector3.Abs(player - middle);
+            // To the nearest side when the player is as far from the middle as can be. Less while the cube lags behind a
+            // fast player, and nothing after a jump to another place.
+            float reach = Math.Clamp(half - 2 * cell - MathF.Max(away.X, MathF.Max(away.Y, away.Z)), 0, half - chunk / 2f - 2 * cell);
+            return new(origin.Relative(middle - new Vector3(half)), reach);
+        }
+
+        // Whether a chunk of the cube's level or a coarser one lies in the cube or in what counts above it.
+        private bool Shades(ChunkCoord coord, ChunkCoord corner)
+        {
+            var first = LodTree.ParentOf(corner, coord.LodLevel);
+            int size = LodTree.Size(coord.LodLevel), last = _light.Blocks() / size;
+            return coord.Y >= first.Y && coord.Y <= first.Y + last + SkyLight.Range / size && Within(coord.X - first.X) && Within(coord.Z - first.Z);
+
+            bool Within(int difference) => WorldWrap.ChunkDelta(difference, coord.LodLevel) is var delta && delta >= 0 && delta <= last;
+        }
+
+        private sealed class Job(Cube owner, ChunkCoord corner) : IJob
+        {
+            public void Execute(JobContext context)
+            {
+                owner._light.Compute(corner, context.Provider.GetChunkData, context.BlockRegistry);
+                owner._finished = true;
+            }
+
+            public void Discard(JobContext? context) => owner._working = false;
+        }
+
+        public void Dispose()
+        {
+            _gpu.SharedTextures.Remove(_name);
+            _texture.Dispose();
+        }
     }
 
     public void Dispose()
     {
-        _gpu.SharedTextures.Remove(ShaderName);
-        _texture.Dispose();
+        foreach (var cube in _cubes) cube.Dispose();
     }
 }

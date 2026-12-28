@@ -57,15 +57,17 @@ public class CoarseLodMesher : BaseMesher
             {
                 uint solid = ~air[RowMasks.Index(x, y)] & RowMasks.Interior;
                 uint visible = solid & RowMasks.Toward(air, x, y, direction);
-                // Skirts: side faces of top-exposed cells at the chunk's faces and its octant borders, where a
-                // finer level may meet this one lower down; they close the crack the camera (always on the finer
-                // side) would see. A face belongs to its cell's octant, so it hides with that octant.
-                if (skirts && direction.Y == 0)
+                // Skirts: faces between two solid cells at the chunk's faces and its octant borders, where a finer
+                // level may be on the other side and have air there; without them the camera (always on the finer
+                // side) would see through the rock. A face belongs to its cell's octant, so it hides with that octant.
+                if (skirts)
                 {
                     uint border = direction.X > 0 ? (x is 7 or 15 ? RowMasks.Interior : 0)
                         : direction.X < 0 ? (x is 0 or 8 ? RowMasks.Interior : 0)
+                        : direction.Y > 0 ? (y is 7 or 15 ? RowMasks.Interior : 0)
+                        : direction.Y < 0 ? (y is 0 or 8 ? RowMasks.Interior : 0)
                         : direction.Z > 0 ? SkirtZPlus : SkirtZMinus;
-                    visible |= solid & border & air[RowMasks.Index(x, y + 1)];
+                    if (border != 0) visible |= solid & border & PartlyAir(air, x, y, direction);
                 }
                 if (visible == 0) continue;
                 var words = AppendFaces(BitOperations.PopCount(visible), words: 1);
@@ -83,6 +85,19 @@ public class CoarseLodMesher : BaseMesher
         starts[FaceGroups.Count] = (int)_faceCount;
         Groups = new FaceGroups(starts);
         AddShadowQuads(shadows, [], size: 8);
+    }
+
+    /// <summary>
+    /// Which cells next to the row (x, y) toward a direction may hold air at a finer level although they are solid here. A
+    /// cell is what the terrain is at its lowest corner, so the surface cuts through it when one of the cells after it
+    /// along the other two axes, which stand for its other corners, is air.
+    /// </summary>
+    private static uint PartlyAir(ReadOnlySpan<uint> air, int x, int y, (int X, int Y, int Z) direction)
+    {
+        if (direction.Z != 0)
+            return RowMasks.Toward(air, x + 1, y, direction) | RowMasks.Toward(air, x, y + 1, direction) | RowMasks.Toward(air, x + 1, y + 1, direction);
+        uint next = direction.X != 0 ? RowMasks.Toward(air, x, y + 1, direction) : RowMasks.Toward(air, x + 1, y, direction);
+        return next | (next | RowMasks.Toward(air, x, y, direction)) >> 1;
     }
 
     internal override MeshFormat Format => MeshFormat.FarFaces;

@@ -601,19 +601,18 @@ public class TerrainGenerator
     /// <summary>Whether there is rock at single blocks, given by a number each. See <see cref="SampleDensity"/>.</summary>
     internal bool[] SampleSolid(int count, Func<int, (float X, float Y, float Z)> blockAt)
     {
-        if (count == 0) return [];
-        // The searches for caverns and buildings ask for millions of blocks a second while the player flies.
-        var buffer = ArrayPool<float>.Shared.Rent(count * 4);
-        try
+        var solid = new bool[count];
+        // In parts: a village asks for a million blocks at once, and the pool would keep arrays of that size for every worker.
+        const int part = 1024;
+        Span<float> x = stackalloc float[part], y = stackalloc float[part], z = stackalloc float[part], density = stackalloc float[part];
+        for (int first = 0; first < count; first += part)
         {
-            Span<float> x = buffer.AsSpan(0, count), y = buffer.AsSpan(count, count), z = buffer.AsSpan(2 * count, count), density = buffer.AsSpan(3 * count, count);
-            for (int i = 0; i < count; i++) (x[i], y[i], z[i]) = blockAt(i);
-            SampleDensity(density, x, y, z);
-            var solid = new bool[count];
-            for (int i = 0; i < count; i++) solid[i] = IsSolid(density[i]);
-            return solid;
+            int length = Math.Min(part, count - first);
+            for (int i = 0; i < length; i++) (x[i], y[i], z[i]) = blockAt(first + i);
+            SampleDensity(density[..length], x[..length], y[..length], z[..length]);
+            for (int i = 0; i < length; i++) solid[first + i] = IsSolid(density[i]);
         }
-        finally { ArrayPool<float>.Shared.Return(buffer); }
+        return solid;
     }
 
     /// <summary>

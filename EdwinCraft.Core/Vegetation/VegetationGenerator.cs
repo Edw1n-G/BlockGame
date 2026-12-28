@@ -193,19 +193,29 @@ public sealed class VegetationGenerator
         }
     }
 
+    /// <summary>Asks whether there is rock at many places, a part at a time, and keeps only the answers.</summary>
     private sealed class Samples(TerrainGenerator terrain)
     {
-        private readonly List<float> _x = [], _y = [], _z = [];
-        private float[] _density = [];
+        private const int Part = 1024;
+        private readonly float[] _x = new float[Part], _y = new float[Part], _z = new float[Part], _density = new float[Part];
+        private readonly List<bool> _solid = [];
+        private int _waiting;
 
-        public void Clear() { _x.Clear(); _y.Clear(); _z.Clear(); }
-        public void Add(in TreeCandidate c, int y) { _x.Add(c.X); _y.Add(y); _z.Add(c.Z); }
-        public bool Solid(int i) => TerrainGenerator.IsSolid(_density[i]);
+        public void Clear() { _solid.Clear(); _waiting = 0; }
+        public void Add(in TreeCandidate c, int y)
+        {
+            if (_waiting == Part) Run();
+            (_x[_waiting], _y[_waiting], _z[_waiting]) = (c.X, y, c.Z);
+            _waiting++;
+        }
+        public bool Solid(int i) => _solid[i];
+
+        /// <summary>Answers what is still open. Call it after the last <see cref="Add"/>.</summary>
         public void Run()
         {
-            if (_density.Length < _x.Count) _density = new float[_x.Count];
-            terrain.SampleDensity(_density.AsSpan(0, _x.Count), System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_x),
-                System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_y), System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_z));
+            terrain.SampleDensity(_density.AsSpan(0, _waiting), _x.AsSpan(0, _waiting), _y.AsSpan(0, _waiting), _z.AsSpan(0, _waiting));
+            for (int i = 0; i < _waiting; i++) _solid.Add(TerrainGenerator.IsSolid(_density[i]));
+            _waiting = 0;
         }
     }
 }

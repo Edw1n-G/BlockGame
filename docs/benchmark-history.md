@@ -705,4 +705,16 @@ cores), no graphics unless noted; runs swing by 20 %, old and new alternately. N
 
 The bounds of the own noise tell more far chunks from ones with a surface than its samples do, so the LOD tree ends earlier.
 1,510 such chunks were checked block by block (every second one for LOD4), 827 million blocks: no surface was missed.
-The 78,525 plants are the same.
+The 78,525 plants were the same; four fewer since single places are asked from the own noise too.
+
+On the PC (Windows, RTX 5070 Ti, flight, two recordings each) loading and generating chunks went from 13.9 / 13.2 to
+8.3 / 8.1 s of CPU time and memory requests from 9.1 / 9.3 to 3.1 / 2.9 GB, but memory use rose from 1,111 / 1,060 to
+1,288 / 1,244 MB. Buffers kept for every worker were the reason, and are smaller since (not recorded on the PC again):
+
+| Kept memory (cloud) | Before | After |
+|---|---:|---:|
+| Noise buffers of one worker that made chunks of LOD0 to 8 (KB) | 2,723 | 1,034 |
+| .NET heap with the default view loaded, 4 workers (MB) | 178 | 161 |
+
+The searches for buildings and plants now ask for 1,024 places at a time, so that no array of a whole village
+(a million places) stays in the pool. Loading takes as long as before.

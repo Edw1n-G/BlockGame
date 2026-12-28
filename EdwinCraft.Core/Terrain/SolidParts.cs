@@ -59,9 +59,9 @@ public readonly record struct SolidParts(ulong Bits)
 
     /// <summary>
     /// The parts of a chunk that need not be loaded itself: the nearest loaded far chunk around it tells, however coarse.
-    /// Where there is none, nothing is known to be solid.
+    /// Null where there is none.
     /// </summary>
-    public static SolidParts Find(ChunkCoord coord, Func<ChunkCoord, ChunkData?> chunk)
+    public static SolidParts? Find(ChunkCoord coord, Func<ChunkCoord, ChunkData?> chunk)
     {
         for (int level = Math.Max(1, (int)coord.LodLevel); level <= Settings.GameSettings.MaxLodLevels; level++)
         {
@@ -74,6 +74,6 @@ public readonly record struct SolidParts(ulong Bits)
             }
             return parts;
         }
-        return default;
+        return null;
     }
 }

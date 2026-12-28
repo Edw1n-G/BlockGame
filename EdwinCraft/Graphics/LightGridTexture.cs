@@ -12,8 +12,8 @@ namespace EdwinCraft.Graphics;
 
 /// <summary>
 /// Keeps the light around the player up to date and on the graphics card, where <c>light_grid.glsl</c> reads it: the
-/// <see cref="LightGrid"/> close by, and three cubes of <see cref="FarSkyLight"/> that reach some 500, 1,000 and
-/// 2,000 blocks.
+/// <see cref="LightGrid"/> close by, and three cubes of <see cref="FarSkyLight"/> that reach some 220, 700 and
+/// 1,650 blocks.
 /// Graphics thread only, but for the jobs.
 /// </summary>
 public sealed class LightGridTexture : IDisposable
@@ -27,11 +27,12 @@ public sealed class LightGridTexture : IDisposable
     {
         // Every shader that includes light_grid.glsl reads all of them.
         _cubes = new Cube[1 + FarCubes];
-        var near = new LightGrid();
+        var fars = Enumerable.Range(1, FarCubes).Select(i => new FarSkyLight((byte)i)).ToArray();
+        var near = new LightGrid(fars[0]);
         _cubes[0] = new(gpu, "uLightGridCells", Format.R5G6B5UnormPack16, near, texture => texture.WriteSlices<ushort>(near.Cells, 0, SkyLight.Size));
         for (int i = 1; i <= FarCubes; i++)
         {
-            var far = new FarSkyLight((byte)i);
+            var far = fars[i - 1];
             _cubes[i] = new(gpu, $"uFarSkyCells{i}", Format.R8Unorm, far, texture => texture.WriteSlices<byte>(far.Cells, 0, SkyLight.Size));
         }
     }
@@ -42,6 +43,8 @@ public sealed class LightGridTexture : IDisposable
     internal void Update(ChunkProvider provider, IReadOnlyList<ChunkCoord> changed, Vector3 player, in CameraOrigin origin, SceneLight light)
     {
         light.GridCenter = origin.Relative(player);
+        // The near cube takes the light from the sides from the first far one.
+        if (_cubes[1].HasNews) _cubes[0].Renew();
         for (int i = 0; i < _cubes.Length; i++) light.Grids[i] = _cubes[i].Update(provider, changed, player, origin);
     }
 
@@ -71,6 +74,12 @@ public sealed class LightGridTexture : IDisposable
             gpu.SharedTextures[name] = _texture;
         }
 
+        /// <summary>Whether the next <see cref="Update"/> shows something new.</summary>
+        internal bool HasNews => _finished;
+
+        /// <summary>Has the cube computed anew with the next <see cref="Update"/>.</summary>
+        internal void Renew() => _changed = true;
+
         /// <summary>The lowest corner relative to the viewing camera, and how far the light counts around the player.</summary>
         internal Vector4 Update(ChunkProvider provider, IReadOnlyList<ChunkCoord> changed, Vector3 player, in CameraOrigin origin)
         {
@@ -95,12 +104,13 @@ public sealed class LightGridTexture : IDisposable
             }
             if (_shown is not { } shown) return default;
             int chunk = LodTree.Size(_light.Level);
-            float half = _light.Blocks() / 2f, cell = 2 * half / SkyLight.Size;
+            // Far cubes know only within this distance of their sides how far one sees from a place.
+            float half = _light.Blocks() / 2f, edge = 2 * _light.Blocks() / SkyLight.Size + (_light.Level > 0 ? SkyLight.Range : 0);
             var middle = WorldWrap.NearestImage(new Vector3(shown.X, shown.Y, shown.Z) * chunk + new Vector3(half), player);
             var away = Vector3.Abs(player - middle);
             // To the nearest side when the player is as far from the middle as can be. Less while the cube lags behind a
             // fast player, and nothing after a jump to another place.
-            float reach = Math.Clamp(half - 2 * cell - MathF.Max(away.X, MathF.Max(away.Y, away.Z)), 0, half - chunk / 2f - 2 * cell);
+            float reach = Math.Clamp(half - edge - MathF.Max(away.X, MathF.Max(away.Y, away.Z)), 0, half - chunk / 2f - edge);
             return new(origin.Relative(middle - new Vector3(half)), reach);
         }
 

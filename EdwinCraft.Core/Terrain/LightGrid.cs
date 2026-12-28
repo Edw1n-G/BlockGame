@@ -1,5 +1,6 @@
 using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Common;
+using EdwinCraft.Core.Terrain.Lod;
 
 namespace EdwinCraft.Core.Terrain;
 
@@ -7,7 +8,8 @@ namespace EdwinCraft.Core.Terrain;
 /// How much light gets to each block of a cube of chunks around the player: from the sky (<see cref="SkyLight"/>), which
 /// makes caves dark, and from placed lanterns, whose light loses one level per block on its way through open cells.
 /// </summary>
-public sealed class LightGrid : ILightCube
+/// <param name="far">Knows how much light comes in from the sides, for which this cube is too small; made of LOD1 chunks. Null for none.</param>
+public sealed class LightGrid(FarSkyLight? far = null) : ILightCube
 {
     private const int Size = SkyLight.Size, MaxLamp = BlockRegistry.MaxLight;
 
@@ -46,9 +48,15 @@ public sealed class LightGrid : ILightCube
         {
             var coord = new ChunkCoord(corner.X + cx, corner.Y + cy, corner.Z + cz, 0);
             if (chunk(coord) is { } data) Add(data.ReadBlocks(_blocks), cx * size, cy * size, cz * size, passes, emission);
-            else Add(SolidParts.Find(coord, chunk), cx * size, cy * size, cz * size);
+            else Add(SolidParts.Find(coord, chunk) ?? default, cx * size, cy * size, cz * size);
         }
         SpreadLamps();
+        if (far is not null)
+        {
+            int scale = LodTree.Size(far.Level) / SolidParts.Count, count = Size / scale + 2;
+            var sides = new byte[count * count * count];
+            if (far.CopyAround(corner, count, sides)) _sky.LightSides(sides, scale);
+        }
         _sky.Spread();
         for (int i = 0; i < Cells.Length; i++)
             Cells[i] = _sky.Open[i] == 0 ? (ushort)0 : (ushort)(_lamps[i] << 12 | _sky.Levels[i] << 5 | 31);

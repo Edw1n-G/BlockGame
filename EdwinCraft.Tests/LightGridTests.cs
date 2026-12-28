@@ -85,25 +85,51 @@ public class LightGridTests : EngineTestBase
     }
 
     /// <summary>The chunks of all levels as they are loaded around a player: full resolution only close by.</summary>
-    private Func<ChunkCoord, ChunkData?> LoadedAround(Vector3 player, int chunks) => coord =>
+    private Func<ChunkCoord, ChunkData?> LoadedAround(Vector3 player, int chunks, Func<int, int, int, bool>? solid = null) => coord =>
     {
         int step = 1 << coord.LodLevel, size = 16 * step;
         var middle = new Vector3(coord.X, coord.Y, coord.Z) * size + new Vector3(size / 2f);
         if (coord.LodLevel == 0 && Vector3.Distance(middle, player) > chunks * 16) return null;
         var blocks = new ushort[ChunkData.BlockCount];
         for (int i = 0; i < blocks.Length; i++)
-            if (Rock(coord.X * size + (i >> 8) * step, coord.Y * size + (i >> 4 & 15) * step, coord.Z * size + (i & 15) * step)) blocks[i] = Stone;
+            if ((solid ?? Rock)(coord.X * size + (i >> 8) * step, coord.Y * size + (i >> 4 & 15) * step, coord.Z * size + (i & 15) * step)) blocks[i] = Stone;
         return coord.LodLevel == 0 ? new ChunkData(coord, blocks)
             : ChunkData.Far(coord, null, null, uniform: false, solid: SolidParts.Of(blocks, Session.BlockRegistry.PassesLight));
     };
+
+    private (LightGrid Near, FarSkyLight Far) LightAround(Vector3 player, Func<int, int, int, bool>? solid = null)
+    {
+        var far = new FarSkyLight(1);
+        far.Compute(far.CornerAround(player), LoadedAround(player, 0, solid), Session.BlockRegistry);
+        var near = new LightGrid(far);
+        near.Compute(near.CornerAround(player), LoadedAround(player, 30, solid), Session.BlockRegistry);
+        return (near, far);
+    }
+
+    [Fact]
+    public void AnOpenOverhangIsMuchLighterThanAClosedCave()
+    {
+        // A roof 50 blocks above the ground, open or with walls all around; and a tunnel under the open one.
+        static bool Overhang(int x, int y, int z) => y < 0 && !(y is > -6 and < -1 && Math.Abs(z) < 3) || y is >= 50 and < 80 && Math.Abs(x) < 60 && Math.Abs(z) < 60;
+        static bool Cave(int x, int y, int z) => Overhang(x, y, z) || y is >= 0 and < 80 && Math.Abs(x) < 60 && Math.Abs(z) < 60 && (Math.Abs(x) > 40 || Math.Abs(z) > 40);
+        var (open, openFar) = LightAround(new(0, 20, 0), Overhang);
+        var (closed, closedFar) = LightAround(new(0, 20, 0), Cave);
+        // The shader squares light: at least a quarter of full daylight against at most a twenty-fifth.
+        const int bright = SkyLight.Full / 2, dark = SkyLight.Full / 5;
+        Assert.InRange(LightAt(open, 0, 2, 0), bright, SkyLight.Full);
+        Assert.InRange(LightAt(closed, 0, 2, 0), 0, dark);
+        Assert.InRange(LightAt(open, 0, -4, 0), 0, dark);
+        int middle = SkyLight.Index(-openFar.Corner.X * 4, 1 - openFar.Corner.Y * 4, -openFar.Corner.Z * 4);
+        Assert.InRange(openFar.Cells[middle] / 4, bright, SkyLight.Full);
+        Assert.InRange(closedFar.Cells[middle] / 4, 0, dark);
+    }
 
     [Fact]
     public void APlaceIsAsLightFromAnywhere()
     {
         Vector3 one = new(-20, 30, 10), other = new(25, 40, -30);
-        var (a, b) = (new LightGrid(), new LightGrid());
-        a.Compute(a.CornerAround(one), LoadedAround(one, 30), Session.BlockRegistry);
-        b.Compute(b.CornerAround(other), LoadedAround(other, 30), Session.BlockRegistry);
+        var (a, _) = LightAround(one);
+        var (b, _) = LightAround(other);
         var seen = new HashSet<int>();
         for (int x = -30; x < 30; x += 3)
         for (int y = -12; y < 90; y += 3)
@@ -123,10 +149,7 @@ public class LightGridTests : EngineTestBase
     public void FarLightGoesOnWhereTheNearOneEnds()
     {
         Vector3 player = new(0, 40, 0);
-        var near = new LightGrid();
-        near.Compute(near.CornerAround(player), LoadedAround(player, 30), Session.BlockRegistry);
-        var far = new FarSkyLight(1);
-        far.Compute(far.CornerAround(player), LoadedAround(player, 0), Session.BlockRegistry);
+        var (near, far) = LightAround(player);
         double difference = 0;
         int count = 0;
         for (int x = -44; x < 48; x += 8)
@@ -166,12 +189,12 @@ public class LightGridTests : EngineTestBase
         for (int i = 0; i < blocks.Length; i++) if ((i >> 4 & 15) >= 8) blocks[i] = Stone;
         var data = ChunkData.Far(new ChunkCoord(-1, 0, 0, 2), null, null, uniform: false, solid: SolidParts.Of(blocks, Session.BlockRegistry.PassesLight));
         ChunkData? Chunk(ChunkCoord coord) => coord == data.Coord ? data : null;
-        var own = SolidParts.Find(data.Coord, Chunk);
+        var own = SolidParts.Find(data.Coord, Chunk)!.Value;
         Assert.True(own[0, 2, 3] && !own[0, 1, 3]);
-        Assert.Equal(ulong.MaxValue, SolidParts.Find(new ChunkCoord(-1, 1, 1, 1), Chunk).Bits);
-        Assert.Equal(0ul, SolidParts.Find(new ChunkCoord(-4, 1, 0, 0), Chunk).Bits);
-        Assert.Equal(ulong.MaxValue, SolidParts.Find(new ChunkCoord(-4, 2, 0, 0), Chunk).Bits);
-        Assert.Equal(0ul, SolidParts.Find(new ChunkCoord(4, 2, 0, 0), Chunk).Bits); // Nothing is known there.
+        Assert.Equal(ulong.MaxValue, SolidParts.Find(new ChunkCoord(-1, 1, 1, 1), Chunk)!.Value.Bits);
+        Assert.Equal(0ul, SolidParts.Find(new ChunkCoord(-4, 1, 0, 0), Chunk)!.Value.Bits);
+        Assert.Equal(ulong.MaxValue, SolidParts.Find(new ChunkCoord(-4, 2, 0, 0), Chunk)!.Value.Bits);
+        Assert.Null(SolidParts.Find(new ChunkCoord(4, 2, 0, 0), Chunk));
     }
 
     [Theory]

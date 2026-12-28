@@ -11,6 +11,12 @@ namespace EdwinCraft.Tests;
 public static class TestHelpers
 {
     /// <summary>
+    /// A world graph with low ground and a sea around the origin, for tests that need a certain place or a coast.
+    /// <see cref="EdwinCraft.Core.Settings.GameSettings.DefaultWorldtype"/> may change at any time.
+    /// </summary>
+    public const string SeaWorld = EdwinCraft.Benchmarks.Workloads.WorkloadCatalog.NodeTree;
+
+    /// <summary>
     /// Polls <paramref name="condition"/> until it is true or the timeout elapses. Use this instead of
     /// <c>Thread.Sleep</c> when waiting for worker threads: it returns as soon as the work is done and
     /// is cancelled by xUnit v3 when the test run is aborted.

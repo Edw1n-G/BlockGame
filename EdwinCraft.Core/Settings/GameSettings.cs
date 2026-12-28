@@ -59,7 +59,7 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     // World generation
     public int Seed { get; set; } = 1;
     /// <summary>The built-in world graph (encoded FastNoise2 node tree).</summary>
-    public const string DefaultWorldtype = "HAkM@BpkEJFgIECKabRDsb@BPwQKBhDsUTi+GI/C9T0UAhYCFwkNCQg@ADwQAQD4XoUPwt7FC4/BAOPwnW8BAocCS4AAQ@BklCQs@BlRBCPwvU9GGZmJsAgAg@ADgC@BCiQIzczMPgkJ@BPkIQH4XrPhjNzEw/DBIkCM3MzD4JCQ@ADBCCAE@BQzczMvhg@B/JAL/CwAL7FE4PgwLAACAPwQ=";
+    public const string DefaultWorldtype = "FQkECG8SgzoLAADIwwQCHAkM@BpkEJFgIECKabRDsLAAC8QRs@B/BAoGEOxROL4Yj8L1PRQCFgIXCQ0JC@BPBABAPhehQ/C3sULj8EAwrXozsEChwJLgAB@BCSUJCw@ACVEEI/C9T0YZmYmwCAC@BOAI@BKJAjNzMw+CQk@B+QhAfhes+GM3MTD8MEiQIzczMPgkJ@BMEIIAQ@ABDNzMy+G@BD8kAv8MAAvsUTg+DAsAAIA/DA==";
     public string Worldtype { get; set; } = DefaultWorldtype;
     /// <summary>
     /// Chunks from the origin to the border. The default makes a planet 16 km around, so the far side is just past the

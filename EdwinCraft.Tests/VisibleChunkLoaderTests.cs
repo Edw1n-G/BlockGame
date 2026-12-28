@@ -146,12 +146,12 @@ public class VisibleChunkLoaderTests
     [Fact]
     public async Task InACavernTheSurfaceLoadsOnceThePlayerDigsUp()
     {
-        using var session = new EngineSession(new GameSettings { RenderDistance = 6, VerticalRenderDistance = 6 }, startScheduler: true);
+        using var session = new EngineSession(new GameSettings { Worldtype = TestHelpers.SeaWorld, RenderDistance = 6, VerticalRenderDistance = 6 }, startScheduler: true);
         var provider = session.ChunkProvider;
         var loader = new VisibleChunkLoader(provider, provider, session.BlockRegistry.ViewTable());
         var player = new TestChunkFocus();
         var requestor = new ChunkRequestor(player, loader, session.Settings);
-        // In a cavern of seed 1, 40 blocks below the ground.
+        // In a cavern of seed 1 in this world, 40 blocks below the ground.
         loader.LookFrom(659, -37, -297);
         player.MoveTo(ChunkData.WorldToChunkCoord(659, -37, -297));
         try

@@ -202,9 +202,7 @@ public class StructureTests
         var site = Sites(session).First(s => s.Structure.Definition is { Decay: 0, Landmark: false } && s.SizeX > 7);
         for (int level = 1; level <= 3; level++)
         {
-            int size = 16 << level;
-            var node = new ChunkCoord(Math.DivRem(site.X, size).Quotient - (site.X < 0 ? 1 : 0), site.FloorY / size,
-                Math.DivRem(site.Z, size).Quotient - (site.Z < 0 ? 1 : 0), (byte)level);
+            var node = new ChunkCoord(site.X >> 4 + level, site.FloorY >> 4 + level, site.Z >> 4 + level, (byte)level);
             Assert.True(session.TerrainGenerator.Structures!.AnyWithin(node));
             Assert.NotEqual(bare.TerrainGenerator.GenerateChunk(node).Blocks, session.TerrainGenerator.GenerateChunk(node).Blocks);
         }

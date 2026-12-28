@@ -184,7 +184,7 @@ public class VillageLifeTests
     [Fact]
     public void FieldsOfRealVillagesHavePeopleWhoReapThem()
     {
-        using var session = new EngineSession(new GameSettings { Seed = 1, Trees = false });
+        using var session = new EngineSession(new GameSettings { Seed = 1, Worldtype = TestHelpers.SeaWorld, Trees = false });
         var (terrain, registry) = (session.TerrainGenerator, session.BlockRegistry);
         var chunks = new Dictionary<ChunkCoord, ChunkData>();
         var placed = new Dictionary<(int, int, int), ushort>();

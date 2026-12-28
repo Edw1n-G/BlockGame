@@ -7,7 +7,7 @@ namespace EdwinCraft.Core.Terrain.Generation.Noise;
 public class NoiseCalculator : IDisposable
 {
     private volatile FastNoise? _Node;
-    // Computes the same as the node, but only what is needed; null when the tree is not built like the default one.
+    // Computes the same as the node, but only what is needed; null when the tree is not built like the one it is made for.
     private volatile TerrainNoise? _terrain;
     // Replaced nodes stay alive until disposal because worker threads may still be sampling them.
     private readonly List<FastNoise> _retired = new();

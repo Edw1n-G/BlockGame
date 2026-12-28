@@ -3,7 +3,7 @@ using EdwinCraft.Core.Terrain.Generation.Noise;
 
 namespace EdwinCraft.Tests;
 
-/// <summary>The engine's own density of the built-in world graph against FastNoise2, which defines it.</summary>
+/// <summary>The engine's own density of the graph it is made for against FastNoise2, which defines it.</summary>
 public class TerrainNoiseTests
 {
     private const int Size = 18, Count = Size * Size * Size;
@@ -19,7 +19,7 @@ public class TerrainNoiseTests
     public void AgreesWithFastNoise(int x, int y, int z, int step)
     {
         float[] own = Fill(x, y, z, step, DensityUse.Exact), native = new float[Count];
-        using var node = FastNoise.FromEncodedNodeTree(GameSettings.DefaultWorldtype)!;
+        using var node = FastNoise.FromEncodedNodeTree(TestHelpers.SeaWorld)!;
         node.GenUniformGrid3D(native, x, y, z, Size, Size, Size, step, step, step, 1);
         // Where two points are equally near, FastNoise2 itself chooses another one with SSE or AVX2 than with AVX-512.
         int different = Enumerable.Range(0, Count).Count(i => !(MathF.Abs(native[i] - own[i]) <= 0.01f));
@@ -44,7 +44,7 @@ public class TerrainNoiseTests
     [Fact]
     public void LeavesOtherGraphsToFastNoise() => Assert.Null(TerrainNoise.TryCreate("not a graph"));
 
-    // The built-in graph without the text's own shortening, so that single numbers can be changed like the Node Editor does.
+    // The same graph without the text's own shortening, so that single numbers can be changed like the Node Editor does.
     private const string Plain =
         "HAkMAAAApkEJFgIECKabRDsbAAAAPwQKBhDsUTi+GI/C9T0UAhYCFwkNCQgAAADwQAQD4XoUPwt7FC4/BAOPwnW8BAocCS4AAQAAAAklCQsAAAAlRBCPwvU9" +
         "GGZmJsAgAgAAADgCAAAACiQIzczMPgkJAAAAPkIQH4XrPhjNzEw/DBIkCM3MzD4JCQAAADBCCAEAAAAQzczMvhgAAAA/JAL/CwAL7FE4PgwLAACAPwQ=";
@@ -79,18 +79,18 @@ public class TerrainNoiseTests
         }
     }
 
-    /// <summary>Falling back to FastNoise2 is only for edited graphs: the built-in one fits on every level.</summary>
+    /// <summary>Falling back to FastNoise2 is only for other graphs: this one fits on every level.</summary>
     [Fact]
-    public void TheBuiltInGraphFitsOnEveryLevel()
+    public void ItsGraphFitsOnEveryLevel()
     {
-        var noise = TerrainNoise.TryCreate(GameSettings.DefaultWorldtype)!;
+        var noise = TerrainNoise.TryCreate(TestHelpers.SeaWorld)!;
         for (int step = 1; step <= 256; step *= 2) Assert.True(noise.Fits(new(0, 0, 0, Size + 1, Size + 1, Size + 1, step)));
     }
 
     private static float[] Fill(int x, int y, int z, int step, DensityUse use)
     {
         var field = new float[Count];
-        TerrainNoise.TryCreate(GameSettings.DefaultWorldtype)!.Fill(field, new(x, y, z, Size, Size, Size, step), 1, use);
+        TerrainNoise.TryCreate(TestHelpers.SeaWorld)!.Fill(field, new(x, y, z, Size, Size, Size, step), 1, use);
         return field;
     }
 }

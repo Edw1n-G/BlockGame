@@ -19,7 +19,8 @@ internal enum DensityUse
 }
 
 /// <summary>
-/// The density of the built-in world graph, worked out only as far as it is needed. The graph is the lower of two parts:
+/// The density of the world graph with the sea (the default one before the current), worked out only as far as it is needed.
+/// The graph is the lower of two parts:
 /// plateaus that follow the height, and walls between large cells (twice, once turned) with a little roughness.
 /// FastNoise2 computes all of it for every sample; here most samples are settled by the first walls.
 /// </summary>

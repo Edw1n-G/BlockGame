@@ -202,7 +202,7 @@ public class LightGridTests : EngineTestBase
     [InlineData(5)] // smooth
     public void FarChunksOfTheWorldKnowWhereTheyAreSolid(byte level)
     {
-        var settings = new GameSettings { Seed = 1 };
+        var settings = new GameSettings { Seed = 1, Worldtype = TestHelpers.SeaWorld };
         var generator = new TerrainGenerator(new NoiseCalculator(settings), settings, Session.BlockRegistry);
         SolidParts Parts(ChunkCoord coord) => (coord.LodLevel >= GameSettings.FirstSmoothLodLevel ? generator.GenerateSmoothChunk(coord) : generator.GenerateChunk(coord)).SolidParts;
         int same = 0, solid = 0, count = 0;

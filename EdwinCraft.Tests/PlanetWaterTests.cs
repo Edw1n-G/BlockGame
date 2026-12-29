@@ -130,6 +130,22 @@ public sealed class PlanetWaterTests : IClassFixture<PlanetClimateTests.Planet>,
     }
 
     [Fact]
+    public void RiversAtTheHeightOfTheSeaAreWaterFromFarAwayToo()
+    {
+        int seen = 0;
+        foreach (int point in Points.Where(p => _atlas.IsRiver(p) && _atlas.LevelAt(p) < 0.8f && _atlas.Discharge(p) > 300))
+        {
+            var (px, pz) = _atlas.Grid.Block(point);
+            (px, pz) = (px & -2, pz & -2);
+            if (Generator.WaterAt(px, pz) != TerrainGenerator.SeaLevel) continue;
+            var chunk = Generator.GenerateChunk(ChunkData.WorldToChunkCoord(px >> 1, -1, pz >> 1, 1));
+            Assert.Equal(_water, chunk.GetBlock((px & 31) / 2, 15, (pz & 31) / 2));
+            seen++;
+        }
+        Assert.True(seen > 3, seen.ToString());
+    }
+
+    [Fact]
     public void NothingGrowsInTheWater()
     {
         var generator = new VegetationGenerator(Generator, TreeSpecies.LoadAll());

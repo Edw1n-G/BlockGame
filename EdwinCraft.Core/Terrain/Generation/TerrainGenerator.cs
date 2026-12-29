@@ -398,7 +398,7 @@ public class TerrainGenerator
                 {
                     int x = BitOperations.TrailingZeroCount(left);
                     int standing = water.IsEmpty ? PlanetWater.None : water[z * size + x];
-                    blocks[(x * size + y) * size + z] = standing <= SeaLevel ? TopBlock(GroundOf(grounds, x), startX + x * step, globalY, startZ + z * step)
+                    blocks[(x * size + y) * size + z] = standing == PlanetWater.None ? TopBlock(GroundOf(grounds, x), startX + x * step, globalY, startZ + z * step)
                         : step > 1 ? _waterId
                         : _sandId != 0 && standing - globalY <= SandyBed ? _sandId : _dirtId;
                 }

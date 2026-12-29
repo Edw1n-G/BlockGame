@@ -51,6 +51,12 @@ public class Renderer : IDisposable
 
     /// <summary>Rain strength in [0, 1]; darkens the sky and the terrain light.</summary>
     public float RainIntensity { get; set; }
+    /// <summary>Whether the sky draws its own clouds; false on a planet, whose clouds hang at a real height (<see cref="Passes.CloudPass"/>).</summary>
+    public bool FlatClouds { get; set; } = true;
+    /// <summary>What hides the distance; null for a clear view.</summary>
+    public Haze? Haze { get; set; }
+    /// <summary>How far terrain is drawn, in blocks; 0 before the first picture.</summary>
+    public float ViewEnd { get; private set; }
     /// <summary>How much full rain darkens sky and light.</summary>
     public const float RainDarkening = 0.35f;
     /// <summary>Light of a lightning flash in [0, 1]; brightens the sky and the terrain light.</summary>
@@ -232,7 +238,8 @@ public class Renderer : IDisposable
         FarTerrain?.RefreshTree();
         // The LOD tree loads terrain up to its view distance.
         float terrainEnd = Math.Max(FarTerrain?.Tree.ViewDistance ?? 0, FogEndFor(settings.RenderDistance));
-        _activeShader.FogEnd = CameraInLava ? InLavaFogEnd : CameraInWater ? UnderwaterFogEnd : !settings.Fog ? 0 : terrainEnd;
+        _activeShader.FogEnd = CameraInLava ? InLavaFogEnd : CameraInWater ? UnderwaterFogEnd : !settings.Fog ? 0 : Math.Min(Haze?.End ?? terrainEnd, terrainEnd);
+        ViewEnd = terrainEnd;
         // Depth must reach the whole loaded terrain (far LOD levels reach thousands of blocks).
         float far = FarPlaneFor(terrainEnd);
         _camera.farPlane = far;
@@ -244,6 +251,8 @@ public class Renderer : IDisposable
         Frustum frustum = _activeShader.Use(_camera, ViewCamera);
         float time = TimeOfDay ?? 0.5f;
         var zenith = System.Numerics.Vector3.Lerp(DayCycle.ZenithColor(time) * (1 - RainDarkening * Math.Clamp(RainIntensity, 0, 1)), LightningSky, 0.5f * Lightning);
+        // Inside a cloud the sky above is as white as the land.
+        if (Haze is { } haze) zenith = System.Numerics.Vector3.Lerp(Grayed(zenith, haze.Gray), _activeShader.FogColor, haze.InCloud);
         // Seen from inside a fluid nothing mirrors the sky.
         _light.Shine = settings.Shine && !CameraInWater && !CameraInLava;
         _light.SunShine = SceneLight.SunShineAt(time, RainIntensity);
@@ -251,7 +260,7 @@ public class Renderer : IDisposable
         _light.SkyZenith = zenith;
         if (settings.SkyGradient && _sky != null && !CameraInWater && !CameraInLava)
         {
-            float cover = settings.Clouds ? Clouds.Cover(RainIntensity) : 0;
+            float cover = settings.Clouds && FlatClouds ? Clouds.Cover(RainIntensity) : 0;
             var cloudColor = System.Numerics.Vector3.Lerp(_activeShader.FogColor, System.Numerics.Vector3.One * _light.Daylight, 0.7f);
             using var skyPart = _gpu.Measure("Sky");
             _sky.Angle = DayCycle.SkyAngle(time);
@@ -425,6 +434,10 @@ public class Renderer : IDisposable
     /// <summary>Visibility inside lava in blocks.</summary>
     public const float InLavaFogEnd = 3f;
 
+    // The same brightness without the color.
+    private static System.Numerics.Vector3 Grayed(System.Numerics.Vector3 color, float part) =>
+        System.Numerics.Vector3.Lerp(color, new(0.3f * color.X + 0.5f * color.Y + 0.2f * color.Z), part);
+
     public void Clear()
     {
         var sky = TimeOfDay is { } time ? DayCycle.SkyColor(time) : DayCycle.DaySky;
@@ -432,6 +445,7 @@ public class Renderer : IDisposable
         if (CameraInWater) sky = UnderwaterColor * daylight;
         float overcast = CameraInLava ? 1 : 1 - RainDarkening * Math.Clamp(RainIntensity, 0, 1);
         if (CameraInLava) sky = InLavaColor;
+        else if (!CameraInWater && Haze is { } haze) sky = System.Numerics.Vector3.Lerp(Grayed(sky, haze.Gray), new(0.86f * daylight), haze.InCloud);
         sky *= overcast;
         daylight *= overcast;
         if (Lightning > 0 && !CameraInLava && !CameraInWater)

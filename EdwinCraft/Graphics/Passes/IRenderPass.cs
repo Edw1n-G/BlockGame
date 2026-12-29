@@ -28,6 +28,8 @@ public static class PassOrder
     public const int Fireflies = 300;
     public const int Characters = 400;
     public const int CarriedBlocks = 410;
+    /// <summary>See-through, so after everything solid that they can hide.</summary>
+    public const int Clouds = 500;
     public const int Hand = 900;
 }
 

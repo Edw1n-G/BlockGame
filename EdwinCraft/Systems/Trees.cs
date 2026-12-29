@@ -29,7 +29,7 @@ public sealed class Trees : IGameFeature, IAimTarget
         if (!game.Settings.Trees || !game.Settings.NaturalTrees) return null;
         var trees = new Trees(game.Gpu, game.Engine, game.Player, game.Renderer, game.Particles, game.Multiplayer != null)
         {
-            RainIntensity = () => game.Clock.RainIntensity,
+            RainIntensity = () => game.Weather.RainAt(game.ViewPosition),
             PlaySound = game.PlaySound
         };
         if (game.Multiplayer is { } server) trees.Connect(server);

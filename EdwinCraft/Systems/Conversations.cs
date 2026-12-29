@@ -3,6 +3,7 @@ using EdwinCraft.Core.Characters;
 using EdwinCraft.Core.Content;
 using EdwinCraft.Core.Entities;
 using EdwinCraft.Core.Player;
+using EdwinCraft.Core.Terrain.Planet;
 using EdwinCraft.Graphics.UI;
 using EdwinCraft.Graphics.UI.Pages;
 
@@ -20,10 +21,19 @@ public sealed class Conversations : IGameFeature
     public static IGameSystem? Create(GameWorld game)
     {
         var conversations = new Conversations(game.Registry, () => game.IsNight, () => game.IsRaining,
-            () => (long)(game.Clock.WeatherSeconds / game.Clock.DayLengthSeconds), game.SaveFolder);
+            () => (long)(game.Clock.WeatherSeconds / game.Clock.DayLengthSeconds), game.SaveFolder)
+        {
+            ForecastHere = () => game.Weather.Next(game.Player.Camera.Position, ForeseenSeconds)
+        };
         conversations.Opened += game.Host.Pause;
         return conversations;
     }
+
+    /// <summary>People see rain coming about so long before it arrives.</summary>
+    private const double ForeseenSeconds = 600;
+
+    /// <summary>The next rain where the player is; residents speak of it.</summary>
+    public Func<Forecast?>? ForecastHere { get; init; }
 
     public bool HasMenu => Open != null;
 
@@ -74,7 +84,7 @@ public sealed class Conversations : IGameFeature
     }
 
     private string? Say(Entity entity) => SmallTalk.Pick(entity.Animator.Model, entity.Health < Npc.MaxHealth, _isNight(), _isRaining(),
-        UiText.All.ContainsKey, _random, _last);
+        UiText.All.ContainsKey, _random, _last, ForecastHere?.Invoke()?.From);
 
     private void Start(Entity entity)
     {

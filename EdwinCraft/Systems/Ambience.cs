@@ -21,7 +21,7 @@ public sealed class Ambience : IGameFeature
     public static int Order => 240;
 
     public static IGameSystem? Create(GameWorld game) => SoundPlayer.TryCreate() is { } sound
-        ? new Ambience(sound, game.Settings, game.World, game.Registry, game.Player, game.Clock, game.Biomes) : null;
+        ? new Ambience(sound, game.Settings, game.World, game.Registry, game.Player, game.Clock, game.Weather, game.Biomes) : null;
 
     private readonly SoundPlayer _sound;
     private readonly GameSettings _settings;
@@ -29,6 +29,7 @@ public sealed class Ambience : IGameFeature
     private readonly BlockRegistry _registry;
     private readonly PlayerCharacter _player;
     private readonly WorldClock _clock;
+    private readonly LocalWeather _weather;
     private readonly BiomeMap _biomes;
     private readonly Footsteps _footsteps = new();
     private readonly JumpSounds _jumps = new();
@@ -39,7 +40,7 @@ public sealed class Ambience : IGameFeature
     private float _seconds;
 
     /// <param name="biomes">Decides whether a shower is rain, snow or neither.</param>
-    public Ambience(SoundPlayer sound, GameSettings settings, World world, BlockRegistry registry, PlayerCharacter player, WorldClock clock,
+    public Ambience(SoundPlayer sound, GameSettings settings, World world, BlockRegistry registry, PlayerCharacter player, WorldClock clock, LocalWeather weather,
         BiomeMap biomes)
     {
         _biomes = biomes;
@@ -49,6 +50,7 @@ public sealed class Ambience : IGameFeature
         _registry = registry;
         _player = player;
         _clock = clock;
+        _weather = weather;
         player.BlockBroken += (position, id) => { if (settings.Sound) sound.PlayBreak(position, registry.GetSoundMaterial(id)); };
         player.BlockPlaced += (position, _) => { if (settings.Sound) sound.PlayPlace(position); };
         player.BucketUsed += position => PlayEffect(position + new Vector3(0.5f), SoundLibrary.Bucket);
@@ -81,8 +83,8 @@ public sealed class Ambience : IGameFeature
         _sound.SetVolume(_settings.SoundVolume);
         bool on = _settings.Sound && !paused;
         float daylight = _clock.Daylight;
-        float rain = _clock.RainIntensity;
         var eye = viewer.Position;
+        float rain = _weather.RainAt(eye);
         _sound.SetCrickets(CricketLoudness(daylight, rain, on, eye.Y < TerrainGenerator.SeaLevel));
         _sound.SetWind(WindLoudness(rain, on, eye.Y < TerrainGenerator.SeaLevel));
         _sound.SetBirds(BirdLoudness(daylight, rain, on, eye.Y < TerrainGenerator.SeaLevel || eye.Y > _biomes.SnowLineAt((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Z))));

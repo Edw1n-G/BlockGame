@@ -736,14 +736,14 @@ With `GameSettings.WrapWorld` (default on) X and Z repeat every `WorldWrap.Perio
 
 ### 10.2 Planet map (`Terrain/Planet`)
 
-With `GameSettings.PlanetMap` (off by default, "Planet mit Kontinenten und Gebirgen" in the settings for new worlds) a new world of the default size gets a `PlanetAtlas`: 1,024 x 1,024 points, one per 16 blocks, with height, water, climate, magic, places and roads. The ground follows it (10.3), and so do snow, deserts, plants and animals (10.4) rivers and lakes (10.5), villages and roads (10.6). Weather does not yet; the later steps of the plan for a believable planet take them from it.
+With `GameSettings.PlanetMap` (off by default, "Planet mit Kontinenten und Gebirgen" in the settings for new worlds) a new world of the default size gets a `PlanetAtlas`: 1,024 x 1,024 points, one per 16 blocks, with height, water, climate, magic, places and roads. The ground follows it (10.3), and so do snow, deserts, plants and animals (10.4) rivers and lakes (10.5), villages and roads (10.6) and the weather (10.7).
 
 - **When.** `Menu.Play` asks `PlanetStore.For`. A new planet is calculated on the `PlanetPage`, which shows the map as it grows, and saved as `planet.bin` (about 3 MB) in the world's folder. A world that has the file starts without the page. `world.json` keeps whether a world has a planet.
 - **How** (`PlanetBuilder`). `Landform`: noise for coasts, one ocean basin, plates that push up mountains. `Drainage`: every point drains to the sea, hollows fill up to lakes, rivers cut the rising land. `Climate`: temperature by latitude and height, wind belts, rain from moisture carried inland. Then the rivers again with that rain, `Wonders` (magic along plate borders, giant forests, floating islands), `GroundWater`, `Settlements` and `Roads`. The grid is refined twice on the way (256, 512, 1,024).
 - **No biomes.** The atlas holds local values (`Temperature`, `Rain`, `Moisture`, `Magic`, slope). Plants and animals appear by the ranges they like, and a landscape is what comes out of that (10.4).
 - **Help for the climate.** The sea takes a quarter of the planet (`Landform.SeaShare`), deserts at most 14 % of the land (`Climate.MostDesert`), and there are always six giant forests (`Wonders.GiantForests`), whose places get the rain they need.
 - **Moving water.** `Downstream` leads from every point to the sea; `Flow` is the smooth direction and speed for lakes and rivers. `Moisture` is the rain plus the water that seeps from them. What the game makes of it: 10.5.
-- **Mountains.** Clouds are meant to hang at `PlanetAtlas.CloudHeight` (y 240); the highest peaks reach y 350 to 400. Outposts stand on ledges near settlements, with a trail down to the people on each side where there is a way.
+- **Mountains.** Clouds hang at `PlanetAtlas.CloudHeight` (y 240, 10.7); the highest peaks reach y 350 to 400. Outposts stand on ledges near settlements, with a trail down to the people on each side where there is a way.
 - **Same planet for everyone.** The builder returns what it wrote to the file, rounded, so a planet is the same when it is loaded. Another machine may round differently: send the file, do not calculate it there. Raise `PlanetFile.Version` when a change shapes planets differently. Servers have no planets yet (`PendingJoin.ApplyWorld` switches the setting off).
 
 ### 10.3 Ground of a planet (`PlanetGround`)
@@ -785,6 +785,17 @@ Everything that asks for a biome, a snow line or the kind of a shower asks `Terr
 - **Outposts.** Structures with `"outpost": true` stand only there, on level ground of 22 blocks across.
 - A world without structures (`GameSettings.Structures`) has no roads either.
 - **Cost.** None that can be measured per chunk (30 to 40 microseconds with and without). Planning the regions of a city takes up to 0.2 s in all, once, on the thread that asks first.
+
+### 10.7 Weather of a planet (`PlanetWeather`, `PlanetSky`)
+
+- **Fronts.** 90 ovals of cloud (up to 1,260 blocks deep and 2,200 wide) drift with the wind of `Climate`, about 1.6 to 6 blocks per second, live 40 minutes and grow and fade over 5. The rain of the land below feeds them, so they die over deserts. On wet land it rains about 15 % of the time, 3 minutes at a time (medians on seeds 1, 3 and 7), on dry land 4 to 10 %, in deserts 1 to 7 %. A third of the fronts are thunderstorms where it is warm.
+- **From the clock.** All follows from `WorldClock.WeatherSeconds` and the seed of the planet: nothing is saved or sent, and `Next` looks ahead. Residents tell from which side rain will come within 10 minutes (texts `npc.any.forecast.<direction>.<number>`).
+- **Ask `LocalWeather`** (`GameWorld.Weather`, `RainAt(place)`), not `WorldClock.RainIntensity`: rain, sounds, birds, trees and people follow the weather where they are. Without a planet it answers with the showers that fall everywhere at once. Nothing falls above the clouds.
+- **Picture.** `PlanetWeather.Paint` fills a map of 128 x 128 points (cover, rain, wind) twice a second, and `CloudPass` draws from it: 16 flat layers from y 240 to 350, which look like heaped clouds from below and above, and 14 cylinders around the viewer with threads of rain and the sides of storms. The depth test cuts both, so peaks stand in and above the clouds. The clouds are carried by the wind as the water of the rivers is (`clouds.glsl`). `sky.frag` draws no clouds then (`Renderer.FlatClouds`).
+- **Lightning** strikes below the nearest storm within 2,500 blocks and stays where it is; thunder is heard up to 1,000 blocks away, after the sound's way.
+- **Haze** (`PlanetHaze`, `Renderer.Haze`): the view ends after 1,400 blocks on the open sea, 1,000 in heavy rain and 55 inside a cloud. It needs the setting Fog.
+- **Cost** on one core: 0.4 ms for a map, twice a second; 0.6 microseconds for a question; about 0.1 s once. Clouds and rain are drawn over each other, so a weak graphics card may notice them; not measured on a real one yet.
+- **Not yet:** servers have no planet and keep the showers for all; clouds throw no shadows on the land; rain leaves no puddles and snow no snow.
 
 ## 11. Tests and benchmarks
 

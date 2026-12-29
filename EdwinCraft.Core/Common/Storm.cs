@@ -42,11 +42,13 @@ public static class Storm
     public static LightningStrike? StrikeIn(long slot)
     {
         if (slot < 0) return null;
-        // Between 10 and 80 % of the slot, so two strikes are at least 3 seconds apart.
-        double time = (slot + 0.1 + 0.7 * Hash(slot, 1)) * SlotSeconds;
+        double time = TimeIn(slot);
         if (!IsStorm(time) || Rain.Intensity(time) < MinRain) return null;
         return new(slot, time, Hash(slot, 2) * MathF.Tau, MinDistance + (MaxDistance - MinDistance) * Hash(slot, 3));
     }
+
+    /// <summary>When in its slot a strike falls: between 10 and 80 %, so two are at least 3 seconds apart.</summary>
+    internal static double TimeIn(long slot) => (slot + 0.1 + 0.7 * Hash(slot, 1)) * SlotSeconds;
 
     /// <summary>Light of a strike in [0, 1], <paramref name="age"/> seconds after it: up at once, then fading.</summary>
     public static float Flash(double age)

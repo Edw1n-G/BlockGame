@@ -67,6 +67,20 @@ internal sealed class Climate(int seed)
         return (ground, water);
     }
 
+    /// <summary>The wind over a finished planet, to the east and south; about 1 is a fresh one.</summary>
+    public (PlanetGrid Grid, float[] X, float[] Z) WindOver(PlanetAtlas atlas)
+    {
+        var coarse = new PlanetGrid(Math.Min(CoarseSize, atlas.Grid.Size), atlas.Grid.Period);
+        var ground = new float[coarse.Count];
+        coarse.ForEach(p =>
+        {
+            var (x, z) = coarse.Block(p);
+            ground[p] = MathF.Max(0, atlas.Height(x, z));
+        });
+        var (windX, windZ) = Wind(coarse, ground);
+        return (coarse, windX, windZ);
+    }
+
     // From the east in the tropics, from the west in the middle, from the east at the cold belt; mountains turn it aside.
     private (float[] X, float[] Z) Wind(PlanetGrid coarse, float[] ground)
     {

@@ -736,11 +736,11 @@ With `GameSettings.WrapWorld` (default on) X and Z repeat every `WorldWrap.Perio
 
 ### 10.2 Planet map (`Terrain/Planet`)
 
-With `GameSettings.PlanetMap` (off by default, "Planet mit Kontinenten und Gebirgen" in the settings for new worlds) a new world of the default size gets a `PlanetAtlas`: 1,024 x 1,024 points, one per 16 blocks, with height, water, climate, magic, places and roads. The ground follows it (10.3). Biomes, rivers, lakes, settlements and weather do not yet; the later steps of the plan for a believable planet take them from it.
+With `GameSettings.PlanetMap` (off by default, "Planet mit Kontinenten und Gebirgen" in the settings for new worlds) a new world of the default size gets a `PlanetAtlas`: 1,024 x 1,024 points, one per 16 blocks, with height, water, climate, magic, places and roads. The ground follows it (10.3), and so do snow, deserts, plants and animals (10.4). Rivers, lakes, settlements and weather do not yet; the later steps of the plan for a believable planet take them from it.
 
 - **When.** `Menu.Play` asks `PlanetStore.For`. A new planet is calculated on the `PlanetPage`, which shows the map as it grows, and saved as `planet.bin` (about 3 MB) in the world's folder. A world that has the file starts without the page. `world.json` keeps whether a world has a planet.
 - **How** (`PlanetBuilder`). `Landform`: noise for coasts, one ocean basin, plates that push up mountains. `Drainage`: every point drains to the sea, hollows fill up to lakes, rivers cut the rising land. `Climate`: temperature by latitude and height, wind belts, rain from moisture carried inland. Then the rivers again with that rain, `Wonders` (magic along plate borders, giant forests, floating islands), `GroundWater`, `Settlements` and `Roads`. The grid is refined twice on the way (256, 512, 1,024).
-- **No biomes.** The atlas holds local values (`Temperature`, `Rain`, `Moisture`, `Magic`, slope). Plants and animals are to appear by the ranges they like, and a landscape is what comes out of that.
+- **No biomes.** The atlas holds local values (`Temperature`, `Rain`, `Moisture`, `Magic`, slope). Plants and animals appear by the ranges they like, and a landscape is what comes out of that (10.4).
 - **Help for the climate.** The sea takes a quarter of the planet (`Landform.SeaShare`), deserts at most 14 % of the land (`Climate.MostDesert`), and there are always six giant forests (`Wonders.GiantForests`), whose places get the rain they need.
 - **Moving water.** `Downstream` leads from every point to the sea; `Flow` is the smooth direction and speed for lakes and rivers. `Moisture` is the rain plus the water that seeps from them.
 - **Mountains.** Clouds are meant to hang at `PlanetAtlas.CloudHeight` (y 240); the highest peaks reach y 350 to 400. Outposts stand on ledges near settlements, with a trail down to the people on each side where there is a way.
@@ -755,6 +755,17 @@ With `GameSettings.PlanetMap` (off by default, "Planet mit Kontinenten und Gebir
 - **Cost.** The columns of a chunk are kept for those above and below it. Density of a chunk: about 4 microseconds on gentle land and 15 on steep, against about 280 for the default graph (one core, seeds 1 and 7).
 - **Limits.** Nothing below `Mantle` (y -384) has caves or can be broken; nothing can be placed above `Ceiling` (y 700). `BlockRules.LowestY` and `HighestY` hold this for players and giants.
 - **Start.** `TerrainGenerator.StartOn`: at the village the atlas names, or the nearest dry ground.
+
+### 10.4 Climate, plants and animals of a planet (`PlanetClimate`, `PlanetFlora`)
+
+Everything that asks for a biome, a snow line or the kind of a shower asks `TerrainGenerator.Biomes` (`BiomeMap`). In a world without a planet it answers from `Biomes` and the fixed `SnowLine`, on a planet from `PlanetClimate`. Do not call `Biomes.At(settings, ...)` in new code.
+
+- **Snow** lies where it is below `PlanetClimate.SnowBelow` at that height: `SnowLineAt` is the temperature at sea level divided by `Climate.Lapse`. It lies near y 550 at the equator and below the sea near the poles.
+- **Ground.** Sand where it is hot and dry, dry grass around it, mud on wet flat land, and bare rock from a slope of 0.8 on (snow holds up to 1.15); all from values between the points of the map, with borders frayed by a small noise. Beaches reach about 16 blocks inland, low land behind them is meadow or swamp. On steep land there is rock instead of earth below the top blocks.
+- **Plants.** Each species has a `habitat` (`Habitat`, docs/trees.md) with ranges for temperature, moisture, slope and magic. `PlanetFlora` turns this into a chance per point of the map: the value that suits a species least decides, a slow noise of its own makes it common in one region and rare in the next, a noise shared by all leaves clearings, and beside water there are more plants and fewer clearings (about three times as many trees as elsewhere). `PlantChances` is what `TreePlacement` asks, so plants still stand at the same place on every level of detail. A species without a habitat grows in its `biomes`.
+- **Biomes are only names.** `PlanetClimate.BiomeAt` sums a place up for houses, people, sounds and caverns: a forest is where enough trees stand, autumn forest and blossom meadow are where trees with that `land` in their habitat lead.
+- **Animals** with a `habitat` appear as often as the place suits them, also by how densely trees stand. People go by the name of the biome.
+- **Cost.** None that can be measured per chunk; the plants of the whole planet would take about 0.5 s on one core and are worked out in tiles of 16 x 16 points when first asked for.
 
 ## 11. Tests and benchmarks
 

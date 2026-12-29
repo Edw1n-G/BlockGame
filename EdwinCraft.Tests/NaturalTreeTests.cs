@@ -160,16 +160,16 @@ public class NaturalTreeTests
         for (int cx = 0; cx < 40; cx++)
         for (int cz = 0; cz < 40; cz++)
         {
-            var a = TreePlacement.InCell(1, cx, cz, (_, _) => Biome.Forest, Species);
-            Assert.Equal(a, TreePlacement.InCell(1, cx, cz, (_, _) => Biome.Forest, Species));
+            var a = TreePlacement.InCell(1, cx, cz, new BiomeChances((_, _) => Biome.Forest, Species));
+            Assert.Equal(a, TreePlacement.InCell(1, cx, cz, new BiomeChances((_, _) => Biome.Forest, Species)));
             if (a is { } t)
             {
                 forest++;
                 Assert.InRange(t.X, cx * 8 + 1, cx * 8 + 6);
                 Assert.InRange(t.Z, cz * 8 + 1, cz * 8 + 6);
             }
-            if (TreePlacement.InCell(1, cx, cz, (_, _) => Biome.Plains, Species) != null) plains++;
-            Assert.Null(TreePlacement.InCell(1, cx, cz, (_, _) => Biome.Desert, Species));
+            if (TreePlacement.InCell(1, cx, cz, new BiomeChances((_, _) => Biome.Plains, Species)) != null) plains++;
+            Assert.Null(TreePlacement.InCell(1, cx, cz, new BiomeChances((_, _) => Biome.Desert, Species)));
         }
         Assert.True(forest > 1600 * 0.6f, $"forest {forest}");
         Assert.True(plains < forest / 5, $"plains {plains}");
@@ -203,8 +203,8 @@ public class NaturalTreeTests
         for (int x = -16; x < 16; x++)
         for (int z = -16; z < 16; z++)
         {
-            if (x is >= -8 and < 8 && z is >= -8 and < 8) Add(TreePlacement.InCell(1, x, z, (_, _) => biome, trees));
-            Add(TreePlacement.ShrubInCell(1, x, z, (_, _) => biome, shrubs, trees));
+            if (x is >= -8 and < 8 && z is >= -8 and < 8) Add(TreePlacement.InCell(1, x, z, new BiomeChances((_, _) => biome, trees)));
+            Add(TreePlacement.ShrubInCell(1, x, z, new BiomeChances((_, _) => biome, shrubs), new BiomeChances((_, _) => biome, trees)));
         }
         return plants;
 
@@ -350,17 +350,17 @@ public class NaturalTreeTests
         for (int cx = 0; cx < 60; cx++)
         for (int cz = 0; cz < 60; cz++)
         {
-            if (TreePlacement.ShrubInCell(1, cx, cz, (_, _) => Biome.Forest, shrubs, trees) is not { } shrub) continue;
+            if (TreePlacement.ShrubInCell(1, cx, cz, new BiomeChances((_, _) => Biome.Forest, shrubs), new BiomeChances((_, _) => Biome.Forest, trees)) is not { } shrub) continue;
             count++;
             Assert.Equal(TreeLayer.Shrub, shrub.Species.Layer);
             Assert.InRange(shrub.X, cx * 4, cx * 4 + 3);
             for (int tx = shrub.X / 8 - 1; tx <= shrub.X / 8 + 1; tx++)
             for (int tz = shrub.Z / 8 - 1; tz <= shrub.Z / 8 + 1; tz++)
-                if (TreePlacement.InCell(1, tx, tz, (_, _) => Biome.Forest, trees) is { } tree)
+                if (TreePlacement.InCell(1, tx, tz, new BiomeChances((_, _) => Biome.Forest, trees)) is { } tree)
                     Assert.True(new Vector2(tree.X - shrub.X, tree.Z - shrub.Z).Length() >= TreePlacement.ShrubClearance);
         }
         Assert.InRange(count, 60 * 60 * 0.05, 60 * 60 * 0.2);
-        Assert.Null(TreePlacement.ShrubInCell(1, 3, 3, (_, _) => Biome.Desert, shrubs, trees));
+        Assert.Null(TreePlacement.ShrubInCell(1, 3, 3, new BiomeChances((_, _) => Biome.Desert, shrubs), new BiomeChances((_, _) => Biome.Desert, trees)));
         // Saplings always grow into trees.
         for (uint roll = 0; roll < 200; roll++)
         {

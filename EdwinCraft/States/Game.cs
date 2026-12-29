@@ -283,15 +283,14 @@ public class Game : IStates, IGameHost
         _playerRenderer.AddPass(_characterPass);
         _playerRenderer.AddPass(new EdwinCraft.Graphics.Passes.CarriedBlockPass(_gpu, _characterPass.Draws, registry));
         _player.Wrapped += offset => _particles.Shift(offset);
+        var biomes = _context.TerrainGenerator.Biomes;
         Func<int, int, EdwinCraft.Core.Terrain.Generation.Biome>? biomeAt = settings.Biomes
-            ? (x, z) => EdwinCraft.Core.Terrain.Generation.Biomes.At(settings, x, z) : null;
+            ? biomes.At : null;
         _characters = new CharacterCast(CharacterModel.LoadContent(), world, registry, biomeAt,
             () => DayCycle.Nightness(_clock.Daylight) > 0.5f,
             _context.TerrainGenerator.Structures is { } structures ? structures.ResidencesNear : null,
-            place => _clock.RainIntensity > 0.1f && EdwinCraft.Core.Common.Precipitation.At(
-                biomeAt?.Invoke((int)MathF.Floor(place.X), (int)MathF.Floor(place.Z)) ?? EdwinCraft.Core.Terrain.Generation.Biome.Meadow,
-                place.Y) != EdwinCraft.Core.Common.PrecipitationKind.None,
-            () => _clock.TimeOfDay);
+            place => _clock.RainIntensity > 0.1f && biomes.PrecipitationAt(place) != EdwinCraft.Core.Common.PrecipitationKind.None,
+            () => _clock.TimeOfDay, biomes.Climate is { } climate ? climate.ValuesAt : null);
 
         _characters.PlayerHolds = () => _player.SelectedBlockId;
         _density = new DensityProbe(_context.NoiseCalculator, _context.Settings.PlanetMap ? _context.TerrainGenerator : null);

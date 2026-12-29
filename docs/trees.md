@@ -28,8 +28,28 @@ full-grown tree; the player is 1.8 tall. Out-of-range values are clamped.
 | `fruitSize`, `fruitColor`, `fruitPieces` | width (m) and colour of a hanging fruit, and how many hang together as one (berries) |
 | `growth` | how the species grows season by season, see "Growth rules"; the game does not use it yet |
 | `biomes` | `{ "forest": 0.4, ... }` chance per cell (8×8 for trees, 4×4 for shrubs) to hold this species. At most 17 species have a picture for the distance (`PlantSprites.MaxCount`) |
+| `habitat` | where it grows on a planet, see "Habitat" |
 
 Shipped: oak (17 m), birch (15 m), spruce (21 m), pine (23 m, crown only at the top when old), acacia (9 m, flat crown), kapok (30 m) and fig (13 m) in jungles, willow (12 m, hanging branches), maple (15 m) and golden birch in autumn forests, cherry (8 m, in blossom), and as shrubs fern, dry bush and a bush (1.7 m, replaces the generator's leaf-block bushes when natural trees are on). Young trees keep branches lower on the trunk; the crown base rises to `crownBase` as they mature.
+
+## Habitat
+
+A world with a planet (Documentation.md 10.4) has no fixed biomes. There a species grows where the place suits it:
+
+```json
+"habitat": { "density": 0.42, "temperature": [4, 9, 18, 23], "moisture": [0.45, 0.9, 1.7, 2.6], "slope": 0.6 }
+```
+
+| Field | Meaning |
+|---|---|
+| `density` | chance per cell (8x8 for trees, 4x4 for shrubs) where everything suits it. By region it is common (up to 5 times as much) or rare (a quarter) |
+| `temperature` | degrees Celsius. Four numbers that rise: none below the first or above the last, best between the second and the third |
+| `moisture` | water in the ground, 1 is about the mean rain of all land; the bank of a river or lake has up to 1.2 more |
+| `magic` | magic in the ground, 0 to 1 |
+| `slope` | steepest ground, in blocks up per block (default 0.6) |
+| `land` | biome whose name and ground a place gets where this species leads (`autumn`, `blossom`) |
+
+Every range can be left out. Without `habitat` the species grows by `biomes` on planets, too.
 
 ## Growth
 

@@ -60,6 +60,8 @@ public sealed class GameWorld(IReadOnlyList<IGameSystem> systems)
     public required Func<int, int, Biome>? BiomeAt { get; init; }
 
     public GameSettings Settings => Engine.Settings;
+    /// <summary>Which biome lies where, and what falls from its sky.</summary>
+    public BiomeMap Biomes => Engine.TerrainGenerator.Biomes;
     public BlockRegistry Registry => Engine.BlockRegistry;
     public World World => Engine.World;
     public BlockRules Rules => Engine.Rules;

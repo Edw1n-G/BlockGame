@@ -11,7 +11,7 @@ internal sealed class Roads(PlanetSurface surface)
     private const int MostOutposts = 16;
     private const float OutpostsApart = 1200, NearPeople = 1700;
     /// <summary>What a trail may cost, counted as blocks of flat ground.</summary>
-    private const float LongestTrail = 9_000;
+    private const float LongestTrail = 9_000, LongestVillagePath = 4_500;
 
     private readonly PlanetGrid _grid = surface.Grid;
 
@@ -38,6 +38,30 @@ internal sealed class Roads(PlanetSurface surface)
             roads.Add(new PlanetRoad(false, way));
         }
         return roads;
+    }
+
+    /// <summary>A narrow path from every village to the nearest road, town or joined village, if one is near.</summary>
+    public List<PlanetRoad> JoinVillages(IReadOnlyList<PlanetPlace> places, IReadOnlyList<PlanetRoad> roads, CancellationToken cancel)
+    {
+        // Only what hangs together counts, so that no two villages have a path to each other alone.
+        var known = roads.SelectMany(road => road.Points).Concat(places.Where(p => p.Kind != PlaceKind.Village).Select(p => p.Point)).ToHashSet();
+        if (known.Count == 0) return [];
+        var goals = new bool[_grid.Count];
+        foreach (int point in known) goals[point] = true;
+        var paths = new List<PlanetRoad>();
+        var search = new Search(_grid.Count);
+        // The nearest first: those behind them join their paths.
+        foreach (var village in places.Where(p => p.Kind == PlaceKind.Village).OrderBy(v => known.Min(p => _grid.Distance(v.Point, p))).ThenBy(v => v.Point).ToArray())
+        {
+            cancel.ThrowIfCancellationRequested();
+            if (goals[village.Point]) continue;
+            search.Run(village.Point, LongestVillagePath, p => goals[p], TrailCost, Next, null);
+            if (search.Found is not { } end) continue;
+            int[] way = search.WayTo(end);
+            foreach (int point in way) goals[point] = true;
+            paths.Add(new PlanetRoad(true, way));
+        }
+        return paths;
     }
 
     private int Next(int point, int direction) => _grid.Next(point, direction);

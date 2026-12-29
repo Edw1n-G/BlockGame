@@ -15,6 +15,8 @@ internal sealed record PlanetSurface(PlanetGrid Grid, bool[] Sea, float[] Height
 internal sealed class Settlements(PlanetSurface surface, int seed)
 {
     private const float FlatEnough = 0.22f, WorthBuilding = 0.12f;
+    /// <summary>Nobody builds on the beach or in a marsh: the ground is this high, there and on this share of the land around.</summary>
+    private const float DryHeight = 3, DryShare = 0.65f;
     private readonly PlanetGrid _grid = surface.Grid;
 
     public List<PlanetPlace> Choose()
@@ -44,12 +46,17 @@ internal sealed class Settlements(PlanetSurface surface, int seed)
 
     private float Worth(int point)
     {
-        if (surface.Sea[point] || surface.IsLake(point)) return 0;
+        if (surface.Sea[point] || surface.IsLake(point) || surface.Height[point] < DryHeight) return 0;
         float steepest = 0;
+        int dry = 0;
         for (int row = -3; row <= 3; row++)
         for (int column = -3; column <= 3; column++)
-            steepest = MathF.Max(steepest, surface.Slope[_grid.Offset(point, column, row)]);
-        if (steepest > FlatEnough) return 0;
+        {
+            int near = _grid.Offset(point, column, row);
+            steepest = MathF.Max(steepest, surface.Slope[near]);
+            if (surface.Height[near] >= DryHeight && !surface.IsLake(near)) dry++;
+        }
+        if (steepest > FlatEnough || dry < DryShare * 49) return 0;
 
         float river = 0;
         int sea = 0, lake = 0;

@@ -32,6 +32,7 @@ public class TerrainGenerator
     private readonly ushort _logId;
     private readonly ushort _leavesId;
     private readonly ushort _waterId;
+    private readonly ushort _pathId, _bridgeId;
     // Zero when lava is off for this world or the content has no lava role.
     private readonly ushort _lavaId;
     // Zero when the content has no cactus block.
@@ -83,7 +84,8 @@ public class TerrainGenerator
         if (planet is not null)
         {
             Current = new PlanetCurrent(planet);
-            _ground = new PlanetGround(planet, (values, x, y, z, step, sizeX, sizeY, sizeZ) => FillGraph(values, x, y, z, step, sizeX, sizeY, sizeZ), SampleGraph);
+            _ground = new PlanetGround(planet, (values, x, y, z, step, sizeX, sizeY, sizeZ) => FillGraph(values, x, y, z, step, sizeX, sizeY, sizeZ), SampleGraph, settings.Structures);
+            Planet = planet;
         }
         // Blocks come from roles.json (BlockRoles); optional roles that are missing switch their feature off.
         _dirtId = registry.RequireRoleBlock(BlockRoles.Dirt);
@@ -94,6 +96,8 @@ public class TerrainGenerator
         _logId = registry.GetRoleBlock(BlockRoles.Log);
         _leavesId = registry.GetRoleBlock(BlockRoles.Leaves);
         _cactusId = registry.GetRoleBlock(BlockRoles.Cactus);
+        _pathId = registry.GetRoleBlock(BlockRoles.Path);
+        _bridgeId = registry.GetRoleBlock(BlockRoles.Bridge);
         if (_settings.Water) _waterId = registry.GetRoleBlock(BlockRoles.Water);
         if (_settings.Ores) _ores = registry.Ores;
         if (_settings.Lava) _lavaId = registry.GetRoleBlock(BlockRoles.Lava);
@@ -159,7 +163,7 @@ public class TerrainGenerator
                                       select (column, row))
         {
             var (x, z) = planet.Grid.Block(planet.Grid.Offset(village, column, row));
-            if (GroundAt(x, z) is var ground && ground > SeaLevel + BeachHeight && ground >= WaterAt(x, z)) return (x, ground, z);
+            if (GroundAt(x, z) is var ground && ground > SeaLevel + BeachHeight && ground >= WaterAt(x, z) && Structures?.IsBuilt(x, ground + 1, z) != true) return (x, ground, z);
         }
         var (startX, startZ) = planet.Grid.Block(village);
         return (startX, SeaLevel, startZ);
@@ -167,6 +171,12 @@ public class TerrainGenerator
 
     /// <summary>Up to which height the water of a river or lake stands at a column; <see cref="int.MinValue"/> where there is none.</summary>
     public int WaterAt(int x, int z) => _waterId == 0 ? PlanetWater.None : _ground?.WaterAt(x, z) ?? PlanetWater.None;
+
+    /// <summary>Whether a road or trail of the planet runs over a column, or at most <paramref name="wider"/> blocks beside it.</summary>
+    public bool OnPath(int x, int z, float wider = 0) => _pathId != 0 && _ground?.OnPath(x, z, wider) == true;
+
+    /// <summary>The map the ground follows; null in a world without one.</summary>
+    public PlanetAtlas? Planet { get; }
 
     /// <summary>Which way the rivers and lakes of the planet move; null in a world without them.</summary>
     public PlanetCurrent? Current { get; }
@@ -318,6 +328,7 @@ public class TerrainGenerator
             // On far levels rivers and lakes are part of the ground.
             int highestWater = PlanetWater.None;
             var water = _ground is not null && _waterId != 0 && allSolid is null ? _ground.WaterIn(startX, startZ, stepSize, size, out highestWater) : default;
+            ReadOnlySpan<bool> paved = _ground is not null && _pathId != 0 && allSolid is null ? _ground.PavedIn(startX, startZ, stepSize, size) : default;
             bool belowSea = _waterId != 0 && startY < Math.Max(SeaLevel, highestWater);
             solid = HasSolidVoxel(field, size);
             if (!solid && !belowSea) return null;
@@ -331,7 +342,7 @@ public class TerrainGenerator
                     if (globalY < SeaLevel) blocks.AsSpan((x * size + y) * size, size).Fill(_waterId);
                     else if (globalY < highestWater)
                         for (int z = 0; z < size; z++)
-                            if (globalY < water[z * size + x]) blocks[(x * size + y) * size + z] = _waterId;
+                            if (InRiver(water, paved, z * size + x, globalY) is var block and not 0) blocks[(x * size + y) * size + z] = block;
                 }
                 return blocks;
             }
@@ -343,7 +354,7 @@ public class TerrainGenerator
                 return blocks;
             }
 
-            FillBlocks(field, blocks, size, startX, startY, startZ, stepSize, layered, water, highestWater);
+            FillBlocks(field, blocks, size, startX, startY, startZ, stepSize, layered, water, highestWater, paved);
             return blocks;
         }
         finally
@@ -356,8 +367,9 @@ public class TerrainGenerator
     /// <summary>Gives every cell of a field with ground its block; <paramref name="blocks"/> is all air before.</summary>
     /// <param name="layered">Whether deep rock may be coloured.</param>
     /// <param name="water">Per column (z * size + x) up to where a river or lake stands; empty without any.</param>
+    /// <param name="paved">Per column whether a road or trail runs there; empty without any.</param>
     private void FillBlocks(ReadOnlySpan<float> field, ushort[] blocks, int size, int startX, int startY, int startZ, int step, bool layered,
-        ReadOnlySpan<int> water, int highestWater)
+        ReadOnlySpan<int> water, int highestWater, ReadOnlySpan<bool> paved)
     {
         const byte unknown = 255;
         // Of a column (x * size + z); only cells at the surface ask for it, and most columns have none.
@@ -398,15 +410,17 @@ public class TerrainGenerator
                 {
                     int x = BitOperations.TrailingZeroCount(left);
                     int standing = water.IsEmpty ? PlanetWater.None : water[z * size + x];
-                    blocks[(x * size + y) * size + z] = standing == PlanetWater.None ? TopBlock(GroundOf(grounds, x), startX + x * step, globalY, startZ + z * step)
-                        : step > 1 ? _waterId
+                    bool path = !paved.IsEmpty && paved[z * size + x];
+                    blocks[(x * size + y) * size + z] = standing == PlanetWater.None ? path ? _pathId : TopBlock(GroundOf(grounds, x), startX + x * step, globalY, startZ + z * step)
+                        : step > 1 ? path && _bridgeId != 0 ? _bridgeId : _waterId
                         : _sandId != 0 && standing - globalY <= SandyBed ? _sandId : _dirtId;
                 }
                 if (_waterId == 0 || globalY >= Math.Max(SeaLevel, highestWater)) continue;
                 for (uint left = ~solid & all; left != 0; left &= left - 1)
                 {
                     int x = BitOperations.TrailingZeroCount(left);
-                    if (globalY < SeaLevel || globalY < water[z * size + x]) blocks[(x * size + y) * size + z] = _waterId;
+                    if (globalY < SeaLevel) blocks[(x * size + y) * size + z] = _waterId;
+                    else if (InRiver(water, paved, z * size + x, globalY) is var block and not 0) blocks[(x * size + y) * size + z] = block;
                 }
             }
 
@@ -425,6 +439,10 @@ public class TerrainGenerator
             }
         }
     }
+
+    // The water of a river or lake above its bed, and the bridge on it.
+    private ushort InRiver(ReadOnlySpan<int> water, ReadOnlySpan<bool> paved, int column, int y) =>
+        y < water[column] ? _waterId : y == water[column] && !paved.IsEmpty && paved[column] ? _bridgeId : (ushort)0;
 
     private ushort BareRock(in GroundCover ground, int y) => _surfaces[(int)ground.Biome]?.RockAt(y) ?? _stoneId;
 
@@ -466,6 +484,8 @@ public class TerrainGenerator
     private const int CoarseStep = 4;
     // Rivers and lakes have sand on their bed down to this depth, earth below.
     private const int SandyBed = 3;
+    // Farther levels have triangles so much wider than a road that it would look like a field.
+    private const int WidestPathStep = 32;
 
     /// <summary>
     /// Whether a full-resolution chunk holds no ground, found with a tenth of the samples: half of all chunks around a
@@ -648,6 +668,7 @@ public class TerrainGenerator
         int x = (int)MathF.Floor(worldX), y = (int)MathF.Floor(worldY), z = (int)MathF.Floor(worldZ);
         // The triangles are wider than most rivers, so these are drawn a little wider to have no gaps.
         if (_waterId != 0 && _ground?.ShowsWater(worldX, worldZ, MathF.Min(step * 0.35f, 10)) == true) return _registry.Get(_waterId, BlockDefinitionLoader.Top);
+        if (_pathId != 0 && step <= WidestPathStep && _ground?.OnPath(worldX, worldZ, step * 0.2f) == true) return _registry.Get(_pathId, BlockDefinitionLoader.Top);
         // Cliffs and overhangs show rock, slopes earth.
         if (normalY < 0.55f) return _registry.Get(_surfaces[(int)biomes.At(x, z)]?.RockAt(y) ?? _stoneId, BlockDefinitionLoader.Front);
         var ground = biomes.GroundAt(x, z);

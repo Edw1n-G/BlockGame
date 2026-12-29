@@ -26,7 +26,8 @@ public sealed record SavedLooseItem(float X, float Y, float Z, string Item, int 
 /// </summary>
 /// <param name="groundAt">How high a block fills its cell from below, 0 for one that does not stop anything; null while its chunk is not loaded.</param>
 /// <param name="isFluid">Whether things sink slowly in a cell.</param>
-public sealed class LooseItems(Func<int, int, int, float?> groundAt, Func<int, int, int, bool> isFluid)
+/// <param name="current">What fluid carries them with at a place, in blocks per second along X and Z.</param>
+public sealed class LooseItems(Func<int, int, int, float?> groundAt, Func<int, int, int, bool> isFluid, Func<Vector3, Vector2>? current = null)
 {
     /// <summary>More than this many stacks are not kept: the oldest one goes.</summary>
     public const int Most = 500;
@@ -101,7 +102,8 @@ public sealed class LooseItems(Func<int, int, int, float?> groundAt, Func<int, i
         }
         bool sinks = isFluid((int)MathF.Floor(at.X), (int)floor, (int)MathF.Floor(at.Z));
         velocity.Y = MathF.Max(velocity.Y - Gravity * seconds, sinks ? -MaxSink : -MaxFall);
-        var aside = at + new Vector3(velocity.X, 0, velocity.Z) * seconds;
+        var drift = sinks && current != null ? current(at) : Vector2.Zero;
+        var aside = at + new Vector3(velocity.X + drift.X, 0, velocity.Z + drift.Y) * seconds;
         if (Ground(aside) is not { } beside) return;
         if (beside > 0 && at.Y < MathF.Floor(at.Y) + beside) (velocity.X, velocity.Z) = (0, 0);
         else at = aside;

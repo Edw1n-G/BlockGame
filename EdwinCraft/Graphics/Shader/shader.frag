@@ -33,12 +33,13 @@ uniform float uGrassLayer;
 uniform float uLeavesLayer;
 // Wrap-around world period in blocks (0 = off): the foliage tint repeats with it, so it has no seam.
 uniform float uWrapPeriod;
+// Texture layer of the fluid (water) block; -1 for none.
+uniform float uFluidLayer;
 #ifdef FLUID_DITHER
-// Texture layer of the fluid (water) block. Fluid faces are drawn with a screen-door pattern
+// Fluid faces are drawn with a screen-door pattern
 // (every other pixel) so terrain below stays visible without sorting. A separate program because
 // discard disables early depth testing for everything it draws. The same program cuts out transparent texels of
 // see-through blocks (glass); with see-through water off, those texels show their colour instead.
-uniform float uFluidLayer;
 #endif
 
 // Moving textures: per entry (layer, scroll u, scroll v, wobble) from the block files' "scroll" and "wobble".
@@ -74,6 +75,8 @@ float valueNoise(vec2 p, float cells)
                mix(cellHash(i + vec2(0, 1), cells), cellHash(i + vec2(1, 1), cells), f.x), f.y);
 }
 
+#include "water.glsl"
+
 // Noise with cells of about `size` blocks; on a wrap-around world the size is adjusted so a whole
 // number of cells fits the period.
 float tintNoise(vec2 xz, float size)
@@ -94,14 +97,20 @@ void main()
 {
 #ifdef FLUID_DITHER
     // Farther levels draw no ground under water, so there the sky would shine through.
-    if (fragLevel == 0 && abs(fragTexCoords.z - uFluidLayer) < 0.5 && ((int(gl_FragCoord.x) + int(gl_FragCoord.y)) & 1) == 0)
+    // Towards them fewer and fewer pixels are left out, so that no edge shows where they begin.
+    const int order[16] = int[16](0, 8, 2, 8, 8, 4, 8, 6, 3, 8, 1, 8, 8, 7, 8, 5); // 8: always drawn
+    ivec2 pixel = ivec2(gl_FragCoord.xy) & 3;
+    int turn = order[pixel.y * 4 + pixel.x];
+    if (fragLevel == 0 && abs(fragTexCoords.z - uFluidLayer) < 0.5 && turn < 8 && float(turn) + 0.5 > 8.0 * smoothstep(24.0, 100.0, fragHorizontalDistance))
         discard;
 #endif
     // Derivatives outside any branch, so mip selection stays right when an animated layer or tiled far terrain wraps
     // its coordinates; smooth far terrain repeats the texture per cell, so distant slopes blend to the average colour.
     vec2 uvDx = dFdx(fragTexCoords.xy), uvDy = dFdy(fragTexCoords.xy);
     vec3 place = fragTexCoords;
+    vec2 worldDx = dFdx(fragWorld.xz), worldDy = dFdy(fragWorld.xz);
     int anim = -1;
+    vec2 current = vec2(0.0);
     for (int i = 0; i < uAnimCount; i++)
         if (abs(fragTexCoords.z - uAnim[i].x) < 0.5) anim = i;
     if (anim >= 0)
@@ -111,10 +120,20 @@ void main()
         // Ripples in world space, so neighbouring faces sway together without seams.
         uv += a.w * vec2(sin(6.2831853 * (fragWorld.z * 0.25 + fragWorld.y * 0.25 + uTime * 0.35)),
                          sin(6.2831853 * (fragWorld.x * 0.25 - fragWorld.y * 0.25 + uTime * 0.27)));
+        if (abs(fragTexCoords.z - uFluidLayer) < 0.5) current = currentAt(fragWorld.xz);
+        // Falling from one step of a river to the next.
+        if (abs(fragNormal.y) < 0.5) uv.y += 2.0 * min(length(current), 1.0) * uTime;
         place.xy = fract(uv);
     }
     else if (fragTiled > 0.5) place.xy = fract(place.xy);
+    bool flows = fragNormal.y > 0.5 && dot(current, current) > 0.0004;
     vec4 texColor = anim >= 0 || fragTiled > 0.5 ? textureGrad(uTexture, place, uvDx, uvDy) : texture(uTexture, place);
+    if (flows)
+    {
+        texColor = mix(textureGrad(uTexture, vec3(fract(fragWorld.xz - carriedBy(current, uTime, 0)), place.z), worldDx, worldDy),
+                       textureGrad(uTexture, vec3(fract(fragWorld.xz - carriedBy(current, uTime, 1)), place.z), worldDx, worldDy), secondCopy(uTime));
+        texColor.rgb = mix(texColor.rgb, vec3(0.85, 0.93, 1.0), 0.55 * foam(fragWorld.xz, current, uTime));
+    }
 #ifdef FLUID_DITHER
     // See-through blocks (glass) cut out their transparent texels; every other block texture is opaque.
     if (texColor.a < 0.5)
@@ -142,7 +161,8 @@ void main()
         material = materialOf(textureGrad(uBlockMaterial, place, uvDx, uvDy), fragNormal, distance);
         if (anim >= 0 && fragNormal.y > 0.5)
         {
-            vec2 slope = waveSlope(fragWorld.xz, distance);
+            vec2 slope = flows ? mix(waveSlope(fragWorld.xz - carriedBy(current, uTime, 0), distance), waveSlope(fragWorld.xz - carriedBy(current, uTime, 1), distance), secondCopy(uTime))
+                : waveSlope(fragWorld.xz, distance);
             material.normal = normalize(fragNormal - vec3(slope.x, 0.0, slope.y));
         }
         color *= bumpLight(material, fragNormal);

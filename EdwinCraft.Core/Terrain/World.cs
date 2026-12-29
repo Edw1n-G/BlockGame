@@ -51,6 +51,9 @@ public class World : IWorld
     /// </summary>
     public Func<int, int, int, bool>? ExtraSolid { get; set; }
 
+    /// <summary>How water carries what swims at a place, in blocks per second along X and Z; null where all water is still.</summary>
+    public Func<System.Numerics.Vector3, System.Numerics.Vector2>? Current { get; set; }
+
     /// <summary>Whether a block stops movement. Unloaded chunks count as solid so bodies wait for terrain.</summary>
     public bool IsSolidForMovement(int x, int y, int z)
     {

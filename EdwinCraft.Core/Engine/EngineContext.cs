@@ -63,6 +63,7 @@ public class EngineContext : IDisposable
         Raycaster = raycaster ?? new Raycaster(ChunkProvider, BlockRegistry);
         Physics = physics ?? new Physics(Raycaster);
         World = world ?? new World(ChunkProvider, BlockRegistry);
+        if (TerrainGenerator.Current is not null) World.Current ??= TerrainGenerator.CurrentAt;
         Rules = new EdwinCraft.Core.Rules.BlockRules(World, BlockRegistry);
         if (planet is not null) (Rules.LowestY, Rules.HighestY) = (PlanetGround.Mantle, PlanetGround.Ceiling);
 

@@ -321,7 +321,8 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
                 fits = !HangsOver(turned.Front(front / 2, away));
             for (int x = 0; x < width && fits; x++)
                 for (int z = 0; z < depth && fits; z++)
-                    fits = Height(x, z) is { } y && y >= terrain.LowestSoilY && y >= floor - fill && y <= floor + cut;
+                    fits = Height(x, z) is { } y && y >= terrain.LowestSoilY && y >= floor - fill && y <= floor + cut
+                        && y >= terrain.WaterAt(site.X + x, site.Z + z);
             if (fits && IsOpenAbove(turned, floor) && IsRockBelow(turned, floor)) return turned with { FloorY = floor - site.Structure.Definition.Sunk };
         }
         return null;

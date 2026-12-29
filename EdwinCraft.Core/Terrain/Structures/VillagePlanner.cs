@@ -168,7 +168,8 @@ internal sealed class VillagePlanner(StructurePlacement placement, TerrainGenera
                 while (top >= 0 && solid[c * span + top]) top--;
                 bool open = top == span - 1;
                 while (top >= 0 && !solid[c * span + top]) top--;
-                _heights[c] = open && top >= 0 && low + top >= terrain.LowestSoilY ? low + top : int.MinValue;
+                _heights[c] = open && top >= 0 && low + top >= terrain.LowestSoilY
+                    && low + top >= terrain.WaterAt(_minX + c / _depth, _minZ + c % _depth) ? low + top : int.MinValue;
             }
             foreach (var site in sites)
                 for (int x = site.X; x < site.X + site.SizeX; x++)

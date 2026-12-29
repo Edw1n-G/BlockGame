@@ -1,3 +1,4 @@
+using EdwinCraft.Core.Terrain.Planet;
 using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Terrain.Selection;
 using EdwinCraft.Core.Common;
@@ -76,12 +77,15 @@ public class Renderer : IDisposable
     /// <summary>What part of its cell <see cref="HighlightedBlock"/> fills.</summary>
     public EdwinCraft.Core.Blocks.BlockShape HighlightedShape { get; set; }
 
+    private CurrentTexture _current = null!;
+
     public Renderer(ChunkProvider chunkProvider)
     {
         ChunkProvider = chunkProvider;
     }
     
-    public void Setup(Camera camera, Gpu gpu, TextureArray terrainTexture, BlockRegistry registry)
+    /// <param name="current">How the rivers and lakes of the world move.</param>
+    public void Setup(Camera camera, Gpu gpu, TextureArray terrainTexture, BlockRegistry registry, PlanetCurrent? current = null)
     {
         _gpu = gpu;
         _meshes = (ChunkMeshFactory)ChunkProvider.GpuMeshFactory!;
@@ -92,11 +96,10 @@ public class Renderer : IDisposable
         _lightGrid = new LightGridTexture(gpu);
         _terrainshader = new ShaderManager(gpu, "shader.vert", "shader.frag");
         _activeShader = _terrainshader;
+        _current = new CurrentTexture(gpu, current);
+        float fluid = registry.FluidId != 0 ? registry.Get(registry.FluidId, BlockDefinitionLoader.Top) : -1;
         if (registry.FluidId != 0)
-            _fluidShader = new ShaderManager(gpu, "shader.vert", "shader.frag", ["FLUID_DITHER"])
-            {
-                FluidLayer = registry.Get(registry.FluidId, BlockDefinitionLoader.Top)
-            };
+            _fluidShader = new ShaderManager(gpu, "shader.vert", "shader.frag", ["FLUID_DITHER"]);
         // Tinted top textures come from the block files ("tint": "grass" / "leaves"); -1 leaves the shader's tint off.
         ushort grassId = registry.FirstWithTint("grass"), leavesId = registry.FirstWithTint("leaves");
         float grass = grassId != 0 ? registry.Get(grassId, BlockDefinitionLoader.Top) : -1;
@@ -105,7 +108,7 @@ public class Renderer : IDisposable
         var animations = registry.TextureAnimations().Take(ShaderManager.MaxTextureAnimations)
             .Select(a => new System.Numerics.Vector4(a.Layer, a.Scroll.X, a.Scroll.Y, a.Wobble)).ToArray();
         foreach (var shader in new[] { _terrainshader, _fluidShader })
-            if (shader != null) { shader.GrassLayer = grass; shader.LeavesLayer = leaves; shader.TextureAnimations = animations; }
+            if (shader != null) { shader.FluidLayer = fluid; shader.GrassLayer = grass; shader.LeavesLayer = leaves; shader.TextureAnimations = animations; }
         _highlight = new BlockHighlight(gpu);
         if (grassId != 0) _grass = new GrassRenderer(gpu, _meshes, (int)grass);
         _sky = new Sky(gpu);
@@ -449,6 +452,7 @@ public class Renderer : IDisposable
         _terrainshader.Dispose();
         _lightWays.Dispose();
         _lightGrid.Dispose();
+        _current.Dispose();
         _fluidShader?.Dispose();
         _sky?.Dispose();
         _highlight?.Dispose();

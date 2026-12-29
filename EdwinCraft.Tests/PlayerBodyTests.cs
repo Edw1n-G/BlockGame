@@ -168,4 +168,22 @@ public class PlayerBodyTests
         Assert.False(body.Overlaps(1, 0, 0));
         Assert.False(body.Overlaps(0, -1, 0));
     }
+
+    [Fact]
+    public void ACurrentCarriesASwimmer_ButNotOntoTheBank()
+    {
+        // Water one block deep, a bank at x 6.
+        var body = new PlayerBody(new Vector3(0.5f, 0, 0.5f), (x, y, _) => y < 0 || y == 0 && x >= 6, (x, y, _) => y == 0 && x < 6, current: _ => new Vector2(2, 0));
+        Run(body, 1);
+        Assert.Equal(2.5f, body.Position.X, 1);
+        Run(body, 5);
+        Assert.Equal(6 - PlayerBody.HalfWidth, body.Position.X, 2);
+        Assert.Equal(0, body.Position.Y, 2);
+        // Whoever walks climbs out, and dry ground carries nobody.
+        Run(body, 1, new Vector2(2, 0));
+        Assert.Equal(1, body.Position.Y, 2);
+        float x = body.Position.X;
+        Run(body, 1);
+        Assert.Equal(x, body.Position.X, 3);
+    }
 }

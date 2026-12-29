@@ -166,7 +166,7 @@ internal sealed class CavernVoxels
                 switch (growth.Kind)
                 {
                     case GrowthKind.Spike: Spike(x, root, z, up, Math.Min(length, room * 2 / 3), block, keep); break;
-                    case GrowthKind.Crystal: Crystal(ref random, x, root, z, up, Math.Min(length, room * 2 / 3), block, keep); break;
+                    case GrowthKind.Crystal: Crystal(ref random, x, root, z, up, Math.Min(length, room * 2 / 3), growth.Width, block, keep); break;
                     case GrowthKind.Mushroom when length + 2 < room && _y0 + low > PoolY: Mushroom(x, low, z, length, block, stem, keep); break;
                 }
             }
@@ -189,7 +189,7 @@ internal sealed class CavernVoxels
         }
     }
 
-    private void Crystal(ref Rolls random, int x, int y, int z, int up, int length, ushort block, HashSet<int> keep)
+    private void Crystal(ref Rolls random, int x, int y, int z, int up, int length, int width, ushort block, HashSet<int> keep)
     {
         int shards = 2 + (int)(random.Next01() * 3);
         for (int s = 0; s < shards; s++)
@@ -201,7 +201,10 @@ internal sealed class CavernVoxels
             for (float t = 0; t < reach; t += 0.5f)
             {
                 var p = new Vector3(x + 0.5f, y + 0.5f, z + 0.5f) + step * t;
-                Put((int)MathF.Floor(p.X), (int)MathF.Floor(p.Y), (int)MathF.Floor(p.Z), block, keep);
+                float thick = (width - 1) * 0.5f * (1 - t / reach) * (s == 0 ? 1 : 0.7f);
+                for (int dx = (int)MathF.Floor(p.X - thick); dx <= (int)MathF.Floor(p.X + thick); dx++)
+                for (int dz = (int)MathF.Floor(p.Z - thick); dz <= (int)MathF.Floor(p.Z + thick); dz++)
+                    if (thick < 1 || MathF.Abs(dx + 0.5f - p.X) + MathF.Abs(dz + 0.5f - p.Z) <= thick * 1.5f) Put(dx, (int)MathF.Floor(p.Y), dz, block, keep);
             }
         }
     }

@@ -25,6 +25,7 @@ public sealed class PlanetAtlas
         (Grid, Seed, Places, Roads, Start) = (grid, seed, places, roads, start);
         (_height, _level, _temperature, _rain, _moisture, _magic, _discharge, _down) =
             (fields.Height, fields.Level, fields.Temperature, fields.Rain, fields.Moisture, fields.Magic, fields.Discharge, fields.Down);
+        Islands = new PlanetIslands(this);
     }
 
     public PlanetGrid Grid { get; }
@@ -33,6 +34,9 @@ public sealed class PlanetAtlas
     public IReadOnlyList<PlanetRoad> Roads { get; }
     /// <summary>The point where new players start; null on a planet without a village.</summary>
     public int? Start { get; }
+
+    /// <summary>What floats above the ground.</summary>
+    internal PlanetIslands Islands { get; }
 
     /// <summary>The ground at a block, below 0 under the sea.</summary>
     public float Height(float x, float z) => Grid.Sample(_height, x, z);

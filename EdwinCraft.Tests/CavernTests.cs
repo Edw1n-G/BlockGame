@@ -40,7 +40,7 @@ public class CavernTests
         Assert.Equal(CavernDefinition.Shipped.Count, Cavern.Resolve(CavernDefinition.Shipped, session.BlockRegistry).Count);
         var sites = Sites(session, 9);
         Assert.InRange(sites.Count, 50, 200);
-        Assert.Equal(CavernDefinition.Shipped.Select(d => d.Name), sites.Select(s => s.Cavern.Definition.Name).Distinct().Order(StringComparer.Ordinal));
+        Assert.Equal(CavernDefinition.Shipped.Where(d => !d.UnderIslands).Select(d => d.Name), sites.Select(s => s.Cavern.Definition.Name).Distinct().Order(StringComparer.Ordinal));
         foreach (var site in sites)
         {
             Assert.Equal(CavernPlacement.Region(site.Min.X), CavernPlacement.Region(site.Max.X));

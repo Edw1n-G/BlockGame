@@ -147,8 +147,8 @@ public sealed class PlanetClimateTests : IClassFixture<PlanetClimateTests.Planet
             plants.AddRange(here);
         }
         Assert.True(plants.Count > 100, plants.Count.ToString());
-        // Between two points of the map the climate changes a little.
-        Assert.All(plants, p => Assert.InRange(_atlas.Temperature(p.X, p.Z), p.Species.Habitat!.Temperature![0] - 4, p.Species.Habitat.Temperature[3] + 4));
+        // Between two points of the map the climate changes a little. Floating islands warm what is on and below them.
+        Assert.All(plants.Where(p => !_atlas.Islands.Meets(p.X - 64, p.Z - 64, 128)), p => Assert.InRange(_atlas.Temperature(p.X, p.Z), p.Species.Habitat!.Temperature![0] - 4, p.Species.Habitat.Temperature[3] + 4));
     }
 
     [Fact]

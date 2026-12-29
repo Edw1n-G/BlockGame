@@ -51,7 +51,10 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
         public int HighestWater = PlanetWater.None;
         /// <summary>Which columns are paved; empty where none is.</summary>
         public bool[] Paved = [];
+        /// <summary>The floating islands above; empty where there are none.</summary>
+        public (float Low, float High)[] Islands = [];
         public float Lowest = float.MaxValue, Highest = float.MinValue;
+        public float LowestIsland = float.MaxValue, HighestIsland = float.MinValue;
         public bool AnyRock;
         public bool Is(int otherX, int otherZ, int otherStep, int otherSizeX, int otherSizeZ) =>
             (x, z, step, sizeX, sizeZ) == (otherX, otherZ, otherStep, otherSizeX, otherSizeZ);
@@ -76,12 +79,21 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
         ref var slot = ref _columns[(uint)HashCode.Combine(startX, startZ, step, sizeX) % (uint)_columns.Length];
         if (Volatile.Read(ref slot) is { } known && known.Is(startX, startZ, step, sizeX, sizeZ)) return known;
         var made = new Columns(startX, startZ, step, sizeX, sizeZ);
+        if (atlas.Islands.Meets(startX, startZ, Math.Max(sizeX, sizeZ) * step)) made.Islands = new (float, float)[sizeX * sizeZ];
         for (int z = 0, i = 0; z < sizeZ; z++)
         for (int x = 0; x < sizeX; x++, i++)
         {
             var (height, rock, water, bank, paved) = ColumnAt(startX + x * step, startZ + z * step);
             (made.Height[i], made.Rock[i]) = (height, rock);
             made.AnyBank |= bank;
+            if (made.Islands.Length > 0)
+            {
+                var island = atlas.Islands.At(startX + x * step, startZ + z * step);
+                // Smooth levels look for it only every few blocks and would lose a thin one, but not the trees on it.
+                if (step > 8 && island.Low < island.High) island.Low = MathF.Min(island.Low, island.High - 1.2f * step);
+                made.Islands[i] = island;
+                if (island.Low < island.High) (made.LowestIsland, made.HighestIsland) = (MathF.Min(made.LowestIsland, island.Low), MathF.Max(made.HighestIsland, island.High));
+            }
             if (water != PlanetWater.None)
             {
                 if (made.Water.Length == 0)
@@ -174,7 +186,7 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
     // The map may lie a hair above or below the sea; blocks need a step.
     private static float Shore(float height) => height < 0 ? MathF.Min(height, -1.5f) : MathF.Max(height, 1.2f);
 
-    /// <summary>The height of the highest block that may be ground in a column, and of the lowest that may be open above.</summary>
+    /// <summary>The height of the highest block that may be ground in a column, and of the lowest that may be open above. Without the floating islands, on which nobody builds.</summary>
     public (int Lowest, int Highest) SpanAt(int x, int z)
     {
         var (height, rock, _, _, _) = ColumnAt(x, z);
@@ -184,6 +196,15 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
 
     /// <summary>Up to which height a river or lake stands at a column; <see cref="PlanetWater.None"/> without one.</summary>
     public int WaterAt(int x, int z) => _water.IsNear(x, z) ? ColumnAt(x, z).Water : PlanetWater.None;
+
+    /// <summary>The lower and upper side of the floating islands over a grid of columns, x fastest; empty where there is none.</summary>
+    public ReadOnlySpan<(float Low, float High)> IslandsIn(int startX, int startZ, int step, int size) => ColumnsAt(startX, startZ, step, size, size).Islands;
+
+    /// <summary>Whether a floating island may reach into a cube of blocks, where coarse samples could miss it.</summary>
+    public bool MayFloatIn(int startX, int startY, int startZ, int size) => atlas.Islands.Meets(startX, startZ, size, startY, startY + size);
+
+    /// <summary>The floating islands.</summary>
+    public PlanetIslands Islands => atlas.Islands;
 
     /// <summary>Whether water would be seen at a column from far away.</summary>
     public bool ShowsWater(float x, float z, float wider) => _water.IsNear(x, z) && _water.Shows(x, z, wider);
@@ -214,7 +235,8 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
     public bool IsAir(int startX, int startY, int startZ, int size)
     {
         var columns = ColumnsAt(startX, startZ, 1, size, size);
-        return startY > columns.Highest + (columns.AnyRock ? Reach : 0) && startY >= columns.HighestWater;
+        return startY > columns.Highest + (columns.AnyRock ? Reach : 0) && startY >= columns.HighestWater
+            && (startY > columns.HighestIsland || startY + size < columns.LowestIsland);
     }
 
     /// <summary>Fills a density grid, x fastest, then y.</summary>
@@ -222,6 +244,16 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
     public void Fill(Span<float> field, int startX, int startY, int startZ, int step, int sizeX, int sizeY, int sizeZ, bool water = false)
     {
         var columns = ColumnsAt(startX, startZ, step, sizeX, sizeZ);
+        FillGround(field, columns, startX, startY, startZ, step, sizeX, sizeY, sizeZ, water);
+        if (columns.Islands.Length == 0) return;
+        for (int z = 0, i = 0; z < sizeZ; z++)
+        for (int y = 0; y < sizeY; y++)
+        for (int x = 0; x < sizeX; x++, i++)
+            field[i] = MathF.Min(field[i], PlanetIslands.Density(columns.Islands[z * sizeX + x], startY + y * step + 0.5f));
+    }
+
+    private void FillGround(Span<float> field, Columns columns, int startX, int startY, int startZ, int step, int sizeX, int sizeY, int sizeZ, bool water)
+    {
         for (int z = 0, i = 0; z < sizeZ; z++)
         {
             var heights = (water ? columns.Surface : columns.Height).AsSpan(z * sizeX, sizeX);
@@ -276,6 +308,17 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
 
     /// <summary>The density at single blocks. Questions about one column after the other cost the least.</summary>
     public void Sample(Span<float> result, ReadOnlySpan<float> x, ReadOnlySpan<float> y, ReadOnlySpan<float> z)
+    {
+        SampleGround(result, x, y, z);
+        var island = PlanetIslands.None;
+        for (int i = 0; i < x.Length; i++)
+        {
+            if (i == 0 || x[i] != x[i - 1] || z[i] != z[i - 1]) island = atlas.Islands.At(x[i], z[i]);
+            result[i] = MathF.Min(result[i], PlanetIslands.Density(island, y[i] + 0.5f));
+        }
+    }
+
+    private void SampleGround(Span<float> result, ReadOnlySpan<float> x, ReadOnlySpan<float> y, ReadOnlySpan<float> z)
     {
         const int corners = 8;
         List<(int Index, float Rock)>? open = null;

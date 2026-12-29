@@ -32,7 +32,7 @@ public class TerrainGenerator
     private readonly ushort _logId;
     private readonly ushort _leavesId;
     private readonly ushort _waterId;
-    private readonly ushort _pathId, _bridgeId;
+    private readonly ushort _pathId, _bridgeId, _skyCrystalId;
     // Zero when lava is off for this world or the content has no lava role.
     private readonly ushort _lavaId;
     // Zero when the content has no cactus block.
@@ -57,6 +57,8 @@ public class TerrainGenerator
 
     // Null when caverns are off for this world or the content has none that its blocks can fill.
     public CavernPlacement? Caverns { get; }
+    /// <summary>The floating islands of a planet; null in every other world.</summary>
+    internal Planet.PlanetIslands? Islands => _ground?.Islands;
 
     /// <summary>Air below this world Y fills with water (seas, lakes and flooded caves).</summary>
     public const int SeaLevel = 0;
@@ -98,6 +100,7 @@ public class TerrainGenerator
         _cactusId = registry.GetRoleBlock(BlockRoles.Cactus);
         _pathId = registry.GetRoleBlock(BlockRoles.Path);
         _bridgeId = registry.GetRoleBlock(BlockRoles.Bridge);
+        _skyCrystalId = registry.GetRoleBlock(BlockRoles.SkyCrystal);
         if (_settings.Water) _waterId = registry.GetRoleBlock(BlockRoles.Water);
         if (_settings.Ores) _ores = registry.Ores;
         if (_settings.Lava) _lavaId = registry.GetRoleBlock(BlockRoles.Lava);
@@ -315,12 +318,13 @@ public class TerrainGenerator
         try
         {
             var field = densityField.AsSpan(0, densityCount);
+            bool floating = stepSize > 1 && _ground?.MayFloatIn(startX, startY, startZ, size * stepSize) == true;
             if (allSolid is { } rock) field.Fill(rock ? -1f : 1f);
             else if (stepSize == 1 && IsSurelyAir(startX, startY, startZ, size)) field.Fill(1f);
             else FillDensity(field, startX, startY, startZ, stepSize, size, sizeY, size, DensityUse.Blocks, water: stepSize > 1);
             // Only far levels have finer ones to ask for.
-            uniform = stepSize > 1 && IsUniform(field, size, sizeY, size, startY, stepSize);
-            plain = stepSize > 1 ? PlainOctants.From(field, size, sizeY, size) : default;
+            uniform = stepSize > 1 && !floating && IsUniform(field, size, sizeY, size, startY, stepSize);
+            plain = stepSize > 1 && !floating ? PlainOctants.From(field, size, sizeY, size) : default;
 
             // Ignore the extra Y plane: it is sampled only for surface detection.
             // Exit as soon as a solid voxel is found, keeping the usual nonempty
@@ -348,13 +352,15 @@ public class TerrainGenerator
             }
             // Rock in coloured layers shows on cliffs, also where a chunk behind one is solid.
             bool layered = _anyLayers && startY + size * stepSize > SeaLevel;
-            if (IsAllStone(field, size, stepSize) && !(layered && MayBeLayered(startX, startZ, size * stepSize)))
+            if (!floating && IsAllStone(field, size, stepSize) && !(layered && MayBeLayered(startX, startZ, size * stepSize)))
             {
                 blocks.AsSpan().Fill(_stoneId);
                 return blocks;
             }
 
-            FillBlocks(field, blocks, size, startX, startY, startZ, stepSize, layered, water, highestWater, paved);
+            var islands = _ground is not null && allSolid is null ? _ground.IslandsIn(startX, startZ, stepSize, size) : default;
+            FillBlocks(field, blocks, size, startX, startY, startZ, stepSize, layered, water, highestWater, paved, islands);
+            if (!islands.IsEmpty && _skyCrystalId != 0) AddCrystals(blocks, size, startX, startY, startZ, stepSize, islands);
             return blocks;
         }
         finally
@@ -368,8 +374,9 @@ public class TerrainGenerator
     /// <param name="layered">Whether deep rock may be coloured.</param>
     /// <param name="water">Per column (z * size + x) up to where a river or lake stands; empty without any.</param>
     /// <param name="paved">Per column whether a road or trail runs there; empty without any.</param>
+    /// <param name="islands">Per column the floating island above; empty without any.</param>
     private void FillBlocks(ReadOnlySpan<float> field, ushort[] blocks, int size, int startX, int startY, int startZ, int step, bool layered,
-        ReadOnlySpan<int> water, int highestWater, ReadOnlySpan<bool> paved)
+        ReadOnlySpan<int> water, int highestWater, ReadOnlySpan<bool> paved, ReadOnlySpan<(float Low, float High)> islands)
     {
         const byte unknown = 255;
         // Of a column (x * size + z); only cells at the surface ask for it, and most columns have none.
@@ -401,7 +408,8 @@ public class TerrainGenerator
                 for (uint left = near; left != 0; left &= left - 1)
                 {
                     int x = BitOperations.TrailingZeroCount(left);
-                    var ground = GroundOf(grounds, x);
+                    bool floating = IsFloating(islands, z * size + x, globalY, step);
+                    var ground = GroundOf(grounds, x, floating);
                     blocks[(x * size + y) * size + z] = ground.HasThinSoil ? BareRock(ground, globalY)
                         : _surfaces[(int)ground.Biome] is { } surface ? surface.RockAt(globalY) ?? surface.Under
                         : ground.Biome == Biome.Desert && _sandId != 0 ? _sandId : _dirtId;
@@ -409,9 +417,10 @@ public class TerrainGenerator
                 for (uint left = top; left != 0; left &= left - 1)
                 {
                     int x = BitOperations.TrailingZeroCount(left);
-                    int standing = water.IsEmpty ? PlanetWater.None : water[z * size + x];
-                    bool path = !paved.IsEmpty && paved[z * size + x];
-                    blocks[(x * size + y) * size + z] = standing == PlanetWater.None ? path ? _pathId : TopBlock(GroundOf(grounds, x), startX + x * step, globalY, startZ + z * step)
+                    bool floating = IsFloating(islands, z * size + x, globalY, step);
+                    int standing = water.IsEmpty || floating ? PlanetWater.None : water[z * size + x];
+                    bool path = !paved.IsEmpty && paved[z * size + x] && !floating;
+                    blocks[(x * size + y) * size + z] = standing == PlanetWater.None ? path ? _pathId : TopBlock(GroundOf(grounds, x, floating), startX + x * step, globalY, startZ + z * step)
                         : step > 1 ? path && _bridgeId != 0 ? _bridgeId : _waterId
                         : _sandId != 0 && standing - globalY <= SandyBed ? _sandId : _dirtId;
                 }
@@ -431,11 +440,36 @@ public class TerrainGenerator
                 return biome;
             }
 
-            GroundCover GroundOf(Span<GroundCover> known, int x)
+            GroundCover GroundOf(Span<GroundCover> known, int x, bool floating)
             {
                 ref var ground = ref known[x * size + z];
                 if ((byte)ground.Biome == unknown) ground = sampler.GroundAt(startX + x * step, startZ + z * step);
-                return ground;
+                return floating ? OnIsland(ground) : ground;
+            }
+        }
+    }
+
+    private static bool IsFloating(ReadOnlySpan<(float Low, float High)> islands, int column, int y, int step) =>
+        !islands.IsEmpty && y + step > islands[column].Low;
+
+    // What the crystals below hold up is level land, whatever lies on the ground far down, and warmer than the air around it.
+    private static GroundCover OnIsland(in GroundCover ground) => ground with { Slope = 0, Shore = false, SnowLine = ground.SnowLine + IslandWarmth };
+    private const float IslandWarmth = 160;
+
+    // On the lower side of floating islands.
+    private void AddCrystals(ushort[] blocks, int size, int startX, int startY, int startZ, int step, ReadOnlySpan<(float Low, float High)> islands)
+    {
+        for (int z = 0; z < size; z++)
+        for (int x = 0; x < size; x++)
+        {
+            var (low, high) = islands[z * size + x];
+            if (low >= high || _ground!.Islands.CrystalAt(startX + x * step, startZ + z * step) is not (var thick and > 0)) continue;
+            // From the lowest solid block up, as far as there is rock above it.
+            int first = Math.Max(0, (int)MathF.Ceiling((low - 0.5f - startY) / step));
+            for (int y = first; y < size && startY + y * step < MathF.Min(low + Math.Max(thick, step), high - 3); y++)
+            {
+                ref ushort block = ref blocks[(x * size + y) * size + z];
+                if (block != 0) block = _skyCrystalId;
             }
         }
     }
@@ -605,13 +639,14 @@ public class TerrainGenerator
             // Edits are mixed with the real densities around them.
             if (allSolid is { } rock && !editsAround) density.Fill(rock ? -1f : 1f);
             else FillDensity(density, startX - step, startY - step, startZ - step, step, n, n, n, editsAround ? DensityUse.Exact : DensityUse.Surface, water: true);
-            var plain = PlainOctants.From(density, n, n, n);
+            bool floating = _ground?.MayFloatIn(startX - step, startY - step, startZ - step, n * step) == true;
+            var plain = floating ? default : PlainOctants.From(density, n, n, n);
             bool edited = editsAround &&
                 LodMipper.OverlayDensity(density, n, startX - step, startY - step, startZ - step, step, edits!.Edited);
             var solid = SolidParts.OfDensity(density, n);
             bool water = _waterId != 0 && startY + 16 * step == SeaLevel;
             if (!water && !SurfaceNets.HasSurface(density))
-                return ChunkData.Smooth(coord, default, !edited && IsUniform(density, n, n, n, startY - step, step), plain: plain, solid: solid);
+                return ChunkData.Smooth(coord, default, !edited && !floating && IsUniform(density, n, n, n, startY - step, step), plain: plain, solid: solid);
 
             var words = _smoothWords ??= new(8192);
             var sea = _seaWords ??= [];
@@ -666,6 +701,12 @@ public class TerrainGenerator
     private ushort SmoothMaterial(ref BiomeMap.Sampler biomes, int step, float worldX, float worldY, float worldZ, float normalY)
     {
         int x = (int)MathF.Floor(worldX), y = (int)MathF.Floor(worldY), z = (int)MathF.Floor(worldZ);
+        if (_ground?.Islands.At(worldX, worldZ) is var (low, high) && low < high && worldY > low - step)
+        {
+            if (normalY < 0.55f)
+                return _registry.Get(normalY < 0.1f && _skyCrystalId != 0 && _ground.Islands.CrystalAt(x, z) > 0 ? _skyCrystalId : _surfaces[(int)biomes.At(x, z)]?.RockAt(y) ?? _stoneId, BlockDefinitionLoader.Front);
+            return _registry.Get(TopBlock(OnIsland(biomes.GroundAt(x, z)), x, y, z), BlockDefinitionLoader.Top);
+        }
         // The triangles are wider than most rivers, so these are drawn a little wider to have no gaps.
         if (_waterId != 0 && _ground?.ShowsWater(worldX, worldZ, MathF.Min(step * 0.35f, 10)) == true) return _registry.Get(_waterId, BlockDefinitionLoader.Top);
         if (_pathId != 0 && step <= WidestPathStep && _ground?.OnPath(worldX, worldZ, step * 0.2f) == true) return _registry.Get(_pathId, BlockDefinitionLoader.Top);

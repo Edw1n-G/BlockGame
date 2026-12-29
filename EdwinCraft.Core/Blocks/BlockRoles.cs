@@ -42,6 +42,8 @@ public static class BlockRoles
     public const string Path = "path";
     /// <summary>What carries such a way over a river.</summary>
     public const string Bridge = "bridge";
+    /// <summary>Holds up the floating islands of a planet and shows on their lower side.</summary>
+    public const string SkyCrystal = "sky_crystal";
     /// <summary>Tilled soil: what dirt and grass turn into when something is sown on them.</summary>
     public const string Field = "field";
     /// <summary>What a player throws a line with, and what bites (see <c>Player.Angling</c>).</summary>
@@ -56,5 +58,5 @@ public static class BlockRoles
     public const string Placeholder = "placeholder";
 
     /// <summary>Every role the engine reads, for checks and documentation.</summary>
-    public static IReadOnlyList<string> All { get; } = [Dirt, Grass, Stone, Snow, Sand, Log, Leaves, Cactus, Water, Lava, Bed, Chest, Furnace, FurnaceLit, Sapling, Path, Bridge, Field, FishingRod, Fish, StartingBlock, Placeholder];
+    public static IReadOnlyList<string> All { get; } = [Dirt, Grass, Stone, Snow, Sand, Log, Leaves, Cactus, Water, Lava, Bed, Chest, Furnace, FurnaceLit, Sapling, Path, Bridge, SkyCrystal, Field, FishingRod, Fish, StartingBlock, Placeholder];
 }

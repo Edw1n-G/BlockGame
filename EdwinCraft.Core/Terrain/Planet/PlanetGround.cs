@@ -54,6 +54,8 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
         /// <summary>The floating islands above; empty where there are none.</summary>
         public (float Low, float High)[] Islands = [];
         public float Lowest = float.MaxValue, Highest = float.MinValue;
+        /// <summary>See <see cref="HalfStepsIn"/>; null until someone asks.</summary>
+        public int[]? HalfSteps;
         public float LowestIsland = float.MaxValue, HighestIsland = float.MinValue;
         public bool AnyRock;
         public bool Is(int otherX, int otherZ, int otherStep, int otherSizeX, int otherSizeZ) =>
@@ -229,6 +231,70 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
     {
         var columns = ColumnsAt(startX, startZ, step, size, size);
         return columns.AnyBank ? columns.Height : default;
+    }
+
+    /// <summary>No half step in a column.</summary>
+    public const int NoStep = int.MinValue;
+    // So many blocks wide is a half step at most, so that flat land stays whole.
+    private const int WidestHalfStep = 2;
+
+    /// <summary>
+    /// Where the ground goes up by a block, and really lies above the middle of that step, half a block fits on it: the
+    /// height of the cell for it per column of a chunk, x fastest, or <see cref="NoStep"/>. Not where one would then have to
+    /// climb more than a block from the other side, not in water, and not on rock the graph shapes: see <see cref="HalfStepsOnRock"/>.
+    /// </summary>
+    public ReadOnlySpan<int> HalfStepsIn(int startX, int startZ, int size)
+    {
+        var columns = ColumnsAt(startX, startZ, 1, size, size);
+        if (Volatile.Read(ref columns.HalfSteps) is { } known) return known;
+        int[] steps = new int[size * size];
+        var heights = columns.Height;
+        for (int z = 0, i = 0; z < size; z++)
+        for (int x = 0; x < size; x++, i++)
+        {
+            float height = heights[i];
+            // The first cell above the ground, whose middle lies outside of it.
+            int cell = (int)MathF.Ceiling(height - 0.5f);
+            steps[i] = NoStep;
+            if (height <= cell || columns.Rock[i] > 0 || columns.Water.Length > 0 && columns.Water[i] != PlanetWater.None) continue;
+            var (low, high) = Beside(heights, i, x, 1, size);
+            var (low2, high2) = Beside(heights, i, z, size, size);
+            float rise = MathF.Max(high, high2) - height;
+            if (height + WidestHalfStep * rise > cell + 0.5f && MathF.Min(low, low2) > cell - 1) steps[i] = cell;
+        }
+        Volatile.Write(ref columns.HalfSteps, steps);
+        return steps;
+    }
+
+    /// <summary>
+    /// The same on rock the graph shapes, for a chunk whose density is known (one layer more in y): cells (index of the density) over
+    /// solid ground with a higher block beside them. In the lowest layer nobody knows yet whether there is ground below. Null without any.
+    /// </summary>
+    public List<int>? HalfStepsOnRock(ReadOnlySpan<float> field, int startX, int startZ, int size)
+    {
+        var columns = ColumnsAt(startX, startZ, 1, size, size);
+        if (!columns.AnyRock) return null;
+        List<int>? steps = null;
+        for (int z = 0, i = 0; z < size; z++, i += size)
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++, i++)
+        {
+            float density = field[i];
+            if (!(density >= 0 && density < 0.5f) || columns.Rock[z * size + x] <= 0 || y > 0 && field[i - size] >= 0) continue;
+            if (columns.Water.Length > 0 && columns.Water[z * size + x] != PlanetWater.None) continue;
+            var (low, high) = Beside(field, i, x, 1, size);
+            var (low2, high2) = Beside(field, i, z, size * (size + 1), size);
+            if (MathF.Min(low, low2) < 0 && MathF.Max(high, high2) < 1.5f) (steps ??= []).Add(i);
+        }
+        return steps;
+    }
+
+    // The values of the two neighbours in one direction, lower one first. Beside the chunk they are taken to go on as they do inside.
+    private static (float Low, float High) Beside(ReadOnlySpan<float> values, int i, int at, int stride, int size)
+    {
+        float before = at > 0 ? values[i - stride] : 2 * values[i] - values[i + stride];
+        float after = at < size - 1 ? values[i + stride] : 2 * values[i] - values[i - stride];
+        return before < after ? (before, after) : (after, before);
     }
 
     /// <summary>Whether a cube of blocks holds no ground and no water of rivers and lakes.</summary>

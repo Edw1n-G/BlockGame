@@ -63,6 +63,77 @@ public sealed class PlanetGroundTests : IClassFixture<PlanetGroundTests.Planet>,
         }
     }
 
+    // The height of the ground with the half block on it, over a square of columns; null where it is no plain ground.
+    private float?[,] Walked(int startX, int startZ, int size, out int halves)
+    {
+        var registry = _session.BlockRegistry;
+        var chunks = new Dictionary<(int, int, int), ushort[]?>();
+        ushort At(int x, int y, int z)
+        {
+            var key = (x >> 4, y >> 4, z >> 4);
+            if (!chunks.TryGetValue(key, out var blocks)) chunks[key] = blocks = Generator.GenerateChunk(new ChunkCoord(key.Item1, key.Item2, key.Item3, 0)).Blocks;
+            return blocks?[ChunkData.ToIndex(x & 15, y & 15, z & 15)] ?? 0;
+        }
+        var heights = new float?[size, size];
+        halves = 0;
+        for (int x = 0; x < size; x++)
+        for (int z = 0; z < size; z++)
+        {
+            int ground = Generator.GroundAt(startX + x, startZ + z);
+            ushort above = At(startX + x, ground + 1, startZ + z);
+            if (above == 0) heights[x, z] = ground + 1;
+            else if (registry.SlabOf(above) is { } slab && slab.Bottom == above)
+            {
+                Assert.Equal(slab.Full, At(startX + x, ground, startZ + z));
+                heights[x, z] = ground + 1.5f;
+                halves++;
+            }
+        }
+        return heights;
+    }
+
+    [Fact]
+    public void GentleLandGoesUpInHalfBlocks()
+    {
+        const int size = 48; // Over the edges of chunks too.
+        int climbed = 0;
+        foreach (int point in Points.Where(p => _atlas.HeightAt(p) > 12 && _atlas.SlopeAt(p) is > 0.08f and < 0.2f && !_atlas.IsRiver(p) && !_atlas.IsLake(p)).Where((_, i) => i % 97 == 0).Take(5))
+        {
+            var (x, z) = _atlas.Grid.Block(point);
+            var heights = Walked((x & -16) - 16, (z & -16) - 16, size, out int halves);
+            // Only beside the steps.
+            Assert.InRange(halves, 1, size * size / 2);
+            int full = 0, steps = 0;
+            for (int i = 1; i < size; i++)
+            for (int j = 1; j < size; j++)
+                foreach (float? before in new[] { heights[i - 1, j], heights[i, j - 1] })
+                    if (before is { } from && heights[i, j] is { } to && from != to)
+                    {
+                        steps++;
+                        if (MathF.Abs(from - to) > 0.5f) full++;
+                    }
+            Assert.InRange(full, 0, steps / 20);
+            climbed += steps;
+        }
+        Assert.True(climbed > 500);
+    }
+
+    [Fact]
+    public void HalfStepsOnRockAskForNoJump()
+    {
+        var (x, z) = _atlas.Grid.Block(Steep);
+        const int size = 48;
+        var heights = Walked((x & -16) - 16, (z & -16) - 16, size, out int halves);
+        Assert.True(halves > 0);
+        // Nobody walks up more than one block at once.
+        int tooHigh = 0;
+        for (int i = 1; i < size; i++)
+        for (int j = 1; j < size; j++)
+            foreach (float? before in new[] { heights[i - 1, j], heights[i, j - 1] })
+                if (MathF.Abs((heights[i, j] - before) ?? 0) == 1.5f) tooHigh++;
+        Assert.InRange(tooHigh, 0, halves / 2);
+    }
+
     [Fact]
     public void EveryLevelAndEveryQuestionGetTheSameGround()
     {

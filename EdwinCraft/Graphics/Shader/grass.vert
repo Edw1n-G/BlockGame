@@ -71,7 +71,7 @@ void main()
     spot = (floor(spot * TEXELS) + 0.5) / TEXELS;
     float variation = random(seed), angle = tuftAngle + (random(seed) - 0.5) * 2.2;
 
-    vec3 root = vec3(item.xyz - uCameraBlock) - uCameraFraction + vec3(spot.x, 1.0, spot.y);
+    vec3 root = vec3(item.xyz - uCameraBlock) - uCameraFraction + vec3(spot.x, (item.w >> 14 & 1) != 0 ? 0.5 : 1.0, spot.y);
     float distance = length(root.xz - uCullingCamera.xz);
     vec2 world = vec2(cell) + spot;
     float lush = lushness(world);

@@ -46,6 +46,8 @@ public class TerrainGenerator
     private readonly MeshSourcePool _meshSources = new();
     // By block ID: whether caves may carve it (stone, dirt, ores and the rock of biomes).
     private readonly bool[] _carvable;
+    // The lower half of each block that has one, else 0.
+    private readonly ushort[] _halves;
     // Null in a world without a planet, whose ground is the world graph alone.
     private readonly PlanetGround? _ground;
 
@@ -114,6 +116,9 @@ public class TerrainGenerator
             if (surface is not null)
                 foreach (ushort rock in surface.Layers.Append(surface.Under))
                     if (!registry.Falls(rock)) _carvable[rock] = true; // Loose sand would hang over a tunnel.
+        _halves = new ushort[registry.BlockCount];
+        for (int id = 1; id < _halves.Length; id++)
+            if (registry.SlabOf((ushort)id) is { } half) _halves[half.Full] = half.Bottom;
         if (_settings.Structures && Structure.Resolve(StructureDefinition.Shipped, registry) is { Count: > 0 } structures)
             Structures = new StructurePlacement(this, structures, registry.GetRoleBlock(BlockRoles.Path));
         if (_settings.Caves && _settings.Caverns && Cavern.Resolve(CavernDefinition.Shipped, registry) is { Count: > 0 } caverns)
@@ -241,7 +246,7 @@ public class TerrainGenerator
         int chunkStartZ = coord.Z * stepSize * 16;
         if (far) return GenerateFarChunk(coord, chunkStartX, chunkStartY, chunkStartZ, stepSize, coord.LodLevel <= LodMipper.MaxEditLevel ? edits : null, allSolid);
 
-        var chunkBlocks = BuildTerrain(16, chunkStartX, chunkStartY, chunkStartZ, 1, null, out bool solid, out _, out _);
+        var chunkBlocks = BuildTerrain(16, chunkStartX, chunkStartY, chunkStartZ, 1, null, out bool solid, out _, out _, out var onRock);
         if (solid && chunkBlocks is not null)
         {
             // Ores before caves, so tunnels cut through veins and show them in their walls. Only full-resolution chunks
@@ -256,6 +261,7 @@ public class TerrainGenerator
             if (_settings.Trees && _logId != 0 && _leavesId != 0)
                 PlaceTrees(chunkBlocks, chunkStartX, chunkStartY, chunkStartZ);
         }
+        if (_ground is not null) AddHalfSteps(_ground, onRock, ref chunkBlocks, chunkStartX, chunkStartY, chunkStartZ);
         // Last, so nothing grows or digs into a house. It may stand in a chunk that was all air.
         Structures?.Place(coord, ref chunkBlocks);
         return chunkBlocks is null ? new ChunkData(coord) : new ChunkData(coord, chunkBlocks);
@@ -265,7 +271,7 @@ public class TerrainGenerator
         IEditedTerrain? edits, bool? allSolid)
     {
         const int n = RowMasks.Size;
-        var cells = BuildTerrain(n, startX - step, startY - step, startZ - step, step, allSolid, out bool solid, out bool uniform, out var plain);
+        var cells = BuildTerrain(n, startX - step, startY - step, startZ - step, step, allSolid, out bool solid, out bool uniform, out var plain, out _);
         if (cells is not null && solid && _settings.Caves) CarveCaves(cells, n, startX, startY, startZ, step);
         // Houses reach far terrain the way edits do: from the real blocks of their chunks. Coarser cells would only
         // show a lump.
@@ -314,7 +320,7 @@ public class TerrainGenerator
     /// <see cref="IsUniform"/>.
     /// </summary>
     private ushort[]? BuildTerrain(int size, int startX, int startY, int startZ, int stepSize, bool? allSolid,
-        out bool solid, out bool uniform, out PlainOctants plain)
+        out bool solid, out bool uniform, out PlainOctants plain, out List<int>? halfStepsOnRock)
     {
         // Sample one extra Y plane to identify surface blocks.
         int sizeY = size + 1, densityCount = size * sizeY * size;
@@ -339,6 +345,7 @@ public class TerrainGenerator
             ReadOnlySpan<bool> paved = _ground is not null && _pathId != 0 && allSolid is null ? _ground.PavedIn(startX, startZ, stepSize, size) : default;
             bool belowSea = _waterId != 0 && startY < Math.Max(SeaLevel, highestWater);
             solid = HasSolidVoxel(field, size);
+            halfStepsOnRock = stepSize == 1 ? _ground?.HalfStepsOnRock(field, startX, startZ, size) : null;
             if (!solid && !belowSea) return null;
             var blocks = size == ChunkData.ChunkSize ? new ushort[ChunkData.BlockCount] : FarCells(size);
             if (!solid)
@@ -475,6 +482,49 @@ public class TerrainGenerator
                 ref ushort block = ref blocks[(x * size + y) * size + z];
                 if (block != 0) block = _skyCrystalId;
             }
+        }
+    }
+
+    /// <summary>
+    /// Lays half blocks where the ground goes up (<see cref="PlanetGround.HalfStepsIn"/>), each of the block it lies on. Only in
+    /// full resolution: from the first far level on nobody could tell. Such a step may lie alone in a chunk of air.
+    /// </summary>
+    /// <param name="onRock">Cells of the density where <see cref="PlanetGround.HalfStepsOnRock"/> found one.</param>
+    private void AddHalfSteps(PlanetGround planet, List<int>? onRock, ref ushort[]? blocks, int startX, int startY, int startZ)
+    {
+        const int size = ChunkData.ChunkSize;
+        var sampler = Biomes.Near();
+        var steps = planet.HalfStepsIn(startX, startZ, size);
+        for (int i = 0; i < steps.Length; i++)
+            if (steps[i] >= Math.Max(startY, SeaLevel) && steps[i] < startY + size) Lay(ref blocks, ref sampler, i % size, steps[i] - startY, i / size, onRock: false);
+        if (onRock is null) return;
+        foreach (int i in onRock)
+            if (startY + i / size % (size + 1) is var y && y >= SeaLevel) Lay(ref blocks, ref sampler, i % size, y - startY, i / size / (size + 1), onRock: true);
+
+        void Lay(ref ushort[]? blocks, ref BiomeMap.Sampler sampler, int x, int y, int z, bool onRock)
+        {
+            if (blocks is not null && blocks[ChunkData.ToIndex(x, y, z)] != 0) return;
+            int worldX = startX + x, worldY = startY + y, worldZ = startZ + z;
+            ushort ground;
+            if (y > 0) ground = blocks is null ? (ushort)0 : blocks[ChunkData.ToIndex(x, y - 1, z)];
+            else
+            {
+                // It lies in the chunk below. What a tunnel may have taken away is left alone.
+                if (onRock)
+                {
+                    float below = 0;
+                    planet.Sample(new(ref below), [worldX], [worldY - 1], [worldZ]);
+                    if (below >= 0) return;
+                }
+                var paved = _pathId != 0 ? planet.PavedIn(startX, startZ, 1, size) : default;
+                ground = !paved.IsEmpty && paved[z * size + x] ? _pathId : TopBlock(sampler.GroundAt(worldX, worldZ), worldX, worldY - 1, worldZ);
+                if (worldY <= CaveCarver.MaxY && _carvable[ground]) return;
+            }
+            if (_halves[ground] == 0) return;
+            if (Structures is not null) ground = Structures.GroundUnder(worldX, worldY, worldZ, ground);
+            if (_halves[ground] is not (var half and not 0) || Caverns?.Blocks(worldX, worldY, worldZ, 1) == true) return;
+            blocks ??= new ushort[ChunkData.BlockCount];
+            blocks[ChunkData.ToIndex(x, y, z)] = half;
         }
     }
 

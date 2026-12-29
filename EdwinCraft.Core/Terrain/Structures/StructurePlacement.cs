@@ -218,6 +218,18 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
     /// <summary>Whether a block (canonical coordinates) lies in the box of a building.</summary>
     internal bool IsBuilt(int x, int y, int z) => InRegion(Region(x), Region(z)).Sites.Any(site => site.Meets(x, y, z, x, y, z));
 
+    /// <summary>
+    /// What half a block on the ground of a column may be: the ground's own block, the path of a village where one runs, or 0
+    /// (nothing) in a building.
+    /// </summary>
+    /// <param name="y">The cell above the ground.</param>
+    internal ushort GroundUnder(int x, int y, int z, ushort ground)
+    {
+        var region = InRegion(Region(x), Region(z));
+        foreach (var site in region.Sites) if (site.Meets(x, y, z, x, y, z)) return 0;
+        return path != 0 && region.Path.TryGetValue((x, z), out int paved) && paved == y - 1 ? path : ground;
+    }
+
     /// <summary>Whether a chunk of any level holds part of a building.</summary>
     public bool AnyWithin(ChunkCoord node)
     {

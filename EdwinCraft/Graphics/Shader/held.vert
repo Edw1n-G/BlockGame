@@ -27,7 +27,7 @@ void main()
     int face = gl_VertexID / 6;
     int corner = quad[gl_VertexID % 6];
     vec3 position = boxCorner(uint(uBox), corners[face * 4 + corner]);
-    fragTexture = vec3(uBox == 0 ? uvs[corner] : boxUv(face, position), uLayers[face]);
+    fragTexture = vec3(uBox == 0 ? uvs[corner] : boxUv(uint(uBox), face, position), uLayers[face]);
     fragLight = light[face];
     vec4 inView = uModel * vec4(position - 0.5, 1.0);
     mat3 toWorld = transpose(mat3(uView));

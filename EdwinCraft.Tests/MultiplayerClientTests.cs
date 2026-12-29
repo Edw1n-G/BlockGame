@@ -14,18 +14,20 @@ public class MultiplayerClientTests : EngineTestBase
     [Fact]
     public void JoiningUsesTheServersWorldInItsOwnSaveFolderAndLeavingRestoresTheSettings()
     {
-        var settings = new GameSettings { Seed = 3, Trees = true, SaveDirectory = "/tmp/single" };
+        var settings = new GameSettings { Seed = 3, Trees = true, PlanetMap = true, SaveDirectory = "/tmp/single" };
         var saved = settings.Clone();
         var world = new WorldDescription(42, GameSettings.DefaultWorldtype, 50, true, false, true, false, true, 60, 12f);
         PendingJoin.ApplyWorld(settings, world, "example.org:25570");
         Assert.Equal(42, settings.Seed);
         Assert.Equal(50, settings.MapSize);
         Assert.False(settings.Trees);
+        Assert.False(settings.PlanetMap); // Whatever this player's own next world is.
         Assert.Equal(12f, settings.PlayerMoveSpeed);
         Assert.EndsWith(Path.Combine("multiplayer", "example_org_25570"), settings.SaveDirectory);
         PendingJoin.RestoreWorld(settings, saved);
         Assert.Equal(3, settings.Seed);
         Assert.True(settings.Trees);
+        Assert.True(settings.PlanetMap);
         Assert.Equal("/tmp/single", settings.SaveDirectory);
     }
 

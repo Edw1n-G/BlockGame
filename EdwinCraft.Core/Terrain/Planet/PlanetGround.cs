@@ -1,0 +1,252 @@
+using System.Buffers;
+using System.Numerics;
+
+namespace EdwinCraft.Core.Terrain.Planet;
+
+/// <summary>
+/// The ground of a planet as a density, in blocks above it: the heights of the <see cref="PlanetAtlas"/> with hills too
+/// small for the map, and on steep land rock that the world graph shapes in all three dimensions, with overhangs. Only a
+/// small part of a planet is that steep, so everywhere else the ground costs one height per column.
+/// Every level of detail and every single question get the same ground. Thread safe.
+/// </summary>
+/// <param name="graph">Fills a grid with the world graph, which reaches from about -1 to 1. Asked anew every time, since the graph can be edited while playing.</param>
+/// <param name="graphAt">The same for single places.</param>
+internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid graph, PlanetGround.FillPlaces graphAt)
+{
+    public delegate void FillGrid(Span<float> values, int startX, int startY, int startZ, int step, int sizeX, int sizeY, int sizeZ);
+    public delegate void FillPlaces(Span<float> values, ReadOnlySpan<float> x, ReadOnlySpan<float> y, ReadOnlySpan<float> z);
+
+    /// <summary>Nobody digs deeper: below lies the mantle.</summary>
+    public const int Mantle = -384;
+    /// <summary>Nobody builds higher. Peaks end near y 420; the space between is for clouds and floating islands.</summary>
+    public const int Ceiling = 700;
+
+    /// <summary>From this slope on, in blocks up per block, the graph begins to shape the rock; from the second one on it does fully.</summary>
+    public const float RockFrom = 0.38f, RockFull = 0.63f;
+    /// <summary>How far, in blocks, a graph value of 1 moves the surface.</summary>
+    public const float RockStrength = 20;
+    // Whatever graph someone tries, the ground stays near the map.
+    private const float MostGraph = 1.25f, Reach = RockStrength * MostGraph;
+    // The graph is asked every so many blocks. Nobody sees the difference, and it is most of the work.
+    private const int Coarse = 4;
+
+    // The hills end where the land does, so they move no coast.
+    private const float FlatHills = 1.2f, SteepHills = 13, SteepRidges = 9, SteepRock = 5, HillsFrom = 0.12f, HillsFull = 0.52f, CoastHeight = 6;
+    private const int HillLength = 128;
+
+    /// <summary>The columns of a chunk; those above and below it share them.</summary>
+    private sealed class Columns(int x, int z, int step, int sizeX, int sizeZ)
+    {
+        public readonly float[] Height = new float[sizeX * sizeZ];
+        /// <summary>How much the graph counts, 0..1.</summary>
+        public readonly float[] Rock = new float[sizeX * sizeZ];
+        public float Lowest = float.MaxValue, Highest = float.MinValue;
+        public bool AnyRock;
+        public bool Is(int otherX, int otherZ, int otherStep, int otherSizeX, int otherSizeZ) =>
+            (x, z, step, sizeX, sizeZ) == (otherX, otherZ, otherStep, otherSizeX, otherSizeZ);
+    }
+
+    // A new entry takes the place of an old one. At most about 5 MB.
+    private readonly Columns?[] _columns = new Columns?[2048];
+
+    private Columns ColumnsAt(int startX, int startZ, int step, int sizeX, int sizeZ)
+    {
+        ref var slot = ref _columns[(uint)HashCode.Combine(startX, startZ, step, sizeX) % (uint)_columns.Length];
+        if (Volatile.Read(ref slot) is { } known && known.Is(startX, startZ, step, sizeX, sizeZ)) return known;
+        var made = new Columns(startX, startZ, step, sizeX, sizeZ);
+        for (int z = 0, i = 0; z < sizeZ; z++)
+        for (int x = 0; x < sizeX; x++, i++)
+        {
+            var (height, rock) = ColumnAt(startX + x * step, startZ + z * step);
+            (made.Height[i], made.Rock[i]) = (height, rock);
+            made.Lowest = MathF.Min(made.Lowest, height);
+            made.Highest = MathF.Max(made.Highest, height);
+            made.AnyRock |= rock > 0;
+        }
+        Volatile.Write(ref slot, made);
+        return made;
+    }
+
+    /// <summary>The height of the ground before the graph shapes it, and how much the graph counts there.</summary>
+    private (float Height, float Rock) ColumnAt(float x, float z)
+    {
+        var (height, slope) = Smooth(x, z);
+        float land = Math.Clamp(height / CoastHeight, 0, 1);
+        if (land > 0)
+        {
+            float steep = Math.Clamp((slope - HillsFrom) / (HillsFull - HillsFrom), 0, 1);
+            float hills = (FlatHills + SteepHills * steep) * Noise(HillLength, 31);
+            if (steep > 0) hills += SteepRidges * steep * Noise(HillLength / 2, 32) + SteepRock * steep * steep * Noise(HillLength / 4, 33);
+            height += land * hills;
+        }
+        return (height, Math.Clamp((slope - RockFrom) / (RockFull - RockFrom), 0, 1));
+
+        float Noise(int length, int salt)
+        {
+            int period = atlas.Grid.Period;
+            return PlanetNoise.Fractal((x + period / 2f) / period, (z + period / 2f) / period, period / length, 1, atlas.Seed + salt);
+        }
+    }
+
+    /// <summary>The height of the map between its points and its slope, both without edges (a cubic B-spline).</summary>
+    private (float Height, float Slope) Smooth(float x, float z)
+    {
+        var grid = atlas.Grid;
+        float column = (x + grid.Period / 2f) / grid.Spacing - 0.5f, row = (z + grid.Period / 2f) / grid.Spacing - 0.5f;
+        int left = (int)MathF.Floor(column), top = (int)MathF.Floor(row);
+        Vector4 across = Weights(column - left), down = Weights(row - top);
+        Vector4 acrossSlope = Slopes(column - left), downSlope = Slopes(row - top);
+        float height = 0, alongX = 0, alongZ = 0;
+        for (int j = 0; j < 4; j++)
+        {
+            var four = new Vector4(Known(-1), Known(0), Known(1), Known(2));
+            float Known(int i) => Shore(atlas.HeightAt(grid.At(left + i, top + j - 1)));
+            float here = Vector4.Dot(four, across);
+            height += down[j] * here;
+            alongX += down[j] * Vector4.Dot(four, acrossSlope);
+            alongZ += downSlope[j] * here;
+        }
+        return (height, MathF.Sqrt(alongX * alongX + alongZ * alongZ) / grid.Spacing);
+
+        static Vector4 Weights(float t)
+        {
+            float o = 1 - t;
+            return new Vector4(o * o * o, 3 * t * t * t - 6 * t * t + 4, -3 * t * t * t + 3 * t * t + 3 * t + 1, t * t * t) / 6;
+        }
+
+        static Vector4 Slopes(float t)
+        {
+            float o = 1 - t;
+            return new Vector4(-o * o, 3 * t * t - 4 * t, -3 * t * t + 2 * t + 1, t * t) / 2;
+        }
+    }
+
+    // The map may lie a hair above or below the sea; blocks need a step.
+    private static float Shore(float height) => height < 0 ? MathF.Min(height, -1.5f) : MathF.Max(height, 1.2f);
+
+    /// <summary>The height of the highest block that may be ground in a column, and of the lowest that may be open above.</summary>
+    public (int Lowest, int Highest) SpanAt(int x, int z)
+    {
+        var (height, rock) = ColumnAt(x, z);
+        float reach = rock > 0 ? Reach : 1;
+        return ((int)MathF.Floor(height - reach) - 1, (int)MathF.Ceiling(height + reach));
+    }
+
+    /// <summary>Whether a cube of blocks holds no ground.</summary>
+    public bool IsAir(int startX, int startY, int startZ, int size)
+    {
+        var columns = ColumnsAt(startX, startZ, 1, size, size);
+        return startY > columns.Highest + (columns.AnyRock ? Reach : 0);
+    }
+
+    /// <summary>Fills a density grid, x fastest, then y.</summary>
+    public void Fill(Span<float> field, int startX, int startY, int startZ, int step, int sizeX, int sizeY, int sizeZ)
+    {
+        var columns = ColumnsAt(startX, startZ, step, sizeX, sizeZ);
+        for (int z = 0, i = 0; z < sizeZ; z++)
+        {
+            var heights = columns.Height.AsSpan(z * sizeX, sizeX);
+            for (int y = 0; y < sizeY; y++, i += sizeX)
+                Above(startY + y * step + 0.5f, heights, field.Slice(i, sizeX));
+        }
+        if (!columns.AnyRock || startY > columns.Highest + Reach || startY + (sizeY - 1) * step < columns.Lowest - Reach) return;
+
+        // Sampled where it is needed on coarse levels, and between places all levels share on fine ones.
+        bool between = step < Coarse || startX % Coarse != 0 || startY % Coarse != 0 || startZ % Coarse != 0;
+        int spacing = between ? Coarse : step;
+        int x0 = Down(startX), y0 = Down(startY), z0 = Down(startZ);
+        int nx = Points(startX, x0, sizeX), ny = Points(startY, y0, sizeY), nz = Points(startZ, z0, sizeZ);
+        int Down(int start) => between ? start & -Coarse : start;
+        int Points(int start, int first, int size) => between ? (start + (size - 1) * step - first) / Coarse + 2 : size;
+        float[] rented = ArrayPool<float>.Shared.Rent(nx * ny * nz);
+        try
+        {
+            var values = rented.AsSpan(0, nx * ny * nz);
+            graph(values, x0, y0, z0, spacing, nx, ny, nz);
+            for (int z = 0, i = 0; z < sizeZ; z++)
+            for (int y = 0; y < sizeY; y++)
+            for (int x = 0; x < sizeX; x++, i++)
+            {
+                float rock = columns.Rock[z * sizeX + x];
+                if (rock <= 0 || MathF.Abs(field[i]) >= Reach) continue;
+                float value = between ? Between(values, startX + x * step - x0, startY + y * step - y0, startZ + z * step - z0) : values[i];
+                field[i] = Shaped(field[i], rock, value);
+            }
+        }
+        finally
+        {
+            ArrayPool<float>.Shared.Return(rented);
+        }
+
+        float Between(ReadOnlySpan<float> values, int x, int y, int z)
+        {
+            int at = x / Coarse + (y / Coarse + z / Coarse * ny) * nx, slab = nx * ny;
+            float fx = x % Coarse / (float)Coarse, fy = y % Coarse / (float)Coarse, fz = z % Coarse / (float)Coarse;
+            return Mix(values[at], values[at + 1], values[at + nx], values[at + nx + 1],
+                values[at + slab], values[at + slab + 1], values[at + slab + nx], values[at + slab + nx + 1], fx, fy, fz);
+        }
+    }
+
+    private static void Above(float y, ReadOnlySpan<float> heights, Span<float> result)
+    {
+        int x = 0;
+        for (var wide = new Vector<float>(y); x <= heights.Length - Vector<float>.Count; x += Vector<float>.Count)
+            (wide - new Vector<float>(heights[x..])).CopyTo(result[x..]);
+        for (; x < heights.Length; x++) result[x] = y - heights[x];
+    }
+
+    /// <summary>The density at single blocks. Questions about one column after the other cost the least.</summary>
+    public void Sample(Span<float> result, ReadOnlySpan<float> x, ReadOnlySpan<float> y, ReadOnlySpan<float> z)
+    {
+        const int corners = 8;
+        List<(int Index, float Rock)>? open = null;
+        (float Height, float Rock) column = default;
+        for (int i = 0; i < x.Length; i++)
+        {
+            if (i == 0 || x[i] != x[i - 1] || z[i] != z[i - 1]) column = ColumnAt(x[i], z[i]);
+            result[i] = y[i] + 0.5f - column.Height;
+            if (column.Rock > 0 && MathF.Abs(result[i]) < Reach) (open ??= []).Add((i, column.Rock));
+        }
+        if (open is null) return;
+
+        int count = open.Count * corners;
+        float[] rented = ArrayPool<float>.Shared.Rent(count * 4);
+        try
+        {
+            Span<float> cx = rented.AsSpan(0, count), cy = rented.AsSpan(count, count), cz = rented.AsSpan(2 * count, count), values = rented.AsSpan(3 * count, count);
+            for (int n = 0; n < count; n++)
+            {
+                int i = open[n / corners].Index;
+                cx[n] = Down(x[i]) + (n & 1) * Coarse;
+                cy[n] = Down(y[i]) + (n >> 1 & 1) * Coarse;
+                cz[n] = Down(z[i]) + (n >> 2 & 1) * Coarse;
+            }
+            graphAt(values, cx, cy, cz);
+            for (int n = 0; n < open.Count; n++)
+            {
+                var (i, rock) = open[n];
+                var v = values.Slice(n * corners, corners);
+                result[i] = Shaped(result[i], rock, Mix(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7],
+                    (x[i] - Down(x[i])) / Coarse, (y[i] - Down(y[i])) / Coarse, (z[i] - Down(z[i])) / Coarse));
+            }
+        }
+        finally
+        {
+            ArrayPool<float>.Shared.Return(rented);
+        }
+
+        static float Down(float block) => MathF.Floor(block / Coarse) * Coarse;
+    }
+
+    // NaN, which a graph can give, counts as nothing.
+    private static float Shaped(float density, float rock, float value) =>
+        float.IsNaN(value) ? density : density + rock * RockStrength * Math.Clamp(value, -MostGraph, MostGraph);
+
+    private static float Mix(float a, float b, float c, float d, float e, float f, float g, float h, float x, float y, float z)
+    {
+        float near = a + (b - a) * x, nearTop = c + (d - c) * x, far = e + (f - e) * x, farTop = g + (h - g) * x;
+        near += (nearTop - near) * y;
+        far += (farTop - far) * y;
+        return near + (far - near) * z;
+    }
+}

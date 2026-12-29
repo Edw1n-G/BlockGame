@@ -22,6 +22,8 @@ public sealed class PlanetFlora : PlantChances
     /// <summary>A species gives a place its name when it is this part of the trees there, and these are at least so dense.</summary>
     private const float LeadingPart = 0.4f, LeadingTrees = 0.08f;
 
+    private const float IslandWarmth = 7, IslandMoisture = 1.1f;
+
     private const int TileBits = 4, TileSize = 1 << TileBits, NoLand = 255;
 
     private sealed class Tile(int species)
@@ -96,6 +98,10 @@ public sealed class PlanetFlora : PlantChances
         var grid = _atlas.Grid;
         float u = grid.Column(point) / (float)grid.Size, v = grid.Row(point) / (float)grid.Size;
         var place = new LocalValues(_atlas.TemperatureAt(point), _atlas.MoistureAt(point), _atlas.SlopeAt(point), _atlas.MagicAt(point), 0);
+        // The land of a floating island is level, and its crystals keep it warm and moist.
+        var (blockX, blockZ) = grid.Block(point);
+        if (_atlas.Islands.Covers(blockX, blockZ))
+            place = place with { Slope = 0, Temperature = place.Temperature + IslandWarmth, Moisture = MathF.Max(place.Moisture, IslandMoisture) };
         float dense = 1 + MoreAtWater * Math.Clamp((place.Moisture - _atlas.RainAt(point)) / GroundWater.AtTheBank, 0, 1);
         // Water leaves fewer clearings, too.
         float clearing = MathF.Pow(2, Math.Clamp(ClearingStrength * PlanetNoise.Fractal(u, v, ClearingCells, 2, _atlas.Seed + 950) + 3 * (dense - 1), Openest, 0));

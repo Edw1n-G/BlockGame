@@ -25,7 +25,8 @@ public enum GrowthKind
 /// <param name="Chance">Share of the columns it starts from.</param>
 /// <param name="MinLength">Height of a small one, up to <paramref name="MaxLength"/>; never more than the room allows.</param>
 /// <param name="Ceiling">Whether it may hang from the ceiling, too (mushrooms never do).</param>
-public sealed record CavernGrowth(GrowthKind Kind, string Block, string Stem = "", float Chance = 0.01f, int MinLength = 2, int MaxLength = 5, bool Ceiling = false);
+/// <param name="Width">How thick a crystal's shards are at the root; they get thinner towards the tip.</param>
+public sealed record CavernGrowth(GrowthKind Kind, string Block, string Stem = "", float Chance = 0.01f, int MinLength = 2, int MaxLength = 5, bool Ceiling = false, int Width = 1);
 
 /// <summary>A kind of cavern, as written in its file: <c>Content/&lt;Namespace&gt;/Caverns/*.json</c>.</summary>
 /// <param name="Weight">How often it is picked compared to the others of a biome.</param>
@@ -35,12 +36,15 @@ public sealed record CavernGrowth(GrowthKind Kind, string Block, string Stem = "
 /// <param name="Pool">Fluid in the low parts of the floor; empty for none.</param>
 /// <param name="PoolLevel">Its surface compared to the average floor: 0 fills about half of the cavern, -1 and less only hollows.</param>
 /// <param name="Light">Block set into the wall of the way down every few steps; empty for none.</param>
+/// <param name="UnderIslands">Whether it is a hall deep under each group of floating islands of a planet, and nowhere else.</param>
 public sealed record CavernDefinition(string Name, float Weight, IReadOnlySet<Biome> Biomes, int MinY, int MaxY,
-    string Floor, float FloorShare, string Wall, float WallShare, string Pool, int PoolLevel, string Light, IReadOnlyList<CavernGrowth> Growths)
+    string Floor, float FloorShare, string Wall, float WallShare, string Pool, int PoolLevel, string Light, IReadOnlyList<CavernGrowth> Growths, bool UnderIslands = false)
 {
     public const string Folder = "Caverns";
     /// <summary>Longest growth.</summary>
-    public const int MaxGrowth = 16;
+    public const int MaxGrowth = 32;
+    /// <summary>Thickest one.</summary>
+    public const int MaxWidth = 7;
 
     /// <summary>All caverns of the content folder, loaded once.</summary>
     public static IReadOnlyList<CavernDefinition> Shipped => ContentFolders.Of().Once(() => Load(ContentFolders.Root));
@@ -58,6 +62,7 @@ public sealed record CavernDefinition(string Name, float Weight, IReadOnlySet<Bi
         public string? Pool { get; set; }
         public int PoolLevel { get; set; } = -1;
         public string? Light { get; set; }
+        public bool UnderIslands { get; set; }
         public CavernGrowth[]? Growths { get; set; }
     }
 
@@ -97,7 +102,7 @@ public sealed record CavernDefinition(string Name, float Weight, IReadOnlySet<Bi
             .Select(b => Enum.TryParse(b, true, out Biome biome) ? biome : throw Bad($"unknown biome {b}")).ToArray();
         return new CavernDefinition(name, Math.Max(0, file.Weight), Generation.Biomes.Named(biomes), file.MinY, file.MaxY,
             Clean(file.Floor), Math.Clamp(file.FloorShare, 0, 1), Clean(file.Wall), Math.Clamp(file.WallShare, 0, 1), Clean(file.Pool), Math.Clamp(file.PoolLevel, -4, 0), Clean(file.Light),
-            [.. (file.Growths ?? []).Select(g => g with { Block = Clean(g.Block), Stem = Clean(g.Stem), Chance = Math.Clamp(g.Chance, 0, 1) })]);
+            [.. (file.Growths ?? []).Select(g => g with { Block = Clean(g.Block), Stem = Clean(g.Stem), Chance = Math.Clamp(g.Chance, 0, 1), Width = Math.Clamp(g.Width, 1, MaxWidth) })], file.UnderIslands);
     }
 
     private static string Clean(string? block) => (block ?? "").Trim().ToLowerInvariant();
@@ -106,9 +111,9 @@ public sealed record CavernDefinition(string Name, float Weight, IReadOnlySet<Bi
     public void AppendCanonicalText(StringBuilder text)
     {
         text.Append(CultureInfo.InvariantCulture, $"{Name} {Weight:R} ").AppendJoin(',', Biomes.Order())
-            .Append(CultureInfo.InvariantCulture, $" {MinY} {MaxY} {Floor} {FloorShare:R} {Wall} {WallShare:R} {Pool} {PoolLevel} {Light}");
+            .Append(CultureInfo.InvariantCulture, $" {MinY} {MaxY} {Floor} {FloorShare:R} {Wall} {WallShare:R} {Pool} {PoolLevel} {Light} {UnderIslands}");
         foreach (var g in Growths)
-            text.Append(CultureInfo.InvariantCulture, $" {g.Kind} {g.Block} {g.Stem} {g.Chance:R} {g.MinLength} {g.MaxLength} {g.Ceiling}");
+            text.Append(CultureInfo.InvariantCulture, $" {g.Kind} {g.Block} {g.Stem} {g.Chance:R} {g.MinLength} {g.MaxLength} {g.Ceiling} {g.Width}");
         text.Append('\n');
     }
 }

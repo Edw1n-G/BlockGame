@@ -18,6 +18,7 @@
   "sapling": "core:tree_sapling",
   "path": "core:path",
   "bridge": "core:wood_planks",
+  "sky_crystal": "core:teal_crystal",
   "field": "core:field",
   "fishing_rod": "core:fishing_rod",
   "fish": "core:fish",

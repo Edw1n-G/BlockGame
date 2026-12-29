@@ -12,6 +12,7 @@
     "isTransparent": false,
     "lightEmission": 0,
     "tint": "grass",
+    "blades": [0.22, 1.3],
     "drops": [
       { "block": "core:grass" },
       { "block": "core:wheat_seeds", "chance": 0.15 },

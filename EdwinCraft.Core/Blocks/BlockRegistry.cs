@@ -29,6 +29,7 @@ public class BlockRegistry : IDisposable
         public float FlowSeconds { get; init; }
         public string? Sound { get; init; }
         public string? Tint { get; init; }
+        public System.Numerics.Vector2 Blades { get; init; }
         public System.Numerics.Vector2 Scroll { get; init; }
         public float Wobble { get; init; }
         public OreVein? Ore { get; init; }
@@ -713,6 +714,7 @@ public class BlockRegistry : IDisposable
                 FlowSeconds = Math.Max(0.05f, block.Properties?.FlowSeconds ?? 0),
                 Sound = NormalizeOptional(block.Properties?.Sound),
                 Tint = NormalizeOptional(block.Properties?.Tint),
+                Blades = ReadBlades(block.Properties?.Blades, fullPath),
                 Scroll = ReadScroll(block.Properties?.Scroll, fullPath),
                 Wobble = Math.Clamp(block.Properties?.Wobble ?? 0, 0, MaxWobble),
                 Ore = block.Ore == null ? null : OreVein.From(id, blockId, block.Ore, fullPath),
@@ -927,6 +929,28 @@ public class BlockRegistry : IDisposable
         if (scroll.Length != 2 || !float.IsFinite(scroll[0]) || !float.IsFinite(scroll[1]))
             throw new InvalidDataException($"{path}: \"scroll\" must be two finite numbers [u, v].");
         return new System.Numerics.Vector2(scroll[0], scroll[1]);
+    }
+
+    /// <summary>Highest blades of grass a block may ask for.</summary>
+    public const float MaxBlades = 2;
+
+    private static System.Numerics.Vector2 ReadBlades(float[]? blades, string path)
+    {
+        if (blades == null) return default;
+        if (blades.Length != 2 || !(blades[0] >= 0 && blades[1] >= blades[0] && blades[1] <= MaxBlades))
+            throw new InvalidDataException($"{path}: \"blades\" must be two heights [low, high] up to {MaxBlades} blocks.");
+        return new System.Numerics.Vector2(blades[0], blades[1]);
+    }
+
+    /// <summary>A top texture on which blades of grass stand, and how high they are where it grows worst and best.</summary>
+    public readonly record struct GrassTop(ushort Layer, float Low, float High, bool Tinted);
+
+    /// <summary>The tops with blades (<c>properties.blades</c>), one for each texture.</summary>
+    public IReadOnlyList<GrassTop> GrassTops()
+    {
+        if (!_initialized) InitializeHeadless();
+        return [.. _definitions.Where(d => d.Blades.Y > 0).Select(d => new GrassTop(d.Layers[BlockDefinitionLoader.Top], d.Blades.X, d.Blades.Y, string.Equals(d.Tint, "grass", StringComparison.OrdinalIgnoreCase)))
+            .DistinctBy(t => t.Layer)];
     }
 
     /// <summary>One animated texture layer for the terrain shader: scroll speed (texture widths per second) and wobble.</summary>

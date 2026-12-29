@@ -16,6 +16,7 @@ using System.Diagnostics;
 using EdwinCraft.Diagnostics;
 using Silk.NET.Maths;
 using EdwinCraft.Graphics.Vulkan;
+using Silk.NET.Vulkan;
 
 namespace EdwinCraft.Graphics;
 
@@ -83,7 +84,7 @@ public class Renderer : IDisposable
     /// <summary>What part of its cell <see cref="HighlightedBlock"/> fills.</summary>
     public EdwinCraft.Core.Blocks.BlockShape HighlightedShape { get; set; }
 
-    private CurrentTexture _current = null!;
+    private MapTexture _current = null!, _meadow = null!;
 
     public Renderer(ChunkProvider chunkProvider)
     {
@@ -91,7 +92,7 @@ public class Renderer : IDisposable
     }
     
     /// <param name="current">How the rivers and lakes of the world move.</param>
-    public void Setup(Camera camera, Gpu gpu, TextureArray terrainTexture, BlockRegistry registry, PlanetCurrent? current = null)
+    public void Setup(Camera camera, Gpu gpu, TextureArray terrainTexture, BlockRegistry registry, PlanetCurrent? current = null, PlanetMeadows? meadows = null)
     {
         _gpu = gpu;
         _meshes = (ChunkMeshFactory)ChunkProvider.GpuMeshFactory!;
@@ -102,21 +103,23 @@ public class Renderer : IDisposable
         _lightGrid = new LightGridTexture(gpu);
         _terrainshader = new ShaderManager(gpu, "shader.vert", "shader.frag");
         _activeShader = _terrainshader;
-        _current = new CurrentTexture(gpu, current);
+        _current = MapTexture.Of(gpu, "uCurrent", Format.R8G8SNorm, current is null ? [default] : current.Values);
+        _meadow = MapTexture.Of(gpu, "uMeadow", Format.R8Unorm, meadows is null ? [PlanetMeadows.Elsewhere] : meadows.Growth);
         float fluid = registry.FluidId != 0 ? registry.Get(registry.FluidId, BlockDefinitionLoader.Top) : -1;
         if (registry.FluidId != 0)
             _fluidShader = new ShaderManager(gpu, "shader.vert", "shader.frag", ["FLUID_DITHER"]);
-        // Tinted top textures come from the block files ("tint": "grass" / "leaves"); -1 leaves the shader's tint off.
-        ushort grassId = registry.FirstWithTint("grass"), leavesId = registry.FirstWithTint("leaves");
-        float grass = grassId != 0 ? registry.Get(grassId, BlockDefinitionLoader.Top) : -1;
+        // Tinted top textures come from the block files ("tint": "leaves", "blades"); -1 leaves the shader's tint off.
+        ushort leavesId = registry.FirstWithTint("leaves");
+        var tops = registry.GrassTops();
+        var grass = GrassRenderer.Tops(tops);
         float leaves = leavesId != 0 ? registry.Get(leavesId, BlockDefinitionLoader.Top) : -1;
         // Moving textures ("scroll" / "wobble" in block files: water, lava).
         var animations = registry.TextureAnimations().Take(ShaderManager.MaxTextureAnimations)
             .Select(a => new System.Numerics.Vector4(a.Layer, a.Scroll.X, a.Scroll.Y, a.Wobble)).ToArray();
         foreach (var shader in new[] { _terrainshader, _fluidShader })
-            if (shader != null) { shader.FluidLayer = fluid; shader.GrassLayer = grass; shader.LeavesLayer = leaves; shader.TextureAnimations = animations; }
+            if (shader != null) { shader.FluidLayer = fluid; shader.Grass = grass; shader.LeavesLayer = leaves; shader.TextureAnimations = animations; }
         _highlight = new BlockHighlight(gpu);
-        if (grassId != 0) _grass = new GrassRenderer(gpu, _meshes, (int)grass);
+        if (tops.Count > 0) _grass = new GrassRenderer(gpu, _meshes, grass);
         _sky = new Sky(gpu);
         if (gpu.Rays != null) _shadows = new SunShadows(gpu, _meshes);
         _terrainTexture = terrainTexture;
@@ -238,6 +241,7 @@ public class Renderer : IDisposable
         FarTerrain?.RefreshTree();
         // The LOD tree loads terrain up to its view distance.
         float terrainEnd = Math.Max(FarTerrain?.Tree.ViewDistance ?? 0, FogEndFor(settings.RenderDistance));
+        _activeShader.GrassRadius = _grass != null && !CameraInLava ? GrassRadius(settings.GrassDistance, settings.RenderDistance) : 0;
         _activeShader.FogEnd = CameraInLava ? InLavaFogEnd : CameraInWater ? UnderwaterFogEnd : !settings.Fog ? 0 : Math.Min(Haze?.End ?? terrainEnd, terrainEnd);
         ViewEnd = terrainEnd;
         // Depth must reach the whole loaded terrain (far LOD levels reach thousands of blocks).
@@ -310,11 +314,11 @@ public class Renderer : IDisposable
         if (coverage?.Due() == true) CountCoverage(coverage, frustum);
         coverage?.Work(culler.FrameCommands, culler.FrameFaces);
 
-        if (_grass != null && settings.GrassDistance > 0 && !CameraInLava)
+        if (_grass != null && _activeShader.GrassRadius > 0)
         {
             PartTimer?.Start(GpuPart.Grass);
             using (_gpu.Measure("Grass")) _grass.Draw(ChunkProvider, frustum, _camera.Position, _activeShader, _light, _terrainTexture,
-                GrassRadius(settings.GrassDistance, settings.RenderDistance), (int)target.Height, RainIntensity, culler.Objects);
+                _activeShader.GrassRadius, (int)target.Height, RainIntensity, culler.Objects);
             PartTimer?.Stop(GpuPart.Grass);
         }
 
@@ -467,6 +471,7 @@ public class Renderer : IDisposable
         _lightWays.Dispose();
         _lightGrid.Dispose();
         _current.Dispose();
+        _meadow.Dispose();
         _fluidShader?.Dispose();
         _sky?.Dispose();
         _highlight?.Dispose();

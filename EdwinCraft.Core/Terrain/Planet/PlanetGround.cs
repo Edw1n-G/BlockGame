@@ -11,7 +11,8 @@ namespace EdwinCraft.Core.Terrain.Planet;
 /// </summary>
 /// <param name="graph">Fills a grid with the world graph, which reaches from about -1 to 1. Asked anew every time, since the graph can be edited while playing.</param>
 /// <param name="graphAt">The same for single places.</param>
-internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid graph, PlanetGround.FillPlaces graphAt)
+/// <param name="paths">Whether the roads and trails of the map are there.</param>
+internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid graph, PlanetGround.FillPlaces graphAt, bool paths = true)
 {
     public delegate void FillGrid(Span<float> values, int startX, int startY, int startZ, int step, int sizeX, int sizeY, int sizeZ);
     public delegate void FillPlaces(Span<float> values, ReadOnlySpan<float> x, ReadOnlySpan<float> y, ReadOnlySpan<float> z);
@@ -46,7 +47,10 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
         public int[] Water = [];
         /// <summary>Whether beds and banks lie here, which caves must not open.</summary>
         public bool AnyBank;
+        /// <summary>The lowest height at which there is no water and no bridge.</summary>
         public int HighestWater = PlanetWater.None;
+        /// <summary>Which columns are paved; empty where none is.</summary>
+        public bool[] Paved = [];
         public float Lowest = float.MaxValue, Highest = float.MinValue;
         public bool AnyRock;
         public bool Is(int otherX, int otherZ, int otherStep, int otherSizeX, int otherSizeZ) =>
@@ -57,6 +61,15 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
     private readonly Columns?[] _columns = new Columns?[2048];
 
     private readonly PlanetWater _water = new(atlas);
+    private readonly PlanetPaths? _paths = paths ? new PlanetPaths(atlas, (x, z) => Natural(atlas, x, z).Height) : null;
+
+    /// <summary>What is known about a column.</summary>
+    /// <param name="Height">The ground before the graph shapes it.</param>
+    /// <param name="Rock">How much the graph counts, 0..1.</param>
+    /// <param name="Water">Up to where a river or lake stands, or <see cref="PlanetWater.None"/>.</param>
+    /// <param name="Bank">Whether it may be bed, bank or path, which no cave may open.</param>
+    /// <param name="Paved">Whether a path runs here; over water it is a bridge.</param>
+    private readonly record struct Column(float Height, float Rock, int Water, bool Bank, bool Paved);
 
     private Columns ColumnsAt(int startX, int startZ, int step, int sizeX, int sizeZ)
     {
@@ -66,7 +79,7 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
         for (int z = 0, i = 0; z < sizeZ; z++)
         for (int x = 0; x < sizeX; x++, i++)
         {
-            var (height, rock, water, bank) = ColumnAt(startX + x * step, startZ + z * step);
+            var (height, rock, water, bank, paved) = ColumnAt(startX + x * step, startZ + z * step);
             (made.Height[i], made.Rock[i]) = (height, rock);
             made.AnyBank |= bank;
             if (water != PlanetWater.None)
@@ -77,7 +90,12 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
                     Array.Fill(made.Water, PlanetWater.None);
                 }
                 made.Water[i] = water;
-                made.HighestWater = Math.Max(made.HighestWater, water);
+                made.HighestWater = Math.Max(made.HighestWater, paved ? water + 1 : water);
+            }
+            if (paved)
+            {
+                if (made.Paved.Length == 0) made.Paved = new bool[sizeX * sizeZ];
+                made.Paved[i] = true;
             }
             made.Lowest = MathF.Min(made.Lowest, height);
             made.Highest = MathF.Max(made.Highest, height);
@@ -88,10 +106,20 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
         return made;
     }
 
-    /// <summary>The height of the ground before the graph shapes it, how much the graph counts there, and up to where water stands.</summary>
-    private (float Height, float Rock, int Water, bool Bank) ColumnAt(float x, float z)
+    private Column ColumnAt(float x, float z)
     {
-        var (height, slope) = Smooth(x, z);
+        var (height, rock) = Natural(atlas, x, z);
+        bool path = _paths?.IsNear(x, z) == true, paved = path && _paths!.Shape(x, z, ref height, ref rock);
+        // After the paths, so that they go down to the bank and over a bridge.
+        bool bank = _water.IsNear(x, z);
+        int water = bank ? _water.Shape(x, z, ref height, ref rock) : PlanetWater.None;
+        return new Column(height, rock, water, bank || path, paved);
+    }
+
+    /// <summary>The ground without rivers, lakes and paths, and how much the graph counts there.</summary>
+    private static (float Height, float Rock) Natural(PlanetAtlas atlas, float x, float z)
+    {
+        var (height, slope) = Smooth(atlas, x, z);
         float land = Math.Clamp(height / CoastHeight, 0, 1);
         if (land > 0)
         {
@@ -100,10 +128,7 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
             if (steep > 0) hills += SteepRidges * steep * Noise(HillLength / 2, 32) + SteepRock * steep * steep * Noise(HillLength / 4, 33);
             height += land * hills;
         }
-        float rock = Math.Clamp((slope - RockFrom) / (RockFull - RockFrom), 0, 1);
-        bool bank = _water.IsNear(x, z);
-        int water = bank ? _water.Shape(x, z, ref height, ref rock) : PlanetWater.None;
-        return (height, rock, water, bank);
+        return (height, Math.Clamp((slope - RockFrom) / (RockFull - RockFrom), 0, 1));
 
         float Noise(int length, int salt)
         {
@@ -113,7 +138,7 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
     }
 
     /// <summary>The height of the map between its points and its slope, both without edges (a cubic B-spline).</summary>
-    private (float Height, float Slope) Smooth(float x, float z)
+    private static (float Height, float Slope) Smooth(PlanetAtlas atlas, float x, float z)
     {
         var grid = atlas.Grid;
         float column = (x + grid.Period / 2f) / grid.Spacing - 0.5f, row = (z + grid.Period / 2f) / grid.Spacing - 0.5f;
@@ -152,7 +177,7 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
     /// <summary>The height of the highest block that may be ground in a column, and of the lowest that may be open above.</summary>
     public (int Lowest, int Highest) SpanAt(int x, int z)
     {
-        var (height, rock, _, _) = ColumnAt(x, z);
+        var (height, rock, _, _, _) = ColumnAt(x, z);
         float reach = rock > 0 ? Reach : 1;
         return ((int)MathF.Floor(height - reach) - 1, (int)MathF.Ceiling(height + reach));
     }
@@ -163,7 +188,14 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
     /// <summary>Whether water would be seen at a column from far away.</summary>
     public bool ShowsWater(float x, float z, float wider) => _water.IsNear(x, z) && _water.Shows(x, z, wider);
 
+    /// <summary>Whether a road or trail runs over a column, or at most <paramref name="wider"/> blocks beside it.</summary>
+    public bool OnPath(float x, float z, float wider) => _paths?.IsOn(x, z, wider) == true;
+
+    /// <summary>Which columns of a grid are paved, x fastest; empty where none is.</summary>
+    public ReadOnlySpan<bool> PavedIn(int startX, int startZ, int step, int size) => ColumnsAt(startX, startZ, step, size, size).Paved;
+
     /// <summary>The same as <see cref="WaterAt"/> for a grid of columns, x fastest; empty where none has water.</summary>
+    /// <param name="highest">The lowest height at which there is no water and no bridge.</param>
     public ReadOnlySpan<int> WaterIn(int startX, int startZ, int step, int size, out int highest)
     {
         var columns = ColumnsAt(startX, startZ, step, size, size);
@@ -247,7 +279,7 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
     {
         const int corners = 8;
         List<(int Index, float Rock)>? open = null;
-        (float Height, float Rock, int Water, bool Bank) column = default;
+        Column column = default;
         for (int i = 0; i < x.Length; i++)
         {
             if (i == 0 || x[i] != x[i - 1] || z[i] != z[i - 1]) column = ColumnAt(x[i], z[i]);

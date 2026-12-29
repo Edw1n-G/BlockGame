@@ -18,5 +18,5 @@ public enum PlaceKind : byte
 public readonly record struct PlanetPlace(PlaceKind Kind, int Point);
 
 /// <summary>A way between places, point by point; each is beside the one before.</summary>
-/// <param name="Trail">A steep path in the mountains instead of a road.</param>
+/// <param name="Trail">A narrow path to a village or over the mountains instead of a road.</param>
 public sealed record PlanetRoad(bool Trail, int[] Points);

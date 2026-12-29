@@ -76,6 +76,7 @@ public sealed class PlanetBuilder(int seed, int size = PlanetBuilder.DefaultSize
         Report(PlanetStage.Places, PlacesDone, null);
         var roads = new Roads(surface);
         var ways = roads.Connect(places, cancel);
+        ways.AddRange(roads.JoinVillages(places, ways, cancel));
         var (outposts, trails) = roads.CrossMountains(places, ways, cancel);
         places.AddRange(outposts);
         places.AddRange(wonderPlaces);

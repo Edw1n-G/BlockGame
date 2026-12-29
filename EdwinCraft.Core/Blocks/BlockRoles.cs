@@ -38,8 +38,10 @@ public static class BlockRoles
     public const string FurnaceLit = "furnace_lit";
     /// <summary>Placed on soil it becomes a young tree that grows (see <c>Vegetation.Forest</c>); felled trees give some back.</summary>
     public const string Sapling = "sapling";
-    /// <summary>Ways between the houses of a village.</summary>
+    /// <summary>Ways between the houses of a village, and from one to the next on a planet.</summary>
     public const string Path = "path";
+    /// <summary>What carries such a way over a river.</summary>
+    public const string Bridge = "bridge";
     /// <summary>Tilled soil: what dirt and grass turn into when something is sown on them.</summary>
     public const string Field = "field";
     /// <summary>What a player throws a line with, and what bites (see <c>Player.Angling</c>).</summary>
@@ -54,5 +56,5 @@ public static class BlockRoles
     public const string Placeholder = "placeholder";
 
     /// <summary>Every role the engine reads, for checks and documentation.</summary>
-    public static IReadOnlyList<string> All { get; } = [Dirt, Grass, Stone, Snow, Sand, Log, Leaves, Cactus, Water, Lava, Bed, Chest, Furnace, FurnaceLit, Sapling, Path, Field, FishingRod, Fish, StartingBlock, Placeholder];
+    public static IReadOnlyList<string> All { get; } = [Dirt, Grass, Stone, Snow, Sand, Log, Leaves, Cactus, Water, Lava, Bed, Chest, Furnace, FurnaceLit, Sapling, Path, Bridge, Field, FishingRod, Fish, StartingBlock, Placeholder];
 }

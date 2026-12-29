@@ -19,7 +19,7 @@ public sealed class Weather : IGameFeature
     public static int Order => 220;
 
     public static IGameSystem? Create(GameWorld game) => new Weather(game.World, game.Registry, game.Renderer, game.Player,
-        () => game.ViewPosition, game.Clock, () => game.Find<CameraRig>()?.Debug != null, game.BiomeAt);
+        () => game.ViewPosition, game.Clock, () => game.Find<CameraRig>()?.Debug != null, game.Biomes.PrecipitationAt);
 
     private readonly World _world;
     private readonly Renderer _renderer;
@@ -31,12 +31,12 @@ public sealed class Weather : IGameFeature
 
 
     /// <param name="viewer">Where the effects are centred: the debug camera while it is on, else the player's eyes.</param>
-    /// <param name="biomeAt">Biome of a column, which decides between rain, snow and neither; null without biomes.</param>
+    /// <param name="kindAt">What a shower brings to a place: rain, snow or neither.</param>
     /// <param name="debugCameraOn">While true, a wrap of the player leaves the effects where they are (they follow the debug camera).</param>
     public Weather(World world, BlockRegistry registry, Renderer renderer, PlayerCharacter player,
-        Func<Vector3> viewer, WorldClock clock, Func<bool> debugCameraOn, Func<int, int, Biome>? biomeAt)
+        Func<Vector3> viewer, WorldClock clock, Func<bool> debugCameraOn, Func<Vector3, PrecipitationKind> kindAt)
     {
-        _rain = new Rain(biomeAt: biomeAt);
+        _rain = new Rain(kindAt: kindAt);
         _world = world;
         _renderer = renderer;
         _viewer = viewer;

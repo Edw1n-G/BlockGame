@@ -13,6 +13,7 @@ using EdwinCraft.Core.Terrain.Chunks;
 using EdwinCraft.Core.Terrain.Lod;
 using EdwinCraft.Core.Terrain.Caverns;
 using EdwinCraft.Core.Terrain.Planet;
+using EdwinCraft.Core.Vegetation;
 using EdwinCraft.Core.Terrain.Structures;
 
 namespace EdwinCraft.Core.Terrain.Generation;
@@ -47,6 +48,9 @@ public class TerrainGenerator
     // Null in a world without a planet, whose ground is the world graph alone.
     private readonly PlanetGround? _ground;
 
+    /// <summary>Which biome lies where, and where it snows.</summary>
+    public BiomeMap Biomes { get; }
+
     // Null when houses are off for this world or the content has none that its blocks can build.
     public StructurePlacement? Structures { get; }
 
@@ -57,7 +61,7 @@ public class TerrainGenerator
     public const int SeaLevel = 0;
     /// <summary>Cave cells carved below this world Y fill with lava instead of water or air.</summary>
     public const int LavaLevel = -48;
-    /// <summary>Top blocks above this world height are snow, and precipitation above it falls as snow.</summary>
+    /// <summary>Top blocks above this world height are snow, and precipitation above it falls as snow; on a planet that depends on the climate (<see cref="BiomeMap.SnowLineAt"/>).</summary>
     public const int SnowLine = 80;
     /// <summary>Top blocks from this many blocks below sea level up to <see cref="BeachHeight"/> above it are sand
     /// (beaches and shallow sea floors); deeper sea floors stay dirt.</summary>
@@ -75,6 +79,7 @@ public class TerrainGenerator
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         ArgumentNullException.ThrowIfNull(registry);
         _registry = registry;
+        Biomes = new BiomeMap(settings, planet is not null && settings.Biomes ? new PlanetClimate(planet, Trees()) : null);
         if (planet is not null)
             _ground = new PlanetGround(planet, (values, x, y, z, step, sizeX, sizeY, sizeZ) => FillGraph(values, x, y, z, step, sizeX, sizeY, sizeZ), SampleGraph);
         // Blocks come from roles.json (BlockRoles); optional roles that are missing switch their feature off.
@@ -104,11 +109,19 @@ public class TerrainGenerator
             Caverns = new CavernPlacement(this, caverns, _stoneId, registry.IsSolid);
     }
     
+    private static List<TreeSpecies> Trees() => [.. TreeSpecies.LoadAll().Where(s => s.Layer == TreeLayer.Tree)];
+
     /// <summary>Whether a top block at this height is beach sand rather than grass or sea-floor dirt.</summary>
     public static bool IsBeach(int globalY) => globalY >= SeaLevel - BeachDepth && globalY <= SeaLevel + BeachHeight;
 
     /// <summary>Lowest top block that is grass or snow instead of beach sand or sea floor.</summary>
     internal int LowestSoilY => _waterId == 0 ? int.MinValue : _sandId != 0 ? SeaLevel + BeachHeight + 1 : SeaLevel;
+
+    /// <summary>Lowest top block on which plants may grow. A planet has low land behind its beaches, see <see cref="IsShore"/>.</summary>
+    internal int LowestPlantY => Biomes.Climate is null || _waterId == 0 ? LowestSoilY : SeaLevel;
+
+    /// <summary>Whether a top block at least <see cref="LowestPlantY"/> high is beach.</summary>
+    internal bool IsShore(int x, int y, int z) => y < LowestSoilY && Biomes.Climate?.IsShoreAt(x, z) == true;
 
     /// <summary>Whether a block column lies on the map (always on a wrap-around world, for canonical coordinates).</summary>
     internal bool IsOnMap(int x, int z) => WorldWrap.Enabled
@@ -318,10 +331,11 @@ public class TerrainGenerator
     {
         const byte unknown = 255;
         // Of a column (x * size + z); only cells at the surface ask for it, and most columns have none.
-        Span<byte> biomes = stackalloc byte[size * size], grounds = stackalloc byte[size * size];
+        Span<byte> biomes = stackalloc byte[size * size];
+        Span<GroundCover> grounds = stackalloc GroundCover[size * size];
         biomes.Fill(unknown);
-        grounds.Fill(unknown);
-        var sampler = BiomesHere();
+        grounds.Fill(new GroundCover((Biome)unknown, 0, 0, false));
+        var sampler = Biomes.Near();
         uint all = (1u << size) - 1;
         for (int z = 0; z < size; z++)
         {
@@ -339,43 +353,53 @@ public class TerrainGenerator
                 {
                     int x = BitOperations.TrailingZeroCount(left);
                     ushort rock = _stoneId;
-                    if (layered && _surfaces[BiomeOf(biomes, x, false)] is { } inside) rock = inside.RockAt(globalY) ?? _stoneId;
+                    if (layered && _surfaces[BiomeOf(biomes, x)] is { } inside) rock = inside.RockAt(globalY) ?? _stoneId;
                     blocks[(x * size + y) * size + z] = rock;
                 }
                 for (uint left = near; left != 0; left &= left - 1)
                 {
                     int x = BitOperations.TrailingZeroCount(left);
-                    byte biome = BiomeOf(grounds, x, true);
-                    blocks[(x * size + y) * size + z] = _surfaces[biome] is { } surface ? surface.RockAt(globalY) ?? surface.Under
-                        : biome == (byte)Biome.Desert && _sandId != 0 ? _sandId : _dirtId;
+                    var ground = GroundOf(grounds, x);
+                    blocks[(x * size + y) * size + z] = ground.HasThinSoil ? BareRock(ground, globalY)
+                        : _surfaces[(int)ground.Biome] is { } surface ? surface.RockAt(globalY) ?? surface.Under
+                        : ground.Biome == Biome.Desert && _sandId != 0 ? _sandId : _dirtId;
                 }
                 for (uint left = top; left != 0; left &= left - 1)
                 {
                     int x = BitOperations.TrailingZeroCount(left);
-                    blocks[(x * size + y) * size + z] = TopBlock((Biome)BiomeOf(grounds, x, true), startX + x * step, globalY, startZ + z * step);
+                    blocks[(x * size + y) * size + z] = TopBlock(GroundOf(grounds, x), startX + x * step, globalY, startZ + z * step);
                 }
                 if (_waterId == 0 || globalY >= SeaLevel) continue;
                 for (uint left = ~solid & all; left != 0; left &= left - 1) blocks[(BitOperations.TrailingZeroCount(left) * size + y) * size + z] = _waterId;
             }
 
-            byte BiomeOf(Span<byte> known, int x, bool ground)
+            byte BiomeOf(Span<byte> known, int x)
             {
                 ref byte biome = ref known[x * size + z];
-                if (biome == unknown) biome = (byte)(ground ? sampler.GroundAt(startX + x * step, startZ + z * step) : sampler.At(startX + x * step, startZ + z * step));
+                if (biome == unknown) biome = (byte)sampler.At(startX + x * step, startZ + z * step);
                 return biome;
+            }
+
+            GroundCover GroundOf(Span<GroundCover> known, int x)
+            {
+                ref var ground = ref known[x * size + z];
+                if ((byte)ground.Biome == unknown) ground = sampler.GroundAt(startX + x * step, startZ + z * step);
+                return ground;
             }
         }
     }
 
-    private Biomes.Sampler BiomesHere() => new(_settings.Seed, _settings.Biomes);
+    private ushort BareRock(in GroundCover ground, int y) => _surfaces[(int)ground.Biome]?.RockAt(y) ?? _stoneId;
 
-    private ushort TopBlock(Biome biome, int x, int y, int z)
+    private ushort TopBlock(in GroundCover ground, int x, int y, int z)
     {
+        var biome = ground.Biome;
         if (biome == Biome.Snowy && y >= SeaLevel) return _snowId;
-        if (_sandId != 0 && _waterId != 0 && IsBeach(y)) return _sandId;
+        if (_sandId != 0 && _waterId != 0 && IsBeach(y) && (ground.Shore || y < SeaLevel)) return y >= SeaLevel && y > ground.SnowLine ? _snowId : _sandId;
         // Sea and lake floors are dirt rather than grass.
         if (_waterId != 0 && y < SeaLevel - 1) return _dirtId;
-        if (y > SnowLine) return _snowId;
+        if (ground.IsBare(y)) return BareRock(ground, y);
+        if (y > ground.SnowLine) return _snowId;
         return _surfaces[(int)biome]?.TopAt(_settings.Seed, x, z) ?? (biome == Biome.Desert && _sandId != 0 ? _sandId : _grassId);
     }
 
@@ -442,7 +466,7 @@ public class TerrainGenerator
     private bool MayBeLayered(int startX, int startZ, int length)
     {
         int step = Math.Max(1, Math.Min(length / 2, 32));
-        var biomes = BiomesHere();
+        var biomes = Biomes.Near();
         for (int x = 0; x <= length; x += step)
         for (int z = 0; z <= length; z += step)
             if (_surfaces[(int)biomes.At(startX + x, startZ + z)]?.Layers.Length > 0) return true;
@@ -549,7 +573,7 @@ public class TerrainGenerator
             }
             // Grouped by direction so a renderer can skip the groups facing away; skirts come last, so it can leave
             // them out where no finer level is next to the chunk.
-            var biomes = BiomesHere();
+            var biomes = Biomes.Near();
             var (groups, skirtStart) = SurfaceNets.Build(density, words, (center, normal) =>
                 SmoothMaterial(ref biomes, startX + center.X * step, startY + center.Y * step, startZ + center.Z * step, normal.Y),
                 skirts: true, top: CollectionsMarshal.AsSpan(sea));
@@ -580,21 +604,23 @@ public class TerrainGenerator
     }
 
     /// <summary>Texture layer of a smooth surface triangle at a world position with the given normal Y.</summary>
-    private ushort SmoothMaterial(ref Biomes.Sampler biomes, float worldX, float worldY, float worldZ, float normalY)
+    private ushort SmoothMaterial(ref BiomeMap.Sampler biomes, float worldX, float worldY, float worldZ, float normalY)
     {
         int x = (int)MathF.Floor(worldX), y = (int)MathF.Floor(worldY), z = (int)MathF.Floor(worldZ);
         // Cliffs and overhangs show rock, slopes earth.
         if (normalY < 0.55f) return _registry.Get(_surfaces[(int)biomes.At(x, z)]?.RockAt(y) ?? _stoneId, BlockDefinitionLoader.Front);
-        Biome biome = biomes.GroundAt(x, z);
+        var ground = biomes.GroundAt(x, z);
+        Biome biome = ground.Biome;
         var surface = _surfaces[(int)biome];
         ushort top;
         if (biome == Biome.Snowy && y >= SeaLevel) top = _snowId;
-        else if (_sandId != 0 && _waterId != 0 && IsBeach(y)) top = _sandId;
+        else if (_sandId != 0 && _waterId != 0 && IsBeach(y) && (ground.Shore || y < SeaLevel)) top = y >= SeaLevel && y > ground.SnowLine ? _snowId : _sandId;
         else if (_waterId != 0 && y < SeaLevel - 1) top = _dirtId;
-        else if (y > SnowLine) top = _snowId;
-        else if (surface is not null) top = normalY < 0.8f ? surface.RockAt(y) ?? surface.Under : surface.TopAt(_settings.Seed, x, z);
+        else if (ground.IsBare(y)) top = BareRock(ground, y);
+        else if (y > ground.SnowLine) top = _snowId;
+        else if (surface is not null) top = normalY < 0.8f ? ground.HasThinSoil ? BareRock(ground, y) : surface.RockAt(y) ?? surface.Under : surface.TopAt(_settings.Seed, x, z);
         else if (biome == Biome.Desert && _sandId != 0) top = _sandId;
-        else top = normalY < 0.8f ? _dirtId : _grassId;
+        else top = normalY >= 0.8f ? _grassId : ground.HasThinSoil ? _stoneId : _dirtId;
         return _registry.Get(top, BlockDefinitionLoader.Top);
     }
 
@@ -747,8 +773,8 @@ public class TerrainGenerator
         for (int z = TreeMargin; z < 16 - TreeMargin; z++)
         {
             ulong hash = TreeHash(_settings.Seed, chunkStartX + x, chunkStartZ + z);
-            Biome biome = Biomes.At(_settings, chunkStartX + x, chunkStartZ + z);
-            int chance = Biomes.TreeChance(biome);
+            Biome biome = Biomes.At(chunkStartX + x, chunkStartZ + z);
+            int chance = Generation.Biomes.TreeChance(biome);
             if (chance == 0 || hash % (ulong)chance != 0) continue;
             bool pine = biome == Biome.Snowy;
             int trunk = pine ? 6 + (int)((hash >> 32) & 1) : 4 + (int)((hash >> 32) & 1);
@@ -781,8 +807,8 @@ public class TerrainGenerator
         {
             ulong hash = TreeHash(_settings.Seed, chunkStartX + x, chunkStartZ + z);
             if ((hash >> 48) % CactusChance != 0) continue;
-            Biome biome = Biomes.At(_settings, chunkStartX + x, chunkStartZ + z);
-            if (Biomes.Family(biome) != Biome.Desert) continue;
+            Biome biome = Biomes.At(chunkStartX + x, chunkStartZ + z);
+            if (Generation.Biomes.Family(biome) != Biome.Desert) continue;
             ushort sand = _surfaces[(int)biome]?.Top ?? _sandId;
             int height = 2 + (int)((hash >> 16) % 3);
             for (int y = 14; y >= 0; y--)
@@ -821,7 +847,7 @@ public class TerrainGenerator
         for (int z = 1; z < 15; z++)
         {
             ulong hash = TreeHash(_settings.Seed, chunkStartX + x, chunkStartZ + z);
-            int chance = _settings.Biomes ? Biomes.BushChance(Biomes.At(_settings, chunkStartX + x, chunkStartZ + z)) : BushChance;
+            int chance = _settings.Biomes ? Generation.Biomes.BushChance(Biomes.At(chunkStartX + x, chunkStartZ + z)) : BushChance;
             if (chance == 0 || (hash >> 40) % (ulong)chance != 0) continue;
             for (int y = 14; y >= 0; y--)
             {

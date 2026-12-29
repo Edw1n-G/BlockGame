@@ -236,7 +236,7 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
             if (attempt == 0 && (hash >> 40) / (float)(1 << 24) >= chance) return null;
             int x = regionX * RegionSize + (int)(hash % (RegionSize - StructureDefinition.MaxWidth));
             int z = regionZ * RegionSize + (int)((hash >> 8) % (RegionSize - StructureDefinition.MaxWidth));
-            var biome = Biomes.At(terrain.Settings, x, z);
+            var biome = terrain.Biomes.At(x, z);
             if (Pick(kinds, biome, (hash >> 16 & 0xFFFF) / 65536f) is not { } structure) continue;
             int size = Math.Max(structure.Definition.SizeX, structure.Definition.SizeZ);
             if (!terrain.IsOnMap(x - Yard, z - Yard) || !terrain.IsOnMap(x + size + Yard, z + size + Yard)) continue;

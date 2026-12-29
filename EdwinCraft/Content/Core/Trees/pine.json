@@ -24,5 +24,7 @@
   "barkColor": [1.25, 0.82, 0.62],
   "growMinutes": 45,
   // Chance per 8x8 block cell to stand there, per biome.
-  "biomes": { "plains": 0.06, "snowy": 0.08, "tundra": 0.015, "forest": 0.06, "autumn": 0.03 }
+  "biomes": { "plains": 0.06, "snowy": 0.08, "tundra": 0.015, "forest": 0.06, "autumn": 0.03 },
+  // On a planet: where it likes to grow, and the chance per 8x8 block cell at the best places (docs/trees.md, "Habitat").
+  "habitat": { "density": 0.3, "temperature": [-1, 4, 17, 23], "moisture": [0.22, 0.4, 0.9, 1.5], "slope": 1.05 }
 }

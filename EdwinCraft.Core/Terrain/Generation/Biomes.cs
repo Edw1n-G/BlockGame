@@ -229,7 +229,7 @@ public static class Biomes
         (low.At(seed, x, z) * 2f + high.At(seed + 101, x * 3.1f + 17.3f, z * 3.1f - 5.7f)) / 3f;
 
     /// <summary>A cell of value noise with its corners, which are most of the work: kept while the positions stay in it.</summary>
-    private struct Cell
+    internal struct Cell
     {
         private int _x, _z;
         private bool _filled;

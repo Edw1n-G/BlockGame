@@ -30,6 +30,7 @@ public sealed class PendingJoin(NetworkClient client, string server, GameSetting
         settings.Worldtype = world.WorldGraph;
         settings.SetMapSize(world.MapSize);
         settings.WrapWorld = world.WrapWorld;
+        settings.PlanetMap = false; // Servers have no planets yet.
         settings.Trees = world.Trees;
         settings.Caves = world.Caves;
         settings.Biomes = world.Biomes;
@@ -49,6 +50,7 @@ public sealed class PendingJoin(NetworkClient client, string server, GameSetting
         settings.Worldtype = saved.Worldtype;
         settings.SetMapSize(saved.MapSize);
         settings.WrapWorld = saved.WrapWorld;
+        settings.PlanetMap = saved.PlanetMap;
         settings.Trees = saved.Trees;
         settings.Caves = saved.Caves;
         settings.Biomes = saved.Biomes;

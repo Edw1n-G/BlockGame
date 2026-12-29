@@ -12,6 +12,7 @@ using System.Buffers;
 using EdwinCraft.Core.Terrain.Chunks;
 using EdwinCraft.Core.Terrain.Lod;
 using EdwinCraft.Core.Terrain.Caverns;
+using EdwinCraft.Core.Terrain.Planet;
 using EdwinCraft.Core.Terrain.Structures;
 
 namespace EdwinCraft.Core.Terrain.Generation;
@@ -43,6 +44,8 @@ public class TerrainGenerator
     private readonly MeshSourcePool _meshSources = new();
     // By block ID: whether caves may carve it (stone, dirt, ores and the rock of biomes).
     private readonly bool[] _carvable;
+    // Null in a world without a planet, whose ground is the world graph alone.
+    private readonly PlanetGround? _ground;
 
     // Null when houses are off for this world or the content has none that its blocks can build.
     public StructurePlacement? Structures { get; }
@@ -61,15 +64,19 @@ public class TerrainGenerator
     public const int BeachDepth = 6;
     public const int BeachHeight = 1;
     
+    /// <param name="planet">The map the ground follows; null for a world whose ground is the world graph alone.</param>
     public TerrainGenerator(
         NoiseCalculator noiseCalculator,
         IWorldSettings settings,
-        BlockRegistry registry)
+        BlockRegistry registry,
+        PlanetAtlas? planet = null)
     {
         _noiseCalculator = noiseCalculator ?? throw new ArgumentNullException(nameof(noiseCalculator));
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         ArgumentNullException.ThrowIfNull(registry);
         _registry = registry;
+        if (planet is not null)
+            _ground = new PlanetGround(planet, (values, x, y, z, step, sizeX, sizeY, sizeZ) => FillGraph(values, x, y, z, step, sizeX, sizeY, sizeZ), SampleGraph);
         // Blocks come from roles.json (BlockRoles); optional roles that are missing switch their feature off.
         _dirtId = registry.RequireRoleBlock(BlockRoles.Dirt);
         _grassId = registry.RequireRoleBlock(BlockRoles.Grass);
@@ -109,6 +116,50 @@ public class TerrainGenerator
         : Math.Abs(x >> 4) <= _settings.MapSize && Math.Abs(z >> 4) <= _settings.MapSize;
 
     internal IWorldSettings Settings => _settings;
+
+    /// <summary>The highest block of ground in a column above the sea; sea level where there is none.</summary>
+    public int GroundAt(int x, int z)
+    {
+        var (lowest, highest) = GroundSpan(x, z);
+        int count = Math.Max(0, highest - lowest + 1);
+        float[] places = new float[count * 4];
+        Span<float> px = places.AsSpan(0, count), py = places.AsSpan(count, count), pz = places.AsSpan(2 * count, count), density = places.AsSpan(3 * count, count);
+        px.Fill(x);
+        pz.Fill(z);
+        for (int i = 0; i < count; i++) py[i] = highest - i;
+        SampleDensity(density, px, py, pz);
+        for (int i = 0; i < count; i++) if (IsSolid(density[i])) return highest - i;
+        return SeaLevel;
+    }
+
+    /// <summary>The ground on which players start on a planet: at its starting village, a little inland where that stands on the beach.</summary>
+    public (int X, int Y, int Z) StartOn(PlanetAtlas planet)
+    {
+        const int reach = 12;
+        int village = planet.Start ?? planet.Grid.PointAt(0, 0);
+        foreach (var (column, row) in from column in Enumerable.Range(-reach, 2 * reach + 1)
+                                      from row in Enumerable.Range(-reach, 2 * reach + 1)
+                                      orderby column * column + row * row
+                                      select (column, row))
+        {
+            var (x, z) = planet.Grid.Block(planet.Grid.Offset(village, column, row));
+            if (GroundAt(x, z) is var ground && ground > SeaLevel + BeachHeight) return (x, ground, z);
+        }
+        var (startX, startZ) = planet.Grid.Block(village);
+        return (startX, SeaLevel, startZ);
+    }
+
+    // Highest ground that is searched where the graph alone makes it.
+    private const int HighestSearched = 192;
+
+    /// <summary>Between which heights to look for the ground of a column, sea floors left out. The upper end is open air on a planet.</summary>
+    internal (int Lowest, int Highest) GroundSpan(int x, int z)
+    {
+        int lowest = Math.Max(LowestSoilY, SeaLevel);
+        if (_ground is null) return (lowest, HighestSearched);
+        var span = _ground.SpanAt(x, z);
+        return (Math.Max(lowest, span.Lowest), span.Highest + 8);
+    }
 
     /// <summary>Whether a chunk lies completely outside a map that ends (a wrap-around world has no outside).</summary>
     private bool IsOutsideMap(ChunkCoord coord)
@@ -362,6 +413,8 @@ public class TerrainGenerator
     /// </summary>
     internal bool IsSurelyAir(int startX, int startY, int startZ, int size)
     {
+        // A planet knows its heights.
+        if (_ground is not null) return _ground.IsAir(startX, startY, startZ, size);
         int points = size / CoarseStep + 1;
         Span<float> coarse = stackalloc float[points * points * points];
         FillDensity(coarse, startX, startY, startZ, CoarseStep, points, points, points);
@@ -545,15 +598,23 @@ public class TerrainGenerator
         return _registry.Get(top, BlockDefinitionLoader.Top);
     }
 
+    /// <summary>Samples the density grid (16 x 17 x 16, x fastest) of a chunk.</summary>
+    internal void FillDensity(Span<float> field, int startX, int startY, int startZ, int stepSize,
+        int sizeX = 16, int sizeY = 17, int sizeZ = 16, DensityUse use = DensityUse.Exact)
+    {
+        if (_ground is null) FillGraph(field, startX, startY, startZ, stepSize, sizeX, sizeY, sizeZ, use);
+        else _ground.Fill(field, startX, startY, startZ, stepSize, sizeX, sizeY, sizeZ);
+    }
+
     /// <summary>
-    /// Samples the density grid (16 x 17 x 16, x fastest) of a chunk. On a wrap-around world, chunks in
+    /// Samples the world graph. On a wrap-around world, chunks in
     /// the band before the +X/+Z border blend towards the terrain that continues on the other side
     /// (<see cref="WorldWrap.BlendWeight"/>): the generator is sampled again one period back and
     /// mixed per column, so the terrain meets the -border side without a seam. Chunks outside the
     /// band cost nothing extra; band chunks cost two (corners four) noise fills.
     /// </summary>
-    internal void FillDensity(Span<float> field, int startX, int startY, int startZ, int stepSize,
-        int sizeX = 16, int sizeY = 17, int sizeZ = 16, DensityUse use = DensityUse.Exact)
+    private void FillGraph(Span<float> field, int startX, int startY, int startZ, int stepSize,
+        int sizeX, int sizeY, int sizeZ, DensityUse use = DensityUse.Exact)
     {
         int count = sizeX * sizeY * sizeZ, last = (Math.Max(sizeX, sizeZ) - 1) * stepSize;
         bool blendX = WorldWrap.Enabled && WorldWrap.InBlendBand(startX, startX + last);
@@ -599,10 +660,17 @@ public class TerrainGenerator
     }
 
     /// <summary>
-    /// The density at single block positions (canonical X and Z), with the same seam blending as
-    /// <see cref="FillDensity"/>. Tells where the ground is without generating chunks.
+    /// The density at single block positions (canonical X and Z), the same as in <see cref="FillDensity"/>. Tells where
+    /// the ground is without generating chunks.
     /// </summary>
     internal void SampleDensity(Span<float> result, ReadOnlySpan<float> x, ReadOnlySpan<float> y, ReadOnlySpan<float> z)
+    {
+        if (_ground is null) SampleGraph(result, x, y, z);
+        else _ground.Sample(result, x, y, z);
+    }
+
+    // With the same seam blending as FillGraph.
+    private void SampleGraph(Span<float> result, ReadOnlySpan<float> x, ReadOnlySpan<float> y, ReadOnlySpan<float> z)
     {
         _noiseCalculator.FillNoiseValues(result, x, y, z);
         if (!WorldWrap.Enabled) return;
@@ -651,6 +719,7 @@ public class TerrainGenerator
                 int y = i / size % size;
                 if (block == _dirtId && y < size - 1 && blocks[i + size] == _waterId && _waterId != 0) continue;
                 int globalY = firstY + y * stepSize;
+                if (_ground is not null && globalY < PlanetGround.Mantle) continue;
                 blocks[i] = _lavaId != 0 && globalY < LavaLevel ? _lavaId
                     : _waterId != 0 && globalY < SeaLevel ? _waterId : (ushort)0;
             }

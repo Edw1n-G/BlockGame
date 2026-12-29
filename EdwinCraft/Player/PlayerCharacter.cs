@@ -265,7 +265,7 @@ public class PlayerCharacter : IDisposable, IChunkFocus
     public void Land()
     {
         var at = Camera.Position - new Vector3(0, PlayerBody.EyeHeight, 0);
-        if (!Landing.TryFind((int)MathF.Floor(at.X), (int)MathF.Floor(at.Y), (int)MathF.Floor(at.Z), (int)VoidY, CellAt, out var place)) return;
+        if (!Landing.TryFind((int)MathF.Floor(at.X), (int)MathF.Floor(at.Y), (int)MathF.Floor(at.Z), (int)LowestY, CellAt, out var place)) return;
         if (place is not { } feet)
         {
             // A world graph without any ground: only flying helps.
@@ -294,6 +294,8 @@ public class PlayerCharacter : IDisposable, IChunkFocus
     /// <summary>A walking player whose feet fall below this height has left the world (for example
     /// over a node tree with no ground) and is put back up, flying.</summary>
     public const float VoidY = EdwinCraft.Core.Terrain.Generation.TerrainGenerator.SeaLevel - 256;
+    // On a planet nobody falls out: the mantle is rock.
+    private float LowestY => _rules.LowestY == int.MinValue ? VoidY : _rules.LowestY - 16;
     /// <summary>Height the player is put back to after falling into the void.</summary>
     public const float RescueY = 100;
 
@@ -313,7 +315,7 @@ public class PlayerCharacter : IDisposable, IChunkFocus
         body.Step(seconds, horizontalVelocity + _push + _pressure, jump, sneak);
         _push *= MathF.Exp(-PushDecay * seconds);
         _pressure = default;
-        if (body.Position.Y < VoidY)
+        if (body.Position.Y < LowestY)
         {
             // Flying, so the player is not stuck falling again or inside terrain at the rescue height.
             Body = null;
@@ -681,7 +683,7 @@ public class PlayerCharacter : IDisposable, IChunkFocus
     {
         if (!InteractionEnabled) { Mining.Cancel(); ToolInUse = null; return; }
         BlockResult hit = held ? AimRay() : default;
-        (int, int, int)? target = hit.Hit ? (hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z) : null;
+        (int, int, int)? target = hit.Hit && _rules.CanBreak(hit.HitPosition.Y) ? (hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z) : null;
         ushort block = hit.Hit ? GetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z) : (ushort)0;
         ToolInUse = block == 0 ? null : Toolbox.For(block, Inventory, Registry);
         if (Mining.Update((float)seconds, target, Registry.GetHardness(block), held, ToolInUse?.Speed ?? 1))
@@ -706,7 +708,7 @@ public class PlayerCharacter : IDisposable, IChunkFocus
         if (!hit.Hit) return;
         var (x, y, z) = (hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z);
         ushort block = GetBlock(x, y, z);
-        if (block == 0) return;
+        if (block == 0 || !_rules.CanBreak(y)) return;
         BlockBroken?.Invoke(new Vector3(x, y, z), block);
         var gained = IsWalking ? _rules.Yield(x, y, z) : [];
         _rules.Break(x, y, z);

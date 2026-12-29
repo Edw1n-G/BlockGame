@@ -93,7 +93,8 @@ vec3 foliageTint(vec2 xz)
 void main()
 {
 #ifdef FLUID_DITHER
-    if (abs(fragTexCoords.z - uFluidLayer) < 0.5 && ((int(gl_FragCoord.x) + int(gl_FragCoord.y)) & 1) == 0)
+    // Farther levels draw no ground under water, so there the sky would shine through.
+    if (fragLevel == 0 && abs(fragTexCoords.z - uFluidLayer) < 0.5 && ((int(gl_FragCoord.x) + int(gl_FragCoord.y)) & 1) == 0)
         discard;
 #endif
     // Derivatives outside any branch, so mip selection stays right when an animated layer or tiled far terrain wraps

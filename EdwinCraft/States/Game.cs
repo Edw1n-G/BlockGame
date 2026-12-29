@@ -18,6 +18,7 @@ using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain.Chunks;
 using EdwinCraft.Core.Terrain.Lod;
 using EdwinCraft.Core.Terrain.Persistence;
+using EdwinCraft.Core.Terrain.Planet;
 using EdwinCraft.Core.Terrain.Selection;
 using EdwinCraft.Textures;
 using EdwinCraft.Window;
@@ -68,6 +69,8 @@ public class Game : IStates, IGameHost
     private PlayerCharacter _player = null!;
     private PlayerMovement _playerMovement = null!;
     private static readonly Vector3 PlayerStartPosition = new Vector3(0, 100, 0);
+    // On a planet players start this far above the ground.
+    private const int StartHeight = 20;
 
     private UIManager _uiManager = null!;
     private PageStack? _pages; // Pages opened from the pause menu.
@@ -149,14 +152,17 @@ public class Game : IStates, IGameHost
         if (settings.WrapWorld && !benchmark) WorldWrap.Configure(settings.MapSize);
         else WorldWrap.Disable();
         Console.WriteLine($"[Content] {EdwinCraft.Core.Content.ContentFolders.Describe()}");
-        _context = new EngineContext(new ChunkMeshFactory(gpu), settings: settings);
+        var planet = benchmark || PlanetStore.For(settings) is not { } planetStore ? null
+            // The menu has made it; a file lost since then is made again.
+            : planetStore.TryLoad() ?? planetStore.Make(null, CancellationToken.None);
+        _context = new EngineContext(new ChunkMeshFactory(gpu), settings: settings, planet: planet);
         var registry = _context.BlockRegistry;
         _recipes = Crafting.Resolve(name => registry.TryGetBlockId(name, out ushort id) ? id : null);
 
         _terrainTexture = BlockTextureLoader.Load(_gpu, registry);
         _chunkProvider = _context.ChunkProvider;
 
-        _player = new PlayerCharacter(benchmark ? ScriptedMovementInput.StartPosition : PlayerStartPosition, _inputManager, _context.World, _context.Physics, _context.Rules);
+        _player = new PlayerCharacter(benchmark ? ScriptedMovementInput.StartPosition : planet is null ? PlayerStartPosition : StartOn(planet), _inputManager, _context.World, _context.Physics, _context.Rules);
         _player.CanFly = settings.CanFly || benchmark;
         _player.Health.Difficulty = settings.Difficulty;
         _player.Health.Hunger = settings.Hunger;
@@ -245,6 +251,12 @@ public class Game : IStates, IGameHost
         _player.ForceChunkUpdate();
     }
 
+    private Vector3 StartOn(PlanetAtlas planet)
+    {
+        var (x, y, z) = _context.TerrainGenerator.StartOn(planet);
+        return new(x + 0.5f, y + StartHeight, z + 0.5f);
+    }
+
     /// <summary>Creates the feature systems of normal play and the key bindings that belong to the game itself.</summary>
     private void CreateSystems(WorldManifest? savedWorld)
     {
@@ -282,7 +294,7 @@ public class Game : IStates, IGameHost
             () => _clock.TimeOfDay);
 
         _characters.PlayerHolds = () => _player.SelectedBlockId;
-        _density = new DensityProbe(_context.NoiseCalculator);
+        _density = new DensityProbe(_context.NoiseCalculator, _context.Settings.PlanetMap ? _context.TerrainGenerator : null);
         _player.Died = OnDied;
 
         _features = new GameWorld(_systems)

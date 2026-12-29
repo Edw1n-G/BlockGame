@@ -124,8 +124,8 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
     private const int MaxCut = 4;
     /// <summary>Blocks in front of the door that must be open ground too, not a wall of earth.</summary>
     private const int Yard = 3;
-    // Highest ground that is searched, and the step of the search: thinner layers go unnoticed.
-    private const int TopY = 192, Step = 8;
+    // The step of the search for ground: thinner layers go unnoticed.
+    private const int Step = 8;
     /// <summary>Open air needed above the roof.</summary>
     private const int Headroom = 6;
 
@@ -258,7 +258,8 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
     /// <summary>Highest solid block of every layer of ground in a column (the terrain has floating islands), top first.</summary>
     internal List<int> GroundAt(int x, int z)
     {
-        int lowest = Math.Max(terrain.LowestSoilY, TerrainGenerator.SeaLevel), count = (TopY - lowest) / Step + 1;
+        var (lowest, highest) = terrain.GroundSpan(x, z);
+        int count = Math.Max(0, highest - lowest) / Step + 1;
         var solid = Solid(Enumerable.Range(0, count).Select(i => (x, lowest + i * Step, z)).ToArray());
         var found = new List<int>();
         for (int i = count - 2; i >= 0; i--)

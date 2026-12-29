@@ -1,0 +1,94 @@
+namespace EdwinCraft.Core.Terrain.Planet;
+
+/// <summary>The planet as the choice of places sees it: ground, water and climate are done.</summary>
+internal sealed record PlanetSurface(PlanetGrid Grid, bool[] Sea, float[] Height, float[] Level, float[] Discharge, int[] Down, float[] Slope,
+    float[] Temperature, float[] Rain)
+{
+    public bool IsLake(int point) => !Sea[point] && Level[point] - Height[point] > PlanetAtlas.LakeDepth;
+    public bool IsRiver(int point) => !Sea[point] && Discharge[point] > PlanetAtlas.RiverDischarge;
+}
+
+/// <summary>
+/// Puts cities, towns and villages where people would build them: flat ground, fresh water, a climate for fields, harbours,
+/// river mouths and places where rivers join.
+/// </summary>
+internal sealed class Settlements(PlanetSurface surface, int seed)
+{
+    private const float FlatEnough = 0.22f, WorthBuilding = 0.12f;
+    private readonly PlanetGrid _grid = surface.Grid;
+
+    public List<PlanetPlace> Choose()
+    {
+        var worth = new float[_grid.Count];
+        _grid.ForEach(p => worth[p] = Worth(p));
+        var best = Enumerable.Range(0, _grid.Count).Where(p => worth[p] > WorthBuilding).ToArray();
+        Array.Sort(best, (a, b) => worth[b] != worth[a] ? worth[b].CompareTo(worth[a]) : a.CompareTo(b));
+        var places = new List<PlanetPlace>();
+        Pick(PlaceKind.City, most: 9, apart: 2300, fromOthers: 2300);
+        Pick(PlaceKind.Town, most: 32, apart: 900, fromOthers: 700);
+        Pick(PlaceKind.Village, most: 170, apart: 420, fromOthers: 380);
+        return places;
+
+        void Pick(PlaceKind kind, int most, float apart, float fromOthers)
+        {
+            int left = most;
+            foreach (int point in best)
+            {
+                if (left == 0) break;
+                if (places.Any(p => _grid.Distance(p.Point, point) < (p.Kind == kind ? apart : fromOthers))) continue;
+                places.Add(new PlanetPlace(kind, point));
+                left--;
+            }
+        }
+    }
+
+    private float Worth(int point)
+    {
+        if (surface.Sea[point] || surface.IsLake(point)) return 0;
+        float steepest = 0;
+        for (int row = -3; row <= 3; row++)
+        for (int column = -3; column <= 3; column++)
+            steepest = MathF.Max(steepest, surface.Slope[_grid.Offset(point, column, row)]);
+        if (steepest > FlatEnough) return 0;
+
+        float river = 0;
+        int sea = 0, lake = 0;
+        bool joining = false;
+        for (int row = -5; row <= 5; row++)
+        for (int column = -5; column <= 5; column++)
+        {
+            int near = _grid.Offset(point, column, row);
+            if (surface.Sea[near])
+            {
+                sea++;
+                continue;
+            }
+            river = MathF.Max(river, surface.Discharge[near]);
+            if (surface.IsLake(near)) lake++;
+            joining |= surface.IsRiver(near) && Tributaries(near) > 1;
+        }
+        float temperature = surface.Temperature[point], rain = surface.Rain[point];
+        float fields = MathF.Exp(-(temperature - 14) * (temperature - 14) / 130) * Math.Clamp(rain / 0.5f, 0, 1) * Math.Clamp(2.4f - rain * 0.6f, 0.2f, 1);
+        bool hasRiver = river > PlanetAtlas.RiverDischarge;
+        float drink = hasRiver ? 0.5f + 0.25f * MathF.Log10(river / PlanetAtlas.RiverDischarge) : lake > 3 ? 0.4f : 0;
+        float harbour = sea is > 8 and < 70 ? 0.25f + (river > 2 * PlanetAtlas.RiverDischarge ? 0.5f : 0) : 0;
+        return fields * ((1 - 2.5f * steepest) * (0.35f + drink) + harbour + (joining ? 0.2f : 0))
+            + 0.02f * PlanetNoise.Random(_grid.Column(point), _grid.Row(point), seed);
+    }
+
+    private int Tributaries(int point)
+    {
+        int count = 0;
+        for (int d = 0; d < 8; d++)
+        {
+            int next = _grid.Next(point, d);
+            if (surface.IsRiver(next) && surface.Down[next] == point) count++;
+        }
+        return count;
+    }
+
+    /// <summary>Where a new player starts: a village in mild, gentle land. Null when there is none.</summary>
+    public int? Start(IEnumerable<PlanetPlace> places) => places.Where(p => p.Kind == PlaceKind.Village)
+        .OrderBy(p => MathF.Abs(surface.Temperature[p.Point] - 15) + 4 * MathF.Abs(surface.Rain[p.Point] - 1) + 20 * surface.Slope[p.Point])
+        .Select(p => (int?)p.Point).FirstOrDefault();
+}

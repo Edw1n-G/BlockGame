@@ -82,6 +82,12 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     /// </summary>
     public bool WrapWorld { get; set; } = true;
 
+    /// <summary>
+    /// A new world gets a map of the whole planet, calculated before it starts (<see cref="Terrain.Planet.PlanetAtlas"/>).
+    /// Off by default as long as the ground does not follow the map yet.
+    /// </summary>
+    public bool PlanetMap { get; set; }
+
     /// <summary>Root folder for saved worlds; null disables saving (tests and benchmarks).</summary>
     public string? SaveDirectory { get; set; }
     /// <summary>The name and server ("host:port") last typed to join a server; null for the defaults.</summary>
@@ -237,6 +243,7 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
                 Worldtype = this.Worldtype,
                 MapSize = this.MapSize,
                 WrapWorld = this.WrapWorld,
+                PlanetMap = this.PlanetMap,
                 SaveDirectory = this.SaveDirectory,
                 PlayerName = this.PlayerName,
                 ServerAddress = this.ServerAddress,

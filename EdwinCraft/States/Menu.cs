@@ -1,6 +1,7 @@
 using EdwinCraft.Core.Content;
 using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain.Persistence;
+using EdwinCraft.Core.Terrain.Planet;
 using EdwinCraft.Graphics.UI;
 using EdwinCraft.Graphics.UI.Controls;
 using EdwinCraft.Graphics.UI.MainMenu;
@@ -86,7 +87,16 @@ public class Menu(AppSession app, LostConnection? lost = null) : IStates
 
     public void Update(double delta) => _join.Update();
 
-    private void Play() => _manager.StateChange(new Game(app));
+    private void Play()
+    {
+        var settings = app.Settings;
+        // Asked here and not in the game: a saved world keeps what it was made with, whatever the settings say now.
+        var planet = PlanetStore.For(settings);
+        if (planet == null || planet.Exists) StartGame();
+        else _pages.Open(new PlanetPage(planet, StartGame));
+    }
+
+    private void StartGame() => _manager.StateChange(new Game(app));
 
     /// <summary>Starts a world on a seed that has none yet.</summary>
     private void PlayNew(GameSettings settings, WorldLibrary library)

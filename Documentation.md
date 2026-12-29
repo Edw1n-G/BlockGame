@@ -682,6 +682,7 @@ Per-engine-instance settings (`Clone()` supports session copies; the game uses o
 | `Worldtype` | encoded node tree | see 6.3 |
 | `MapSize` | 512 | chunks in ±X/±Z (min 10 via setter; the menu goes to 1024 in steps of 32 from 64 up, so the coarse LOD levels tile the planet). Saved worlds keep the size in `world.json`; older world folders without that file use 100 |
 | `WrapWorld` | true | planet world: X/Z wrap at the border (start-menu checkbox "Planet (Welt umrunden)", saved in settings.json); off in frame benchmarks |
+| `PlanetMap` | false | new worlds get a map of the whole planet (10.2); needs `WrapWorld` and the default `MapSize`; kept in `world.json` |
 | `Glow` | true | light around what is brighter than white (lava, lamps, the sun); settings page; see 5.8 |
 | `Shine` | true | bumps on blocks, and metal, water and smooth stone mirror the sky and the sun; settings page; see 5.9 |
 | `Antialiasing` | 4 | samples per pixel for smooth edges (MSAA): 1 (off), 2, 4 or 8, at most what the card can; takes effect at once; frame benchmarks use 2 |
@@ -732,6 +733,18 @@ With `GameSettings.WrapWorld` (default on) X and Z repeat every `WorldWrap.Perio
 - **Rendering.** Chunk transforms keep canonical origins. `shader.vert` draws each chunk at its copy nearest the player (`uWrapPeriod`, `uWrapCenter`; chosen per chunk center so a chunk is never split), and the renderer culls and sorts with the same rule (`WorldWrap.NearestImage`). The foliage tint in `shader.frag` uses a whole number of noise cells per period, so it has no seam either.
 - **Seamless terrain.** The node tree is not periodic, so `TerrainGenerator.FillDensity` blends the last `WorldWrap.BlendChunks` (16, at most a quarter of the world) chunks before the +X and +Z borders into the terrain that continues on the other side: `d = (1-w) f(x) + w f(x - period)` per column (four terms in the corner), with `w` a smoothstep from 0 at the band start to 1 at the border, where it equals `f(-half)` exactly. Band chunks cost two (corners four) noise fills; all other chunks are unchanged. `CaveCarver` blends its two fields the same way, and tree placement hashes canonical positions. The debug overlay samples density at canonical positions (raw graph values, without the blend).
 - Changing `MapSize` for an existing world changes the period, so saved edits beyond the new border are no longer reached.
+
+### 10.2 Planet map (`Terrain/Planet`)
+
+With `GameSettings.PlanetMap` (off by default, "Karte des ganzen Planeten berechnen" in the settings for new worlds) a new world of the default size gets a `PlanetAtlas`: 1,024 x 1,024 points, one per 16 blocks, with height, water, climate, magic, places and roads. **Nothing in the world uses it yet**; it is the first step of the plan for a believable planet. The later steps take the ground, the plants, the settlements and the weather from it.
+
+- **When.** `Menu.Play` asks `PlanetStore.For`. A new planet is calculated on the `PlanetPage`, which shows the map as it grows, and saved as `planet.bin` (about 3 MB) in the world's folder. A world that has the file starts without the page. `world.json` keeps whether a world has a planet.
+- **How** (`PlanetBuilder`). `Landform`: noise for coasts, one ocean basin, plates that push up mountains. `Drainage`: every point drains to the sea, hollows fill up to lakes, rivers cut the rising land. `Climate`: temperature by latitude and height, wind belts, rain from moisture carried inland. Then the rivers again with that rain, `Wonders` (magic along plate borders, giant forests, floating islands), `GroundWater`, `Settlements` and `Roads`. The grid is refined twice on the way (256, 512, 1,024).
+- **No biomes.** The atlas holds local values (`Temperature`, `Rain`, `Moisture`, `Magic`, slope). Plants and animals are to appear by the ranges they like, and a landscape is what comes out of that.
+- **Help for the climate.** The sea takes a quarter of the planet (`Landform.SeaShare`), deserts at most 14 % of the land (`Climate.MostDesert`), and there are always six giant forests (`Wonders.GiantForests`), whose places get the rain they need.
+- **Moving water.** `Downstream` leads from every point to the sea; `Flow` is the smooth direction and speed for lakes and rivers. `Moisture` is the rain plus the water that seeps from them.
+- **Mountains.** Clouds are meant to hang at `PlanetAtlas.CloudHeight` (y 240); the highest peaks reach y 350 to 400. Outposts stand on ledges near settlements, with a trail down to the people on each side where there is a way.
+- **Same planet for everyone.** The builder returns what it wrote to the file, rounded, so a planet is the same when it is loaded. Another machine may round differently: send the file, do not calculate it there. Raise `PlanetFile.Version` when a change shapes planets differently.
 
 ## 11. Tests and benchmarks
 

@@ -1,6 +1,7 @@
 using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain.Generation.Noise;
 using EdwinCraft.Core.Terrain.Persistence;
+using EdwinCraft.Core.Terrain.Planet;
 using Egui;
 using static EdwinCraft.Core.Content.UiText;
 
@@ -28,6 +29,13 @@ internal sealed class NewWorldTab(GameSettings settings, Func<string?> clipboard
             rows.Slider(T("menu.settings.world_size"), settings.MapSize, MinSize, GameSettings.MaxMapSize, size => settings.SetMapSize(GameSettings.TileableMapSize(size)));
             // Planet: crossing the border leads to the opposite side; the terrain blends across it.
             rows.Toggle(T("menu.settings.planet"), settings.WrapWorld, on => settings.WrapWorld = on);
+            rows.Toggle(T("menu.settings.planet_map"), PlanetStore.Wanted(settings), on =>
+            {
+                settings.PlanetMap = on;
+                if (!on) return;
+                settings.WrapWorld = true;
+                settings.SetMapSize(PlanetStore.MapSize);
+            });
             // Development tool: the world follows the tree selected in a running FastNoise2 Node Editor.
             rows.Toggle(T("menu.settings.node_editor"), settings.NodeEditorLink, on => settings.NodeEditorLink = on);
         });

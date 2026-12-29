@@ -288,7 +288,7 @@ public class PlayerCharacter : IDisposable, IChunkFocus
     {
         if (Body != null) { Body = null; return; }
         Health.ResetFall();
-        Body = new PlayerBody(Camera.Position - new Vector3(0, PlayerBody.EyeHeight, 0), _world.IsSolidForMovement, _world.IsFluid, shapeAt: _world.ShapeAt);
+        Body = new PlayerBody(Camera.Position - new Vector3(0, PlayerBody.EyeHeight, 0), _world.IsSolidForMovement, _world.IsFluid, shapeAt: _world.ShapeAt, current: _world.Current);
     }
 
     /// <summary>A walking player whose feet fall below this height has left the world (for example

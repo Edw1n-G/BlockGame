@@ -83,4 +83,16 @@ public class LooseItemsTests
         Assert.Equal(5, Assert.Single(_items.All).Count);
         Assert.Equal([new SavedLooseItem(1, 2, 3, "b3", 5), new SavedLooseItem(1, 2, 3, "x:gone", 2)], _items.ToSaved(id => $"b{id}"));
     }
+
+    [Fact]
+    public void ACurrentCarriesThingsUntilTheWaterEnds()
+    {
+        var items = new LooseItems((x, y, _) => y < 0 || y == 0 && x >= 5 ? 1 : 0, (x, y, _) => y == 0 && x < 5, _ => new Vector2(1, 0));
+        items.Drop(new ItemStack(3, 1), new Vector3(0.5f, 0.5f, 0.5f), Vector3.Zero, false);
+        for (int i = 0; i < 120; i++) items.Step(1 / 60f);
+        Assert.Equal(2.5f, items.All[0].Position.X, 0.1f);
+        for (int i = 0; i < 600; i++) items.Step(1 / 60f);
+        Assert.InRange(items.All[0].Position.X, 4.9f, 5);
+        Assert.Equal(0, items.All[0].Position.Y);
+    }
 }

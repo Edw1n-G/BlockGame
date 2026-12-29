@@ -40,6 +40,13 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
         public readonly float[] Height = new float[sizeX * sizeZ];
         /// <summary>How much the graph counts, 0..1.</summary>
         public readonly float[] Rock = new float[sizeX * sizeZ];
+        /// <summary>The ground, or the water that stands on it.</summary>
+        public float[] Surface = [];
+        /// <summary>Up to where water stands; empty where there are no rivers and lakes.</summary>
+        public int[] Water = [];
+        /// <summary>Whether beds and banks lie here, which caves must not open.</summary>
+        public bool AnyBank;
+        public int HighestWater = PlanetWater.None;
         public float Lowest = float.MaxValue, Highest = float.MinValue;
         public bool AnyRock;
         public bool Is(int otherX, int otherZ, int otherStep, int otherSizeX, int otherSizeZ) =>
@@ -49,6 +56,8 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
     // A new entry takes the place of an old one. At most about 5 MB.
     private readonly Columns?[] _columns = new Columns?[2048];
 
+    private readonly PlanetWater _water = new(atlas);
+
     private Columns ColumnsAt(int startX, int startZ, int step, int sizeX, int sizeZ)
     {
         ref var slot = ref _columns[(uint)HashCode.Combine(startX, startZ, step, sizeX) % (uint)_columns.Length];
@@ -57,18 +66,30 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
         for (int z = 0, i = 0; z < sizeZ; z++)
         for (int x = 0; x < sizeX; x++, i++)
         {
-            var (height, rock) = ColumnAt(startX + x * step, startZ + z * step);
+            var (height, rock, water, bank) = ColumnAt(startX + x * step, startZ + z * step);
             (made.Height[i], made.Rock[i]) = (height, rock);
+            made.AnyBank |= bank;
+            if (water != PlanetWater.None)
+            {
+                if (made.Water.Length == 0)
+                {
+                    made.Water = new int[sizeX * sizeZ];
+                    Array.Fill(made.Water, PlanetWater.None);
+                }
+                made.Water[i] = water;
+                made.HighestWater = Math.Max(made.HighestWater, water);
+            }
             made.Lowest = MathF.Min(made.Lowest, height);
             made.Highest = MathF.Max(made.Highest, height);
             made.AnyRock |= rock > 0;
         }
+        made.Surface = made.Water.Length == 0 ? made.Height : [.. made.Height.Zip(made.Water, (ground, water) => MathF.Max(ground, water))];
         Volatile.Write(ref slot, made);
         return made;
     }
 
-    /// <summary>The height of the ground before the graph shapes it, and how much the graph counts there.</summary>
-    private (float Height, float Rock) ColumnAt(float x, float z)
+    /// <summary>The height of the ground before the graph shapes it, how much the graph counts there, and up to where water stands.</summary>
+    private (float Height, float Rock, int Water, bool Bank) ColumnAt(float x, float z)
     {
         var (height, slope) = Smooth(x, z);
         float land = Math.Clamp(height / CoastHeight, 0, 1);
@@ -79,7 +100,10 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
             if (steep > 0) hills += SteepRidges * steep * Noise(HillLength / 2, 32) + SteepRock * steep * steep * Noise(HillLength / 4, 33);
             height += land * hills;
         }
-        return (height, Math.Clamp((slope - RockFrom) / (RockFull - RockFrom), 0, 1));
+        float rock = Math.Clamp((slope - RockFrom) / (RockFull - RockFrom), 0, 1);
+        bool bank = _water.IsNear(x, z);
+        int water = bank ? _water.Shape(x, z, ref height, ref rock) : PlanetWater.None;
+        return (height, rock, water, bank);
 
         float Noise(int length, int salt)
         {
@@ -108,17 +132,18 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
         }
         return (height, MathF.Sqrt(alongX * alongX + alongZ * alongZ) / grid.Spacing);
 
-        static Vector4 Weights(float t)
-        {
-            float o = 1 - t;
-            return new Vector4(o * o * o, 3 * t * t * t - 6 * t * t + 4, -3 * t * t * t + 3 * t * t + 3 * t + 1, t * t * t) / 6;
-        }
-
         static Vector4 Slopes(float t)
         {
             float o = 1 - t;
             return new Vector4(-o * o, 3 * t * t - 4 * t, -3 * t * t + 2 * t + 1, t * t) / 2;
         }
+    }
+
+    /// <summary>How much each of four points in a row counts for a place between the middle two of them.</summary>
+    internal static Vector4 Weights(float t)
+    {
+        float o = 1 - t;
+        return new Vector4(o * o * o, 3 * t * t * t - 6 * t * t + 4, -3 * t * t * t + 3 * t * t + 3 * t + 1, t * t * t) / 6;
     }
 
     // The map may lie a hair above or below the sea; blocks need a step.
@@ -127,25 +152,47 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
     /// <summary>The height of the highest block that may be ground in a column, and of the lowest that may be open above.</summary>
     public (int Lowest, int Highest) SpanAt(int x, int z)
     {
-        var (height, rock) = ColumnAt(x, z);
+        var (height, rock, _, _) = ColumnAt(x, z);
         float reach = rock > 0 ? Reach : 1;
         return ((int)MathF.Floor(height - reach) - 1, (int)MathF.Ceiling(height + reach));
     }
 
-    /// <summary>Whether a cube of blocks holds no ground.</summary>
+    /// <summary>Up to which height a river or lake stands at a column; <see cref="PlanetWater.None"/> without one.</summary>
+    public int WaterAt(int x, int z) => _water.IsNear(x, z) ? ColumnAt(x, z).Water : PlanetWater.None;
+
+    /// <summary>Whether water would be seen at a column from far away.</summary>
+    public bool ShowsWater(float x, float z, float wider) => _water.IsNear(x, z) && _water.Shows(x, z, wider);
+
+    /// <summary>The same as <see cref="WaterAt"/> for a grid of columns, x fastest; empty where none has water.</summary>
+    public ReadOnlySpan<int> WaterIn(int startX, int startZ, int step, int size, out int highest)
+    {
+        var columns = ColumnsAt(startX, startZ, step, size, size);
+        highest = columns.HighestWater;
+        return columns.Water;
+    }
+
+    /// <summary>The height of the ground in a grid of columns with a bed or a bank, x fastest; empty where there is none.</summary>
+    public ReadOnlySpan<float> BanksIn(int startX, int startZ, int step, int size)
+    {
+        var columns = ColumnsAt(startX, startZ, step, size, size);
+        return columns.AnyBank ? columns.Height : default;
+    }
+
+    /// <summary>Whether a cube of blocks holds no ground and no water of rivers and lakes.</summary>
     public bool IsAir(int startX, int startY, int startZ, int size)
     {
         var columns = ColumnsAt(startX, startZ, 1, size, size);
-        return startY > columns.Highest + (columns.AnyRock ? Reach : 0);
+        return startY > columns.Highest + (columns.AnyRock ? Reach : 0) && startY >= columns.HighestWater;
     }
 
     /// <summary>Fills a density grid, x fastest, then y.</summary>
-    public void Fill(Span<float> field, int startX, int startY, int startZ, int step, int sizeX, int sizeY, int sizeZ)
+    /// <param name="water">Whether rivers and lakes count as ground: far levels are too coarse for the bed below.</param>
+    public void Fill(Span<float> field, int startX, int startY, int startZ, int step, int sizeX, int sizeY, int sizeZ, bool water = false)
     {
         var columns = ColumnsAt(startX, startZ, step, sizeX, sizeZ);
         for (int z = 0, i = 0; z < sizeZ; z++)
         {
-            var heights = columns.Height.AsSpan(z * sizeX, sizeX);
+            var heights = (water ? columns.Surface : columns.Height).AsSpan(z * sizeX, sizeX);
             for (int y = 0; y < sizeY; y++, i += sizeX)
                 Above(startY + y * step + 0.5f, heights, field.Slice(i, sizeX));
         }
@@ -200,7 +247,7 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
     {
         const int corners = 8;
         List<(int Index, float Rock)>? open = null;
-        (float Height, float Rock) column = default;
+        (float Height, float Rock, int Water, bool Bank) column = default;
         for (int i = 0; i < x.Length; i++)
         {
             if (i == 0 || x[i] != x[i - 1] || z[i] != z[i - 1]) column = ColumnAt(x[i], z[i]);

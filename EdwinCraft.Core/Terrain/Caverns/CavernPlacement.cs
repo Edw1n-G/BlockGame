@@ -200,7 +200,8 @@ public sealed class CavernPlacement(TerrainGenerator terrain, IReadOnlyList<Cave
             }
             // Ground must stay under the feet, but nothing may be above the last step.
             else if (!solid[c + 2]) return null;
-            else if (!solid[c] && !solid[c + 1]) return i;
+            else if (!solid[c] && !solid[c + 1])
+                return points[i].Y > terrain.WaterAt((int)MathF.Floor(points[i].X), (int)MathF.Floor(points[i].Z)) ? i : null;
         }
         return null;
     }

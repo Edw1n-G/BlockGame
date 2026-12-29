@@ -81,7 +81,10 @@ public class TerrainGenerator
         _registry = registry;
         Biomes = new BiomeMap(settings, planet is not null && settings.Biomes ? new PlanetClimate(planet, Trees()) : null);
         if (planet is not null)
+        {
+            Current = new PlanetCurrent(planet);
             _ground = new PlanetGround(planet, (values, x, y, z, step, sizeX, sizeY, sizeZ) => FillGraph(values, x, y, z, step, sizeX, sizeY, sizeZ), SampleGraph);
+        }
         // Blocks come from roles.json (BlockRoles); optional roles that are missing switch their feature off.
         _dirtId = registry.RequireRoleBlock(BlockRoles.Dirt);
         _grassId = registry.RequireRoleBlock(BlockRoles.Grass);
@@ -156,10 +159,26 @@ public class TerrainGenerator
                                       select (column, row))
         {
             var (x, z) = planet.Grid.Block(planet.Grid.Offset(village, column, row));
-            if (GroundAt(x, z) is var ground && ground > SeaLevel + BeachHeight) return (x, ground, z);
+            if (GroundAt(x, z) is var ground && ground > SeaLevel + BeachHeight && ground >= WaterAt(x, z)) return (x, ground, z);
         }
         var (startX, startZ) = planet.Grid.Block(village);
         return (startX, SeaLevel, startZ);
+    }
+
+    /// <summary>Up to which height the water of a river or lake stands at a column; <see cref="int.MinValue"/> where there is none.</summary>
+    public int WaterAt(int x, int z) => _waterId == 0 ? PlanetWater.None : _ground?.WaterAt(x, z) ?? PlanetWater.None;
+
+    /// <summary>Which way the rivers and lakes of the planet move; null in a world without them.</summary>
+    public PlanetCurrent? Current { get; }
+
+    // Caves under a river lie deeper than this.
+    private const int DeepestBed = 16;
+
+    /// <summary>What a river or lake carries something with that swims at a place, in blocks per second along X and Z.</summary>
+    public Vector2 CurrentAt(Vector3 at)
+    {
+        if (Current is null || WaterAt((int)MathF.Floor(at.X), (int)MathF.Floor(at.Z)) is not (var water and not PlanetWater.None)) return Vector2.Zero;
+        return at.Y > water - DeepestBed ? Current.At(at.X, at.Z) : Vector2.Zero;
     }
 
     // Highest ground that is searched where the graph alone makes it.
@@ -288,7 +307,7 @@ public class TerrainGenerator
             var field = densityField.AsSpan(0, densityCount);
             if (allSolid is { } rock) field.Fill(rock ? -1f : 1f);
             else if (stepSize == 1 && IsSurelyAir(startX, startY, startZ, size)) field.Fill(1f);
-            else FillDensity(field, startX, startY, startZ, stepSize, size, sizeY, size, DensityUse.Blocks);
+            else FillDensity(field, startX, startY, startZ, stepSize, size, sizeY, size, DensityUse.Blocks, water: stepSize > 1);
             // Only far levels have finer ones to ask for.
             uniform = stepSize > 1 && IsUniform(field, size, sizeY, size, startY, stepSize);
             plain = stepSize > 1 ? PlainOctants.From(field, size, sizeY, size) : default;
@@ -296,15 +315,24 @@ public class TerrainGenerator
             // Ignore the extra Y plane: it is sampled only for surface detection.
             // Exit as soon as a solid voxel is found, keeping the usual nonempty
             // generation loop free of a per-voxel allocation check.
-            bool belowSea = _waterId != 0 && startY < SeaLevel;
+            // On far levels rivers and lakes are part of the ground.
+            int highestWater = PlanetWater.None;
+            var water = _ground is not null && _waterId != 0 && allSolid is null ? _ground.WaterIn(startX, startZ, stepSize, size, out highestWater) : default;
+            bool belowSea = _waterId != 0 && startY < Math.Max(SeaLevel, highestWater);
             solid = HasSolidVoxel(field, size);
             if (!solid && !belowSea) return null;
             var blocks = size == ChunkData.ChunkSize ? new ushort[ChunkData.BlockCount] : FarCells(size);
             if (!solid)
             {
-                // All air: fill the part below sea level with water.
+                // All air: fill the part below sea level, and what stands in lakes, with water.
                 for (int x = 0; x < size; x++) for (int y = 0; y < size; y++)
-                    if (startY + y * stepSize < SeaLevel) blocks.AsSpan((x * size + y) * size, size).Fill(_waterId);
+                {
+                    int globalY = startY + y * stepSize;
+                    if (globalY < SeaLevel) blocks.AsSpan((x * size + y) * size, size).Fill(_waterId);
+                    else if (globalY < highestWater)
+                        for (int z = 0; z < size; z++)
+                            if (globalY < water[z * size + x]) blocks[(x * size + y) * size + z] = _waterId;
+                }
                 return blocks;
             }
             // Rock in coloured layers shows on cliffs, also where a chunk behind one is solid.
@@ -315,7 +343,7 @@ public class TerrainGenerator
                 return blocks;
             }
 
-            FillBlocks(field, blocks, size, startX, startY, startZ, stepSize, layered);
+            FillBlocks(field, blocks, size, startX, startY, startZ, stepSize, layered, water, highestWater);
             return blocks;
         }
         finally
@@ -327,7 +355,9 @@ public class TerrainGenerator
 
     /// <summary>Gives every cell of a field with ground its block; <paramref name="blocks"/> is all air before.</summary>
     /// <param name="layered">Whether deep rock may be coloured.</param>
-    private void FillBlocks(ReadOnlySpan<float> field, ushort[] blocks, int size, int startX, int startY, int startZ, int step, bool layered)
+    /// <param name="water">Per column (z * size + x) up to where a river or lake stands; empty without any.</param>
+    private void FillBlocks(ReadOnlySpan<float> field, ushort[] blocks, int size, int startX, int startY, int startZ, int step, bool layered,
+        ReadOnlySpan<int> water, int highestWater)
     {
         const byte unknown = 255;
         // Of a column (x * size + z); only cells at the surface ask for it, and most columns have none.
@@ -367,10 +397,17 @@ public class TerrainGenerator
                 for (uint left = top; left != 0; left &= left - 1)
                 {
                     int x = BitOperations.TrailingZeroCount(left);
-                    blocks[(x * size + y) * size + z] = TopBlock(GroundOf(grounds, x), startX + x * step, globalY, startZ + z * step);
+                    int standing = water.IsEmpty ? PlanetWater.None : water[z * size + x];
+                    blocks[(x * size + y) * size + z] = standing == PlanetWater.None ? TopBlock(GroundOf(grounds, x), startX + x * step, globalY, startZ + z * step)
+                        : step > 1 ? _waterId
+                        : _sandId != 0 && standing - globalY <= SandyBed ? _sandId : _dirtId;
                 }
-                if (_waterId == 0 || globalY >= SeaLevel) continue;
-                for (uint left = ~solid & all; left != 0; left &= left - 1) blocks[(BitOperations.TrailingZeroCount(left) * size + y) * size + z] = _waterId;
+                if (_waterId == 0 || globalY >= Math.Max(SeaLevel, highestWater)) continue;
+                for (uint left = ~solid & all; left != 0; left &= left - 1)
+                {
+                    int x = BitOperations.TrailingZeroCount(left);
+                    if (globalY < SeaLevel || globalY < water[z * size + x]) blocks[(x * size + y) * size + z] = _waterId;
+                }
             }
 
             byte BiomeOf(Span<byte> known, int x)
@@ -427,6 +464,8 @@ public class TerrainGenerator
 
     // Distance between the samples of IsSurelyAir.
     private const int CoarseStep = 4;
+    // Rivers and lakes have sand on their bed down to this depth, earth below.
+    private const int SandyBed = 3;
 
     /// <summary>
     /// Whether a full-resolution chunk holds no ground, found with a tenth of the samples: half of all chunks around a
@@ -545,7 +584,7 @@ public class TerrainGenerator
             bool editsAround = edits is not null && coord.LodLevel <= LodMipper.MaxEditLevel && EditsAround(coord, edits);
             // Edits are mixed with the real densities around them.
             if (allSolid is { } rock && !editsAround) density.Fill(rock ? -1f : 1f);
-            else FillDensity(density, startX - step, startY - step, startZ - step, step, n, n, n, editsAround ? DensityUse.Exact : DensityUse.Surface);
+            else FillDensity(density, startX - step, startY - step, startZ - step, step, n, n, n, editsAround ? DensityUse.Exact : DensityUse.Surface, water: true);
             var plain = PlainOctants.From(density, n, n, n);
             bool edited = editsAround &&
                 LodMipper.OverlayDensity(density, n, startX - step, startY - step, startZ - step, step, edits!.Edited);
@@ -575,7 +614,7 @@ public class TerrainGenerator
             // them out where no finer level is next to the chunk.
             var biomes = Biomes.Near();
             var (groups, skirtStart) = SurfaceNets.Build(density, words, (center, normal) =>
-                SmoothMaterial(ref biomes, startX + center.X * step, startY + center.Y * step, startZ + center.Z * step, normal.Y),
+                SmoothMaterial(ref biomes, step, startX + center.X * step, startY + center.Y * step, startZ + center.Z * step, normal.Y),
                 skirts: true, top: CollectionsMarshal.AsSpan(sea));
             if (words.Count == 0) return ChunkData.Smooth(coord, default, plain: plain, solid: solid);
             var kept = _meshSources.TakeWords(words.Count);
@@ -604,9 +643,11 @@ public class TerrainGenerator
     }
 
     /// <summary>Texture layer of a smooth surface triangle at a world position with the given normal Y.</summary>
-    private ushort SmoothMaterial(ref BiomeMap.Sampler biomes, float worldX, float worldY, float worldZ, float normalY)
+    private ushort SmoothMaterial(ref BiomeMap.Sampler biomes, int step, float worldX, float worldY, float worldZ, float normalY)
     {
         int x = (int)MathF.Floor(worldX), y = (int)MathF.Floor(worldY), z = (int)MathF.Floor(worldZ);
+        // The triangles are wider than most rivers, so these are drawn a little wider to have no gaps.
+        if (_waterId != 0 && _ground?.ShowsWater(worldX, worldZ, MathF.Min(step * 0.35f, 10)) == true) return _registry.Get(_waterId, BlockDefinitionLoader.Top);
         // Cliffs and overhangs show rock, slopes earth.
         if (normalY < 0.55f) return _registry.Get(_surfaces[(int)biomes.At(x, z)]?.RockAt(y) ?? _stoneId, BlockDefinitionLoader.Front);
         var ground = biomes.GroundAt(x, z);
@@ -625,11 +666,12 @@ public class TerrainGenerator
     }
 
     /// <summary>Samples the density grid (16 x 17 x 16, x fastest) of a chunk.</summary>
+    /// <param name="water">Whether the rivers and lakes of a planet count as ground.</param>
     internal void FillDensity(Span<float> field, int startX, int startY, int startZ, int stepSize,
-        int sizeX = 16, int sizeY = 17, int sizeZ = 16, DensityUse use = DensityUse.Exact)
+        int sizeX = 16, int sizeY = 17, int sizeZ = 16, DensityUse use = DensityUse.Exact, bool water = false)
     {
         if (_ground is null) FillGraph(field, startX, startY, startZ, stepSize, sizeX, sizeY, sizeZ, use);
-        else _ground.Fill(field, startX, startY, startZ, stepSize, sizeX, sizeY, sizeZ);
+        else _ground.Fill(field, startX, startY, startZ, stepSize, sizeX, sizeY, sizeZ, water && _waterId != 0);
     }
 
     /// <summary>
@@ -736,6 +778,8 @@ public class TerrainGenerator
         {
             if (!CaveCarver.Fill(carve.AsSpan(0, count), _settings.Seed, chunkStartX, chunkStartY, chunkStartZ, stepSize, border: size > 16))
                 return;
+            int side = (size - 16) / 2 * stepSize;
+            var banks = _ground is null ? default : _ground.BanksIn(chunkStartX - side, chunkStartZ - side, stepSize, size);
             for (int i = 0; i < count; i++)
             {
                 if (!carve[i]) continue;
@@ -746,6 +790,8 @@ public class TerrainGenerator
                 if (block == _dirtId && y < size - 1 && blocks[i + size] == _waterId && _waterId != 0) continue;
                 int globalY = firstY + y * stepSize;
                 if (_ground is not null && globalY < PlanetGround.Mantle) continue;
+                // A tunnel would open the bed or bank of a river.
+                if (!banks.IsEmpty && globalY > banks[i % size * size + i / size / size] - RockUnderWater) continue;
                 blocks[i] = _lavaId != 0 && globalY < LavaLevel ? _lavaId
                     : _waterId != 0 && globalY < SeaLevel ? _waterId : (ushort)0;
             }
@@ -755,6 +801,9 @@ public class TerrainGenerator
             ArrayPool<bool>.Shared.Return(carve);
         }
     }
+
+    // So many blocks below rivers and lakes there are no tunnels.
+    private const int RockUnderWater = 20;
 
     // One column in TreeChance gets a tree attempt.
     internal const int TreeChance = 48;

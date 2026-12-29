@@ -61,6 +61,8 @@ public sealed class PlanetClimateTests : IClassFixture<PlanetClimateTests.Planet
         {
             var (x, z) = _atlas.Grid.Block(point);
             float temperature = _atlas.TemperatureAt(point), moisture = _atlas.MoistureAt(point);
+            // The bed of a river is sand or earth in every climate.
+            if (Generator.WaterAt(x, z) != PlanetWater.None) continue;
             ushort top = TopAt(x, z, out _);
             if (temperature < -4) { Assert.Equal(snow, top); snowy++; }
             if (temperature > 6) Assert.NotEqual(snow, top);

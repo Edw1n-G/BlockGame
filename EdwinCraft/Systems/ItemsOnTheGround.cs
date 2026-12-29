@@ -43,7 +43,7 @@ public sealed class ItemsOnTheGround : IGameFeature
     {
         (_player, _registry, _playSound, _tellFull) = (player, registry, playSound, tellFull);
         _items = new LooseItems((x, y, z) => world.Provider.GetChunkData(ChunkData.WorldToChunkCoord(x, y, z)) == null ? null
-            : !world.IsSolidForMovement(x, y, z) ? 0 : world.ShapeAt(x, y, z) == BlockShape.LowerHalf ? 0.5f : 1, world.IsFluid);
+            : !world.IsSolidForMovement(x, y, z) ? 0 : world.ShapeAt(x, y, z) == BlockShape.LowerHalf ? 0.5f : 1, world.IsFluid, world.Current);
         renderer.AddPass(new LooseItemPass(renderer.Gpu, _items, registry));
         if (saveFolder == null) return;
         _file = Path.Combine(saveFolder, FileName);

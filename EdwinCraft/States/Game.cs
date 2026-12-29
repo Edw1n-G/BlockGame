@@ -184,7 +184,7 @@ public class Game : IStates, IGameHost
         _player.Slept += OnSlept;
         _player.ToolBroke += OnToolBroke;
         _playerRenderer = new Renderer(_chunkProvider);
-        _playerRenderer.Setup(_playerCamera, _gpu, _terrainTexture, registry);
+        _playerRenderer.Setup(_playerCamera, _gpu, _terrainTexture, registry, _context.TerrainGenerator.Current);
 
         if (_app.Benchmark is { } options)
         {

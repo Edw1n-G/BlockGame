@@ -28,8 +28,7 @@ uniform float uDaylight;
 #include "light_grid.glsl"
 uniform ivec3 uCameraBlock;
 uniform vec3 uCameraFraction;
-// Texture layers of grass tops and leaves, tinted by region so large meadows and forests are not one flat green; -1 for none.
-uniform float uGrassLayer;
+// Texture layer of leaves, tinted by region like grass, so large forests are not one flat green; -1 for none.
 uniform float uLeavesLayer;
 // Wrap-around world period in blocks (0 = off): the foliage tint repeats with it, so it has no seam.
 uniform float uWrapPeriod;
@@ -53,10 +52,9 @@ out vec4 outColor;
 #include "block_glow.glsl"
 #include "block_material.glsl"
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-
-// Lattice values repeat every `cells` cells when cells > 0.
-float cellHash(vec2 i, float cells) { return hash(cells > 0.0 ? mod(i, cells) : i); }
+#include "meadow.glsl"
+// How far blades stand on the grass, 0 without any.
+uniform float uGrassRadius;
 
 // Waves on moving fluids in world space, on top of the ripples of their texture: the slope along x and z.
 vec2 waveSlope(vec2 xz, float distance)
@@ -67,30 +65,16 @@ vec2 waveSlope(vec2 xz, float distance)
     return slope / (1.0 + 0.02 * distance);
 }
 
-float valueNoise(vec2 p, float cells)
-{
-    vec2 i = floor(p), f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(cellHash(i, cells), cellHash(i + vec2(1, 0), cells), f.x),
-               mix(cellHash(i + vec2(0, 1), cells), cellHash(i + vec2(1, 1), cells), f.x), f.y);
-}
-
 #include "water.glsl"
 
-// Noise with cells of about `size` blocks; on a wrap-around world the size is adjusted so a whole
-// number of cells fits the period.
-float tintNoise(vec2 xz, float size)
+// Between high blades the ground lies in the dark. Behind the last ones it takes on the look of a field.
+vec3 meadow(vec4 grass, vec2 xz, float distance)
 {
-    if (uWrapPeriod <= 0.0) return valueNoise(xz / size, 0.0);
-    float cells = max(1.0, floor(uWrapPeriod / size + 0.5));
-    return valueNoise(xz * (cells / uWrapPeriod), cells);
-}
-
-// Dry yellow-green to lush blue-green over a few hundred blocks, with smaller patches on top.
-vec3 foliageTint(vec2 xz)
-{
-    float n = tintNoise(xz, 160.0) * 0.7 + tintNoise(xz, 40.0) * 0.3;
-    return mix(vec3(1.10, 1.03, 0.75), vec3(0.80, 1.0, 0.90), smoothstep(0.2, 0.8, n));
+    // High blades hide more of it.
+    float lush = min(mix(grass.y, grass.z, lushness(xz)), 1.0);
+    float below = uGrassRadius > 0.0 ? 1.0 - smoothstep(0.35, 0.95, distance / uGrassRadius) : 0.0;
+    float tufts = mix(mix(0.78, 1.16, valueNoise(floor(xz * 4.0) / 4.0 * 1.7, 0.0)), 0.95, smoothstep(60.0, 200.0, distance));
+    return (grass.w > 0.0 ? grassTint(xz) : vec3(1.0)) * mix(1.0, mix(tufts, 0.45, below), lush * (1.0 - smoothstep(150.0, 500.0, distance)));
 }
 
 void main()
@@ -139,7 +123,9 @@ void main()
     if (texColor.a < 0.5)
         discard;
 #endif
-    if (abs(fragTexCoords.z - uGrassLayer) < 0.5 || abs(fragTexCoords.z - uLeavesLayer) < 0.5)
+    for (int i = 0; i < 4; i++)
+        if (abs(fragTexCoords.z - uGrass[i].x) < 0.5) texColor.rgb *= meadow(uGrass[i], fragWorld.xz, fragHorizontalDistance);
+    if (abs(fragTexCoords.z - uLeavesLayer) < 0.5)
         texColor.rgb *= foliageTint(fragWorld.xz);
     float blockLight = clamp(fragBlockLight, 0.0, 1.0);
     vec3 relative = fragWorld - vec3(uCameraBlock) - uCameraFraction;

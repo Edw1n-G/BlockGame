@@ -86,6 +86,7 @@ public class TerrainGenerator
         if (planet is not null)
         {
             Current = new PlanetCurrent(planet);
+            Meadows = new PlanetMeadows(planet);
             _ground = new PlanetGround(planet, (values, x, y, z, step, sizeX, sizeY, sizeZ) => FillGraph(values, x, y, z, step, sizeX, sizeY, sizeZ), SampleGraph, settings.Structures);
             Planet = planet;
         }
@@ -183,6 +184,9 @@ public class TerrainGenerator
 
     /// <summary>Which way the rivers and lakes of the planet move; null in a world without them.</summary>
     public PlanetCurrent? Current { get; }
+
+    /// <summary>How well grass grows on a planet; null in every other world.</summary>
+    public PlanetMeadows? Meadows { get; }
 
     // Caves under a river lie deeper than this.
     private const int DeepestBed = 16;

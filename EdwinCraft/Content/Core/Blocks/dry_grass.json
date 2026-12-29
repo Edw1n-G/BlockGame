@@ -11,6 +11,7 @@
     "isSolid": true,
     "isTransparent": false,
     "lightEmission": 0,
+    "blades": [0.45, 1.6],
     "sound": "dirt"
   },
   "textures": {

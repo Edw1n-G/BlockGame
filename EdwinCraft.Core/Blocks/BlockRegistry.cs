@@ -787,8 +787,8 @@ public class BlockRegistry : IDisposable
         Func<BlockDefinition, BlockDefinition> complete)
     {
         var whole = _definitions[full];
-        if (whole.IsFluid || whole.Door != null || whole.Falls || whole.Shape != BlockShape.Whole)
-            throw new InvalidDataException($"{sourcePath}: a fluid, a door, a small or a falling block cannot have \"{property}\".");
+        if (whole.IsFluid || whole.Door != null || whole.Shape != BlockShape.Whole || whole.Falls && property != "slab")
+            throw new InvalidDataException($"{sourcePath}: a fluid, a door or a small block cannot have \"{property}\", nor a falling block stairs.");
         string name = whole.Name + suffix;
         ushort id = (ushort)_definitions.Count;
         if (!_blockIdByName.TryAdd(name, id))

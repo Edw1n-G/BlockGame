@@ -10,6 +10,7 @@
     "isSolid": true,
     "isTransparent": false,
     "lightEmission": 0,
+    "slab": "Sand Slab",
     "falls": true,
     "sound": "sand"
   },

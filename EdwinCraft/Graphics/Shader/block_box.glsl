@@ -13,9 +13,11 @@ vec3 boxCorner(uint box, vec3 corner)
     return mix(low, high, corner);
 }
 
-// The part of the block's picture at a point of a face (top, bottom, +Z, -Z, -X, +X).
-vec2 boxUv(int face, vec3 p)
+// The part of the block's picture at a point of a face (top, bottom, +Z, -Z, -X, +X). A lower half shows the upper half of
+// it on its sides, so that grass hangs over the edge of half a block too.
+vec2 boxUv(uint box, int face, vec3 p)
 {
+    if (box == 1u) p.y += 0.5;
     if (face == 0) return vec2(p.x, 1.0 - p.z);
     if (face == 1) return p.xz;
     if (face == 2) return p.xy;

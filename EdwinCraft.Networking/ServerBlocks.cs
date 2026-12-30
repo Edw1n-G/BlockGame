@@ -62,6 +62,7 @@ public sealed class ServerBlocks
     /// <summary>A change the server makes by itself: kept and sent to everyone like an edit.</summary>
     public void Change(BlockChange change)
     {
+        change = change with { X = WorldWrap.Block(change.X), Z = WorldWrap.Block(change.Z) };
         _setBlock(change.X, change.Y, change.Z, change.Block);
         _edits[(change.X, change.Y, change.Z)] = change.Block;
         _accepted.Add((change.X, change.Y, change.Z));
@@ -74,8 +75,10 @@ public sealed class ServerBlocks
         var eye = state.Eye;
         var bucket = _buckets.TryGetValue(sender.PlayerId, out var b) ? b : (EditBurst, _now);
         float tokens = Math.Min(EditBurst, bucket.Item1 + (float)(_now - bucket.Item2) * EditsPerSecond);
-        foreach (var change in packet.Changes)
+        foreach (var sent in packet.Changes)
         {
+            // One name for each cell of a world without an end.
+            var change = sent with { X = WorldWrap.Block(sent.X), Z = WorldWrap.Block(sent.Z) };
             var center = new Vector3(change.X + 0.5f, change.Y + 0.5f, change.Z + 0.5f);
             bool ok = change.Block < _blockCount && _canStand(change.Block) && InReach(center, eye, change.Block != 0) && tokens >= 1;
             if (ok)
@@ -100,7 +103,7 @@ public sealed class ServerBlocks
 
     private static bool InReach(Vector3 cell, Vector3 eye, bool canFall)
     {
-        var offset = cell - eye;
+        var offset = WorldWrap.NearestImage(cell, eye) - eye;
         if (canFall && offset.Y < 0 && offset.Y >= -MaxDrop) offset.Y = 0;
         return offset.Length() <= MaxEditReach;
     }

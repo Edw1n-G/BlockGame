@@ -153,7 +153,7 @@ public class Game : IStates, IGameHost
         if (settings.WrapWorld && !benchmark) WorldWrap.Configure(settings.MapSize);
         else WorldWrap.Disable();
         Console.WriteLine($"[Content] {EdwinCraft.Core.Content.ContentFolders.Describe()}");
-        var planet = benchmark || PlanetStore.For(settings) is not { } planetStore ? null
+        var planet = _join != null ? _join.Planet : benchmark || PlanetStore.For(settings) is not { } planetStore ? null
             // The menu has made it; a file lost since then is made again.
             : planetStore.TryLoad() ?? planetStore.Make(null, CancellationToken.None);
         _context = new EngineContext(new ChunkMeshFactory(gpu), settings: settings, planet: planet);

@@ -8,8 +8,10 @@ using EdwinCraft.Core.Engine;
 using EdwinCraft.Core.Player;
 using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain;
+using EdwinCraft.Core.Terrain.Chunks;
 using EdwinCraft.Core.Terrain.Generation;
 using EdwinCraft.Core.Terrain.Persistence;
+using EdwinCraft.Core.Terrain.Planet;
 using EdwinCraft.Core.Vegetation;
 using EdwinCraft.Networking;
 
@@ -21,6 +23,18 @@ public sealed record ServerOptions
     public int Port { get; init; } = NetworkOptions.DefaultPort;
     public int Seed { get; init; } = 1;
     public int MaxPlayers { get; init; } = 8;
+    /// <summary>Whether a new world is a whole planet. A world that has one keeps it, see <see cref="HasPlanet"/>.</summary>
+    public bool Planet { get; init; }
+    /// <summary>Points along one side of the planet's map; games only take the default, smaller ones are for tests.</summary>
+    public int PlanetSize { get; init; } = PlanetBuilder.DefaultSize;
+    /// <summary>Whether the world is a planet, as asked for or saved.</summary>
+    public bool HasPlanet => Planet || PlanetPath is { } path && File.Exists(path);
+    internal string? PlanetPath => EditsFile is { } file ? ServerPlanet.PathFor(file) : null;
+    /// <summary>
+    /// Chunks from the middle of the world to its border. Saved edits do not name the size they were made on, so every
+    /// server world without a planet keeps the one servers always had.
+    /// </summary>
+    public int MapSize => HasPlanet ? PlanetStore.MapSize : GameSettings.LegacyMapSize;
     /// <summary>Bot clients started in this process that walk around (for trying the server without a game).</summary>
     public int Bots { get; init; }
     /// <summary>Stop after this many seconds (0 = run until Ctrl+C); for scripts and smoke tests.</summary>
@@ -61,15 +75,26 @@ public sealed class DedicatedServer : IDisposable
     /// <summary>Seconds between two looks for trees around everyone who moves.</summary>
     private const double TrunkSeconds = 0.5;
 
+    /// <summary>
+    /// Loads or makes the world. Worlds are round, so <see cref="WorldWrap"/> has to be configured for
+    /// <see cref="ServerOptions.MapSize"/> before; it is process-wide, so that is up to the program. Without it a player
+    /// falls out of the world at the border, and a planet refuses to start.
+    /// </summary>
     public DedicatedServer(ServerOptions options, Action<string>? log = null)
     {
         _log = log ?? Console.WriteLine;
         Options = options;
         _features = new ServerFeatures(_log);
-        // Saved edits do not name the map size they were made on, so every server world keeps the one servers always had.
-        var settings = new GameSettings { Seed = options.Seed, MapSize = GameSettings.LegacyMapSize };
+        var settings = new GameSettings { Seed = options.Seed, MapSize = options.MapSize, PlanetMap = options.HasPlanet };
+        ServerPlanet? planet = null;
+        if (settings.PlanetMap)
+        {
+            if (WorldWrap.PeriodChunks != WorldWrap.PeriodForMapSize(settings.MapSize)) throw new InvalidOperationException("a planet needs WorldWrap");
+            settings.Worldtype = settings.BuiltInWorldtype;
+            planet = ServerPlanet.LoadOrMake(options.PlanetPath, options.Seed, options.PlanetSize, _log);
+        }
         // The job threads only work out trees.
-        _session = new EngineSession(settings, startScheduler: true);
+        _session = new EngineSession(new EngineContext(NullChunkGpuMeshFactory.Instance, settings: settings, startJobScheduler: true, planet: planet?.Atlas));
         var registry = _session.BlockRegistry;
         _terrain = new TerrainCollision(_session.TerrainGenerator, registry);
         if (settings is { Trees: true, NaturalTrees: true })
@@ -79,14 +104,18 @@ public sealed class DedicatedServer : IDisposable
                 _session.TerrainGenerator.Biomes.At, _terrain.IsSolidBlock);
             _terrain.ExtraSolid = _trunks.IsTrunkCell;
         }
-        var spawnFeet = new Vector3(0.5f, (_terrain.SurfaceY(0, 0) ?? 100) + 0.01f, 0.5f);
+        var generator = _session.TerrainGenerator;
+        var (startX, startY, startZ) = planet == null ? (0, 100, 0) : generator.StartOn(planet.Atlas);
+        // From a little above the ground: houses and half blocks may stand on it.
+        int surface = (planet == null ? _terrain.SurfaceY(0, 0) : _terrain.SurfaceY(startX, startZ, startY + 24, startY - 24)) ?? startY + 1;
+        var spawnFeet = new Vector3(startX + 0.5f, surface + 0.01f, startZ + 0.5f);
         SpawnFeet = spawnFeet;
         var world = new WorldDescription(settings.Seed, settings.Worldtype, settings.MapSize, settings.WrapWorld, settings.Trees, settings.Caves,
             settings.Biomes, settings.Water, PlayerSimulation.TickRate, settings.PlayerMoveSpeed);
         var network = new NetworkOptions { Port = options.Port, MaxPlayers = options.MaxPlayers };
         Fingerprint = BlockManifest.From(registry).Fingerprint;
-        Replication = new PlayerReplicationServer(new NetworkServer(new LiteNetTransport(network, _log), network, Fingerprint, world, mods: ContentFolders.Mods.SharedMods),
-            new PlayerSimulation(_terrain.IsSolid, _terrain.IsFluid, settings.PlayerMoveSpeed, _terrain.ShapeAt),
+        Replication = new PlayerReplicationServer(new NetworkServer(new LiteNetTransport(network, _log), network, Fingerprint, world, mods: ContentFolders.Mods.SharedMods, planet: planet?.File),
+            new PlayerSimulation(_terrain.IsSolid, _terrain.IsFluid, settings.PlayerMoveSpeed, _terrain.ShapeAt, generator.Current is null ? null : generator.CurrentAt),
             _ => new PlayerSimState(spawnFeet, 0, false, 0, 0, true));
         Replication.EnableBlocks(_terrain.GetBlock, _terrain.SetBlock, registry.BlockCount, registry.CanStand);
         Replication.EnableSlowChanges(registry, _terrain.GetBlock);
@@ -102,6 +131,7 @@ public sealed class DedicatedServer : IDisposable
         _registry = registry;
         var saved = options.EditsFile is { } edits ? ClockStore.Load(ClockStore.PathFor(edits)) : null;
         _worldClock = new WorldClock(settings, saved?.TimeOfDay ?? DayCycle.StartTime, saved?.WeatherSeconds ?? 0);
+        _weather = new LocalWeather(_worldClock, planet == null ? null : new PlanetWeather(planet.Atlas));
         Replication.EnableClock(_worldClock, settings.DayLengthSeconds);
         if (options.Npcs)
         {
@@ -143,9 +173,10 @@ public sealed class DedicatedServer : IDisposable
             biomeAt: settings.Biomes ? biomes.At : null,
             isNight: () => DayCycle.Nightness(_worldClock.Daylight) > 0.5f,
             housesNear: _session.TerrainGenerator.Structures is { } structures ? structures.ResidencesNear : null,
-            badWeather: place => _worldClock.RainIntensity > 0.1f && biomes.PrecipitationAt(place) != PrecipitationKind.None,
+            badWeather: place => _weather.RainAt(place) > LocalWeather.Noticed && biomes.PrecipitationAt(place) != PrecipitationKind.None,
             isSolidForPeople: (x, y, z) => _terrain.IsSolid(x, y, z) && !_registry.IsDoor(_terrain.GetBlock(x, y, z)),
-            shapeAt: _terrain.ShapeAt, timeOfDay: () => _worldClock.TimeOfDay);
+            shapeAt: _terrain.ShapeAt, timeOfDay: () => _worldClock.TimeOfDay,
+            valuesAt: biomes.Climate is { } climate ? climate.ValuesAt : null);
     }
 
     public ServerOptions Options { get; }
@@ -194,7 +225,8 @@ public sealed class DedicatedServer : IDisposable
         for (int i = 0; i < Options.Bots; i++)
         {
             var bot = new PlayerReplicationClient(new NetworkClient(new LiteNetTransport(new NetworkOptions()), new NetworkOptions(), Fingerprint, identity: _botIdentity, mods: ContentFolders.Mods.SharedMods),
-                _terrain.IsSolid, _terrain.IsFluid, shapeAt: _terrain.ShapeAt);
+                _terrain.IsSolid, _terrain.IsFluid, shapeAt: _terrain.ShapeAt, current: _session.TerrainGenerator.Current is null ? null : _session.TerrainGenerator.CurrentAt);
+            bot.Network.HasPlanet = _ => true;
             bot.Network.Connect("127.0.0.1", Replication.Network.Port, $"Bot{i + 1}");
             _bots.Add(bot);
         }
@@ -203,6 +235,9 @@ public sealed class DedicatedServer : IDisposable
     }
 
     private readonly WorldClock _worldClock;
+    private readonly LocalWeather _weather;
+    /// <summary>The weather at every place of this server's world.</summary>
+    public LocalWeather Weather => _weather;
     // Blocks of mods that are gone, for saving them under their names.
     private readonly Dictionary<(int X, int Y, int Z), string> _lostBlocks = [];
     private double _clock;

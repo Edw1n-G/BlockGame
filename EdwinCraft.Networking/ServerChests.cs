@@ -1,4 +1,5 @@
 using System.Numerics;
+using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Player;
 
 namespace EdwinCraft.Networking;
@@ -42,12 +43,12 @@ public sealed class ServerChests(Chests chests, Func<int, int, int, ushort> getB
     public void Admit(ConnectedPlayer sender, ChestMovePacket move)
     {
         if (stateOf(sender.PlayerId) is not { } state) return;
-        var (x, y, z) = (move.X, move.Y, move.Z);
+        var (x, y, z) = (WorldWrap.Block(move.X), move.Y, WorldWrap.Block(move.Z));
         var bucket = _buckets.TryGetValue(sender.PlayerId, out var b) ? b : (Burst, _now);
         float tokens = Math.Min(Burst, bucket.Item1 + (float)(_now - bucket.Item2) * MovesPerSecond);
         // The distance comes first: looking up a block can generate terrain.
         ushort container = 0;
-        bool ok = tokens >= 1 && move.Block < blockCount && Vector3.Distance(new Vector3(x + 0.5f, y + 0.5f, z + 0.5f), state.Eye) <= MaxReach && Holds(container = getBlock(x, y, z));
+        bool ok = tokens >= 1 && move.Block < blockCount && Vector3.Distance(WorldWrap.NearestImage(new Vector3(x + 0.5f, y + 0.5f, z + 0.5f), state.Eye), state.Eye) <= MaxReach && Holds(container = getBlock(x, y, z));
         _buckets[sender.PlayerId] = (ok ? tokens - 1 : tokens, _now);
         if (!ok)
         {

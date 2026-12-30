@@ -44,6 +44,19 @@ public static class PacketCodec
                 writer.Byte((byte)((w.WrapWorld ? 1 : 0) | (w.Trees ? 2 : 0) | (w.Caves ? 4 : 0) | (w.Biomes ? 8 : 0) | (w.Water ? 16 : 0)));
                 writer.Int(w.TickRate);
                 writer.Float(w.PlayerMoveSpeed);
+                writer.Int(w.Planet?.Length ?? 0);
+                if (w.Planet is { } planet) writer.Bytes(Convert.FromHexString(planet.Hash), HashBytes);
+                break;
+            case PlanetRequestPacket p:
+                writer.UInt(p.ConnectionGeneration);
+                writer.Int(p.Part);
+                break;
+            case PlanetPartPacket p:
+                if (p.Data.Length > Protocol.PlanetPartBytes) throw new ArgumentException($"at most {Protocol.PlanetPartBytes} bytes per part");
+                writer.UInt(p.ConnectionGeneration);
+                writer.Int(p.Part);
+                writer.UShort((ushort)p.Data.Length);
+                writer.Bytes(p.Data, p.Data.Length);
                 break;
             case RejectPacket p:
                 writer.Byte((byte)p.Reason);
@@ -263,6 +276,9 @@ public static class PacketCodec
             PacketId.Challenge => reader.Bytes(ClientIdentity.ChallengeBytes, out byte[] challenge) ? new ChallengePacket(challenge) : null,
             PacketId.Proof => reader.Bytes(ClientIdentity.PublicKeyBytes, out byte[] key) && reader.Bytes(ClientIdentity.SignatureBytes, out byte[] signature)
                 ? new ProofPacket(key, signature) : null,
+            PacketId.PlanetRequest => reader.UInt(out uint og) && reader.Int(out int wanted) ? new PlanetRequestPacket(og, wanted) : null,
+            PacketId.PlanetPart => reader.UInt(out uint vg) && reader.Int(out int part) && reader.UShort(out ushort size)
+                && (size <= Protocol.PlanetPartBytes || reader.Fail("part too large")) && reader.Bytes(size, out byte[] piece) ? new PlanetPartPacket(vg, part, piece) : null,
             PacketId.Reject => ReadReject(ref reader),
             PacketId.Ready => reader.UInt(out uint g) ? new ReadyPacket(g) : null,
             PacketId.Goodbye => ReadGoodbye(ref reader),
@@ -321,16 +337,25 @@ public static class PacketCodec
         return r.String(Protocol.MaxModsLength, out string mods) ? new HelloPacket(version, name, fingerprint, mods) : null;
     }
 
+    private const int HashBytes = System.Security.Cryptography.SHA256.HashSizeInBytes;
+
     private static WelcomePacket? ReadWelcome(ref PacketReader r)
     {
         if (!(r.UInt(out uint generation) && r.ULong(out ulong session) && r.Int(out int player) && r.Int(out int seed)
               && r.String(Protocol.MaxWorldGraphLength, out string graph) && r.Int(out int mapSize) && r.Byte(out byte flags)
-              && r.Int(out int tickRate) && r.Float(out float speed)))
+              && r.Int(out int tickRate) && r.Float(out float speed) && r.Int(out int planetLength)))
             return null;
         if ((flags & ~31) != 0) { r.Fail("unknown world flags"); return null; }
         if (mapSize < 0 || tickRate is < 1 or > 1000) { r.Fail("world values out of range"); return null; }
+        if (planetLength is < 0 or > Protocol.MaxPlanetBytes) { r.Fail("planet too large"); return null; }
+        PlanetOffer? planet = null;
+        if (planetLength > 0)
+        {
+            if (!r.Bytes(HashBytes, out byte[] hash)) return null;
+            planet = new PlanetOffer(planetLength, Convert.ToHexStringLower(hash));
+        }
         return new WelcomePacket(generation, session, player, new WorldDescription(seed, graph, mapSize,
-            (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, (flags & 8) != 0, (flags & 16) != 0, tickRate, speed));
+            (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, (flags & 8) != 0, (flags & 16) != 0, tickRate, speed, planet));
     }
 
     private static RejectPacket? ReadReject(ref PacketReader r)

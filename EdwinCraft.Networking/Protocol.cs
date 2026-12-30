@@ -7,7 +7,7 @@ namespace EdwinCraft.Networking;
 public static class Protocol
 {
     /// <summary>Raised whenever a packet layout or meaning changes.</summary>
-    public const ushort Version = 23;
+    public const ushort Version = 24;
 
     /// <summary>Transport connection key: filters out stray traffic before the handshake. Not a password.</summary>
     public const string ConnectionKey = "EdwinCraft";
@@ -47,13 +47,16 @@ public static class Protocol
     /// <summary>Most residents in one <see cref="PacketId.NpcHomes"/> packet.</summary>
     public const int MaxNpcHomes = 64;
 
+    /// <summary>Bytes in one part of a planet, and the largest planet a client takes.</summary>
+    public const int PlanetPartBytes = 32 * 1024, MaxPlanetBytes = 16 * 1024 * 1024;
+
     /// <summary>Channel 0, reliable ordered: handshake, player lifecycle, view and subscription control.</summary>
     public const byte ControlChannel = 0;
     /// <summary>Channel 1, sequenced: one stream per direction (client input batches, server player snapshots).</summary>
     public const byte PlayerChannel = 1;
     /// <summary>Channel 2, reliable ordered: block requests, results and chunk deltas.</summary>
     public const byte WorldChannel = 2;
-    /// <summary>Channel 3, reliable unordered: chunk snapshot segments.</summary>
+    /// <summary>Channel 3, reliable ordered: the parts of a planet, before the player joins.</summary>
     public const byte ChunkChannel = 3;
     /// <summary>Channel 4, sequenced: server NPC snapshots, apart from the players' so that neither replaces the other.</summary>
     public const byte NpcChannel = 4;
@@ -65,6 +68,7 @@ public static class Protocol
     {
         PacketId.InputBatch or PacketId.PlayerSnapshot => (PlayerChannel, Delivery.Sequenced),
         PacketId.NpcSnapshot => (NpcChannel, Delivery.Sequenced),
+        PacketId.PlanetRequest or PacketId.PlanetPart => (ChunkChannel, Delivery.ReliableOrdered),
         PacketId.BlockEdits or PacketId.BlockChanges or PacketId.TreeEdits or PacketId.TreeChanges
             or PacketId.ChestMove or PacketId.ChestContents or PacketId.TreeHistoryEdits or PacketId.TreeHistory => (WorldChannel, Delivery.ReliableOrdered),
         _ => (ControlChannel, Delivery.ReliableOrdered),
@@ -81,6 +85,8 @@ public enum PacketId : byte
     Goodbye = 5,
     Challenge = 6,
     Proof = 7,
+    PlanetRequest = 8,
+    PlanetPart = 9,
     InputBatch = 16,
     PlayerSnapshot = 17,
     BlockEdits = 32,

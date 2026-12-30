@@ -1,4 +1,5 @@
 using System.Numerics;
+using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Player;
 
 namespace EdwinCraft.Networking;
@@ -61,7 +62,8 @@ public sealed class ServerTrees
         float tokens = Math.Min(EventBurst, bucket.Item1 + (float)(_now - bucket.Item2) * EventsPerSecond);
         foreach (var e in packet.Events)
         {
-            float distance = new Vector2(e.X + 0.5f - state.Eye.X, e.Z + 0.5f - state.Eye.Z).Length();
+            var there = WorldWrap.NearestImage(new Vector3(e.X + 0.5f, 0, e.Z + 0.5f), state.Eye);
+            float distance = new Vector2(there.X - state.Eye.X, there.Z - state.Eye.Z).Length();
             if (distance > MaxReach || tokens < 1 || e.Kind is TreeEventKind.Regrow or TreeEventKind.Age) { Rejected++; continue; }
             tokens -= 1;
             if (e.Kind == TreeEventKind.Pick ? Pick(e, Core.Vegetation.Forest.FruitSeconds) : Keep(e)) _accepted.Add(e);

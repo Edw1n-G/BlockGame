@@ -1,9 +1,11 @@
 using System.Numerics;
 using EdwinCraft.Core.Blocks;
+using EdwinCraft.Core.Common;
 using EdwinCraft.Core.PhysicsSystem;
 using EdwinCraft.Core.Player;
 using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain;
+using EdwinCraft.Core.Terrain.Planet;
 using EdwinCraft.Graphics.UI;
 using EdwinCraft.Networking;
 using EdwinCraft.Player;
@@ -14,11 +16,16 @@ namespace EdwinCraft.Systems;
 /// A server connection the start menu made, handed to the next <see cref="States.Game"/>: the welcomed client, what
 /// to show for it, and the settings to put back when the game ends (joining changes seed, world and save folder).
 /// </summary>
-public sealed class PendingJoin(NetworkClient client, string server, GameSettings restore)
+/// <param name="planet">The planet of the server's world; null when it has none.</param>
+public sealed class PendingJoin(NetworkClient client, string server, GameSettings restore, PlanetAtlas? planet = null)
 {
     public NetworkClient Client { get; } = client;
     public string Server { get; } = server;
     public GameSettings Restore { get; } = restore;
+    public PlanetAtlas? Planet { get; } = planet;
+
+    /// <summary>The planets that servers sent.</summary>
+    public static ServerPlanets Planets => new(Path.Combine(GameSettings.DefaultSaveDirectory, "multiplayer"));
 
     /// <summary>
     /// Makes <paramref name="settings"/> generate the server's world (seed, graph, size, toggles, fly speed) and keeps
@@ -30,7 +37,7 @@ public sealed class PendingJoin(NetworkClient client, string server, GameSetting
         settings.Worldtype = world.WorldGraph;
         settings.SetMapSize(world.MapSize);
         settings.WrapWorld = world.WrapWorld;
-        settings.PlanetMap = false; // Servers have no planets yet.
+        settings.PlanetMap = world.Planet != null;
         settings.Trees = world.Trees;
         settings.Caves = world.Caves;
         settings.Biomes = world.Biomes;
@@ -39,8 +46,7 @@ public sealed class PendingJoin(NetworkClient client, string server, GameSetting
         // Servers have no such choices yet.
         settings.CanFly = true;
         settings.Difficulty = Difficulty.Normal;
-        string folder = string.Concat(server.Select(c => char.IsLetterOrDigit(c) ? c : '_'));
-        settings.SaveDirectory = Path.Combine(GameSettings.DefaultSaveDirectory, "multiplayer", folder);
+        settings.SaveDirectory = Planets.FolderOf(server, world.Planet);
     }
 
     /// <summary>Puts the single-player world settings back after playing on a server.</summary>
@@ -113,7 +119,7 @@ public sealed class Multiplayer : IGameFeature
         _cast = cast;
         _world = world;
         _rules = rules;
-        _replication = new PlayerReplicationClient(join.Client, world.IsSolidForMovement, world.IsFluid, shapeAt: world.ShapeAt);
+        _replication = new PlayerReplicationClient(join.Client, world.IsSolidForMovement, world.IsFluid, shapeAt: world.ShapeAt, current: world.Current);
         movement.NetworkDriven = true;
         rules.Changed += OnLocalChange;
         rules.FluidsFlow = false;
@@ -129,6 +135,8 @@ public sealed class Multiplayer : IGameFeature
     private void OnLocalChange(int x, int y, int z, ushort block)
     {
         if (_ended) return;
+        // As the server names the cell in its answer.
+        (x, z) = (WorldWrap.Block(x), WorldWrap.Block(z));
         _outgoing.Add(new BlockChange(x, y, z, block));
         _ownEdits.Made(x, y, z);
     }
@@ -162,8 +170,11 @@ public sealed class Multiplayer : IGameFeature
     private IEnumerable<Core.Characters.NpcState>? ServerNpcs()
     {
         if (_ended || !_npcs.Active) return null;
-        return _replication.Players is { NewestTick: { } tick } players ? _npcs.States(tick, players.TicksSinceNewest) : [];
+        return _replication.Players is { NewestTick: { } tick } players ? _npcs.States(tick, players.TicksSinceNewest).Select(npc => npc with { Feet = Near(npc.Feet) }) : [];
     }
+
+    // Those across the border of a wrap-around world are beside the player, not at the other end of the map.
+    private Vector3 Near(Vector3 feet) => WorldWrap.NearestImage(feet, _player.Camera.Position);
 
     /// <summary>Raised once when the connection ended without this player leaving.</summary>
     public event Action<LostConnection>? Lost;
@@ -332,12 +343,12 @@ public sealed class Multiplayer : IGameFeature
         }
         if (_replication.Players is not { HasState: true } players) return;
         float alpha = (float)Math.Clamp(_replication.TickAlpha, 0, 1);
-        var feet = Vector3.Lerp(players.PreviousPredicted.Feet, players.Predicted.Feet, alpha);
+        var feet = Vector3.Lerp(WorldWrap.NearestImage(players.PreviousPredicted.Feet, players.Predicted.Feet), players.Predicted.Feet, alpha);
         _player.Follow(players.Predicted, feet, seconds, moved: players.Epoch != _epoch);
         _epoch = players.Epoch;
         var others = players.RemotePlayers();
-        _others = [.. others.Select(p => (p.PlayerId, p.Position))];
-        _cast?.UpdateRemotePlayers(seconds, others.Select(p => (p.PlayerId, p.Position, p.YawDegrees, p.Walking, p.Held)).ToList());
+        _others = [.. others.Select(p => (p.PlayerId, Near(p.Position)))];
+        _cast?.UpdateRemotePlayers(seconds, others.Select(p => (p.PlayerId, Near(p.Position), p.YawDegrees, p.Walking, p.Held)).ToList());
     }
 
     private float _sinceWaitingCheck;

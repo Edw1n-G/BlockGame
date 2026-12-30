@@ -317,6 +317,8 @@
   "menu.join.name_taken": "Der Name „{0}“ gehört auf diesem Server schon jemandem. Bitte einen anderen eingeben.",
   "menu.join.not_invited": "Der Server lässt gerade nur Spieler herein, die schon einmal da waren.",
   "menu.join.other_version": "Server und Spiel haben verschiedene Versionen: {0}",
+  "menu.join.planet": "Der Server schickt seinen Planeten: {0} %",
+  "menu.join.planet_unknown": "Der Planet dieses Servers stammt aus einer anderen Version des Spiels.",
   "menu.join.sent_away": "Der Server hat dich hinausgeworfen.",
   "menu.join.server": "Server (Adresse:Port)",
   "menu.join.stopped": "Der Server wurde beendet.",

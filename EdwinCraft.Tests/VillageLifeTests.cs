@@ -110,7 +110,7 @@ public class VillageLifeTests
             {
                 worked = true;
                 Assert.Equal(farmer, npc.House);
-                Assert.InRange(Vector3.Distance(npc.Body.Position, npc.Task!.Value.Plant), 0, 1.5f);
+                Assert.InRange(Vector3.Distance(npc.Body.Position, npc.Task!.Value.Target), 0, 1.5f);
             }
         }
         Assert.True(worked);
@@ -219,5 +219,30 @@ public class VillageLifeTests
             }
         }
         Assert.True(fields >= 6 && worked >= fields - 1, $"{worked} of {fields}");
+    }
+
+    [Fact]
+    public void InTheMorningPeopleGoToTheirWork_WithAToolInTheirHand()
+    {
+        float time = 0.4f;
+        const ushort axe = 7;
+        var (forester, idle) = (House(Visitor | 1, 0), House(2, 2));
+        var tree = new Vector3(12.5f, 0, 24.5f);
+        var population = Village(() => time, () => false, forester, idle);
+        population.OccupationOf = house => house == forester ? new Occupation(tree, 1, tree, axe) : null;
+        Run(population, 25);
+        Npc Of(Residence house) => population.Npcs.Single(n => n.House == house);
+        Assert.Equal((NpcAction.Work, axe), (Of(forester).Action, Of(forester).Held));
+        Assert.InRange(Vector3.Distance(Of(forester).Body.Position, tree), 0, 2);
+        Assert.Equal((null, 0), (Of(idle).Task, Of(idle).Held));
+        // It goes to another spot after a while and stays at it.
+        var spot = Of(forester).Task!.Value.Spot;
+        Run(population, 30);
+        Assert.NotEqual(spot, Of(forester).Task!.Value.Spot);
+
+        time = 0.65f;
+        Run(population, 40);
+        Assert.Equal(0, Of(forester).Held);
+        Assert.True(Of(forester).IsMeeting);
     }
 }

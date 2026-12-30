@@ -279,7 +279,7 @@ public sealed class SocietyTests : IClassFixture<PlanetClimateTests.Planet>, IDi
             a.Beliefs[0] = new(Report.Of(b.Ledger, 0), 0.5f, 0);
             // Changes there since, which nobody here saw.
             Array.Fill(b.Ledger.Stock, hidden);
-            new Leader(_rules, _economy, new Trade(_rules)).Decide(a);
+            new Leader(_rules, _economy, new Trade(_rules), new Dealings(_rules, new Trade(_rules))).Decide(a);
             b.Ledger.Stock.AsSpan().Clear();
             return Saved(new SocietyRounds(_rules, [a, b], 1, _ => true));
         }
@@ -313,7 +313,7 @@ public sealed class SocietyTests : IClassFixture<PlanetClimateTests.Planet>, IDi
     {
         string[] keys =
         [
-            .. _rules.Goods.Select(x => "good." + x.Id), .. _rules.Jobs.Select(x => "job." + x.Id), .. _rules.Tools.Select(x => "tool." + x.Id), .. _rules.Crops.Select(x => "crop." + x.Id),
+            .. _rules.Goods.Select(x => "good." + x.Id), .. _rules.Jobs.Select(x => "job." + x.Id), .. _rules.Jobs.Select(x => "who." + x.Id), "who.none", .. _rules.Tools.Select(x => "tool." + x.Id), .. _rules.Crops.Select(x => "crop." + x.Id),
             .. _rules.Buildings.Select(x => "building." + x.Id), .. _rules.Personalities.Select(x => "leader." + x.Id), "kind.city", "kind.town", "kind.village", "kind.outpost"
         ];
         foreach (string language in new[] { "de", "en" })

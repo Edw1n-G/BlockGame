@@ -17,6 +17,14 @@ public class HandTests
     }
 
     [Fact]
+    public void EveryoneWhoLivesInAHouseHasAHandForTheirTool()
+    {
+        var residents = CharacterModel.LoadContent().Values.Where(model => model.Npc.Resident).ToList();
+        Assert.NotEmpty(residents);
+        Assert.All(residents, model => Assert.True(FirstPersonArm.PalmOf(model) is { } palm && palm.Y < 0, model.Name));
+    }
+
+    [Fact]
     public void AFigureHoldsItsBlockInFrontOfTheRightHand()
     {
         using var session = new EdwinCraft.Core.Engine.EngineSession(new EdwinCraft.Core.Settings.GameSettings());

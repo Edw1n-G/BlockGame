@@ -10,7 +10,9 @@ namespace EdwinCraft.Core.Societies;
 /// <summary>Something settlements store and trade.</summary>
 /// <param name="Worth">The value of one when neither side lacks it.</param>
 /// <param name="Room">How much of the store it may fill; 1 is the usual share.</param>
-public sealed record Good(string Id, float Need, float NeedPerPerson, float Worth, float Room)
+/// <param name="Items">The blocks and items players bring as this good, and how much of it one of them is.</param>
+/// <param name="PaysWith">The one of them players are paid with, 0 for none.</param>
+public sealed record Good(string Id, float Need, float NeedPerPerson, float Worth, float Room, IReadOnlyDictionary<ushort, float> Items, ushort PaysWith)
 {
     /// <summary>What so many people want to have in the store.</summary>
     public float NeedOf(float people) => MathF.Max(1, Need + NeedPerPerson * people);
@@ -29,7 +31,8 @@ public sealed record Job(string Id, WorkPlace At, int Gives, float PerDay, int T
 /// <param name="Cost">By good.</param>
 /// <param name="Speed">By kind of tool, as in the block file.</param>
 /// <param name="Uses">By kind of tool, as in the block file.</param>
-public sealed record ToolClass(string Id, float[] Cost, float Effort, float[] Speed, float[] Uses);
+/// <param name="Items">By kind of tool: the block, 0 where there is none.</param>
+public sealed record ToolClass(string Id, float[] Cost, float Effort, float[] Speed, float[] Uses, ushort[] Items);
 
 /// <param name="Seconds">From sowing to harvest on a dry field.</param>
 /// <param name="Food">What a plot gives to eat, in days of one person.</param>
@@ -81,6 +84,13 @@ public sealed class SocietyRules
     public required IReadOnlyList<string> SecondNames { get; init; }
     public int Food { get; private init; }
 
+    /// <summary>Which good a block or item is for a settlement and how much of it; null when nobody has a use for it.</summary>
+    public (int Good, float Amount)? GoodOf(ushort item)
+    {
+        for (int good = 0; good < Goods.Count; good++) if (Goods[good].Items.TryGetValue(item, out float amount)) return (good, amount);
+        return null;
+    }
+
     /// <summary>The number of a building that others or the founding need by name; -1 when a mod took it out.</summary>
     public int BuildingAt(string id) => IndexOf(Buildings, building => building.Id == id);
 
@@ -95,7 +105,7 @@ public sealed class SocietyRules
         public NamesFile Names { get; set; } = new([], []);
     }
 
-    private sealed record GoodFile(string Id, float Need = 0, float NeedPerPerson = 0, float Worth = 1, float Room = 1);
+    private sealed record GoodFile(string Id, float Need = 0, float NeedPerPerson = 0, float Worth = 1, float Room = 1, Dictionary<string, float>? Items = null, string? PaysWith = null, float PerFood = 0);
     private sealed record JobFile(string Id, WorkPlace At, float PerDay, float Usual, string? Gives = null, string? Tool = null);
     private sealed record ToolFile(string Id, Dictionary<string, float> Cost, float Effort, Dictionary<string, string> Items);
     private sealed record CropFile(string Id, string Seed, float Food, Habitat? Habitat = null);
@@ -154,7 +164,7 @@ public sealed class SocietyRules
             var crops = file.Crops.Select(ReadCrop).OfType<Crop>().ToArray();
             return new SocietyRules
             {
-                Goods = [.. file.Goods.Select(good => new Good(good.Id, good.Need, good.NeedPerPerson, good.Worth, good.Room))],
+                Goods = [.. file.Goods.Select(ReadGood)],
                 Food = GoodAt(FoodId),
                 Jobs = [.. file.Jobs.Select(ReadJob)],
                 ToolKinds = _kinds,
@@ -165,6 +175,26 @@ public sealed class SocietyRules
                 FirstNames = first,
                 SecondNames = second
             };
+        }
+
+        private Good ReadGood(GoodFile good)
+        {
+            var items = new Dictionary<ushort, float>();
+            // Whatever can be eaten feeds them as it does a player, also what a mod adds.
+            if (good.PerFood > 0)
+                for (int id = 1; id < registry.BlockCount; id++) if (registry.GetFood((ushort)id) is > 0 and var food) items[(ushort)id] = food * good.PerFood;
+            foreach (var (name, amount) in good.Items ?? [])
+            {
+                Check(amount > 0, $"'{name}' of good '{good.Id}' is worth nothing");
+                if (registry.TryGetBlockId(name, out ushort id)) items[id] = amount;
+            }
+            ushort pays = 0;
+            if (good.PaysWith != null && registry.TryGetBlockId(good.PaysWith, out ushort item))
+            {
+                Check(items.ContainsKey(item), $"good '{good.Id}' pays with '{good.PaysWith}', which is not one of its items");
+                pays = item;
+            }
+            return new Good(good.Id, good.Need, good.NeedPerPerson, good.Worth, good.Room, items, pays);
         }
 
         private Job ReadJob(JobFile job)
@@ -179,15 +209,16 @@ public sealed class SocietyRules
         {
             Check(tool.Effort > 0, $"tool '{tool.Id}' needs an effort above 0");
             float[] speed = new float[_kinds.Length], uses = new float[_kinds.Length];
+            ushort[] items = new ushort[_kinds.Length];
             for (int kind = 0; kind < _kinds.Length; kind++)
             {
                 // A tool that is missing is as good as bare hands, so nobody makes it.
                 speed[kind] = 1;
                 if (!tool.Items.TryGetValue(_kinds[kind], out string? name) || !registry.TryGetBlockId(name, out ushort id)) continue;
                 var item = registry.Tools.FirstOrDefault(t => t.Id == id) ?? throw new InvalidDataException($"Societies: '{name}' is no tool");
-                (speed[kind], uses[kind]) = (item.Speed, item.Uses);
+                (speed[kind], uses[kind], items[kind]) = (item.Speed, item.Uses, id);
             }
-            return new ToolClass(tool.Id, CostOf(tool.Cost), tool.Effort, speed, uses);
+            return new ToolClass(tool.Id, CostOf(tool.Cost), tool.Effort, speed, uses, items);
         }
 
         // Growing time and harvest are those the player's fields have.

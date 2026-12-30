@@ -220,6 +220,9 @@ public sealed class NpcPopulation
     /// <summary>What residents who have a field do with its plants; without it they do not work.</summary>
     public FieldWork? Fields { get => _village.Fields; set => _village.Fields = value; }
 
+    /// <summary>What the resident of a house does in the morning, null for nothing; without it only those with a field work.</summary>
+    public Func<Residence, Occupation?>? OccupationOf { get => _village.OccupationOf; set => _village.OccupationOf = value; }
+
     // Fed animals that no player is near to.
     private readonly List<TameAnimal> _away = [];
 

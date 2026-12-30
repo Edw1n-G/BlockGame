@@ -1,11 +1,11 @@
 namespace EdwinCraft.Core.Societies;
 
 /// <summary>
-/// Decides once a day for a settlement: who does what, what to build and whom to send a caravan. It tries every choice on a
+/// Decides once a day for a settlement: who does what, what to build, whom to send a caravan and what to ask players for. It tries every choice on a
 /// copy of the ledger with the same <see cref="Economy"/> and takes the one its goals like best some days later. Of the
 /// others it only knows what the settlement believes. Keeps copies to try on, so every thread needs its own.
 /// </summary>
-public sealed class Leader(SocietyRules rules, Economy economy, Trade trade)
+public sealed class Leader(SocietyRules rules, Economy economy, Trade trade, Dealings dealings)
 {
     private const int DaysAhead = 12, StepsPerDay = 2;
 
@@ -54,6 +54,8 @@ public sealed class Leader(SocietyRules rules, Economy economy, Trade trade)
         division.CopyTo(ledger.Shares, 0);
         if (building >= 0) economy.Begin(ledger, building);
         trade.SendCaravan(place);
+        // Last, so that they only ask for what is still missing and promise what is still there.
+        dealings.PlaceOrders(place);
     }
 
     private bool HasMoreBuilders(float[] division)

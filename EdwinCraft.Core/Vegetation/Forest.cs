@@ -224,6 +224,21 @@ public sealed class Forest
     /// <summary>Whether a tile's trees live here; the generated ones no longer count then.</summary>
     public bool IsPlanted(VegetationTile tile) => _planted.Contains(tile);
 
+    /// <summary>The nearest tree that is no young one any more, by the foot of its trunk; null without one so near.</summary>
+    public Tree? NearestGrown(Vector3 place, float within)
+    {
+        const float grown = 0.5f;
+        Tree? nearest = null;
+        for (int x = (int)MathF.Floor(place.X - within); x < place.X + within + RegionSize; x += RegionSize)
+        for (int z = (int)MathF.Floor(place.Z - within); z < place.Z + within + RegionSize; z += RegionSize)
+            foreach (var tree in RegionTrees(RegionOf(x, (int)MathF.Floor(place.Y), z)).Trees)
+            {
+                if (tree.Maturity < grown || Vector3.Distance(tree.Base, place) is var distance && distance >= within) continue;
+                (nearest, within) = (tree, distance);
+            }
+        return nearest;
+    }
+
     /// <summary>The trees of a planted tile as they are now.</summary>
     public IEnumerable<Tree> TreesIn(VegetationTile tile)
     {

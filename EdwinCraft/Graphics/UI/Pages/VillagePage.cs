@@ -1,15 +1,26 @@
 using System.Numerics;
+using EdwinCraft.Core.Blocks;
+using EdwinCraft.Core.Player;
 using EdwinCraft.Core.Societies;
 using EdwinCraft.Input;
 using Egui;
 using Egui.Containers;
 using static EdwinCraft.Core.Content.UiText;
+using Order = EdwinCraft.Core.Societies.Order;
 
 namespace EdwinCraft.Graphics.UI.Pages;
 
+/// <summary>The player as a settlement sees them.</summary>
+/// <param name="Inside">Whether they are in it.</param>
+/// <param name="Way">From them to its middle.</param>
+/// <param name="News">What had happened there when they came back.</param>
+/// <param name="Carries">What they could bring; null while flying, when nothing is given or taken.</param>
+internal sealed record Visitor(bool Inside, Vector3 Way, News? News, Inventory? Carries);
+
 /// <summary>
 /// What a visitor learns in a settlement: its people, what its leader is after, the stores, who works at what, the fields,
-/// what is known of the neighbours and what happened lately. Who is somewhere else is only told the way to the nearest.
+/// what is known of the neighbours and what happened lately; and where they bring what it asks for, or
+/// what they want to give. Who is somewhere else is only told the way to the nearest.
 /// </summary>
 internal sealed class VillagePage : IUiPage
 {
@@ -17,20 +28,19 @@ internal sealed class VillagePage : IUiPage
 
     private readonly SocietyRules _rules;
     private readonly IReadOnlyList<Settlement> _all;
-    private readonly SettlementView? _here;
+    private readonly Dealings _dealings;
     private readonly Settlement? _nearest;
-    private readonly Vector3 _way;
+    private readonly Visitor _visitor;
+    private readonly BlockRegistry _registry;
     private readonly KeyBindings _bindings;
-    private readonly News? _news;
+    private SettlementView? _here;
+    private string? _thanks;
     private bool _toggled;
 
-    /// <param name="inside">Whether the player is in the nearest settlement.</param>
-    /// <param name="way">From the player to its middle.</param>
-    /// <param name="news">What had happened there when the player came back.</param>
-    public VillagePage(SocietyRounds rounds, Settlement? nearest, bool inside, Vector3 way, News? news, KeyBindings bindings)
+    public VillagePage(SocietyRounds rounds, Settlement? nearest, Visitor visitor, BlockRegistry registry, KeyBindings bindings)
     {
-        (_rules, _all, _nearest, _way, _news, _bindings) = (rounds.Rules, rounds.Settlements, nearest, way, news, bindings);
-        if (inside) _here = nearest!.Look(_rules);
+        (_rules, _all, _dealings, _nearest, _visitor, _registry, _bindings) = (rounds.Rules, rounds.Settlements, rounds.Dealings, nearest, visitor, registry, bindings);
+        if (visitor.Inside) _here = nearest!.Look(_rules);
     }
 
     public void Draw(Ui ui, Action close)
@@ -43,7 +53,7 @@ internal sealed class VillagePage : IUiPage
         });
         ui.Separator();
         if (_nearest == null) ui.Label(T("village.none"));
-        else if (_here is not { } here) ui.Label(T("village.nearest", _nearest.Name, PlaceTexts.Describe(_way)));
+        else if (_here is not { } here) ui.Label(T("village.nearest", _nearest.Name, PlaceTexts.Describe(_visitor.Way)));
         else ScrollArea.Vertical.AutoShrink((false, false)).Show(ui, all => DrawVillage(all, _nearest, here));
     }
 
@@ -56,7 +66,9 @@ internal sealed class VillagePage : IUiPage
         ui.ColoredLabel(days < 1 ? UiTheme.Bad : days < 3 ? UiTheme.Accent : UiTheme.Good, T(here.Hungry ? "village.hungry" : "village.food_days", days));
         ui.Label(ledger.Project < 0 ? T("village.no_project")
             : T("village.project", Named("building", _rules.Buildings[ledger.Project].Id), 100 * (1 - ledger.WorkLeft / _rules.Buildings[ledger.Project].Effort)));
-        if (_news != null) ui.ColoredLabel(UiTheme.Accent, NewsTexts.OnPage(_news, _rules));
+        if (_visitor.News is { } news) ui.ColoredLabel(UiTheme.Accent, NewsTexts.OnPage(news, _rules));
+        ui.AddSpace(8);
+        DrawDealings(ui, place, here);
         ui.AddSpace(8);
         ui.Horizontal(row =>
         {
@@ -74,6 +86,57 @@ internal sealed class VillagePage : IUiPage
             Column(row, width, "village.deeds", list => DrawDeeds(list, place, here));
         });
     }
+
+    private void DrawDealings(Ui ui, Settlement place, SettlementView here)
+    {
+        ui.ColoredLabel(UiTheme.Heading, T("village.dealings"));
+        ui.Label(HomeTexts.StandingOf(here.Esteem));
+        if (_thanks != null) ui.ColoredLabel(UiTheme.Good, _thanks);
+        foreach (var order in here.Orders) DrawOrder(ui, place, here, order);
+        if (here.Orders.Count == 0) ui.ColoredLabel(UiTheme.WeakText, T("village.no_orders"));
+        if (_visitor.Carries is not { } carries)
+        {
+            ui.ColoredLabel(UiTheme.WeakText, T("village.give.flying"));
+            return;
+        }
+        ui.ColoredLabel(UiTheme.WeakText, T("village.give"));
+        // A copy, as a click takes something out of it.
+        (ushort Block, int Count)[] gifts = [.. carries.Items.Where(item => _rules.GoodOf(item.Block) != null)];
+        if (gifts.Length == 0) ui.ColoredLabel(UiTheme.WeakText, T("village.give.nothing"));
+        ui.HorizontalWrapped(row =>
+        {
+            foreach (var (item, count) in gifts)
+            {
+                if (row.Button(T("village.give.some", Math.Min(count, FewPieces), Label(item))).Clicked) Take(place, item, _dealings.Give(place, item, Math.Min(count, FewPieces)));
+                if (count > FewPieces && row.Button(T("village.give.some", count, Label(item))).Clicked) Take(place, item, _dealings.Give(place, item, count));
+            }
+        });
+    }
+
+    private const int FewPieces = 5;
+
+    private void DrawOrder(Ui ui, Settlement place, SettlementView here, Order order) => ui.Horizontal(row =>
+    {
+        // Of what fits, that of which the player has most.
+        var best = (_visitor.Carries?.Items ?? []).Where(item => _rules.GoodOf(item.Block)?.Good == order.Good).DefaultIfEmpty().MaxBy(item => item.Count);
+        row.AddEnabledUi(best.Count > 0, button =>
+        {
+            if (button.Button(best.Count > 0 ? T("village.order.bring", Label(best.Block)) : T("talk.hand_over")).Clicked)
+                Take(place, best.Block, _dealings.Deliver(place, order.Good, best.Block, best.Count));
+        });
+        row.Label(T("village.order", order.Amount - order.Delivered, Named("good", _rules.Goods[order.Good].Id), order.Pay - order.Paid, Label(_rules.Goods[order.PayGood].PaysWith),
+            Math.Max(1, (order.Until - here.Round + SocietyRounds.RoundsPerDay - 1) / SocietyRounds.RoundsPerDay)));
+    });
+
+    private void Take(Settlement place, ushort item, Handover done)
+    {
+        _thanks = done.Taken == 0 ? T("village.full") : done.Count > 0 ? T("village.paid", done.Count, Label(done.Item)) : T("village.thanks", done.Taken, Label(item));
+        _visitor.Carries!.TryTake(item, done.Taken);
+        if (done.Count > 0) _visitor.Carries.Add(done.Item, done.Count);
+        _here = place.Look(_rules);
+    }
+
+    private string Label(ushort item) => ItemTexts.Label(_registry, item);
 
     private static void Column(Ui row, float width, string title, Action<Ui> draw) => row.Vertical(cell =>
     {
@@ -160,6 +223,7 @@ internal sealed class VillagePage : IUiPage
                 DeedKind.FirstTrade => T("village.deed.first_trade", _all[place.Neighbours[deed.What].To].Name),
                 DeedKind.Hunger => T("village.deed.hunger"),
                 DeedKind.Grown => T("village.deed.grown", deed.What),
+                DeedKind.Helped => T("village.deed.helped", Named("good", _rules.Goods[deed.What].Id)),
                 DeedKind.NewTools => T("village.deed.new_tools", Named("tool", _rules.Tools[deed.What].Id)),
                 _ => ""
             };

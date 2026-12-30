@@ -10,7 +10,7 @@ public static class SocietyStore
 {
     /// <summary>Name in a world folder.</summary>
     public const string FileName = "societies.bin";
-    private const int Magic = 0x434F5345, Version = 1;
+    private const int Magic = 0x434F5345, Version = 2;
 
     public static void Save(string path, SocietyRounds rounds) => rounds.Read(round => SafeFile.Write(path, stream =>
     {
@@ -105,6 +105,18 @@ public static class SocietyStore
                 to.Write((byte)deed.Kind);
                 to.Write(deed.What);
             }
+            to.Write(place.Esteem);
+            to.Write(place.Orders.Count);
+            foreach (var order in place.Orders)
+            {
+                to.Write(order.Good);
+                to.Write(order.Amount);
+                to.Write(order.Delivered);
+                to.Write(order.PayGood);
+                to.Write(order.Pay);
+                to.Write(order.Paid);
+                to.Write(order.Until);
+            }
         }
 
         private void Write(List<Letter> letters)
@@ -138,12 +150,13 @@ public static class SocietyStore
 
     private sealed class Reading(BinaryReader from, SocietyRules rules)
     {
+        private int _version;
         // By the number in the file: the number now, -1 for what is gone.
         private int[] _goods = [], _jobs = [], _kinds = [], _tools = [], _crops = [], _buildings = [];
 
         public int Read(IReadOnlyList<Settlement> settlements)
         {
-            if (from.ReadInt32() != Magic || from.ReadInt32() != Version) throw new InvalidDataException("not a file of settlements");
+            if (from.ReadInt32() != Magic || (_version = from.ReadInt32()) is < 1 or > Version) throw new InvalidDataException("not a file of settlements");
             _goods = Names([.. rules.Goods.Select(good => good.Id)]);
             _jobs = Names([.. rules.Jobs.Select(job => job.Id)]);
             _kinds = Names(rules.ToolKinds);
@@ -218,8 +231,19 @@ public static class SocietyStore
             for (int left = Count(Settlement.MaxDeeds); left > 0; left--)
             {
                 var deed = new Deed(from.ReadInt32(), (DeedKind)from.ReadByte(), from.ReadInt32());
-                int what = deed.Kind switch { DeedKind.Built => _buildings[deed.What], DeedKind.NewTools => _tools[deed.What], _ => deed.What };
+                int what = deed.Kind switch { DeedKind.Built => _buildings[deed.What], DeedKind.NewTools => _tools[deed.What], DeedKind.Helped => _goods[deed.What], _ => deed.What };
                 if (what >= 0) place.Deeds.Add(deed with { What = what });
+            }
+            // Those of the first version knew no players.
+            if (_version < 2) return;
+            place.Esteem = Math.Clamp(Number(), -1, 1);
+            for (int left = Count(Dealings.MaxOrders); left > 0; left--)
+            {
+                int good = _goods[from.ReadInt32()];
+                float amount = Number(), delivered = Number();
+                var order = new Order(good, amount, delivered, _goods[from.ReadInt32()], from.ReadInt32(), from.ReadInt32(), from.ReadInt32());
+                // Without the good, or the item it is paid with, nobody could fulfil it.
+                if (good >= 0 && order.PayGood >= 0 && rules.Goods[order.PayGood].PaysWith != 0) place.Orders.Add(order);
             }
         }
 

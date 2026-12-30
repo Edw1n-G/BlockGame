@@ -21,6 +21,8 @@ public sealed record Habitat
     /// <summary>1 is about the mean rain of all land; beside water it is up to 1.2 more.</summary>
     public float[]? Moisture { get; init; }
     public float[]? Magic { get; init; }
+    /// <summary>For trees: the chance per placement cell in the giant forests of a planet, in every climate.</summary>
+    public float GiantForest { get; init; }
     /// <summary>For animals: how densely trees stand, as the chance of one per 8×8 blocks.</summary>
     public float[]? Trees { get; init; }
     /// <summary>The steepest ground it stands on, in blocks up per block.</summary>
@@ -36,8 +38,13 @@ public sealed record Habitat
     {
         float likes = MathF.Min(Within(Temperature, place.Temperature), Within(Moisture, place.Moisture));
         likes = MathF.Min(likes, MathF.Min(Within(Magic, place.Magic), Within(Trees, place.Trees)));
-        return likes * Math.Clamp((Slope - place.Slope) * SlopeFade, 0, 1);
+        return likes * OnSlope(place);
     }
+
+    /// <summary>The chance per placement cell that the giant forests of the planet give it at a place.</summary>
+    public float InGiantForest(in LocalValues place) => GiantForest * Wonders.GiantForestAt(place.Magic) * OnSlope(place);
+
+    private float OnSlope(in LocalValues place) => Math.Clamp((Slope - place.Slope) * SlopeFade, 0, 1);
 
     private static float Within(float[]? range, float value)
     {
@@ -57,6 +64,7 @@ public sealed record Habitat
         Check(Trees, "trees");
         if (!(Slope > 0)) throw new FormatException("habitat slope must be above 0");
         if (Density is not (>= 0 and <= 1)) throw new FormatException("habitat density must be 0 to 1");
+        if (GiantForest is not (>= 0 and <= 1)) throw new FormatException("habitat giantForest must be 0 to 1");
         return this;
 
         static void Check(float[]? range, string name)

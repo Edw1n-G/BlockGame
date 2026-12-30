@@ -538,7 +538,7 @@
   "planet.stage.places": "Cities and villages",
   "planet.stage.roads": "Roads and mountain trails",
   "planet.done": "Done after {0} s",
-  "planet.preview": "Preview: the ground in the game follows this map. Climate, rivers and settlements do not yet.",
+  "planet.preview": "The world in the game follows this map: ground, climate, rivers and settlements.",
   "planet.legend": "Red: cities. Orange: towns. White: villages. Pink: outposts and mountain trails. Purple: floating islands. Turquoise: forests of giant trees. Yellow: start.",
   "planet.enter": "Enter the world",
   "planet.failed": "The planet could not be calculated or saved: {0}",

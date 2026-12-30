@@ -52,6 +52,26 @@ public sealed class PlanetClimateTests : IClassFixture<PlanetClimateTests.Planet
     }
 
     [Fact]
+    public void GiantTreesStandInEveryGiantForest()
+    {
+        var species = TreeSpecies.LoadAll();
+        var generator = new VegetationGenerator(Generator, species);
+        var forests = _atlas.Places.Where(p => p.Kind == PlaceKind.GiantForest).ToArray();
+        Assert.Equal(Wonders.GiantForests, forests.Length);
+        foreach (var forest in forests)
+        {
+            var (x, z) = _atlas.Grid.Block(forest.Point);
+            int giants = 0, size = VegetationTile.Size, ground = Generator.GroundAt(x, z);
+            for (int tx = -1; tx <= 1; tx++)
+            for (int tz = -1; tz <= 1; tz++)
+            for (int ty = -1; ty <= 1; ty++)
+                giants += generator.Generate(new VegetationTile((int)MathF.Floor(x / (float)size) + tx, ground / size + ty, Math.DivRem(z - ((z % size + size) % size), size).Quotient + tz))
+                    .Count(plant => plant.Species.Habitat!.GiantForest > 0);
+            Assert.True(giants > 9 * size * size / 1000, $"{giants} giant trees at {x} {z}, {_atlas.TemperatureAt(forest.Point)} degrees");
+        }
+    }
+
+    [Fact]
     public void SnowLiesWhereItIsColdAndSandWhereItIsHotAndDry()
     {
         var registry = _session.BlockRegistry;

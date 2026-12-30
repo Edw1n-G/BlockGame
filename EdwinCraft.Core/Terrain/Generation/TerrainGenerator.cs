@@ -120,7 +120,7 @@ public class TerrainGenerator
         for (int id = 1; id < _halves.Length; id++)
             if (registry.SlabOf((ushort)id) is { } half) _halves[half.Full] = half.Bottom;
         if (_settings.Structures && Structure.Resolve(StructureDefinition.Shipped, registry) is { Count: > 0 } structures)
-            Structures = new StructurePlacement(this, structures, registry.GetRoleBlock(BlockRoles.Path));
+            Structures = new StructurePlacement(this, structures, registry.GetRoleBlock(BlockRoles.Path), registry.GetRoleBlock(BlockRoles.Street));
         if (_settings.Caves && _settings.Caverns && Cavern.Resolve(CavernDefinition.Shipped, registry) is { Count: > 0 } caverns)
             Caverns = new CavernPlacement(this, caverns, _stoneId, registry.IsSolid);
     }

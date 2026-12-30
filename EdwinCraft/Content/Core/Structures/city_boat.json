@@ -1,0 +1,261 @@
+// A small sailing boat, moored beside a pier. Written by tools/structures/build_city.py.
+{
+  "weight": 1,
+  "city": "boat",
+  "sunk": 1,
+  "biomes": ["meadow", "plains", "forest"],
+  "foundation": "core:stone_bricks",
+  "blocks": {
+    "p": "core:tree_log",
+    "f": "core:wood_planks",
+    "l": "core:lantern",
+    "t": "core:chest",
+    "h": "core:wood_planks_slab",
+    "y": "core:tree_log",
+    "o": "core:wool"
+  },
+  "variants": {
+    "autumn": {
+      "biomes": [
+        "autumn"
+      ],
+      "foundation": "core:stone_bricks",
+      "blocks": {}
+    },
+    "blossom": {
+      "biomes": [
+        "blossom"
+      ],
+      "foundation": "core:polished_stone",
+      "blocks": {
+        "p": "core:charred_planks"
+      }
+    },
+    "warm": {
+      "biomes": [
+        "swamp",
+        "jungle"
+      ],
+      "foundation": "core:mossy_stone_bricks",
+      "blocks": {}
+    },
+    "dry": {
+      "biomes": [
+        "desert",
+        "savanna",
+        "badlands"
+      ],
+      "foundation": "core:sandstone",
+      "blocks": {
+        "p": "core:polished_stone"
+      }
+    },
+    "cold": {
+      "biomes": [
+        "snowy",
+        "tundra"
+      ],
+      "foundation": "core:stone_bricks",
+      "blocks": {}
+    }
+  },
+  "loot": [
+    {
+      "block": "core:fish",
+      "count": 3,
+      "chance": 0.6
+    },
+    {
+      "block": "core:wool",
+      "count": 4,
+      "chance": 0.4
+    },
+    {
+      "block": "core:apple",
+      "count": 4,
+      "chance": 0.4
+    }
+  ],
+  "layers": [
+    [
+      "     ",
+      " fff ",
+      " fff ",
+      "fffff",
+      "fffff",
+      "fffff",
+      "fffff",
+      "fffff",
+      "fffff",
+      "fffff",
+      "fffff",
+      "fffff",
+      " fff "
+    ],
+    [
+      "  f  ",
+      " fff ",
+      " fff ",
+      "fhhhf",
+      "fhhhf",
+      "fhhhf",
+      "fhyhf",
+      "fhhhf",
+      "fhhhf",
+      "fhhhf",
+      "fhhhf",
+      "fhhhf",
+      " fff "
+    ],
+    [
+      "..f..",
+      ".fff.",
+      ".hhh.",
+      "h...h",
+      "h...h",
+      "h...h",
+      "h.y.h",
+      "h...h",
+      "h...h",
+      "ht..h",
+      "h...h",
+      "h.f.h",
+      ".fff."
+    ],
+    [
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      "..y..",
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      "..l..",
+      "....."
+    ],
+    [
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      "..y..",
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      "....."
+    ],
+    [
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      "ooooo",
+      "..y..",
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      "....."
+    ],
+    [
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      "ooooo",
+      "..y..",
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      "....."
+    ],
+    [
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      "ooooo",
+      "..y..",
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      "....."
+    ],
+    [
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      "ooooo",
+      "..y..",
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      "....."
+    ],
+    [
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      "ooooo",
+      "..y..",
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      "....."
+    ],
+    [
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      "ppppp",
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      "....."
+    ],
+    [
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      "..y..",
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      ".....",
+      "....."
+    ]
+  ]
+}

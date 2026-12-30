@@ -101,6 +101,55 @@ public class PlayerReplicationTests
         Assert.Equal((123f, -35f), (client.Predicted.YawDegrees, client.Predicted.PitchDegrees));
     }
 
+    private static PlayerListPacket List(ConnectedPlayer to, params int[] ids) => new(to.ConnectionGeneration, ids.Select(id => (id, $"P{id}")).ToList());
+
+    private static PlayerSnapshotPacket Next(ServerPlayers players, ConnectedPlayer viewer)
+    {
+        for (int t = 0; t < PlayerReplicationServer.SnapshotEveryTicks; t++) players.Step();
+        return players.SnapshotFor(viewer);
+    }
+
+    [Fact]
+    public void PlayersFarAwayAreToldOfLessOftenButStayUntilTheyLeave()
+    {
+        var players = new ServerPlayers(Simulation(), id => Spawn(id) with { Feet = new Vector3(id switch { 2 => ServerPlayers.NearDistance - 1, 3 => ServerPlayers.NearDistance + 1, _ => 0 }, 1, 0) });
+        var viewer = Player(1);
+        foreach (var p in new[] { viewer, Player(2), Player(3) }) players.Add(p);
+        var client = new ClientPlayers(Simulation(), 1, viewer.ConnectionGeneration);
+        client.OnPlayers(List(viewer, 1, 2, 3));
+        int near = 0, far = 0;
+        PlayerSnapshotPacket snapshot = null!;
+        for (int i = 0; i < 2 * ServerPlayers.FarEvery; i++)
+        {
+            client.OnSnapshot(snapshot = Next(players, viewer));
+            Assert.Equal(1, snapshot.Players[0].PlayerId);
+            near += snapshot.Players.Count(p => p.PlayerId == 2);
+            far += snapshot.Players.Count(p => p.PlayerId == 3);
+        }
+        Assert.Equal((2 * ServerPlayers.FarEvery, 2), (near, far));
+        Assert.Equal([2, 3], client.RemotePlayers().Select(p => p.PlayerId).Order());
+        client.OnPlayers(List(viewer, 1, 3));
+        client.OnSnapshot(snapshot with { ServerTick = snapshot.ServerTick + 1 }); // On its way while player 2 left.
+        Assert.Equal(3, Assert.Single(client.RemotePlayers()).PlayerId);
+    }
+
+    [Fact]
+    public void AFullServerFitsIntoItsPacketsAndEveryoneIsSeen()
+    {
+        var players = new ServerPlayers(Simulation(), Spawn);
+        var everyone = Enumerable.Range(1, 64).Select(id => Player(id)).ToList();
+        everyone.ForEach(p => players.Add(p));
+        var client = new ClientPlayers(Simulation(), 1, everyone[0].ConnectionGeneration);
+        for (int i = 0; i < 3; i++)
+        {
+            var snapshot = Next(players, everyone[0]);
+            // What LiteNetLib sends in one piece.
+            Assert.InRange(PacketCodec.Encode(snapshot).Length, 0, 1000);
+            client.OnSnapshot(snapshot);
+        }
+        Assert.Equal(63, client.RemotePlayers().Count);
+    }
+
     [Fact]
     public void OthersSeeTheBlockInAPlayersHand()
     {
@@ -222,7 +271,8 @@ public class PlayerReplicationTests
         int stopped = 0;
         float corrected = 0;
         var before = Assert.Single(b.Players!.RemotePlayers()).Position;
-        for (int frame = 0; frame < 3600; frame++)
+        // Less than ServerPlayers.NearDistance: farther away, the other one hears of the walker only twice a second.
+        for (int frame = 0; frame < 2800; frame++)
         {
             net.Run(0.001, (a, walk), (b, Walk(Vector3.Zero)));
             corrected = MathF.Max(corrected, a.Players!.LastCorrection);
@@ -371,7 +421,7 @@ public class PlayerReplicationTests
         client.OnSnapshot(Snap(109, 500, epoch: 1));
         Assert.Equal(500f, Assert.Single(client.RemotePlayers()).Position.X);
         // A player missing from a snapshot has left.
-        client.OnSnapshot(new PlayerSnapshotPacket(9, 112, null, [new PlayerState(1, Vector3.Zero, 0, 0, true)]));
+        client.OnPlayers(new PlayerListPacket(9, [(1, "A")])); // It left.
         Assert.Empty(client.RemotePlayers());
     }
 

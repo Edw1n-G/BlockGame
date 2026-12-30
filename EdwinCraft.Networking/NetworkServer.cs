@@ -26,8 +26,8 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
         public bool Closing { get; set; }
         /// <summary>The player already counts as gone although the connection still closes.</summary>
         public bool Left { get; set; }
-        /// <summary>The part of the planet it gets next.</summary>
-        public int NextPart { get; set; }
+        /// <summary>The parts of the planet it was sent.</summary>
+        public System.Collections.BitArray? Parts { get; set; }
         /// <summary>When a closing peer is disconnected even if it did not hang up itself.</summary>
         public double CloseAt { get; set; }
 
@@ -129,6 +129,7 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
     public SendResult Send(ConnectedPlayer player, Packet packet)
     {
         var (channel, delivery) = Protocol.Route(packet.Id);
+        if (packet is PlanetPartPacket { Part: var part }) channel = Protocol.PlanetChannel(part);
         byte[] payload = PacketCodec.Encode(packet);
         if (delivery != Delivery.Sequenced && _peers.TryGetValue(player.Peer, out var state) && !state.Closing)
         {
@@ -196,13 +197,15 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
                 state.Stage = Stage.Joined;
                 PlayerJoined?.Invoke(state.Player);
                 break;
-            // Once each and in order, so nobody can ask for more than the planet.
+            // Once each, so nobody can ask for more than the planet.
             case (Stage.AwaitingReady, PlanetRequestPacket wanted) when wanted.ConnectionGeneration == state.Player!.ConnectionGeneration
-                && wanted.Part == state.NextPart && wanted.Part < (_world.Planet?.Parts ?? 0):
-                state.NextPart++;
+                && MaySend(state, wanted):
                 state.Deadline = _clock() + _options.HandshakeTimeoutSeconds;
-                int from = wanted.Part * Protocol.PlanetPartBytes;
-                Send(state.Player, new PlanetPartPacket(wanted.ConnectionGeneration, wanted.Part, _planet[from..Math.Min(from + Protocol.PlanetPartBytes, _planet.Length)]));
+                for (int part = wanted.First; part < wanted.First + wanted.Count; part++)
+                {
+                    int from = part * Protocol.PlanetPartBytes;
+                    Send(state.Player, new PlanetPartPacket(wanted.ConnectionGeneration, part, _planet[from..Math.Min(from + Protocol.PlanetPartBytes, _planet.Length)]));
+                }
                 break;
             case (Stage.AwaitingReady or Stage.Joined, GoodbyePacket):
                 Close(state);
@@ -249,6 +252,20 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
                 Reject(state, RejectReason.ProtocolViolation, $"unexpected {packet!.Id} during {state.Stage}");
                 break;
         }
+    }
+
+    // Whether all these parts exist and were not sent yet; notes them as sent.
+    private bool MaySend(PeerState state, PlanetRequestPacket wanted)
+    {
+        int parts = _world.Planet?.Parts ?? 0;
+        if (wanted.First < 0 || wanted.Count < 1 || wanted.First >= parts || wanted.Count > parts - wanted.First) return false;
+        state.Parts ??= new System.Collections.BitArray(parts);
+        for (int part = wanted.First; part < wanted.First + wanted.Count; part++)
+        {
+            if (state.Parts[part]) return false;
+            state.Parts[part] = true;
+        }
+        return true;
     }
 
     private void OnHello(PeerState state, HelloPacket hello)

@@ -106,6 +106,16 @@ public class SharedTrunksTests
     }
 
     [Fact]
+    public void EveryBodyKeepsTheTilesAroundIt_HoweverManyThereAre()
+    {
+        var trunks = Trunks((_, _, _) => true, Tree(5));
+        trunks.Bodies = SharedTrunks.MaxTiles;
+        trunks.Prepare(new Vector3(5, 100, 5));
+        for (int i = 1; i < trunks.Bodies; i++) trunks.Prepare(new Vector3(5, 100 + 256 * i, 5));
+        Assert.True(trunks.IsTrunkCell(5, 10, 5));
+    }
+
+    [Fact]
     public void AForestThatHasNotGrownHasTheSameTrunks()
     {
         using var session = new EngineSession(new GameSettings { Seed = 1 });

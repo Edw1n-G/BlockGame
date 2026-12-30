@@ -15,10 +15,10 @@ public sealed record PlanetOffer(int Length, string Hash)
 }
 
 /// <summary>
-/// Client → server, between the welcome and the ready: send this part of the planet. Every part once and in order; a client
-/// that has the planet from before asks for none.
+/// Client → server, between the welcome and the ready: send these parts of the planet. Every part only once; a client that
+/// has the planet from before asks for none.
 /// </summary>
-public sealed record PlanetRequestPacket(uint ConnectionGeneration, int Part) : Packet
+public sealed record PlanetRequestPacket(uint ConnectionGeneration, int First, int Count) : Packet
 {
     public override PacketId Id => PacketId.PlanetRequest;
 }

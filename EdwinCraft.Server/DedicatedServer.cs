@@ -264,6 +264,7 @@ public sealed class DedicatedServer : IDisposable
         _trunks?.Advance(seconds);
         if (_trunks == null || (_sinceTrunks += seconds) < TrunkSeconds) return;
         _sinceTrunks = 0;
+        _trunks.Bodies = Replication.Network.Players.Count() + (_npcs?.Npcs.Count ?? 0);
         foreach (var player in Replication.Network.Players)
             if (Replication.Players.StateOf(player.PlayerId) is { } state) _trunks.Prepare(state.Feet);
         foreach (var npc in _npcs?.Npcs ?? []) _trunks.Prepare(npc.Body.Position);

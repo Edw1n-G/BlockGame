@@ -147,16 +147,40 @@ public sealed class ServerPlayers
     public static PlayerState ToWire(int playerId, in PlayerSimState s, byte epoch, ushort held = 0) =>
         new(playerId, s.Feet, s.YawDegrees, s.PitchDegrees, s.Walking, s.VerticalVelocity, s.OnGround, epoch, held);
 
-    /// <summary>A snapshot for <paramref name="viewer"/>: every player (up to the protocol limit), acknowledging the viewer's commands.</summary>
+    /// <summary>Players farther away than this, in blocks along the ground, are in fewer snapshots: a figure is a few pixels high there.</summary>
+    public const float NearDistance = 256;
+    /// <summary>Of those far away, one snapshot has every so many (so each comes twice a second).</summary>
+    public const int FarEvery = 10;
+
+    private readonly List<Entry> _others = [];
+
+    /// <summary>
+    /// A snapshot for <paramref name="viewer"/>, acknowledging the viewer's commands: the viewer, the players near and in turn
+    /// some of those far away. When they are more than fit, they take turns, too.
+    /// </summary>
     public PlayerSnapshotPacket SnapshotFor(ConnectedPlayer viewer)
     {
-        var players = new List<PlayerState>(Math.Min(_players.Count, Protocol.MaxPlayersPerSnapshot));
-        if (_players.TryGetValue(viewer.PlayerId, out var self)) players.Add(ToWire(viewer.PlayerId, self.State, self.Epoch, self.Held));
+        uint round = Tick / PlayerReplicationServer.SnapshotEveryTicks;
+        _players.TryGetValue(viewer.PlayerId, out var self);
+        _others.Clear();
         foreach (var e in _players.Values)
+            if (e != self && (self == null || (round + (uint)e.Player.PlayerId) % FarEvery == 0 || IsNear(self.State.Feet, e.State.Feet))) _others.Add(e);
+        var players = new List<PlayerState>(Math.Min(_others.Count + 1, Protocol.MaxPlayersPerSnapshot));
+        if (self != null) players.Add(ToWire(viewer.PlayerId, self.State, self.Epoch, self.Held));
+        int room = Math.Min(_others.Count, Protocol.MaxPlayersPerSnapshot - players.Count);
+        int first = room == _others.Count ? 0 : (int)(round * (uint)room % (uint)_others.Count);
+        for (int i = 0; i < room; i++)
         {
-            if (players.Count >= Protocol.MaxPlayersPerSnapshot) break;
-            if (e.Player.PlayerId != viewer.PlayerId) players.Add(ToWire(e.Player.PlayerId, e.State, e.Epoch, e.Held));
+            var e = _others[(first + i) % _others.Count];
+            players.Add(ToWire(e.Player.PlayerId, e.State, e.Epoch, e.Held));
         }
         return new PlayerSnapshotPacket(viewer.ConnectionGeneration, Tick, self?.LastProcessed, players);
+    }
+
+    private static bool IsNear(System.Numerics.Vector3 viewer, System.Numerics.Vector3 feet)
+    {
+        var there = Core.Common.WorldWrap.NearestImage(feet, viewer);
+        float x = there.X - viewer.X, z = there.Z - viewer.Z;
+        return x * x + z * z <= NearDistance * NearDistance;
     }
 }

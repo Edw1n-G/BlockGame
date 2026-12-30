@@ -19,8 +19,10 @@ public sealed class SharedTrunks
 
     /// <summary>Tiles are asked for this far ahead, so that they are there before anyone arrives.</summary>
     private const int Ahead = 32;
-    /// <summary>Tiles kept; the one nobody was near for the longest time goes first.</summary>
+    /// <summary>Tiles kept besides those that <see cref="Bodies"/> may need; the one nobody was near for the longest time goes first.</summary>
     public const int MaxTiles = 128;
+    /// <summary>How many bodies <see cref="Prepare"/> is called for.</summary>
+    public int Bodies { get; set; }
 
     private readonly Func<VegetationTile, IReadOnlyList<Cell>?> _take;
     private readonly Func<int, int, int, bool> _isGround;
@@ -149,7 +151,7 @@ public sealed class SharedTrunks
                 foreach (var cell in cells) _cells[cell.At] = cell;
             }
         }
-        while (_tiles.Count > MaxTiles)
+        while (_tiles.Count > MaxTiles + 8 * Bodies)
         {
             var (oldest, value) = _tiles.MinBy(t => t.Value.Used);
             foreach (var cell in value.Cells)

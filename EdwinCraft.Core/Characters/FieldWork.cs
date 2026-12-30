@@ -10,10 +10,12 @@ public readonly record struct VillageField(int MinX, int MinZ, int MaxX, int Max
     public Vector3 Centre => new((MinX + MaxX + 1) / 2f, Y, (MinZ + MaxZ + 1) / 2f);
 }
 
-/// <summary>The plant someone works on, and where they stand for it.</summary>
-public readonly record struct FieldTask(Vector3 Spot, int X, int Y, int Z)
+/// <summary>The plant or other cell someone works on, and where they stand for it.</summary>
+/// <param name="Seconds">How long that takes.</param>
+/// <param name="Tool">The block they have in their hand for it, 0 for none.</param>
+public readonly record struct WorkTask(Vector3 Spot, int X, int Y, int Z, float Seconds, ushort Tool = 0)
 {
-    public Vector3 Plant => new(X + 0.5f, Y, Z + 0.5f);
+    public Vector3 Target => new(X + 0.5f, Y, Z + 0.5f);
 }
 
 /// <summary>

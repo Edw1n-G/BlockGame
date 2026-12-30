@@ -22,7 +22,8 @@ public sealed class Combat : IAimTarget, IGameFeature
         var feeding = new Feeding(game.Player, game.Registry, () => game.Multiplayer, game.PlaySound);
         return new Combat(game.Player, game.Characters, () => game.Multiplayer, game.PlaySound)
         {
-            UseOf = entity => game.Find<Conversations>()?.UseOf(entity) ?? feeding.UseOf(entity)
+            UseOf = entity => game.Find<Conversations>()?.UseOf(entity) ?? feeding.UseOf(entity),
+            Hurt = entity => game.Find<Villages>()?.Hurt(entity)
         };
     }
 
@@ -56,6 +57,9 @@ public sealed class Combat : IAimTarget, IGameFeature
 
     /// <summary>What the place button does with a character under the crosshair; null for nothing.</summary>
     public Func<Entity, Action<bool>?>? UseOf { get; init; }
+
+    /// <summary>Told of every character of this game the player hits.</summary>
+    public Action<Entity>? Hurt { get; init; }
 
     /// <summary>Punches thrown and landed this session (for the overlay and tests).</summary>
     public int Landed { get; private set; }
@@ -107,6 +111,7 @@ public sealed class Combat : IAimTarget, IGameFeature
         }
         if (!npc.Hit(eye, NpcDamage)) return;
         Landed++;
+        Hurt?.Invoke(npc);
         CryOut(npc, npc.Health);
     }
 

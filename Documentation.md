@@ -816,7 +816,7 @@ One reason for both: crystal grows where plates collide, and it pushes rock upwa
 
 ### 10.9 Settlements that live by themselves (`Societies`)
 
-Every settlement of a planet has a `Ledger` with its people, stores, tools, fields and buildings, and a leader who decides once a day what to do. `SocietyRounds` lets them all live in rounds of 25 seconds on the job scheduler, near the player or not. They act on each other only by letters, so the result is the same for any number of cores. V shows the settlement the player is in (`VillagePage`). What they build goes up in the world, on room `BuildingGround` finds, in stages, and never on a player's camp (`PlayerCamps`, `tag:camp`). Everything about it, the JSON files included, is in [docs/societies.md](docs/societies.md).
+Every settlement of a planet has a `Ledger` with its people, stores, tools, fields and buildings, and a leader who decides once a day what to do. `SocietyRounds` lets them all live in rounds of 25 seconds on the job scheduler, near the player or not. They act on each other only by letters, so the result is the same for any number of cores. V shows the settlement the player is in (`VillagePage`). What they build goes up in the world, on room `BuildingGround` finds, in stages, and never on a player's camp (`PlayerCamps`, `tag:camp`). Players give things and fulfil orders on the same page (`Dealings`), and the residents (`VillageLife`) go to the work their ledger speaks of, with its tools in their hands (`WorkPlaces`). Everything about it, the JSON files included, is in [docs/societies.md](docs/societies.md).
 
 ## 11. Tests and benchmarks
 

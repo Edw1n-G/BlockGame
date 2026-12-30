@@ -41,11 +41,14 @@ public sealed class FirstPersonArm
         Matrix4x4.Invert(Frame(Vector3.Normalize(tip), -Vector3.UnitZ), out _lowerToBone);
     }
 
-    /// <summary>The right palm of <paramref name="model"/> in its forearm's space at rest, in model units; null without an arm that fits.</summary>
-    public static Vector3? PalmOf(CharacterModel model) =>
-        model.Skin != null && model.PartIndex(LowerPart) is >= 0 and var lower ? TipOf(model, lower) * PalmFraction : null;
+    /// <summary>The part the right hand belongs to: the forearm, or the whole arm of figures without elbows; -1 for none.</summary>
+    public static int HandPartOf(CharacterModel model) => model.PartIndex(LowerPart) is >= 0 and var forearm ? forearm : model.PartIndex(UpperPart);
 
-    // The hand has no bone of its own: its tip is the forearm's farthest vertex, counted from the elbow.
+    /// <summary>The right palm of <paramref name="model"/> in the space of <see cref="HandPartOf"/> at rest, in model units; null without an arm that fits.</summary>
+    public static Vector3? PalmOf(CharacterModel model) =>
+        model.Skin != null && HandPartOf(model) is >= 0 and var part ? TipOf(model, part) * PalmFraction : null;
+
+    // The hand has no bone of its own: its tip is the arm's farthest vertex, counted from the joint.
     private static Vector3 TipOf(CharacterModel model, int lower)
     {
         var tip = Vector3.Zero;

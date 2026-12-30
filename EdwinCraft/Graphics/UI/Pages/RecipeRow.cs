@@ -36,10 +36,5 @@ internal sealed class RecipeRow(BlockRegistry registry, HotbarIcons icons)
         return done;
     }
 
-    private string BlockLabel(ushort id)
-    {
-        string name = registry.GetBlockName(id) ?? "?";
-        int colon = name.IndexOf(':');
-        return (colon >= 0 ? name[(colon + 1)..] : name).Replace('_', ' ');
-    }
+    private string BlockLabel(ushort id) => ItemTexts.Label(registry, id);
 }

@@ -214,7 +214,7 @@ public sealed class CharacterCast
             draws.Add(new CharacterDraw(remote.Animator.Model, remote.Feet, remote.Yaw, remote.Animator.Pose, _remoteFlash.GetValueOrDefault(id), Held: _remoteHeld.GetValueOrDefault(id)));
         Entities.Snapshot(_snapshots, tickAlpha);
         foreach (var entity in _snapshots)
-            draws.Add(new CharacterDraw(entity.Model, entity.Feet, entity.Yaw, entity.Pose, entity.Flash, entity.Lying));
+            draws.Add(new CharacterDraw(entity.Model, entity.Feet, entity.Yaw, entity.Pose, entity.Flash, entity.Lying, entity.Held));
         foreach (var more in MoreDraws) more(draws, tickAlpha);
     }
 }

@@ -24,6 +24,9 @@ internal sealed class CellEdges(float featureScale, int seedOffset, float min, f
 
     public OutputRange Range => _range;
 
+    /// <summary>See <see cref="TerrainNoise.Cells"/>.</summary>
+    public float CellsIn(Vector3 size) => TerrainNoise.Cells(size, new(_frequency));
+
     /// <summary>See <see cref="TerrainNoise.Fits"/>.</summary>
     /// <param name="alongAxes">Whether the samples lie on a grid along the axes; the shifts and sizes of others take no room.</param>
     public bool Fits(Vector3 extent, bool alongAxes) =>

@@ -156,11 +156,7 @@ internal sealed class VillagePlanner(StructurePlacement placement, TerrainGenera
             _width = Math.Min(regionX + StructurePlacement.RegionSize, sites.Max(s => s.X + s.SizeX) + Margin) - _minX;
             _depth = Math.Min(regionZ + StructurePlacement.RegionSize, sites.Max(s => s.Z + s.SizeZ) + Margin) - _minZ;
             int low = sites.Min(s => s.FloorY) - 3, span = sites.Max(s => s.FloorY) + 5 - low;
-            var cells = new (int, int, int)[_width * _depth * span];
-            for (int x = 0, i = 0; x < _width; x++)
-            for (int z = 0; z < _depth; z++)
-            for (int k = 0; k < span; k++) cells[i++] = (_minX + x, low + k, _minZ + z);
-            var solid = placement.Solid(cells);
+            var solid = placement.SolidBox(_minX, low, _minZ, _width, span, _depth);
             _heights = new int[_width * _depth];
             for (int c = 0; c < _heights.Length; c++)
             {

@@ -598,6 +598,23 @@ public class TerrainGenerator
         }
     }
 
+    /// <summary>Whether there is rock at single blocks, given by a number each. See <see cref="SampleDensity"/>.</summary>
+    internal bool[] SampleSolid(int count, Func<int, (float X, float Y, float Z)> blockAt)
+    {
+        var solid = new bool[count];
+        // In parts: a village asks for a million blocks at once, and the pool would keep arrays of that size for every worker.
+        const int part = 1024;
+        Span<float> x = stackalloc float[part], y = stackalloc float[part], z = stackalloc float[part], density = stackalloc float[part];
+        for (int first = 0; first < count; first += part)
+        {
+            int length = Math.Min(part, count - first);
+            for (int i = 0; i < length; i++) (x[i], y[i], z[i]) = blockAt(first + i);
+            SampleDensity(density[..length], x[..length], y[..length], z[..length]);
+            for (int i = 0; i < length; i++) solid[first + i] = IsSolid(density[i]);
+        }
+        return solid;
+    }
+
     /// <summary>
     /// The density at single block positions (canonical X and Z), with the same seam blending as
     /// <see cref="FillDensity"/>. Tells where the ground is without generating chunks.

@@ -19,7 +19,8 @@ public static class TreePlacement
     public const int CellMargin = 1;
 
     /// <summary>The tree in cell (<paramref name="cellX"/>, <paramref name="cellZ"/>), or null when the cell has none.</summary>
-    public static TreeCandidate? InCell(int worldSeed, int cellX, int cellZ, Func<int, int, BiomeMix> biomeAt, IReadOnlyList<TreeSpecies> species)
+    /// <param name="densest"><see cref="DensestTotal"/> of the species, for callers that ask for many cells.</param>
+    public static TreeCandidate? InCell(int worldSeed, int cellX, int cellZ, Func<int, int, BiomeMix> biomeAt, IReadOnlyList<TreeSpecies> species, float? densest = null)
     {
         if (species.Count == 0) return null;
         ulong hash = TerrainGenerator.TreeHash(worldSeed ^ 0x7EE5EED, cellX, cellZ);
@@ -27,7 +28,7 @@ public static class TreePlacement
         int x = cellX * CellSize + CellMargin + (int)(hash % (ulong)span);
         int z = cellZ * CellSize + CellMargin + (int)((hash >> 8) % (ulong)span);
         float roll = ((hash >> 16) & 0xFFFF) / 65536f;
-        if (roll >= DensestTotal(species)) return null; // In no biome: skip the biome lookup.
+        if (roll >= (densest ?? DensestTotal(species))) return null; // In no biome: skip the biome lookup.
         BiomeMix biome = biomeAt(x, z);
         float total = 0;
         for (int i = 0; i < species.Count; i++) total += species[i].DensityIn(biome); // foreach would make garbage for every cell
@@ -39,7 +40,7 @@ public static class TreePlacement
     }
 
     /// <summary>The highest chance per cell any biome gives these species together.</summary>
-    private static float DensestTotal(IReadOnlyList<TreeSpecies> species)
+    public static float DensestTotal(IReadOnlyList<TreeSpecies> species)
     {
         float most = 0;
         for (var biome = Biome.Meadow; biome <= Biome.Tundra; biome++)
@@ -61,14 +62,14 @@ public static class TreePlacement
     /// hash and chances (<paramref name="shrubs"/>), and leave room around the tree of the surrounding tree cell.
     /// </summary>
     public static TreeCandidate? ShrubInCell(int worldSeed, int cellX, int cellZ, Func<int, int, BiomeMix> biomeAt,
-        IReadOnlyList<TreeSpecies> shrubs, IReadOnlyList<TreeSpecies> trees)
+        IReadOnlyList<TreeSpecies> shrubs, IReadOnlyList<TreeSpecies> trees, float? densest = null, float? densestTrees = null)
     {
         if (shrubs.Count == 0) return null;
         ulong hash = TerrainGenerator.TreeHash(worldSeed ^ 0x5B2B5, cellX, cellZ);
         int x = cellX * ShrubCellSize + (int)(hash % ShrubCellSize);
         int z = cellZ * ShrubCellSize + (int)((hash >> 8) % ShrubCellSize);
         float roll = ((hash >> 16) & 0xFFFF) / 65536f;
-        if (roll >= DensestTotal(shrubs)) return null;
+        if (roll >= (densest ?? DensestTotal(shrubs))) return null;
         BiomeMix biome = biomeAt(x, z);
         float total = 0;
         for (int i = 0; i < shrubs.Count; i++) total += shrubs[i].DensityIn(biome);
@@ -77,7 +78,7 @@ public static class TreePlacement
         int treeCellX = (int)MathF.Floor((float)x / CellSize), treeCellZ = (int)MathF.Floor((float)z / CellSize);
         for (int dx = -1; dx <= 1; dx++)
         for (int dz = -1; dz <= 1; dz++)
-            if (InCell(worldSeed, treeCellX + dx, treeCellZ + dz, biomeAt, trees) is { } tree
+            if (InCell(worldSeed, treeCellX + dx, treeCellZ + dz, biomeAt, trees, densestTrees) is { } tree
                 && new System.Numerics.Vector2(tree.X - x, tree.Z - z).Length() < ShrubClearance)
                 return null;
         float pick = ((hash >> 32) & 0xFFFF) / 65536f * total;

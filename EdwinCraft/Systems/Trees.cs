@@ -308,6 +308,9 @@ public sealed class Trees : IGameFeature, IAimTarget
         return DetailDistances.Length;
     }
 
+    // Meshes take megabytes for the moment between building and uploading them.
+    private readonly ConcurrentBag<(List<TreeVertex> Vertices, List<uint> Indices)> _spareLists = [];
+
     private void StartBuild(ForestRegion key, int detail)
     {
         var (trees, version) = Forest.RegionTrees(key);
@@ -320,8 +323,7 @@ public sealed class Trees : IGameFeature, IAimTarget
         var jobs = trees.Select(t => (t.Id, t.Species, t.Seed, Step: Tree.Step(t.Maturity), Removed: t.Removed.ToHashSet(), Picked: t.PickedFruits(), Offset: t.Base - origin)).ToList();
         Task.Run(() =>
         {
-            var vertices = new List<TreeVertex>();
-            var indices = new List<uint>();
+            var (vertices, indices) = _spareLists.TryTake(out var spare) ? spare : ([], []);
             var ids = new List<int>();
             try
             {
@@ -347,16 +349,23 @@ public sealed class Trees : IGameFeature, IAimTarget
         for (int n = 0; n < MaxUploadsPerFrame && _built.TryDequeue(out var built); n++)
         {
             _inFlight--;
-            if (!_batches.TryGetValue(built.Region, out var batch)) continue;
-            batch.Building = false;
-            if (batch.Mesh != null) _renderer.Delete(batch.Mesh);
-            batch.Mesh = _renderer.Upload(built.Origin, built.Vertices, built.Indices);
-            batch.Version = built.Version;
-            batch.Shape = built.Shape;
-            batch.BuiltAt = _time;
-            batch.Detail = built.Detail;
-            batch.TreeIds = built.TreeIds;
+            if (_batches.TryGetValue(built.Region, out var batch)) Upload(batch, built);
+            built.Vertices.Clear();
+            built.Indices.Clear();
+            _spareLists.Add((built.Vertices, built.Indices));
         }
+    }
+
+    private void Upload(Batch batch, Built built)
+    {
+        batch.Building = false;
+        if (batch.Mesh != null) _renderer.Delete(batch.Mesh);
+        batch.Mesh = _renderer.Upload(built.Origin, built.Vertices, built.Indices);
+        batch.Version = built.Version;
+        batch.Shape = built.Shape;
+        batch.BuiltAt = _time;
+        batch.Detail = built.Detail;
+        batch.TreeIds = built.TreeIds;
     }
 
     // ---- aiming and cutting ----

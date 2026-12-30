@@ -731,3 +731,23 @@ of `bbc3acb` recorded with it:
 
 The searches for buildings and plants now ask for 1,024 places at a time, so that no array of a whole village
 (a million places) stays in the pool. Loading takes as long as before.
+
+## 2026-12-30: Clearing garbage away earlier
+
+Recordings from the PC (Windows) had 248 MB (`bbc3acb`) to 487 MB (planet world) of .NET memory that was
+only garbage or free. .NET sizes the pile of new objects by the processor's cache. `System.GC.Gen0MaxBudget` limits it.
+Flight without graphics at 60 blocks/s, 12 s, chunks, far levels and plants as in the game, two threads growing trees all
+the time, some 5 GB of allocations. Cloud container (4 shared cores, 260 MB of cache), medians of two runs. No Tier C gate.
+
+| Limit | Memory use, mean (MB) | Pauses, 90 % below (ms) | All pauses (ms) | Tree regions built |
+|---|---:|---:|---:|---:|
+| none | 334 | 32.9 | 772 | 4,406 |
+| 64 MB | 272 | 15.8 | 564 | 4,366 |
+| **32 MB** | **236** | **4.4** | **581** | **4,456** |
+| 16 MB | 224 | 3.5 | 838 | 4,258 |
+| 8 MB | 219 | 3.0 | 1,309 | 3,975 |
+| 4 MB | 248 | 2.9 | 2,109 | 3,475 |
+
+In the running game (software graphics, one frame per second, so little garbage), flight of 25 s, two runs: 1,009 / 1,034 to
+990 / 990 MB, longest pause 62 / 94 to 37 / 26 ms. `System.GC.ConserveMemory` saved at most another 10 MB in the first test
+and brought pauses of 91 ms in the game, so it is not set. Not measured on the PC.

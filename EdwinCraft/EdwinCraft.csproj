@@ -12,6 +12,15 @@
     </PropertyGroup>
 
     <ItemGroup>
+      <!--
+        How many bytes of new objects pile up before .NET clears them away: 32 MB. By itself it goes by the size of the
+        processor's cache, which can mean over 100 MB of garbage and pauses of several frames. Measured in
+        docs/benchmark-history.md, 2026-12-30.
+      -->
+      <RuntimeHostConfigurationOption Include="System.GC.Gen0MaxBudget" Value="33554432" />
+    </ItemGroup>
+
+    <ItemGroup>
       <PackageReference Include="NVorbis" Version="0.10.5" />
       <ProjectReference Include="../EdwinCraft.Core/EdwinCraft.Core.csproj" />
       <ProjectReference Include="../EdwinCraft.Networking/EdwinCraft.Networking.csproj" />

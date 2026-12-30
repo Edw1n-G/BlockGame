@@ -81,6 +81,7 @@ The fonts of the UI (`EdwinCraft/Content/Core/Ui/Fonts`) are VT323 ([licenses/VT
 | Left Ctrl (hold) | Sprint: walking 8 instead of 5 blocks/s, flight 3× `PlayerMoveSpeed`; while also moving forward the field of view eases to 12 % wider (`Renderer.SprintFovBlend`, rate 8/s) |
 | 1–9 / mouse wheel | Select the block to place; the hotbar shows each block as a small isometric cube drawn from its top, front and right textures (`BlockIcon.Render`, cached as Egui textures by `HotbarIcons`), with the selected block's name above it. While walking, each slot also shows how many of that block the player carries (`PlayerCharacter.Inventory`): breaking a block while walking collects it (water excluded), placing while walking uses one up. Walking and flying have separate bars, see "Inventory" below. Flying is unlimited and neither collects nor uses blocks. E opens the crafting menu while walking (it pauses the game like Esc; E or Esc closes it): recipes are listed in `Crafting.Definitions` by block name (1 tree log → 4 wood planks, dirt + tree leaves → grass, snow → water, 3 wood planks + tree leaves → lantern) and a recipe whose blocks don't exist is left out. Crafting uses up the inputs and is refused when an input is missing or the result has no room; "Alle" makes as many as possible, and a checkbox hides what cannot be made right now. |
 | F2 | Screenshot: the finished frame (with UI) is written as a PNG (`PngWriter`) to `screenshots` next to the `saves` folder |
+| V | The village the player is in: stores, jobs, fields, neighbours and what happened (`VillagePage`, planets only); V or Esc closes it |
 | J | Goals and statistics of this world (`GoalsPage`); the game pauses meanwhile, J or Esc closes it |
 | O | Places of this world (`PlacesPage`): name the spot you stand on, let the compass show the way to one; O or Esc closes it |
 | M | Open the map (`MapPage`), when the player carries one; so does a right click with it in the hand. M or Esc closes it. See "Maps" in 6.1. |
@@ -118,6 +119,7 @@ EdwinCraft/                         main project (Exe)
    └─ Core/                        namespace "core"
       ├─ Blocks/*.json             one file per block, plus roles.json (which block does which engine job)
       ├─ Recipes/*.json            crafting recipes
+      ├─ Societies/*.json          what settlements live from (docs/societies.md)
       ├─ Text/<language>.json      UI texts (key to text), de is the default
       ├─ Textures/*.png            one PNG per texture (all must share one size)
       ├─ Sounds/*.wav, Music/*.ogg sound effects and music (loose files)
@@ -129,6 +131,7 @@ EdwinCraft.Core/                    graphics-free library
 ├─ Common/                         ChunkCoord, CoreAvailability, MathHelper
 ├─ Diagnostics/                   FrameMetrics, ChunkPipelineMetrics, FrameBenchmarkSummary, BenchmarkEvidence
 ├─ Player/                        IMovementInput, MovementSample, ScriptedMovementInput
+├─ Societies/                      settlements that live by themselves: SocietyRounds, Ledger, Economy, Leader, Trade (docs/societies.md)
 ├─ Jobs/                           JobScheduler, JobPriority, IJob, JobContext, ChunkLoadOrGenerateJob, MeshGenerateJob
 ├─ Settings/                       GameSettings
 ├─ PhysicsSystem/                  Physics, Raycaster, raycast results, AABB
@@ -810,6 +813,10 @@ One reason for both: crystal grows where plates collide, and it pushes rock upwa
 - **Halls.** A cavern file with `underIslands` is dug 270 to 330 blocks below sea level, about 90 blocks wide and 40 high. A way winds around it up to the ground, 800 to 1,200 blocks long, and crystals stand around its mouth. `CavernPlacement.Halls` lists them. They are found when a chunk nearby is made (under 40 ms each) and work across the seam of the map.
 - **Cost** on one core: about 20 microseconds more per chunk around an island, nothing measurable elsewhere.
 - **Not yet:** islands do not sink when their crystal is mined, the compass does not feel them, and the forests of giant trees have no roots deep into the earth.
+
+### 10.9 Settlements that live by themselves (`Societies`)
+
+Every settlement of a planet has a `Ledger` with its people, stores, tools, fields and buildings, and a leader who decides once a day what to do. `SocietyRounds` lets them all live in rounds of 25 seconds on the job scheduler, near the player or not. They act on each other only by letters, so the result is the same for any number of cores. V shows the settlement the player is in (`VillagePage`). Everything about it, the JSON files included, is in [docs/societies.md](docs/societies.md).
 
 ## 11. Tests and benchmarks
 

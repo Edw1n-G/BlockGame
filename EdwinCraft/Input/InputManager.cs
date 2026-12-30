@@ -40,7 +40,8 @@ public enum Actions
     ShowPlayers,
     ToggleInventory,
     ToggleGoals,
-    TogglePlaces
+    TogglePlaces,
+    ToggleVillages
 }
 
 /// <summary>Maps keyboard and mouse input to semantic actions and registered callbacks.</summary>

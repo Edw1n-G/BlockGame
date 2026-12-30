@@ -46,6 +46,9 @@ public sealed class SocietyRounds
     /// <summary>The last round all settlements have finished.</summary>
     public int Round { get { lock (_gate) return _round; } }
 
+    /// <summary>The round the time has come to; it may still be worked on.</summary>
+    public int Reached { get { lock (_gate) return _round + _due; } }
+
     /// <summary>Whether a round is being worked on.</summary>
     public bool Busy { get { lock (_gate) return _jobsLeft > 0; } }
 
@@ -150,6 +153,15 @@ public sealed class SocietyRounds
             }
             lock (place.Gate) place.Outbox.Clear();
         }
+    }
+
+    /// <summary>The letters on their way now, in no settlement's ledger. May be asked from any thread.</summary>
+    public IReadOnlyList<Letter> UnderWay()
+    {
+        var letters = new List<Letter>();
+        foreach (var place in Settlements)
+            lock (place.Gate) letters.AddRange(place.Inbox);
+        return letters;
     }
 
     /// <summary>Hands over the settlements between two changes, for saving; <paramref name="save"/> gets the round they are in or on the way to.</summary>

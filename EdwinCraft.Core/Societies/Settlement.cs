@@ -40,12 +40,19 @@ public enum LetterKind { Caravan, Return }
 /// <param name="Cargo">By good.</param>
 /// <param name="People">Those who travel with it.</param>
 /// <param name="News">The place it comes from, when it left.</param>
-public sealed record Letter(LetterKind Kind, int From, int To, int Arrives, int Travel, float[] Cargo, float People, Report News);
+public sealed record Letter(LetterKind Kind, int From, int To, int Arrives, int Travel, float[] Cargo, float People, Report News)
+{
+    /// <summary>Where those who travel with it live, and where they trade.</summary>
+    public int Home => Kind == LetterKind.Caravan ? From : To;
+    public int Goal => Kind == LetterKind.Caravan ? To : From;
+    /// <summary>The round in which it left.</summary>
+    public int Left => Arrives - Travel;
+}
 
-public enum DeedKind { Built, FirstTrade, Hunger, Grown, NewTools, Helped }
+public enum DeedKind { Built, FirstTrade, Hunger, Grown, NewTools, Helped, Robbed }
 
 /// <summary>Something worth telling about a settlement.</summary>
-/// <param name="What">The number of the building, neighbour or quality of tools it is about; the people for <see cref="DeedKind.Grown"/>, the good for <see cref="DeedKind.Helped"/>.</param>
+/// <param name="What">The number of the building, neighbour or quality of tools it is about (the neighbour a caravan was robbed on the way to or from for <see cref="DeedKind.Robbed"/>); the people for <see cref="DeedKind.Grown"/>, the good for <see cref="DeedKind.Helped"/>.</param>
 public readonly record struct Deed(int Round, DeedKind Kind, int What);
 
 /// <summary>A settlement at one moment, for showing it while it lives on.</summary>

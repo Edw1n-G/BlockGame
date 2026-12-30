@@ -85,6 +85,9 @@ public sealed class Villages : IGameFeature
 
     public SocietyRounds Rounds { get; }
 
+    /// <summary>The time in rounds, with the part of the one that runs.</summary>
+    public double Now => Rounds.Reached + _seconds / SocietyRounds.RoundSeconds;
+
     /// <param name="file">Where they are saved; null for nowhere.</param>
     private Villages(GameWorld game, SocietyRounds rounds, SettlementBuildings? buildings, Visits visits, string? file)
     {

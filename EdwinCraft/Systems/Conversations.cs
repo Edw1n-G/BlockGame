@@ -25,6 +25,7 @@ public sealed class Conversations : IGameFeature
             () => (long)(game.Clock.WeatherSeconds / game.Clock.DayLengthSeconds), game.SaveFolder)
         {
             ForecastHere = () => game.Weather.Next(game.Player.Camera.Position, ForeseenSeconds),
+            JourneyOf = entity => game.Find<Traders>()?.JourneyOf(entity),
             VillageOf = entity => game.Find<Villages>() is not { } villages || villages.WhoIs(entity) is not { } who ? null : new(who, villages.Rounds.Rules, () =>
             {
                 // Else the page would lead back to the pause menu, as the conversation is over.
@@ -48,6 +49,9 @@ public sealed class Conversations : IGameFeature
 
     /// <summary>Asked about everyone the player talks to; null for those without a settlement.</summary>
     public Func<Entity, Village?>? VillageOf { get; init; }
+
+    /// <summary>What travellers say of their journey before anything else; null for all others.</summary>
+    public Func<Entity, string?>? JourneyOf { get; init; }
 
     public bool HasMenu => Open != null;
 
@@ -106,7 +110,7 @@ public sealed class Conversations : IGameFeature
         var village = VillageOf?.Invoke(entity);
         bool unwelcome = village != null && Dealings.StandingOf(village.Who.Home.Esteem) == Standing.Unwelcome;
         var trades = entity.Health < Npc.MaxHealth || unwelcome ? [] : Resolve(model.Npc.Trades);
-        Open = new ConversationView(UiText.T(SmallTalk.NameKey(model.Name)), Next(), trades, () => Open = Open! with { Line = Next() }, unwelcome ? null : ErrandOf(entity),
+        Open = new ConversationView(UiText.T(SmallTalk.NameKey(model.Name)), JourneyOf?.Invoke(entity) ?? Next(), trades, () => Open = Open! with { Line = Next() }, unwelcome ? null : ErrandOf(entity),
             village == null ? null : new HomeView(HomeTexts.About(village.Who, village.Rules), () =>
             {
                 Close();

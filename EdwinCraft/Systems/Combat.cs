@@ -23,7 +23,11 @@ public sealed class Combat : IAimTarget, IGameFeature
         return new Combat(game.Player, game.Characters, () => game.Multiplayer, game.PlaySound)
         {
             UseOf = entity => game.Find<Conversations>()?.UseOf(entity) ?? feeding.UseOf(entity),
-            Hurt = entity => game.Find<Villages>()?.Hurt(entity)
+            Hurt = entity =>
+            {
+                game.Find<Villages>()?.Hurt(entity);
+                game.Find<Traders>()?.Hurt(entity);
+            }
         };
     }
 

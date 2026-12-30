@@ -42,16 +42,17 @@ public enum LetterKind { Caravan, Return }
 /// <param name="News">The place it comes from, when it left.</param>
 public sealed record Letter(LetterKind Kind, int From, int To, int Arrives, int Travel, float[] Cargo, float People, Report News);
 
-public enum DeedKind { Built, FirstTrade, Hunger, Grown, NewTools }
+public enum DeedKind { Built, FirstTrade, Hunger, Grown, NewTools, Helped }
 
 /// <summary>Something worth telling about a settlement.</summary>
-/// <param name="What">The number of the building, neighbour or quality of tools it is about; the people for <see cref="DeedKind.Grown"/>.</param>
+/// <param name="What">The number of the building, neighbour or quality of tools it is about; the people for <see cref="DeedKind.Grown"/>, the good for <see cref="DeedKind.Helped"/>.</param>
 public readonly record struct Deed(int Round, DeedKind Kind, int What);
 
 /// <summary>A settlement at one moment, for showing it while it lives on.</summary>
 /// <param name="Beliefs">By neighbour.</param>
 /// <param name="Deeds">Oldest first.</param>
-public sealed record SettlementView(int Round, Ledger Ledger, IReadOnlyList<Belief> Beliefs, IReadOnlyList<Deed> Deeds, bool Hungry);
+/// <param name="Esteem">What they think of the player, -1..1.</param>
+public sealed record SettlementView(int Round, Ledger Ledger, IReadOnlyList<Belief> Beliefs, IReadOnlyList<Deed> Deeds, bool Hungry, IReadOnlyList<Order> Orders, float Esteem);
 
 /// <summary>One city, town, village or outpost of the planet: where it is, who leads it, and its <see cref="Ledger"/>.</summary>
 public sealed class Settlement(int index, PlaceKind kind, int x, int z, string name, Land land, Personality leader, Neighbour[] neighbours, Ledger ledger)
@@ -83,6 +84,9 @@ public sealed class Settlement(int index, PlaceKind kind, int x, int z, string n
     /// <summary>The most people it had when that was last told, and whether they are hungry.</summary>
     internal float ToldPeople { get; set; } = ledger.People;
     internal bool Hungry { get; set; }
+    /// <summary>What it asks players for, and what it thinks of the one of this world, -1..1 (<see cref="Dealings"/>).</summary>
+    internal List<Order> Orders { get; } = [];
+    public float Esteem { get; internal set; }
 
     internal const int MaxDeeds = 24;
 
@@ -99,7 +103,7 @@ public sealed class Settlement(int index, PlaceKind kind, int x, int z, string n
         lock (Gate)
         {
             copy.CopyFrom(Ledger);
-            return new SettlementView(Round, copy, [.. Beliefs], [.. Deeds], Hungry);
+            return new SettlementView(Round, copy, [.. Beliefs], [.. Deeds], Hungry, [.. Orders], Esteem);
         }
     }
 

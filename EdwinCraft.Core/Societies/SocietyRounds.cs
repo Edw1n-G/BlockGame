@@ -27,6 +27,8 @@ public sealed class SocietyRounds
     private int _round, _due, _jobsLeft;
 
     public SocietyRules Rules => _rules;
+    /// <summary>Gifts and orders of players.</summary>
+    public Dealings Dealings { get; }
     public IReadOnlyList<Settlement> Settlements { get; }
 
     /// <param name="round">The round all settlements have finished; those that are behind catch up with it first.</param>
@@ -36,6 +38,7 @@ public sealed class SocietyRounds
         (_rules, Settlements, _round, _enqueue) = (rules, settlements, round, enqueue);
         _economy = new(rules);
         _trade = new(rules);
+        Dealings = new(rules, _trade);
         // Saved in the middle of a round: the letters of that round have not been delivered.
         if (settlements.Any(place => place.Round != round || place.Outbox.Count > 0)) (_round, _due) = (round - 1, 1);
     }
@@ -78,7 +81,7 @@ public sealed class SocietyRounds
 
     private void Advance(int first, int round)
     {
-        if (!_leaders.TryTake(out var leader)) leader = new(_rules, _economy, _trade);
+        if (!_leaders.TryTake(out var leader)) leader = new(_rules, _economy, _trade, Dealings);
         for (int i = first; i < Math.Min(first + PlacesPerJob, Settlements.Count); i++)
         {
             var place = Settlements[i];

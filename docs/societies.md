@@ -2,7 +2,7 @@
 
 On worlds with a planet, every city, town, village and outpost has people who eat, work, build and trade, whether a player is there or not. This file explains how that works, how to change it with JSON alone, and how to extend the code. The code is in `EdwinCraft.Core/Societies`, the game part is `EdwinCraft/Systems/Villages.cs` and `VillagePage`.
 
-State: people, work, stores, tools, fields, leaders, trade, the village page, and buildings that go up in the world. Not built yet: people at work, gifts and orders of players, visible caravans, war, new settlements, servers (they have no planet).
+State: people, work, stores, tools, fields, leaders, trade, the village page, buildings that go up in the world, people at work, and gifts and orders of players. Not built yet: visible caravans, war, new settlements, servers (they have no planet).
 
 ## How it works
 
@@ -29,13 +29,26 @@ The ledger only counts buildings. `SettlementBuildings` gives those built since 
 - **Coming back.** `Visits` remembers how a player left each settlement. After half a day or more away a line on the screen tells what is new, and the village page keeps it.
 - `settlement_buildings.bin` (`BuildingStore`) holds the places and the visits. If it is lost, everything gets a place again.
 
+## Players
+
+`Dealings` is everything that passes between a settlement and the player. It works on the ledger at once, under the lock of the settlement, so the village page shows the result right away.
+
+- **Goods and items.** A good lists the `items` that count as it, and how much of it each is; `perFood` adds everything edible, also of mods. `paysWith` is the item players are paid with.
+- **Gifts** go into the store as far as there is room. On the village page (key V, or the button when talking to someone who lives there) the player gives what they carry.
+- **Orders.** Once a day, after building and trading, a leader asks for up to two goods of which there is less than 90 % of the need, if there is another good to pay with. The payment is taken out of the ledger at once and kept in the order, so it is always there. Parts are paid as they come. After five days what is left goes back to the store. A good that is missing is paid with up to 2.5 times its worth; a caravan may get more.
+- **Esteem** (`Settlement.Esteem`, -1 to 1) grows with gifts and more with orders, by what they are worth to the settlement and per head, and falls with every hit on someone who lives there. `Standing` names the steps. Who is liked is paid more; who is not welcome gets no trades and favours until they make up for it.
+
+## People at work
+
+The people one meets do what the ledger says. `Occupations.JobOf` gives each house a job by its seed, in the shares of the ledger, so about 40 % (children and old people) have none. `WorkPlaces` finds the place for it: before a field, a workshop or the building site, at a tree nearby, or outside the village for hunters, stonecutters and miners. Smiths without a visible workshop work before their house, and builders stay at home when nothing is being built that one can see. `VillageLife` sends them there in the morning with the best tool the settlement has in their hand. What they do is only shown: they fell no trees and dig no holes, the ledger counts the work.
+
 ## Files
 
-`Content/<Namespace>/Societies/*.json`. All files together make one set, so a mod adds a file with only what is new. Texts are `society.<kind>.<id>`, for example `society.good.food`.
+`Content/<Namespace>/Societies/*.json`. All files together make one set, so a mod adds a file with only what is new. Texts are `society.<kind>.<id>`, for example `society.good.food`. A job has two: `society.job.<id>` for all who do it and `society.who.<id>` for what one of them does.
 
 | List | Properties |
 | --- | --- |
-| `goods` | `id`, `need` and `needPerPerson` (what a leader wants in the store), `worth` in trade, `room` (share of the store, usual 1). `food` must exist |
+| `goods` | `id`, `need` and `needPerPerson` (what a leader wants in the store), `worth` in trade, `room` (share of the store, usual 1), `items` (block or item to amount), `perFood` (amount per point of `food` of everything edible), `paysWith` (one of the items). `food` must exist |
 | `jobs` | `id`, `at` (`fields`, `forest`, `wild`, `rock`, `ore`, `workshop`, `site`), `gives` a good, `perDay` with bare hands on a good place, `tool` (kind), `usual` share of the workers |
 | `tools` | qualities, worst first: `id`, `cost`, `effort`, `items` (kind to block; speed and uses come from there) |
 | `crops` | `id`, `seed` (block; growing time and harvest come from its plant), `food` per harvested piece in days of one person, `habitat` as for wild plants (see [trees.md](trees.md)) |

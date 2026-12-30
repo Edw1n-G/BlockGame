@@ -55,13 +55,13 @@ public sealed class CarriedBlockPass(Gpu gpu, IReadOnlyList<CharacterDraw> chara
     internal static Matrix4x4 InHand(in CharacterDraw c, Vector3 palm, BlockRegistry blocks, Vector3 viewer)
     {
         var feet = WorldWrap.NearestImage(c.Feet, viewer) - viewer;
-        int forearm = c.Model.PartIndex(FirstPersonArm.LowerPart);
+        int arm = FirstPersonArm.HandPartOf(c.Model);
         return Shaped(blocks, c.Held) * Matrix4x4.CreateScale(Size / c.Model.Scale)
-            // Level while the forearm is held up.
+            // Level while the arm is held up.
             * Matrix4x4.CreateRotationX(CharacterAnimator.HoldAngle)
-            // In the forearm's space the arm hangs down: the block sits before the palm.
+            // In that space the arm hangs down: the block sits before the palm.
             * Matrix4x4.CreateTranslation(palm + new Vector3(0, -0.35f, 0.45f) * Size / c.Model.Scale)
-            * c.Pose[forearm] * CharacterRenderer.Placement(c, feet);
+            * c.Pose[arm] * CharacterRenderer.Placement(c, feet);
     }
 
     public void Dispose() => _painter.Dispose();

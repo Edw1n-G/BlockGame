@@ -10,12 +10,17 @@ namespace EdwinCraft.Graphics.UI.Pages;
 /// <param name="Trades">What they give (output) and want for it (inputs).</param>
 /// <param name="GoOn">Makes them say something else.</param>
 /// <param name="Errand">What they ask for today; null for nothing.</param>
-public sealed record ConversationView(string Name, string Line, IReadOnlyList<Recipe> Trades, Action GoOn, ErrandView? Errand = null);
+/// <param name="Home">The settlement they live in; null for none.</param>
+public sealed record ConversationView(string Name, string Line, IReadOnlyList<Recipe> Trades, Action GoOn, ErrandView? Errand = null, HomeView? Home = null);
 
 /// <summary>A favour someone asks for.</summary>
 /// <param name="Deal">What they want (inputs) and give (output).</param>
 /// <param name="Done">Tells them that they got it.</param>
 public sealed record ErrandView(string Line, Recipe Deal, Action Done);
+
+/// <param name="About">Who they are there and what people think of the player.</param>
+/// <param name="Show">Opens its page, where one can bring things.</param>
+public sealed record HomeView(string About, Action Show);
 
 /// <summary>What someone says and trades.</summary>
 internal sealed class ConversationMenu(HudState hud, BlockRegistry registry, HotbarIcons icons, KeyBindings bindings) : IUiElement
@@ -33,8 +38,10 @@ internal sealed class ConversationMenu(HudState hud, BlockRegistry registry, Hot
                 {
                     menu.SetWidth(Width);
                     menu.Heading(talk.Name);
+                    if (talk.Home is { } home) menu.ColoredLabel(UiTheme.WeakText, home.About);
                     menu.Label(talk.Line);
                     if (menu.Button(T("talk.go_on")).Clicked) talk.GoOn();
+                    if (talk.Home is { } village && menu.Button(T("talk.village")).Clicked) village.Show();
                     menu.Separator();
                     if (talk.Errand is { } errand)
                     {

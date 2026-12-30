@@ -3,6 +3,7 @@ using EdwinCraft.Core.Characters;
 using EdwinCraft.Core.Content;
 using EdwinCraft.Core.Entities;
 using EdwinCraft.Core.Player;
+using EdwinCraft.Core.Societies;
 using EdwinCraft.Core.Terrain.Planet;
 using EdwinCraft.Graphics.UI;
 using EdwinCraft.Graphics.UI.Pages;
@@ -23,7 +24,13 @@ public sealed class Conversations : IGameFeature
         var conversations = new Conversations(game.Registry, () => game.IsNight, () => game.IsRaining,
             () => (long)(game.Clock.WeatherSeconds / game.Clock.DayLengthSeconds), game.SaveFolder)
         {
-            ForecastHere = () => game.Weather.Next(game.Player.Camera.Position, ForeseenSeconds)
+            ForecastHere = () => game.Weather.Next(game.Player.Camera.Position, ForeseenSeconds),
+            VillageOf = entity => game.Find<Villages>() is not { } villages || villages.WhoIs(entity) is not { } who ? null : new(who, villages.Rounds.Rules, () =>
+            {
+                // Else the page would lead back to the pause menu, as the conversation is over.
+                game.Host.Resume();
+                villages.Open();
+            })
         };
         conversations.Opened += game.Host.Pause;
         return conversations;
@@ -34,6 +41,13 @@ public sealed class Conversations : IGameFeature
 
     /// <summary>The next rain where the player is; residents speak of it.</summary>
     public Func<Forecast?>? ForecastHere { get; init; }
+
+    /// <param name="Who">What they are in their settlement.</param>
+    /// <param name="Show">Opens the page where one brings things.</param>
+    public sealed record Village(Villager Who, SocietyRules Rules, Action Show);
+
+    /// <summary>Asked about everyone the player talks to; null for those without a settlement.</summary>
+    public Func<Entity, Village?>? VillageOf { get; init; }
 
     public bool HasMenu => Open != null;
 
@@ -89,8 +103,15 @@ public sealed class Conversations : IGameFeature
     private void Start(Entity entity)
     {
         var model = entity.Animator.Model;
-        var trades = entity.Health < Npc.MaxHealth ? [] : Resolve(model.Npc.Trades);
-        Open = new ConversationView(UiText.T(SmallTalk.NameKey(model.Name)), Next(), trades, () => Open = Open! with { Line = Next() }, ErrandOf(entity));
+        var village = VillageOf?.Invoke(entity);
+        bool unwelcome = village != null && Dealings.StandingOf(village.Who.Home.Esteem) == Standing.Unwelcome;
+        var trades = entity.Health < Npc.MaxHealth || unwelcome ? [] : Resolve(model.Npc.Trades);
+        Open = new ConversationView(UiText.T(SmallTalk.NameKey(model.Name)), Next(), trades, () => Open = Open! with { Line = Next() }, unwelcome ? null : ErrandOf(entity),
+            village == null ? null : new HomeView(HomeTexts.About(village.Who, village.Rules), () =>
+            {
+                Close();
+                village.Show();
+            }));
         Opened?.Invoke();
 
         string Next()

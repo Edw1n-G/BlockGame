@@ -136,11 +136,12 @@ public class Game : IStates, IGameHost
         // Frame benchmarks must not read or write saved worlds.
         if (!benchmark) settings.SaveDirectory ??= GameSettings.DefaultSaveDirectory;
         // A saved world reopens with the map size, wrap-around and generation toggles it was created with (world.json).
-        WorldManifest? savedWorld = settings.SaveDirectory is { } saveRoot
+        // A server has said what its world is; a file from an earlier visit does not change that.
+        WorldManifest? savedWorld = _join == null && settings.SaveDirectory is { } saveRoot
             ? WorldManifest.TryLoad(ChunkStore.WorldDirectory(saveRoot, settings.Seed, settings.Worldtype))
             : null;
         // Its terrain near the border depends on the size, so an old world without the file keeps the size it had.
-        if (savedWorld is null && settings.MapSize == GameSettings.DefaultMapSize && settings.SaveDirectory is { } root &&
+        if (_join == null && savedWorld is null && settings.MapSize == GameSettings.DefaultMapSize && settings.SaveDirectory is { } root &&
             Directory.Exists(ChunkStore.WorldDirectory(root, settings.Seed, settings.Worldtype)))
             settings.SetMapSize(GameSettings.LegacyMapSize);
         // New worlds have hunger, whatever the world played last had.

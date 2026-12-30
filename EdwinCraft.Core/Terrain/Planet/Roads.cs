@@ -5,7 +5,7 @@ namespace EdwinCraft.Core.Terrain.Planet;
 /// </summary>
 internal sealed class Roads(PlanetSurface surface)
 {
-    private const float LongestRoad = 3200;
+    private const float LongestRoad = 3200, LongestLink = 6000;
     /// <summary>Mountains are ground this high that also stands out above what is around it.</summary>
     private const float MountainHeight = 130, AboveSurroundings = 35;
     private const int MostOutposts = 16;
@@ -15,7 +15,10 @@ internal sealed class Roads(PlanetSurface surface)
 
     private readonly PlanetGrid _grid = surface.Grid;
 
-    /// <summary>Connects every city and town with its nearest neighbours; roads already there are used again.</summary>
+    /// <summary>
+    /// Connects every city and town with its nearest neighbours; roads already there are used again. Groups that have no road
+    /// to each other then get one, where they stand on the same land.
+    /// </summary>
     public List<PlanetRoad> Connect(IReadOnlyList<PlanetPlace> places, CancellationToken cancel)
     {
         var ends = places.Where(p => p.Kind is PlaceKind.City or PlaceKind.Town).Select(p => p.Point).ToArray();
@@ -25,19 +28,49 @@ internal sealed class Roads(PlanetSurface surface)
         var roads = new List<PlanetRoad>();
         var built = new bool[_grid.Count];
         var search = new Search(_grid.Count);
+        var leader = ends.ToDictionary(p => p);
+        int Leader(int point) => leader[point] == point ? point : leader[point] = Leader(leader[point]);
         foreach (var (from, to) in pairs)
+            if (_grid.Distance(from, to) <= LongestRoad) Build(from, to);
+        int[] land = Lands();
+        foreach (var (from, to) in ends.SelectMany(a => ends.Where(b => b > a && land[a] == land[b]).Select(b => (From: a, To: b)))
+                     .OrderBy(pair => _grid.Distance(pair.From, pair.To)).ThenBy(pair => pair).ToArray())
+            if (Leader(from) != Leader(to) && _grid.Distance(from, to) <= LongestLink) Build(from, to);
+        return roads;
+
+        void Build(int from, int to)
         {
             cancel.ThrowIfCancellationRequested();
-            float distance = _grid.Distance(from, to);
-            if (distance > LongestRoad) continue;
             // No step costs less than 0.35 of its length, so this never misses the best way.
-            search.Run(from, distance * 7, p => p == to, (p, d, next) => RoadCost(p, d, next, built), Next, p => _grid.Distance(p, to) * 0.35f);
-            if (search.Found is not { } end) continue;
+            search.Run(from, _grid.Distance(from, to) * 7, p => p == to, (p, d, next) => RoadCost(p, d, next, built), Next, p => _grid.Distance(p, to) * 0.35f);
+            if (search.Found is not { } end) return;
             var way = search.WayTo(end);
             foreach (int point in way) built[point] = true;
             roads.Add(new PlanetRoad(false, way));
+            leader[Leader(from)] = Leader(to);
         }
-        return roads;
+    }
+
+    // Which land each point belongs to, from 1: what one can reach without crossing a sea or lake.
+    private int[] Lands()
+    {
+        var land = new int[_grid.Count];
+        var front = new Queue<int>();
+        for (int start = 0, lands = 0; start < land.Length; start++)
+        {
+            if (land[start] != 0 || surface.Sea[start] || surface.IsLake(start)) continue;
+            land[start] = ++lands;
+            front.Enqueue(start);
+            while (front.TryDequeue(out int point))
+                for (int d = 0; d < 8; d++)
+                {
+                    int next = _grid.Next(point, d);
+                    if (land[next] != 0 || surface.Sea[next] || surface.IsLake(next)) continue;
+                    land[next] = land[start];
+                    front.Enqueue(next);
+                }
+        }
+        return land;
     }
 
     /// <summary>A narrow path from every village to the nearest road, town or joined village, if one is near.</summary>

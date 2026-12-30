@@ -4,7 +4,7 @@
     "tag:block",
     "tag:mineable_shovel",
     "tag:dirt",
-    "tag:grass"
+    "tag:grass", "tag:loose"
   ],
   "properties": {
     "hardness": 0.5,

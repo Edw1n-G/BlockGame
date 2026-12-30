@@ -200,5 +200,32 @@ public sealed class SlabTests : IDisposable
         Assert.DoesNotContain((9, 1, 8, 4, 1), faces);
     }
 
+    [Fact]
+    public void HalvesOfEarthGiveWayToWhatIsBuilt_AndGoWithTheGround()
+    {
+        var registry = _session.BlockRegistry;
+        ushort grass = registry.GetRoleBlock(BlockRoles.Grass);
+        var half = Enumerable.Range(1, registry.BlockCount - 1).Select(id => registry.SlabOf((ushort)id)).First(s => s is { } slab && slab.Full == grass)!.Value;
+        Assert.True(registry.HasTag(half.Bottom, BlockRules.LooseTag));
+
+        // A wall takes its place, aimed at from above or from the side, instead of standing half a block above the ground.
+        Set(8, 0, 8, grass);
+        Set(8, 1, 8, half.Bottom);
+        Assert.Equal((8, 1, 8, _stone), _rules.PlacementAt(Ray(new(8.5f, 4, 8.5f), new(8.5f, 0, 8.5f)), _stone));
+        Set(9, 1, 8, _stone);
+        Assert.Equal((8, 1, 8, _stone), _rules.PlacementAt(Ray(new(7.5f, 1.8f, 8.5f), new(9.5f, 1.8f, 8.5f)), _stone));
+        // Another half still makes the whole block.
+        Assert.Equal((8, 1, 8, grass), _rules.PlacementAt(Ray(new(8.5f, 4, 8.5f), new(8.5f, 0, 8.5f)), half.Bottom));
+        // Half a block of stone was laid by somebody and stays.
+        Set(5, 1, 5, _slab.Bottom);
+        Assert.Equal((5, 2, 5, _stone), _rules.PlacementAt(Ray(new(5.5f, 4, 5.5f), new(5.5f, 0, 5.5f)), _stone));
+
+        Assert.Contains(_rules.Yield(8, 0, 8), item => item.Block == half.Bottom);
+        _rules.Break(8, 0, 8);
+        Assert.Equal(0, At(8, 1, 8));
+        _rules.Break(5, 0, 5);
+        Assert.Equal(_slab.Bottom, At(5, 1, 5));
+    }
+
     public void Dispose() => _session.Dispose();
 }

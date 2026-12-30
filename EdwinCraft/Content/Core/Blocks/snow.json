@@ -3,7 +3,7 @@
   "tags": [
     "tag:block",
     "tag:mineable_shovel",
-    "tag:snow"
+    "tag:snow", "tag:loose"
   ],
   "properties": {
     "hardness": 0.5,

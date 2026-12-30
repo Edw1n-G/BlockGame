@@ -18,8 +18,8 @@ public sealed record StructureSite(Structure Structure, int X, int FloorY, int Z
     public int MinY => Math.Min(FloorY, GroundY - Foundation);
     /// <summary>Blocks below the floor that are filled where the ground is lower.</summary>
     public int Foundation => StructurePlacement.FoundationDepth + Structure.Definition.Slope;
-    /// <summary>Highest block it may change.</summary>
-    public int MaxY => FloorY + Structure.Definition.SizeY - 1;
+    /// <summary>Highest block it may change: its own, or the ground that is dug away above a low one, which would hang over it.</summary>
+    public int MaxY => Math.Max(FloorY + Structure.Definition.SizeY - 1, GroundY + StructurePlacement.MaxCut + Structure.Definition.Slope);
 
     /// <summary>Whether a box of blocks (last ones included) meets the building.</summary>
     public bool Meets(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) =>
@@ -52,9 +52,10 @@ public sealed record StructureSite(Structure Structure, int X, int FloorY, int Z
         }
     }
 
-    /// <summary>Block at a position inside the footprint, counted from the lowest corner: -1 leaves the terrain.</summary>
+    /// <summary>Block at a position inside the footprint, counted from the lowest corner: -1 leaves the terrain. Above the highest layer there is air.</summary>
     public int At(int x, int y, int z)
     {
+        if (y >= Structure.Definition.SizeY) return 0;
         int id = Whole(x, y, z);
         if (Structure.Definition.Decay == 0 || y == 0 || id <= 0) return id;
         // What a ruin's column carries falls with it: above a window or the cut-off top nothing hangs in the air.
@@ -122,7 +123,7 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
     /// <summary>Blocks below the floor that are filled where the ground is lower, without the building's slope.</summary>
     public const int FoundationDepth = 5;
     /// <summary>How far the ground may rise above the floor behind or beside the front.</summary>
-    private const int MaxCut = 4;
+    internal const int MaxCut = 4;
     /// <summary>Blocks in front of the door that must be open ground too, not a wall of earth.</summary>
     private const int Yard = 3;
     // The step of the search for ground: thinner layers go unnoticed.
@@ -403,7 +404,10 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
             bool fits = true;
             for (int along = 1; along < front - 1 && fits; along++)
                 for (int away = 1; away <= Yard && fits; away++)
-                    fits = HeightAt(turned.Front(along, away)) is { } y && y <= floor + 1;
+                {
+                    var place = turned.Front(along, away);
+                    fits = HeightAt(place) is { } y && y <= floor + 1 && y >= terrain.WaterAt(WorldWrap.Block(site.X + place.X), WorldWrap.Block(site.Z + place.Z));
+                }
             // Rock may hang over the way in.
             for (int away = 1; away <= Yard && fits; away++)
                 fits = !HangsOver(turned.Front(front / 2, away));

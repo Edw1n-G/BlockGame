@@ -1,5 +1,6 @@
 using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Settings;
+using EdwinCraft.Core.Terrain.Planet;
 using EdwinCraft.Networking;
 using EdwinCraft.Systems;
 using Egui;
@@ -23,6 +24,8 @@ internal sealed class JoinPage(GameSettings settings, Action<PendingJoin> play) 
     private ClientIdentity? _identity;
     private string? _joinMessage;
     private Rejoin? _rejoin;
+    // The file of the server's planet, when it was here already.
+    private byte[]? _knownPlanet;
 
     private static double Now => System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
 
@@ -60,10 +63,19 @@ internal sealed class JoinPage(GameSettings settings, Action<PendingJoin> play) 
         {
             case ClientState.Synchronizing or ClientState.Playing:
                 // Welcomed: generate the server's world and hand the connection to the game.
-                var restore = settings.Clone();
-                PendingJoin.ApplyWorld(settings, client.Welcome!.World, _serverText.Trim());
+                var world = client.Welcome!.World;
                 _joining = null;
-                play(new PendingJoin(client, _serverText.Trim(), restore));
+                PlanetAtlas? planet = null;
+                if (world.Planet is { } offer && (planet = ReadPlanet(client, offer)) == null)
+                {
+                    _joinMessage = T("menu.join.planet_unknown");
+                    _rejoin = null;
+                    client.Dispose();
+                    break;
+                }
+                var restore = settings.Clone();
+                PendingJoin.ApplyWorld(settings, world, _serverText.Trim());
+                play(new PendingJoin(client, _serverText.Trim(), restore, planet));
                 break;
             case ClientState.Failed or ClientState.Disconnected:
                 // While trying again the reason of the loss stays; a server that says no is an answer.
@@ -77,6 +89,17 @@ internal sealed class JoinPage(GameSettings settings, Action<PendingJoin> play) 
                 _joining = null;
                 break;
         }
+    }
+
+    // The planet that just came, or the one from an earlier visit; null when this game cannot read it.
+    private PlanetAtlas? ReadPlanet(NetworkClient client, PlanetOffer offer)
+    {
+        string server = _serverText.Trim();
+        if (client.Planet is { } fetched) PendingJoin.Planets.Keep(server, offer, fetched);
+        if ((client.Planet ?? _knownPlanet) is not { } file) return null;
+        _knownPlanet = null;
+        try { return PlanetFile.Read(new MemoryStream(file), client.Welcome!.World.Seed, PlanetBuilder.DefaultSize, PlanetBuilder.DefaultPeriod); }
+        catch (Exception e) when (e is InvalidDataException or IOException) { return null; }
     }
 
     // The rejections a player can do something about get their own text.
@@ -135,7 +158,10 @@ internal sealed class JoinPage(GameSettings settings, Action<PendingJoin> play) 
         registry.InitializeHeadless();
         var options = new NetworkOptions();
         var client = new NetworkClient(new LiteNetTransport(options), options,
-            BlockManifest.From(registry).Fingerprint, identity: _identity, mods: EdwinCraft.Core.Content.ContentFolders.Mods.SharedMods);
+            BlockManifest.From(registry).Fingerprint, identity: _identity, mods: EdwinCraft.Core.Content.ContentFolders.Mods.SharedMods)
+        {
+            HasPlanet = offer => (_knownPlanet = PendingJoin.Planets.Find(text, offer)) != null
+        };
         try
         {
             client.Connect(host, port, _playerName.Trim());
@@ -167,7 +193,8 @@ internal sealed class JoinPage(GameSettings settings, Action<PendingJoin> play) 
         ui.AddSpace(8);
         if (_joining != null || _rejoin != null)
         {
-            ui.Label(T(_rejoin != null ? "menu.join.again" : "menu.join.connecting", _serverText.Trim()));
+            ui.Label(_joining is { State: ClientState.Downloading } fetching ? T("menu.join.planet", (int)(fetching.PlanetDone * 100))
+                : T(_rejoin != null ? "menu.join.again" : "menu.join.connecting", _serverText.Trim()));
             if (ui.Button(T("menu.join.cancel")).Clicked) Cancel();
         }
         else if (ui.Button(T("menu.join.button")).Clicked) Join();

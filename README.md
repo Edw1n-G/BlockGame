@@ -13,6 +13,7 @@ dotnet run --project EdwinCraft -c Release
 dotnet test --solution EdwinCraft.sln -c Release
 dotnet run --project EdwinCraft.Benchmarks -c Release -- cpu run --mode Smoke --output artifacts/smoke
 dotnet run --project EdwinCraft.Server -c Release -- --port 25570 --seed 1 --bots 2   # headless server (multiplayer groundwork)
+dotnet run --project EdwinCraft.Server -c Release -- --port 25570 --seed 7 --planet 1  # server with a whole planet
 ```
 
 Mods are folders with a `mod.json`; see [how to make one](docs/mods.md).

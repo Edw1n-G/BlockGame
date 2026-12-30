@@ -34,6 +34,9 @@ public static class WorldWrap
 
     private const int ChunkSize = 16;
 
+    /// <summary>Whether a chunk of a LOD level fits into the world; there are no coordinates for larger ones.</summary>
+    public static bool HasLevel(int lodLevel) => _config is not { } config || config.PeriodChunks >> lodLevel > 0;
+
     private sealed record Config(int PeriodChunks, int PeriodBlocks, int BlendBlocks);
     private static volatile Config? _config;
 

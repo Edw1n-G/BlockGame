@@ -27,8 +27,9 @@ public sealed record ProofPacket(byte[] PublicKey, byte[] Signature) : Packet
 }
 
 /// <summary>What a world is and the rules a session runs with, as the server sends them in <see cref="WelcomePacket"/>.</summary>
+/// <param name="Planet">The planet the ground follows, which a client fetches before it is ready; null for a world without one.</param>
 public sealed record WorldDescription(int Seed, string WorldGraph, int MapSize, bool WrapWorld, bool Trees, bool Caves, bool Biomes,
-    bool Water, int TickRate, float PlayerMoveSpeed);
+    bool Water, int TickRate, float PlayerMoveSpeed, PlanetOffer? Planet = null);
 
 /// <summary>
 /// Server → client: the handshake was accepted. <paramref name="ConnectionGeneration"/> tags every later message of this

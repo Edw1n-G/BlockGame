@@ -368,5 +368,7 @@ public sealed class NpcPopulation
         return null;
     }
 
-    private static float HorizontalDistance(Vector3 a, Vector3 b) => new Vector2(a.X - b.X, a.Z - b.Z).Length();
+    // Across the border of a wrap-around world, too.
+    private static float HorizontalDistance(Vector3 a, Vector3 b) => HorizontalLength(Common.WorldWrap.NearestImage(a, b) - b);
+    private static float HorizontalLength(Vector3 way) => new Vector2(way.X, way.Z).Length();
 }

@@ -318,6 +318,8 @@
   "menu.join.name_taken": "The name “{0}” already belongs to someone on this server. Please enter another one.",
   "menu.join.not_invited": "The server only lets in players who have been there before.",
   "menu.join.other_version": "Server and game have different versions: {0}",
+  "menu.join.planet": "The server sends its planet: {0} %",
+  "menu.join.planet_unknown": "The planet of this server is from another version of the game.",
   "menu.join.sent_away": "The server has removed you.",
   "menu.join.server": "Server (address:port)",
   "menu.join.stopped": "The server was shut down.",

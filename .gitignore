@@ -46,7 +46,8 @@ build_output.txt
 __pycache__/
 
 # Block edits saved by EdwinCraft.Server when started from the repository root
-server-edits-*.bin
+server-edits-*.bin*
+server-planet-*.bin*
 
 # Built from the sources of the example mods
 /docs/mods-examples/*/Code/

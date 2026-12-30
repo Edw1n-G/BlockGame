@@ -28,19 +28,24 @@ internal sealed class VillagePage : IUiPage
 
     private readonly SocietyRules _rules;
     private readonly IReadOnlyList<Settlement> _all;
+    private readonly SocietyRounds _rounds;
     private readonly Dealings _dealings;
     private readonly Settlement? _nearest;
     private readonly Visitor _visitor;
     private readonly BlockRegistry _registry;
     private readonly KeyBindings _bindings;
     private SettlementView? _here;
+    // The caravans of this settlement, soonest first.
+    private readonly Letter[] _caravans = [];
     private string? _thanks;
     private bool _toggled;
 
     public VillagePage(SocietyRounds rounds, Settlement? nearest, Visitor visitor, BlockRegistry registry, KeyBindings bindings)
     {
-        (_rules, _all, _dealings, _nearest, _visitor, _registry, _bindings) = (rounds.Rules, rounds.Settlements, rounds.Dealings, nearest, visitor, registry, bindings);
-        if (visitor.Inside) _here = nearest!.Look(_rules);
+        (_rounds, _rules, _all, _dealings, _nearest, _visitor, _registry, _bindings) = (rounds, rounds.Rules, rounds.Settlements, rounds.Dealings, nearest, visitor, registry, bindings);
+        if (!visitor.Inside) return;
+        _here = nearest!.Look(_rules);
+        _caravans = [.. rounds.UnderWay().Where(letter => letter.Home == nearest.Index).OrderBy(letter => letter.Arrives)];
     }
 
     public void Draw(Ui ui, Action close)
@@ -209,6 +214,7 @@ internal sealed class VillagePage : IUiPage
             list.Label(T("village.neighbour", _all[place.Neighbours[i].To].Name, MathF.Round(last.People), Ago(here.Round - last.Round)));
         }
         if (!any) list.ColoredLabel(UiTheme.WeakText, T("village.alone"));
+        foreach (var letter in _caravans) list.ColoredLabel(UiTheme.Accent, CaravanTexts.Expected(letter, _rounds, here.Round));
     }
 
     private void DrawDeeds(Ui list, Settlement place, SettlementView here)
@@ -224,10 +230,11 @@ internal sealed class VillagePage : IUiPage
                 DeedKind.Hunger => T("village.deed.hunger"),
                 DeedKind.Grown => T("village.deed.grown", deed.What),
                 DeedKind.Helped => T("village.deed.helped", Named("good", _rules.Goods[deed.What].Id)),
+                DeedKind.Robbed => T("village.deed.robbed", _all[place.Neighbours[deed.What].To].Name),
                 DeedKind.NewTools => T("village.deed.new_tools", Named("tool", _rules.Tools[deed.What].Id)),
                 _ => ""
             };
-            list.ColoredLabel(deed.Kind == DeedKind.Hunger ? UiTheme.Bad : UiTheme.Text, T("village.deed", Ago(here.Round - deed.Round), text));
+            list.ColoredLabel(deed.Kind is DeedKind.Hunger or DeedKind.Robbed ? UiTheme.Bad : UiTheme.Text, T("village.deed", Ago(here.Round - deed.Round), text));
         }
     }
 

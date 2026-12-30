@@ -1,8 +1,8 @@
 # Settlements that live by themselves
 
-On worlds with a planet, every city, town, village and outpost has people who eat, work, build and trade, whether a player is there or not. This file explains how that works, how to change it with JSON alone, and how to extend the code. The code is in `EdwinCraft.Core/Societies`, the game part is `EdwinCraft/Systems/Villages.cs` and `VillagePage`.
+On worlds with a planet, every city, town, village and outpost has people who eat, work, build and trade, whether a player is there or not. This file explains how that works, how to change it with JSON alone, and how to extend the code. The code is in `EdwinCraft.Core/Societies`, the game part is `EdwinCraft/Systems/Villages.cs`, `Traders.cs` and `VillagePage`.
 
-State: people, work, stores, tools, fields, leaders, trade, the village page, buildings that go up in the world, people at work, and gifts and orders of players. Not built yet: visible caravans, war, new settlements, servers (they have no planet).
+State: people, work, stores, tools, fields, leaders, trade, the village page, buildings that go up in the world, people at work, gifts and orders of players, and caravans one meets on the road. Not built yet: war, new settlements, servers (they have no planet).
 
 ## How it works
 
@@ -41,6 +41,18 @@ The ledger only counts buildings. `SettlementBuildings` gives those built since 
 ## People at work
 
 The people one meets do what the ledger says. `Occupations.JobOf` gives each house a job by its seed, in the shares of the ledger, so about 40 % (children and old people) have none. `WorkPlaces` finds the place for it: before a field, a workshop or the building site, at a tree nearby, or outside the village for hunters, stonecutters and miners. Smiths without a visible workshop work before their house, and builders stay at home when nothing is being built that one can see. `VillageLife` sends them there in the morning with the best tool the settlement has in their hand. What they do is only shown: they fell no trees and dig no holes, the ledger counts the work.
+
+## Caravans on the road
+
+A caravan is a letter; `Caravans` tells where on the road it is, and `CaravanPeople` lets two people walk there while a player is near. The ledger stays the truth: seen or not, a caravan arrives in the same round.
+
+- **The way.** `RoadNet` holds the roads and trails of the planet as a net. `SocietyFounding` finds the neighbours in it, and `RoadNet.Line` gives the shortest way between two settlements, bent like the road one sees. A letter that is half its time on the way is half the way along. Ways are only looked for when a caravan may be near, and then kept.
+- **The people.** They appear up to 60 blocks from the player and walk after a spot that moves on ahead of them (`Npc.Journey`). Who was held up hurries; who falls more than 24 blocks behind is taken along. They carry the most valuable goods of the cargo in their hands (`paysWith`). At the goal they turn round with what they got; back home they become people like all others there.
+- **Talking.** They first say where they come from, where they go and what they carry. The village page lists the caravans of the settlement and when they arrive.
+- **Going along.** Who stays within 24 blocks for half the way, and at least two minutes, is thanked at the end of it with some esteem.
+- **Robbing.** Each hit costs esteem in the caravan's home. A carrier who is knocked out drops their share of the cargo, half of it each, as items; only that much is missing when the caravan arrives (`Dealings.Rob`). It costs much esteem and stands among what happened there.
+
+Nobody but the player attacks caravans yet.
 
 ## Files
 

@@ -1,7 +1,11 @@
 using System.Numerics;
+using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Jobs;
 using EdwinCraft.Core.Societies;
+using EdwinCraft.Core.Terrain.Planet;
+using EdwinCraft.Core.Terrain.Structures;
+using EdwinCraft.Core.Vegetation;
 using EdwinCraft.Graphics.UI.Pages;
 using EdwinCraft.Input;
 
@@ -9,7 +13,8 @@ namespace EdwinCraft.Systems;
 
 /// <summary>
 /// Lets the settlements of a planet live (<see cref="SocietyRounds"/>) while the world runs: a round for every
-/// <see cref="SocietyRounds.RoundSeconds"/> of world time, and those that a night slept through is long.
+/// <see cref="SocietyRounds.RoundSeconds"/> of world time, and those that a night slept through is long. What they build
+/// gets a place (<see cref="SettlementBuildings"/>) and is shown, and who comes back is told what happened.
 /// </summary>
 public sealed class Villages : IGameFeature
 {
@@ -35,20 +40,53 @@ public sealed class Villages : IGameFeature
             (file, settlements) = (null, founding.Found());
         }
         var scheduler = game.Engine.JobScheduler;
-        return new Villages(game, new SocietyRounds(rules, settlements, round, job => scheduler.Enqueue(job, JobPriority.Background)), file);
+        bool Enqueue(IJob job) => scheduler.Enqueue(job, JobPriority.Background);
+        var rounds = new SocietyRounds(rules, settlements, round, Enqueue);
+        var visits = new Visits(rules);
+        SettlementBuildings? buildings = null;
+        if (game.Engine.TerrainGenerator.Structures is { } structures)
+        {
+            var camps = new PlayerCamps(game.Engine.ChunkProvider, game.Engine.TerrainGenerator, game.Registry);
+            buildings = new(rounds, structures, game.Engine.TerrainGenerator, camps.Leaves, Enqueue);
+            try
+            {
+                if (file != null) BuildingStore.Load(Path.Combine(game.SaveFolder!, BuildingStore.FileName), rules, structures.Structures, buildings, visits);
+            }
+            catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
+            {
+                // Unlike the ledgers nothing is lost with it: all that they built gets a place again, just not the same.
+                Console.Error.WriteLine($"[Villages] {e.Message}; what the villages built is put up again");
+            }
+        }
+        return new Villages(game, rounds, buildings, visits, file);
     }
+
+    // From here on one is no longer in a settlement of this kind.
+    private const float VillageRadius = 160, CityRadius = 260;
+    private const double LookSeconds = 1;
 
     private readonly GameWorld _game;
     private readonly string? _file;
-    private double _seconds;
+    private readonly SettlementBuildings? _buildings;
+    private readonly StructureChanges? _changes;
+    private readonly Visits _visits;
+    // By settlement: what had happened when the player came back to it last.
+    private readonly Dictionary<int, News> _news = [];
+    private string? _toTell;
+    private double _seconds, _sinceLook;
     private float _timeOfDay;
 
     public SocietyRounds Rounds { get; }
 
     /// <param name="file">Where they are saved; null for nowhere.</param>
-    private Villages(GameWorld game, SocietyRounds rounds, string? file)
+    private Villages(GameWorld game, SocietyRounds rounds, SettlementBuildings? buildings, Visits visits, string? file)
     {
-        (_game, Rounds, _file, _timeOfDay) = (game, rounds, file, game.Clock.TimeOfDay);
+        (_game, Rounds, _buildings, _visits, _file, _timeOfDay) = (game, rounds, buildings, visits, file, game.Clock.TimeOfDay);
+        if (buildings != null)
+        {
+            var ground = new ChunkForestTerrain(game.Engine.ChunkProvider, game.Registry);
+            _changes = new(game.Engine.ChunkProvider, game.Registry, game.Registry.GetRoleBlock(BlockRoles.Path), ground.IsSoil);
+        }
         game.Input.SetActionBindings(Actions.ToggleVillages, () =>
         {
             if (!game.Host.Paused) Open();
@@ -61,9 +99,51 @@ public sealed class Villages : IGameFeature
         if (_game.ShowsLiveTree) return;
         _seconds += seconds + Skipped(seconds);
         int rounds = (int)(_seconds / SocietyRounds.RoundSeconds);
-        if (rounds == 0) return;
-        _seconds -= rounds * SocietyRounds.RoundSeconds;
-        Rounds.Pass(rounds);
+        if (rounds > 0)
+        {
+            _seconds -= rounds * SocietyRounds.RoundSeconds;
+            Rounds.Pass(rounds);
+        }
+        Build();
+        if ((_sinceLook += seconds) < LookSeconds) return;
+        _sinceLook = 0;
+        LookAround();
+    }
+
+    private void Build()
+    {
+        if (_buildings == null || _changes == null) return;
+        _buildings.Update();
+        while (_buildings.TryTakeChanged(out var building))
+        {
+            _changes.Add(building.Site, building.Path);
+            _game.Find<Trees>()?.Clear(building.Site);
+        }
+        var feet = _game.Player.Camera.Position;
+        _changes.Tick(site => IsBeside(feet, site));
+    }
+
+    private static bool IsBeside(Vector3 feet, StructureSite site)
+    {
+        var way = Directions.Way(new Vector3(site.X, site.MinY, site.Z), feet);
+        return way.X >= -1 && way.X <= site.SizeX + 1 && way.Z >= -1 && way.Z <= site.SizeZ + 1 && way.Y >= -1 && way.Y <= site.MaxY - site.MinY + 4;
+    }
+
+    // Sees the settlement the player is in, and tells what is new there.
+    private void LookAround()
+    {
+        if (_toTell != null && _game.Host.TryShowNotice(_toTell)) _toTell = null;
+        if (Here(out _) is not { } place || _visits.See(place.Index, place.Look(Rounds.Rules)) is not { IsAny: true } news) return;
+        _news[place.Index] = news;
+        _toTell = NewsTexts.Notice(place.Name, news, Rounds.Rules);
+    }
+
+    /// <summary>The settlement the player is in, or null; and the nearest one.</summary>
+    private Settlement? Here(out Settlement? nearest)
+    {
+        var feet = _game.Player.Camera.Position;
+        nearest = Rounds.Settlements.MinBy(place => Flat(Way(feet, place)).LengthSquared());
+        return nearest != null && Flat(Way(feet, nearest)).Length() <= (nearest.Kind == PlaceKind.City ? CityRadius : VillageRadius) ? nearest : null;
     }
 
     // The world's clock jumps when the player sleeps.
@@ -79,9 +159,9 @@ public sealed class Villages : IGameFeature
 
     private void Open()
     {
-        var feet = _game.Player.Camera.Position;
-        var nearest = Rounds.Settlements.OrderBy(place => Flat(Way(feet, place)).LengthSquared()).FirstOrDefault();
-        _game.ShowPage(new VillagePage(Rounds, nearest, nearest == null ? default : Way(feet, nearest), _game.Input.Bindings));
+        var here = Here(out var nearest);
+        _game.ShowPage(new VillagePage(Rounds, nearest, here != null, nearest == null ? default : Way(_game.Player.Camera.Position, nearest),
+            here == null ? null : _news.GetValueOrDefault(here.Index), _game.Input.Bindings));
     }
 
     private static Vector3 Way(Vector3 from, Settlement place) => Directions.Way(from, new Vector3(place.X + 0.5f, from.Y, place.Z + 0.5f));
@@ -91,7 +171,12 @@ public sealed class Villages : IGameFeature
     public void Save()
     {
         if (_file == null) return;
-        try { SocietyStore.Save(_file, Rounds); }
+        _changes?.Finish();
+        try
+        {
+            SocietyStore.Save(_file, Rounds);
+            if (_buildings != null) BuildingStore.Save(Path.Combine(Path.GetDirectoryName(_file)!, BuildingStore.FileName), Rounds.Rules, _buildings, _visits);
+        }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"[Villages] Could not save {_file}: {e.Message}"); }
     }
 

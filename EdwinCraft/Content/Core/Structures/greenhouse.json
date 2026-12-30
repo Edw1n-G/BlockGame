@@ -1,0 +1,85 @@
+// A house of glass over a watered bed: things grow here in every weather.
+{
+  // Only settlements build it, while the world runs.
+  "grown": true,
+  "foundation": "core:stone_bricks",
+  "blocks": {
+    "s": "core:stone_bricks",
+    "f": "core:wet_field",
+    "w": "core:water",
+    "p": "core:tree_log",
+    "g": "core:glass",
+    "d": "core:door",
+    "r": "core:wheat_ripe",
+    "k": "core:carrot_ripe",
+    "b": "core:wood_planks",
+    "t": "core:iron_lamp"
+  },
+  "layers": [
+    [
+      "    s    ",
+      " sssssss ",
+      " sffwffs ",
+      " sffwffs ",
+      " sffwffs ",
+      " sffwffs ",
+      " sffwffs ",
+      " sffwffs ",
+      " sffwffs ",
+      " sssssss ",
+      "         "
+    ],
+    [
+      ".........",
+      ".pggdggp.",
+      ".grr.kkg.",
+      ".grr.kkg.",
+      ".grr.kkg.",
+      ".grr.kkg.",
+      ".grr.kkg.",
+      ".grr.kkg.",
+      ".grr.kkg.",
+      ".pgggggp.",
+      "........."
+    ],
+    [
+      ".........",
+      ".pggdggp.",
+      ".g.....g.",
+      ".g.....g.",
+      ".g.....g.",
+      ".g.....g.",
+      ".g.....g.",
+      ".g.....g.",
+      ".g.....g.",
+      ".pgggggp.",
+      "........."
+    ],
+    [
+      ".........",
+      ".pggpggp.",
+      ".p.....p.",
+      ".g.....g.",
+      ".g.....g.",
+      ".g.....g.",
+      ".g.....g.",
+      ".g.....g.",
+      ".p.....p.",
+      ".pggpggp.",
+      "........."
+    ],
+    [
+      ".........",
+      ".bbbbbbb.",
+      ".bgggggb.",
+      ".bgggggb.",
+      ".bgggggb.",
+      ".bggtggb.",
+      ".bgggggb.",
+      ".bgggggb.",
+      ".bgggggb.",
+      ".bbbbbbb.",
+      "........."
+    ]
+  ]
+}

@@ -35,13 +35,13 @@
   // "effort": days of work. "field": plots, how many times as fast plants grow, how much more they give, and whether the
   // climate outside does not matter. "replaces": is made from one of those.
   "buildings": [
-    { "id": "house", "cost": { "wood": 14, "stone": 6 }, "effort": 10, "housing": 5 },
-    { "id": "field", "cost": { "wood": 4 }, "effort": 5, "field": { "plots": 20 } },
-    { "id": "watered_field", "replaces": "field", "cost": { "wood": 6, "stone": 10 }, "effort": 8, "field": { "plots": 20, "pace": 2, "yield": 1.3 } },
-    { "id": "composted_field", "replaces": "watered_field", "cost": { "wood": 14 }, "effort": 8, "field": { "plots": 20, "pace": 3, "yield": 1.5 } },
-    { "id": "greenhouse", "cost": { "wood": 16, "stone": 20, "iron": 6 }, "effort": 18, "field": { "plots": 20, "pace": 2, "yield": 1.7, "sheltered": true } },
-    { "id": "store", "cost": { "wood": 16, "stone": 10 }, "effort": 14, "room": 160 },
-    { "id": "workshop", "cost": { "wood": 14, "stone": 16 }, "effort": 18, "seats": 5 }
+    { "id": "house", "look": ["home"], "cost": { "wood": 14, "stone": 6 }, "effort": 10, "housing": 5 },
+    { "id": "field", "look": ["tilled_field"], "cost": { "wood": 4 }, "effort": 5, "field": { "plots": 20 } },
+    { "id": "watered_field", "look": ["watered_field"], "replaces": "field", "cost": { "wood": 6, "stone": 10 }, "effort": 8, "field": { "plots": 20, "pace": 2, "yield": 1.3 } },
+    { "id": "composted_field", "look": ["composted_field"], "replaces": "watered_field", "cost": { "wood": 14 }, "effort": 8, "field": { "plots": 20, "pace": 3, "yield": 1.5 } },
+    { "id": "greenhouse", "look": ["greenhouse"], "cost": { "wood": 16, "stone": 20, "iron": 6 }, "effort": 18, "field": { "plots": 20, "pace": 2, "yield": 1.7, "sheltered": true } },
+    { "id": "store", "look": ["storehouse", "sandstone_storehouse"], "cost": { "wood": 16, "stone": 10 }, "effort": 14, "room": 160 },
+    { "id": "workshop", "look": ["workshop", "sandstone_workshop"], "cost": { "wood": 14, "stone": 16 }, "effort": 18, "seats": 5 }
   ],
   // How much a leader cares about each goal (people, supplies, progress, nature), and about "trade", 0 to 1.
   "personalities": [

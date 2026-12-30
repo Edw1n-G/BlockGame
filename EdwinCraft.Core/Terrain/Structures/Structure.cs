@@ -21,10 +21,11 @@ public sealed record LootEntry(string Block, int Count = 1, float Chance = 1);
 /// <param name="Sunk">How many of the lowest layers lie below the ground, for rooms under the earth.</param>
 /// <param name="Slope">How many blocks more than usual the ground below may rise or fall; large ones find no place without it.</param>
 /// <param name="Outpost">Whether it stands only at the outposts of a planet, high in the mountains.</param>
+/// <param name="Grown">Whether only the people of a settlement put it up while the world runs; the generator never does.</param>
 /// <param name="Cells">Block names in order x, y, z; "" is air and null leaves the terrain as it is.</param>
 public sealed record StructureDefinition(string Name, float Weight, float Decay, IReadOnlySet<Biome> Biomes, string Foundation,
     int SizeX, int SizeY, int SizeZ, string?[] Cells, bool Inhabited = false, bool Square = false, IReadOnlyList<LootEntry>? Loot = null,
-    bool Garden = false, bool Landmark = false, int Sunk = 0, int Slope = 0, bool Outpost = false)
+    bool Garden = false, bool Landmark = false, int Sunk = 0, int Slope = 0, bool Outpost = false, bool Grown = false)
 {
     /// <summary>Structure files: <c>Content/&lt;Namespace&gt;/Structures/*.json</c>, one building each.</summary>
     public const string Folder = "Structures";
@@ -45,6 +46,7 @@ public sealed record StructureDefinition(string Name, float Weight, float Decay,
         public bool Garden { get; set; }
         public bool Landmark { get; set; }
         public bool Outpost { get; set; }
+        public bool Grown { get; set; }
         public int Sunk { get; set; }
         public int Slope { get; set; }
         public string[]? Biomes { get; set; }
@@ -109,11 +111,12 @@ public sealed record StructureDefinition(string Name, float Weight, float Decay,
         if (file.Slope is < 0 or > MaxSlope) throw Bad($"slope must be 0 to {MaxSlope}");
         if (file.Landmark && (file.Inhabited || file.Square)) throw Bad("a landmark has no resident and no village");
         if (file.Outpost && (file.Landmark || file.Square || file.Garden)) throw Bad("an outpost is no landmark, square or garden");
+        if (file.Grown && (file.Landmark || file.Square || file.Garden || file.Outpost || file.Inhabited || file.Sunk > 0)) throw Bad("what settlements build themselves can be nothing else");
         var biomes = (file.Biomes ?? Enum.GetNames<Biome>())
             .Select(b => Enum.TryParse(b, true, out Biome biome) ? biome : throw Bad($"unknown biome {b}")).ToArray();
         return new StructureDefinition(name, Math.Max(0, file.Weight), Math.Clamp(file.Decay, 0, 1), Generation.Biomes.Named(biomes),
             file.Foundation.Trim().ToLowerInvariant(), sizeX, sizeY, sizeZ, cells, file.Inhabited, file.Square,
-            [.. (file.Loot ?? []).Select(l => l with { Block = l.Block.Trim().ToLowerInvariant() })], file.Garden, file.Landmark, file.Sunk, file.Slope, file.Outpost);
+            [.. (file.Loot ?? []).Select(l => l with { Block = l.Block.Trim().ToLowerInvariant() })], file.Garden, file.Landmark, file.Sunk, file.Slope, file.Outpost, file.Grown);
     }
 
     /// <summary>Everything that decides what is built, for comparing the content of a server and its clients.</summary>
@@ -122,7 +125,7 @@ public sealed record StructureDefinition(string Name, float Weight, float Decay,
         var invariant = System.Globalization.CultureInfo.InvariantCulture;
         text.Append(Name).Append(' ').Append(Weight.ToString("R", invariant)).Append(' ').Append(Decay.ToString("R", invariant))
             .Append(' ').AppendJoin(',', Biomes.Order()).Append(' ').Append(Foundation)
-            .Append(' ').Append(Inhabited).Append(' ').Append(Square).Append(' ').Append(Garden).Append(' ').Append(Landmark).Append(' ').Append(Outpost).Append(' ').Append(Sunk).Append(' ').Append(Slope).Append(' ').Append(SizeX).Append('x').Append(SizeY).Append('x').Append(SizeZ).Append(' ')
+            .Append(' ').Append(Inhabited).Append(' ').Append(Square).Append(' ').Append(Garden).Append(' ').Append(Landmark).Append(' ').Append(Outpost).Append(' ').Append(Grown).Append(' ').Append(Sunk).Append(' ').Append(Slope).Append(' ').Append(SizeX).Append('x').Append(SizeY).Append('x').Append(SizeZ).Append(' ')
             .AppendJoin(',', Cells.Select(c => c ?? "-")).Append('\n');
     }
 }

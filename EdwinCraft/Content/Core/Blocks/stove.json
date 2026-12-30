@@ -2,6 +2,7 @@
   "name": "Stove",
   "tags": [
     "tag:block",
+    "tag:camp",
     "tag:mineable_pickaxe",
     "tag:heat",
     "tag:not_on_starting_hotbar"

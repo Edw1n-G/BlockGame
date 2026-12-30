@@ -1,0 +1,40 @@
+// A field with a ditch: wheat, potatoes and carrots grow faster on wet earth.
+{
+  // Only settlements build it, while the world runs.
+  "grown": true,
+  "foundation": "core:dirt",
+  "blocks": {
+    "l": "core:tree_log",
+    "p": "core:path",
+    "w": "core:water",
+    "f": "core:wet_field",
+    "g": "core:wheat_green",
+    "r": "core:wheat_ripe",
+    "k": "core:potato_young",
+    "c": "core:carrot_young"
+  },
+  "layers": [
+    [
+      "llllpllll",
+      "lfffwfffl",
+      "lfffwfffl",
+      "lfffwfffl",
+      "lfffwfffl",
+      "lfffwfffl",
+      "lfffwfffl",
+      "lfffwfffl",
+      "lllllllll"
+    ],
+    [
+      ".........",
+      ".grg.kkk.",
+      ".grg.kkk.",
+      ".grg.kkk.",
+      ".grg.kkk.",
+      ".grg.ccc.",
+      ".grg.ccc.",
+      ".grg.ccc.",
+      "........."
+    ]
+  ]
+}

@@ -44,6 +44,8 @@ internal sealed class CityPlanner(TerrainGenerator terrain, IReadOnlyList<Struct
         private const int Water = int.MinValue, Unknown = int.MaxValue;
         /// <summary>The wall lies so far outside the middle of the outermost street, and is so thick.</summary>
         private const int WallAway = 4, WallDepth = 4, TowerAway = 2, GateAway = 3, WallPiece = 8, ShortestWall = 14;
+        /// <summary>So far in front of a gate nobody may build later.</summary>
+        private const int Forecourt = 24;
         /// <summary>Steeper quarters are left out: the most blocks between their lowest and highest ground.</summary>
         private const int MostRelief = 13;
         private const float LeastLand = 0.8f;
@@ -65,6 +67,7 @@ internal sealed class CityPlanner(TerrainGenerator terrain, IReadOnlyList<Struct
         private readonly List<StructureSite> _sites = [];
         private readonly List<CityLot> _lots = [];
         private readonly HashSet<(int X, int Z)> _paved = [];
+        private readonly List<Box> _forecourts = [];
         private HashSet<(int I, int J)> _quarters = [];
         private int _rolls;
 
@@ -446,6 +449,7 @@ internal sealed class CityPlanner(TerrainGenerator terrain, IReadOnlyList<Struct
                     openings[r].Add((from, from + width));
                     var way = run.Footprint(from + width / 2 - StreetBelow, StreetBelow + StreetAbove, 0, GateAway + depth + 5);
                     Pave(way.X, way.Z, way.EndX, way.EndZ);
+                    _forecourts.Add(run.Footprint(from, width, GateAway + depth, Forecourt));
                     return true;
                 }
             }
@@ -726,7 +730,11 @@ internal sealed class CityPlanner(TerrainGenerator terrain, IReadOnlyList<Struct
             var sites = _sites.ToLookup(s => RegionOf(s.X, s.Z), s => s with { X = WorldWrap.Block(s.X), Z = WorldWrap.Block(s.Z) });
             var regions = paths.Keys.Union(sites.Select(s => s.Key)).ToDictionary(r => r,
                 r => new StructureRegion([.. sites[r]], paths.GetValueOrDefault(r) ?? []) { Paving = _street });
-            return new CityPlan(regions, _lots, (WorldWrap.Block(square.X), WorldWrap.Block(square.Z), square.SizeX, square.SizeZ));
+            return new CityPlan(regions, _lots, GroundOf(square), [.. _quarters.Order().Select(q =>
+                GroundOf(new Box(_linesX[q.I] - StreetBelow, _linesZ[q.J] - StreetBelow, _linesX[q.I + 1] + StreetAbove, _linesZ[q.J + 1] + StreetAbove)))],
+                [.. _forecourts.Select(GroundOf)]);
+
+            static CityGround GroundOf(Box box) => new(WorldWrap.Block(box.X), WorldWrap.Block(box.Z), box.SizeX, box.SizeZ);
         }
     }
 }

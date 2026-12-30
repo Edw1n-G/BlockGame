@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Content;
 using EdwinCraft.Core.Terrain.Planet;
+using EdwinCraft.Core.Terrain.Structures;
 
 namespace EdwinCraft.Core.Societies;
 
@@ -42,7 +43,8 @@ public sealed record FieldLevel(float Plots, float Pace, float Yield, bool Shelt
 /// <param name="Effort">Days of work.</param>
 /// <param name="Replaces">The building it is made from, -1 for none.</param>
 /// <param name="Look">The structure files it may look like, or <see cref="HomeLook"/> for the houses of the biome; empty for one nobody sees.</param>
-public sealed record Building(string Id, float[] Cost, float Effort, float Housing, float Room, float Seats, FieldLevel? Field, int Replaces, IReadOnlyList<string> Look)
+/// <param name="City">What it is among the buildings of a city (<see cref="CityUse"/>), whose free lots it may take; null where it only stands outside.</param>
+public sealed record Building(string Id, float[] Cost, float Effort, float Housing, float Room, float Seats, FieldLevel? Field, int Replaces, IReadOnlyList<string> Look, string? City = null)
 {
     /// <summary>Stands for all houses people live in where the settlement is.</summary>
     public const string HomeLook = "home";
@@ -98,7 +100,7 @@ public sealed class SocietyRules
     private sealed record ToolFile(string Id, Dictionary<string, float> Cost, float Effort, Dictionary<string, string> Items);
     private sealed record CropFile(string Id, string Seed, float Food, Habitat? Habitat = null);
     private sealed record FieldFile(float Plots, float Pace = 1, float Yield = 1, bool Sheltered = false);
-    private sealed record BuildingFile(string Id, Dictionary<string, float> Cost, float Effort, float Housing = 0, float Room = 0, float Seats = 0, FieldFile? Field = null, string? Replaces = null, string[]? Look = null);
+    private sealed record BuildingFile(string Id, Dictionary<string, float> Cost, float Effort, float Housing = 0, float Room = 0, float Seats = 0, FieldFile? Field = null, string? Replaces = null, string[]? Look = null, string? City = null);
     private sealed record PersonalityFile(string Id, Dictionary<string, float> Goals, float Trade = 0.5f);
     private sealed record NamesFile(List<string>? First, List<string>? Second);
 
@@ -217,7 +219,7 @@ public sealed class SocietyRules
             int replaces = building.Replaces == null ? -1 : file.Buildings.FindIndex(b => b.Id == building.Replaces);
             Check(building.Replaces == null || replaces >= 0, $"'{building.Id}' replaces the unknown building '{building.Replaces}'");
             var field = building.Field is { } f ? new FieldLevel(f.Plots, f.Pace, f.Yield, f.Sheltered) : null;
-            return new Building(building.Id, CostOf(building.Cost), building.Effort, building.Housing, building.Room, building.Seats, field, replaces, building.Look ?? []);
+            return new Building(building.Id, CostOf(building.Cost), building.Effort, building.Housing, building.Room, building.Seats, field, replaces, building.Look ?? [], building.City);
         }
 
         private float[] CostOf(Dictionary<string, float> cost)

@@ -36,9 +36,10 @@ public sealed class SocietyFounding(PlanetAtlas atlas, SocietyRules rules)
     }
 
     // Houses there on the first day, houses there is room for, and how far the settlement is fed from (as a factor).
+    // The houses are what StructurePlacement plans on average; a city has 35 to 54 within its walls.
     private static (int Houses, int MaxHouses, float Hands) SizeOf(PlaceKind kind) => kind switch
     {
-        PlaceKind.City => (55, 130, 4),
+        PlaceKind.City => (46, 130, 4),
         PlaceKind.Town => (15, 50, 2),
         PlaceKind.Village => (7, 24, 1),
         _ => (2, 5, 0.5f)

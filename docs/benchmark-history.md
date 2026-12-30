@@ -698,3 +698,20 @@ Cities planned as a whole, with streets, walls and larger buildings (`CityPlanne
 | LOD3 (µs per chunk) | 2,819 | 3,435 |
 
 Far chunks over a city cost 22 to 29 % more, because there is more to build in them. The rest of the planet is unchanged.
+
+## 2026-12-30: Far terrain over cities
+
+Far chunks keep the full chunks they are made of at half size (`HalvedChunks`). Base: the cities merged into the growing
+settlements, before this change. Cloud container (4 shared cores), planet of seed 7, 1,860 far chunks over 4 cities, no
+graphics, a new generator for each round, so nothing is kept from the one before; best of 4 rounds, two runs each, old and
+new alternating. No Tier C gate.
+
+| | Before | After |
+|---|---:|---:|
+| LOD1 (µs per chunk) | 684 to 709 | 207 to 212 |
+| LOD2 (µs per chunk) | 1,556 to 1,596 | 521 to 558 |
+| LOD3 (µs per chunk) | 3,819 to 3,914 | 2,117 to 2,257 |
+| All three levels together (ms) | 1,873 to 1,931 | 685 to 719 |
+
+The levels are made one after the other, farthest first. The blocks of all these chunks and some around them are the same as
+before (same checksum). Full chunks are unchanged at 36 to 38 µs.

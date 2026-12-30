@@ -799,10 +799,10 @@ Everything that asks for a biome, a snow line or the kind of a shower asks `Terr
 - **Buildings** are structure files with `"city": "<use>"` (`CityUse`): `house`, `workshop`, `inn` and `store` stand side by side along the streets, as often as their `weight` says. `hall`, `temple` and an inn look at the market, the `keep` stands on the highest quarter. `fountain`, `stall`, `lamp`, `wall` (a pattern, repeated along x), `tower`, `gate`, `pier` and `boat` have their places. Any of them may be missing or come from a mod; without any of the first four there is no city. Uses the engine does not know are left alone, for other code.
 - **Climates.** `"variants"` of a file are the same building with other blocks for other biomes, named `<file>@<variant>`. A biome with a variant does not also get the building of its family. Shipped are six looks: plaster and tiles, brick (autumn), dark wood (blossom), thatch (swamp, jungle), sandstone (dry), stone (cold). The whole city has the look of the biome at its place.
 - The files are written by `tools/structures/build_city.py`; change measures there.
-- **Free lots.** About one lot in nine stays empty: `CityPlan.Lots` has place, floor height, turn and a use that fits, for whoever builds later.
+- **Free lots.** About one lot in nine stays empty: `CityPlan.Lots` has place, floor height, turn and a use that fits. The settlement fills them first when it grows; then it builds in front of the walls (`CityPlan.IsOutside`), with paths to a gate or road. Streets and the ground in front of the gates stay free. See [docs/societies.md](docs/societies.md).
 - **Roofs are two blocks thick**: thinner ones have holes from LOD1 on, where a cell needs 4 of 8 blocks.
 - **Streets** are made of the block of the role `street` (`StructureRegion.Paving`).
-- **Cost.** Planning takes 30 to 80 ms per city (up to 0.3 s for the first one of a session), once. A chunk of a city costs as much as before (41 to 45 microseconds); far chunks over a city cost 20 to 30 % more than over the villages that stood there, because more blocks have to be made for them.
+- **Cost.** Planning takes 30 to 80 ms per city (up to 0.3 s for the first one of a session), once. A chunk of a city costs as much as any other (about 40 microseconds). Far chunks are made of the full ones that hold part of a building, and need a layer of those around them, too; `HalvedChunks` keeps these at half size (at most about 2 MB), so that neighbours and further levels do not make them again.
 
 ### 10.7 Weather of a planet (`PlanetWeather`, `PlanetSky`)
 

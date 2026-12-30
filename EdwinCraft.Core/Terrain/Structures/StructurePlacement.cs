@@ -119,8 +119,6 @@ public sealed record StructureSite(Structure Structure, int X, int FloorY, int Z
 /// <param name="street">Block of a city's streets; 0 for the one of paths.</param>
 public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<Structure> structures, ushort path = 0, ushort street = 0)
 {
-    /// <summary>Block of a village's paths; 0 for none.</summary>
-    internal ushort PathBlock => path;
     public const int RegionSize = 1 << RegionShift;
     private const int RegionShift = 7;
     /// <summary>Share of regions that look for a place for a house; many find none.</summary>
@@ -162,6 +160,9 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
 
     /// <summary>What stands in a region (<see cref="RegionSize"/> blocks, canonical coordinates).</summary>
     public StructureRegion InRegion(int x, int z) => (_regions.TryGetValue((x, z), out var known) ? known : Plan(x, z)).Now.Value;
+
+    /// <summary>The region of a full-resolution chunk. The same object for as long as nothing is built there.</summary>
+    internal StructureRegion RegionOf(ChunkCoord chunk) => InRegion(Region(chunk.X * 16), Region(chunk.Z * 16));
 
     // On its own: what the functions below hold on to would be made anew for every question, and each plant asks.
     private PlacedRegion Plan(int x, int z) => _regions.GetOrAdd((x, z), region =>
@@ -228,6 +229,14 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
     internal bool MayGrowInto((int X, int Z) middle, (int X, int Z) region) => region == middle
         || (_settled.TryGetValue(region, out var place) ? _settled.TryGetValue(middle, out var own) && own.Point == place.Point
             : Plan(region.X, region.Z).Planned.Value is { Sites.Length: 0 });
+
+    /// <summary>The city a region (canonical) belongs to; null in all others.</summary>
+    internal CityPlan? CityIn((int X, int Z) region) => _settled.TryGetValue(region, out var place) ? CityOf(place) : null;
+
+    /// <summary>What a path in this column (canonical coordinates) is made of; 0 for nothing.</summary>
+    public ushort PavingAt(int x, int z) => PavingOf(InRegion(Region(x), Region(z)));
+
+    private ushort PavingOf(StructureRegion region) => region.Paving != 0 ? region.Paving : path;
 
     /// <summary>The city at a place, planned as a whole when someone first asks; null for other places and where the ground allows none.</summary>
     public CityPlan? CityOf(PlanetPlace place) => place.Kind != PlaceKind.City || _cityPlanner is null ? null
@@ -307,7 +316,7 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
     {
         var region = InRegion(Region(x), Region(z));
         foreach (var site in region.Sites) if (site.Meets(x, y, z, x, y, z)) return 0;
-        ushort paving = region.Paving != 0 ? region.Paving : path;
+        ushort paving = PavingOf(region);
         return paving != 0 && region.Path.TryGetValue((x, z), out int paved) && paved == y - 1 ? paving : ground;
     }
 
@@ -359,7 +368,7 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
         int cx = coord.X * 16, cy = coord.Y * 16, cz = coord.Z * 16;
         // A region is a whole number of chunks and a building stays inside its region.
         var region = InRegion(Region(cx), Region(cz));
-        ushort paving = region.Paving != 0 ? region.Paving : path;
+        ushort paving = PavingOf(region);
         if (paving != 0 && blocks is not null && region.Path.Count > 0)
             for (int x = cx; x < cx + 16; x++)
             for (int z = cz; z < cz + 16; z++)

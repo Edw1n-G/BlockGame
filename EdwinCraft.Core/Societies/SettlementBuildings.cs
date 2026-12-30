@@ -165,7 +165,8 @@ public sealed class SettlementBuildings
         if (own.NoRoomUntil.GetValueOrDefault(kind) > round) return false;
         ulong roll = TerrainGenerator.TreeHash(place.Index * 7919 + kind, place.X + own.Buildings.Count * 31, place.Z);
         if (LookOf(place, own, kind, roll) is not { } look || own.Middle is not { } middle) return false;
-        var spot = _ground.Find(middle, look, roll, _leaves);
+        // A city fills the gaps along its streets before it grows in front of the walls.
+        var spot = (_rules.Buildings[kind].City is { } use ? _ground.FindLot(middle, use, roll, _leaves) : null) ?? _ground.Find(middle, look, roll, _leaves);
         if (spot is null)
         {
             own.NoRoomUntil[kind] = round + RetryRounds;
@@ -185,8 +186,8 @@ public sealed class SettlementBuildings
         if (!own.LookedForMiddle) (own.Middle, own.LookedForMiddle) = (_ground.MiddleOf(place.X, place.Z), true);
         if (own.Middle is not { } middle) return null;
         var looks = _rules.Buildings[kind].Look;
-        // An outpost has its own houses, and nobody else lives in them.
-        Structure[] all = [.. _placement.Structures.Where(s => !s.Definition.Inhabited || s.Definition.Outpost == (place.Kind == PlaceKind.Outpost))];
+        // An outpost has its own houses, and nobody else lives in them. Those of a city stand only on its streets.
+        Structure[] all = [.. _placement.Structures.Where(s => s.Definition.City is null && (!s.Definition.Inhabited || s.Definition.Outpost == (place.Kind == PlaceKind.Outpost)))];
         Structure[] fit = looks.Contains(Building.HomeLook) ? VillagePlanner.Homes(all, middle.Biome) : [.. all.Where(s => looks.Contains(s.Definition.Name))];
         // Those of the land if there are any.
         var home = VillagePlanner.HomeLike(all, middle.Biome);

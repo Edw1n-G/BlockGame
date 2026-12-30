@@ -1,3 +1,5 @@
+using EdwinCraft.Core.Common;
+
 namespace EdwinCraft.Core.Terrain.Structures;
 
 /// <summary>What the buildings of a city are for (<see cref="StructureDefinition.City"/>).</summary>
@@ -29,10 +31,34 @@ public static class CityUse
 /// <param name="Use">What would fit there, one of <see cref="CityUse"/>.</param>
 public readonly record struct CityLot(int X, int Z, int SizeX, int SizeZ, int FloorY, int Turns, string Use);
 
+/// <summary>A rectangle of ground, by its lowest corner in canonical coordinates.</summary>
+public readonly record struct CityGround(int X, int Z, int SizeX, int SizeZ)
+{
+    /// <summary>Whether another one (canonical, too) comes nearer than <paramref name="margin"/> blocks, also over the border of the planet.</summary>
+    public bool Meets(int x, int z, int sizeX, int sizeZ, int margin)
+    {
+        int dx = WorldWrap.Block(x - X), dz = WorldWrap.Block(z - Z);
+        return dx < SizeX + margin && dx + sizeX > -margin && dz < SizeZ + margin && dz + sizeZ > -margin;
+    }
+}
+
 /// <summary>A whole city, cut into the regions of <see cref="StructurePlacement"/>.</summary>
 /// <param name="Regions">What stands in each region it reaches. None lies partly in another settlement.</param>
-/// <param name="Market">Lowest corner and size of the market square, in canonical coordinates.</param>
-public sealed record CityPlan(IReadOnlyDictionary<(int X, int Z), StructureRegion> Regions, IReadOnlyList<CityLot> Lots, (int X, int Z, int SizeX, int SizeZ) Market)
+/// <param name="Market">The market square.</param>
+/// <param name="Quarters">The quarters with the streets around them; the walls stand outside.</param>
+/// <param name="Forecourts">The ground in front of the gates.</param>
+public sealed record CityPlan(IReadOnlyDictionary<(int X, int Z), StructureRegion> Regions, IReadOnlyList<CityLot> Lots, CityGround Market,
+    IReadOnlyList<CityGround> Quarters, IReadOnlyList<CityGround> Forecourts)
 {
+    // Room for the wall, its towers and a strip of meadow in front of them.
+    private const int WallRoom = 14;
+
+    /// <summary>Whether part of a rectangle (canonical coordinates) lies on the streets or between them.</summary>
+    public bool IsInside(int x, int z, int sizeX, int sizeZ) => Quarters.Any(q => q.Meets(x, z, sizeX, sizeZ, 0));
+
+    /// <summary>Whether a rectangle (canonical coordinates) stays clear of the city, its walls and the ways out of the gates.</summary>
+    public bool IsOutside(int x, int z, int sizeX, int sizeZ) =>
+        !Quarters.Any(q => q.Meets(x, z, sizeX, sizeZ, WallRoom)) && !Forecourts.Any(f => f.Meets(x, z, sizeX, sizeZ, 0));
+
     public IEnumerable<StructureSite> Sites => Regions.Values.SelectMany(r => r.Sites);
 }

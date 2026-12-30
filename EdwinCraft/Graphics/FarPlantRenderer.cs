@@ -17,7 +17,8 @@ namespace EdwinCraft.Graphics;
 public sealed unsafe class FarPlantRenderer : IDisposable
 {
     private const int PictureSize = 128;
-    private const int VerticesPerPlant = 6;
+    // Two triangles that start with the same corner, see fartree.vert.
+    private static readonly uint[] Corners = [0, 1, 2, 0, 2, 3];
     /// <summary>
     /// Depth pull as a multiple of the cell size over distance. A cell is at most 1 / (8 * Lod1Distance) of its distance
     /// wide (see <see cref="Core.Settings.GameSettings.Lod1Distance"/>).
@@ -29,13 +30,14 @@ public sealed unsafe class FarPlantRenderer : IDisposable
     private readonly GpuTexture _pictures;
     private readonly GpuBuffer _tileBuffer;
     private GpuBuffer _plantBuffer;
+    private readonly GpuBuffer _corners;
     private readonly Vector4[] _extents;
     private readonly RangeAllocator _space = new();
     private int _capacity = 1 << 18;
     // Each stored tile has a slot in the tile buffer, and its plants carry the slot's number.
     private readonly Stack<int> _freeSlots = new();
     private int _slots;
-    private readonly List<DrawIndirectCommand> _commands = [];
+    private readonly List<DrawIndexedIndirectCommand> _commands = [];
     // Middle and half size of each listed tile's plants, relative to the player.
     private readonly List<(Vector3 Middle, Vector3 Half)> _bounds = [];
     private readonly List<OcclusionBox> _boxes = [];
@@ -47,6 +49,7 @@ public sealed unsafe class FarPlantRenderer : IDisposable
         _extents = new Vector4[PlantSprites.MaxCount];
         _pictures = TakePictures(trees, sprites);
         _plantBuffer = NewPlantBuffer(_capacity);
+        _corners = GpuBuffer.From<uint>(gpu, Corners);
         _tileBuffer = new(gpu, FarPlant.MaxTiles * (ulong)sizeof(Vector4));
     }
 
@@ -177,7 +180,7 @@ public sealed unsafe class FarPlantRenderer : IDisposable
     public void Draw(int start, int count, Vector3 middle, Vector3 half)
     {
         _bounds.Add((middle, half));
-        _commands.Add(new(VerticesPerPlant, (uint)count, 0, (uint)start));
+        _commands.Add(new((uint)Corners.Length, (uint)count, 0, 0, (uint)start));
     }
 
     /// <summary>
@@ -187,14 +190,14 @@ public sealed unsafe class FarPlantRenderer : IDisposable
     public void End(in FrameContext frame, Vector3 player, float nearEnd, float nearVertical, float farEnd, int lod1Distance)
     {
         if (_commands.Count == 0) return;
-        var commands = _gpu.Upload<DrawIndirectCommand>(CollectionsMarshal.AsSpan(_commands));
+        var commands = _gpu.Upload<DrawIndexedIndirectCommand>(CollectionsMarshal.AsSpan(_commands));
         var center = WorldWrap.NearestImage(player, frame.ViewerPosition) - frame.ViewerPosition;
         float depthPull = PullCells / (8f * lod1Distance);
         if (frame.Occlusion is { } occlusion)
         {
             _boxes.Clear();
             foreach (var (middle, half) in _bounds) _boxes.Add(OcclusionBox.Around(middle + center, half, depthPull));
-            occlusion.Cull(commands, sizeof(DrawIndirectCommand) / sizeof(uint), CollectionsMarshal.AsSpan(_boxes));
+            occlusion.Cull(commands, sizeof(DrawIndexedIndirectCommand) / sizeof(uint), CollectionsMarshal.AsSpan(_boxes));
         }
         var viewRotation = frame.View;
         viewRotation.M41 = viewRotation.M42 = viewRotation.M43 = 0;
@@ -215,13 +218,14 @@ public sealed unsafe class FarPlantRenderer : IDisposable
         _shader.SetTexture("uPictures", _pictures);
         _shader.SetBuffer(0, _plantBuffer);
         _shader.SetBuffer(1, _tileBuffer);
-        _gpu.DrawIndirect(_shader, DrawState.TwoSided, commands, _commands.Count);
+        _gpu.DrawIndexedIndirect(_shader, DrawState.TwoSided, null, _corners, commands, _commands.Count);
     }
 
     public void Dispose()
     {
         _pictures.Dispose();
         _plantBuffer.Dispose();
+        _corners.Dispose();
         _tileBuffer.Dispose();
         _shader.Dispose();
     }

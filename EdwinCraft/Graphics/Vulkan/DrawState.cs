@@ -41,6 +41,10 @@ public readonly record struct DrawState
     /// <summary>Only draws what is nearer than the depth buffer says.</summary>
     public bool DepthTest { get; init; }
     public bool DepthWrite { get; init; }
+    /// <summary>With <see cref="DepthTest"/>: only draws what is exactly as near as the depth buffer says.</summary>
+    public bool DepthEqual { get; init; }
+    /// <summary>Leaves the colors as they are.</summary>
+    public bool DepthOnly { get; init; }
     public bool Wireframe { get; init; }
     public PrimitiveTopology Topology { get; init; }
     public VertexLayout? Vertices { get; init; }

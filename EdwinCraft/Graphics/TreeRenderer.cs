@@ -73,6 +73,11 @@ public readonly record struct TreeHighlight(TreeBatchMesh Batch, int Tree, int F
 /// Draws tree batches built by <see cref="TreeMesher"/>: bark and leaf cards from one small texture array
 /// (<see cref="TreeTextures"/>), alpha-tested, both sides of every card, camera-relative positions, wind in the vertex
 /// shader. Main thread only.
+/// <para>
+/// A pixel in a forest lies on many leaf cards, and shading one is dear: it sends a ray towards the sun. So the trees near the
+/// viewer (<see cref="DepthFirst"/>) first fill the depth buffer alone and are then shaded only where they are seen. Those
+/// further away follow from near to far.
+/// </para>
 /// </summary>
 public sealed class TreeRenderer : IDisposable
 {
@@ -83,16 +88,30 @@ public sealed class TreeRenderer : IDisposable
             new(3, Format.R32G32Sfloat, 20), new(4, Format.R16G16B16A16Uint, 28))
     };
 
+    private static readonly DrawState OnlyDepth = State with { DepthOnly = true };
+    private static readonly DrawState OnFilledDepth = State with { DepthEqual = true, DepthWrite = false };
+
+    /// <summary>
+    /// Batches up to this many blocks from the camera fill the depth buffer first. That draws their triangles twice; further
+    /// away they are small and many, and hardly any pixel is saved.
+    /// </summary>
+    public const float DepthFirst = 64;
+
     private readonly Gpu _gpu;
-    private readonly Shader _shader;
+    private readonly Shader _shader, _depth;
     private readonly GpuTexture _texture;
     private readonly List<DrawIndexedIndirectCommand> _commands = [];
     private readonly List<OcclusionBox> _boxes = [];
+    private readonly List<Drawn> _order = [];
+
+    /// <summary>A batch to draw, with its box and the distance to it from the camera.</summary>
+    internal readonly record struct Drawn(TreeBatchMesh Mesh, Matrix4x4 Model, OcclusionBox Box, float Distance);
 
     public TreeRenderer(Gpu gpu)
     {
         _gpu = gpu;
         _shader = new Shader(gpu, Shader.PathOf("tree.vert"), Shader.PathOf("tree.frag"));
+        _depth = new Shader(gpu, Shader.PathOf("tree_depth.vert"), Shader.PathOf("tree_depth.frag"));
         _texture = CreateTextures();
     }
 
@@ -185,63 +204,89 @@ public sealed class TreeRenderer : IDisposable
     /// at <paramref name="cameraPosition"/>. <paramref name="time"/> drives the wind.
     /// With <paramref name="occlusion"/>, batches the terrain hides are not drawn.
     /// </summary>
-    public unsafe void Draw(IReadOnlyList<(TreeBatchMesh Mesh, Matrix4x4 Model)> batches, Vector3 cameraPosition, Matrix4x4 view, Matrix4x4 projection,
+    public void Draw(IReadOnlyList<(TreeBatchMesh Mesh, Matrix4x4 Model)> batches, Vector3 cameraPosition, Matrix4x4 view, Matrix4x4 projection,
         SceneLight light, Vector3 fogColor, float fogStart, float fogEnd, float time, float wind, TreeHighlight? highlight,
         ObjectOcclusion? occlusion = null)
     {
-        if (batches.Count == 0) return;
-        BufferSlice? commands = occlusion != null ? CullOccluded(batches, cameraPosition, occlusion) : null;
+        NearestFirst(batches, cameraPosition, _order);
+        if (_order.Count == 0) return;
+        BufferSlice? commands = occlusion != null ? CullOccluded(occlusion) : null;
         var viewRotation = view;
         viewRotation.M41 = viewRotation.M42 = viewRotation.M43 = 0;
-        _shader.SetUniform("uViewRotation", viewRotation);
-        _shader.SetUniform("uProjection", projection);
+        // Everything tree_shape.glsl and tree_cutout.glsl read has to be the same in both.
+        foreach (var shader in new[] { _depth, _shader })
+        {
+            shader.SetUniform("uViewRotation", viewRotation);
+            shader.SetUniform("uProjection", projection);
+            shader.SetUniform("uTime", time);
+            shader.SetUniform("uWind", wind);
+            shader.SetUniform("uFadeEnd", FadeEnd);
+            shader.SetUniform("uFadeCenter", EdwinCraft.Core.Common.WorldWrap.NearestImage(FadeCenter, cameraPosition) - cameraPosition);
+            shader.SetUniform("uFadeVertical", FadeVertical);
+            shader.SetTexture("uTexture", _texture);
+        }
         _shader.SetUniform("uLightDirection", CharacterRenderer.LightDirection);
         _shader.SetUniform("uAmbient", 0.5f);
         light.SetOn(_shader);
         _shader.SetUniform("uFogColor", fogColor);
         _shader.SetUniform("uFogStart", fogStart);
         _shader.SetUniform("uFogEnd", fogEnd);
-        _shader.SetUniform("uTime", time);
-        _shader.SetUniform("uWind", wind);
-        _shader.SetUniform("uFadeEnd", FadeEnd);
-        _shader.SetUniform("uFadeCenter", EdwinCraft.Core.Common.WorldWrap.NearestImage(FadeCenter, cameraPosition) - cameraPosition);
-        _shader.SetUniform("uFadeVertical", FadeVertical);
-        _shader.SetTexture("uTexture", _texture);
-        // Only what changes between batches is set per draw (hundreds of region batches in a frame).
+        int near = 0;
+        while (near < _order.Count && _order[near].Distance <= DepthFirst) near++;
+        DrawBatches(_depth, OnlyDepth, 0, near, cameraPosition, commands, null);
+        DrawBatches(_shader, OnFilledDepth, 0, near, cameraPosition, commands, highlight);
+        DrawBatches(_shader, State, near, _order.Count, cameraPosition, commands, highlight);
+    }
+
+    /// <summary>Fills <paramref name="order"/> with the batches that have triangles, those nearest to the camera first.</summary>
+    internal static void NearestFirst(IReadOnlyList<(TreeBatchMesh Mesh, Matrix4x4 Model)> batches, Vector3 cameraPosition, List<Drawn> order)
+    {
+        order.Clear();
+        foreach (var (mesh, model) in batches)
+        {
+            if (mesh.IndexCount == 0) continue;
+            var box = mesh.OcclusionBox(cameraPosition, turned: !model.IsIdentity);
+            order.Add(new(mesh, model, box, Vector3.Clamp(Vector3.Zero, box.Low, box.High).Length()));
+        }
+        order.Sort(static (a, b) => a.Distance.CompareTo(b.Distance));
+    }
+
+    // Draws a range of _order. Only what changes between batches is set per draw (hundreds of region batches in a frame).
+    private unsafe void DrawBatches(Shader shader, in DrawState state, int from, int to, Vector3 cameraPosition, BufferSlice? commands, TreeHighlight? highlight)
+    {
         bool? wasLit = null;
         Matrix4x4? lastModel = null;
-        for (int i = 0; i < batches.Count; i++)
+        for (int i = from; i < to; i++)
         {
-            var (mesh, model) = batches[i];
-            if (mesh.IndexCount == 0) continue;
+            var (mesh, model, _, _) = _order[i];
             bool lit = highlight is { } h && ReferenceEquals(h.Batch, mesh);
             if (lit || wasLit != false)
             {
-                _shader.SetUniform("uHighlightTree", lit ? highlight!.Value.Tree : -1);
-                if (lit) _shader.SetUniform("uHighlightBranches", highlight!.Value.FirstBranch, highlight.Value.LastBranch);
-                _shader.SetUniform("uHighlight", lit ? highlight!.Value.Strength : 0f);
+                shader.SetUniform("uHighlightTree", lit ? highlight!.Value.Tree : -1);
+                if (lit) shader.SetUniform("uHighlightBranches", highlight!.Value.FirstBranch, highlight.Value.LastBranch);
+                shader.SetUniform("uHighlight", lit ? highlight!.Value.Strength : 0f);
                 wasLit = lit;
             }
             if (lastModel != model)
             {
-                _shader.SetUniform("uModel", model);
+                shader.SetUniform("uModel", model);
                 lastModel = model;
             }
-            _shader.SetUniform("uOrigin", EdwinCraft.Core.Common.WorldWrap.NearestImage(mesh.Origin, cameraPosition) - cameraPosition);
-            if (commands is { } hidden) _gpu.DrawIndexedIndirect(_shader, State, mesh.Vertices!, mesh.Indices!, hidden.From((ulong)(i * sizeof(DrawIndexedIndirectCommand))));
-            else _gpu.DrawIndexed(_shader, State, mesh.Vertices!, mesh.Indices!, mesh.IndexCount);
+            shader.SetUniform("uOrigin", EdwinCraft.Core.Common.WorldWrap.NearestImage(mesh.Origin, cameraPosition) - cameraPosition);
+            if (commands is { } hidden) _gpu.DrawIndexedIndirect(shader, state, mesh.Vertices!, mesh.Indices!, hidden.From((ulong)(i * sizeof(DrawIndexedIndirectCommand))));
+            else _gpu.DrawIndexed(shader, state, mesh.Vertices!, mesh.Indices!, mesh.IndexCount);
         }
     }
 
-    // One command per batch; the GPU empties those of hidden batches.
-    private unsafe BufferSlice CullOccluded(IReadOnlyList<(TreeBatchMesh Mesh, Matrix4x4 Model)> batches, Vector3 cameraPosition, ObjectOcclusion occlusion)
+    // One command per batch of _order; the GPU empties those of hidden batches.
+    private unsafe BufferSlice CullOccluded(ObjectOcclusion occlusion)
     {
         _commands.Clear();
         _boxes.Clear();
-        foreach (var (mesh, model) in batches)
+        foreach (var drawn in _order)
         {
-            _commands.Add(new((uint)mesh.IndexCount, 1, 0, 0, 0));
-            _boxes.Add(mesh.OcclusionBox(cameraPosition, turned: !model.IsIdentity));
+            _commands.Add(new((uint)drawn.Mesh.IndexCount, 1, 0, 0, 0));
+            _boxes.Add(drawn.Box);
         }
         var commands = _gpu.Upload<DrawIndexedIndirectCommand>(CollectionsMarshal.AsSpan(_commands));
         occlusion.Cull(commands, sizeof(DrawIndexedIndirectCommand) / sizeof(uint), CollectionsMarshal.AsSpan(_boxes));
@@ -252,5 +297,6 @@ public sealed class TreeRenderer : IDisposable
     {
         _texture.Dispose();
         _shader.Dispose();
+        _depth.Dispose();
     }
 }

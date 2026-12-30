@@ -26,6 +26,8 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
         public bool Closing { get; set; }
         /// <summary>The player already counts as gone although the connection still closes.</summary>
         public bool Left { get; set; }
+        /// <summary>The part of the planet it gets next.</summary>
+        public int NextPart { get; set; }
         /// <summary>When a closing peer is disconnected even if it did not hang up itself.</summary>
         public double CloseAt { get; set; }
 
@@ -51,6 +53,7 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
     private readonly ulong _contentFingerprint;
     private readonly string _mods;
     private readonly WorldDescription _world;
+    private readonly byte[] _planet;
     private readonly Func<double> _clock;
     private readonly Dictionary<PeerHandle, PeerState> _peers = new();
     private uint _nextGeneration = 1;
@@ -80,15 +83,18 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
     public IEnumerable<ConnectedPlayer> Players => _peers.Values.Where(p => p.Stage == Stage.Joined && !p.Closing).Select(p => p.Player!);
 
     /// <param name="clock">Monotonic seconds for deadlines; tests pass their own.</param>
+    /// <param name="planet">The <c>planet.bin</c> of the world, for clients that do not have it; null for a world without a planet.</param>
     /// <param name="mods">The mods every player must have, too (<c>ModSet.SharedMods</c>).</param>
     public NetworkServer(INetworkTransport transport, NetworkOptions options, ulong contentFingerprint, WorldDescription world,
-        Func<double>? clock = null, ulong? worldSessionId = null, string mods = "")
+        Func<double>? clock = null, ulong? worldSessionId = null, string mods = "", byte[]? planet = null)
     {
         _transport = transport;
         _options = options.Validate();
         _contentFingerprint = contentFingerprint;
         _mods = mods;
-        _world = world;
+        if (planet?.Length > Protocol.MaxPlanetBytes) throw new ArgumentException("the planet is too large", nameof(planet));
+        _planet = planet ?? [];
+        _world = world with { Planet = planet == null ? null : PlanetOffer.Of(planet) };
         _clock = clock ?? (() => System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency);
         WorldSessionId = worldSessionId ?? (ulong)Random.Shared.NextInt64();
     }
@@ -190,7 +196,15 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
                 state.Stage = Stage.Joined;
                 PlayerJoined?.Invoke(state.Player);
                 break;
-            case (Stage.Joined, GoodbyePacket):
+            // Once each and in order, so nobody can ask for more than the planet.
+            case (Stage.AwaitingReady, PlanetRequestPacket wanted) when wanted.ConnectionGeneration == state.Player!.ConnectionGeneration
+                && wanted.Part == state.NextPart && wanted.Part < (_world.Planet?.Parts ?? 0):
+                state.NextPart++;
+                state.Deadline = _clock() + _options.HandshakeTimeoutSeconds;
+                int from = wanted.Part * Protocol.PlanetPartBytes;
+                Send(state.Player, new PlanetPartPacket(wanted.ConnectionGeneration, wanted.Part, _planet[from..Math.Min(from + Protocol.PlanetPartBytes, _planet.Length)]));
+                break;
+            case (Stage.AwaitingReady or Stage.Joined, GoodbyePacket):
                 Close(state);
                 break;
             case (Stage.Joined, InputBatchPacket input) when input.ConnectionGeneration == state.Player!.ConnectionGeneration:

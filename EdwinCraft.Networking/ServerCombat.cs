@@ -1,4 +1,5 @@
 using System.Numerics;
+using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Player;
 
 namespace EdwinCraft.Networking;
@@ -40,9 +41,10 @@ public sealed class ServerCombat
             Rejected++;
             return;
         }
-        var center = target.Feet + new Vector3(0, 0.9f, 0);
+        var feet = WorldWrap.NearestImage(target.Feet, attacker.Feet);
+        var center = feet + new Vector3(0, 0.9f, 0);
         if (!Lands(sender.PlayerId, attacker.Eye, center)) return;
-        var away = new Vector3(target.Feet.X - attacker.Feet.X, 0, target.Feet.Z - attacker.Feet.Z);
+        var away = new Vector3(feet.X - attacker.Feet.X, 0, feet.Z - attacker.Feet.Z);
         away = away.LengthSquared() > 1e-6f ? Vector3.Normalize(away) : Vector3.UnitX;
         _players.Push(packet.TargetId, away * Knockback, Lift);
         _hits.Add((sender.PlayerId, packet.TargetId));
@@ -53,7 +55,7 @@ public sealed class ServerCombat
     internal bool Lands(int attacker, Vector3 eye, Vector3 target, float size = 0)
     {
         bool rested = !_lastHit.TryGetValue(attacker, out double last) || _now - last >= Cooldown - 1e-6;
-        if (Vector3.Distance(eye, target) > MaxHitReach + size || !rested)
+        if (Vector3.Distance(eye, WorldWrap.NearestImage(target, eye)) > MaxHitReach + size || !rested)
         {
             Rejected++;
             return false;

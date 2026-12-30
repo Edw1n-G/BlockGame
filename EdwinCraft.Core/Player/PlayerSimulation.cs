@@ -1,5 +1,6 @@
 using System.Numerics;
 using EdwinCraft.Core.Blocks;
+using EdwinCraft.Core.Common;
 using EdwinCraft.Core.PhysicsSystem;
 
 namespace EdwinCraft.Core.Player;
@@ -19,7 +20,8 @@ public readonly record struct PlayerSimState(Vector3 Feet, float VerticalVelocit
 /// One fixed step of player movement from a <see cref="PlayerCommand"/>: walking through <see cref="PlayerBody"/>
 /// collision, flying through <see cref="PlayerMotion.FlightOffset"/> (no collision, as in local play). The same input
 /// state, command and step always give the same result, so a server and a predicting client agree and a client can
-/// replay unacknowledged commands after a correction.
+/// replay unacknowledged commands after a correction. Whoever crosses the border of a wrap-around world goes on at the
+/// opposite side (<see cref="WorldWrap"/>), so blend between two states with <see cref="WorldWrap.NearestImage(Vector3, Vector3)"/>.
 /// </summary>
 public sealed class PlayerSimulation
 {
@@ -35,12 +37,13 @@ public sealed class PlayerSimulation
     /// <param name="isFluid">Whether a block cell holds fluid (swimming).</param>
     /// <param name="flySpeed">Flight speed in blocks per second (a session rule).</param>
     /// <param name="shapeAt">What shape the block in a solid cell has, see <see cref="PlayerBody"/>.</param>
+    /// <param name="current">What the water of rivers carries a swimmer with, see <see cref="PlayerBody"/>.</param>
     public PlayerSimulation(Func<int, int, int, bool> isSolid, Func<int, int, int, bool>? isFluid, float flySpeed,
-        Func<int, int, int, BlockShape>? shapeAt = null)
+        Func<int, int, int, BlockShape>? shapeAt = null, Func<Vector3, Vector2>? current = null)
     {
         ArgumentNullException.ThrowIfNull(isSolid);
         if (!float.IsFinite(flySpeed) || flySpeed < 0) throw new ArgumentOutOfRangeException(nameof(flySpeed));
-        _body = new PlayerBody(Vector3.Zero, isSolid, isFluid, shapeAt: shapeAt);
+        _body = new PlayerBody(Vector3.Zero, isSolid, isFluid, shapeAt: shapeAt, current: current);
         FlySpeed = flySpeed;
     }
 
@@ -58,12 +61,12 @@ public sealed class PlayerSimulation
         if (!walk)
         {
             var feet = state.Feet + PlayerMotion.FlightOffset(normalized, FlySpeed, seconds);
-            return new PlayerSimState(feet, 0, false, yaw, pitch, false);
+            return new PlayerSimState(WorldWrap.Position(feet), 0, false, yaw, pitch, false);
         }
         if (state.Walking) _body.Restore(state.Feet, state.VerticalVelocity, state.OnGround);
         else _body.Restore(state.Feet, 0, false);
         _body.Step(seconds, PlayerMotion.WalkVelocity(normalized), normalized.Jump, normalized.Sneak);
-        return new PlayerSimState(_body.Position, _body.VerticalVelocity, _body.OnGround, yaw, pitch, true);
+        return new PlayerSimState(WorldWrap.Position(_body.Position), _body.VerticalVelocity, _body.OnGround, yaw, pitch, true);
     }
 
     /// <summary>
@@ -72,11 +75,11 @@ public sealed class PlayerSimulation
     /// </summary>
     public PlayerSimState Shove(in PlayerSimState state, Vector3 offset, float lift)
     {
-        if (!state.Walking) return state with { Feet = state.Feet + offset };
+        if (!state.Walking) return state with { Feet = WorldWrap.Position(state.Feet + offset) };
         const float duration = 0.1f;
         _body.Restore(state.Feet, Math.Max(state.VerticalVelocity, lift), false);
         _body.Step(duration, new Vector2(offset.X, offset.Z) / duration, false);
-        return state with { Feet = _body.Position, VerticalVelocity = _body.VerticalVelocity, OnGround = _body.OnGround };
+        return state with { Feet = WorldWrap.Position(_body.Position), VerticalVelocity = _body.VerticalVelocity, OnGround = _body.OnGround };
     }
 
     /// <summary>Yaw in 0..360 degrees; non-finite yaw becomes 0.</summary>

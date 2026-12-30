@@ -6,6 +6,8 @@ public enum ClientState
     Disconnected,
     Connecting,
     Handshaking,
+    /// <summary>Welcomed, and the planet of the world is on its way (<see cref="NetworkClient.PlanetDone"/>).</summary>
+    Downloading,
     /// <summary>Welcomed: world and rules are known; waiting for the first player snapshot (world data comes in a later step).</summary>
     Synchronizing,
     /// <summary>Player snapshots arrive: the client knows where it is and sends input.</summary>
@@ -43,6 +45,14 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
     /// <summary>What the server said when it ended the connection; null when it did not (cut off, or still connected).</summary>
     public GoodbyeReason? Goodbye { get; private set; }
 
+    /// <summary>Whether this client has a server's planet from before; without it every planet is fetched.</summary>
+    public Func<PlanetOffer, bool>? HasPlanet { get; set; }
+    /// <summary>The contents of the planet's file once fetched; null when the world has none or <see cref="HasPlanet"/> knew it.</summary>
+    public byte[]? Planet { get; private set; }
+    /// <summary>How much of the planet arrived, 0..1.</summary>
+    public float PlanetDone => _download?.Done ?? 0;
+    private PlanetDownload? _download;
+
     /// <summary>A gameplay packet of the current connection arrived (player snapshots, later world data).</summary>
     public event Action<Packet>? PacketReceived;
 
@@ -70,6 +80,7 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
         Rejection = null;
         Goodbye = null;
         _proved = false;
+        (Planet, _download) = (null, null);
         State = ClientState.Connecting;
         _deadline = _clock() + _options.ConnectTimeoutSeconds;
         _server = _transport.Connect(host, port);
@@ -79,8 +90,13 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
     public void Update()
     {
         _transport.PollEvents(this);
-        if (State is ClientState.Connecting or ClientState.Handshaking && _clock() > _deadline)
-            Fail(State == ClientState.Connecting ? "the server did not answer" : "the handshake took too long");
+        if (State is ClientState.Connecting or ClientState.Handshaking or ClientState.Downloading && _clock() > _deadline)
+            Fail(State switch
+            {
+                ClientState.Connecting => "the server did not answer",
+                ClientState.Downloading => "the planet stopped arriving",
+                _ => "the handshake took too long",
+            });
     }
 
     /// <summary>Sends a gameplay packet to the server on its protocol channel.</summary>
@@ -139,15 +155,26 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
                 break;
             case (ClientState.Handshaking, WelcomePacket welcome) when _proved:
                 Welcome = welcome;
-                State = ClientState.Synchronizing;
-                SendRaw(new ReadyPacket(welcome.ConnectionGeneration));
+                if (welcome.World.Planet is { } offer && HasPlanet?.Invoke(offer) != true)
+                {
+                    _download = new PlanetDownload(offer);
+                    State = ClientState.Downloading;
+                    AskForPlanet();
+                }
+                else GetReady();
+                break;
+            case (ClientState.Downloading, PlanetPartPacket part) when part.ConnectionGeneration == Welcome!.ConnectionGeneration:
+                if (!_download!.Take(part.Part, part.Data)) Fail("the planet arrived in the wrong order");
+                else if (!_download.Complete) AskForPlanet();
+                else if ((Planet = _download.File) == null) Fail("the planet arrived damaged");
+                else GetReady();
                 break;
             case (_, RejectPacket reject):
                 Rejection = reject.Reason;
                 RejectionDetail = reject.Detail;
                 Fail($"{reject.Reason}: {reject.Detail}");
                 break;
-            case (ClientState.Synchronizing or ClientState.Playing, GoodbyePacket bye) when bye.ConnectionGeneration == Welcome!.ConnectionGeneration:
+            case (ClientState.Downloading or ClientState.Synchronizing or ClientState.Playing, GoodbyePacket bye) when bye.ConnectionGeneration == Welcome!.ConnectionGeneration:
                 FailureReason = $"the server said goodbye: {bye.Detail}";
                 Goodbye = bye.Reason;
                 State = ClientState.Disconnecting;
@@ -201,6 +228,19 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
                 Fail($"unexpected {packet!.Id} while {State}");
                 break;
         }
+    }
+
+    private void GetReady()
+    {
+        State = ClientState.Synchronizing;
+        SendRaw(new ReadyPacket(Welcome!.ConnectionGeneration));
+    }
+
+    // Every part that arrives gives the next one its time.
+    private void AskForPlanet()
+    {
+        _deadline = _clock() + _options.HandshakeTimeoutSeconds;
+        foreach (int part in _download!.Ask()) SendRaw(new PlanetRequestPacket(Welcome!.ConnectionGeneration, part));
     }
 
     private void SendRaw(Packet packet)

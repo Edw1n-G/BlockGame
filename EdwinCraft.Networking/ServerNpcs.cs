@@ -1,5 +1,6 @@
 using System.Numerics;
 using EdwinCraft.Core.Characters;
+using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Player;
 
 namespace EdwinCraft.Networking;
@@ -84,7 +85,8 @@ public sealed class ServerNpcs
             foreach (var npc in _population.Npcs)
             {
                 var feet = npc.Body.Position;
-                float distance = new Vector2(feet.X - state.Feet.X, feet.Z - state.Feet.Z).Length();
+                var there = WorldWrap.NearestImage(feet, state.Feet);
+                float distance = new Vector2(there.X - state.Feet.X, there.Z - state.Feet.Z).Length();
                 if (distance <= ViewDistance && _kinds.TryGetValue(npc.Animator.Model, out byte kind))
                     near.Add((distance, new WireNpc(npc.Id, kind, feet, npc.Yaw, npc.Action, (byte)Math.Clamp(npc.Health, 0, 255), npc.KnockedOut, npc.HasProduct)));
             }
@@ -102,7 +104,7 @@ public sealed class ServerNpcs
         // It may have gone, or fallen over, while the packet was on its way.
         if (_population.Npcs.FirstOrDefault(n => n.Id == packet.NpcId) is not { KnockedOut: false } npc) return;
         if (!Reaches(sender, attacker, npc)) return;
-        if (npc.Hit(attacker.Eye, Damage)) _hits.Add((sender.PlayerId, npc.Id));
+        if (npc.Hit(WorldWrap.NearestImage(attacker.Eye, npc.Body.Position), Damage)) _hits.Add((sender.PlayerId, npc.Id));
     }
 
     public void Admit(ConnectedPlayer sender, NpcFeedPacket packet)

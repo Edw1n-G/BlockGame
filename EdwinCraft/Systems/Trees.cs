@@ -320,7 +320,7 @@ public sealed class Trees : IGameFeature, IAimTarget
         _inFlight++;
         var origin = new Vector3(key.X * Forest.RegionSize, key.Layer * Forest.LayerHeight, key.Z * Forest.RegionSize);
         // Snapshot what the worker needs; skeletons are grown there, so the main thread never waits on them.
-        var jobs = trees.Select(t => (t.Id, t.Species, t.Seed, Step: Tree.Step(t.Maturity), Removed: t.Removed.ToHashSet(), Picked: t.PickedFruits(), Offset: t.Base - origin)).ToList();
+        var jobs = trees.Select(t => (t.Id, t.Species, t.Seed, Step: Tree.Step(t.Maturity), Removed: t.Removed.Count == 0 ? null : t.Removed.ToHashSet(), Picked: t.PickedFruits(), Offset: t.Base - origin)).ToList();
         Task.Run(() =>
         {
             var (vertices, indices) = _spareLists.TryTake(out var spare) ? spare : ([], []);

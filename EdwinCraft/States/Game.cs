@@ -222,6 +222,9 @@ public class Game : IStates, IGameHost
         _playerRenderer.FarTerrain = _farTerrain;
         _resources = new(() => _chunkRequestor.Stop(TimeSpan.Zero) & _visibleChunks.Stop(TimeSpan.Zero), () => _context.Shutdown(TimeSpan.Zero), _playerRenderer, _terrainTexture);
 
+        // Making the planet leaves gaps of some 250 MB between what stays, and chunks loaded into them would keep them open.
+        if (planet != null) _spareMemory.GiveBack();
+
         var jobContext = new JobContext(_context.TerrainGenerator, _chunkProvider, registry);
         _context.JobScheduler.Start(_context.CoreAvailability.GetCores(), jobContext);
 

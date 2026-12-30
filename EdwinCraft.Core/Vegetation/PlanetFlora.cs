@@ -1,3 +1,4 @@
+using System.Buffers;
 using EdwinCraft.Core.Terrain.Generation;
 using EdwinCraft.Core.Terrain.Planet;
 
@@ -26,21 +27,26 @@ public sealed class PlanetFlora : PlantChances
 
     private const int TileBits = 4, TileSize = 1 << TileBits, NoLand = 255;
 
-    private sealed class Tile(int species)
+    private sealed class Tile
     {
-        public readonly float[] Chances = new float[TileSize * TileSize * species];
+        /// <summary>The species that grow anywhere in the tile, few of them all, and the chance of each at every point.</summary>
+        public int[] Species = [];
+        public float[] Chances = [];
         public readonly float[] Total = new float[TileSize * TileSize];
         public readonly byte[] Land = new byte[TileSize * TileSize];
     }
 
     private readonly PlanetAtlas _atlas;
+    private readonly bool _sumsOnly;
     private readonly int[] _salts;
     private readonly Tile?[] _tiles;
     private readonly int _tilesAcross;
 
-    public PlanetFlora(PlanetAtlas atlas, IReadOnlyList<TreeSpecies> species) : base(species)
+    /// <param name="sumsOnly">Keeps only what all species make together, for callers that never ask <see cref="At"/>.</param>
+    public PlanetFlora(PlanetAtlas atlas, IReadOnlyList<TreeSpecies> species, bool sumsOnly = false) : base(species)
     {
         _atlas = atlas;
+        _sumsOnly = sumsOnly;
         // By name, so a new species does not move the others.
         _salts = [.. species.Select(s => s.Name.Aggregate(17, (hash, letter) => unchecked(hash * 31 + letter)) & 0xFFFFFF)];
         _tilesAcross = (atlas.Grid.Size + TileSize - 1) >> TileBits;
@@ -57,6 +63,7 @@ public sealed class PlanetFlora : PlantChances
 
     public override void At(int x, int z, Span<float> chances)
     {
+        if (_sumsOnly) throw new InvalidOperationException("Made for sums only.");
         chances.Clear();
         var grid = _atlas.Grid;
         float column = (x + grid.Period / 2f) / grid.Spacing - 0.5f, row = (z + grid.Period / 2f) / grid.Spacing - 0.5f;
@@ -68,8 +75,9 @@ public sealed class PlanetFlora : PlantChances
             if (share <= 0) continue;
             var tile = TileOf(grid.At(left + (corner & 1), top + (corner >> 1)), out int point);
             if (tile.Total[point] <= 0) continue;
-            var there = tile.Chances.AsSpan(point * chances.Length, chances.Length);
-            for (int i = 0; i < chances.Length; i++) chances[i] += share * there[i];
+            int[] species = tile.Species;
+            var there = tile.Chances.AsSpan(point * species.Length, species.Length);
+            for (int i = 0; i < species.Length; i++) chances[species[i]] += share * there[i];
         }
     }
 
@@ -80,15 +88,33 @@ public sealed class PlanetFlora : PlantChances
         ref var slot = ref _tiles[(row >> TileBits) * _tilesAcross + (column >> TileBits)];
         // Two threads may make the same one; they get the same numbers.
         if (Volatile.Read(ref slot) is { } known) return known;
-        var tile = new Tile(Species.Count);
+        var tile = new Tile();
+        int count = Species.Count;
+        var all = ArrayPool<float>.Shared.Rent(TileSize * TileSize * count);
+        all.AsSpan(0, TileSize * TileSize * count).Clear();
         for (int z = 0, i = 0; z < TileSize; z++)
         for (int x = 0; x < TileSize; x++, i++)
         {
             int at = _atlas.Grid.At((column & -TileSize) + x, (row & -TileSize) + z);
-            Grow(at, tile.Chances.AsSpan(i * Species.Count, Species.Count), out tile.Total[i], out tile.Land[i]);
+            Grow(at, all.AsSpan(i * count, count), out tile.Total[i], out tile.Land[i]);
         }
+        if (!_sumsOnly) Keep(tile, all, count);
+        ArrayPool<float>.Shared.Return(all);
         Volatile.Write(ref slot, tile);
         return tile;
+    }
+
+    private static void Keep(Tile tile, float[] all, int count)
+    {
+        const int points = TileSize * TileSize;
+        var species = new List<int>();
+        for (int s = 0; s < count; s++)
+            for (int i = 0; i < points; i++)
+                if (all[i * count + s] != 0) { species.Add(s); break; }
+        tile.Species = [.. species];
+        tile.Chances = new float[points * species.Count];
+        for (int i = 0, at = 0; i < points; i++)
+            foreach (int s in tile.Species) tile.Chances[at++] = all[i * count + s];
     }
 
     private void Grow(int point, Span<float> chances, out float total, out byte land)

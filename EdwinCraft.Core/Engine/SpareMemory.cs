@@ -27,6 +27,12 @@ public sealed class SpareMemory(Action? giveBack = null, Func<long>? allocated =
         if (_quiet < QuietSeconds) return;
         _quiet = 0;
         if (_allocated() - _before < LoadedBytes) return;
+        GiveBack();
+    }
+
+    /// <summary>Does it at once, for a moment in which the game stands still anyway.</summary>
+    public void GiveBack()
+    {
         _giveBack();
         _before = _allocated();
     }

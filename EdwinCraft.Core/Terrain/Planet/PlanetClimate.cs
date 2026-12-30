@@ -49,7 +49,7 @@ public sealed class PlanetClimate
     public PlanetClimate(PlanetAtlas atlas, IReadOnlyList<TreeSpecies> trees)
     {
         _atlas = atlas;
-        _trees = new PlanetFlora(atlas, trees);
+        _trees = new PlanetFlora(atlas, trees, sumsOnly: true);
     }
 
     public PlanetAtlas Atlas => _atlas;

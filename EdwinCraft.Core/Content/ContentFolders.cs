@@ -5,7 +5,7 @@ namespace EdwinCraft.Core.Content;
 
 /// <summary>
 /// The one content tree: the game's own <c>Content/Core/&lt;kind&gt;/</c> and that of every mod, with the kinds Blocks,
-/// Textures, Sounds, Music, Characters, Recipes, Structures, Text and so on. Core is read first, then the mods in their
+/// Textures, Sounds, Music, Characters, Recipes, Structures, Societies, Text and so on. Core is read first, then the mods in their
 /// loading order (<see cref="ModSet"/>). Everything is loose files on disk, so the headless server reads the same content
 /// as the game. Loaders ask here for files instead of looking into folders, since mods can change files of others.
 /// Static because the files on disk and the code of loaded mods are one for the whole process.
@@ -13,7 +13,7 @@ namespace EdwinCraft.Core.Content;
 public static class ContentFolders
 {
     public const string CoreNamespace = "core";
-    public static readonly string[] Kinds = ["Blocks", "Textures", "Sounds", "Music", "Characters", "Recipes", "Goals", "Structures", "Text", "Ui"];
+    public static readonly string[] Kinds = ["Blocks", "Textures", "Sounds", "Music", "Characters", "Recipes", "Goals", "Structures", "Societies", "Text", "Ui"];
 
     /// <summary>The content root found next to the game (see <see cref="BlockRegistry.ResolveContentRoot"/>).</summary>
     public static string Root => BlockRegistry.ResolveContentRoot();

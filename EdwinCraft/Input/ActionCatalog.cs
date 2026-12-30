@@ -53,6 +53,7 @@ public static class ActionCatalog
         new(Actions.ToggleInventory, Key.I, null, "action.inventory", ActionCategory.Blocks),
         new(Actions.ToggleGoals, Key.J, null, "action.goals", ActionCategory.View),
         new(Actions.TogglePlaces, Key.O, null, "action.places", ActionCategory.View),
+        new(Actions.ToggleVillages, Key.V, null, "action.villages", ActionCategory.View),
         new(Actions.OpenMap, Key.M, null, "action.map", ActionCategory.View),
         new(Actions.Zoom, Key.C, null, "action.zoom", ActionCategory.View, "hint.hold"),
         new(Actions.ToggleThirdPerson, Key.F5, null, "action.third_person", ActionCategory.View),

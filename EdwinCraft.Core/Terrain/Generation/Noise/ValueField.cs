@@ -109,7 +109,8 @@ internal sealed class ValueField(float scaleX, float scaleY, float scaleZ, float
             var py = Load(y, i) * Vector256.Create(scaleY) * Vector256.Create(_frequency);
             var pz = Load(z, i) * Vector256.Create(scaleZ) * Vector256.Create(_frequency);
             Vector256<float> fx = Vector256.Floor(px), fy = Vector256.Floor(py), fz = Vector256.Floor(pz);
-            if (!Vector256.EqualsAll((fx ^ lastX) | (fy ^ lastY) | (fz ^ lastZ), Vector256<float>.Zero))
+            // As bits: cells 1 and -1 differ only in the sign, which as numbers would be a zero.
+            if (((fx ^ lastX) | (fy ^ lastY) | (fz ^ lastZ)).AsInt32() != Vector256<int>.Zero)
             {
                 (lastX, lastY, lastZ) = (fx, fy, fz);
                 var x0 = Vector256.ConvertToInt32Native(fx) * Vector256.Create(PrimeX);
@@ -126,7 +127,8 @@ internal sealed class ValueField(float scaleX, float scaleY, float scaleZ, float
                 c011 = CornerValue(x0 ^ yz11); c111 = CornerValue(x1 ^ yz11);
             }
             Vector256<float> wx = Hermite(px - fx), wy = Hermite(py - fy), wz = Hermite(pz - fz);
-            Store(_range.Of(Lerp(Lerp(Lerp(c000, c100, wx), Lerp(c010, c110, wx), wy), Lerp(Lerp(c001, c101, wx), Lerp(c011, c111, wx), wy), wz)), result, i);
+            // In the order of the grid, so that both round alike and a plant finds exactly the ground of the chunk.
+            Store(_range.Of(Lerp(Lerp(Lerp(c000, c001, wz), Lerp(c010, c011, wz), wy), Lerp(Lerp(c100, c101, wz), Lerp(c110, c111, wz), wy), wx)), result, i);
         }
     }
 

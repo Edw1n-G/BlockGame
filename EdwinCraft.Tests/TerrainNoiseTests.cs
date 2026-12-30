@@ -56,8 +56,28 @@ public class TerrainNoiseTests
                 float[] px = [.. places.Select(i => (float)(x + i % Size * step - 700))], py = [.. places.Select(i => (float)(y + i / Size % Size * step))],
                     pz = [.. places.Select(i => (float)(z + i / (Size * Size) * step + 900))];
                 TerrainNoise.TryCreate(graph)!.Fill(single, px, py, pz, 700, -900, 1);
-                for (int i = 0; i < Count; i++) Assert.Equal(grid[places[i]], single[i], 1e-5f);
+                for (int i = 0; i < Count; i++) Assert.Equal(grid[places[i]], single[i]);
             }
+        }
+    }
+
+    /// <summary>
+    /// Eight places in cell 1 of a value noise and then eight in cell -1, along each axis. Once the second eight got the
+    /// corners of the first, as the numbers of the cells differ only in the sign.
+    /// </summary>
+    [Fact]
+    public void OppositeCellsDoNotShareTheirCorners()
+    {
+        var field = new ValueField(1, 1, 1, 10, 0, -1, 1);
+        for (int axis = 0; axis < 3; axis++)
+        {
+            float[][] places = [new float[16], new float[16], new float[16]];
+            foreach (float[] a in places) Array.Fill(a, 13f);
+            for (int i = 8; i < 16; i++) places[axis][i] = -7;
+            float[] both = new float[16], second = new float[8];
+            field.Fill(places[0], places[1], places[2], 16, 1, both);
+            field.Fill(places[0][8..], places[1][8..], places[2][8..], 8, 1, second);
+            Assert.Equal(second, both[8..]);
         }
     }
 

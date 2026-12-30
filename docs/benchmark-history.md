@@ -705,11 +705,24 @@ cores), no graphics unless noted; runs swing by 20 %, old and new alternately. N
 
 The bounds of the own noise tell more far chunks from ones with a surface than its samples do, so the LOD tree ends earlier.
 1,510 such chunks were checked block by block (every second one for LOD4), 827 million blocks: no surface was missed.
-The 78,525 plants were the same; four fewer since single places are asked from the own noise too.
+
+Plants and buildings first still asked FastNoise2 for the ground, whose tiny differences set some plants one block too high
+or too low. Since they ask the own noise, which gives single places the same bits as the chunk, that is over. Plants of seeds
+1, 36 and 666 (432 tiles each, some 432,000 plants) that do not stand on the density of their chunk:
+
+| FastNoise2 with | `bbc3acb` | Own noise for chunks only | Own noise for both |
+|---|---:|---:|---:|
+| AVX-512 | 0 | 528 | 0 |
+| AVX2 | 0 | 5,011 | 0 |
+
+The last plant led to an error older than this change: the value noise took cell -1 for cell 1 when one followed the other,
+as it compared the numbers of cells by their bits but the result as a number. Among 60,000 chunks of LOD0, 1 and 4 none
+had a block changed by it.
 
 On the PC (Windows, RTX 5070 Ti, flight, two recordings each) loading and generating chunks went from 13.9 / 13.2 to
 8.3 / 8.1 s of CPU time and memory requests from 9.1 / 9.3 to 3.1 / 2.9 GB, but memory use rose from 1,111 / 1,060 to
-1,288 / 1,244 MB. Buffers kept for every worker were the reason, and are smaller since (not recorded on the PC again):
+1,288 / 1,244 MB. Buffers kept for every worker were the reason. With the smaller ones below it is 1,179 / 1,178 MB, next to 1,038 / 1,111 MB
+of `bbc3acb` recorded with it:
 
 | Kept memory (cloud) | Before | After |
 |---|---:|---:|

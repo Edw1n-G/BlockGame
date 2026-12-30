@@ -211,7 +211,7 @@ internal sealed class TerrainNoise
     private const float MostWallCells = 256, MostPlateauCells = 1 << 14;
 
     /// <summary>
-    /// The density at single positions, up to rounding what <see cref="Fill(Span{float}, in SampleGrid, int, DensityUse)"/>
+    /// The density at single positions, to the last bit what <see cref="Fill(Span{float}, in SampleGrid, int, DensityUse)"/>
     /// gives there. Positions in a row should lie close together.
     /// </summary>
     public void Fill(Span<float> density, ReadOnlySpan<float> x, ReadOnlySpan<float> y, ReadOnlySpan<float> z, float offsetX, float offsetZ, int seed)

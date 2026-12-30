@@ -110,7 +110,8 @@ public sealed record StructureSite(Structure Structure, int X, int FloorY, int Z
 /// density, so near chunks, far levels, the server and every client agree without loading anything. Thread safe.
 /// </summary>
 /// <param name="path">Block of a village's paths; 0 for none.</param>
-public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<Structure> structures, ushort path = 0)
+/// <param name="street">Block of a city's streets; 0 for the one of paths.</param>
+public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<Structure> structures, ushort path = 0, ushort street = 0)
 {
     public const int RegionSize = 1 << RegionShift;
     private const int RegionShift = 7;
@@ -137,10 +138,12 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
     private const int TownRadius = 110, CityRadius = 220;
     private const int SettlementAttempts = 60, MostPlans = 8;
 
-    private readonly IReadOnlyList<Structure> _buildings = [.. structures.Where(s => !s.Definition.Outpost)];
+    private readonly IReadOnlyList<Structure> _buildings = [.. structures.Where(s => !s.Definition.Outpost && s.Definition.City is null)];
     private readonly Structure[] _outposts = [.. structures.Where(s => s.Definition.Outpost)];
     private readonly Dictionary<(int X, int Z), PlanetPlace> _settled = Settled(terrain.Planet);
-    private readonly Structure[] _houses = [.. structures.Where(s => !s.Definition.Landmark && !s.Definition.Outpost)];
+    private readonly CityPlanner? _cityPlanner = terrain.Planet is null ? null : new CityPlanner(terrain, structures, street != 0 ? street : path);
+    private readonly ConcurrentDictionary<int, Lazy<CityPlan?>> _cities = new();
+    private readonly Structure[] _houses = [.. structures.Where(s => !s.Definition.Landmark && !s.Definition.Outpost && s.Definition.City is null)];
     private readonly Structure[] _landmarks = terrain.Settings.Landmarks ? [.. structures.Where(s => s.Definition.Landmark)] : [];
 
     /// <summary>What stands in a region (<see cref="RegionSize"/> blocks, canonical coordinates).</summary>
@@ -148,11 +151,15 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
 
     // On its own: what the functions below hold on to would be made anew for every question, and each plant asks.
     private Lazy<StructureRegion> Plan(int x, int z) => _regions.GetOrAdd((x, z), region => new(() =>
-        _settled.TryGetValue(region, out var place) && Settle(region.X, region.Z, place) is { } settlement ? settlement
+        _settled.TryGetValue(region, out var place) && (CityOf(place)?.Regions.GetValueOrDefault(region) ?? Settle(region.X, region.Z, place)) is { } settlement ? settlement
         // Landmarks take what the houses leave.
         : (Find(region.X, region.Z, _houses, 0x40B5E, Attempts, terrain.Planet is null ? Chance : LonelyChance)
             ?? Find(region.X, region.Z, _landmarks, 0x1A7D3, LandmarkAttempts, LandmarkChance)) is not { } site ? StructureRegion.Empty
         : (terrain.Planet is null ? new VillagePlanner(this, terrain, _buildings).Plan(site) : null) ?? new StructureRegion([site], StructureRegion.Empty.Path)));
+
+    /// <summary>The city at a place, planned as a whole when someone first asks; null for other places and where the ground allows none.</summary>
+    public CityPlan? CityOf(PlanetPlace place) => place.Kind != PlaceKind.City || _cityPlanner is null ? null
+        : _cities.GetOrAdd(place.Point, _ => new(() => _cityPlanner.Plan(place, region => _settled.TryGetValue(region, out var owner) && owner == place))).Value;
 
     // Which regions belong to which settlement: one for a village or outpost, several around the middle of a town or city.
     private static Dictionary<(int X, int Z), PlanetPlace> Settled(PlanetAtlas? planet)
@@ -188,7 +195,8 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
         if (kinds.Length == 0) return null;
         var size = place.Kind switch
         {
-            PlaceKind.City => new VillageSize(8, 12, 56, 160),
+            // Farms and hamlets in front of the walls; where no city fits, it is a cluster of villages.
+            PlaceKind.City => CityOf(place) is null ? new VillageSize(8, 12, 56, 160) : new VillageSize(3, 5, 44, 90),
             PlaceKind.Town => new VillageSize(6, 10, 52, 130),
             _ => new VillageSize(5, 9, 48, 110)
         };
@@ -227,7 +235,8 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
     {
         var region = InRegion(Region(x), Region(z));
         foreach (var site in region.Sites) if (site.Meets(x, y, z, x, y, z)) return 0;
-        return path != 0 && region.Path.TryGetValue((x, z), out int paved) && paved == y - 1 ? path : ground;
+        ushort paving = region.Paving != 0 ? region.Paving : path;
+        return paving != 0 && region.Path.TryGetValue((x, z), out int paved) && paved == y - 1 ? paving : ground;
     }
 
     /// <summary>Whether a chunk of any level holds part of a building.</summary>
@@ -278,13 +287,14 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
         int cx = coord.X * 16, cy = coord.Y * 16, cz = coord.Z * 16;
         // A region is a whole number of chunks and a building stays inside its region.
         var region = InRegion(Region(cx), Region(cz));
-        if (path != 0 && blocks is not null && region.Path.Count > 0)
+        ushort paving = region.Paving != 0 ? region.Paving : path;
+        if (paving != 0 && blocks is not null && region.Path.Count > 0)
             for (int x = cx; x < cx + 16; x++)
             for (int z = cz; z < cz + 16; z++)
             {
                 if (!region.Path.TryGetValue((x, z), out int ground) || ground < cy || ground > cy + 15) continue;
                 ref ushort top = ref blocks[ChunkData.ToIndex(x - cx, ground - cy, z - cz)];
-                if (top != 0) top = path; // A cave may have opened the ground.
+                if (top != 0) top = paving; // A cave may have opened the ground.
             }
         foreach (var site in region.Sites)
             if (site.Meets(cx, cy, cz, cx + 15, cy + 15, cz + 15)) Place(site, cx, cy, cz, blocks ??= new ushort[ChunkData.BlockCount]);

@@ -40,6 +40,8 @@ public static class BlockRoles
     public const string Sapling = "sapling";
     /// <summary>Ways between the houses of a village, and from one to the next on a planet.</summary>
     public const string Path = "path";
+    /// <summary>The streets and the market of a city on a planet.</summary>
+    public const string Street = "street";
     /// <summary>What carries such a way over a river.</summary>
     public const string Bridge = "bridge";
     /// <summary>Holds up the floating islands of a planet and shows on their lower side.</summary>
@@ -58,5 +60,5 @@ public static class BlockRoles
     public const string Placeholder = "placeholder";
 
     /// <summary>Every role the engine reads, for checks and documentation.</summary>
-    public static IReadOnlyList<string> All { get; } = [Dirt, Grass, Stone, Snow, Sand, Log, Leaves, Cactus, Water, Lava, Bed, Chest, Furnace, FurnaceLit, Sapling, Path, Bridge, SkyCrystal, Field, FishingRod, Fish, StartingBlock, Placeholder];
+    public static IReadOnlyList<string> All { get; } = [Dirt, Grass, Stone, Snow, Sand, Log, Leaves, Cactus, Water, Lava, Bed, Chest, Furnace, FurnaceLit, Sapling, Path, Street, Bridge, SkyCrystal, Field, FishingRod, Fish, StartingBlock, Placeholder];
 }

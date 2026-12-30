@@ -683,3 +683,18 @@ build, 2 to 4 runs each; runs swing by up to 20 %. No Tier C gate.
 On the ground most of the work is in the surface, which is needed; the hidden chunks are the cheap ones. Four more places on
 the ground load 77 to 89 % of the chunks. The flood takes about 60 ms on one core each time the player enters another chunk,
 which is what flight costs more. At three views the loaded scene looks the same as before, pixel by pixel.
+
+## 2026-12-30: Cities on the planet
+
+Cities planned as a whole, with streets, walls and larger buildings (`CityPlanner`). Base `e793ed2`. Cloud container
+(4 shared cores), planet of seed 7, the ground of 4 cities, no graphics, one run each. No Tier C gate.
+
+| | Before | After |
+|---|---:|---:|
+| Planning the 100 regions of the 4 cities (ms) | 938 | 198 to 242 |
+| LOD0 (µs per chunk) | 41 | 41 to 45 |
+| LOD1 (µs per chunk) | 625 | 763 |
+| LOD2 (µs per chunk) | 1,361 | 1,750 |
+| LOD3 (µs per chunk) | 2,819 | 3,435 |
+
+Far chunks over a city cost 22 to 29 % more, because there is more to build in them. The rest of the planet is unchanged.

@@ -56,7 +56,7 @@ public sealed class PlanetSettlementTests : IClassFixture<PlanetClimateTests.Pla
     [Fact]
     public void NoHouseStandsOnARoadOrInWater()
     {
-        foreach (var site in _atlas.Places.Where(p => p.Kind <= PlaceKind.Outpost).SelectMany(p => RegionOf(p).Sites))
+        foreach (var site in _atlas.Places.Where(p => p.Kind <= PlaceKind.Outpost).SelectMany(p => RegionOf(p).Sites).Where(s => s.Structure.Definition.City is null))
             for (int x = site.X; x < site.X + site.SizeX; x++)
             for (int z = site.Z; z < site.Z + site.SizeZ; z++)
             {
@@ -108,6 +108,8 @@ public sealed class PlanetSettlementTests : IClassFixture<PlanetClimateTests.Pla
             for (int i = -8; i < 8; i++)
             {
                 if (!Generator.OnPath(x + i, z) || _atlas.Height(x + i, z) < 3) continue;
+                // In a city they have its pavement, and its wall may stand on them.
+                if (Generator.Structures!.InRegion((x + i) >> 7, z >> 7).Paving != 0) continue;
                 int floor = FloorAt(x + i, z);
                 bool bridge = Generator.WaterAt(x + i, z) != PlanetWater.None;
                 ushort block = Generator.GenerateChunk(ChunkData.WorldToChunkCoord(x + i, floor, z)).GetBlock((x + i) & 15, floor & 15, z & 15);

@@ -1,0 +1,22 @@
+{
+  "name": "Cobblestone",
+  "tags": [
+    "tag:block",
+    "tag:mineable_pickaxe",
+    "tag:not_on_starting_hotbar"
+  ],
+  // The streets of the cities.
+  "properties": {
+    "hardness": 1.8,
+    "isSolid": true,
+    "isTransparent": false,
+    "lightEmission": 0,
+    "slab": "Cobblestone Slab",
+    "sound": "stone"
+  },
+  "textures": {
+    "top": "core:cobblestone",
+    "bottom": "core:cobblestone",
+    "sides": "core:cobblestone"
+  }
+}

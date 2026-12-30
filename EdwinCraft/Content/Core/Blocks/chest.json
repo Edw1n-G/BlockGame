@@ -2,6 +2,7 @@
   "name": "Chest",
   "tags": [
     "tag:block",
+    "tag:camp",
     "tag:mineable_axe",
     "tag:not_on_starting_hotbar"
   ],

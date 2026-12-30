@@ -19,6 +19,7 @@ public static class ContentCheck
         Player.Smelting.Load(registry);
         Cartography.MapPaints.Load(registry);
         Player.Goals.Load(registry);
+        Societies.SocietyRules.Load(registry);
         Terrain.Structures.StructureDefinition.Load(ContentFolders.Root);
         Terrain.Caverns.CavernDefinition.Load(ContentFolders.Root);
         Terrain.Generation.BiomeSurfaceDefinition.Load(ContentFolders.Root);

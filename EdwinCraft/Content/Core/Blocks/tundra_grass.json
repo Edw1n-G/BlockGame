@@ -2,6 +2,7 @@
   "name": "Tundra Grass",
   "tags": [
     "tag:block",
+    "tag:loose",
     "tag:mineable_shovel",
     "tag:dirt",
     "tag:not_on_starting_hotbar"

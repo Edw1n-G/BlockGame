@@ -1,0 +1,128 @@
+// A barn with a thatched roof, full of sacks and chests.
+{
+  // Only settlements build it, while the world runs.
+  "grown": true,
+  "biomes": ["meadow", "forest", "plains", "snowy", "jungle", "swamp", "autumn", "blossom", "tundra"],
+  "foundation": "core:stone_bricks",
+  "blocks": {
+    "s": "core:stone_bricks",
+    "f": "core:wood_planks",
+    "w": "core:wood_planks",
+    "p": "core:tree_log",
+    "g": "core:glass",
+    "d": "core:door",
+    "l": "core:lantern",
+    "n": "core:thatch_stairs_plus_z",
+    "u": "core:thatch_stairs",
+    "r": "core:thatch_slab",
+    "t": "core:chest",
+    "b": "core:thatch"
+  },
+  "loot": [
+    { "block": "core:wheat", "count": 8, "chance": 0.8 },
+    { "block": "core:potato", "count": 8, "chance": 0.7 },
+    { "block": "core:tree_log", "count": 12, "chance": 0.6 },
+    { "block": "core:coal_ore", "count": 6, "chance": 0.4 }
+  ],
+  "layers": [
+    [
+      "     s     ",
+      " sssssssss ",
+      " sfffffffs ",
+      " sfffffffs ",
+      " sfffffffs ",
+      " sfffffffs ",
+      " sfffffffs ",
+      " sssssssss ",
+      "           "
+    ],
+    [
+      "...........",
+      ".pwwwdwwwp.",
+      ".wt.....tw.",
+      ".wt.....tw.",
+      ".w.......w.",
+      ".wbb...bbw.",
+      ".wbbb.bbbw.",
+      ".pwwwwwwwp.",
+      "..........."
+    ],
+    [
+      "...........",
+      ".pwwwdwwwp.",
+      ".w.......w.",
+      ".w.......w.",
+      ".w.......w.",
+      ".wb.....bw.",
+      ".wbb...bbw.",
+      ".pwwwwwwwp.",
+      "..........."
+    ],
+    [
+      "...........",
+      ".pwwwwwwwp.",
+      ".w.......w.",
+      ".w.......w.",
+      ".w.......w.",
+      ".w.......w.",
+      ".w.......w.",
+      ".pwwgwgwwp.",
+      "..........."
+    ],
+    [
+      "nnnnnnnnnnn",
+      ".pwwwwwwwp.",
+      ".w.......w.",
+      ".w.......w.",
+      ".w...l...w.",
+      ".w.......w.",
+      ".w.......w.",
+      ".pwwwwwwwp.",
+      "uuuuuuuuuuu"
+    ],
+    [
+      "...........",
+      "nnnnnnnnnnn",
+      ".w.......w.",
+      ".w.......w.",
+      ".w.......w.",
+      ".w.......w.",
+      ".w.......w.",
+      "uuuuuuuuuuu",
+      "..........."
+    ],
+    [
+      "...........",
+      "...........",
+      "nnnnnnnnnnn",
+      ".w.......w.",
+      ".w.......w.",
+      ".w.......w.",
+      "uuuuuuuuuuu",
+      "...........",
+      "..........."
+    ],
+    [
+      "...........",
+      "...........",
+      "...........",
+      "nnnnnnnnnnn",
+      ".w.......w.",
+      "uuuuuuuuuuu",
+      "...........",
+      "...........",
+      "..........."
+    ],
+    [
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+      "rrrrrrrrrrr",
+      "...........",
+      "...........",
+      "...........",
+      "..........."
+    ]
+  ]
+}

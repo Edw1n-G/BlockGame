@@ -1,0 +1,37 @@
+// A field of young wheat on dry earth: rain is all the water it gets.
+{
+  // Only settlements build it, while the world runs.
+  "grown": true,
+  "foundation": "core:dirt",
+  "blocks": {
+    "l": "core:tree_log",
+    "p": "core:path",
+    "f": "core:field",
+    "y": "core:wheat_young",
+    "s": "core:wheat_sprouts"
+  },
+  "layers": [
+    [
+      "llllpllll",
+      "lfffffffl",
+      "lfffffffl",
+      "lfffffffl",
+      "lfffffffl",
+      "lfffffffl",
+      "lfffffffl",
+      "lfffffffl",
+      "lllllllll"
+    ],
+    [
+      ".........",
+      ".sysysys.",
+      ".ysysysy.",
+      ".sysysys.",
+      ".ysysysy.",
+      ".sysysys.",
+      ".ysysysy.",
+      ".sysysys.",
+      "........."
+    ]
+  ]
+}

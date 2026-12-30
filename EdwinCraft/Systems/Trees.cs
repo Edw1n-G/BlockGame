@@ -5,6 +5,7 @@ using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Engine;
 using EdwinCraft.Core.Jobs;
 using EdwinCraft.Core.Terrain.Generation;
+using EdwinCraft.Core.Terrain.Structures;
 using EdwinCraft.Core.Vegetation;
 using EdwinCraft.Graphics;
 using EdwinCraft.Graphics.Passes;
@@ -227,6 +228,20 @@ public sealed class Trees : IGameFeature, IAimTarget
             _renderer.Delete(f.Mesh);
             _falling.RemoveAt(i);
         }
+    }
+
+    /// <summary>Takes the trees off a building's ground, near and far.</summary>
+    public void Clear(StructureSite site)
+    {
+        // As far as the generator keeps new trees away.
+        const int around = VegetationGenerator.TreeDistance;
+        int minX = site.X - around, minZ = site.Z - around, maxX = site.X + site.SizeX - 1 + around, maxZ = site.Z + site.SizeZ - 1 + around;
+        Forest.RemoveIn(minX, site.MinY - 4, minZ, maxX, site.MaxY + 4, maxZ);
+        var tiles = new HashSet<VegetationTile>();
+        foreach (int x in new[] { minX, maxX })
+        foreach (int z in new[] { minZ, maxZ })
+        foreach (int y in new[] { site.MinY - 4, site.MaxY + 4 }) tiles.Add(VegetationTile.Of(x, y, z));
+        foreach (var tile in tiles) _far.Renew(tile);
     }
 
     // Debris where the fallen crown hits the ground.

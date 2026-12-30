@@ -42,6 +42,10 @@ public sealed record StructureRegion(StructureSite[] Sites, Dictionary<(int X, i
     }
 }
 
+/// <summary>How large a village becomes: from how many houses to how many, and how far from its square they stand.</summary>
+/// <param name="Attempts">How many places are tried.</param>
+internal readonly record struct VillageSize(int MinHouses, int MaxHouses, int Radius, int Attempts);
+
 /// <summary>
 /// Turns some houses into villages: more houses of the same biome around a square in front of the first one, all
 /// joined by paths one can walk. A house no path reaches is left out, and too few houses make no village. Everything
@@ -54,21 +58,25 @@ internal sealed class VillagePlanner(StructurePlacement placement, TerrainGenera
     public const int MinHouses = 3, MaxHouses = 6;
     /// <summary>Most fields beside the houses.</summary>
     public const int MaxGardens = 3;
-    /// <summary>How far from the square a house's corner may be, and the ground kept free between two buildings.</summary>
-    private const int Radius = 34, Gap = 4;
+    /// <summary>The ground kept free between two buildings.</summary>
+    private const int Gap = 4;
     /// <summary>Largest difference between the floor of the first house and any other.</summary>
     private const int MaxRise = 8;
-    private const int Attempts = 40;
+    private static readonly VillageSize Usual = new(MinHouses, MaxHouses, 34, 40);
+    /// <summary>On a planet a road is looked for so far around the houses.</summary>
+    private const int RoadMargin = 24;
 
     /// <summary>The village around a house, or null when it stays alone.</summary>
-    public StructureRegion? Plan(StructureSite first)
+    /// <param name="planned">Its size where a planet has a settlement; without it, chance decides whether there is a village.</param>
+    public StructureRegion? Plan(StructureSite first, VillageSize? planned = null)
     {
-        if (!first.Structure.Definition.Inhabited || Fraction(first.Seed, 0) >= Chance) return null;
+        if (!first.Structure.Definition.Inhabited || planned is null && Fraction(first.Seed, 0) >= Chance) return null;
+        var size = planned ?? Usual;
         int seed = (int)(first.Seed >> 20);
         var (frontX, frontZ) = first.Front(first.Structure.Definition.SizeX / 2, 11);
         int squareX = first.X + frontX, squareZ = first.Z + frontZ;
-        var biome = Biomes.At(terrain.Settings, first.X, first.Z);
-        var houses = structures.Where(s => s.Definition.Inhabited && s.Definition.Biomes.Contains(biome)).ToList();
+        var biome = terrain.Biomes.At(first.X, first.Z);
+        var houses = planned is null ? [.. structures.Where(s => s.Definition.Inhabited && s.Definition.Biomes.Contains(biome))] : Homes(structures, biome);
         var sites = new List<StructureSite> { first };
 
         if (structures.FirstOrDefault(s => s.Definition.Square) is { } square)
@@ -78,19 +86,19 @@ internal sealed class VillagePlanner(StructurePlacement placement, TerrainGenera
         var centre = sites.Count > 1 ? sites[1] : null;
 
         // The nearest places first, so the houses stand together.
-        int wanted = MinHouses + (int)(Fraction(first.Seed, 1) * (MaxHouses - MinHouses + 1)) + sites.Count - 1;
-        var spots = Enumerable.Range(0, Attempts).Select(i => TerrainGenerator.TreeHash(seed, i, 77))
-            .Select(hash => (Hash: hash, X: squareX + (int)(hash % (2 * Radius)) - Radius, Z: squareZ + (int)((hash >> 8) % (2 * Radius)) - Radius))
+        int wanted = size.MinHouses + (int)(Fraction(first.Seed, 1) * (size.MaxHouses - size.MinHouses + 1)) + sites.Count - 1;
+        var spots = Enumerable.Range(0, size.Attempts).Select(i => TerrainGenerator.TreeHash(seed, i, 77))
+            .Select(hash => (Hash: hash, X: squareX + (int)(hash % (ulong)(2 * size.Radius)) - size.Radius, Z: squareZ + (int)((hash >> 8) % (ulong)(2 * size.Radius)) - size.Radius))
             .OrderBy(s => (s.X - squareX) * (s.X - squareX) + (s.Z - squareZ) * (s.Z - squareZ));
         foreach (var (hash, x, z) in spots)
         {
             if (sites.Count >= wanted) break;
-            TryAdd(sites, houses[(int)((hash >> 20) % (ulong)houses.Count)], x, z, squareX, squareZ, hash);
+            TryAdd(sites, houses[(int)((hash >> 20) % (ulong)houses.Length)], x, z, squareX, squareZ, hash);
         }
         if (Houses(sites) < MinHouses) return null;
 
         // Fields come last, into the gaps, so that they move no house.
-        var gardens = structures.Where(s => s.Definition.Garden && s.Definition.Biomes.Contains(biome)).ToList();
+        var gardens = structures.Where(s => s.Definition.Garden && s.Definition.Biomes.Contains(planned is null ? biome : HomeLike(structures, biome))).ToList();
         int beside = sites.Count + (int)(Fraction(first.Seed, 2) * MaxGardens) + 1;
         if (gardens.Count > 0)
             foreach (var (hash, x, z) in spots)
@@ -112,6 +120,22 @@ internal sealed class VillagePlanner(StructurePlacement placement, TerrainGenera
         if (centre is not null && sites.Contains(centre)) ways = ground.From(centre);
         return new StructureRegion([.. sites], ways.Paths(sites));
     }
+
+    /// <summary>The houses people build in a biome; in one without any of its own, those of a land like it.</summary>
+    public static Structure[] Homes(IReadOnlyList<Structure> structures, Biome biome)
+    {
+        var like = HomeLike(structures, biome);
+        return [.. structures.Where(s => s.Definition.Inhabited && s.Definition.Biomes.Contains(like))];
+    }
+
+    private static Biome HomeLike(IReadOnlyList<Structure> structures, Biome biome) =>
+        structures.Any(s => s.Definition.Inhabited && s.Definition.Biomes.Contains(biome)) ? biome : biome switch
+        {
+            Biome.Savanna or Biome.Badlands => Biome.Desert,
+            Biome.Tundra => Biome.Snowy,
+            Biome.Autumn => Biome.Forest,
+            _ => Biome.Meadow
+        };
 
     private static int Houses(List<StructureSite> sites) => sites.Count(s => s.Structure.Definition.Inhabited);
 
@@ -143,18 +167,20 @@ internal sealed class VillagePlanner(StructurePlacement placement, TerrainGenera
     /// <summary>The ground between the buildings, as heights one can walk on.</summary>
     private sealed class PathGround
     {
-        private const int Margin = 6;
+        private readonly TerrainGenerator _terrain;
         private readonly int _minX, _minZ, _width, _depth;
         private readonly int[] _heights; // int.MinValue where no path may go.
 
         public PathGround(StructurePlacement placement, TerrainGenerator terrain, List<StructureSite> sites)
         {
+            _terrain = terrain;
+            int margin = terrain.Planet is null ? 6 : RoadMargin;
             // Inside the region, so that neighbours never need to know about this one.
             int regionX = sites[0].X & -StructurePlacement.RegionSize, regionZ = sites[0].Z & -StructurePlacement.RegionSize;
-            _minX = Math.Max(regionX, sites.Min(s => s.X) - Margin);
-            _minZ = Math.Max(regionZ, sites.Min(s => s.Z) - Margin);
-            _width = Math.Min(regionX + StructurePlacement.RegionSize, sites.Max(s => s.X + s.SizeX) + Margin) - _minX;
-            _depth = Math.Min(regionZ + StructurePlacement.RegionSize, sites.Max(s => s.Z + s.SizeZ) + Margin) - _minZ;
+            _minX = Math.Max(regionX, sites.Min(s => s.X) - margin);
+            _minZ = Math.Max(regionZ, sites.Min(s => s.Z) - margin);
+            _width = Math.Min(regionX + StructurePlacement.RegionSize, sites.Max(s => s.X + s.SizeX) + margin) - _minX;
+            _depth = Math.Min(regionZ + StructurePlacement.RegionSize, sites.Max(s => s.Z + s.SizeZ) + margin) - _minZ;
             int low = sites.Min(s => s.FloorY) - 3, span = sites.Max(s => s.FloorY) + 5 - low;
             var solid = placement.SolidBox(_minX, low, _minZ, _width, span, _depth);
             _heights = new int[_width * _depth];
@@ -164,7 +190,8 @@ internal sealed class VillagePlanner(StructurePlacement placement, TerrainGenera
                 while (top >= 0 && solid[c * span + top]) top--;
                 bool open = top == span - 1;
                 while (top >= 0 && !solid[c * span + top]) top--;
-                _heights[c] = open && top >= 0 && low + top >= terrain.LowestSoilY ? low + top : int.MinValue;
+                _heights[c] = open && top >= 0 && low + top >= terrain.LowestSoilY
+                    && low + top >= terrain.WaterAt(_minX + c / _depth, _minZ + c % _depth) ? low + top : int.MinValue;
             }
             foreach (var site in sites)
                 for (int x = site.X; x < site.X + site.SizeX; x++)
@@ -215,25 +242,41 @@ internal sealed class VillagePlanner(StructurePlacement placement, TerrainGenera
                     open.Enqueue(next, (total, next));
                 }
             }
-            return new Ways(this, from);
+            return new Ways(this, from, cost);
         }
 
-        public sealed class Ways(PathGround ground, int[] from)
+        public sealed class Ways(PathGround ground, int[] from, float[] cost)
         {
             public bool Reaches(StructureSite site) => ground.Door(site) is >= 0 and var door && from[door] >= 0;
 
-            /// <summary>The paths to all buildings, two blocks wide where the ground is even enough.</summary>
+            // Where the way to a road of the planet meets it; -1 without one.
+            private int NearestRoad()
+            {
+                int nearest = -1;
+                if (ground._terrain.Planet is null) return nearest;
+                for (int cell = 0; cell < from.Length; cell++)
+                    if (from[cell] >= 0 && (nearest < 0 || cost[cell] < cost[nearest])
+                        && ground._terrain.OnPath(ground._minX + cell / ground._depth, ground._minZ + cell % ground._depth)) nearest = cell;
+                return nearest;
+            }
+
+            /// <summary>The paths to all buildings and to the nearest road, two blocks wide where the ground is even enough.</summary>
             public Dictionary<(int X, int Z), int> Paths(List<StructureSite> sites)
             {
                 var path = new Dictionary<(int, int), int>();
-                foreach (var site in sites)
-                    for (int cell = ground.Door(site); cell >= 0; cell = from[cell] == cell ? -1 : from[cell])
+                foreach (var site in sites) Lead(ground.Door(site));
+                Lead(NearestRoad());
+                return path;
+
+                void Lead(int cell)
+                {
+                    for (; cell >= 0; cell = from[cell] == cell ? -1 : from[cell])
                     {
                         Add(cell, cell);
                         if (cell % ground._depth < ground._depth - 1) Add(cell + 1, cell);
                         if (cell / ground._depth < ground._width - 1) Add(cell + ground._depth, cell);
                     }
-                return path;
+                }
 
                 void Add(int cell, int beside)
                 {

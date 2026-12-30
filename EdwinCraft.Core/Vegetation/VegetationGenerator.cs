@@ -41,9 +41,7 @@ public sealed class VegetationGenerator
     private const int Step = 8, StepsPerCell = Coarse / Step;
 
     private readonly TerrainGenerator _terrain;
-    private readonly TreeSpecies[] _trees, _shrubs;
-    private readonly Func<int, int, BiomeMix> _biomeAt;
-    private readonly float _densestTrees, _densestShrubs;
+    private readonly PlantChances _trees, _shrubs;
     private readonly int _seed;
     // One per worker: a tile asks for the density at some 100,000 places.
     private readonly ThreadLocal<Samples> _samples;
@@ -51,12 +49,16 @@ public sealed class VegetationGenerator
     public VegetationGenerator(TerrainGenerator terrain, IReadOnlyList<TreeSpecies> species)
     {
         _terrain = terrain;
-        _trees = species.Where(s => s.Layer == TreeLayer.Tree).ToArray();
-        _shrubs = species.Where(s => s.Layer == TreeLayer.Shrub).ToArray();
-        (_densestTrees, _densestShrubs) = (TreePlacement.DensestTotal(_trees), TreePlacement.DensestTotal(_shrubs));
         _seed = terrain.Settings.Seed;
         _samples = new(() => new(terrain));
-        _biomeAt = (x, z) => Biomes.MixAt(terrain.Settings, x, z);
+        (_trees, _shrubs) = (Chances(TreeLayer.Tree), Chances(TreeLayer.Shrub));
+
+        PlantChances Chances(TreeLayer layer)
+        {
+            var kinds = species.Where(s => s.Layer == layer).ToArray();
+            return terrain.Biomes.Climate is { } climate ? new PlanetFlora(climate.Atlas, kinds)
+                : new BiomeChances((x, z) => Biomes.MixAt(terrain.Settings, x, z), kinds);
+        }
     }
 
     /// <summary>Every plant of a tile, in a fixed order.</summary>
@@ -64,7 +66,7 @@ public sealed class VegetationGenerator
     {
         var plants = new List<GeneratedPlant>();
         int x0 = tile.X * Size, y0 = tile.Y * Size, z0 = tile.Z * Size;
-        int lowest = _terrain.LowestSoilY;
+        int lowest = _terrain.LowestPlantY;
         if (y0 + Size <= lowest) return plants;
 
         // Most tiles are all rock or all sky. The same test ends the search in the far terrain's octree.
@@ -114,13 +116,13 @@ public sealed class VegetationGenerator
         for (int cz = 0; cz < treeCells; cz++)
         for (int cx = 0; cx < treeCells; cx++)
             if (open[cz * CoarseCells / treeCells * CoarseCells + cx * CoarseCells / treeCells] != 0
-                && TreePlacement.InCell(_seed, x0 / TreePlacement.CellSize + cx, z0 / TreePlacement.CellSize + cz, _biomeAt, _trees, _densestTrees) is { } tree
+                && TreePlacement.InCell(_seed, x0 / TreePlacement.CellSize + cx, z0 / TreePlacement.CellSize + cz, _trees) is { } tree
                 && _terrain.IsOnMap(tree.X, tree.Z))
                 candidates.Add(tree);
         for (int cz = 0; cz < shrubCells; cz++)
         for (int cx = 0; cx < shrubCells; cx++)
             if (open[cz * CoarseCells / shrubCells * CoarseCells + cx * CoarseCells / shrubCells] != 0
-                && TreePlacement.ShrubInCell(_seed, x0 / TreePlacement.ShrubCellSize + cx, z0 / TreePlacement.ShrubCellSize + cz, _biomeAt, _shrubs, _trees, _densestShrubs, _densestTrees) is { } shrub
+                && TreePlacement.ShrubInCell(_seed, x0 / TreePlacement.ShrubCellSize + cx, z0 / TreePlacement.ShrubCellSize + cz, _shrubs, _trees) is { } shrub
                 && _terrain.IsOnMap(shrub.X, shrub.Z))
                 candidates.Add(shrub);
     }
@@ -154,7 +156,8 @@ public sealed class VegetationGenerator
                 if (samples.Solid(k)) found[k] = (found[k].Candidate, found[k].Solid + half);
         }
 
-        found.RemoveAll(f => f.Solid < lowest);
+        found.RemoveAll(f => f.Solid < lowest || _terrain.IsShore(candidates[f.Candidate].X, f.Solid, candidates[f.Candidate].Z)
+            || f.Solid < _terrain.WaterAt(candidates[f.Candidate].X, candidates[f.Candidate].Z));
         samples.Clear();
         // The first blocks one by one, for low overhangs, then every fourth.
         const int near = 2, checks = near + Headroom / 4;

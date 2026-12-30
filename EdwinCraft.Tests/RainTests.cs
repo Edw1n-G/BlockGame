@@ -48,7 +48,7 @@ public class RainTests
     {
         bool Open(int x, int y, int z) => false;
         var high = new Rain(seed: 3);
-        var camera = new Vector3(0, Rain.SnowLine + 40, 0);
+        var camera = new Vector3(0, TerrainGenerator.SnowLine + 40, 0);
         high.Update(1 / 60f, camera, 1, Open);
         var before = high.Drops.ToArray();
         Assert.All(before, d => Assert.True(d.Snow));
@@ -66,16 +66,16 @@ public class RainTests
     [InlineData(Biome.Meadow, 0f, PrecipitationKind.Rain)]
     [InlineData(Biome.Snowy, 0f, PrecipitationKind.Snow)]
     [InlineData(Biome.Desert, 0f, PrecipitationKind.None)]
-    [InlineData(Biome.Forest, Rain.SnowLine, PrecipitationKind.Rain)]
-    [InlineData(Biome.Forest, Rain.SnowLine + 1, PrecipitationKind.Snow)]
-    [InlineData(Biome.Desert, Rain.SnowLine + 1, PrecipitationKind.Snow)] // the generator puts snow there too
+    [InlineData(Biome.Forest, TerrainGenerator.SnowLine, PrecipitationKind.Rain)]
+    [InlineData(Biome.Forest, TerrainGenerator.SnowLine + 1, PrecipitationKind.Snow)]
+    [InlineData(Biome.Desert, TerrainGenerator.SnowLine + 1, PrecipitationKind.Snow)] // the generator puts snow there too
     public void WhatFallsMatchesTheGround(Biome biome, float y, PrecipitationKind expected) =>
         Assert.Equal(expected, Precipitation.At(biome, y));
 
     [Fact]
     public void AtABiomeBorderEachSideGetsItsOwnWeather()
     {
-        var rain = new Rain(seed: 4, biomeAt: (x, _) => x < 0 ? Biome.Snowy : x < 8 ? Biome.Desert : Biome.Meadow);
+        var rain = new Rain(seed: 4, kindAt: p => Precipitation.At(p.X < 0 ? Biome.Snowy : p.X < 8 ? Biome.Desert : Biome.Meadow, p.Y));
         for (int i = 0; i < 30; i++) rain.Update(1 / 60f, Vector3.Zero, 1, (_, _, _) => false);
         var drops = rain.Drops.ToArray();
         Assert.Contains(drops, d => d.Snow);
@@ -100,7 +100,7 @@ public class RainTests
             Assert.Equal(0, rain.SplashCount);
         }
 
-        var snow = new Rain(seed: 5, biomeAt: (_, _) => Biome.Snowy);
+        var snow = new Rain(seed: 5, kindAt: _ => PrecipitationKind.Snow);
         for (int i = 0; i < 600; i++) snow.Update(1 / 60f, new Vector3(0, 2, 0), 1, Below);
         Assert.True(snow.Count > 0);
         Assert.Equal(0, snow.SplashCount);

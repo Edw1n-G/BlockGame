@@ -30,6 +30,7 @@ public sealed class NpcPopulation
     private readonly Func<int, int, int, bool> _isGround;
     private readonly Random _random;
     private readonly Func<int, int, Terrain.Generation.Biome>? _biomeAt;
+    private readonly Func<int, int, Terrain.Planet.LocalValues>? _valuesAt;
     private readonly Func<bool>? _isNight;
     private readonly Func<Vector3, float, IEnumerable<Residence>>? _housesNear;
     private readonly Func<Vector3, bool>? _badWeather;
@@ -56,14 +57,16 @@ public sealed class NpcPopulation
     /// <param name="housesNear">Inhabited houses around a place; each gets one person, who is not counted in <see cref="MaxCount"/>.</param>
     /// <param name="badWeather">Whether it rains or snows on a place: then those people stay inside also by day.</param>
     /// <param name="timeOfDay">The time in [0, 1), which people in villages plan their day by; without it they stay in front of their houses.</param>
+    /// <param name="valuesAt">On a planet, what a column is like, for kinds that name a habitat; null elsewhere.</param>
     /// <param name="isGround">Whether a cell is loaded, solid and not fluid (a place to stand on).</param>
     public NpcPopulation(IReadOnlyList<CharacterModel> kinds, Func<int, int, int, bool> isSolid, Func<int, int, int, bool> isFluid,
         Func<int, int, int, bool> isGround, Random? random = null, EntityWorld? entities = null,
         Func<int, int, Terrain.Generation.Biome>? biomeAt = null, Func<bool>? isNight = null,
         Func<Vector3, float, IEnumerable<Residence>>? housesNear = null, Func<Vector3, bool>? badWeather = null,
         Func<int, int, int, bool>? isSolidForPeople = null, Func<int, int, int, Blocks.BlockShape>? shapeAt = null,
-        Func<float>? timeOfDay = null)
+        Func<float>? timeOfDay = null, Func<int, int, Terrain.Planet.LocalValues>? valuesAt = null)
     {
+        _valuesAt = valuesAt;
         _timeOfDay = timeOfDay;
         _shapeAt = shapeAt;
         _isSolidForPeople = isSolidForPeople ?? isSolid;
@@ -302,11 +305,13 @@ public sealed class NpcPopulation
 
     /// <summary>
     /// A kind that may spawn at <paramref name="feet"/> now (its biomes and time of day, see <see cref="NpcTraits"/>),
-    /// picked by weight; null when none fits. People or animals can be left out.
+    /// picked by weight; null when none fits, and on a planet more often the less the place suits the kind. People or animals can be left out.
     /// </summary>
     internal CharacterModel? PickKind(Vector3 feet, bool people = true, bool animals = true)
     {
-        var biome = _biomeAt?.Invoke((int)MathF.Floor(feet.X), (int)MathF.Floor(feet.Z));
+        int x = (int)MathF.Floor(feet.X), z = (int)MathF.Floor(feet.Z);
+        var biome = _biomeAt?.Invoke(x, z);
+        var values = _valuesAt?.Invoke(x, z);
         bool night = _isNight?.Invoke() ?? false;
         float total = 0;
         foreach (var kind in _kinds)
@@ -317,12 +322,15 @@ public sealed class NpcPopulation
         {
             if (!Fits(kind)) continue;
             pick -= kind.Npc.Weight;
-            if (pick < 0) return kind;
+            if (pick < 0) return Stays(kind);
         }
-        return _kinds.Last(Fits);
+        return Stays(_kinds.Last(Fits));
+
+        CharacterModel? Stays(CharacterModel kind) => Likes(kind) is var likes && (likes >= 1 || _random.NextDouble() < likes) ? kind : null;
+        float Likes(CharacterModel kind) => values is { } place && kind.Npc.Habitat is { } habitat ? habitat.Likes(place) : 1;
 
         bool Fits(CharacterModel kind) => kind.Grown == null && (kind.Npc.Animal ? animals : people)
-            && (biome is not { } b || kind.Npc.SpawnsIn(b)) && kind.Npc.SpawnsAt(night);
+            && (values is not null && kind.Npc.Habitat is not null ? Likes(kind) > 0 : biome is not { } b || kind.Npc.SpawnsIn(b)) && kind.Npc.SpawnsAt(night);
     }
 
     public void Clear()

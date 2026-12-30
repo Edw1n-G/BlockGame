@@ -32,5 +32,7 @@
   "fruitSize": 0.32,
   "fruitColor": [0.76, 0.11, 0.09],
   // Chance per 8x8 block cell to stand there, per biome.
-  "biomes": { "meadow": 0.14, "forest": 0.42, "plains": 0.035, "swamp": 0.06, "blossom": 0.03 }
+  "biomes": { "meadow": 0.14, "forest": 0.42, "plains": 0.035, "swamp": 0.06, "blossom": 0.03 },
+  // On a planet: where it likes to grow, and the chance per 8x8 block cell at the best places (docs/trees.md, "Habitat").
+  "habitat": { "density": 0.42, "temperature": [4, 9, 18, 23], "moisture": [0.45, 0.9, 1.7, 2.6], "slope": 0.6 }
 }

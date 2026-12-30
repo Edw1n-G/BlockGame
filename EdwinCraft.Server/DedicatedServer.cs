@@ -76,7 +76,7 @@ public sealed class DedicatedServer : IDisposable
         {
             var species = TreeSpecies.LoadAll();
             _trunks = new SharedTrunks(_session.JobScheduler, new VegetationGenerator(_session.TerrainGenerator, species), species,
-                (x, z) => Biomes.At(settings, x, z), _terrain.IsSolidBlock);
+                _session.TerrainGenerator.Biomes.At, _terrain.IsSolidBlock);
             _terrain.ExtraSolid = _trunks.IsTrunkCell;
         }
         var spawnFeet = new Vector3(0.5f, (_terrain.SurfaceY(0, 0) ?? 100) + 0.01f, 0.5f);
@@ -136,15 +136,14 @@ public sealed class DedicatedServer : IDisposable
     // The same rules as in a local game (CharacterCast), on the server's own terrain and clocks.
     private NpcPopulation CreateNpcs(GameSettings settings)
     {
-        Biome BiomeAt(int x, int z) => Biomes.At(settings, x, z);
+        var biomes = _session.TerrainGenerator.Biomes;
         ushort leaves = _registry.GetRoleBlock(BlockRoles.Leaves);
         return new NpcPopulation(CharacterModel.NpcKinds(CharacterModel.LoadContent()), _terrain.IsSolid, _terrain.IsFluid,
             (x, y, z) => _terrain.IsSolid(x, y, z) && (leaves == 0 || _terrain.GetBlock(x, y, z) != leaves),
-            biomeAt: settings.Biomes ? BiomeAt : null,
+            biomeAt: settings.Biomes ? biomes.At : null,
             isNight: () => DayCycle.Nightness(_worldClock.Daylight) > 0.5f,
             housesNear: _session.TerrainGenerator.Structures is { } structures ? structures.ResidencesNear : null,
-            badWeather: place => _worldClock.RainIntensity > 0.1f && Precipitation.At(
-                settings.Biomes ? BiomeAt((int)MathF.Floor(place.X), (int)MathF.Floor(place.Z)) : Biome.Meadow, place.Y) != PrecipitationKind.None,
+            badWeather: place => _worldClock.RainIntensity > 0.1f && biomes.PrecipitationAt(place) != PrecipitationKind.None,
             isSolidForPeople: (x, y, z) => _terrain.IsSolid(x, y, z) && !_registry.IsDoor(_terrain.GetBlock(x, y, z)),
             shapeAt: _terrain.ShapeAt, timeOfDay: () => _worldClock.TimeOfDay);
     }

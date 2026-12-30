@@ -18,6 +18,7 @@ using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain.Chunks;
 using EdwinCraft.Core.Terrain.Lod;
 using EdwinCraft.Core.Terrain.Persistence;
+using EdwinCraft.Core.Terrain.Planet;
 using EdwinCraft.Core.Terrain.Selection;
 using EdwinCraft.Textures;
 using EdwinCraft.Window;
@@ -68,6 +69,8 @@ public class Game : IStates, IGameHost
     private PlayerCharacter _player = null!;
     private PlayerMovement _playerMovement = null!;
     private static readonly Vector3 PlayerStartPosition = new Vector3(0, 100, 0);
+    // On a planet players start this far above the ground.
+    private const int StartHeight = 20;
 
     private UIManager _uiManager = null!;
     private PageStack? _pages; // Pages opened from the pause menu.
@@ -93,6 +96,7 @@ public class Game : IStates, IGameHost
     private readonly HudState _hud = new();
     /// <summary>Time of day and weather clock; advanced on the simulation tick, saved in world.json.</summary>
     private WorldClock _clock = null!;
+    private LocalWeather _weather = null!;
     // Short message in the middle of the screen (sleeping) and when it was shown.
     private string? _notice;
     private System.Diagnostics.Stopwatch? _sinceNotice;
@@ -149,14 +153,17 @@ public class Game : IStates, IGameHost
         if (settings.WrapWorld && !benchmark) WorldWrap.Configure(settings.MapSize);
         else WorldWrap.Disable();
         Console.WriteLine($"[Content] {EdwinCraft.Core.Content.ContentFolders.Describe()}");
-        _context = new EngineContext(new ChunkMeshFactory(gpu), settings: settings);
+        var planet = benchmark || PlanetStore.For(settings) is not { } planetStore ? null
+            // The menu has made it; a file lost since then is made again.
+            : planetStore.TryLoad() ?? planetStore.Make(null, CancellationToken.None);
+        _context = new EngineContext(new ChunkMeshFactory(gpu), settings: settings, planet: planet);
         var registry = _context.BlockRegistry;
         _recipes = Crafting.Resolve(name => registry.TryGetBlockId(name, out ushort id) ? id : null);
 
         _terrainTexture = BlockTextureLoader.Load(_gpu, registry);
         _chunkProvider = _context.ChunkProvider;
 
-        _player = new PlayerCharacter(benchmark ? ScriptedMovementInput.StartPosition : PlayerStartPosition, _inputManager, _context.World, _context.Physics, _context.Rules);
+        _player = new PlayerCharacter(benchmark ? ScriptedMovementInput.StartPosition : planet is null ? PlayerStartPosition : StartOn(planet), _inputManager, _context.World, _context.Physics, _context.Rules);
         _player.CanFly = settings.CanFly || benchmark;
         _player.Health.Difficulty = settings.Difficulty;
         _player.Health.Hunger = settings.Hunger;
@@ -169,6 +176,7 @@ public class Game : IStates, IGameHost
             startTime = savedWorld?.TimeOfDay ?? saved.TimeOfDay ?? DayCycle.StartTime;
         }
         _clock = new WorldClock(settings, startTime, savedWorld?.WeatherSeconds ?? 0);
+        _weather = new LocalWeather(_clock, planet is null ? null : new PlanetWeather(planet));
         if (benchmark) _playerCamera.Rotate(0, -_app.Benchmark!.PitchDegrees);
 
         _player.CraftingStations = _recipes.Where(r => r.Station != 0).Select(r => r.Station).ToHashSet();
@@ -178,7 +186,7 @@ public class Game : IStates, IGameHost
         _player.Slept += OnSlept;
         _player.ToolBroke += OnToolBroke;
         _playerRenderer = new Renderer(_chunkProvider);
-        _playerRenderer.Setup(_playerCamera, _gpu, _terrainTexture, registry);
+        _playerRenderer.Setup(_playerCamera, _gpu, _terrainTexture, registry, _context.TerrainGenerator.Current, _context.TerrainGenerator.Meadows);
 
         if (_app.Benchmark is { } options)
         {
@@ -245,6 +253,12 @@ public class Game : IStates, IGameHost
         _player.ForceChunkUpdate();
     }
 
+    private Vector3 StartOn(PlanetAtlas planet)
+    {
+        var (x, y, z) = _context.TerrainGenerator.StartOn(planet);
+        return new(x + 0.5f, y + StartHeight, z + 0.5f);
+    }
+
     /// <summary>Creates the feature systems of normal play and the key bindings that belong to the game itself.</summary>
     private void CreateSystems(WorldManifest? savedWorld)
     {
@@ -271,24 +285,23 @@ public class Game : IStates, IGameHost
         _playerRenderer.AddPass(_characterPass);
         _playerRenderer.AddPass(new EdwinCraft.Graphics.Passes.CarriedBlockPass(_gpu, _characterPass.Draws, registry));
         _player.Wrapped += offset => _particles.Shift(offset);
+        var biomes = _context.TerrainGenerator.Biomes;
         Func<int, int, EdwinCraft.Core.Terrain.Generation.Biome>? biomeAt = settings.Biomes
-            ? (x, z) => EdwinCraft.Core.Terrain.Generation.Biomes.At(settings, x, z) : null;
+            ? biomes.At : null;
         _characters = new CharacterCast(CharacterModel.LoadContent(), world, registry, biomeAt,
             () => DayCycle.Nightness(_clock.Daylight) > 0.5f,
             _context.TerrainGenerator.Structures is { } structures ? structures.ResidencesNear : null,
-            place => _clock.RainIntensity > 0.1f && EdwinCraft.Core.Common.Precipitation.At(
-                biomeAt?.Invoke((int)MathF.Floor(place.X), (int)MathF.Floor(place.Z)) ?? EdwinCraft.Core.Terrain.Generation.Biome.Meadow,
-                place.Y) != EdwinCraft.Core.Common.PrecipitationKind.None,
-            () => _clock.TimeOfDay);
+            place => _weather.RainAt(place) > LocalWeather.Noticed && biomes.PrecipitationAt(place) != EdwinCraft.Core.Common.PrecipitationKind.None,
+            () => _clock.TimeOfDay, biomes.Climate is { } climate ? climate.ValuesAt : null);
 
         _characters.PlayerHolds = () => _player.SelectedBlockId;
-        _density = new DensityProbe(_context.NoiseCalculator);
+        _density = new DensityProbe(_context.NoiseCalculator, _context.Settings.PlanetMap ? _context.TerrainGenerator : null);
         _player.Died = OnDied;
 
         _features = new GameWorld(_systems)
         {
             Host = this, Join = _join, Window = _app.Window, Gpu = _gpu, Engine = _context, Player = _player, Movement = _playerMovement, Renderer = _playerRenderer, Input = _inputManager,
-            Clock = _clock, Particles = _particles, Characters = _characters, Chunks = _chunkRequestor, BiomeAt = biomeAt
+            Clock = _clock, Weather = _weather, Particles = _particles, Characters = _characters, Chunks = _chunkRequestor, BiomeAt = biomeAt
         };
         var mods = EdwinCraft.Core.Content.ContentFolders.Mods;
         foreach (var feature in GameFeature.Without(GameFeature.All(mods), mods.RemovedFeatures, text => Console.Error.WriteLine($"[Mods] {text}")))
@@ -419,7 +432,7 @@ public class Game : IStates, IGameHost
         hud.InventoryOpen = _inventoryOpen;
         hud.Choices = _player.Choices;
         hud.TimeOfDay = _clock.TimeOfDay;
-        hud.RainIntensity = _clock.RainIntensity;
+        hud.RainIntensity = _weather.RainAt(_playerCamera.Position);
         hud.AimedBlock = _aimedBlock;
         hud.DensityHere = _density?.DensityHere;
         hud.DensityAimed = _density?.DensityAimed;

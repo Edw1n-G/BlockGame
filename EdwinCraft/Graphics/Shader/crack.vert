@@ -26,7 +26,7 @@ void main()
     vec3 corner01 = boxCorner(uint(uBox), corners[face * 4 + corner]);
     // Slightly larger than the block so the cracks sit on top of its faces.
     vec3 position = uBlock + corner01 * 1.006 - 0.003;
-    fragUv = uBox == 0 ? uvs[corner] : boxUv(face, corner01);
+    fragUv = uBox == 0 ? uvs[corner] : boxUv(uint(uBox), face, corner01);
     fragFace = face;
     gl_Position = uProjection * uView * vec4(position, 1.0);
 }

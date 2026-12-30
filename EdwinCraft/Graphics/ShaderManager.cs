@@ -28,10 +28,13 @@ public class ShaderManager : IDisposable
     public Vector3 FogColor { get; set; } = new(100f / 255f, 149f / 255f, 237f / 255f);
     /// <summary>Vertical field of view in degrees, used for both the player and debug cameras.</summary>
     public float FieldOfView { get; set; } = 45f;
-    /// <summary>Texture layer drawn see-through (water) by a program built with FLUID_DITHER; -1 for none.</summary>
+    /// <summary>Texture layer of water, which flows and is drawn see-through by a program built with FLUID_DITHER; -1 for none.</summary>
     public float FluidLayer { get; set; } = -1;
-    /// <summary>Texture layers tinted by region (grass tops and leaves); -1 for none.</summary>
-    public float GrassLayer { get; set; } = -1;
+    /// <summary>Tops with blades of grass as meadow.glsl wants them: layer, lowest and highest blades, 1 if tinted by region.</summary>
+    public System.Numerics.Vector4[] Grass { get; set; } = GrassRenderer.Tops([]);
+    /// <summary>How far blades stand on the grass, in blocks; 0 without any. The ground between them is darker.</summary>
+    public float GrassRadius { get; set; }
+    /// <summary>Texture layer of leaves, tinted by region; -1 for none.</summary>
     public float LeavesLayer { get; set; } = -1;
     /// <summary>Debug view: tint terrain by LOD level (see shader.frag).</summary>
     public bool LodColors { get; set; }
@@ -92,8 +95,9 @@ public class ShaderManager : IDisposable
         _shader.SetUniform("uFogColor", FogColor);
         _shader.SetUniform("uFogStart", FogEnd * FogStartFraction);
         _shader.SetUniform("uFogEnd", FogEnd);
-        if (FluidLayer >= 0) _shader.SetUniform("uFluidLayer", FluidLayer);
-        _shader.SetUniform("uGrassLayer", GrassLayer);
+        _shader.SetUniform("uFluidLayer", FluidLayer);
+        _shader.SetUniform("uGrass", Grass);
+        _shader.SetUniform("uGrassRadius", GrassRadius);
         _shader.SetUniform("uLeavesLayer", LeavesLayer);
         _shader.SetUniform("uLodColors", LodColors ? 1 : 0);
         _shader.SetUniform("uAnimCount", TextureAnimations.Length);

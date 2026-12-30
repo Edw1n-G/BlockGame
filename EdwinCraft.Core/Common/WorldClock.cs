@@ -14,8 +14,11 @@ public sealed class WorldClock(ISessionRules settings, float timeOfDay = DayCycl
     /// <summary>Seconds on the weather clock (<see cref="Rain.Intensity"/>).</summary>
     public double WeatherSeconds { get; private set; } = Math.Max(0, weatherSeconds);
 
-    /// <summary>Rain strength in [0, 1]; 0 while weather is off.</summary>
-    public float RainIntensity => settings.Weather ? Rain.Intensity(WeatherSeconds) : 0;
+    /// <summary>Whether it ever rains.</summary>
+    public bool HasWeather => settings.Weather;
+
+    /// <summary>Rain strength in [0, 1]; 0 while weather is off. A planet has its own at every place, see <see cref="LocalWeather"/>.</summary>
+    public float RainIntensity => HasWeather ? Rain.Intensity(WeatherSeconds) : 0;
 
     /// <summary>Daylight in [0, 1]; full day while the day-night cycle is off.</summary>
     public float Daylight => settings.DayNight ? DayCycle.Light(TimeOfDay) : 1f;

@@ -25,7 +25,7 @@ void main()
     int face = gl_VertexID / 6;
     int corner = quad[gl_VertexID % 6];
     vec3 position = boxCorner(uint(uBox), corners[face * 4 + corner]);
-    fragTexture = vec3(uBox == 0 ? uvs[corner] : boxUv(face, position), uLayers[face]);
+    fragTexture = vec3(uBox == 0 ? uvs[corner] : boxUv(uint(uBox), face, position), uLayers[face]);
     // The brightness terrain faces have, blended while the block turns with the arm.
     vec3 n = normalize(mat3(uModel) * normals[face]);
     fragLight = mix(mix(0.65, 0.8, n.z * n.z), n.y > 0.0 ? 1.0 : 0.5, n.y * n.y);

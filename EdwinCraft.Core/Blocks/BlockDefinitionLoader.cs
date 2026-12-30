@@ -140,6 +140,7 @@ public static class BlockDefinitionLoader
         public string? Sound { get; set; }
         /// <summary>Colour tint the terrain shader gives the top texture: "grass" or "leaves"; none when absent.</summary>
         public string? Tint { get; set; }
+        public float[]? Blades { get; set; }
         /// <summary>Texture scroll in texture widths per second, [u, v] (flowing water, lava); none when absent.</summary>
         public float[]? Scroll { get; set; }
         /// <summary>How far, in texture widths, the terrain shader sways the block's texels over time (ripples); 0 for none.</summary>

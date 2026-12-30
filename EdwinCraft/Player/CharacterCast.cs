@@ -72,10 +72,12 @@ public sealed class CharacterCast
     /// <param name="isNight">Whether it is night now, for day and night kinds; null counts as day.</param>
     /// <param name="housesNear">Houses that get a person each; see <see cref="NpcPopulation"/>.</param>
     /// <param name="timeOfDay">What the day of people in villages follows; see <see cref="NpcPopulation"/>.</param>
+    /// <param name="valuesAt">What a column of a planet is like; see <see cref="NpcPopulation"/>.</param>
     /// <param name="badWeather">Whether it rains or snows on a place; see <see cref="NpcPopulation"/>.</param>
     public CharacterCast(IReadOnlyDictionary<string, CharacterModel> models, World world, BlockRegistry registry,
         Func<int, int, EdwinCraft.Core.Terrain.Generation.Biome>? biomeAt = null, Func<bool>? isNight = null,
-        Func<Vector3, float, IEnumerable<Residence>>? housesNear = null, Func<Vector3, bool>? badWeather = null, Func<float>? timeOfDay = null)
+        Func<Vector3, float, IEnumerable<Residence>>? housesNear = null, Func<Vector3, bool>? badWeather = null, Func<float>? timeOfDay = null,
+        Func<int, int, EdwinCraft.Core.Terrain.Planet.LocalValues>? valuesAt = null)
     {
         Models = models;
         _isFood = registry.IsFodder;
@@ -89,7 +91,7 @@ public sealed class CharacterCast
                 && world.IsSolidForMovement(x, y, z) && (leaves == 0 || world.GetBlockAt(x, y, z) != leaves),
             entities: Entities,
             // People open doors (DoorSwings shows it); animals stay out.
-            isSolidForPeople: (x, y, z) => world.IsSolidForMovement(x, y, z) && !registry.IsDoor(world.GetBlockAt(x, y, z)), biomeAt: biomeAt, isNight: isNight, housesNear: housesNear, badWeather: badWeather, shapeAt: world.ShapeAt, timeOfDay: timeOfDay)
+            isSolidForPeople: (x, y, z) => world.IsSolidForMovement(x, y, z) && !registry.IsDoor(world.GetBlockAt(x, y, z)), biomeAt: biomeAt, isNight: isNight, housesNear: housesNear, badWeather: badWeather, shapeAt: world.ShapeAt, timeOfDay: timeOfDay, valuesAt: valuesAt)
         {
             Lay = (x, y, z, name) =>
             {

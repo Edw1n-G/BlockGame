@@ -5,7 +5,9 @@
 // remesh and at every distance: far away blades only get fewer, wider and simpler (see GrassRenderer).
 layout(std430, binding = 2) readonly buffer BlockBuffer { ivec4 blocks[]; };
 
-const int NEAR_BLADES = 32, FAR_BLADES = 16; // must match GrassRenderer
+const int NEAR_BLADES = 72, FAR_BLADES = 24; // must match GrassRenderer
+const int TUFTS = 9; // on a block
+const float TEXELS = 16.0;
 const float aoLookup[4] = float[4](1.0, 0.8, 0.6, 0.4); // see shader.vert
 
 uniform mat4 uView;
@@ -21,7 +23,6 @@ uniform float uTime;
 uniform float uWind;
 uniform bool uDetailed;
 uniform sampler2DArray uTexture;
-uniform float uGrassLayer;
 uniform float uDaylight;
 #include "carried_light.glsl"
 #include "add_light.glsl"
@@ -40,27 +41,7 @@ uint pcg(uint v)
 }
 float random(inout uint seed) { seed = pcg(seed); return float(seed >> 8) / 16777216.0; }
 
-// The next four must match shader.frag, so blades have the colour of the ground they stand on.
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float cellHash(vec2 i, float cells) { return hash(cells > 0.0 ? mod(i, cells) : i); }
-float valueNoise(vec2 p, float cells)
-{
-    vec2 i = floor(p), f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(cellHash(i, cells), cellHash(i + vec2(1, 0), cells), f.x),
-               mix(cellHash(i + vec2(0, 1), cells), cellHash(i + vec2(1, 1), cells), f.x), f.y);
-}
-float tintNoise(vec2 xz, float size)
-{
-    if (uWrapPeriod <= 0.0) return valueNoise(xz / size, 0.0);
-    float cells = max(1.0, floor(uWrapPeriod / size + 0.5));
-    return valueNoise(xz * (cells / uWrapPeriod), cells);
-}
-vec3 foliageTint(vec2 xz)
-{
-    float n = tintNoise(xz, 160.0) * 0.7 + tintNoise(xz, 40.0) * 0.3;
-    return mix(vec3(1.10, 1.03, 0.75), vec3(0.80, 1.0, 0.90), smoothstep(0.2, 0.8, n));
-}
+#include "meadow.glsl"
 
 // Share of the near blades that stand at a distance: all of them close by, the far blade count where the simple blade
 // takes over, thinning out to none at the radius.
@@ -75,55 +56,71 @@ float density(float d)
 void main()
 {
     ivec4 item = blocks[gl_InstanceIndex];
-    int bladeVertices = uDetailed ? 7 : 3;
+    int bladeVertices = uDetailed ? 6 : 4;
     int blade = gl_VertexID / bladeVertices, corner = gl_VertexID % bladeVertices;
 
     // Hash the canonical block, so blades keep their place when the player crosses the border of a wrap-around world.
     ivec2 cell = item.xz;
     if (uWrapPeriod > 0.0) { int period = int(uWrapPeriod); cell -= period * ivec2(floor(vec2(cell) / float(period))); }
     uint seed = pcg(uint(cell.x) + pcg(uint(cell.y) + pcg(uint(item.y) + pcg(uint(blade)))));
-    vec2 spot = vec2(random(seed), random(seed)) * 0.96 + 0.02;
-    float variation = random(seed), angle = random(seed) * 6.2831853;
+    // Blades stand in tufts that share height and direction, on the grid of the texels of the blocks.
+    uint tuft = pcg(uint(blade % TUFTS) + pcg(uint(cell.x) * 3u + pcg(uint(cell.y))));
+    vec2 heart = vec2(random(tuft), random(tuft));
+    float tuftHeight = random(tuft), tuftAngle = random(tuft) * 6.2831853;
+    vec2 spot = fract(heart + (vec2(random(seed), random(seed)) - 0.5) * 0.75);
+    spot = (floor(spot * TEXELS) + 0.5) / TEXELS;
+    float variation = random(seed), angle = tuftAngle + (random(seed) - 0.5) * 2.2;
 
-    vec3 root = vec3(item.xyz - uCameraBlock) - uCameraFraction + vec3(spot.x, 1.0, spot.y);
+    vec3 root = vec3(item.xyz - uCameraBlock) - uCameraFraction + vec3(spot.x, (item.w >> 14 & 1) != 0 ? 0.5 : 1.0, spot.y);
     float distance = length(root.xz - uCullingCamera.xz);
-    float share = density(distance);
+    vec2 world = vec2(cell) + spot;
+    float lush = lushness(world);
+    // Thin grass has half the blades.
+    float share = density(distance) * mix(0.5, 1.0, smoothstep(0.0, 0.4, lush));
     // Blades leave one after the other, each shrinking into the ground, so nothing pops.
     float grown = clamp((share * float(NEAR_BLADES) - float(blade)) / 3.0, 0.0, 1.0);
     if (grown <= 0.0) { gl_Position = vec4(0.0, 0.0, 0.0, 1.0); fragColor = fragLight = vec3(0.0); fragHorizontalDistance = 0.0; return; }
 
-    vec2 world = vec2(cell) + spot;
-    float patches = valueNoise(world / 5.0, 0.0);
-    float height = mix(0.2, 0.55, patches * patches * (3.0 - 2.0 * patches)) * mix(0.7, 1.15, variation) * grown;
+    vec4 grass = uGrass[(item.w >> 12) & 3];
+    float height = mix(grass.y, grass.z, lush) * mix(0.55, 1.1, tuftHeight) * mix(0.6, 1.15, variation) * grown;
+    height = max(floor(height * TEXELS), 1.0) / TEXELS;
 
-    // t: height along the blade, side: -1 left edge, 1 right edge, 0 tip.
-    float t, side;
-    if (!uDetailed) { t = corner == 2 ? 1.0 : 0.0; side = corner == 2 ? 0.0 : corner == 0 ? -1.0 : 1.0; }
-    else { t = corner == 6 ? 1.0 : float(corner / 2) * 0.36; side = corner == 6 ? 0.0 : float(corner % 2) * 2.0 - 1.0; }
+    // t: height along the blade, side: -1 left edge, 1 right edge. Blades end square, like everything made of blocks.
+    float t = float(corner / 2) * (uDetailed ? 0.5 : 1.0), side = float(corner % 2) * 2.0 - 1.0;
 
     // Wider where fewer blades stand, and never much thinner than a pixel, which would flicker.
-    float width = 0.03 * mix(0.8, 1.2, variation) * min(inversesqrt(max(share, 0.05)), 2.0);
+    float width = 0.5 / TEXELS * min(inversesqrt(max(share, 0.05)), 2.0);
     float pixel = 2.0 * length(root) / (uProjection[1][1] * uViewportHeight);
-    width = max(width, min(pixel * 0.6, 0.1)) * (1.0 - 0.45 * t * t);
+    width = max(width, min(pixel * 0.6, 0.1));
 
     // Wind: bands of gusts, bent by noise, that travel across the land; blades differ a little and also tremble.
     const vec2 windDirection = vec2(0.8, 0.6);
-    float band = dot(world, windDirection) * 0.4 + 2.3 * valueNoise(world / 7.0, 0.0);
+    float band = dot(world, windDirection) * 0.4 + 2.3 * tintNoise(world, 7.0);
     float gust = 0.5 + 0.5 * sin(band - uTime * 1.7);
     float sway = (0.1 + 0.55 * gust * gust) * mix(0.8, 1.0, variation) + 0.05 * sin(uTime * 6.0 + angle * 3.0);
+    angle = floor(angle / 0.7853982 + 0.5) * 0.7853982; // eight directions, like the edges of blocks
     vec2 facing = vec2(cos(angle), sin(angle));
     // The root stays put and the tip moves most.
     vec2 lean = (facing * mix(0.2, 0.45, variation) + windDirection * sway * uWind) * height * t * t;
     float drop = dot(lean, lean) / max(height, 0.01) * 0.4; // a bent blade is lower
 
+    // Whoever stands in it pushes it aside.
+    vec2 away = root.xz - uCullingCamera.xz;
+    float below = uCullingCamera.y - root.y;
+    if (below > 0.0 && below < 2.2) lean += away / max(distance, 0.05) * 0.8 * (1.0 - smoothstep(0.2, 1.1, distance)) * min(height, 1.0) * t;
+
+    if (uDetailed) lean = floor(lean * TEXELS + 0.5) / TEXELS;
     vec3 position = root + vec3(lean.x, height * t - drop, lean.y);
     position.xz += vec2(-facing.y, facing.x) * side * width;
     gl_Position = uProjection * uView * vec4(position, 1.0);
 
     // Colour: the ground's average, darker at the root (little light gets there) and brighter at the tip. The contrast
     // fades with distance, so the grass blends into the bare ground behind its edge.
-    vec3 ground = textureLod(uTexture, vec3(0.5, 0.5, uGrassLayer), 8.0).rgb * foliageTint(vec2(item.xz) + spot);
-    vec3 gradient = mix(vec3(0.55, 0.62, 0.6), vec3(1.18, 1.22, 1.05), t) * mix(0.88, 1.1, variation);
+    vec3 ground = textureLod(uTexture, vec3(0.5, 0.5, grass.x), 8.0).rgb;
+    if (grass.w > 0.0) ground *= grassTint(vec2(item.xz) + spot);
+    vec3 gradient = mix(mix(vec3(0.6, 0.66, 0.64), vec3(0.26, 0.34, 0.33), min(height, 1.0)), vec3(1.08, 1.12, 0.96), t) * mix(0.8, 1.12, floor(variation * 4.0) / 3.0);
+    // High tufts bear seeds.
+    gradient *= mix(vec3(1.0), vec3(1.14, 1.02, 0.7), smoothstep(0.4, 0.8, lush) * t * step(0.8, tuftHeight));
     gradient *= 1.0 + 0.12 * gust * t;
     vec3 color = ground * mix(gradient, vec3(1.0), 0.8 * smoothstep(0.3, 1.0, distance / uRadius));
     // Light of the block top at the root: corner AO (order (0,1), (1,1), (1,0), (0,0) in x and z) and lantern light.
@@ -136,7 +133,7 @@ void main()
     // A blade is lit evenly, by the light at its root. Only the corners that triangles start with ask for it (see
     // GrassRenderer.Indices): the ray to the sun costs more than all the rest.
     fragLight = vec3(0.0);
-    if (uDetailed ? corner != 3 && corner != 5 : corner != 0) return;
+    if (corner != 2) return;
     float blockLight = float((light >> 8) & 15u) / 15.0;
     float daylight = uDaylight * sunAt(root + vec3(0.0, 0.05, 0.0), SHADOW_OF_WORLD | SHADOW_OF_CHARACTERS);
     vec2 grid = gridLight(root + vec3(0.0, 0.5, 0.0));

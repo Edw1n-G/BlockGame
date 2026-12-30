@@ -1,3 +1,4 @@
+using EdwinCraft.Core.Terrain.Planet;
 using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Terrain.Selection;
 using EdwinCraft.Core.Common;
@@ -15,6 +16,7 @@ using System.Diagnostics;
 using EdwinCraft.Diagnostics;
 using Silk.NET.Maths;
 using EdwinCraft.Graphics.Vulkan;
+using Silk.NET.Vulkan;
 
 namespace EdwinCraft.Graphics;
 
@@ -50,6 +52,12 @@ public class Renderer : IDisposable
 
     /// <summary>Rain strength in [0, 1]; darkens the sky and the terrain light.</summary>
     public float RainIntensity { get; set; }
+    /// <summary>Whether the sky draws its own clouds; false on a planet, whose clouds hang at a real height (<see cref="Passes.CloudPass"/>).</summary>
+    public bool FlatClouds { get; set; } = true;
+    /// <summary>What hides the distance; null for a clear view.</summary>
+    public Haze? Haze { get; set; }
+    /// <summary>How far terrain is drawn, in blocks; 0 before the first picture.</summary>
+    public float ViewEnd { get; private set; }
     /// <summary>How much full rain darkens sky and light.</summary>
     public const float RainDarkening = 0.35f;
     /// <summary>Light of a lightning flash in [0, 1]; brightens the sky and the terrain light.</summary>
@@ -76,12 +84,15 @@ public class Renderer : IDisposable
     /// <summary>What part of its cell <see cref="HighlightedBlock"/> fills.</summary>
     public EdwinCraft.Core.Blocks.BlockShape HighlightedShape { get; set; }
 
+    private MapTexture _current = null!, _meadow = null!;
+
     public Renderer(ChunkProvider chunkProvider)
     {
         ChunkProvider = chunkProvider;
     }
     
-    public void Setup(Camera camera, Gpu gpu, TextureArray terrainTexture, BlockRegistry registry)
+    /// <param name="current">How the rivers and lakes of the world move.</param>
+    public void Setup(Camera camera, Gpu gpu, TextureArray terrainTexture, BlockRegistry registry, PlanetCurrent? current = null, PlanetMeadows? meadows = null)
     {
         _gpu = gpu;
         _meshes = (ChunkMeshFactory)ChunkProvider.GpuMeshFactory!;
@@ -92,22 +103,23 @@ public class Renderer : IDisposable
         _lightGrid = new LightGridTexture(gpu);
         _terrainshader = new ShaderManager(gpu, "shader.vert", "shader.frag");
         _activeShader = _terrainshader;
+        _current = MapTexture.Of(gpu, "uCurrent", Format.R8G8SNorm, current is null ? [default] : current.Values);
+        _meadow = MapTexture.Of(gpu, "uMeadow", Format.R8Unorm, meadows is null ? [PlanetMeadows.Elsewhere] : meadows.Growth);
+        float fluid = registry.FluidId != 0 ? registry.Get(registry.FluidId, BlockDefinitionLoader.Top) : -1;
         if (registry.FluidId != 0)
-            _fluidShader = new ShaderManager(gpu, "shader.vert", "shader.frag", ["FLUID_DITHER"])
-            {
-                FluidLayer = registry.Get(registry.FluidId, BlockDefinitionLoader.Top)
-            };
-        // Tinted top textures come from the block files ("tint": "grass" / "leaves"); -1 leaves the shader's tint off.
-        ushort grassId = registry.FirstWithTint("grass"), leavesId = registry.FirstWithTint("leaves");
-        float grass = grassId != 0 ? registry.Get(grassId, BlockDefinitionLoader.Top) : -1;
+            _fluidShader = new ShaderManager(gpu, "shader.vert", "shader.frag", ["FLUID_DITHER"]);
+        // Tinted top textures come from the block files ("tint": "leaves", "blades"); -1 leaves the shader's tint off.
+        ushort leavesId = registry.FirstWithTint("leaves");
+        var tops = registry.GrassTops();
+        var grass = GrassRenderer.Tops(tops);
         float leaves = leavesId != 0 ? registry.Get(leavesId, BlockDefinitionLoader.Top) : -1;
         // Moving textures ("scroll" / "wobble" in block files: water, lava).
         var animations = registry.TextureAnimations().Take(ShaderManager.MaxTextureAnimations)
             .Select(a => new System.Numerics.Vector4(a.Layer, a.Scroll.X, a.Scroll.Y, a.Wobble)).ToArray();
         foreach (var shader in new[] { _terrainshader, _fluidShader })
-            if (shader != null) { shader.GrassLayer = grass; shader.LeavesLayer = leaves; shader.TextureAnimations = animations; }
+            if (shader != null) { shader.FluidLayer = fluid; shader.Grass = grass; shader.LeavesLayer = leaves; shader.TextureAnimations = animations; }
         _highlight = new BlockHighlight(gpu);
-        if (grassId != 0) _grass = new GrassRenderer(gpu, _meshes, (int)grass);
+        if (tops.Count > 0) _grass = new GrassRenderer(gpu, _meshes, grass);
         _sky = new Sky(gpu);
         if (gpu.Rays != null) _shadows = new SunShadows(gpu, _meshes);
         _terrainTexture = terrainTexture;
@@ -229,7 +241,9 @@ public class Renderer : IDisposable
         FarTerrain?.RefreshTree();
         // The LOD tree loads terrain up to its view distance.
         float terrainEnd = Math.Max(FarTerrain?.Tree.ViewDistance ?? 0, FogEndFor(settings.RenderDistance));
-        _activeShader.FogEnd = CameraInLava ? InLavaFogEnd : CameraInWater ? UnderwaterFogEnd : !settings.Fog ? 0 : terrainEnd;
+        _activeShader.GrassRadius = _grass != null && !CameraInLava ? GrassRadius(settings.GrassDistance, settings.RenderDistance) : 0;
+        _activeShader.FogEnd = CameraInLava ? InLavaFogEnd : CameraInWater ? UnderwaterFogEnd : !settings.Fog ? 0 : Math.Min(Haze?.End ?? terrainEnd, terrainEnd);
+        ViewEnd = terrainEnd;
         // Depth must reach the whole loaded terrain (far LOD levels reach thousands of blocks).
         float far = FarPlaneFor(terrainEnd);
         _camera.farPlane = far;
@@ -241,6 +255,8 @@ public class Renderer : IDisposable
         Frustum frustum = _activeShader.Use(_camera, ViewCamera);
         float time = TimeOfDay ?? 0.5f;
         var zenith = System.Numerics.Vector3.Lerp(DayCycle.ZenithColor(time) * (1 - RainDarkening * Math.Clamp(RainIntensity, 0, 1)), LightningSky, 0.5f * Lightning);
+        // Inside a cloud the sky above is as white as the land.
+        if (Haze is { } haze) zenith = System.Numerics.Vector3.Lerp(Grayed(zenith, haze.Gray), _activeShader.FogColor, haze.InCloud);
         // Seen from inside a fluid nothing mirrors the sky.
         _light.Shine = settings.Shine && !CameraInWater && !CameraInLava;
         _light.SunShine = SceneLight.SunShineAt(time, RainIntensity);
@@ -248,7 +264,7 @@ public class Renderer : IDisposable
         _light.SkyZenith = zenith;
         if (settings.SkyGradient && _sky != null && !CameraInWater && !CameraInLava)
         {
-            float cover = settings.Clouds ? Clouds.Cover(RainIntensity) : 0;
+            float cover = settings.Clouds && FlatClouds ? Clouds.Cover(RainIntensity) : 0;
             var cloudColor = System.Numerics.Vector3.Lerp(_activeShader.FogColor, System.Numerics.Vector3.One * _light.Daylight, 0.7f);
             using var skyPart = _gpu.Measure("Sky");
             _sky.Angle = DayCycle.SkyAngle(time);
@@ -298,11 +314,11 @@ public class Renderer : IDisposable
         if (coverage?.Due() == true) CountCoverage(coverage, frustum);
         coverage?.Work(culler.FrameCommands, culler.FrameFaces);
 
-        if (_grass != null && settings.GrassDistance > 0 && !CameraInLava)
+        if (_grass != null && _activeShader.GrassRadius > 0)
         {
             PartTimer?.Start(GpuPart.Grass);
             using (_gpu.Measure("Grass")) _grass.Draw(ChunkProvider, frustum, _camera.Position, _activeShader, _light, _terrainTexture,
-                GrassRadius(settings.GrassDistance, settings.RenderDistance), (int)target.Height, RainIntensity, culler.Objects);
+                _activeShader.GrassRadius, (int)target.Height, RainIntensity, culler.Objects);
             PartTimer?.Stop(GpuPart.Grass);
         }
 
@@ -422,6 +438,10 @@ public class Renderer : IDisposable
     /// <summary>Visibility inside lava in blocks.</summary>
     public const float InLavaFogEnd = 3f;
 
+    // The same brightness without the color.
+    private static System.Numerics.Vector3 Grayed(System.Numerics.Vector3 color, float part) =>
+        System.Numerics.Vector3.Lerp(color, new(0.3f * color.X + 0.5f * color.Y + 0.2f * color.Z), part);
+
     public void Clear()
     {
         var sky = TimeOfDay is { } time ? DayCycle.SkyColor(time) : DayCycle.DaySky;
@@ -429,6 +449,7 @@ public class Renderer : IDisposable
         if (CameraInWater) sky = UnderwaterColor * daylight;
         float overcast = CameraInLava ? 1 : 1 - RainDarkening * Math.Clamp(RainIntensity, 0, 1);
         if (CameraInLava) sky = InLavaColor;
+        else if (!CameraInWater && Haze is { } haze) sky = System.Numerics.Vector3.Lerp(Grayed(sky, haze.Gray), new(0.86f * daylight), haze.InCloud);
         sky *= overcast;
         daylight *= overcast;
         if (Lightning > 0 && !CameraInLava && !CameraInWater)
@@ -449,6 +470,8 @@ public class Renderer : IDisposable
         _terrainshader.Dispose();
         _lightWays.Dispose();
         _lightGrid.Dispose();
+        _current.Dispose();
+        _meadow.Dispose();
         _fluidShader?.Dispose();
         _sky?.Dispose();
         _highlight?.Dispose();

@@ -8,6 +8,7 @@ using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain;
 using EdwinCraft.Core.Terrain.Chunks;
 using EdwinCraft.Core.Terrain.Persistence;
+using EdwinCraft.Core.Terrain.Planet;
 
 namespace EdwinCraft.Core.Engine;
 
@@ -42,7 +43,8 @@ public class EngineContext : IDisposable
         Physics? physics = null,
         World? world = null,
         bool startJobScheduler = false,
-        int? workerCores = null)
+        int? workerCores = null,
+        PlanetAtlas? planet = null)
     {
         Settings = settings ?? new GameSettings();
         CoreAvailability = coreAvailability ?? new CoreAvailability();
@@ -54,14 +56,16 @@ public class EngineContext : IDisposable
         }
 
         NoiseCalculator = noiseCalculator ?? new NoiseCalculator(Settings);
-        TerrainGenerator = terrainGenerator ?? new TerrainGenerator(NoiseCalculator, Settings, BlockRegistry);
+        TerrainGenerator = terrainGenerator ?? new TerrainGenerator(NoiseCalculator, Settings, BlockRegistry, planet);
         JobScheduler = jobScheduler ?? new JobScheduler();
         ChunkProvider = chunkProvider ?? new ChunkProvider(gpuMeshFactory, JobScheduler, Settings);
         ChunkProvider.BlockRegistry ??= BlockRegistry;
         Raycaster = raycaster ?? new Raycaster(ChunkProvider, BlockRegistry);
         Physics = physics ?? new Physics(Raycaster);
         World = world ?? new World(ChunkProvider, BlockRegistry);
+        if (TerrainGenerator.Current is not null) World.Current ??= TerrainGenerator.CurrentAt;
         Rules = new EdwinCraft.Core.Rules.BlockRules(World, BlockRegistry);
+        if (planet is not null) (Rules.LowestY, Rules.HighestY) = (PlanetGround.Mantle, PlanetGround.Ceiling);
 
         if (Settings.SaveDirectory is { } saveRoot)
         {

@@ -1,0 +1,160 @@
+using EdwinCraft.Core.Blocks;
+using EdwinCraft.Core.Common;
+using EdwinCraft.Core.Engine;
+using EdwinCraft.Core.Settings;
+using EdwinCraft.Core.Terrain;
+using EdwinCraft.Core.Terrain.Chunks;
+using EdwinCraft.Core.Terrain.Generation;
+using EdwinCraft.Core.Terrain.Planet;
+using EdwinCraft.Core.Terrain.Structures;
+using EdwinCraft.Core.Vegetation;
+
+namespace EdwinCraft.Tests;
+
+/// <summary>Villages, outposts and the ways between them on a planet, on a coarse map.</summary>
+[Collection(nameof(WorldWrapTests))]
+public sealed class PlanetSettlementTests : IClassFixture<PlanetClimateTests.Planet>, IDisposable
+{
+    private readonly PlanetAtlas _atlas;
+    private readonly EngineSession _session;
+    private TerrainGenerator Generator => _session.TerrainGenerator;
+
+    public PlanetSettlementTests(PlanetClimateTests.Planet planet)
+    {
+        WorldWrap.Configure(PlanetStore.MapSize);
+        _atlas = planet.Atlas;
+        _session = new(new EngineContext(NullChunkGpuMeshFactory.Instance,
+            settings: new GameSettings { Seed = _atlas.Seed, PlanetMap = true, Worldtype = GameSettings.PlanetWorldtype }, planet: _atlas));
+    }
+
+    public void Dispose()
+    {
+        _session.Dispose();
+        WorldWrap.Disable();
+    }
+
+    private StructureRegion RegionOf(PlanetPlace place)
+    {
+        var (x, z) = _atlas.Grid.Block(place.Point);
+        return Generator.Structures!.InRegion((int)Math.Floor(x / (double)StructurePlacement.RegionSize), (int)Math.Floor(z / (double)StructurePlacement.RegionSize));
+    }
+
+    // The top block of what one walks on: ground, or the bridge over water.
+    private int FloorAt(int x, int z) => Generator.WaterAt(x, z) is var water and not PlanetWater.None ? water : Generator.GroundAt(x, z);
+
+    [Fact]
+    public void PeopleLiveWhereTheMapHasThem()
+    {
+        var places = _atlas.Places.Where(p => p.Kind <= PlaceKind.Village).ToArray();
+        var homes = places.Select(p => RegionOf(p).Residences.Count).ToArray();
+        Assert.True(homes.Count(n => n >= VillagePlanner.MinHouses) > 0.8 * places.Length, string.Join(' ', homes));
+        // And their paths lead to the road that passes.
+        int joined = places.Count(p => RegionOf(p).Path.Keys.Any(c => Generator.OnPath(c.X, c.Z)));
+        Assert.True(joined > 0.7 * places.Length, $"{joined} of {places.Length}");
+    }
+
+    [Fact]
+    public void NoHouseStandsOnARoadOrInWater()
+    {
+        foreach (var site in _atlas.Places.Where(p => p.Kind <= PlaceKind.Outpost).SelectMany(p => RegionOf(p).Sites))
+            for (int x = site.X; x < site.X + site.SizeX; x++)
+            for (int z = site.Z; z < site.Z + site.SizeZ; z++)
+            {
+                Assert.False(Generator.OnPath(x, z));
+                Assert.True(Generator.GroundAt(x, z) >= Generator.WaterAt(x, z));
+            }
+    }
+
+    [Fact]
+    public void EveryOutpostHasAHouseOnLevelGround_AndAWayToOtherPeople()
+    {
+        var outposts = _atlas.Places.Where(p => p.Kind == PlaceKind.Outpost).ToArray();
+        Assert.NotEmpty(outposts);
+        foreach (var place in outposts)
+        {
+            var site = Assert.Single(RegionOf(place).Sites);
+            Assert.True(site.Structure.Definition.Outpost);
+            Assert.Contains(_atlas.Roads, r => r.Points[0] == place.Point || r.Points[^1] == place.Point);
+        }
+    }
+
+    [Fact]
+    public void VillagesAreJoinedToTheOtherPeople()
+    {
+        var beside = _atlas.Roads.SelectMany(r => r.Points.Zip(r.Points.Skip(1))).SelectMany(p => new[] { p, (p.Second, p.First) }).ToLookup(p => p.Item1, p => p.Item2);
+        int alone = 0;
+        foreach (var village in _atlas.Places.Where(p => p.Kind == PlaceKind.Village))
+        {
+            var seen = new HashSet<int> { village.Point };
+            var open = new Queue<int>(seen);
+            while (open.TryDequeue(out int point))
+                foreach (int next in beside[point]) if (seen.Add(next)) open.Enqueue(next);
+            if (!_atlas.Places.Any(p => p.Kind is PlaceKind.City or PlaceKind.Town && seen.Contains(p.Point))) alone++;
+        }
+        Assert.True(alone <= 0.1 * _atlas.Places.Count(p => p.Kind == PlaceKind.Village), alone.ToString());
+    }
+
+    [Fact]
+    public void RoadsArePaved_AndRarelyNeedAJump()
+    {
+        ushort paving = _session.BlockRegistry.GetRoleBlock(BlockRoles.Path), planks = _session.BlockRegistry.GetRoleBlock(BlockRoles.Bridge);
+        int columns = 0, high = 0, bridges = 0;
+        var places = _atlas.Roads.SelectMany(r => r.Points).Where(p => p % 7 == 0)
+            .Concat(_atlas.Roads.SelectMany(r => r.Points).Where(_atlas.IsRiver).Take(40)).Distinct();
+        foreach (int point in places)
+        {
+            var at = PlanetStrips.Swung(_atlas.Grid, _atlas.Seed, PlanetStrips.Middle(_atlas.Grid, point));
+            int x = WorldWrap.Block((int)MathF.Floor(at.X)), z = WorldWrap.Block((int)MathF.Floor(at.Y));
+            for (int i = -8; i < 8; i++)
+            {
+                if (!Generator.OnPath(x + i, z) || _atlas.Height(x + i, z) < 3) continue;
+                int floor = FloorAt(x + i, z);
+                bool bridge = Generator.WaterAt(x + i, z) != PlanetWater.None;
+                ushort block = Generator.GenerateChunk(ChunkData.WorldToChunkCoord(x + i, floor, z)).GetBlock((x + i) & 15, floor & 15, z & 15);
+                Assert.Equal(bridge ? planks : paving, block);
+                columns++;
+                if (bridge) bridges++;
+                if (Generator.OnPath(x + i + 1, z) && Math.Abs(FloorAt(x + i + 1, z) - floor) > 1) high++;
+            }
+        }
+        Assert.True(columns > 500 && bridges > 10, $"{columns} {bridges}");
+        Assert.True(high < 0.03 * columns, $"{high} of {columns}");
+    }
+
+    [Fact]
+    public void NoTreeGrowsOnARoad()
+    {
+        var generator = new VegetationGenerator(Generator, TreeSpecies.LoadAll());
+        int plants = 0;
+        foreach (int point in _atlas.Roads.SelectMany(r => r.Points).Where(p => p % 97 == 0).Take(20))
+        {
+            var (x, z) = _atlas.Grid.Block(point);
+            foreach (var plant in generator.Generate(VegetationTile.Of(x, Generator.GroundAt(x, z), z)))
+            {
+                Assert.False(Generator.OnPath(plant.X, plant.Z), $"{plant.X} {plant.Z}");
+                plants++;
+            }
+        }
+        Assert.True(plants > 50, plants.ToString());
+    }
+
+    [Fact]
+    public void PlayersStartInAVillageButNotInAHouse()
+    {
+        var (x, y, z) = Generator.StartOn(_atlas);
+        Assert.False(Generator.Structures!.IsBuilt(x, y + 1, z));
+        Assert.Contains(Generator.Structures.ResidencesNear(new(x, y, z), 100), _ => true);
+    }
+
+    [Fact]
+    public void WithoutHousesThereAreNoRoads()
+    {
+        using var empty = new EngineSession(new EngineContext(NullChunkGpuMeshFactory.Instance,
+            settings: new GameSettings { Seed = _atlas.Seed, PlanetMap = true, Structures = false, Worldtype = GameSettings.PlanetWorldtype }, planet: _atlas));
+        foreach (int point in _atlas.Roads.SelectMany(r => r.Points).Take(200))
+        {
+            var at = PlanetStrips.Swung(_atlas.Grid, _atlas.Seed, PlanetStrips.Middle(_atlas.Grid, point));
+            Assert.False(empty.TerrainGenerator.OnPath((int)at.X, (int)at.Y, 3));
+        }
+    }
+}

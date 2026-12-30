@@ -3,6 +3,7 @@ using System.Numerics;
 using EdwinCraft.Core.Characters;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Terrain.Generation;
+using EdwinCraft.Core.Terrain.Planet;
 
 namespace EdwinCraft.Core.Terrain.Structures;
 
@@ -124,13 +125,22 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
     private const int MaxCut = 4;
     /// <summary>Blocks in front of the door that must be open ground too, not a wall of earth.</summary>
     private const int Yard = 3;
-    // Highest ground that is searched, and the step of the search: thinner layers go unnoticed.
-    private const int TopY = 192, Step = 8;
+    // The step of the search for ground: thinner layers go unnoticed.
+    private const int Step = 8;
     /// <summary>Open air needed above the roof.</summary>
     private const int Headroom = 6;
 
     private readonly ConcurrentDictionary<(int X, int Z), Lazy<StructureRegion>> _regions = new();
-    private readonly Structure[] _houses = [.. structures.Where(s => !s.Definition.Landmark)];
+    /// <summary>Share of the regions outside the settlements of a planet that look for a place for a lonely house or ruin.</summary>
+    public const float LonelyChance = 0.15f;
+    /// <summary>Around the middle of a town and a city, so many blocks belong to it.</summary>
+    private const int TownRadius = 110, CityRadius = 220;
+    private const int SettlementAttempts = 60, MostPlans = 8;
+
+    private readonly IReadOnlyList<Structure> _buildings = [.. structures.Where(s => !s.Definition.Outpost)];
+    private readonly Structure[] _outposts = [.. structures.Where(s => s.Definition.Outpost)];
+    private readonly Dictionary<(int X, int Z), PlanetPlace> _settled = Settled(terrain.Planet);
+    private readonly Structure[] _houses = [.. structures.Where(s => !s.Definition.Landmark && !s.Definition.Outpost)];
     private readonly Structure[] _landmarks = terrain.Settings.Landmarks ? [.. structures.Where(s => s.Definition.Landmark)] : [];
 
     /// <summary>What stands in a region (<see cref="RegionSize"/> blocks, canonical coordinates).</summary>
@@ -138,10 +148,87 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
 
     // On its own: what the functions below hold on to would be made anew for every question, and each plant asks.
     private Lazy<StructureRegion> Plan(int x, int z) => _regions.GetOrAdd((x, z), region => new(() =>
+        _settled.TryGetValue(region, out var place) && Settle(region.X, region.Z, place) is { } settlement ? settlement
         // Landmarks take what the houses leave.
-        (Find(region.X, region.Z, _houses, 0x40B5E, Attempts, Chance)
+        : (Find(region.X, region.Z, _houses, 0x40B5E, Attempts, terrain.Planet is null ? Chance : LonelyChance)
             ?? Find(region.X, region.Z, _landmarks, 0x1A7D3, LandmarkAttempts, LandmarkChance)) is not { } site ? StructureRegion.Empty
-        : new VillagePlanner(this, terrain, structures).Plan(site) ?? new StructureRegion([site], StructureRegion.Empty.Path)));
+        : (terrain.Planet is null ? new VillagePlanner(this, terrain, _buildings).Plan(site) : null) ?? new StructureRegion([site], StructureRegion.Empty.Path)));
+
+    // Which regions belong to which settlement: one for a village or outpost, several around the middle of a town or city.
+    private static Dictionary<(int X, int Z), PlanetPlace> Settled(PlanetAtlas? planet)
+    {
+        var settled = new Dictionary<(int, int), PlanetPlace>();
+        if (planet is null) return settled;
+        foreach (var place in planet.Places.Where(p => p.Kind <= PlaceKind.Outpost).OrderBy(p => p.Kind))
+        {
+            var (x, z) = planet.Grid.Block(place.Point);
+            settled.TryAdd((Region(x), Region(z)), place);
+            int radius = place.Kind switch { PlaceKind.City => CityRadius, PlaceKind.Town => TownRadius, _ => 0 };
+            for (int rx = Region(x - radius); rx <= Region(x + radius); rx++)
+            for (int rz = Region(z - radius); rz <= Region(z + radius); rz++)
+            {
+                int dx = (rx << RegionShift) + RegionSize / 2 - x, dz = (rz << RegionShift) + RegionSize / 2 - z;
+                if (dx * dx + dz * dz <= radius * radius) settled.TryAdd((Region(WorldWrap.Block(rx << RegionShift)), Region(WorldWrap.Block(rz << RegionShift))), place);
+            }
+        }
+        return settled;
+    }
+
+    /// <summary>The part of a planet's settlement in a region: a village as near to its middle as the ground allows. Null when nothing fits.</summary>
+    private StructureRegion? Settle(int regionX, int regionZ, PlanetPlace place)
+    {
+        bool outpost = place.Kind == PlaceKind.Outpost;
+        var (middleX, middleZ) = terrain.Planet!.Grid.Block(place.Point);
+        int minX = regionX * RegionSize, minZ = regionZ * RegionSize;
+        // The other side of the border is as near.
+        middleX = minX + Math.Clamp(WorldWrap.Block(middleX - minX), 0, RegionSize - 1);
+        middleZ = minZ + Math.Clamp(WorldWrap.Block(middleZ - minZ), 0, RegionSize - 1);
+        var biome = terrain.Biomes.At(middleX, middleZ);
+        var kinds = outpost ? _outposts : VillagePlanner.Homes(_buildings, biome);
+        if (kinds.Length == 0) return null;
+        var size = place.Kind switch
+        {
+            PlaceKind.City => new VillageSize(8, 12, 56, 160),
+            PlaceKind.Town => new VillageSize(6, 10, 52, 130),
+            _ => new VillageSize(5, 9, 48, 110)
+        };
+        StructureSite? alone = null;
+        int plans = 0;
+        for (int attempt = 0; attempt < SettlementAttempts && plans < MostPlans; attempt++)
+        {
+            ulong hash = TerrainGenerator.TreeHash(terrain.Settings.Seed ^ 0x5E77 + attempt * 7919, regionX, regionZ);
+            int away = outpost ? 3 + attempt / 6 : 10 + attempt / 2;
+            var structure = kinds[(int)((hash >> 40) % (ulong)kinds.Length)];
+            int width = Math.Max(structure.Definition.SizeX, structure.Definition.SizeZ);
+            int x = Math.Clamp(middleX + (int)(hash % (ulong)(2 * away + 1)) - away - width / 2, minX, minX + RegionSize - width);
+            int z = Math.Clamp(middleZ + (int)((hash >> 16) % (ulong)(2 * away + 1)) - away - width / 2, minZ, minZ + RegionSize - width);
+            foreach (int ground in GroundAt(x + width / 2, z + width / 2))
+            {
+                if (Fit(new StructureSite(structure, x, 0, z, (int)(hash >> 32 & 3), hash), width, ground) is not { } site) continue;
+                alone ??= site;
+                if (outpost) return new StructureRegion([site], StructureRegion.Empty.Path);
+                plans++;
+                if (new VillagePlanner(this, terrain, _buildings).Plan(site, size) is { } village) return village;
+                break;
+            }
+        }
+        return alone is null ? null : new StructureRegion([alone], StructureRegion.Empty.Path);
+    }
+
+    /// <summary>Whether a block (canonical coordinates) lies in the box of a building.</summary>
+    internal bool IsBuilt(int x, int y, int z) => InRegion(Region(x), Region(z)).Sites.Any(site => site.Meets(x, y, z, x, y, z));
+
+    /// <summary>
+    /// What half a block on the ground of a column may be: the ground's own block, the path of a village where one runs, or 0
+    /// (nothing) in a building.
+    /// </summary>
+    /// <param name="y">The cell above the ground.</param>
+    internal ushort GroundUnder(int x, int y, int z, ushort ground)
+    {
+        var region = InRegion(Region(x), Region(z));
+        foreach (var site in region.Sites) if (site.Meets(x, y, z, x, y, z)) return 0;
+        return path != 0 && region.Path.TryGetValue((x, z), out int paved) && paved == y - 1 ? path : ground;
+    }
 
     /// <summary>Whether a chunk of any level holds part of a building.</summary>
     public bool AnyWithin(ChunkCoord node)
@@ -176,6 +263,7 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
     /// <summary>Whether a plant at this block (canonical coordinates) would grow into a building or on a path.</summary>
     public bool Blocks(int x, int y, int z, int distance)
     {
+        if (terrain.OnPath(x, z, distance)) return true;
         for (int rx = Region(x - distance); rx <= Region(x + distance); rx++)
         for (int rz = Region(z - distance); rz <= Region(z + distance); rz++)
             foreach (var site in InRegion(rx, rz).Sites)
@@ -236,7 +324,7 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
             if (attempt == 0 && (hash >> 40) / (float)(1 << 24) >= chance) return null;
             int x = regionX * RegionSize + (int)(hash % (RegionSize - StructureDefinition.MaxWidth));
             int z = regionZ * RegionSize + (int)((hash >> 8) % (RegionSize - StructureDefinition.MaxWidth));
-            var biome = Biomes.At(terrain.Settings, x, z);
+            var biome = terrain.Biomes.At(x, z);
             if (Pick(kinds, biome, (hash >> 16 & 0xFFFF) / 65536f) is not { } structure) continue;
             int size = Math.Max(structure.Definition.SizeX, structure.Definition.SizeZ);
             if (!terrain.IsOnMap(x - Yard, z - Yard) || !terrain.IsOnMap(x + size + Yard, z + size + Yard)) continue;
@@ -258,7 +346,8 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
     /// <summary>Highest solid block of every layer of ground in a column (the terrain has floating islands), top first.</summary>
     internal List<int> GroundAt(int x, int z)
     {
-        int lowest = Math.Max(terrain.LowestSoilY, TerrainGenerator.SeaLevel), count = (TopY - lowest) / Step + 1;
+        var (lowest, highest) = terrain.GroundSpan(x, z);
+        int count = Math.Max(0, highest - lowest) / Step + 1;
         var solid = Solid(Enumerable.Range(0, count).Select(i => (x, lowest + i * Step, z)).ToArray());
         var found = new List<int>();
         for (int i = count - 2; i >= 0; i--)
@@ -316,7 +405,8 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
                 fits = !HangsOver(turned.Front(front / 2, away));
             for (int x = 0; x < width && fits; x++)
                 for (int z = 0; z < depth && fits; z++)
-                    fits = Height(x, z) is { } y && y >= terrain.LowestSoilY && y >= floor - fill && y <= floor + cut;
+                    fits = Height(x, z) is { } y && y >= terrain.LowestSoilY && y >= floor - fill && y <= floor + cut
+                        && y >= terrain.WaterAt(site.X + x, site.Z + z) && !terrain.OnPath(site.X + x, site.Z + z, 1);
             if (fits && IsOpenAbove(turned, floor) && IsRockBelow(turned, floor)) return turned with { FloorY = floor - site.Structure.Definition.Sunk };
         }
         return null;

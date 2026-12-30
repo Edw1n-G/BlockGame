@@ -139,6 +139,10 @@ public sealed class BlockContentTests : IDisposable
         had.UnionWith(EdwinCraft.Core.Terrain.Caverns.CavernDefinition.Shipped.SelectMany(c => c.Growths.SelectMany(g => new[] { g.Block, g.Stem })
             .Append(c.Floor).Append(c.Wall).Append(c.Light)).Where(block => block != ""));
         had.UnionWith(EdwinCraft.Core.Terrain.Generation.BiomeSurfaceDefinition.Shipped.SelectMany(s => s.Layers.Select(l => l.Block).Append(s.Top).Append(s.Patch).Append(s.Under)).Where(block => block != ""));
+        // A planet lays the lower halves of its ground on the edges of steps.
+        var ground = had.Select(registry.GetBlockId).ToHashSet();
+        had.UnionWith(Enumerable.Range(1, registry.BlockCount - 1).Where(id => registry.SlabOf((ushort)id) is { } half && half.Bottom == id && ground.Contains(half.Full)
+            && registry.HasTag(half.Full, "tag:mineable_shovel")).Select(id => registry.GetBlockName((ushort)id)!));
         // What blocks give, what grows out of seeds, what a furnace melts and what is made of all that, until nothing new comes.
         var made = Crafting.Definitions.Select(d => (d.Output, Inputs: d.Inputs.Select(i => i.Block).Concat(d.Station is { } station ? [station] : Array.Empty<string>()).ToArray())).Concat(Smelting.Load(registry).Recipes
             .Select(r => (Output: registry.GetBlockName(r.Output)!, Inputs: new[] { registry.GetBlockName(r.Input)!, "core:furnace" }))).ToList();

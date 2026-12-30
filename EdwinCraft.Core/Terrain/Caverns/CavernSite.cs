@@ -22,6 +22,9 @@ public sealed record CavernSite(Cavern Cavern, CavernRoom[] Rooms, int FloorY, V
     /// <summary>Steps between two lights on the way down.</summary>
     private const int LightEvery = 9;
 
+    /// <summary>Crystals on the ground around the mouth, so it is found: the lowest block of each and its height.</summary>
+    public IReadOnlyList<(int X, int Y, int Z, int Height)> Marks { get; init; } = [];
+
     /// <summary>Middle of the opening on the surface.</summary>
     public Vector3 Mouth => Way[^1];
 
@@ -43,6 +46,21 @@ public sealed record CavernSite(Cavern Cavern, CavernRoom[] Rooms, int FloorY, V
 
     public bool Meets(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) =>
         minX <= Max.X && maxX >= Min.X && minY <= Max.Y && maxY >= Min.Y && minZ <= Max.Z && maxZ >= Min.Z;
+
+    /// <summary>Sets the part of the crystals around the mouth that lies in the chunk at (cx, cy, cz).</summary>
+    internal void PlaceMarks(ushort[] blocks, int cx, int cy, int cz)
+    {
+        if (Cavern.Light == 0) return;
+        foreach (var mark in Marks)
+            for (int side = 0; side < 5; side++)
+            {
+                int x = mark.X + (side == 1 ? 1 : side == 2 ? -1 : 0) - cx, z = mark.Z + (side == 3 ? 1 : side == 4 ? -1 : 0) - cz;
+                if ((x | z) is < 0 or > 15) continue;
+                // The middle shard is the tallest, and all have a root in the ground.
+                int height = side == 0 ? mark.Height : (mark.Height - 1) * side / 6;
+                for (int y = Math.Max(0, mark.Y - 2 - cy); y < Math.Min(16, mark.Y + height - cy); y++) blocks[ChunkData.ToIndex(x, y, z)] = Cavern.Light;
+            }
+    }
 
     /// <summary>Digs the part of the way that lies in the chunk at (cx, cy, cz).</summary>
     internal void DigWay(ushort[] blocks, int cx, int cy, int cz, ushort stone, Func<ushort, bool> isSolid)

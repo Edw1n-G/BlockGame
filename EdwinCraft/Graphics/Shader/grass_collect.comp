@@ -10,7 +10,8 @@ layout(local_size_x = 64) in;
 layout(std430, binding = 0) readonly buffer FaceBuffer { uint faceWords[]; }; // see shader.vert
 // xyz: chunk origin in whole blocks, already the copy nearest the camera; w: first record (24 bits), record count - 1.
 layout(std430, binding = 1) readonly buffer JobBuffer { ivec4 jobs[]; };
-// xyz: the grass block; w: second face word (corner AO in bits 0-7, lantern light in bits 8-11).
+// xyz: the grass block; w: second face word (corner AO in bits 0-7, lantern light in bits 8-11), then the number
+// of the grass in uGrass and, in bit 14, whether it is only the lower half of a block.
 // Near blocks from 0, far ones from uCapacity.
 layout(std430, binding = 2) writeonly buffer BlockBuffer { ivec4 blocks[]; };
 // Arguments of two indirect draws (near, far) with one instance per block.
@@ -18,7 +19,7 @@ struct DrawCommand { uint indexCount; uint instanceCount; uint firstIndex; int v
 layout(std430, binding = 3) buffer DrawBuffer { DrawCommand draws[2]; };
 
 uniform int uCapacity;
-uniform int uGrassLayer;
+uniform vec4 uGrass[4]; // see meadow.glsl
 uniform vec4 uPlanes[6]; // relative to the culling camera: normal and distance
 uniform ivec3 uCameraBlock;
 uniform vec3 uCameraFraction;
@@ -34,19 +35,23 @@ void main()
     if (item > (uint(job.w) >> 24)) return;
     uint record = (uint(job.w) & 0xFFFFFFu) + item;
     uint face = faceWords[record * 2u];
-    if (int((face >> 15) & 65535u) != uGrassLayer) return;
+    int kind = 0, layer = int((face >> 15) & 65535u);
+    while (kind < 4 && layer != int(uGrass[kind].x)) kind++;
+    if (kind == 4) return;
     ivec3 block = job.xyz + ivec3(face & 15u, (face >> 4) & 15u, (face >> 8) & 15u);
-    vec3 center = vec3(block - uCameraBlock) - uCameraFraction + vec3(0.5, 1.0, 0.5);
+    uint light = faceWords[record * 2u + 1u];
+    bool lower = (light >> 12 & 7u) == 1u; // see block_box.glsl
+    vec3 center = vec3(block - uCameraBlock) - uCameraFraction + vec3(0.5, lower ? 0.5 : 1.0, 0.5);
     float distance2 = dot(center.xz, center.xz);
     if (distance2 > uRadius * uRadius) return;
     for (int i = 0; i < 6; i++)
         if (dot(uPlanes[i].xyz, center) + uPlanes[i].w < -uMargin) return;
-    // Blades reach far sideways, leaning in the wind, but no higher than 0.65 blocks. A flat box finds much more grass
+    // Blades reach far sideways, leaning in the wind, but little higher than 1.6 blocks. A flat box finds much more grass
     // hidden behind hills than a cube would.
-    if (uOcclusion && !isUnoccluded(center - vec3(uMargin, 0.25, uMargin), center + vec3(uMargin, 0.7, uMargin), 0.0)) return;
+    if (uOcclusion && !isUnoccluded(center - vec3(uMargin, 0.25, uMargin), center + vec3(uMargin, 1.65, uMargin), 0.0)) return;
     int list = distance2 < uNearRadius * uNearRadius ? 0 : 1;
     uint slot = atomicAdd(draws[list].instanceCount, 1u);
     // A full list gives the count back, so the draw never reads past it.
     if (slot >= uint(uCapacity)) { atomicAdd(draws[list].instanceCount, uint(-1)); return; }
-    blocks[slot + uint(list * uCapacity)] = ivec4(block, int(faceWords[record * 2u + 1u]));
+    blocks[slot + uint(list * uCapacity)] = ivec4(block, int(light & 0xFFFu) | kind << 12 | (lower ? 1 << 14 : 0));
 }

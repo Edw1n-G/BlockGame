@@ -308,7 +308,7 @@ public sealed class Giants : IGameFeature, IAimTarget
             var registry = game.Registry;
             if (registry.IsFluid(block)) return 0;
             if (!registry.IsSolid(block)) return breaks() ? Loose : 0;
-            return !breaks() || _protected.Contains(block) ? float.PositiveInfinity : MathF.Max(Loose, registry.GetHardness(block));
+            return !breaks() || _protected.Contains(block) || !game.Rules.CanBreak(y) ? float.PositiveInfinity : MathF.Max(Loose, registry.GetHardness(block));
         }
 
         public bool IsFluid(int x, int y, int z) => game.World.IsFluid(x, y, z);

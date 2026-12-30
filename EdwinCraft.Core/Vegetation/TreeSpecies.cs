@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text.Json;
 using EdwinCraft.Core.Terrain.Generation;
+using EdwinCraft.Core.Terrain.Planet;
 
 namespace EdwinCraft.Core.Vegetation;
 
@@ -79,6 +80,8 @@ public sealed class TreeSpecies
     public int FruitPieces { get; init; } = 1;
     /// <summary>Chance per 8×8 cell that this species stands there, per biome ("forest": 0.5). Missing biomes get none.</summary>
     public Dictionary<string, float> Biomes { get; init; } = new();
+    /// <summary>Where it likes to grow on a planet, which has no fixed biomes; null for a species that goes by <see cref="Biomes"/> there too.</summary>
+    public Habitat? Habitat { get; init; }
 
     /// <summary>How it grows season by season; null for a species that has only the fixed form. The game does not use it yet.</summary>
     public Growth.GrowthRules? Growth { get; init; }
@@ -127,7 +130,7 @@ public sealed class TreeSpecies
             Bark = species.Bark, LeafColor = species.LeafColor, BarkColor = species.BarkColor, GrowMinutes = species.GrowMinutes,
             Fruit = species.Fruit ?? "", FruitPerHundredLeaves = Math.Clamp(species.FruitPerHundredLeaves, 0, 100),
             FruitSize = Math.Clamp(species.FruitSize, 0.02f, 2), FruitColor = species.FruitColor, FruitPieces = Math.Clamp(species.FruitPieces, 1, 8),
-            Growth = species.Growth?.Clamped(),
+            Growth = species.Growth?.Clamped(), Habitat = species.Habitat?.Checked(),
             Biomes = new Dictionary<string, float>(species.Biomes, StringComparer.OrdinalIgnoreCase)
         };
     }

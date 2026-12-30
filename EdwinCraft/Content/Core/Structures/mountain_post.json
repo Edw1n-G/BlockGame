@@ -1,0 +1,131 @@
+// A stone house with a small tower high in the mountains, where trails from both sides meet.
+{
+  // Only at the outposts of a planet.
+  "weight": 0,
+  "outpost": true,
+  "inhabited": true,
+  "foundation": "core:stone_bricks",
+  "blocks": {
+    "d": "core:door",
+    "s": "core:stone_bricks",
+    "p": "core:polished_stone",
+    "f": "core:wood_planks",
+    "w": "core:wood_planks",
+    "g": "core:glass",
+    "b": "core:bed",
+    "t": "core:chest",
+    "l": "core:lantern",
+    "i": "core:iron_lamp"
+  },
+  // What the chest may hold when it is found.
+  "loot": [
+    { "block": "core:bread", "count": 4, "chance": 0.8 },
+    { "block": "core:lantern", "count": 3, "chance": 0.7 },
+    { "block": "core:coal_ore", "count": 6, "chance": 0.6 },
+    { "block": "core:iron_ingot", "count": 4, "chance": 0.5 },
+    { "block": "core:iron_pickaxe", "count": 1, "chance": 0.3 },
+    { "block": "core:teal_crystal", "count": 2, "chance": 0.25 }
+  ],
+  "layers": [
+    [
+      "sssssssss",
+      "sfffffffs",
+      "sfffffffs",
+      "sfffffffs",
+      "sfffffffs",
+      "sfffffffs",
+      "sfffffffs",
+      "sssssssss"
+    ],
+    [
+      "ssssdssss",
+      "s.......s",
+      "s.......s",
+      "s.......s",
+      "s.......s",
+      "s.......s",
+      "sbt....ws",
+      "sssssssss"
+    ],
+    [
+      "sgssdssgs",
+      "s.......s",
+      "s.......s",
+      "g.......g",
+      "s.......s",
+      "s.......s",
+      "s.......s",
+      "sgsssssgs"
+    ],
+    [
+      "sssssssss",
+      "s.......s",
+      "s.......s",
+      "g.......g",
+      "s.......s",
+      "s.......s",
+      "s.......s",
+      "sssssssss"
+    ],
+    [
+      "sssssssss",
+      "s.......s",
+      "s.......s",
+      "s.......s",
+      "s...l...s",
+      "s.......s",
+      "s.......s",
+      "sssssssss"
+    ],
+    [
+      "ppppppppp",
+      "pfffffffp",
+      "pfffffffp",
+      "pfffffffp",
+      "pfffffffp",
+      "pfffffffp",
+      "pfffffffp",
+      "ppppppppp"
+    ],
+    [
+      "p.p.p.p.p",
+      ".........",
+      "p.......p",
+      ".........",
+      "p.......p",
+      ".....sss.",
+      "p....s.sp",
+      "p.p.psssp"
+    ],
+    [
+      ".........",
+      ".........",
+      ".........",
+      ".........",
+      ".........",
+      ".....sss.",
+      ".....s.s.",
+      ".....sss."
+    ],
+    [
+      ".........",
+      ".........",
+      ".........",
+      ".........",
+      ".........",
+      ".....sss.",
+      ".....s.s.",
+      ".....sss."
+    ],
+    [
+      ".........",
+      ".........",
+      ".........",
+      ".........",
+      ".........",
+      ".....sps.",
+      ".....pip.",
+      ".....sps."
+    ]
+  ]
+}

@@ -1,6 +1,7 @@
 using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain.Generation.Noise;
 using EdwinCraft.Core.Terrain.Persistence;
+using EdwinCraft.Core.Terrain.Planet;
 using Egui;
 using static EdwinCraft.Core.Content.UiText;
 
@@ -25,9 +26,18 @@ internal sealed class NewWorldTab(GameSettings settings, Func<string?> clipboard
                 settings.Seed = seed;
                 _confirmReset = false;
             });
-            rows.Slider(T("menu.settings.world_size"), settings.MapSize, MinSize, GameSettings.MaxMapSize, size => settings.SetMapSize(GameSettings.TileableMapSize(size)));
+            rows.Slider(T("menu.settings.world_size"), settings.MapSize, MinSize, GameSettings.MaxMapSize, size =>
+            {
+                settings.SetMapSize(GameSettings.TileableMapSize(size));
+                if (!PlanetStore.Wanted(settings)) SetPlanetMap(false);
+            });
             // Planet: crossing the border leads to the opposite side; the terrain blends across it.
-            rows.Toggle(T("menu.settings.planet"), settings.WrapWorld, on => settings.WrapWorld = on);
+            rows.Toggle(T("menu.settings.planet"), settings.WrapWorld, on =>
+            {
+                settings.WrapWorld = on;
+                if (!on) SetPlanetMap(false);
+            });
+            rows.Toggle(T("menu.settings.planet_map"), PlanetStore.Wanted(settings), SetPlanetMap);
             // Development tool: the world follows the tree selected in a running FastNoise2 Node Editor.
             rows.Toggle(T("menu.settings.node_editor"), settings.NodeEditorLink, on => settings.NodeEditorLink = on);
         });
@@ -35,6 +45,26 @@ internal sealed class NewWorldTab(GameSettings settings, Func<string?> clipboard
         DrawWorldGraph(ui);
         ui.Separator();
         DrawReset(ui);
+    }
+
+    private void SetPlanetMap(bool on)
+    {
+        bool builtIn = settings.Worldtype == settings.BuiltInWorldtype;
+        settings.PlanetMap = on;
+        if (on)
+        {
+            settings.WrapWorld = true;
+            settings.SetMapSize(PlanetStore.MapSize);
+        }
+        // On a planet the graph only shapes the rock, so each kind has its own. One the player chose stays.
+        if (builtIn) SetWorldtype(settings.BuiltInWorldtype);
+    }
+
+    private void SetWorldtype(string graph)
+    {
+        settings.Worldtype = _worldtypeText = graph;
+        _worldtypeMessage = null;
+        _confirmReset = false;
     }
 
     private void DrawWorldGraph(Ui ui)
@@ -50,23 +80,14 @@ internal sealed class NewWorldTab(GameSettings settings, Func<string?> clipboard
         if (candidate != null)
         {
             if (NoiseCalculator.IsValidNodeTree(candidate))
-            {
-                settings.Worldtype = candidate;
-                _worldtypeMessage = null;
-                _confirmReset = false;
-            }
+                SetWorldtype(candidate);
             else _worldtypeMessage = T("menu.settings.world_graph.invalid");
             _worldtypeText = settings.Worldtype;
         }
-        bool isDefault = settings.Worldtype == GameSettings.DefaultWorldtype;
+        bool isDefault = settings.Worldtype == settings.BuiltInWorldtype;
         ui.Label(_worldtypeMessage ?? (isDefault ? T("menu.settings.world_graph.default") : T("menu.settings.world_graph.custom")));
         if (!isDefault && ui.Button(T("menu.settings.world_graph.default")).Clicked)
-        {
-            settings.Worldtype = GameSettings.DefaultWorldtype;
-            _worldtypeText = settings.Worldtype;
-            _worldtypeMessage = null;
-            _confirmReset = false;
-        }
+            SetWorldtype(settings.BuiltInWorldtype);
     }
 
     private void DrawReset(Ui ui)

@@ -29,7 +29,7 @@ public sealed class Trees : IGameFeature, IAimTarget
         if (!game.Settings.Trees || !game.Settings.NaturalTrees) return null;
         var trees = new Trees(game.Gpu, game.Engine, game.Player, game.Renderer, game.Particles, game.Multiplayer != null)
         {
-            RainIntensity = () => game.Clock.RainIntensity,
+            RainIntensity = () => game.Weather.RainAt(game.ViewPosition),
             PlaySound = game.PlaySound
         };
         if (game.Multiplayer is { } server) trees.Connect(server);
@@ -102,7 +102,7 @@ public sealed class Trees : IGameFeature, IAimTarget
         _registry = registry;
         _sapling = registry.GetRoleBlock(BlockRoles.Sapling);
         _logHardness = _log != 0 ? registry.GetHardness(_log) : 2;
-        Func<int, int, Biome> biomeAt = (x, z) => Biomes.At(settings, x, z);
+        Func<int, int, Biome> biomeAt = (x, z) => context.TerrainGenerator.Biomes.At(x, z);
         var species = TreeSpecies.LoadAll();
         var generator = new VegetationGenerator(context.TerrainGenerator, species);
         _terrain = context.NoiseCalculator.CurrentNodeTree;

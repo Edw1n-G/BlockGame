@@ -28,5 +28,7 @@
   // How it grows season by season (docs/trees.md, "Growth rules"). The game still draws the fixed form above.
   "growth": { "seasons": 60, "shootLength": 0.75, "supply": 480, "clearTrunk": 0.5, "leafSize": 1.5, "ringArea": 1.8e-4, "deadSeasons": 8 },
   // Chance per 8x8 block cell to stand there, per biome.
-  "biomes": {"jungle": 0.2}
+  "biomes": {"jungle": 0.2},
+  // On a planet: where it likes to grow, and the chance per 8x8 block cell at the best places (docs/trees.md, "Habitat").
+  "habitat": { "density": 0.2, "temperature": [19, 22, 32, 40], "moisture": [1.1, 1.6, 5, 6], "slope": 0.5, "giantForest": 0.3 }
 }

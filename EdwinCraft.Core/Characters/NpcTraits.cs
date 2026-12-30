@@ -36,6 +36,8 @@ public sealed record NpcTraits
     public float Weight { get; init; } = 1;
     /// <summary>Biomes it spawns in; empty means all.</summary>
     public IReadOnlyList<Biome> Biomes { get; init; } = [];
+    /// <summary>Where it likes to be on a planet, which has no fixed biomes; null for a kind that goes by <see cref="Biomes"/> there too.</summary>
+    public Terrain.Planet.Habitat? Habitat { get; init; }
     public NpcTime Time { get; init; } = NpcTime.Any;
     /// <summary>How far it strolls from where it appeared before it heads back.</summary>
     public float HomeRadius { get; init; } = 10;

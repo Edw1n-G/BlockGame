@@ -3,7 +3,7 @@
   "tags": [
     "tag:block",
     "tag:mineable_shovel",
-    "tag:not_on_starting_hotbar", "tag:loose"
+    "tag:not_on_starting_hotbar", "tag:natural_ground"
   ],
   "properties": {
     "hardness": 0.6,

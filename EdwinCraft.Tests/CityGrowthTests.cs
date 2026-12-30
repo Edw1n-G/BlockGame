@@ -39,12 +39,17 @@ public sealed class CityGrowthTests : IClassFixture<PlanetClimateTests.Planet>, 
 
     private StructurePlacement Structures => _session.TerrainGenerator.Structures!;
 
-    private (Settlement Settlement, CityPlan Plan) City()
+    /// <param name="use">The city must have a free lot for one of its buildings for this.</param>
+    private (Settlement Settlement, CityPlan Plan) City(string? use = null)
     {
+        var kinds = Structures.Structures.Where(s => s.Definition.City == use).ToArray();
+        bool Fits(CityLot lot) => kinds.Any(s => lot.Turns % 2 == 0
+            ? s.Definition.SizeX <= lot.SizeX && s.Definition.SizeZ <= lot.SizeZ
+            : s.Definition.SizeX <= lot.SizeZ && s.Definition.SizeZ <= lot.SizeX);
         var places = SocietyFounding.Inhabited(_atlas);
         for (int i = 0; i < places.Count; i++)
-            if (Structures.CityOf(places[i]) is { Lots.Count: > 0 } plan) return (_settlements[i], plan);
-        throw new InvalidOperationException("The planet has no city.");
+            if (Structures.CityOf(places[i]) is { Lots.Count: > 0 } plan && (use is null || plan.Lots.Any(Fits))) return (_settlements[i], plan);
+        throw new InvalidOperationException("The planet has no such city.");
     }
 
     private IReadOnlyList<OwnBuilding> Grow(Settlement settlement, string building, int count)
@@ -108,9 +113,9 @@ public sealed class CityGrowthTests : IClassFixture<PlanetClimateTests.Planet>, 
     [InlineData("workshop", CityUse.Workshop)]
     public void LeadersOfACityUseItsOwnBuildings(string building, string use)
     {
-        var (settlement, _) = City();
+        // Only without a lot of its size would it stand outside.
+        var (settlement, _) = City(use);
         var own = Assert.Single(Grow(settlement, building, 1));
-        // Only without a lot of its size does it stand outside.
         Assert.Equal(use, own.Site.Structure.Definition.City);
     }
 

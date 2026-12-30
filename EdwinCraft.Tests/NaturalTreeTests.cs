@@ -390,4 +390,17 @@ public class NaturalTreeTests
         forest.Update(Vector3.Zero, 20, 64, 600);
         Assert.True(tree.Maturity > before);
     }
+
+    /// <summary>The end of the trunk is kept without the trunk; it has to follow the growth.</summary>
+    [Fact]
+    public void TheTipFollowsTheGrowth()
+    {
+        var tree = new Tree(1, 5, 6, 7, TreeSpecies.LoadAll()[0], 1234, 0.2f);
+        foreach (float maturity in (float[])[0.2f, 0.5f, 1, 1.4f])
+        {
+            tree.Maturity = maturity;
+            Assert.Equal(tree.Trunk.Points[^1], tree.Tip);
+            Assert.Equal(tree.Skeleton.Trunk.Points[^1], tree.Tip);
+        }
+    }
 }

@@ -783,3 +783,29 @@ new alternating. No Tier C gate.
 
 The levels are made one after the other, farthest first. The blocks of all these chunks and some around them are the same as
 before (same checksum). Full chunks are unchanged at 36 to 38 µs.
+
+## 2026-12-30: Less memory on a planet
+
+Compared with `2a57525` (planet and own noise together). Cloud container (4 shared cores). No Tier C gate.
+
+Without the game, seed 36, 1,682 map tiles, two runs each. Both give the same 496,183 plants and the same biomes.
+
+| What is kept | Before (MB) | After (MB) |
+|---|---:|---:|
+| Chances of the plants (`PlanetFlora`) and what belongs to them | 22.1 | 12.2 |
+| Biomes | 2.1 | 0.2 |
+| Forest of 125,074 trees | 85.8 (719 B per tree) | 19.8 (166 B per tree) |
+
+Updating that forest took 1.5 s before and 1.1 s after; making the plants took about 2.9 s in both.
+
+In the running game (software graphics, one frame per second), new world, flight of 25 s, mean over the flight. Making the
+planet left some 250 MB of gaps in the heap of large objects, which stayed for the whole game. One collection at the start
+of the world (28 ms) closes them.
+
+| World | .NET memory before (MB) | After (MB) | Whole game before (MB) | After (MB) | Longest pause before (ms) | After (ms) |
+|---|---:|---:|---:|---:|---:|---:|
+| seed 36, first run | 480 | 354 | 1,659 | 1,538 | 34 | 28 |
+| seed 36, second run | 449 | 343 | 1,626 | 1,521 | 75 | 33 |
+| seed 7, one run | 361 | 319 | 1,023 | 995 | 15 | 46 |
+
+The whole game includes the graphics memory here, since the processor draws. Not measured on the PC.

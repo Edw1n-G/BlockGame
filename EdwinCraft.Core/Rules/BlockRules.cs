@@ -79,7 +79,7 @@ public sealed class BlockRules
         }
         Set(x, y, z, 0);
         // A plant goes with its field, and half a block of earth with the ground it lies on.
-        if (_world.GetBlockAt(x, y + 1, z) is var above && (_registry.SeedOf(above) != 0 || IsLooseHalf(above))) Set(x, y + 1, z, 0);
+        if (_world.GetBlockAt(x, y + 1, z) is var above && (_registry.SeedOf(above) != 0 || IsGroundHalf(above))) Set(x, y + 1, z, 0);
         Settle(x, y + 1, z);
         return broken;
     }
@@ -95,7 +95,7 @@ public sealed class BlockRules
     {
         var gained = new List<(ushort, int)>();
         Collect(_world.GetBlockAt(x, y, z));
-        if (_world.GetBlockAt(x, y + 1, z) is var above && (_registry.SeedOf(above) != 0 || IsLooseHalf(above))) Collect(above);
+        if (_world.GetBlockAt(x, y + 1, z) is var above && (_registry.SeedOf(above) != 0 || IsGroundHalf(above))) Collect(above);
         return gained;
 
         void Collect(ushort block)
@@ -165,16 +165,16 @@ public sealed class BlockRules
     }
 
     /// <summary>Tag of the blocks whose lower half, as it lies on the slopes of a planet, gives way to what is built there and goes with the ground below.</summary>
-    public const string LooseTag = "tag:loose";
+    public const string NaturalGroundTag = "tag:natural_ground";
 
-    private bool IsLooseHalf(ushort block) => _registry.SlabOf(block) is { } slab && slab.Bottom == block && _registry.HasTag(block, LooseTag);
+    private bool IsGroundHalf(ushort block) => _registry.SlabOf(block) is { } slab && slab.Bottom == block && _registry.HasTag(block, NaturalGroundTag);
 
     /// <summary>
     /// Where a player who aims at <paramref name="hit"/> puts <paramref name="block"/>, and what stands there then: outside
     /// the aimed face. A slab lies in the lower half or hangs in the upper one, whichever is aimed at, and makes a whole
     /// block with a half that is already there. Stairs lead up in the direction of <paramref name="facing"/>. Null when something else fills that cell: the ray to the aimed face can
-    /// come past a slab or a door leaf, and for a tool, which stands nowhere. The lower half of a loose block
-    /// (<see cref="LooseTag"/>) counts as free, or walls on a slope would stand half a block above the ground.
+    /// come past a slab or a door leaf, and for a tool, which stands nowhere. The lower half of natural ground
+    /// (<see cref="NaturalGroundTag"/>) counts as free, or walls on a slope would stand half a block above the ground.
     /// </summary>
     public (int X, int Y, int Z, ushort Block)? PlacementAt(in BlockResult hit, ushort block, Vector3 facing = default)
     {
@@ -188,14 +188,14 @@ public sealed class BlockRules
         // On the inner side of a slab the gap is in the same cell.
         if (slab is { } on && hit.HitNormal.Y != 0 && _world.GetBlockAt(x, y, z) == (hit.HitNormal.Y > 0 ? on.Bottom : on.Top))
             return (x, y, z, on.Full);
-        if (hit.HitNormal.Y <= 0 || !IsLooseHalf(_world.GetBlockAt(x, y, z)))
+        if (hit.HitNormal.Y <= 0 || !IsGroundHalf(_world.GetBlockAt(x, y, z)))
         {
             x += hit.HitNormal.X; y += hit.HitNormal.Y; z += hit.HitNormal.Z;
         }
         ushort there = _world.GetBlockAt(x, y, z);
         bool top = hit.HitNormal.Y < 0 || hit.HitNormal.Y == 0 && hit.HitHeight >= 0.5f;
         // Another half of the same kind still fills it up.
-        if (IsLooseHalf(there) && slab?.Bottom != there) there = 0;
+        if (IsGroundHalf(there) && slab?.Bottom != there) there = 0;
         bool free = there == 0 || _registry.IsFluid(there);
         // Seeds become a plant on soil; anywhere else they are a small heap.
         if (_registry.PlantOf(block) is var plant and not 0 && hit.HitNormal.Y > 0 && there == 0 && IsSoil(_world.GetBlockAt(x, y - 1, z))) return (x, y, z, plant);

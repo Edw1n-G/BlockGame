@@ -229,4 +229,25 @@ public sealed class PlanetClimateTests : IClassFixture<PlanetClimateTests.Planet
         Assert.InRange(Seen(At(3)), 230, 370);
         Assert.Equal(0, Seen(At(-5)));
     }
+
+    /// <summary>Tiles keep only the species that grow in them, and the climate only what all make together.</summary>
+    [Fact]
+    public void WhatTheFloraKeepsAddsUp()
+    {
+        var species = TreeSpecies.LoadAll();
+        PlanetFlora flora = new(_atlas, species), sums = new(_atlas, species, sumsOnly: true);
+        var chances = new float[species.Count];
+        int grown = 0;
+        foreach (int point in Land.Where(p => p % 7 == 0))
+        {
+            var (x, z) = _atlas.Grid.Block(point);
+            flora.At(x, z, chances);
+            Assert.Equal(flora.TotalAt(point), chances.Sum(), 1e-4f);
+            Assert.Equal(flora.TotalAt(point), sums.TotalAt(point));
+            Assert.Equal(flora.LandAt(point), sums.LandAt(point));
+            if (flora.TotalAt(point) > 0) grown++;
+        }
+        Assert.True(grown > 100, $"{grown} points with plants");
+        Assert.Throws<InvalidOperationException>(() => sums.At(0, 0, chances));
+    }
 }

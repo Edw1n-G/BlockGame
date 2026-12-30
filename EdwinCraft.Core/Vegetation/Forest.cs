@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Numerics;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Terrain.Generation;
@@ -24,11 +25,20 @@ public sealed class Tree
     /// <summary>How grown it was when it came into this forest.</summary>
     internal float StartMaturity { get; }
     /// <summary>Keys of branches cut off (see <see cref="TreeBranch.Key"/>).</summary>
-    public HashSet<uint> Removed { get; } = [];
+    public IReadOnlySet<uint> Removed => _removed ?? (IReadOnlySet<uint>)FrozenSet<uint>.Empty;
+    // Nearly no tree of some hundred thousand has any, so these come with the first one.
+    private HashSet<uint>? _removed;
+    private Dictionary<uint, double>? _picked;
+    /// <summary>Marks a branch as cut off; false when it already was.</summary>
+    internal bool Remove(uint branchKey) => (_removed ??= []).Add(branchKey);
     /// <summary>When it was planted, on the forest's clock; null for trees that grow only near the player.</summary>
     internal double? PlantedAt { get; set; }
     /// <summary>Picked fruits (see <see cref="TreeFruit.Hash"/>) and when they hang there again, on the forest's clock.</summary>
-    internal Dictionary<uint, double> Picked { get; } = [];
+    internal IReadOnlyDictionary<uint, double> Picked => _picked ?? (IReadOnlyDictionary<uint, double>)FrozenDictionary<uint, double>.Empty;
+    /// <summary>Marks a fruit as picked until it hangs there again; false when it already was.</summary>
+    internal bool Pick(uint fruit, double back) => (_picked ??= []).TryAdd(fruit, back);
+    /// <summary>A picked fruit hangs there again; false when it always did.</summary>
+    internal bool Regrow(uint fruit) => _picked?.Remove(fruit) == true;
     /// <summary>A copy of the picked fruits' names, for a mesh builder on another thread; null when nothing was picked.</summary>
     public IReadOnlySet<uint>? PickedFruits() => Picked.Count == 0 ? null : Picked.Keys.ToHashSet();
     /// <summary>World position of the trunk base (centre of its cell, at the bottom).</summary>
@@ -61,22 +71,30 @@ public sealed class Tree
         }
     }
 
-    private TreeSkeleton? _trunk;
-    private int _trunkStep = -1;
+    private Vector3 _tip;
+    private int _tipStep = -1;
 
-    /// <summary>The trunk at the current growth step; uses the full skeleton when it is already built.</summary>
+    /// <summary>
+    /// The trunk at the current growth step; uses the full skeleton when it is already built, else it is grown for the
+    /// caller and not kept: for every tree around the player that would be more memory than all else about them.
+    /// </summary>
     public TreeBranch Trunk
     {
         get
         {
             int step = Step(Maturity);
-            if (_skeleton != null && step == _skeletonStep) return _skeleton.Trunk;
-            if (_trunk == null || step != _trunkStep)
-            {
-                _trunk = TreeSkeleton.GrowTrunk(Species, Seed, StepMaturity(step));
-                _trunkStep = step;
-            }
-            return _trunk.Trunk;
+            return _skeleton != null && step == _skeletonStep ? _skeleton.Trunk : TreeSkeleton.GrowTrunk(Species, Seed, StepMaturity(step)).Trunk;
+        }
+    }
+
+    /// <summary>The end of the trunk at the current growth step, from <see cref="Base"/>.</summary>
+    internal Vector3 Tip
+    {
+        get
+        {
+            int step = Step(Maturity);
+            if (step != _tipStep) (_tip, _tipStep) = (Trunk.Points[^1], step);
+            return _tip;
         }
     }
 
@@ -375,12 +393,12 @@ public sealed class Forest
         {
             Keep(tree);
             if (cuts.Contains(0)) return; // Felled elsewhere before this world placed it.
-            foreach (uint key in cuts) tree.Removed.Add(key);
+            foreach (uint key in cuts) tree.Remove(key);
         }
         if (_pendingPicks.Remove((tree.X, tree.Y, tree.Z), out var picks))
         {
             Keep(tree);
-            foreach (uint fruit in picks) tree.Picked[fruit] = _clock + RegrowSeconds;
+            foreach (uint fruit in picks) tree.Pick(fruit, _clock + RegrowSeconds);
         }
         var place = RegionOf(tree.X, tree.Y, tree.Z);
         if (!_regions.TryGetValue(place, out var region))
@@ -437,7 +455,7 @@ public sealed class Forest
             if (region != null) Changed(region);
             return tree;
         }
-        if (!tree.Removed.Add(branchKey)) return null;
+        if (!tree.Remove(branchKey)) return null;
         tree.Invalidate();
         if (region != null) Changed(region);
         return null;
@@ -449,7 +467,7 @@ public sealed class Forest
     /// </summary>
     public bool Pick(Tree tree, uint fruit)
     {
-        if (!tree.Picked.TryAdd(fruit, _clock + RegrowSeconds)) return false;
+        if (!tree.Pick(fruit, _clock + RegrowSeconds)) return false;
         Keep(tree);
         FruitChanged(tree);
         return true;
@@ -465,7 +483,7 @@ public sealed class Forest
         if (Nearby(x, y, z, 0).FirstOrDefault() is { } tree)
         {
             if (!back) Pick(tree, fruit);
-            else if (tree.Picked.Remove(fruit)) FruitChanged(tree);
+            else if (tree.Regrow(fruit)) FruitChanged(tree);
             return;
         }
         if (_pendingPicks.TryGetValue((x, y, z), out var picks))
@@ -488,7 +506,7 @@ public sealed class Forest
         {
             if (tree.Picked.Count == 0) continue;
             var ripe = tree.Picked.Where(p => p.Value <= _clock).Select(p => p.Key).ToList();
-            foreach (uint fruit in ripe) tree.Picked.Remove(fruit);
+            foreach (uint fruit in ripe) tree.Regrow(fruit);
             if (ripe.Count > 0) FruitChanged(tree);
         }
     }
@@ -530,7 +548,7 @@ public sealed class Forest
             if (Nearby(cell.X, cell.Y, cell.Z, 0).Any() || !Plant(cell.X, cell.Y, cell.Z, plant.Roll)) continue;
             var tree = Nearby(cell.X, cell.Y, cell.Z, 0).First();
             tree.PlantedAt = plant.PlantedAt;
-            tree.Removed.UnionWith(plant.Cuts);
+            foreach (uint key in plant.Cuts) tree.Remove(key);
             tree.Invalidate();
         }
     }
@@ -588,7 +606,7 @@ public sealed class Forest
             // A tree whose tip reaches a solid block (a roof, an overhang) stops growing until it is cleared.
             if (tree.Maturity < TreeGrowth.MaxMaturity)
             {
-                var tip = tree.Base + tree.Trunk.Points[^1];
+                var tip = tree.Base + tree.Tip;
                 int tipY = (int)MathF.Floor(tip.Y);
                 bool blocked = false;
                 for (int y = tree.Y + 1; y <= tipY + 1 && !blocked; y++)
@@ -683,7 +701,7 @@ public sealed class Forest
             if (region != null) Changed(region);
             return new TreeCut(volume, leaves, true, tree.Maturity, fruits);
         }
-        tree.Removed.Add(skeleton.Branches[hit.Branch].Key);
+        tree.Remove(skeleton.Branches[hit.Branch].Key);
         tree.Invalidate();
         if (region != null) Changed(region);
         return new TreeCut(volume, leaves, false, tree.Maturity, fruits);
@@ -767,8 +785,8 @@ public sealed class Forest
             var species = Species.FirstOrDefault(s => s.Name == t.Species);
             if (species == null) continue;
             var tree = new Tree(_nextId++, t.X, t.Y, t.Z, species, t.Seed, t.Maturity);
-            foreach (uint key in t.Removed) tree.Removed.Add(key);
-            foreach (var (fruit, seconds) in t.Picked) tree.Picked[fruit] = _clock + seconds;
+            foreach (uint key in t.Removed) tree.Remove(key);
+            foreach (var (fruit, seconds) in t.Picked) tree.Pick(fruit, _clock + seconds);
             AddTree(tree);
             Keep(tree);
         }

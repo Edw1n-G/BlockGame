@@ -206,7 +206,7 @@ public sealed class SlabTests : IDisposable
         var registry = _session.BlockRegistry;
         ushort grass = registry.GetRoleBlock(BlockRoles.Grass);
         var half = Enumerable.Range(1, registry.BlockCount - 1).Select(id => registry.SlabOf((ushort)id)).First(s => s is { } slab && slab.Full == grass)!.Value;
-        Assert.True(registry.HasTag(half.Bottom, BlockRules.LooseTag));
+        Assert.True(registry.HasTag(half.Bottom, BlockRules.NaturalGroundTag));
 
         // A wall takes its place, aimed at from above or from the side, instead of standing half a block above the ground.
         Set(8, 0, 8, grass);

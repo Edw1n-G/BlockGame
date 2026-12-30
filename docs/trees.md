@@ -126,6 +126,12 @@ at detail 3. `Trees` batches every `ForestRegion` (16×16 columns, 128 blocks hi
 built on worker threads; detail switches at 40, 96 and 180 blocks. `tree.vert/frag` add wind sway and leaf flutter and alpha-test the leaf
 textures (procedural `TreeTextures`, 32×32 per layer).
 
+In a forest a pixel lies on many leaf cards, and shading one sends a ray towards the sun. So `TreeRenderer` first draws the
+batches up to `DepthFirst` (64) blocks away into the depth buffer alone (`tree_depth.vert/frag`), then shades only what is
+seen of them (`DrawState.DepthEqual`), then draws the others from near to far. Both draws must agree to the bit on where a
+vertex is and which pixels a card leaves out: keep that in `tree_shape.glsl` and `tree_cutout.glsl`, which both include, and
+give both shaders the same uniforms. A larger `DepthFirst` saves shading and costs triangles.
+
 `EdwinCraft --tree-shot out.png [--detail n] [--seed n]` renders every species at six growth stages next to a
 player figure; `--trees` is a live view.
 
@@ -162,6 +168,8 @@ one of three sample trees until the mesh takes over.
   far terrain detail (`FarPlantSelection.Radius`). Off when far terrain is off.
 - Handover: `tree.frag` and `fartree.frag` share one screen pattern over the last 40 blocks, so each pixel shows
   exactly one of the two.
+- Shadow: one ray from the tip for each plant in the picture. A plant is four corners and six indices, so that both triangles
+  start with the corner that sends it.
 - Coarse ground: far terrain cells are 2 to 16 blocks, so the ground drawn there can lie above or below the real one.
   Plants keep their real position; `fartree.vert` moves only their depth two cells towards the camera, so such ground
   does not hide them. Where the coarse ground is lower, a plant can seem to float by less than a cell.

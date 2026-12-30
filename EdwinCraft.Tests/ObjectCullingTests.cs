@@ -63,6 +63,23 @@ public class ObjectCullingTests
         Assert.True(tree.IsVisibleTurned(frustum, new(0, 2, 0)));
     }
 
+    [Fact]
+    public void TreesAreDrawn_NearestBoxFirst_AndEmptyBatchesNotAtAll()
+    {
+        var viewer = new Vector3(100, 20, 100);
+        TreeBatchMesh At(float x, float z, float width = 16, int indices = 3) =>
+            new() { Origin = new(x, 0, z), BoundsMin = default, BoundsMax = new(width, 40, 16), IndexCount = indices };
+        // The wide one starts further away than the narrow one and still reaches closer.
+        TreeBatchMesh far = At(300, 100), around = At(92, 92), narrow = At(140, 92), wide = At(20, 92, width: 70), empty = At(100, 100, indices: 0);
+        var order = new List<TreeRenderer.Drawn>();
+        // Twice: the list is used again in every frame.
+        for (int frame = 0; frame < 2; frame++)
+            TreeRenderer.NearestFirst([.. new[] { far, narrow, empty, wide, around }.Select(m => (m, Matrix4x4.Identity))], viewer, order);
+        Assert.Equal([around, wide, narrow, far], order.Select(d => d.Mesh));
+        Assert.Equal(0, order[0].Distance);
+        Assert.Equal(200 - TreeBatchMesh.WindReach, order[3].Distance, 1e-3f);
+    }
+
     private static bool Near(Vector3 a, Vector3 b) => Vector3.Distance(a, b) < 1e-3f;
 
     [Fact]

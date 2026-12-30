@@ -62,7 +62,7 @@ public class StructureTests
             {
                 var site = new StructureSite(structure, 0, 0, 0, turns, 1);
                 var cells = new List<int>();
-                for (int x = 0; x < site.SizeX; x++) for (int z = 0; z < site.SizeZ; z++) for (int y = 0; y <= site.MaxY; y++)
+                for (int x = 0; x < site.SizeX; x++) for (int z = 0; z < site.SizeZ; z++) for (int y = 0; y < structure.Definition.SizeY; y++)
                     cells.Add(Kind(site.At(x, y, z)));
                 Assert.Equal(expected, cells.Order());
             }

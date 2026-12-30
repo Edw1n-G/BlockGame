@@ -17,6 +17,8 @@ internal sealed class Settlements(PlanetSurface surface, int seed)
     private const float FlatEnough = 0.22f, WorthBuilding = 0.12f;
     /// <summary>Nobody builds on the beach or in a marsh: the ground is this high, there and on this share of the land around.</summary>
     private const float DryHeight = 3, DryShare = 0.65f;
+    /// <summary>Wetter ground than this may turn into a swamp nearby.</summary>
+    private const float DrySoil = PlanetClimate.SwampMoisture - 0.3f;
     private readonly PlanetGrid _grid = surface.Grid;
 
     public List<PlanetPlace> Choose()
@@ -94,8 +96,10 @@ internal sealed class Settlements(PlanetSurface surface, int seed)
         return count;
     }
 
-    /// <summary>Where a new player starts: a village in mild, gentle land. Null when there is none.</summary>
-    public int? Start(IEnumerable<PlanetPlace> places) => places.Where(p => p.Kind == PlaceKind.Village)
-        .OrderBy(p => MathF.Abs(surface.Temperature[p.Point] - 15) + 4 * MathF.Abs(surface.Rain[p.Point] - 1) + 20 * surface.Slope[p.Point])
+    /// <summary>Where a new player starts: a village in mild, gentle land, but not in a swamp. Null when there is none.</summary>
+    /// <param name="moisture">The rain and what seeps from rivers and lakes.</param>
+    public int? Start(IEnumerable<PlanetPlace> places, float[] moisture) => places.Where(p => p.Kind == PlaceKind.Village)
+        .OrderBy(p => MathF.Abs(surface.Temperature[p.Point] - 15) + 4 * MathF.Abs(surface.Rain[p.Point] - 1) + 20 * surface.Slope[p.Point]
+            + 20 * MathF.Max(0, moisture[p.Point] - DrySoil))
         .Select(p => (int?)p.Point).FirstOrDefault();
 }

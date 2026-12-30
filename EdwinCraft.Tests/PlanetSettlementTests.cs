@@ -107,7 +107,7 @@ public sealed class PlanetSettlementTests : IClassFixture<PlanetClimateTests.Pla
             int x = WorldWrap.Block((int)MathF.Floor(at.X)), z = WorldWrap.Block((int)MathF.Floor(at.Y));
             for (int i = -8; i < 8; i++)
             {
-                if (!Generator.OnPath(x + i, z) || _atlas.Height(x + i, z) < 3) continue;
+                if (!Generator.OnPath(x + i, z)) continue;
                 int floor = FloorAt(x + i, z);
                 bool bridge = Generator.WaterAt(x + i, z) != PlanetWater.None;
                 ushort block = Generator.GenerateChunk(ChunkData.WorldToChunkCoord(x + i, floor, z)).GetBlock((x + i) & 15, floor & 15, z & 15);
@@ -119,6 +119,46 @@ public sealed class PlanetSettlementTests : IClassFixture<PlanetClimateTests.Pla
         }
         Assert.True(columns > 500 && bridges > 10, $"{columns} {bridges}");
         Assert.True(high < 0.03 * columns, $"{high} of {columns}");
+    }
+
+    [Fact]
+    public void RoadsBesideTheSeaStayDry()
+    {
+        ushort paving = _session.BlockRegistry.GetRoleBlock(BlockRoles.Path);
+        int columns = 0;
+        foreach (int point in _atlas.Roads.SelectMany(r => r.Points).Distinct().Where(p => _atlas.HeightAt(p) < 6 && !_atlas.IsRiver(p) && Enumerable.Range(0, 8).Any(d => _atlas.IsSea(_atlas.Grid.Next(p, d)))))
+        {
+            var at = PlanetStrips.Swung(_atlas.Grid, _atlas.Seed, PlanetStrips.Middle(_atlas.Grid, point));
+            // On this coarse map a bend passes its point at some distance.
+            for (int i = -16; i < 16; i++)
+            {
+                int x = WorldWrap.Block((int)MathF.Floor(at.X) + i), z = WorldWrap.Block((int)MathF.Floor(at.Y) + i);
+                if (!Generator.OnPath(x, z) || Generator.WaterAt(x, z) != PlanetWater.None) continue; // Bridges cross rivers.
+                int ground = Generator.GroundAt(x, z);
+                Assert.True(ground > TerrainGenerator.SeaLevel, $"{x} {z} lies at {ground}");
+                Assert.Equal(paving, Generator.GenerateChunk(ChunkData.WorldToChunkCoord(x, ground, z)).GetBlock(x & 15, ground & 15, z & 15));
+                columns++;
+            }
+        }
+        Assert.True(columns > 50, columns.ToString());
+    }
+
+    [Fact]
+    public void NoEarthHangsOverABuilding()
+    {
+        foreach (var site in _atlas.Places.Where(p => p.Kind <= PlaceKind.Village).SelectMany(p => RegionOf(p).Sites))
+        {
+            var structure = site.Structure.Definition;
+            if (site.MaxY <= site.FloorY + structure.SizeY - 1) continue;
+            // Above a low building the ground is gone as high as it may have been.
+            for (int x = 0; x < site.SizeX; x++)
+            for (int z = 0; z < site.SizeZ; z++)
+            for (int y = structure.SizeY; y <= site.MaxY - site.FloorY; y++)
+            {
+                var chunk = ChunkData.WorldToChunkCoord(WorldWrap.Block(site.X + x), site.FloorY + y, WorldWrap.Block(site.Z + z));
+                Assert.Equal(0, Generator.GenerateChunk(chunk).Blocks?[ChunkData.ToIndex((site.X + x) & 15, (site.FloorY + y) & 15, (site.Z + z) & 15)] ?? 0);
+            }
+        }
     }
 
     [Fact]

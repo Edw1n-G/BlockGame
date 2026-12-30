@@ -33,7 +33,7 @@ public sealed class PlanetClimateTests : IClassFixture<PlanetClimateTests.Planet
         WorldWrap.Configure(PlanetStore.MapSize);
         _atlas = planet.Atlas;
         _session = new(new EngineContext(NullChunkGpuMeshFactory.Instance,
-            settings: new GameSettings { Seed = Seed, PlanetMap = true, Structures = false, Worldtype = GameSettings.PlanetWorldtype }, planet: _atlas));
+            settings: new GameSettings { Seed = Seed, PlanetMap = true, Structures = false, Caves = false /* a cave may open where a test looks */, Worldtype = GameSettings.PlanetWorldtype }, planet: _atlas));
     }
 
     public void Dispose()
@@ -90,6 +90,34 @@ public sealed class PlanetClimateTests : IClassFixture<PlanetClimateTests.Planet
             if (moisture > 0.4f && temperature > 4) { Assert.NotEqual(sand, top); if (top == grass) green++; }
         }
         Assert.True(snowy > 20 && sandy > 5 && green > 20, $"{snowy} {sandy} {green}");
+    }
+
+    [Fact]
+    public void NoCaveOpensTheGroundOfASwamp()
+    {
+        // Mud lies on a swamp and below it, and only what lies below may be carved: plants would hang over the hole.
+        // The mouth of a cavern may lie there; no plant grows in one.
+        using var caves = new EngineSession(new EngineContext(NullChunkGpuMeshFactory.Instance,
+            settings: new GameSettings { Seed = Seed, PlanetMap = true, Structures = false, Caverns = false, Worldtype = GameSettings.PlanetWorldtype }, planet: _atlas));
+        ushort mud = caves.BlockRegistry.GetBlockId("core:mud");
+        int swampy = 0;
+        foreach (int point in Land.Where(p => _atlas.MoistureAt(p) > PlanetClimate.SwampMoisture && _atlas.SlopeAt(p) < 0.15f))
+        {
+            var (x, z) = _atlas.Grid.Block(point);
+            if (TopAt(x, z, out int y) != mud) continue;
+            var coord = ChunkData.WorldToChunkCoord(x, y, z);
+            var whole = Generator.GenerateChunk(coord);
+            var carved = caves.TerrainGenerator.GenerateChunk(coord);
+            for (int dx = 0; dx < 16; dx++)
+            for (int dz = 0; dz < 16; dz++)
+            {
+                int ground = Generator.GroundAt((coord.X << 4) + dx, (coord.Z << 4) + dz);
+                if (ground >> 4 != coord.Y || whole.GetBlock(dx, ground & 15, dz) != mud) continue;
+                Assert.Equal(mud, carved.GetBlock(dx, ground & 15, dz));
+                swampy++;
+            }
+        }
+        Assert.True(swampy > 5000, swampy.ToString());
     }
 
     [Fact]

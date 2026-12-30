@@ -27,6 +27,52 @@ public sealed class PlanetTests(PlanetTests.Planets planets) : IClassFixture<Pla
         Assert.All(Points(atlas), p => Assert.Equal(atlas.IsSea(p), atlas.HeightAt(p) < 0));
     }
 
+    // 23, 27, 32 and 37 once had a third of their land as desert; each of the seeds had several seas.
+    [Theory, InlineData(1), InlineData(3), InlineData(23), InlineData(27), InlineData(32), InlineData(37)]
+    public void OneOceanCoversAQuarter(int seed)
+    {
+        var grid = new PlanetGrid(512, PlanetBuilder.DefaultPeriod);
+        var above = new Landform(seed).AboveCoast(grid);
+        int sea = above.Count(h => h < 0);
+        Assert.InRange(sea / (float)grid.Count, 0.23f, 0.27f);
+        // From any point of it one can sail to all others.
+        var seen = new bool[grid.Count];
+        var open = new Queue<int>([Array.FindIndex(above, h => h < 0)]);
+        seen[open.Peek()] = true;
+        int reached = 0;
+        while (open.TryDequeue(out int point))
+        {
+            reached++;
+            for (int d = 0; d < 8; d++)
+                if (grid.Next(point, d) is var next && above[next] < 0 && !seen[next]) { seen[next] = true; open.Enqueue(next); }
+        }
+        Assert.Equal(sea, reached);
+    }
+
+    [Theory, InlineData(23), InlineData(27), InlineData(32), InlineData(37)]
+    public void DesertsStaySmall_TownsAreJoined_AndNobodyStartsInASwamp(int seed)
+    {
+        var atlas = new PlanetBuilder(seed, Size).Build();
+        var land = Points(atlas).Where(p => !atlas.IsSea(p)).ToArray();
+        Assert.InRange(land.Count(p => atlas.TemperatureAt(p) > Climate.DesertWarmth && atlas.RainAt(p) < Climate.DesertRain) / (float)land.Length, 0.05f, Climate.MostDesert + 0.02f);
+
+        Assert.True(atlas.MoistureAt(atlas.Start!.Value) < PlanetClimate.SwampMoisture);
+
+        // Every city and town can be reached by road from the first, unless water or more than 6,000 blocks lie between.
+        var beside = atlas.Roads.SelectMany(r => r.Points.Zip(r.Points.Skip(1))).SelectMany(p => new[] { p, (p.Second, p.First) }).ToLookup(p => p.Item1, p => p.Item2);
+        var towns = atlas.Places.Where(p => p.Kind is PlaceKind.City or PlaceKind.Town).Select(p => p.Point).ToArray();
+        int Reached(int start, Func<int, IEnumerable<int>> next)
+        {
+            var seen = new HashSet<int> { start };
+            var open = new Queue<int>(seen);
+            while (open.TryDequeue(out int point)) foreach (int n in next(point)) if (seen.Add(n)) open.Enqueue(n);
+            return towns.Count(seen.Contains);
+        }
+        int byRoad = towns.Max(t => Reached(t, p => beside[p]));
+        int onFoot = towns.Max(t => Reached(t, p => Enumerable.Range(0, 8).Select(d => atlas.Grid.Next(p, d)).Where(n => !atlas.IsSea(n) && !atlas.IsLake(n))));
+        Assert.Equal(onFoot, byRoad);
+    }
+
     [Theory, InlineData(1), InlineData(7)]
     public void EveryRiverAndLakeRunsDownToTheSea(int seed)
     {

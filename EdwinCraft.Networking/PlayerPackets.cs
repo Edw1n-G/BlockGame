@@ -29,8 +29,9 @@ public readonly record struct PlayerState(int PlayerId, Vector3 Position, float 
     float VerticalVelocity = 0, bool OnGround = false, byte Epoch = 0, ushort Held = 0);
 
 /// <summary>
-/// Server → client on the sequenced player channel: every relevant player at <paramref name="ServerTick"/>, and the
+/// Server → client on the sequenced player channel: players at <paramref name="ServerTick"/>, and the
 /// newest of this client's commands the server has processed (null before the first one), for prediction and replay.
+/// The receiver is always among them; of the others some may be missing, who left is in the <see cref="PlayerListPacket"/>.
 /// </summary>
 public sealed record PlayerSnapshotPacket(uint ConnectionGeneration, uint ServerTick, uint? AckedInputSequence, IReadOnlyList<PlayerState> Players) : Packet
 {

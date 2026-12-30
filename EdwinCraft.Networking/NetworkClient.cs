@@ -90,6 +90,7 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
     public void Update()
     {
         _transport.PollEvents(this);
+        if (State == ClientState.Downloading) AskForPlanet();
         if (State is ClientState.Connecting or ClientState.Handshaking or ClientState.Downloading && _clock() > _deadline)
             Fail(State switch
             {
@@ -159,13 +160,13 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
                 {
                     _download = new PlanetDownload(offer);
                     State = ClientState.Downloading;
-                    AskForPlanet();
+                    _deadline = _clock() + _options.HandshakeTimeoutSeconds;
                 }
                 else GetReady();
                 break;
             case (ClientState.Downloading, PlanetPartPacket part) when part.ConnectionGeneration == Welcome!.ConnectionGeneration:
-                if (!_download!.Take(part.Part, part.Data)) Fail("the planet arrived in the wrong order");
-                else if (!_download.Complete) AskForPlanet();
+                if (!_download!.Take(part.Part, part.Data, _clock())) Fail("the server sent a part of the planet that was not asked for");
+                else if (!_download.Complete) _deadline = _clock() + _options.HandshakeTimeoutSeconds; // Every part gives the others their time.
                 else if ((Planet = _download.File) == null) Fail("the planet arrived damaged");
                 else GetReady();
                 break;
@@ -236,11 +237,10 @@ public sealed class NetworkClient : ITransportEventSink, IDisposable
         SendRaw(new ReadyPacket(Welcome!.ConnectionGeneration));
     }
 
-    // Every part that arrives gives the next one its time.
+    // Once per update, so that many parts fit into one request.
     private void AskForPlanet()
     {
-        _deadline = _clock() + _options.HandshakeTimeoutSeconds;
-        foreach (int part in _download!.Ask()) SendRaw(new PlanetRequestPacket(Welcome!.ConnectionGeneration, part));
+        if (_download!.Ask(_clock()) is (var first, > 0 and var count)) SendRaw(new PlanetRequestPacket(Welcome!.ConnectionGeneration, first, count));
     }
 
     private void SendRaw(Packet packet)

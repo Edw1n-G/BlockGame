@@ -39,6 +39,8 @@ public sealed class NpcPopulation
     private readonly Func<float>? _timeOfDay;
     private readonly VillageLife _village;
     private float _untilSpawn;
+    // The player whose surroundings are looked at next; all had their turn when it is past the last one.
+    private int _nextPlayer = int.MaxValue;
 
     /// <summary>Most people around the player.</summary>
     public int MaxCount { get; set; } = DefaultMaxCount;
@@ -108,8 +110,14 @@ public sealed class NpcPopulation
         Families(seconds);
         if (_timeOfDay != null) _village.Update(seconds, _npcs, _timeOfDay());
         _untilSpawn -= seconds;
-        if (_untilSpawn > 0 || _kinds.Count == 0) return;
-        foreach (var player in players) SpawnAround(player);
+        if (_nextPlayer >= players.Count)
+        {
+            if (_untilSpawn > 0 || _kinds.Count == 0) return;
+            _nextPlayer = 0;
+        }
+        // Looking for places can generate terrain. With many players it is spread over half the interval, or all would wait for it at once.
+        for (int turns = (int)MathF.Ceiling(players.Count * seconds / (SpawnInterval / 2)); turns > 0 && _nextPlayer < players.Count; turns--)
+            SpawnAround(players[_nextPlayer++]);
     }
 
     // What it does about the players around it, and about the night.

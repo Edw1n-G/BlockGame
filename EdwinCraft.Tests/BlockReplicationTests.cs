@@ -143,6 +143,20 @@ public class BlockReplicationTests
     }
 
     [Fact]
+    public void ChunksInUseAreNotGeneratedAgainWhenTheCollisionCacheIsFull()
+    {
+        using var session = new EngineSession(new GameSettings { Seed = 1 });
+        var collision = new TerrainCollision(session.TerrainGenerator, session.BlockRegistry);
+        int others = 2 * TerrainCollision.MaxCachedChunks;
+        for (int i = 1; i <= others; i++)
+        {
+            collision.GetBlock(i * 16, 2000, 0);
+            if (i % 100 == 0) collision.GetBlock(0, 2000, 0);
+        }
+        Assert.Equal(others + 1, collision.ChunksGenerated);
+    }
+
+    [Fact]
     public void AnEditReachesTheOtherClientAndALateJoiner()
     {
         var hub = new SimulatedNetworkTransport.Hub();

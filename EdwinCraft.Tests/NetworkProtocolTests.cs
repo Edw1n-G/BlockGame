@@ -20,7 +20,7 @@ public class NetworkProtocolTests
         new ProofPacket(new byte[ClientIdentity.PublicKeyBytes], new byte[ClientIdentity.SignatureBytes]),
         new WelcomePacket(7, ulong.MaxValue, 3, World),
         new WelcomePacket(7, ulong.MaxValue, 3, World with { Planet = PlanetOffer.Of([1, 2, 3]) }),
-        new PlanetRequestPacket(7, 95),
+        new PlanetRequestPacket(7, 95, 40),
         new RejectPacket(RejectReason.ServerFull, "full"),
         new ReadyPacket(7),
         new GoodbyePacket(7, GoodbyeReason.TooSlow, "bye"),

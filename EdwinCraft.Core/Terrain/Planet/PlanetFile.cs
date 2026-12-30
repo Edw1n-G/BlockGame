@@ -10,7 +10,7 @@ public static class PlanetFile
 {
     public const string FileName = "planet.bin";
     /// <summary>Raise it when the format or anything that shapes a planet changes; older files are then made anew.</summary>
-    public const int Version = 2;
+    public const int Version = 3;
     private const uint Mark = 0x4C504345; // "ECPL"
     private const int MostPlaces = 10_000, MostRoads = 10_000;
 
@@ -113,10 +113,12 @@ public static class PlanetFile
             places[i] = new PlanetPlace(kind, Point(reader.ReadInt32()));
         }
         var roads = new PlanetRoad[Count(MostRoads)];
+        int laid = 0;
         for (int i = 0; i < roads.Length; i++)
         {
             bool trail = reader.ReadBoolean();
-            var points = new int[Count(grid.Count)];
+            var points = new int[Count(grid.Count - laid)]; // It may come from a server: never more than fits.
+            laid += points.Length;
             for (int j = 0; j < points.Length; j++) points[j] = Point(reader.ReadInt32());
             roads[i] = new PlanetRoad(trail, points);
         }

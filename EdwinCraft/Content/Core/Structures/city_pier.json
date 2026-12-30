@@ -1,0 +1,205 @@
+// A pier where a street ends at the water. Written by tools/structures/build_city.py.
+{
+  "weight": 1,
+  "city": "pier",
+  "sunk": 4,
+  "biomes": ["meadow", "plains", "forest"],
+  "foundation": "core:stone_bricks",
+  "blocks": {
+    "p": "core:tree_log",
+    "f": "core:wood_planks",
+    "l": "core:lantern",
+    "t": "core:chest",
+    "y": "core:tree_log"
+  },
+  "variants": {
+    "autumn": {
+      "biomes": [
+        "autumn"
+      ],
+      "foundation": "core:stone_bricks",
+      "blocks": {}
+    },
+    "blossom": {
+      "biomes": [
+        "blossom"
+      ],
+      "foundation": "core:polished_stone",
+      "blocks": {
+        "p": "core:charred_planks"
+      }
+    },
+    "warm": {
+      "biomes": [
+        "swamp",
+        "jungle"
+      ],
+      "foundation": "core:mossy_stone_bricks",
+      "blocks": {}
+    },
+    "dry": {
+      "biomes": [
+        "desert",
+        "savanna",
+        "badlands"
+      ],
+      "foundation": "core:sandstone",
+      "blocks": {
+        "p": "core:polished_stone"
+      }
+    },
+    "cold": {
+      "biomes": [
+        "snowy",
+        "tundra"
+      ],
+      "foundation": "core:stone_bricks",
+      "blocks": {}
+    }
+  },
+  "loot": [
+    {
+      "block": "core:fish",
+      "count": 4,
+      "chance": 0.7
+    },
+    {
+      "block": "core:fishing_rod",
+      "count": 1,
+      "chance": 0.3
+    },
+    {
+      "block": "core:wood_planks",
+      "count": 12,
+      "chance": 0.5
+    }
+  ],
+  "layers": [
+    [
+      "p       p",
+      "         ",
+      "         ",
+      "p       p",
+      "         ",
+      "         ",
+      "         ",
+      "  p   p  ",
+      "         ",
+      "         ",
+      "         ",
+      "  p   p  ",
+      "         ",
+      "         ",
+      "         ",
+      "         "
+    ],
+    [
+      "p       p",
+      "         ",
+      "         ",
+      "p       p",
+      "         ",
+      "         ",
+      "         ",
+      "  p   p  ",
+      "         ",
+      "         ",
+      "         ",
+      "  p   p  ",
+      "         ",
+      "         ",
+      "         ",
+      "         "
+    ],
+    [
+      "p       p",
+      "         ",
+      "         ",
+      "p       p",
+      "         ",
+      "         ",
+      "         ",
+      "  p   p  ",
+      "         ",
+      "         ",
+      "         ",
+      "  p   p  ",
+      "         ",
+      "         ",
+      "         ",
+      "         "
+    ],
+    [
+      "p       p",
+      "         ",
+      "         ",
+      "p       p",
+      "         ",
+      "         ",
+      "         ",
+      "  p   p  ",
+      "         ",
+      "         ",
+      "         ",
+      "  p   p  ",
+      "         ",
+      "         ",
+      "         ",
+      "         "
+    ],
+    [
+      "pfffffffp",
+      "fffffffff",
+      "fffffffff",
+      "pfffffffp",
+      "  fffff  ",
+      "  fffff  ",
+      "  fffff  ",
+      "  pfffp  ",
+      "  fffff  ",
+      "  fffff  ",
+      "  fffff  ",
+      "  pfffp  ",
+      "  fffff  ",
+      "  fffff  ",
+      "  fffff  ",
+      "  fffff  "
+    ],
+    [
+      "p.......p",
+      ".......yy",
+      ".......t.",
+      "p.......p",
+      ".........",
+      ".........",
+      ".........",
+      "..p...p..",
+      ".........",
+      ".........",
+      ".........",
+      "..p...p..",
+      ".........",
+      ".........",
+      ".........",
+      "........."
+    ],
+    [
+      "l.......l",
+      ".........",
+      ".........",
+      ".........",
+      ".........",
+      ".........",
+      ".........",
+      "..l......",
+      ".........",
+      ".........",
+      ".........",
+      "......l..",
+      ".........",
+      ".........",
+      ".........",
+      "........."
+    ]
+  ]
+}

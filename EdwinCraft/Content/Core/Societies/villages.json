@@ -1,0 +1,61 @@
+{
+  // What settlements live from. See docs/societies.md for every property.
+  // "need": what a leader wants in the store, a fixed amount and one per person. "worth": the value of one in trade.
+  // "room": how much of the store it may fill, 1 is the usual share.
+  // "items": what players can bring as it and how much of it one is; "perFood": also everything edible, so much per point
+  // of its "food". "paysWith": the one of these players are paid with.
+  "goods": [
+    { "id": "food", "need": 0, "needPerPerson": 8, "worth": 1, "room": 2, "perFood": 0.1, "paysWith": "core:bread" },
+    { "id": "wood", "need": 40, "needPerPerson": 0.4, "worth": 1.3, "items": { "core:tree_log": 1, "core:wood_planks": 0.25 }, "paysWith": "core:tree_log" },
+    { "id": "stone", "need": 40, "needPerPerson": 0.3, "worth": 1.5, "items": { "core:stone": 1, "core:brown_rock": 1, "core:pale_rock": 1, "core:red_rock": 1, "core:orange_rock": 1, "core:sandstone": 1, "core:bricks": 1, "core:stone_bricks": 1, "core:polished_stone": 1 }, "paysWith": "core:stone" },
+    { "id": "iron", "need": 12, "needPerPerson": 0.12, "worth": 4, "items": { "core:iron_ingot": 1, "core:iron_ore": 0.8 }, "paysWith": "core:iron_ingot" }
+  ],
+  // "at": fields, forest, wild, rock, ore, workshop or site. "perDay": what one worker with bare hands gets there on a
+  // good place; on fields plots sown or harvested. "usual": the share of the people who do it when nothing presses.
+  "jobs": [
+    { "id": "farmer", "at": "fields", "gives": "food", "perDay": 10, "tool": "shovel", "usual": 0.46 },
+    { "id": "hunter", "at": "wild", "gives": "food", "perDay": 2.4, "usual": 0.08 },
+    { "id": "forester", "at": "forest", "gives": "wood", "perDay": 2, "tool": "axe", "usual": 0.14 },
+    { "id": "stonecutter", "at": "rock", "gives": "stone", "perDay": 1.6, "tool": "pickaxe", "usual": 0.1 },
+    { "id": "miner", "at": "ore", "gives": "iron", "perDay": 0.8, "tool": "pickaxe", "usual": 0.06 },
+    { "id": "smith", "at": "workshop", "perDay": 0.8, "usual": 0.06 },
+    { "id": "builder", "at": "site", "perDay": 1, "tool": "axe", "usual": 0.1 }
+  ],
+  // The tools of the smith, worst first. Speed and wear come from the block files, "items" says which are meant.
+  "tools": [
+    { "id": "wooden", "cost": { "wood": 3 }, "effort": 0.5, "items": { "axe": "core:wooden_axe", "pickaxe": "core:wooden_pickaxe", "shovel": "core:wooden_shovel" } },
+    { "id": "stone", "cost": { "wood": 1, "stone": 3 }, "effort": 1, "items": { "axe": "core:stone_axe", "pickaxe": "core:stone_pickaxe", "shovel": "core:stone_shovel" } },
+    { "id": "iron", "cost": { "wood": 1, "iron": 3 }, "effort": 2, "items": { "axe": "core:iron_axe", "pickaxe": "core:iron_pickaxe", "shovel": "core:iron_shovel" } }
+  ],
+  // Growing times and what a plant gives come from the block files of the seed's plant. "food": what one harvested piece
+  // feeds, in days of one person. "habitat": where it thrives, as for wild plants.
+  "crops": [
+    { "id": "wheat", "seed": "core:wheat_seeds", "food": 0.62, "habitat": { "temperature": [0, 9, 23, 32], "moisture": [0.15, 0.4, 1.1, 1.9] } },
+    { "id": "potatoes", "seed": "core:potato", "food": 0.5, "habitat": { "temperature": [-4, 3, 18, 27], "moisture": [0.3, 0.6, 1.6, 2.5] } },
+    { "id": "carrots", "seed": "core:carrot", "food": 0.5, "habitat": { "temperature": [-2, 6, 21, 29], "moisture": [0.25, 0.5, 1.3, 2.2] } }
+  ],
+  // "effort": days of work. "field": plots, how many times as fast plants grow, how much more they give, and whether the
+  // climate outside does not matter. "replaces": is made from one of those.
+  "buildings": [
+    { "id": "house", "look": ["home"], "city": "house", "cost": { "wood": 14, "stone": 6 }, "effort": 10, "housing": 5 },
+    { "id": "field", "look": ["tilled_field"], "cost": { "wood": 4 }, "effort": 5, "field": { "plots": 20 } },
+    { "id": "watered_field", "look": ["watered_field"], "replaces": "field", "cost": { "wood": 6, "stone": 10 }, "effort": 8, "field": { "plots": 20, "pace": 2, "yield": 1.3 } },
+    { "id": "composted_field", "look": ["composted_field"], "replaces": "watered_field", "cost": { "wood": 14 }, "effort": 8, "field": { "plots": 20, "pace": 3, "yield": 1.5 } },
+    { "id": "greenhouse", "look": ["greenhouse"], "cost": { "wood": 16, "stone": 20, "iron": 6 }, "effort": 18, "field": { "plots": 20, "pace": 2, "yield": 1.7, "sheltered": true } },
+    { "id": "store", "look": ["storehouse", "sandstone_storehouse"], "city": "store", "cost": { "wood": 16, "stone": 10 }, "effort": 14, "room": 160 },
+    { "id": "workshop", "look": ["workshop", "sandstone_workshop"], "city": "workshop", "cost": { "wood": 14, "stone": 16 }, "effort": 18, "seats": 5 }
+  ],
+  // How much a leader cares about each goal (people, supplies, progress, nature), and about "trade", 0 to 1.
+  "personalities": [
+    { "id": "founder", "trade": 0.5, "goals": { "people": 1.4, "supplies": 0.7, "progress": 0.6, "nature": 0.2 } },
+    { "id": "merchant", "trade": 1, "goals": { "people": 0.7, "supplies": 1.4, "progress": 0.7, "nature": 0.2 } },
+    { "id": "inventor", "trade": 0.6, "goals": { "people": 0.7, "supplies": 0.7, "progress": 1.6, "nature": 0.3 } },
+    { "id": "guardian", "trade": 0.4, "goals": { "people": 0.6, "supplies": 0.6, "progress": 0.6, "nature": 1.8 } },
+    { "id": "steward", "trade": 0.3, "goals": { "people": 0.9, "supplies": 1.1, "progress": 0.9, "nature": 0.6 } }
+  ],
+  // Settlements are called one of the first and one of the second.
+  "names": {
+    "first": [ "Ahorn", "Alt", "Bären", "Birken", "Buchen", "Dachs", "Distel", "Eber", "Eichen", "Erlen", "Eulen", "Falken", "Farn", "Fichten", "Fuchs", "Gold", "Hasel", "Heide", "Hirsch", "Hollunder", "Kiesel", "Krähen", "Linden", "Moor", "Mühl", "Nebel", "Raben", "Reh", "Salz", "Schilf", "Silber", "Sonnen", "Stein", "Sturm", "Tannen", "Ulmen", "Wald", "Weiden", "Wolfs", "Wind" ],
+    "second": [ "au", "bach", "berg", "brück", "burg", "dorf", "feld", "furt", "grund", "hagen", "hain", "heim", "hof", "holz", "horst", "kirchen", "leben", "moos", "rode", "see", "stedt", "tal", "wiesen", "winkel" ]
+  }
+}

@@ -22,17 +22,17 @@ public sealed class CharacterAnimator
     public Matrix4x4[] Pose { get; }
     /// <summary>Extra pitch in radians for the model's look part (head following the camera); positive looks down.</summary>
     public float LookPitch { get; set; }
-    /// <summary>Whether something is in the right hand: the forearm is held up in every clip but the punch.</summary>
+    /// <summary>Whether something is in the right hand: the forearm is held up in every clip that does not use it itself (punching, working; the whole arm of those without elbows).</summary>
     public bool Holding { get; set; }
     /// <summary>How far the forearm is held up, in radians.</summary>
     public const float HoldAngle = 0.9f;
-    private readonly int _forearm;
+    private readonly int _hand;
     private float _hold;
 
     public CharacterAnimator(CharacterModel model)
     {
         Model = model;
-        _forearm = model.PartIndex(FirstPersonArm.LowerPart);
+        _hand = FirstPersonArm.HandPartOf(model);
         _local = new (Quaternion, Vector3)[model.Parts.Count];
         _from = new (Quaternion, Vector3)[model.Parts.Count];
         for (int i = 0; i < _local.Length; i++) _local[i] = _from[i] = (Quaternion.Identity, Vector3.Zero);
@@ -61,7 +61,7 @@ public sealed class CharacterAnimator
     public void Update(float seconds, float moveSpeed = 0)
     {
         _fade = Math.Min(1, _fade + seconds / FadeSeconds);
-        _hold = Math.Clamp(_hold + (Holding && Clip?.Name != "punch" ? seconds : -seconds) / FadeSeconds, 0, 1);
+        _hold = Math.Clamp(_hold + (Holding && Clip?.Name is not ("punch" or "work") ? seconds : -seconds) / FadeSeconds, 0, 1);
         if (Clip is { } clip)
         {
             float rate = clip.Speed > 0 ? Math.Clamp(moveSpeed / clip.Speed, 0.25f, 3f) : 1;
@@ -102,7 +102,7 @@ public sealed class CharacterAnimator
             }
             _local[i] = (rotation, move);
             if (i == Model.LookPart && LookPitch != 0) rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitX, LookPitch) * rotation;
-            if (i == _forearm && _hold > 0) rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -HoldAngle * _hold) * rotation;
+            if (i == _hand && _hold > 0) rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -HoldAngle * _hold) * rotation;
             var size = i == Model.HeadPart ? Matrix4x4.CreateScale(Model.HeadScale) : Matrix4x4.Identity;
             var local = size * Matrix4x4.CreateFromQuaternion(rotation) * Matrix4x4.CreateTranslation(parts[i].Pivot + move);
             Pose[i] = parts[i].Parent >= 0 ? local * Pose[parts[i].Parent] : local;

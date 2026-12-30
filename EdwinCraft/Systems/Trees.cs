@@ -5,6 +5,7 @@ using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Engine;
 using EdwinCraft.Core.Jobs;
 using EdwinCraft.Core.Terrain.Generation;
+using EdwinCraft.Core.Terrain.Structures;
 using EdwinCraft.Core.Vegetation;
 using EdwinCraft.Graphics;
 using EdwinCraft.Graphics.Passes;
@@ -229,6 +230,20 @@ public sealed class Trees : IGameFeature, IAimTarget
         }
     }
 
+    /// <summary>Takes the trees off a building's ground, near and far.</summary>
+    public void Clear(StructureSite site)
+    {
+        // As far as the generator keeps new trees away.
+        const int around = VegetationGenerator.TreeDistance;
+        int minX = site.X - around, minZ = site.Z - around, maxX = site.X + site.SizeX - 1 + around, maxZ = site.Z + site.SizeZ - 1 + around;
+        Forest.RemoveIn(minX, site.MinY - 4, minZ, maxX, site.MaxY + 4, maxZ);
+        var tiles = new HashSet<VegetationTile>();
+        foreach (int x in new[] { minX, maxX })
+        foreach (int z in new[] { minZ, maxZ })
+        foreach (int y in new[] { site.MinY - 4, site.MaxY + 4 }) tiles.Add(VegetationTile.Of(x, y, z));
+        foreach (var tile in tiles) _far.Renew(tile);
+    }
+
     // Debris where the fallen crown hits the ground.
     private void Land(Falling f)
     {
@@ -320,7 +335,7 @@ public sealed class Trees : IGameFeature, IAimTarget
         _inFlight++;
         var origin = new Vector3(key.X * Forest.RegionSize, key.Layer * Forest.LayerHeight, key.Z * Forest.RegionSize);
         // Snapshot what the worker needs; skeletons are grown there, so the main thread never waits on them.
-        var jobs = trees.Select(t => (t.Id, t.Species, t.Seed, Step: Tree.Step(t.Maturity), Removed: t.Removed.ToHashSet(), Picked: t.PickedFruits(), Offset: t.Base - origin)).ToList();
+        var jobs = trees.Select(t => (t.Id, t.Species, t.Seed, Step: Tree.Step(t.Maturity), Removed: t.Removed.Count == 0 ? null : t.Removed.ToHashSet(), Picked: t.PickedFruits(), Offset: t.Base - origin)).ToList();
         Task.Run(() =>
         {
             var (vertices, indices) = _spareLists.TryTake(out var spare) ? spare : ([], []);

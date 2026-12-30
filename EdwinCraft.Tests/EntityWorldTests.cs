@@ -52,4 +52,22 @@ public class EntityWorldTests
         population.Clear();
         Assert.Equal(0, entities.Count);
     }
+
+    [Fact]
+    public void PlacesAroundManyPlayersAreNotAllSearchedInTheSameTick()
+    {
+        var asked = new List<Vector3>();
+        var population = new NpcPopulation([Model], (_, _, _) => false, (_, _, _) => false, (_, _, _) => false, new Random(1),
+            housesNear: (place, _) => { asked.Add(place); return []; });
+        var players = Enumerable.Range(0, 30).Select(i => new Vector3(i * 500, 10, 0)).ToArray();
+        int most = 0;
+        for (int i = 0; i < 30; i++)
+        {
+            int before = asked.Count;
+            population.Update(1 / 60f, players);
+            most = Math.Max(most, asked.Count - before);
+        }
+        Assert.Equal(players, asked);
+        Assert.Equal(1, most);
+    }
 }

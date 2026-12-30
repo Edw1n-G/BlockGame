@@ -228,22 +228,46 @@ public sealed class Npc : Entity
         _stateLeft = Math.Max(_stateLeft, 0.5f);
     }
 
-    /// <summary>Seconds it works on one plant.</summary>
-    public const float WorkSeconds = 3f;
-    private FieldTask? _task;
+    /// <summary>Seconds it works on one plant, and on one spot elsewhere.</summary>
+    public const float WorkSeconds = 3f, LongWorkSeconds = 9f;
+    private WorkTask? _task;
     private float _workLeft;
 
-    /// <summary>The plant it goes to or works on (<see cref="VillageLife"/>).</summary>
-    public FieldTask? Task
+    /// <summary>What it goes to or works on (<see cref="VillageLife"/>).</summary>
+    public WorkTask? Task
     {
         get => _task;
-        internal set => (_task, _workLeft, IsWorking, WorkDone) = (value, WorkSeconds, false, false);
+        internal set => (_task, _workLeft, IsWorking, WorkDone) = (value, value?.Seconds ?? 0, false, false);
     }
-    /// <summary>Whether it stands at that plant and works.</summary>
+    /// <summary>What it does in the morning; null for those who stay at home or visit someone.</summary>
+    public Occupation? Occupation { get; internal set; }
+    /// <summary>The tool in its hand, on the way to its work, too.</summary>
+    public override ushort Held => Journey is { } travel ? KnockedOut ? (ushort)0 : travel.Carries : SeeksShelter || _flee > 0 || KnockedOut ? (ushort)0 : _task?.Tool ?? 0;
+
+    /// <summary>What it walks along a road with, and where it is to be; null for those who do not travel.</summary>
+    public Travel? Journey { get; internal set; }
+
+    // The spot moves on by itself, always a little ahead: who falls behind hurries, who is too fast slows down.
+    private void KeepUp(in Travel travel)
+    {
+        float behind = FlatDistance(travel.Spot);
+        _pace = travel.Speed * Math.Clamp(behind / Travel.Lead, 0, HurryFactor);
+        Walking = behind > 0.4f;
+        // The road is dry, also where it crosses water, and the stroll must not begin on it.
+        _walksWay = true;
+        _stateLeft = Math.Max(_stateLeft, 0.5f);
+        if (Walking) Face(travel.Spot);
+    }
+
+    private const float HurryFactor = 2.2f;
+    // Blocks per second instead of its usual ones.
+    private float? _pace;
+
+    /// <summary>Whether it stands at its work.</summary>
     public bool IsWorking { get; private set; }
-    /// <summary>Whether it is done with the plant and may get another.</summary>
+    /// <summary>Whether it is done with that and may get another.</summary>
     internal bool WorkDone { get; private set; }
-    /// <summary>Whether there was no way to the field; it does not try again on that day.</summary>
+    /// <summary>Whether there was no way to its work; it does not try again on that day.</summary>
     internal bool CannotWork { get; private set; }
     internal void StopWork()
     {
@@ -251,7 +275,7 @@ public sealed class Npc : Entity
         CannotWork = false;
     }
 
-    private void DoWork(in FieldTask task, float seconds)
+    private void DoWork(in WorkTask task, float seconds)
     {
         if (IsWorking && FlatDistance(task.Spot) > 1) IsWorking = false;
         if (!IsWorking)
@@ -267,7 +291,7 @@ public sealed class Npc : Entity
         }
         if (!IsWorking) return;
         Walking = false;
-        Face(task.Plant);
+        Face(task.Target);
         // It stops while it greets someone.
         if (_greets <= 0) WorkDone |= (_workLeft -= seconds) <= 0;
     }
@@ -350,6 +374,8 @@ public sealed class Npc : Entity
         }
 
         _walksWay = false;
+        _pace = null;
+        if (Journey is { } travel && _flee <= 0) KeepUp(travel);
         if (Meeting == null || SeeksShelter || _flee > 0) IsMeeting = false;
         if (House is { } house && _flee <= 0) FollowHouse(house, seconds);
         if (Animator.Model.Npc.Animal) FollowNeeds(seconds);
@@ -381,7 +407,7 @@ public sealed class Npc : Entity
         }
 
         var before = Body.Position;
-        float speed = Walking && MathF.Abs(AngleDifference(Yaw, _heading)) < 1.2f ? Animator.Model.WalkSpeed * (_flee > 0 ? FleeSpeedFactor : 1) : 0;
+        float speed = Walking && MathF.Abs(AngleDifference(Yaw, _heading)) < 1.2f ? _pace ?? Animator.Model.WalkSpeed * (_flee > 0 ? FleeSpeedFactor : 1) : 0;
         // Nose or tail against a wall: the body's box is too short to hold them, so stop, and step away when they are in it.
         var size = Animator.Model.Body;
         bool noseBlocked = Blocked(forward, size.Front, 0.1f), tailBlocked = Blocked(-forward, size.Back, 0);
@@ -395,7 +421,8 @@ public sealed class Npc : Entity
         // Walls that the step-up cannot climb: hop, and give up on this direction if that fails too.
         if (speed > 0 && Speed < speed * 0.3f) _blockedSeconds += seconds;
         else _blockedSeconds = 0;
-        if (_blockedSeconds > 1f)
+        // Travellers know only their road: they go on hopping.
+        if (_blockedSeconds > 1f && Journey == null)
         {
             _blockedSeconds = 0;
             // Something was built on the way: look for another one, but not again and again.
@@ -407,6 +434,7 @@ public sealed class Npc : Entity
         Action = Body.InFluid ? NpcAction.Swim : _airSeconds > 0.15f ? NpcAction.Fall
             : Speed <= 0.3f ? IsAsleep ? NpcAction.Sleep : _greets > 1.5f || Talks && IsMeeting ? NpcAction.Talk : IsWorking ? NpcAction.Work : NpcAction.Idle : _flee > 0 ? NpcAction.Run : NpcAction.Walk;
         Play(Animator, Action);
+        Animator.Holding = Held != 0;
         Animator.Update(seconds, Speed);
     }
 

@@ -85,4 +85,49 @@ public class SharedForestTests
         for (int i = 0; i < 200; i++) ticked.Update(new Vector3(3, 12, 3), 40, 64, whole / 100);
         Assert.Equal(TreeGrowth.MaturityAfter(tree.Species, 2 * whole), tree.Maturity, 0.02f);
     }
+
+    private bool Remembered => _forest.IsPlanted(VegetationTile.Of(3, 9, 3));
+
+    [Fact]
+    public void AnUntouchedTileIsForgottenFarAway_AndComesBackAsItWas()
+    {
+        _terrain.Loaded = true;
+        Pass(1);
+        Pass(1);
+        Assert.True(_forest.IsTrunkCell(3, 11, 3));
+        Pass(1, x: 200); // Not yet: at the edge it would come and go.
+        Assert.True(Remembered);
+        for (int lap = 1; lap <= 3; lap++)
+        {
+            for (int x = 1000; x < 9000; x += 200) Pass(1, x);
+            Assert.False(Remembered);
+            Assert.Equal((0, false), (_forest.TreeCount, _forest.IsTrunkCell(3, 11, 3)));
+            Assert.True(_forest.PlantedTiles.Count < 60, _forest.PlantedTiles.Count.ToString());
+            Pass(1);
+            Pass(1);
+            Assert.Equal((Oak, 5u), (Standing!.Species, Standing!.Seed));
+            Assert.Single(_forest.ActiveRegions);
+            Assert.True(_forest.IsTrunkCell(3, 11, 3));
+        }
+    }
+
+    [Theory, InlineData("cut"), InlineData("felled"), InlineData("picked"), InlineData("planted"), InlineData("felled before"), InlineData("grown")]
+    public void AChangedTileIsNeverForgotten(string change)
+    {
+        _terrain.Loaded = true;
+        if (change == "felled before") _forest.ApplyCut(3, 10, 3, 0);
+        Pass(1);
+        if (change == "cut") _forest.ApplyCut(3, 10, 3, 77);
+        if (change == "felled") _forest.ApplyCut(3, 10, 3, 0);
+        if (change == "picked") _forest.Pick(Standing!, 9);
+        if (change == "planted") Assert.True(_forest.Plant(8, 10, 3, Roll));
+        if (change == "grown") _forest.GrowthRate = 100_000;
+        Pass(1);
+        Pass(1, x: 2000);
+        Assert.True(Remembered);
+        Pass(1);
+        Assert.Equal(change is "felled" or "felled before", Standing is null);
+        if (change == "cut") Assert.Equal([77u], Standing!.Removed);
+        if (change == "planted") Assert.Single(_forest.Nearby(8, 10, 3, 0));
+    }
 }

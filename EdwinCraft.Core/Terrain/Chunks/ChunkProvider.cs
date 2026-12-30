@@ -145,6 +145,44 @@ public sealed class ChunkProvider : IDisposable, IChunkLoader, IChunkBlocks, Lod
     }
 
     /// <summary>
+    /// Changes many blocks of a full-resolution chunk, wherever it is: in memory, or only in the saved world. One that is
+    /// neither will be generated when it is needed, so there only far terrain is told that it looks different now.
+    /// False, and nothing happens, while the chunk is on its way and nobody knows yet what it holds: ask again later.
+    /// </summary>
+    /// <param name="rewrite">Changes a copy of the blocks, in the order of <see cref="ChunkData.ToIndex"/>.</param>
+    public bool Rewrite(ChunkCoord coord, Action<ushort[]> rewrite)
+    {
+        List<int> changed = [];
+        ushort[] blocks = [];
+        lock (_lifetime.Gate)
+        {
+            if (Chunkdata.TryGetValue(coord, out var loaded))
+            {
+                blocks = Copy(loaded);
+                rewrite(blocks);
+                changed = _blockAccess.Rewrite(loaded, blocks);
+            }
+            else if (_lifetime.IsPending(coord)) return false;
+            else
+            {
+                if (Store is { } store && store.HasSaved(coord) && store.TryLoad(coord) is { } saved)
+                {
+                    blocks = Copy(saved);
+                    rewrite(blocks);
+                    store.Save(new ChunkData(coord, blocks) { LostBlocks = saved.LostBlocks });
+                }
+                _farChunks.RefreshAbove(coord);
+            }
+        }
+        if (changed.Count == 0) return true;
+        _meshRequests.DispatchUrgent(_jobScheduler, this);
+        foreach (int cell in changed) BlockChanged?.Invoke(coord, cell, blocks[cell]);
+        return true;
+
+        static ushort[] Copy(ChunkData data) => data.Blocks is { } full ? (ushort[])full.Clone() : new ushort[ChunkData.BlockCount];
+    }
+
+    /// <summary>
     /// Requests a replacement mesh while keeping the current mesh visible until acceptance.
     /// Urgent requests (block edits) jump ahead of streaming meshes for meshing and upload.
     /// </summary>

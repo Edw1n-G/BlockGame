@@ -6,19 +6,20 @@ namespace EdwinCraft.Core.Terrain;
 
 /// <summary>
 /// Solid and fluid queries straight from the terrain generator, for code that simulates players without a rendered
-/// world (a dedicated server). Chunks are generated on first use and cached; when the cache is full it starts over.
-/// <see cref="SetBlock"/> records edits, which survive the cache starting over. Owner-thread only.
+/// world (a dedicated server). Chunks are generated on first use and cached; those nobody asked for in a while are dropped.
+/// <see cref="SetBlock"/> records edits, which survive that. Owner-thread only.
 /// </summary>
 public sealed class TerrainCollision
 {
-    /// <summary>Chunks kept before the cache is cleared (about 32 MB of blocks).</summary>
+    /// <summary>Most chunks kept (about 32 MB of blocks).</summary>
     public const int MaxCachedChunks = 4096;
 
     private readonly TerrainGenerator _generator;
     private readonly bool[] _solid;
     private readonly bool[] _fluid;
     private readonly BlockShape[] _shapes;
-    private readonly Dictionary<ChunkCoord, ChunkData> _chunks = new();
+    // When _chunks is half of the limit, it becomes _before; what is still in use comes back from there.
+    private Dictionary<ChunkCoord, ChunkData> _chunks = new(), _before = new();
     // Edited cells by chunk, re-applied whenever that chunk is generated again.
     private readonly Dictionary<ChunkCoord, Dictionary<(int X, int Y, int Z), ushort>> _edits = new();
 
@@ -39,11 +40,19 @@ public sealed class TerrainCollision
         var coord = ChunkData.WorldToChunkCoord(x, y, z);
         if (!_chunks.TryGetValue(coord, out var chunk))
         {
-            if (_chunks.Count >= MaxCachedChunks) _chunks.Clear();
-            _chunks[coord] = chunk = _generator.GenerateChunk(coord);
-            ChunksGenerated++;
-            if (_edits.TryGetValue(coord, out var edits))
-                foreach (var ((ex, ey, ez), block) in edits) chunk.SetBlock(ex, ey, ez, block);
+            if (_chunks.Count >= MaxCachedChunks / 2)
+            {
+                (_chunks, _before) = (_before, _chunks);
+                _chunks.Clear();
+            }
+            if (!_before.Remove(coord, out chunk))
+            {
+                chunk = _generator.GenerateChunk(coord);
+                ChunksGenerated++;
+                if (_edits.TryGetValue(coord, out var edits))
+                    foreach (var ((ex, ey, ez), block) in edits) chunk.SetBlock(ex, ey, ez, block);
+            }
+            _chunks[coord] = chunk;
         }
         var (lx, ly, lz) = ChunkData.WorldToLocal(x, y, z);
         return chunk.GetBlock(lx, ly, lz);

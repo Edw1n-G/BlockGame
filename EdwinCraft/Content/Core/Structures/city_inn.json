@@ -1,0 +1,329 @@
+// An inn: a taproom below, beds above. Written by tools/structures/build_city.py.
+{
+  "weight": 1,
+  "city": "inn",
+  "inhabited": true,
+  "biomes": ["meadow", "plains", "forest"],
+  "foundation": "core:stone_bricks",
+  "blocks": {
+    "s": "core:stone_bricks",
+    "w": "core:plaster",
+    "p": "core:tree_log",
+    "f": "core:wood_planks",
+    "k": "core:roof_tiles",
+    "n": "core:roof_tiles_stairs_plus_z",
+    "u": "core:roof_tiles_stairs",
+    "m": "core:wood_planks_stairs_plus_z",
+    "g": "core:glass",
+    "d": "core:door",
+    "l": "core:lantern",
+    "b": "core:bed",
+    "t": "core:chest",
+    "h": "core:wood_planks_slab",
+    "S": "core:stove"
+  },
+  "variants": {
+    "autumn": {
+      "biomes": [
+        "autumn"
+      ],
+      "foundation": "core:stone_bricks",
+      "blocks": {
+        "w": "core:bricks",
+        "k": "core:charred_planks",
+        "n": "core:charred_planks_stairs_plus_z",
+        "u": "core:charred_planks_stairs"
+      }
+    },
+    "blossom": {
+      "biomes": [
+        "blossom"
+      ],
+      "foundation": "core:polished_stone",
+      "blocks": {
+        "s": "core:polished_stone",
+        "p": "core:charred_planks",
+        "k": "core:charred_planks",
+        "n": "core:charred_planks_stairs_plus_z",
+        "u": "core:charred_planks_stairs"
+      }
+    },
+    "warm": {
+      "biomes": [
+        "swamp",
+        "jungle"
+      ],
+      "foundation": "core:mossy_stone_bricks",
+      "blocks": {
+        "s": "core:mossy_stone_bricks",
+        "w": "core:wood_planks",
+        "k": "core:thatch",
+        "n": "core:thatch_stairs_plus_z",
+        "u": "core:thatch_stairs"
+      }
+    },
+    "dry": {
+      "biomes": [
+        "desert",
+        "savanna",
+        "badlands"
+      ],
+      "foundation": "core:sandstone",
+      "blocks": {
+        "s": "core:sandstone",
+        "w": "core:sandstone",
+        "p": "core:polished_stone",
+        "k": "core:sandstone",
+        "n": "core:sandstone_stairs_plus_z",
+        "u": "core:sandstone_stairs"
+      }
+    },
+    "cold": {
+      "biomes": [
+        "snowy",
+        "tundra"
+      ],
+      "foundation": "core:stone_bricks",
+      "blocks": {
+        "w": "core:stone_bricks",
+        "k": "core:polished_stone",
+        "n": "core:polished_stone_stairs_plus_z",
+        "u": "core:polished_stone_stairs"
+      }
+    }
+  },
+  "loot": [
+    {
+      "block": "core:stew",
+      "count": 1,
+      "chance": 0.5
+    },
+    {
+      "block": "core:bread",
+      "count": 5,
+      "chance": 0.7
+    },
+    {
+      "block": "core:apple_pie",
+      "count": 1,
+      "chance": 0.4
+    },
+    {
+      "block": "core:cooked_fish",
+      "count": 2,
+      "chance": 0.5
+    }
+  ],
+  "layers": [
+    [
+      "       s       ",
+      "sssssssssssssss",
+      "sfffffffffffffs",
+      "sfffffffffffffs",
+      "sfffffffffffffs",
+      "sfffffffffffffs",
+      "sfffffffffffffs",
+      "sfffffffffffffs",
+      "sfffffffffffffs",
+      "sfffffffffffffs",
+      "sfffffffffffffs",
+      "sssssssssssssss"
+    ],
+    [
+      "...............",
+      "sssssssdsssssss",
+      "s.............s",
+      "s.............s",
+      "sm............s",
+      "s.............s",
+      "s.............s",
+      "s...........f.s",
+      "s...hh....hhfts",
+      "s...........f.s",
+      "s...........fSs",
+      "sssssssssssssss"
+    ],
+    [
+      "...............",
+      "ssgssgsdsssgsss",
+      "s.............s",
+      "s.............s",
+      "s.............s",
+      "sm............s",
+      "s.............s",
+      "s.............s",
+      "s.............s",
+      "s.............s",
+      "s.............s",
+      "ssgssgssgssgsss"
+    ],
+    [
+      ".....l...l.....",
+      "sssssssssssssss",
+      "s.............s",
+      "s.............s",
+      "s.............s",
+      "s...l.....l...s",
+      "sm............s",
+      "s......l......s",
+      "s.............s",
+      "s.............s",
+      "s.............s",
+      "sssssssssssssss"
+    ],
+    [
+      "ppppppppppppppp",
+      "pfffffffffffffp",
+      "pfffffffffffffp",
+      "pfffffffffffffp",
+      "p.ffffffffffffp",
+      "p.ffffffffffffp",
+      "p.ffffffffffffp",
+      "pmffffffffffffp",
+      "pfffffffffffffp",
+      "pfffffffffffffp",
+      "pfffffffffffffp",
+      "ppppppppppppppp"
+    ],
+    [
+      "pwwwwwwwwwwwwwp",
+      "w.............w",
+      "w.............w",
+      "w.............w",
+      "w.............w",
+      "w.............w",
+      "w.............w",
+      "w.............w",
+      "w.............w",
+      "w.............w",
+      "w..b..b..b..b.w",
+      "pwwwwwwwwwwwwwp"
+    ],
+    [
+      "pwgwwgwwgwwgwwp",
+      "w.............w",
+      "w.............w",
+      "w.............w",
+      "g.............g",
+      "w.............w",
+      "w.............w",
+      "w.............w",
+      "g.............g",
+      "w.............w",
+      "w.............w",
+      "pwgwwgwwgwwgwwp"
+    ],
+    [
+      "pwgwwgwwgwwgwwp",
+      "w.............w",
+      "w.............w",
+      "w.............w",
+      "w.............w",
+      "w.............w",
+      "w.............w",
+      "w......l......w",
+      "w.............w",
+      "w.............w",
+      "w.............w",
+      "pwwwwwwwwwwwwwp"
+    ],
+    [
+      "ppppppppppppppp",
+      "pfffffffffffffp",
+      "pfffffffffffffp",
+      "pfffffffffffffp",
+      "pfffffffffffffp",
+      "pfffffffffffffp",
+      "pfffffffffffffp",
+      "pfffffffffffffp",
+      "pfffffffffffffp",
+      "pfffffffffffffp",
+      "pfffffffffffffp",
+      "ppppppppppppppp"
+    ],
+    [
+      "nnnnnnnnnnnnnnn",
+      "wkkkkkkkkkkkkkw",
+      "w.............w",
+      "w.............w",
+      "w.............w",
+      "w.............w",
+      "w.............w",
+      "w.............w",
+      "w.............w",
+      "w.............w",
+      "wkkkkkkkkkkkkkw",
+      "uuuuuuuuuuuuuuu"
+    ],
+    [
+      "...............",
+      "nnnnnnnnnnnnnnn",
+      "wkkkkkkkkkkkkkw",
+      "w.............w",
+      "w.............w",
+      "w.............w",
+      "w.............w",
+      "w.............w",
+      "w.............w",
+      "wkkkkkkkkkkkkkw",
+      "uuuuuuuuuuuuuuu",
+      "..............."
+    ],
+    [
+      "...............",
+      "...............",
+      "nnnnnnnnnnnnnnn",
+      "wkkkkkkkkkkkkkw",
+      "w.............w",
+      "w.............w",
+      "w.............w",
+      "w.............w",
+      "wkkkkkkkkkkkkkw",
+      "uuuuuuuuuuuuuuu",
+      "...............",
+      "..............."
+    ],
+    [
+      "...............",
+      "...............",
+      "...............",
+      "nnnnnnnnnnnnnnn",
+      "wkkkkkkkkkkkkkw",
+      "w.............w",
+      "w.............w",
+      "wkkkkkkkkkkkkkw",
+      "uuuuuuuuuuuuuuu",
+      "...............",
+      "...............",
+      "..............."
+    ],
+    [
+      "...............",
+      "...............",
+      "...............",
+      "...............",
+      "nnnnnnnnnnnnnnn",
+      "wkkkkkkkkkkkkkw",
+      "wkkkkkkkkkkkkkw",
+      "uuuuuuuuuuuuuuu",
+      "...............",
+      "...............",
+      "...............",
+      "..............."
+    ],
+    [
+      "...............",
+      "...............",
+      "...............",
+      "...............",
+      "...............",
+      "kkkkkkkkkkkkkkk",
+      "kkkkkkkkkkkkkkk",
+      "...............",
+      "...............",
+      "...............",
+      "...............",
+      "..............."
+    ]
+  ]
+}

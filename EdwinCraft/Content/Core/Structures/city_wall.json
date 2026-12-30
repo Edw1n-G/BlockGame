@@ -1,0 +1,123 @@
+// A piece of the city wall, repeated as far as the wall goes. Written by tools/structures/build_city.py.
+{
+  "weight": 1,
+  "city": "wall",
+  "slope": 3,
+  "biomes": ["meadow", "plains", "forest"],
+  "foundation": "core:stone_bricks",
+  "blocks": {
+    "s": "core:stone_bricks",
+    "H": "core:stone_bricks_slab"
+  },
+  "variants": {
+    "autumn": {
+      "biomes": [
+        "autumn"
+      ],
+      "foundation": "core:stone_bricks",
+      "blocks": {}
+    },
+    "blossom": {
+      "biomes": [
+        "blossom"
+      ],
+      "foundation": "core:polished_stone",
+      "blocks": {
+        "s": "core:polished_stone",
+        "H": "core:polished_stone_slab"
+      }
+    },
+    "warm": {
+      "biomes": [
+        "swamp",
+        "jungle"
+      ],
+      "foundation": "core:mossy_stone_bricks",
+      "blocks": {
+        "s": "core:mossy_stone_bricks"
+      }
+    },
+    "dry": {
+      "biomes": [
+        "desert",
+        "savanna",
+        "badlands"
+      ],
+      "foundation": "core:sandstone",
+      "blocks": {
+        "s": "core:sandstone",
+        "H": "core:sandstone_slab"
+      }
+    },
+    "cold": {
+      "biomes": [
+        "snowy",
+        "tundra"
+      ],
+      "foundation": "core:stone_bricks",
+      "blocks": {}
+    }
+  },
+  "layers": [
+    [
+      "ssss",
+      "ssss",
+      "ssss",
+      "ssss"
+    ],
+    [
+      "ssss",
+      "ssss",
+      "ssss",
+      "ssss"
+    ],
+    [
+      "ssss",
+      "ssss",
+      "ssss",
+      "ssss"
+    ],
+    [
+      "ssss",
+      "ssss",
+      "ssss",
+      "ssss"
+    ],
+    [
+      "ssss",
+      "ssss",
+      "ssss",
+      "ssss"
+    ],
+    [
+      "ssss",
+      "ssss",
+      "ssss",
+      "ssss"
+    ],
+    [
+      "ssss",
+      "ssss",
+      "ssss",
+      "ssss"
+    ],
+    [
+      "ssss",
+      "ssss",
+      "ssss",
+      "ssss"
+    ],
+    [
+      "ss..",
+      "....",
+      "....",
+      "HHHH"
+    ],
+    [
+      "HH..",
+      "....",
+      "....",
+      "...."
+    ]
+  ]
+}

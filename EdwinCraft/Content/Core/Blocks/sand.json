@@ -2,8 +2,9 @@
   "name": "Sand",
   "tags": [
     "tag:block",
+    "tag:loose",
     "tag:mineable_shovel",
-    "tag:sand"
+    "tag:sand", "tag:natural_ground"
   ],
   "properties": {
     "hardness": 0.5,

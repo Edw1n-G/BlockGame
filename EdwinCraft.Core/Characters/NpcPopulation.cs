@@ -39,6 +39,8 @@ public sealed class NpcPopulation
     private readonly Func<float>? _timeOfDay;
     private readonly VillageLife _village;
     private float _untilSpawn;
+    // The player whose surroundings are looked at next; all had their turn when it is past the last one.
+    private int _nextPlayer = int.MaxValue;
 
     /// <summary>Most people around the player.</summary>
     public int MaxCount { get; set; } = DefaultMaxCount;
@@ -108,8 +110,14 @@ public sealed class NpcPopulation
         Families(seconds);
         if (_timeOfDay != null) _village.Update(seconds, _npcs, _timeOfDay());
         _untilSpawn -= seconds;
-        if (_untilSpawn > 0 || _kinds.Count == 0) return;
-        foreach (var player in players) SpawnAround(player);
+        if (_nextPlayer >= players.Count)
+        {
+            if (_untilSpawn > 0 || _kinds.Count == 0) return;
+            _nextPlayer = 0;
+        }
+        // Looking for places can generate terrain. With many players it is spread over half the interval, or all would wait for it at once.
+        for (int turns = (int)MathF.Ceiling(players.Count * seconds / (SpawnInterval / 2)); turns > 0 && _nextPlayer < players.Count; turns--)
+            SpawnAround(players[_nextPlayer++]);
     }
 
     // What it does about the players around it, and about the night.
@@ -204,7 +212,7 @@ public sealed class NpcPopulation
         foreach (var npc in _npcs)
         {
             // Those around another player far away do not count.
-            if (npc.House != null || npc.IsTame || HorizontalDistance(npc.Body.Position, playerFeet) > DespawnDistance) continue;
+            if (npc.House != null || npc.IsTame || npc.Journey != null || HorizontalDistance(npc.Body.Position, playerFeet) > DespawnDistance) continue;
             if (npc.Animator.Model.Npc.Animal) animalRoom--;
             else peopleRoom--;
         }
@@ -219,6 +227,9 @@ public sealed class NpcPopulation
 
     /// <summary>What residents who have a field do with its plants; without it they do not work.</summary>
     public FieldWork? Fields { get => _village.Fields; set => _village.Fields = value; }
+
+    /// <summary>What the resident of a house does in the morning, null for nothing; without it only those with a field work.</summary>
+    public Func<Residence, Occupation?>? OccupationOf { get => _village.OccupationOf; set => _village.OccupationOf = value; }
 
     // Fed animals that no player is near to.
     private readonly List<TameAnimal> _away = [];
@@ -254,6 +265,36 @@ public sealed class NpcPopulation
     /// <summary>How far they stroll in front of their house.</summary>
     private const float GardenRadius = 5f;
 
+    /// <summary>
+    /// Someone who travels appears where they are on their way; null when there is no ground to stand on there or it is not
+    /// loaded yet. They stay until nobody is near any more, and count in no limit.
+    /// </summary>
+    /// <param name="seed">Decides who it is, so the same traveller is the same person.</param>
+    /// <param name="home">Where they come from.</param>
+    /// <param name="near">Ground is looked for above and below this height.</param>
+    public Npc? AddTraveller(ulong seed, Vector3 home, Vector2 place, float near, Travel travel)
+    {
+        if (GroundAt((int)MathF.Floor(place.X), (int)MathF.Floor(place.Y), (int)MathF.Floor(near) + SpawnSearchHeight, 2 * SpawnSearchHeight) is not { } feet) return null;
+        if (PickResident(seed, home) is not { } kind) return null;
+        var traveller = Spawn(kind, feet);
+        traveller.Journey = travel;
+        return traveller;
+    }
+
+    /// <summary>Where a traveller is to be now; null when the journey is over and they stay as someone who strolls around here.</summary>
+    public static void Lead(Npc traveller, Travel? travel)
+    {
+        if (travel == null) traveller.Home = traveller.Body.Position;
+        traveller.Journey = travel;
+    }
+
+    /// <summary>Takes someone out of the world.</summary>
+    public void Remove(Npc npc)
+    {
+        Entities.Remove(npc);
+        _npcs.Remove(npc);
+    }
+
     private bool IsShelterTime(Residence house) => (_isNight?.Invoke() ?? false) || (_badWeather?.Invoke(house.Door) ?? false);
 
     private void MoveIn(Residence house)
@@ -262,21 +303,21 @@ public sealed class NpcPopulation
         var at = shelter ? house.Inside : house.Door;
         // Its chunk may not be loaded yet, or someone built on the spot.
         if (GroundAt((int)MathF.Floor(at.X), (int)MathF.Floor(at.Z), (int)at.Y + 1, 3) is not { } feet) return;
-        if (PickResident(house) is not { } kind) return;
+        if (PickResident(house.Seed, house.Door) is not { } kind) return;
         var resident = Spawn(kind, feet);
         (resident.House, resident.Home, resident.HomeRadiusOverride) = (house, house.Garden, GardenRadius);
         resident.SeeksShelter = resident.Indoors = shelter;
     }
 
     /// <summary>Who lives in a house: a kind of its biome, or any that lives in houses, by weight. Its time of day does not matter: at home it is inside at night.</summary>
-    internal CharacterModel? PickResident(Residence house)
+    internal CharacterModel? PickResident(ulong seed, Vector3 home)
     {
         var all = _kinds.Where(k => k.Npc.Resident).ToList();
-        var biome = _biomeAt?.Invoke((int)MathF.Floor(house.Door.X), (int)MathF.Floor(house.Door.Z));
+        var biome = _biomeAt?.Invoke((int)MathF.Floor(home.X), (int)MathF.Floor(home.Z));
         var fitting = all.Where(k => biome is not { } b || k.Npc.SpawnsIn(b)).ToList();
         if (fitting.Count == 0) fitting = all;
         // The low bits decided the place of the house, the middle ones its kind and turn.
-        float pick = (house.Seed >> 48) / 65536f * fitting.Sum(k => k.Npc.Weight);
+        float pick = (seed >> 48) / 65536f * fitting.Sum(k => k.Npc.Weight);
         foreach (var kind in fitting)
             if ((pick -= kind.Npc.Weight) < 0) return kind;
         return fitting.LastOrDefault();
@@ -365,5 +406,7 @@ public sealed class NpcPopulation
         return null;
     }
 
-    private static float HorizontalDistance(Vector3 a, Vector3 b) => new Vector2(a.X - b.X, a.Z - b.Z).Length();
+    // Across the border of a wrap-around world, too.
+    private static float HorizontalDistance(Vector3 a, Vector3 b) => HorizontalLength(Common.WorldWrap.NearestImage(a, b) - b);
+    private static float HorizontalLength(Vector3 way) => new Vector2(way.X, way.Z).Length();
 }

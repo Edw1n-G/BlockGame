@@ -41,6 +41,11 @@ public static class LodMipper
         return ids[best];
     }
 
+    private const int HalvedCells = 8 * 8 * 8;
+
+    /// <summary>The first step of <see cref="Shrink"/>, which can go on from its result.</summary>
+    internal static void Halve(ReadOnlySpan<ushort> blocks, Span<ushort> target) => Shrink(blocks, 2, target);
+
     /// <summary>
     /// Shrinks a chunk's blocks to cells of <paramref name="step"/> blocks (2, 4, 8 or 16) into
     /// <paramref name="target"/>, one halving at a time: a single count over a large cell would turn a meadow into
@@ -50,7 +55,10 @@ public static class LodMipper
     internal static void Shrink(ReadOnlySpan<ushort> blocks, int step, Span<ushort> target)
     {
         ReadOnlySpan<ushort> source = blocks;
-        for (int side = ChunkData.ChunkSize; side > ChunkData.ChunkSize / step; side /= 2)
+        // It may have been halved already.
+        int full = blocks.Length == HalvedCells ? ChunkData.ChunkSize / 2 : ChunkData.ChunkSize;
+        if (full == ChunkData.ChunkSize / step) blocks.CopyTo(target);
+        for (int side = full; side > ChunkData.ChunkSize / step; side /= 2)
         {
             int half = side / 2;
             // In place after the first pass: a cell is written at or before the first cell it is read from, and every
@@ -67,10 +75,11 @@ public static class LodMipper
     /// Writes shrunk blocks over <paramref name="cells"/> (<paramref name="size"/>³, x * size² + y * size + z, cell 0 at
     /// block <paramref name="originX"/>, <paramref name="originY"/>, <paramref name="originZ"/>, all multiples of
     /// <paramref name="step"/>, the cell size in blocks) wherever <paramref name="edited"/> has real blocks for the LOD0
-    /// chunk below. Allocates the cells when they were all air (null). Returns whether any chunk was written.
+    /// chunk below, or <paramref name="halved"/> has them at half their size. Allocates the cells when they were all air
+    /// (null). Returns whether any chunk was written.
     /// </summary>
     public static bool Overlay(ref ushort[]? cells, int size, int originX, int originY, int originZ, int step,
-        Func<ChunkCoord, ChunkData?> edited)
+        Func<ChunkCoord, ChunkData?> edited, Func<ChunkCoord, ushort[]?>? halved = null)
     {
         if (step > ChunkData.ChunkSize) return false;
         bool any = false;
@@ -85,10 +94,12 @@ public static class LodMipper
         {
             if (cy < short.MinValue || cy > short.MaxValue) continue;
             var coord = new ChunkCoord(WorldWrap.Chunk(cx, 0), cy, WorldWrap.Chunk(cz, 0), 0);
-            if (edited(coord) is not { } chunk) continue;
+            var real = edited(coord);
+            var half = real is null ? halved?.Invoke(coord) : null;
+            if (real is null && half is null) continue;
             cells ??= new ushort[size * size * size];
             any = true;
-            if (chunk.Blocks is { } blocks) Shrink(blocks, step, shrunk);
+            if ((half ?? real!.Blocks) is { } blocks) Shrink(blocks, step, shrunk);
             else shrunk.Clear();
             // Cell coordinates of the chunk's corner; a cell never straddles two chunks, since its size divides theirs.
             int x0 = (cx * 16 - originX) / step, y0 = (cy * 16 - originY) / step, z0 = (cz * 16 - originZ) / step;

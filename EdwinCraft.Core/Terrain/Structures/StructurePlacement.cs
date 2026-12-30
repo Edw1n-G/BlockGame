@@ -10,6 +10,10 @@ namespace EdwinCraft.Core.Terrain.Structures;
 /// <summary>A building at its place: lowest corner, height of its lowest layer (the floor unless it is sunk) and quarter turns.</summary>
 public sealed record StructureSite(Structure Structure, int X, int FloorY, int Z, int Turns, ulong Seed)
 {
+    /// <summary>How many of its layers stand already, from the lowest; above them its place is cleared. Fewer than it has while it is being built.</summary>
+    public int Layers { get; init; } = int.MaxValue;
+    public bool IsComplete => Layers >= Structure.Definition.SizeY;
+
     public int SizeX => Turns % 2 == 0 ? Structure.Definition.SizeX : Structure.Definition.SizeZ;
     public int SizeZ => Turns % 2 == 0 ? Structure.Definition.SizeZ : Structure.Definition.SizeX;
     /// <summary>Height of the floor at ground level; sunk layers lie below it.</summary>
@@ -18,8 +22,8 @@ public sealed record StructureSite(Structure Structure, int X, int FloorY, int Z
     public int MinY => Math.Min(FloorY, GroundY - Foundation);
     /// <summary>Blocks below the floor that are filled where the ground is lower.</summary>
     public int Foundation => StructurePlacement.FoundationDepth + Structure.Definition.Slope;
-    /// <summary>Highest block it may change.</summary>
-    public int MaxY => FloorY + Structure.Definition.SizeY - 1;
+    /// <summary>Highest block it may change: its own, or the ground that is dug away above a low one, which would hang over it.</summary>
+    public int MaxY => Math.Max(FloorY + Structure.Definition.SizeY - 1, GroundY + StructurePlacement.MaxCut + Structure.Definition.Slope);
 
     /// <summary>Whether a box of blocks (last ones included) meets the building.</summary>
     public bool Meets(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) =>
@@ -42,7 +46,7 @@ public sealed record StructureSite(Structure Structure, int X, int FloorY, int Z
     {
         get
         {
-            if (!Structure.Definition.Inhabited) return null;
+            if (!Structure.Definition.Inhabited || !IsComplete) return null;
             Vector3 Feet(int away)
             {
                 var (x, z) = Front(Structure.Definition.SizeX / 2, away);
@@ -52,9 +56,10 @@ public sealed record StructureSite(Structure Structure, int X, int FloorY, int Z
         }
     }
 
-    /// <summary>Block at a position inside the footprint, counted from the lowest corner: -1 leaves the terrain.</summary>
+    /// <summary>Block at a position inside the footprint, counted from the lowest corner: -1 leaves the terrain. Above the highest layer there is air.</summary>
     public int At(int x, int y, int z)
     {
+        if (y >= Structure.Definition.SizeY) return 0;
         int id = Whole(x, y, z);
         if (Structure.Definition.Decay == 0 || y == 0 || id <= 0) return id;
         // What a ruin's column carries falls with it: above a window or the cut-off top nothing hangs in the air.
@@ -82,13 +87,14 @@ public sealed record StructureSite(Structure Structure, int X, int FloorY, int Z
     private int Whole(int x, int y, int z)
     {
         var d = Structure.Definition;
-        return Turns switch
+        int id = Turns switch
         {
             0 => Structure.At(x, y, z, 0),
             1 => Structure.At(z, y, d.SizeZ - 1 - x, 1),
             2 => Structure.At(d.SizeX - 1 - x, y, d.SizeZ - 1 - z, 2),
             _ => Structure.At(d.SizeX - 1 - z, y, x, 3)
         };
+        return y < Layers ? id : Math.Min(id, 0);
     }
 
     // How much of a ruin's column is gone, 0 to 1. Neighbouring columns break off at similar heights.
@@ -107,10 +113,12 @@ public sealed record StructureSite(Structure Structure, int X, int FloorY, int Z
 /// Where buildings stand: the world is divided into regions of <see cref="RegionSize"/> blocks, and some hold one
 /// building, or a village around it (<see cref="VillagePlanner"/>), on open ground, cut into a slope or raised on a
 /// foundation, with the front at ground level. Like the trees, this is a pure function of the world seed and the terrain
-/// density, so near chunks, far levels, the server and every client agree without loading anything. Thread safe.
+/// density, so near chunks, far levels, the server and every client agree without loading anything. What settlements
+/// build later is added on top (<see cref="Add"/>). Thread safe.
 /// </summary>
 /// <param name="path">Block of a village's paths; 0 for none.</param>
-public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<Structure> structures, ushort path = 0)
+/// <param name="street">Block of a city's streets; 0 for the one of paths.</param>
+public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<Structure> structures, ushort path = 0, ushort street = 0)
 {
     public const int RegionSize = 1 << RegionShift;
     private const int RegionShift = 7;
@@ -122,7 +130,7 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
     /// <summary>Blocks below the floor that are filled where the ground is lower, without the building's slope.</summary>
     public const int FoundationDepth = 5;
     /// <summary>How far the ground may rise above the floor behind or beside the front.</summary>
-    private const int MaxCut = 4;
+    internal const int MaxCut = 4;
     /// <summary>Blocks in front of the door that must be open ground too, not a wall of earth.</summary>
     private const int Yard = 3;
     // The step of the search for ground: thinner layers go unnoticed.
@@ -130,29 +138,110 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
     /// <summary>Open air needed above the roof.</summary>
     private const int Headroom = 6;
 
-    private readonly ConcurrentDictionary<(int X, int Z), Lazy<StructureRegion>> _regions = new();
+    private readonly ConcurrentDictionary<(int X, int Z), PlacedRegion> _regions = new();
     /// <summary>Share of the regions outside the settlements of a planet that look for a place for a lonely house or ruin.</summary>
     public const float LonelyChance = 0.15f;
     /// <summary>Around the middle of a town and a city, so many blocks belong to it.</summary>
     private const int TownRadius = 110, CityRadius = 220;
     private const int SettlementAttempts = 60, MostPlans = 8;
 
-    private readonly IReadOnlyList<Structure> _buildings = [.. structures.Where(s => !s.Definition.Outpost)];
+    private readonly IReadOnlyList<Structure> _buildings = [.. structures.Where(s => !s.Definition.Outpost && !s.Definition.Grown && s.Definition.City is null)];
     private readonly Structure[] _outposts = [.. structures.Where(s => s.Definition.Outpost)];
     private readonly Dictionary<(int X, int Z), PlanetPlace> _settled = Settled(terrain.Planet);
-    private readonly Structure[] _houses = [.. structures.Where(s => !s.Definition.Landmark && !s.Definition.Outpost)];
+    private readonly CityPlanner? _cityPlanner = terrain.Planet is null ? null : new CityPlanner(terrain, structures, street != 0 ? street : path);
+    private readonly ConcurrentDictionary<int, Lazy<CityPlan?>> _cities = new();
+    private readonly Structure[] _houses = [.. structures.Where(s => !s.Definition.Landmark && !s.Definition.Outpost && !s.Definition.Grown && s.Definition.City is null)];
     private readonly Structure[] _landmarks = terrain.Settings.Landmarks ? [.. structures.Where(s => s.Definition.Landmark)] : [];
 
+    /// <summary>All buildings that may be put up, also those the generator leaves to the settlements.</summary>
+    public IReadOnlyList<Structure> Structures => structures;
+
+    /// <summary>What was planned for a region from the seed, and that together with what was built since.</summary>
+    private sealed record PlacedRegion(Lazy<StructureRegion> Planned, Lazy<StructureRegion> Now);
+
     /// <summary>What stands in a region (<see cref="RegionSize"/> blocks, canonical coordinates).</summary>
-    public StructureRegion InRegion(int x, int z) => (_regions.TryGetValue((x, z), out var known) ? known : Plan(x, z)).Value;
+    public StructureRegion InRegion(int x, int z) => (_regions.TryGetValue((x, z), out var known) ? known : Plan(x, z)).Now.Value;
+
+    /// <summary>The region of a full-resolution chunk. The same object for as long as nothing is built there.</summary>
+    internal StructureRegion RegionOf(ChunkCoord chunk) => InRegion(Region(chunk.X * 16), Region(chunk.Z * 16));
 
     // On its own: what the functions below hold on to would be made anew for every question, and each plant asks.
-    private Lazy<StructureRegion> Plan(int x, int z) => _regions.GetOrAdd((x, z), region => new(() =>
-        _settled.TryGetValue(region, out var place) && Settle(region.X, region.Z, place) is { } settlement ? settlement
-        // Landmarks take what the houses leave.
-        : (Find(region.X, region.Z, _houses, 0x40B5E, Attempts, terrain.Planet is null ? Chance : LonelyChance)
-            ?? Find(region.X, region.Z, _landmarks, 0x1A7D3, LandmarkAttempts, LandmarkChance)) is not { } site ? StructureRegion.Empty
-        : (terrain.Planet is null ? new VillagePlanner(this, terrain, _buildings).Plan(site) : null) ?? new StructureRegion([site], StructureRegion.Empty.Path)));
+    private PlacedRegion Plan(int x, int z) => _regions.GetOrAdd((x, z), region =>
+    {
+        var planned = new Lazy<StructureRegion>(() =>
+            _settled.TryGetValue(region, out var place) && (CityOf(place)?.Regions.GetValueOrDefault(region) ?? Settle(region.X, region.Z, place)) is { } settlement ? settlement
+            // Landmarks take what the houses leave.
+            : (Find(region.X, region.Z, _houses, 0x40B5E, Attempts, terrain.Planet is null ? Chance : LonelyChance)
+                ?? Find(region.X, region.Z, _landmarks, 0x1A7D3, LandmarkAttempts, LandmarkChance)) is not { } site ? StructureRegion.Empty
+            : (terrain.Planet is null ? new VillagePlanner(this, terrain, _buildings).Plan(site) : null) ?? new StructureRegion([site], StructureRegion.Empty.Path));
+        return new(planned, planned);
+    });
+
+    // What was built while the world ran, by region. Only changed under its own lock; readers see whole regions.
+    private readonly Dictionary<(int X, int Z), (StructureSite[] Sites, Dictionary<(int X, int Z), int> Path)> _grown = [];
+
+    /// <summary>
+    /// Puts up a building that was not planned, or puts it in the place of an added one with the same corner, and lays
+    /// paths. Chunks that are generated from now on hold it; those that exist have to be told. False, and nothing
+    /// happens, when something else stands there by now. May be called from any thread.
+    /// </summary>
+    /// <param name="ways">Ground heights of new path columns, in any region.</param>
+    public bool Add(StructureSite site, IReadOnlyDictionary<(int X, int Z), int>? ways = null)
+    {
+        var home = (X: Region(site.X), Z: Region(site.Z));
+        lock (_grown)
+        {
+            // Two settlements may have looked at the same place at once.
+            if (!IsFree(site)) return false;
+            var here = _grown.GetValueOrDefault(home, ([], []));
+            _grown[home] = ([.. here.Sites.Where(s => (s.X, s.Z) != (site.X, site.Z)), site], here.Path);
+            foreach (var way in (ways ?? new Dictionary<(int, int), int>()).GroupBy(cell => (X: Region(cell.Key.X), Z: Region(cell.Key.Z))))
+            {
+                var there = _grown.GetValueOrDefault(way.Key, ([], []));
+                var path = new Dictionary<(int, int), int>(there.Path);
+                foreach (var (cell, ground) in way) path[cell] = ground;
+                _grown[way.Key] = (there.Sites, path);
+                if (way.Key != home) Join(way.Key);
+            }
+            Join(home);
+        }
+        return true;
+    }
+
+    // Under the lock. Lazy, so that a world with many settlements need not plan them all when it starts.
+    private void Join((int X, int Z) region)
+    {
+        var planned = Plan(region.X, region.Z).Planned;
+        var (sites, path) = _grown[region];
+        _regions[region] = new(planned, new(() =>
+        {
+            var before = planned.Value;
+            if (path.Count == 0) return new StructureRegion([.. before.Sites, .. sites], before.Path) { Paving = before.Paving };
+            var ways = new Dictionary<(int, int), int>(before.Path);
+            foreach (var (cell, ground) in path) ways.TryAdd(cell, ground);
+            return new StructureRegion([.. before.Sites, .. sites], ways) { Paving = before.Paving };
+        }));
+    }
+
+    private bool IsFree(StructureSite site) => !_grown.TryGetValue((Region(site.X), Region(site.Z)), out var here)
+        || here.Sites.All(s => (s.X, s.Z) == (site.X, site.Z) || !s.Meets(site.X, int.MinValue, site.Z, site.X + site.SizeX - 1, int.MaxValue, site.Z + site.SizeZ - 1));
+
+    /// <summary>Whether a settlement whose middle is in one region may build in another: one of its own, or one where nothing was planned.</summary>
+    internal bool MayGrowInto((int X, int Z) middle, (int X, int Z) region) => region == middle
+        || (_settled.TryGetValue(region, out var place) ? _settled.TryGetValue(middle, out var own) && own.Point == place.Point
+            : Plan(region.X, region.Z).Planned.Value is { Sites.Length: 0 });
+
+    /// <summary>The city a region (canonical) belongs to; null in all others.</summary>
+    internal CityPlan? CityIn((int X, int Z) region) => _settled.TryGetValue(region, out var place) ? CityOf(place) : null;
+
+    /// <summary>What a path in this column (canonical coordinates) is made of; 0 for nothing.</summary>
+    public ushort PavingAt(int x, int z) => PavingOf(InRegion(Region(x), Region(z)));
+
+    private ushort PavingOf(StructureRegion region) => region.Paving != 0 ? region.Paving : path;
+
+    /// <summary>The city at a place, planned as a whole when someone first asks; null for other places and where the ground allows none.</summary>
+    public CityPlan? CityOf(PlanetPlace place) => place.Kind != PlaceKind.City || _cityPlanner is null ? null
+        : _cities.GetOrAdd(place.Point, _ => new(() => _cityPlanner.Plan(place, region => _settled.TryGetValue(region, out var owner) && owner == place))).Value;
 
     // Which regions belong to which settlement: one for a village or outpost, several around the middle of a town or city.
     private static Dictionary<(int X, int Z), PlanetPlace> Settled(PlanetAtlas? planet)
@@ -188,7 +277,8 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
         if (kinds.Length == 0) return null;
         var size = place.Kind switch
         {
-            PlaceKind.City => new VillageSize(8, 12, 56, 160),
+            // Farms and hamlets in front of the walls; where no city fits, it is a cluster of villages.
+            PlaceKind.City => CityOf(place) is null ? new VillageSize(8, 12, 56, 160) : new VillageSize(3, 5, 44, 90),
             PlaceKind.Town => new VillageSize(6, 10, 52, 130),
             _ => new VillageSize(5, 9, 48, 110)
         };
@@ -227,7 +317,8 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
     {
         var region = InRegion(Region(x), Region(z));
         foreach (var site in region.Sites) if (site.Meets(x, y, z, x, y, z)) return 0;
-        return path != 0 && region.Path.TryGetValue((x, z), out int paved) && paved == y - 1 ? path : ground;
+        ushort paving = PavingOf(region);
+        return paving != 0 && region.Path.TryGetValue((x, z), out int paved) && paved == y - 1 ? paving : ground;
     }
 
     /// <summary>Whether a chunk of any level holds part of a building.</summary>
@@ -278,19 +369,21 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
         int cx = coord.X * 16, cy = coord.Y * 16, cz = coord.Z * 16;
         // A region is a whole number of chunks and a building stays inside its region.
         var region = InRegion(Region(cx), Region(cz));
-        if (path != 0 && blocks is not null && region.Path.Count > 0)
+        ushort paving = PavingOf(region);
+        if (paving != 0 && blocks is not null && region.Path.Count > 0)
             for (int x = cx; x < cx + 16; x++)
             for (int z = cz; z < cz + 16; z++)
             {
                 if (!region.Path.TryGetValue((x, z), out int ground) || ground < cy || ground > cy + 15) continue;
                 ref ushort top = ref blocks[ChunkData.ToIndex(x - cx, ground - cy, z - cz)];
-                if (top != 0) top = path; // A cave may have opened the ground.
+                if (top != 0) top = paving; // A cave may have opened the ground.
             }
         foreach (var site in region.Sites)
             if (site.Meets(cx, cy, cz, cx + 15, cy + 15, cz + 15)) Place(site, cx, cy, cz, blocks ??= new ushort[ChunkData.BlockCount]);
     }
 
-    private static void Place(StructureSite site, int cx, int cy, int cz, ushort[] blocks)
+    /// <summary>Writes the part of a building that lies in the full-resolution chunk with this lowest corner.</summary>
+    internal static void Place(StructureSite site, int cx, int cy, int cz, ushort[] blocks)
     {
         for (int x = Math.Max(cx, site.X); x < Math.Min(cx + 16, site.X + site.SizeX); x++)
         for (int z = Math.Max(cz, site.Z); z < Math.Min(cz + 16, site.Z + site.SizeZ); z++)
@@ -312,7 +405,8 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
         }
     }
 
-    private static int Region(int block) => block >> RegionShift;
+    /// <summary>The region a block (canonical coordinates) belongs to, along one axis.</summary>
+    internal static int Region(int block) => block >> RegionShift;
 
     private StructureSite? Find(int regionX, int regionZ, Structure[] kinds, int salt, int attempts, float chance)
     {
@@ -399,7 +493,10 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
             bool fits = true;
             for (int along = 1; along < front - 1 && fits; along++)
                 for (int away = 1; away <= Yard && fits; away++)
-                    fits = HeightAt(turned.Front(along, away)) is { } y && y <= floor + 1;
+                {
+                    var place = turned.Front(along, away);
+                    fits = HeightAt(place) is { } y && y <= floor + 1 && y >= terrain.WaterAt(WorldWrap.Block(site.X + place.X), WorldWrap.Block(site.Z + place.Z));
+                }
             // Rock may hang over the way in.
             for (int away = 1; away <= Yard && fits; away++)
                 fits = !HangsOver(turned.Front(front / 2, away));

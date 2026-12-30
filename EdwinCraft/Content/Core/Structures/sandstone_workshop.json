@@ -1,0 +1,130 @@
+// The workshop of dry lands, built of sandstone.
+{
+  // Only settlements build it, while the world runs.
+  "grown": true,
+  "biomes": ["desert"],
+  "foundation": "core:sandstone",
+  "blocks": {
+    "s": "core:sandstone",
+    "f": "core:sandstone",
+    "w": "core:sandstone",
+    "p": "core:tree_log",
+    "g": "core:glass",
+    "d": "core:door",
+    "l": "core:lantern",
+    "n": "core:sandstone_stairs_plus_z",
+    "u": "core:sandstone_stairs",
+    "r": "core:sandstone_slab",
+    "t": "core:chest",
+    "k": "core:workbench",
+    "o": "core:furnace",
+    "m": "core:polished_stone"
+  },
+  "loot": [
+    { "block": "core:iron_ingot", "count": 4, "chance": 0.5 },
+    { "block": "core:stone_axe", "count": 1, "chance": 0.4 },
+    { "block": "core:stone_pickaxe", "count": 1, "chance": 0.4 },
+    { "block": "core:coal_ore", "count": 6, "chance": 0.6 }
+  ],
+  "layers": [
+    [
+      "     s     ",
+      " sssssssss ",
+      " sfffffffs ",
+      " sfffffffs ",
+      " sfffffffs ",
+      " sfffffffs ",
+      " sfffffffs ",
+      " sssssssss ",
+      "           "
+    ],
+    [
+      "...........",
+      ".pggwdwggp.",
+      ".wk.....ow.",
+      ".w.......w.",
+      ".g.......g.",
+      ".wt......w.",
+      ".wtmm.mm.w.",
+      ".pwwwwwwwp.",
+      "..........."
+    ],
+    [
+      "...........",
+      ".pggwdwggp.",
+      ".w.......w.",
+      ".w.......w.",
+      ".g.......g.",
+      ".w.......w.",
+      ".w.......w.",
+      ".pwwwwwwwp.",
+      "..........."
+    ],
+    [
+      "...........",
+      ".pwwwwwwwp.",
+      ".w.......w.",
+      ".w.......w.",
+      ".w.......w.",
+      ".w.......w.",
+      ".w.......w.",
+      ".pwwgwgwwp.",
+      "..........."
+    ],
+    [
+      "nnnnnnnnnnn",
+      ".pwwwwwwwp.",
+      ".w.......w.",
+      ".w.......w.",
+      ".w...l...w.",
+      ".w.......w.",
+      ".w.......w.",
+      ".pwwwwwwwp.",
+      "uuuuuuuuuuu"
+    ],
+    [
+      "...........",
+      "nnnnnnnnnnn",
+      ".w.......w.",
+      ".w.......w.",
+      ".w.......w.",
+      ".w.......w.",
+      ".w.......w.",
+      "uuuuuuuuuuu",
+      "..........."
+    ],
+    [
+      "...........",
+      "...........",
+      "nnnnnnnnnnn",
+      ".w.......w.",
+      ".w.......w.",
+      ".w.......w.",
+      "uuuuuuuuuuu",
+      "...........",
+      "..........."
+    ],
+    [
+      "...........",
+      "...........",
+      "...........",
+      "nnnnnnnnnnn",
+      ".w.......w.",
+      "uuuuuuuuuuu",
+      "...........",
+      "...........",
+      "..........."
+    ],
+    [
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+      "rrrrrrrrrrr",
+      "...........",
+      "...........",
+      "...........",
+      "..........."
+    ]
+  ]
+}

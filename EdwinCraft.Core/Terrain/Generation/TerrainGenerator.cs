@@ -115,12 +115,13 @@ public class TerrainGenerator
         foreach (var surface in _surfaces)
             if (surface is not null)
                 foreach (ushort rock in surface.Layers.Append(surface.Under))
-                    if (!registry.Falls(rock)) _carvable[rock] = true; // Loose sand would hang over a tunnel.
+                    // Loose sand would hang over a tunnel, and holes in ground that is the same block on top would take the plants' footing.
+                    if (!registry.Falls(rock) && !surface.IsOnTop(rock)) _carvable[rock] = true;
         _halves = new ushort[registry.BlockCount];
         for (int id = 1; id < _halves.Length; id++)
             if (registry.SlabOf((ushort)id) is { } half) _halves[half.Full] = half.Bottom;
         if (_settings.Structures && Structure.Resolve(StructureDefinition.Shipped, registry) is { Count: > 0 } structures)
-            Structures = new StructurePlacement(this, structures, registry.GetRoleBlock(BlockRoles.Path));
+            Structures = new StructurePlacement(this, structures, registry.GetRoleBlock(BlockRoles.Path), registry.GetRoleBlock(BlockRoles.Street));
         if (_settings.Caves && _settings.Caverns && Cavern.Resolve(CavernDefinition.Shipped, registry) is { Count: > 0 } caverns)
             Caverns = new CavernPlacement(this, caverns, _stoneId, registry.IsSolid);
     }
@@ -275,10 +276,11 @@ public class TerrainGenerator
         if (cells is not null && solid && _settings.Caves) CarveCaves(cells, n, startX, startY, startZ, step);
         // Houses reach far terrain the way edits do: from the real blocks of their chunks. Coarser cells would only
         // show a lump.
-        if (Structures is not null && step <= 8) edits = new WithStructures(this, edits);
+        var built = Structures is not null && step <= 8 ? new WithStructures(this, edits) : null;
+        edits = built ?? edits;
         // Edits may build into the air or dig out a whole node, so its finer level is no longer the same.
         if (edits is not null && EditsAround(coord, edits) &&
-            LodMipper.Overlay(ref cells, n, startX - step, startY - step, startZ - step, step, edits.Edited))
+            LodMipper.Overlay(ref cells, n, startX - step, startY - step, startZ - step, step, edits.Edited, built is null ? null : built.Halved))
             uniform = false;
         if (cells is null) return ChunkData.Far(coord, null, null, uniform, plain);
 
@@ -299,11 +301,16 @@ public class TerrainGenerator
     /// <summary>The edited chunks and those that hold a house.</summary>
     private sealed class WithStructures(TerrainGenerator generator, IEditedTerrain? edits) : IEditedTerrain
     {
-        public ChunkData? Edited(ChunkCoord coord) => edits?.Edited(coord)
-            ?? (generator.Structures!.AnyWithin(coord) ? generator.GenerateChunk(coord) : null);
+        public ChunkData? Edited(ChunkCoord coord) => edits?.Edited(coord);
+
+        /// <summary>A chunk with part of a building at half its size; null for the others.</summary>
+        public ushort[]? Halved(ChunkCoord coord) => !generator.Structures!.AnyWithin(coord) ? null
+            : generator._halvedChunks.Get(coord, generator.Structures.RegionOf(coord), chunk => generator.GenerateChunk(chunk).Blocks);
+
         public bool AnyWithin(ChunkCoord node) => edits?.AnyWithin(node) == true || generator.Structures!.AnyWithin(node);
     }
 
+    private readonly HalvedChunks _halvedChunks = new();
     [ThreadStatic] private static ushort[]? _farCells;
 
     // Far chunks are cut out of a larger cube that is only needed while they are made: each worker keeps one.

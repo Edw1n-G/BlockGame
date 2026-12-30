@@ -751,3 +751,61 @@ the time, some 5 GB of allocations. Cloud container (4 shared cores, 260 MB of c
 In the running game (software graphics, one frame per second, so little garbage), flight of 25 s, two runs: 1,009 / 1,034 to
 990 / 990 MB, longest pause 62 / 94 to 37 / 26 ms. `System.GC.ConserveMemory` saved at most another 10 MB in the first test
 and brought pauses of 91 ms in the game, so it is not set. Not measured on the PC.
+
+## 2026-12-30: Cities on the planet
+
+Cities planned as a whole, with streets, walls and larger buildings (`CityPlanner`). Base `e793ed2`. Cloud container
+(4 shared cores), planet of seed 7, the ground of 4 cities, no graphics, one run each. No Tier C gate.
+
+| | Before | After |
+|---|---:|---:|
+| Planning the 100 regions of the 4 cities (ms) | 938 | 198 to 242 |
+| LOD0 (µs per chunk) | 41 | 41 to 45 |
+| LOD1 (µs per chunk) | 625 | 763 |
+| LOD2 (µs per chunk) | 1,361 | 1,750 |
+| LOD3 (µs per chunk) | 2,819 | 3,435 |
+
+Far chunks over a city cost 22 to 29 % more, because there is more to build in them. The rest of the planet is unchanged.
+
+## 2026-12-30: Far terrain over cities
+
+Far chunks keep the full chunks they are made of at half size (`HalvedChunks`). Base: the cities merged into the growing
+settlements, before this change. Cloud container (4 shared cores), planet of seed 7, 1,860 far chunks over 4 cities, no
+graphics, a new generator for each round, so nothing is kept from the one before; best of 4 rounds, two runs each, old and
+new alternating. No Tier C gate.
+
+| | Before | After |
+|---|---:|---:|
+| LOD1 (µs per chunk) | 684 to 709 | 207 to 212 |
+| LOD2 (µs per chunk) | 1,556 to 1,596 | 521 to 558 |
+| LOD3 (µs per chunk) | 3,819 to 3,914 | 2,117 to 2,257 |
+| All three levels together (ms) | 1,873 to 1,931 | 685 to 719 |
+
+The levels are made one after the other, farthest first. The blocks of all these chunks and some around them are the same as
+before (same checksum). Full chunks are unchanged at 36 to 38 µs.
+
+## 2026-12-30: Less memory on a planet
+
+Compared with `2a57525` (planet and own noise together). Cloud container (4 shared cores). No Tier C gate.
+
+Without the game, seed 36, 1,682 map tiles, two runs each. Both give the same 496,183 plants and the same biomes.
+
+| What is kept | Before (MB) | After (MB) |
+|---|---:|---:|
+| Chances of the plants (`PlanetFlora`) and what belongs to them | 22.1 | 12.2 |
+| Biomes | 2.1 | 0.2 |
+| Forest of 125,074 trees | 85.8 (719 B per tree) | 19.8 (166 B per tree) |
+
+Updating that forest took 1.5 s before and 1.1 s after; making the plants took about 2.9 s in both.
+
+In the running game (software graphics, one frame per second), new world, flight of 25 s, mean over the flight. Making the
+planet left some 250 MB of gaps in the heap of large objects, which stayed for the whole game. One collection at the start
+of the world (28 ms) closes them.
+
+| World | .NET memory before (MB) | After (MB) | Whole game before (MB) | After (MB) | Longest pause before (ms) | After (ms) |
+|---|---:|---:|---:|---:|---:|---:|
+| seed 36, first run | 480 | 354 | 1,659 | 1,538 | 34 | 28 |
+| seed 36, second run | 449 | 343 | 1,626 | 1,521 | 75 | 33 |
+| seed 7, one run | 361 | 319 | 1,023 | 995 | 15 | 46 |
+
+The whole game includes the graphics memory here, since the processor draws. Not measured on the PC.

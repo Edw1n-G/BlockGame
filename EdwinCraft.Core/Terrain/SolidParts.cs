@@ -63,7 +63,7 @@ public readonly record struct SolidParts(ulong Bits)
     /// </summary>
     public static SolidParts? Find(ChunkCoord coord, Func<ChunkCoord, ChunkData?> chunk)
     {
-        for (int level = Math.Max(1, (int)coord.LodLevel); level <= Settings.GameSettings.MaxLodLevels; level++)
+        for (int level = Math.Max(1, (int)coord.LodLevel); level <= Settings.GameSettings.MaxLodLevels && Common.WorldWrap.HasLevel(level); level++)
         {
             if (chunk(LodTree.ParentOf(coord, level)) is not { } data) continue;
             var parts = data.SolidParts;

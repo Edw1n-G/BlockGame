@@ -33,7 +33,9 @@ public sealed class PlanetClimate
     /// <summary>At least this warm and drier than this: desert. Savanna lies around it.</summary>
     public const float DesertWarmth = 15, DesertMoisture = 0.28f;
     private const float SavannaWarmth = 18, SavannaMoisture = 0.7f, PlainsMoisture = 0.55f, JungleWarmth = 20, JungleMoisture = 1.1f;
-    private const float SwampWarmth = 6, SwampMoisture = 1.7f, SwampSlope = 0.1f;
+    /// <summary>Flat ground wetter than this is a swamp where it is not cold.</summary>
+    public const float SwampMoisture = 1.7f;
+    private const float SwampWarmth = 6, SwampSlope = 0.1f;
     /// <summary>With at least this chance of a tree per 8×8 blocks a place is a forest.</summary>
     public const float ForestTrees = 0.25f;
     // How often red and yellow deserts change around the planet.
@@ -49,7 +51,7 @@ public sealed class PlanetClimate
     public PlanetClimate(PlanetAtlas atlas, IReadOnlyList<TreeSpecies> trees)
     {
         _atlas = atlas;
-        _trees = new PlanetFlora(atlas, trees);
+        _trees = new PlanetFlora(atlas, trees, sumsOnly: true);
     }
 
     public PlanetAtlas Atlas => _atlas;

@@ -75,6 +75,9 @@ public sealed record BiomeSurface(ushort Top, ushort Patch, float PatchShare, us
     // Blocks per cell of the noise that places the patches.
     private const float PatchScale = 7;
 
+    /// <summary>Whether a block may lie on open ground.</summary>
+    public bool IsOnTop(ushort block) => block == Top || Patch != 0 && block == Patch;
+
     /// <summary>The block on open ground.</summary>
     public ushort TopAt(int seed, int x, int z)
     {

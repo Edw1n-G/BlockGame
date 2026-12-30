@@ -1,0 +1,53 @@
+// The best open field: two ditches, compost heaps at the back and a lamp for the evening.
+{
+  // Only settlements build it, while the world runs.
+  "grown": true,
+  "foundation": "core:dirt",
+  "blocks": {
+    "l": "core:tree_log",
+    "p": "core:path",
+    "w": "core:water",
+    "f": "core:wet_field",
+    "r": "core:wheat_ripe",
+    "k": "core:potato_ripe",
+    "c": "core:carrot_ripe",
+    "h": "core:compost_heap",
+    "o": "core:wet_compost",
+    "t": "core:lantern"
+  },
+  "layers": [
+    [
+      "llllpllll",
+      "lffwfwffl",
+      "lffwfwffl",
+      "lffwfwffl",
+      "lffwfwffl",
+      "lffwfwffl",
+      "lffwfwffl",
+      "lffwfwffl",
+      "lllllllll"
+    ],
+    [
+      "l.......l",
+      ".rr.k.cc.",
+      ".rr.k.cc.",
+      ".rr.k.cc.",
+      ".rr.k.cc.",
+      ".rr.k.cc.",
+      ".rr.k.cc.",
+      ".rr.k.cc.",
+      "lhoh.hohl"
+    ],
+    [
+      "t.......t",
+      ".........",
+      ".........",
+      ".........",
+      ".........",
+      ".........",
+      ".........",
+      ".........",
+      "t.......t"
+    ]
+  ]
+}

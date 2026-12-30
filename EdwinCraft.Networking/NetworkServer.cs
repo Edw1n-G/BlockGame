@@ -26,6 +26,8 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
         public bool Closing { get; set; }
         /// <summary>The player already counts as gone although the connection still closes.</summary>
         public bool Left { get; set; }
+        /// <summary>The parts of the planet it was sent.</summary>
+        public System.Collections.BitArray? Parts { get; set; }
         /// <summary>When a closing peer is disconnected even if it did not hang up itself.</summary>
         public double CloseAt { get; set; }
 
@@ -51,6 +53,7 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
     private readonly ulong _contentFingerprint;
     private readonly string _mods;
     private readonly WorldDescription _world;
+    private readonly byte[] _planet;
     private readonly Func<double> _clock;
     private readonly Dictionary<PeerHandle, PeerState> _peers = new();
     private uint _nextGeneration = 1;
@@ -80,15 +83,18 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
     public IEnumerable<ConnectedPlayer> Players => _peers.Values.Where(p => p.Stage == Stage.Joined && !p.Closing).Select(p => p.Player!);
 
     /// <param name="clock">Monotonic seconds for deadlines; tests pass their own.</param>
+    /// <param name="planet">The <c>planet.bin</c> of the world, for clients that do not have it; null for a world without a planet.</param>
     /// <param name="mods">The mods every player must have, too (<c>ModSet.SharedMods</c>).</param>
     public NetworkServer(INetworkTransport transport, NetworkOptions options, ulong contentFingerprint, WorldDescription world,
-        Func<double>? clock = null, ulong? worldSessionId = null, string mods = "")
+        Func<double>? clock = null, ulong? worldSessionId = null, string mods = "", byte[]? planet = null)
     {
         _transport = transport;
         _options = options.Validate();
         _contentFingerprint = contentFingerprint;
         _mods = mods;
-        _world = world;
+        if (planet?.Length > Protocol.MaxPlanetBytes) throw new ArgumentException("the planet is too large", nameof(planet));
+        _planet = planet ?? [];
+        _world = world with { Planet = planet == null ? null : PlanetOffer.Of(planet) };
         _clock = clock ?? (() => System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency);
         WorldSessionId = worldSessionId ?? (ulong)Random.Shared.NextInt64();
     }
@@ -123,6 +129,7 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
     public SendResult Send(ConnectedPlayer player, Packet packet)
     {
         var (channel, delivery) = Protocol.Route(packet.Id);
+        if (packet is PlanetPartPacket { Part: var part }) channel = Protocol.PlanetChannel(part);
         byte[] payload = PacketCodec.Encode(packet);
         if (delivery != Delivery.Sequenced && _peers.TryGetValue(player.Peer, out var state) && !state.Closing)
         {
@@ -190,7 +197,17 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
                 state.Stage = Stage.Joined;
                 PlayerJoined?.Invoke(state.Player);
                 break;
-            case (Stage.Joined, GoodbyePacket):
+            // Once each, so nobody can ask for more than the planet.
+            case (Stage.AwaitingReady, PlanetRequestPacket wanted) when wanted.ConnectionGeneration == state.Player!.ConnectionGeneration
+                && MaySend(state, wanted):
+                state.Deadline = _clock() + _options.HandshakeTimeoutSeconds;
+                for (int part = wanted.First; part < wanted.First + wanted.Count; part++)
+                {
+                    int from = part * Protocol.PlanetPartBytes;
+                    Send(state.Player, new PlanetPartPacket(wanted.ConnectionGeneration, part, _planet[from..Math.Min(from + Protocol.PlanetPartBytes, _planet.Length)]));
+                }
+                break;
+            case (Stage.AwaitingReady or Stage.Joined, GoodbyePacket):
                 Close(state);
                 break;
             case (Stage.Joined, InputBatchPacket input) when input.ConnectionGeneration == state.Player!.ConnectionGeneration:
@@ -235,6 +252,20 @@ public sealed class NetworkServer : ITransportEventSink, IDisposable
                 Reject(state, RejectReason.ProtocolViolation, $"unexpected {packet!.Id} during {state.Stage}");
                 break;
         }
+    }
+
+    // Whether all these parts exist and were not sent yet; notes them as sent.
+    private bool MaySend(PeerState state, PlanetRequestPacket wanted)
+    {
+        int parts = _world.Planet?.Parts ?? 0;
+        if (wanted.First < 0 || wanted.Count < 1 || wanted.First >= parts || wanted.Count > parts - wanted.First) return false;
+        state.Parts ??= new System.Collections.BitArray(parts);
+        for (int part = wanted.First; part < wanted.First + wanted.Count; part++)
+        {
+            if (state.Parts[part]) return false;
+            state.Parts[part] = true;
+        }
+        return true;
     }
 
     private void OnHello(PeerState state, HelloPacket hello)

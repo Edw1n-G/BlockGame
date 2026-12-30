@@ -1,4 +1,5 @@
 using System.Numerics;
+using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Player;
 
 namespace EdwinCraft.Networking;
@@ -130,15 +131,23 @@ public sealed class ClientPlayers
         else _lead = 0;
         _newestTick = snapshot.ServerTick;
 
-        var seen = new HashSet<int>();
         foreach (var state in snapshot.Players)
         {
-            seen.Add(state.PlayerId);
             if (state.PlayerId == LocalPlayerId) Reconcile(state, snapshot.AckedInputSequence);
-            else Remember(snapshot.ServerTick, state);
+            // Someone unknown has left, or the list with them is still on its way.
+            else if (_here?.Contains(state.PlayerId) != false) Remember(snapshot.ServerTick, state);
         }
-        // Players missing from a snapshot have left.
-        foreach (int gone in _remote.Keys.Where(id => !seen.Contains(id)).ToList()) _remote.Remove(gone);
+    }
+
+    // Who is on the server; null until the first list.
+    private HashSet<int>? _here;
+
+    /// <summary>Takes the list of everyone on the server: those who are missing in it have left.</summary>
+    public void OnPlayers(PlayerListPacket list)
+    {
+        if (list.ConnectionGeneration != ConnectionGeneration) return;
+        _here = list.Players.Select(p => p.PlayerId).ToHashSet();
+        foreach (int gone in _remote.Keys.Where(id => !_here.Contains(id)).ToList()) _remote.Remove(gone);
     }
 
     private void Reconcile(in PlayerState state, uint? ack)
@@ -159,9 +168,10 @@ public sealed class ClientPlayers
         var replayed = authoritative;
         foreach (var command in _history)
             replayed = _simulation.Step(replayed, ServerPlayers.ToCommand(command), command.PitchDegrees, command.Walk);
-        LastCorrection = Vector3.Distance(replayed.Feet, Predicted.Feet);
+        var before = WorldWrap.NearestImage(Predicted.Feet, replayed.Feet);
+        LastCorrection = Vector3.Distance(replayed.Feet, before);
         // The previous tick moves by the same correction, so drawing between the two stays smooth.
-        PreviousPredicted = PreviousPredicted with { Feet = PreviousPredicted.Feet + (replayed.Feet - Predicted.Feet) };
+        PreviousPredicted = PreviousPredicted with { Feet = PreviousPredicted.Feet + (replayed.Feet - before) };
         // Keep the view the player is steering with; only the body follows the server.
         Predicted = replayed with { YawDegrees = Predicted.YawDegrees, PitchDegrees = Predicted.PitchDegrees };
     }
@@ -201,7 +211,7 @@ public sealed class ClientPlayers
             var to = history[i].State;
             return to with
             {
-                Position = Vector3.Lerp(from.Position, to.Position, f),
+                Position = Vector3.Lerp(WorldWrap.NearestImage(from.Position, to.Position), to.Position, f),
                 YawDegrees = LerpAngle(from.YawDegrees, to.YawDegrees, f),
                 PitchDegrees = from.PitchDegrees + (to.PitchDegrees - from.PitchDegrees) * f,
             };

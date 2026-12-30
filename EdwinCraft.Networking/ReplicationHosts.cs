@@ -186,7 +186,10 @@ public sealed class PlayerReplicationServer : IDisposable
     private bool IsNearAPlayer(int x, int y, int z)
     {
         foreach (var feet in _feet)
-            if (Math.Abs(x - feet.X) <= FluidReach && Math.Abs(y - feet.Y) <= FluidReach && Math.Abs(z - feet.Z) <= FluidReach) return true;
+        {
+            var there = WorldWrap.NearestImage(new System.Numerics.Vector3(x, y, z), feet);
+            if (Math.Abs(there.X - feet.X) <= FluidReach && Math.Abs(y - feet.Y) <= FluidReach && Math.Abs(there.Z - feet.Z) <= FluidReach) return true;
+        }
         return false;
     }
 
@@ -306,20 +309,32 @@ public sealed class PlayerReplicationClient : IDisposable
     private readonly Func<int, int, int, bool> _isSolid;
     private readonly Func<int, int, int, bool>? _isFluid;
     private readonly Func<int, int, int, EdwinCraft.Core.Blocks.BlockShape>? _shapeAt;
+    private readonly Func<System.Numerics.Vector3, System.Numerics.Vector2>? _current;
     private readonly uint _firstSequence;
 
     public PlayerReplicationClient(NetworkClient network, Func<int, int, int, bool> isSolid, Func<int, int, int, bool>? isFluid = null, uint firstSequence = 1,
-        Func<int, int, int, EdwinCraft.Core.Blocks.BlockShape>? shapeAt = null)
+        Func<int, int, int, EdwinCraft.Core.Blocks.BlockShape>? shapeAt = null, Func<System.Numerics.Vector3, System.Numerics.Vector2>? current = null)
     {
         Network = network;
         _isSolid = isSolid;
         _isFluid = isFluid;
         _firstSequence = firstSequence;
         _shapeAt = shapeAt;
+        _current = current;
         network.PacketReceived += packet =>
         {
+            // It can come before the first snapshot.
+            if (packet is PlayerListPacket list)
+            {
+                _list = list;
+                Players?.OnPlayers(list);
+            }
             if (packet is not PlayerSnapshotPacket snapshot || Network.Welcome is not { } welcome) return;
-            if (Players == null || Players.ConnectionGeneration != welcome.ConnectionGeneration) Players = Create(welcome);
+            if (Players == null || Players.ConnectionGeneration != welcome.ConnectionGeneration)
+            {
+                Players = Create(welcome);
+                if (_list != null) Players.OnPlayers(_list);
+            }
             Players.OnSnapshot(snapshot);
         };
     }
@@ -327,6 +342,8 @@ public sealed class PlayerReplicationClient : IDisposable
     public NetworkClient Network { get; }
     /// <summary>Fraction (0..1) of the next tick already elapsed; blend <see cref="ClientPlayers.PreviousPredicted"/> to <see cref="ClientPlayers.Predicted"/> by it.</summary>
     public double TickAlpha => _tick.Alpha;
+
+    private PlayerListPacket? _list;
 
     /// <summary>Null until the first snapshot arrived.</summary>
     public ClientPlayers? Players { get; private set; }
@@ -362,7 +379,7 @@ public sealed class PlayerReplicationClient : IDisposable
     }
 
     private ClientPlayers Create(WelcomePacket welcome) =>
-        new(new PlayerSimulation(_isSolid, _isFluid, welcome.World.PlayerMoveSpeed), welcome.PlayerId, welcome.ConnectionGeneration, _firstSequence);
+        new(new PlayerSimulation(_isSolid, _isFluid, welcome.World.PlayerMoveSpeed, _shapeAt, _current), welcome.PlayerId, welcome.ConnectionGeneration, _firstSequence);
 
     public void Dispose() => Network.Dispose();
 }

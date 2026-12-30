@@ -80,6 +80,8 @@ public sealed class LiteNetTransport : INetworkTransport
         if (delivery != Delivery.Sequenced
             && netPeer.GetPacketsCountInReliableQueue(channel, delivery == Delivery.ReliableOrdered) >= _options.MaxQueuedPacketsPerChannel)
             return SendResult.Backpressure;
+        // Unlike reliable ones, these are never split, and LiteNetLib throws. One player's packet must not end the server.
+        if (delivery == Delivery.Sequenced && payload.Length > netPeer.GetMaxSinglePacketSize(method)) return SendResult.TooLarge;
         // LiteNetLib copies the span into its own packets before returning.
         netPeer.Send(payload, channel, method);
         return SendResult.Sent;

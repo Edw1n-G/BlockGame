@@ -39,6 +39,14 @@ public sealed class WorldWrapTests : IDisposable
     }
 
     [Fact]
+    public void NoChunkLargerThanTheWorldIsLookedFor()
+    {
+        // Every server world without a planet is smaller than the coarsest chunks.
+        Assert.False(WorldWrap.HasLevel(GameSettings.MaxLodLevels));
+        Assert.Null(SolidParts.Find(new ChunkCoord(3, 1, -4, 0), _ => null));
+    }
+
+    [Fact]
     public void ANewWorldIsLargeEnoughForTheLongestViewDistance()
     {
         WorldWrap.Configure(GameSettings.DefaultMapSize);

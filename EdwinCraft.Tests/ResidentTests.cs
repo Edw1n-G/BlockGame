@@ -146,7 +146,7 @@ public class ResidentTests
     {
         var kinds = CharacterModel.LoadDirectory(Path.Combine(AppContext.BaseDirectory, "Content", "Core", "Characters")).Values.OrderBy(k => k.Name).ToArray();
         string Who(Biome biome, ulong seed) => new NpcPopulation(kinds, Solid, Solid, Solid, biomeAt: (_, _) => biome)
-            .PickResident(House with { Seed = seed << 48 })!.Name;
+            .PickResident(seed << 48, House.Door)!.Name;
         string[] Everyone(Biome biome) => [.. Enumerable.Range(0, 64).Select(i => Who(biome, (ulong)i << 10)).Distinct().Order()];
         Assert.Equal(["official", "villager", "witch"], Everyone(Biome.Meadow));
         Assert.Equal(["witch"], Everyone(Biome.Snowy));

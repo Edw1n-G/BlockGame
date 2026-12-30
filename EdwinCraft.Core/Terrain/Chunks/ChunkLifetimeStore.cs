@@ -28,6 +28,12 @@ internal sealed class ChunkLifetimeStore
         lock (Gate) return _pending.TryGetValue(coord, out long current) && current == generation;
     }
 
+    /// <summary>Whether a chunk was asked for and is not there yet.</summary>
+    public bool IsPending(ChunkCoord coord)
+    {
+        lock (Gate) return _pending.ContainsKey(coord);
+    }
+
     public bool Publish(ChunkCoord coord, long generation, ChunkData data)
     {
         lock (Gate)

@@ -1,5 +1,7 @@
 using MeshDecoder = EdwinCraft.Benchmarks.Workloads.PackedFaceDecoder;
 using EdwinCraft.Core.Common;
+using EdwinCraft.Core.Engine;
+using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain;
 using EdwinCraft.Core.Terrain.Meshing;
 using System.Buffers.Binary;
@@ -199,17 +201,87 @@ public class CoarseLodMesherTests : EngineTestBase
             Vector3 normal = Vector3.Cross(b - a, c - a);
             if (normal.Y == 0) sides.Add((normal, (a + b + c + d) / 4));
         }
-        // The step's real face (-X at x 8, y 4..5) plus skirts: the top cells of each column at x = 0, 7, 8, 15 and
-        // z = 0, 7, 8, 15 facing out of their octant, but never down the side the step already shows.
+        // The step's real face (-X at x 8, y 4..5) plus skirts at x = 0, 8, 15 and z = 0, 7, 8, 15 facing out of their
+        // octant, where the cell across is the top of its column. None from x = 7 into the step, which is higher.
         Assert.Equal(32, sides.Count(s => s.Normal == -Vector3.UnitX && s.Center.X == 8 && s.Center.Y > 4));
         Assert.Equal(16, sides.Count(s => s.Normal == -Vector3.UnitX && s.Center.X == 0));
-        Assert.Equal(16, sides.Count(s => s.Normal == Vector3.UnitX && s.Center.X == 8 && s.Center.Y == 3.5f));
+        Assert.DoesNotContain(sides, s => s.Normal == Vector3.UnitX && s.Center.X == 8);
+        Assert.Equal(16, sides.Count(s => s.Normal == -Vector3.UnitX && s.Center.X == 8 && s.Center.Y == 3.5f));
         Assert.Equal(16, sides.Count(s => s.Normal == Vector3.UnitX && s.Center.X == 16 && s.Center.Y == 5.5f));
         foreach (float z in new[] { 0f, 8f })
             Assert.Equal(16, sides.Count(s => s.Normal == -Vector3.UnitZ && s.Center.Z == z));
         foreach (float z in new[] { 8f, 16f })
             Assert.Equal(16, sides.Count(s => s.Normal == Vector3.UnitZ && s.Center.Z == z));
         Assert.Equal(32 + 16 * 7, sides.Count);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void AFinerLevelNeverLooksThroughTheRockOfACoarserOne(byte level)
+    {
+        // Steep rock with overhangs. For every cell at a border where a finer level can end: when a finer block across it
+        // is air, the solid cell must show a face there, or one sees through the ground from the finer side.
+        // Without caves, which wind a little differently on every level.
+        using var session = new EngineSession(new GameSettings { Seed = 36, Caves = false, Structures = false });
+        var generator = session.TerrainGenerator;
+        var finerBlocks = new Dictionary<ChunkCoord, ushort[]?>();
+        int open = 0, needed = 0;
+        for (int cx = -2; cx < 2; cx++)
+        for (int cy = 0; cy < 16 >> level; cy++)
+        for (int cz = -2; cz < 2; cz++)
+        {
+            var coord = new ChunkCoord(cx, cy, cz, level);
+            var data = generator.GenerateChunk(coord);
+            if (data.Blocks is not { } blocks) continue;
+            using var mesh = TestHelpers.CreateMesher(session, level, coord, data);
+            var shown = new HashSet<(Vector3 Normal, Vector3 Center)>();
+            var vertices = MeshDecoder.Vertices(mesh).AsSpan();
+            for (int vertex = 0; vertex < vertices.Length / 16; vertex += 4)
+            {
+                Vector3 a = Position(vertices, vertex), b = Position(vertices, vertex + 1), c = Position(vertices, vertex + 2);
+                shown.Add((Vector3.Cross(b - a, c - a), (a + c) / 2));
+            }
+            for (int face = 0; face < 6; face++)
+            {
+                var normal = FaceNormals[face];
+                int axis = normal.X != 0 ? 0 : normal.Y != 0 ? 1 : 2;
+                bool up = normal[axis] > 0;
+                foreach (int plane in up ? new[] { 7, 15 } : [0, 8])
+                for (int i = 0; i < 256; i++)
+                {
+                    var cell = new Vector3(i & 15, i >> 4, i >> 4);
+                    if (axis == 0) cell.Z = i & 15;
+                    cell[axis] = plane;
+                    if (blocks[ChunkData.ToIndex((int)cell.X, (int)cell.Y, (int)cell.Z)] == 0) continue;
+                    if (!AnyAirAcross(coord, cell, axis, up)) continue;
+                    needed++;
+                    if (!shown.Contains((normal, cell + new Vector3(0.5f) + normal / 2))) open++;
+                }
+            }
+        }
+        Assert.True(needed > 500, $"Only {needed} places to look at.");
+        // The surface may bend within a cell, which the coarse samples cannot tell.
+        Assert.True(open <= needed * 0.05, $"{open} of {needed} open.");
+
+        // Whether a block one level finer that touches the face of a cell from outside is air.
+        bool AnyAirAcross(ChunkCoord coord, Vector3 cell, int axis, bool up)
+        {
+            var first = (new Vector3(coord.X, coord.Y, coord.Z) * 16 + cell) * 2;
+            first[axis] += up ? 2 : -1;
+            for (int i = 0; i < 4; i++)
+            {
+                var at = first;
+                at[(axis + 1) % 3] += i & 1;
+                at[(axis + 2) % 3] += i >> 1;
+                var (x, y, z) = ((int)at.X, (int)at.Y, (int)at.Z);
+                var finer = new ChunkCoord(x >> 4, y >> 4, z >> 4, (byte)(level - 1));
+                if (!finerBlocks.TryGetValue(finer, out var blocks)) finerBlocks[finer] = blocks = generator.GenerateChunk(finer).Blocks;
+                if (blocks is null || blocks[ChunkData.ToIndex(x & 15, y & 15, z & 15)] == 0) return true;
+            }
+            return false;
+        }
     }
 
     private static Vector3 Position(ReadOnlySpan<byte> vertices, int vertex)

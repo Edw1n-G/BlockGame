@@ -395,9 +395,10 @@ public sealed unsafe class Shader : IDisposable
         {
             SType = StructureType.PipelineDepthStencilStateCreateInfo, DepthTestEnable = state.DepthTest || state.DepthWrite, DepthWriteEnable = state.DepthWrite,
             // Reversed depth, see DepthConvention. Vulkan only writes depth with the test on.
-            DepthCompareOp = state.DepthTest ? CompareOp.Greater : CompareOp.Always
+            DepthCompareOp = !state.DepthTest ? CompareOp.Always : state.DepthEqual ? CompareOp.Equal : CompareOp.Greater
         };
         var attachment = BlendState(state.Blend);
+        if (state.DepthOnly) attachment.ColorWriteMask = 0;
         var blend = new PipelineColorBlendStateCreateInfo { SType = StructureType.PipelineColorBlendStateCreateInfo, AttachmentCount = 1, PAttachments = &attachment };
         var dynamics = stackalloc DynamicState[] { DynamicState.Viewport, DynamicState.Scissor };
         var dynamic = new PipelineDynamicStateCreateInfo { SType = StructureType.PipelineDynamicStateCreateInfo, DynamicStateCount = 2, PDynamicStates = dynamics };

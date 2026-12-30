@@ -2,7 +2,7 @@
 
 On worlds with a planet, every city, town, village and outpost has people who eat, work, build and trade, whether a player is there or not. This file explains how that works, how to change it with JSON alone, and how to extend the code. The code is in `EdwinCraft.Core/Societies`, the game part is `EdwinCraft/Systems/Villages.cs` and `VillagePage`.
 
-State: people, work, stores, tools, fields, leaders, trade and the village page. New buildings only exist in the ledger so far, not yet as blocks. Not built yet: people at work, gifts and orders of players, visible caravans, war, new settlements, servers (they have no planet).
+State: people, work, stores, tools, fields, leaders, trade, the village page, and buildings that go up in the world. Not built yet: people at work, gifts and orders of players, visible caravans, war, new settlements, servers (they have no planet).
 
 ## How it works
 
@@ -17,6 +17,18 @@ State: people, work, stores, tools, fields, leaders, trade and the village page.
 - **Weather and natural events** do not change anything yet. `Conditions` is the place for them: `Economy.Advance` takes how fast plants grow, how much they give and how much work gets done outside, and is always given `Conditions.Usual`.
 - **Saving.** `societies.bin` in the world folder (`SocietyStore`), with goods and buildings by name, so mods can come and go. Land, names and neighbours follow from the planet again.
 
+## Buildings in the world
+
+The ledger only counts buildings. `SettlementBuildings` gives those built since the first day a place:
+
+- After every round it compares, in jobs of 8 settlements, what the ledger has more than on the first day (`Settlement.Founded`) with what stands. So it does not matter how a building came about or whether a round was missed.
+- `BuildingGround` looks for the spot: from the middle of the settlement outwards to 130 blocks, on ground as even as a village of the generator needs (`StructurePlacement.Fit`), off roads, paths and other buildings, and where a path can reach it. It only asks the terrain density, so no chunk is loaded. Without room a building stays a number, and three days later it is tried again.
+- `StructurePlacement.Add` joins it to the buildings that were planned. Chunks generated from then on hold it, on every level of detail, and the people of a new house appear like those of the old ones. `StructureChanges` patches the chunks that exist already, loaded or only saved (`ChunkProvider.Rewrite`), and waits while a player stands there. `Trees.Clear` takes the trees away.
+- What is being built is shown in stages (`StructureSite.Layers`): even ground, walls, everything but the top of the roof, done. Better fields take the place of the old one. An improved field of the first day stays as it was and the better one is laid beside it.
+- **What players built** (`PlayerCamps`) is found by comparing the chunks they changed with what the generator makes there. A block with `tag:camp` (chest, bed, workbench, furnace, field and so on) keeps everything joined to it and 8 blocks around it. Without one, a build of more than 24 blocks stays. Smaller ones and heaps of loose blocks (`tag:loose`: earth, sand, snow, logs) may be built over; their material is lost so far.
+- **Coming back.** `Visits` remembers how a player left each settlement. After half a day or more away a line on the screen tells what is new, and the village page keeps it.
+- `settlement_buildings.bin` (`BuildingStore`) holds the places and the visits. If it is lost, everything gets a place again.
+
 ## Files
 
 `Content/<Namespace>/Societies/*.json`. All files together make one set, so a mod adds a file with only what is new. Texts are `society.<kind>.<id>`, for example `society.good.food`.
@@ -27,11 +39,13 @@ State: people, work, stores, tools, fields, leaders, trade and the village page.
 | `jobs` | `id`, `at` (`fields`, `forest`, `wild`, `rock`, `ore`, `workshop`, `site`), `gives` a good, `perDay` with bare hands on a good place, `tool` (kind), `usual` share of the workers |
 | `tools` | qualities, worst first: `id`, `cost`, `effort`, `items` (kind to block; speed and uses come from there) |
 | `crops` | `id`, `seed` (block; growing time and harvest come from its plant), `food` per harvested piece in days of one person, `habitat` as for wild plants (see [trees.md](trees.md)) |
-| `buildings` | `id`, `cost`, `effort` in days of work, and what it does: `housing`, `room`, `seats` in a workshop, `field` (`plots`, `pace`, `yield`, `sheltered`). `replaces`: made from this building |
+| `buildings` | `id`, `cost`, `effort` in days of work, and what it does: `housing`, `room`, `seats` in a workshop, `field` (`plots`, `pace`, `yield`, `sheltered`). `replaces`: made from this building. `look`: the structure files it may look like (one of its biomes is preferred), or `home` for the houses people have there; without it nobody sees it |
 | `personalities` | `id`, `goals` (weight by goal: `people`, `supplies`, `progress`, `nature`), `trade` 0 to 1 |
 | `names` | `first` and `second` halves of place names |
 
 The buildings a settlement has on its first day are `house`, `field`, `workshop` and `store` (`SocietyFounding`).
+
+Structures only settlements build have `"grown": true` in their file (`Structures/greenhouse.json`); the generator leaves them alone. If one building replaces another, both need the same width and depth.
 
 ## Extending the code
 
@@ -43,3 +57,5 @@ The buildings a settlement has on its first day are `house`, `field`, `workshop`
 ## Numbers
 
 Seed 7 (9 cities, 32 towns, 170 villages, 16 outposts) on one core of the cloud machine: about 2.8 ms per round, that is per 25 seconds, nearly all of it for the leaders. In 100 days (about 17 hours of play) the people grow from about 8,800 to 31,000, food is out 0.4 % of the time, and no place dies out.
+
+Finding places takes 0.3 ms per job of 8 settlements on average, 11.6 s for 60 days together with the planning of the settlements themselves (260 ms at worst, for a job that first plans several cities), in the background. After 60 days 92 % of the new houses and more than 94 % of all other buildings have found a place; cities run out of room first.

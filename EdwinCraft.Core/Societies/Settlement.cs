@@ -70,6 +70,8 @@ public sealed class Settlement(int index, PlaceKind kind, int x, int z, string n
     // Everything below changes: only a round may write it, and others read it under this lock.
     internal readonly Lock Gate = new();
     public Ledger Ledger { get; } = ledger;
+    /// <summary>By building: how many there were on the first day. Those the world generator put up.</summary>
+    public IReadOnlyList<int> Founded { get; } = [.. ledger.Built];
     /// <summary>By neighbour.</summary>
     public Belief[] Beliefs { get; } = new Belief[neighbours.Length];
     /// <summary>The round it is in.</summary>

@@ -85,6 +85,14 @@ public sealed class FarVegetation : IDisposable
         _next = 0;
     }
 
+    /// <summary>The generator gives other plants there now: the tile is made again if it is shown.</summary>
+    public void Renew(VegetationTile tile)
+    {
+        if (!_tiles.ContainsKey(tile) || _forest.IsPlanted(tile)) return;
+        Drop(tile);
+        _next = 0;
+    }
+
     /// <summary>Loads and drops tiles around the player. Call once per frame.</summary>
     public void Update(Vector3 player, float seconds)
     {

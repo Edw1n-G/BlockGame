@@ -13,8 +13,6 @@ namespace EdwinCraft.Graphics.UI.Pages;
 /// </summary>
 internal sealed class VillagePage : IUiPage
 {
-    // From here on one is no longer in a settlement of this kind.
-    private const float VillageRadius = 160, CityRadius = 260;
     private const float ColumnGap = 24;
 
     private readonly SocietyRules _rules;
@@ -23,14 +21,16 @@ internal sealed class VillagePage : IUiPage
     private readonly Settlement? _nearest;
     private readonly Vector3 _way;
     private readonly KeyBindings _bindings;
+    private readonly News? _news;
     private bool _toggled;
 
-    /// <param name="way">From the player to the middle of the nearest settlement.</param>
-    public VillagePage(SocietyRounds rounds, Settlement? nearest, Vector3 way, KeyBindings bindings)
+    /// <param name="inside">Whether the player is in the nearest settlement.</param>
+    /// <param name="way">From the player to its middle.</param>
+    /// <param name="news">What had happened there when the player came back.</param>
+    public VillagePage(SocietyRounds rounds, Settlement? nearest, bool inside, Vector3 way, News? news, KeyBindings bindings)
     {
-        (_rules, _all, _nearest, _way, _bindings) = (rounds.Rules, rounds.Settlements, nearest, way, bindings);
-        float radius = nearest?.Kind == Core.Terrain.Planet.PlaceKind.City ? CityRadius : VillageRadius;
-        if (nearest != null && new Vector2(way.X, way.Z).Length() <= radius) _here = nearest.Look(_rules);
+        (_rules, _all, _nearest, _way, _news, _bindings) = (rounds.Rules, rounds.Settlements, nearest, way, news, bindings);
+        if (inside) _here = nearest!.Look(_rules);
     }
 
     public void Draw(Ui ui, Action close)
@@ -56,6 +56,7 @@ internal sealed class VillagePage : IUiPage
         ui.ColoredLabel(days < 1 ? UiTheme.Bad : days < 3 ? UiTheme.Accent : UiTheme.Good, T(here.Hungry ? "village.hungry" : "village.food_days", days));
         ui.Label(ledger.Project < 0 ? T("village.no_project")
             : T("village.project", Named("building", _rules.Buildings[ledger.Project].Id), 100 * (1 - ledger.WorkLeft / _rules.Buildings[ledger.Project].Effort)));
+        if (_news != null) ui.ColoredLabel(UiTheme.Accent, NewsTexts.OnPage(_news, _rules));
         ui.AddSpace(8);
         ui.Horizontal(row =>
         {

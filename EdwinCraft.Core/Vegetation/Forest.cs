@@ -612,6 +612,18 @@ public sealed class Forest
         return new TreeCut(volume, leaves, false, tree.Maturity, fruits);
     }
 
+    /// <summary>Takes away the trees that stand in a box of blocks (canonical coordinates, last ones included): someone cleared the ground. Nothing falls.</summary>
+    public void RemoveIn(int minX, int minY, int minZ, int maxX, int maxY, int maxZ)
+    {
+        for (int x = minX >> 4; x <= maxX >> 4; x++)
+        for (int z = minZ >> 4; z <= maxZ >> 4; z++)
+        for (int layer = LayerOf(minY); layer <= LayerOf(maxY); layer++)
+            if (_regions.TryGetValue(RegionOf(x * RegionSize, 0, z * RegionSize) with { Layer = layer }, out var region)
+                && region.Trees.RemoveAll(tree => WorldWrap.Block(tree.X - minX) is >= 0 and var dx && dx <= maxX - minX
+                    && WorldWrap.Block(tree.Z - minZ) is >= 0 and var dz && dz <= maxZ - minZ && tree.Y >= minY && tree.Y <= maxY) > 0)
+                Changed(region);
+    }
+
     private Region? RegionOfTree(Tree tree) => _regions.GetValueOrDefault(RegionOf(tree.X, tree.Y, tree.Z));
 
     /// <summary>A roll for <see cref="Plant"/> that gives a tree with this fruit at a column; null when none grows there.</summary>

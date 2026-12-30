@@ -51,6 +51,42 @@ internal sealed class ChunkBlockAccess(ConcurrentDictionary<ChunkCoord, ChunkDat
     }
 
 
+    /// <summary>
+    /// Changes many blocks of a loaded chunk at once: each chunk that shows any of it is meshed once, not once per block.
+    /// Returns the cells that changed.
+    /// </summary>
+    /// <param name="blocks">What it shall hold, in the order of <see cref="ChunkData.ToIndex"/>.</param>
+    public List<int> Rewrite(ChunkData chunk, ushort[] blocks)
+    {
+        var changed = new List<int>();
+        var around = new HashSet<(int X, int Y, int Z)>();
+        bool light = false;
+        var emits = registry();
+        for (int x = 0; x < 16; x++)
+        for (int y = 0; y < 16; y++)
+        for (int z = 0; z < 16; z++)
+        {
+            int cell = ChunkData.ToIndex(x, y, z);
+            ushort before = chunk.GetBlock(x, y, z), after = blocks[cell];
+            if (before == after) continue;
+            chunk.SetBlock(x, y, z, after);
+            changed.Add(cell);
+            light |= emits is not null && (emits.GetLightEmission(before) > 0 || emits.GetLightEmission(after) > 0);
+            if (x is 0 or 15) around.Add((x == 0 ? -1 : 1, 0, 0));
+            if (y is 0 or 15) around.Add((0, y == 0 ? -1 : 1, 0));
+            if (z is 0 or 15) around.Add((0, 0, z == 0 ? -1 : 1));
+        }
+        if (changed.Count == 0) return changed;
+        _editTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
+        var at = chunk.Coord;
+        RemeshForEdit(at);
+        for (int dx = -1; dx <= 1; dx++)
+        for (int dy = -1; dy <= 1; dy++)
+        for (int dz = -1; dz <= 1; dz++)
+            if ((dx, dy, dz) != (0, 0, 0) && (light || around.Contains((dx, dy, dz)))) RemeshForEdit(new ChunkCoord(at.X + dx, at.Y + dy, at.Z + dz, at.LodLevel));
+        return changed;
+    }
+
     public ushort GetBlockAt(int worldX, int worldY, int worldZ)
     {
         ChunkCoord chunkCoord = ChunkData.WorldToChunkCoord(worldX, worldY, worldZ);

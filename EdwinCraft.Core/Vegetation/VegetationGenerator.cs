@@ -33,7 +33,7 @@ public sealed class VegetationGenerator
     /// <summary>Air blocks above the ground a plant needs, so caves and narrow ledges stay bare.</summary>
     public const int Headroom = 20;
     /// <summary>Blocks a tree keeps from the walls of a house.</summary>
-    private const int TreeDistance = 3;
+    internal const int TreeDistance = 3;
     private const int Size = VegetationTile.Size;
     // Coarse density grid that finds the parts of a tile that can hold a surface.
     private const int Coarse = 16, CoarseCells = Size / Coarse, CoarsePoints = CoarseCells + 1;

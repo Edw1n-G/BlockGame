@@ -11,7 +11,7 @@ namespace EdwinCraft.Core.Terrain.Caverns;
 /// like the houses, so the server and every client agree without loading anything. Only full-resolution chunks show
 /// them: from outside there is nothing to see but the mouth. Thread safe.
 /// </summary>
-public sealed class CavernPlacement(TerrainGenerator terrain, IReadOnlyList<Cavern> caverns, ushort stone, Func<ushort, bool> isSolid)
+public sealed partial class CavernPlacement
 {
     public const int RegionSize = 192;
     /// <summary>Share of regions that look for a place.</summary>
@@ -25,8 +25,21 @@ public sealed class CavernPlacement(TerrainGenerator terrain, IReadOnlyList<Cave
     // Built caverns stay in memory while the chunks around them load; they are quick to build again.
     private const int KeptVoxels = 6;
 
+    private readonly TerrainGenerator terrain;
+    private readonly IReadOnlyList<Cavern> caverns;
+    private readonly ushort stone;
+    private readonly Func<ushort, bool> isSolid;
     private readonly ConcurrentDictionary<(int X, int Z), Lazy<CavernSite?>> _regions = new();
     private readonly List<(CavernSite Site, Lazy<CavernVoxels> Voxels)> _built = [];
+
+    public CavernPlacement(TerrainGenerator terrain, IReadOnlyList<Cavern> caverns, ushort stone, Func<ushort, bool> isSolid)
+    {
+        (this.terrain, this.stone, this.isSolid) = (terrain, stone, isSolid);
+        this.caverns = [.. caverns.Where(c => !c.Definition.UnderIslands)];
+        var under = caverns.Where(c => c.Definition.UnderIslands).ToArray();
+        if (under.Length > 0 && terrain.Islands is { } islands)
+            _halls = [.. islands.Middles.Select((island, i) => new Hall(island.X, island.Z, new(() => FindHall(under[i % under.Length], island.X, island.Z, i))))];
+    }
 
     /// <summary>The cavern of a region (<see cref="RegionSize"/> blocks, canonical coordinates), if it has one.</summary>
     public CavernSite? InRegion(int x, int z) => _regions.GetOrAdd((x, z), region => new(() => Find(region.X, region.Z))).Value;
@@ -38,7 +51,18 @@ public sealed class CavernPlacement(TerrainGenerator terrain, IReadOnlyList<Cave
     {
         // A region is a whole number of chunks and a cavern stays inside its region.
         int cx = coord.X * 16, cy = coord.Y * 16, cz = coord.Z * 16;
-        if (cy > MaxMouthY + 8 || InRegion(Region(cx), Region(cz)) is not { } site || !site.Meets(cx, cy, cz, cx + 15, cy + 15, cz + 15)) return;
+        if (cy <= MaxMouthY + 8 && InRegion(Region(cx), Region(cz)) is { } site) Dig(site, blocks, cx, cy, cz);
+        // Dug last, so its walls close what runs into them.
+        if (HallAt(ref cx, ref cz) is { } hall)
+        {
+            Dig(hall, blocks, cx, cy, cz);
+            hall.PlaceMarks(blocks, cx, cy, cz);
+        }
+    }
+
+    private void Dig(CavernSite site, ushort[] blocks, int cx, int cy, int cz)
+    {
+        if (!site.Meets(cx, cy, cz, cx + 15, cy + 15, cz + 15)) return;
         site.DigWay(blocks, cx, cy, cz, stone, isSolid);
         Voxels(site).Place(blocks, cx, cy, cz, stone, isSolid);
     }
@@ -46,7 +70,12 @@ public sealed class CavernPlacement(TerrainGenerator terrain, IReadOnlyList<Cave
     /// <summary>Whether a plant whose base is at this block (canonical coordinates) would stand in or over a mouth.</summary>
     public bool Blocks(int x, int y, int z, int distance)
     {
-        if (y > MaxMouthY + 8 || InRegion(Region(x), Region(z)) is not { } site) return false;
+        if (y <= MaxMouthY + 8 && InRegion(Region(x), Region(z)) is { } site && Blocks(site, x, y, z, distance)) return true;
+        return HallAt(ref x, ref z) is { } hall && Blocks(hall, x, y, z, distance);
+    }
+
+    private static bool Blocks(CavernSite site, int x, int y, int z, int distance)
+    {
         float clear = CavernSite.WayRadius + distance;
         // Only the last steps run so close below the ground that they open it.
         for (int i = site.Way.Length - 1; i >= 0 && site.Way[i].Y > y - CavernSite.WayRadius - 4; i--)
@@ -82,7 +111,7 @@ public sealed class CavernPlacement(TerrainGenerator terrain, IReadOnlyList<Cave
             float Roll(int salt) => (TerrainGenerator.TreeHash((int)hash, salt, attempt) >> 40) / (float)(1 << 24);
             // Around the middle of the region, so its rooms stay inside.
             var middle = new Vector3(regionX * RegionSize + 64 + Roll(1) * 64, 0, regionZ * RegionSize + 64 + Roll(2) * 64);
-            var biome = Biomes.At(terrain.Settings, (int)MathF.Floor(middle.X), (int)MathF.Floor(middle.Z));
+            var biome = terrain.Biomes.At((int)MathF.Floor(middle.X), (int)MathF.Floor(middle.Z));
             if (Pick(biome, Roll(3)) is not { } cavern) continue;
             var d = cavern.Definition;
             middle.Y = d.MinY + Roll(4) * (d.MaxY - d.MinY);
@@ -155,7 +184,7 @@ public sealed class CavernPlacement(TerrainGenerator terrain, IReadOnlyList<Cave
                 points.Add(p);
                 p += new Vector3(MathF.Cos(heading) * WayStep, outside ? Climb * WayStep : 0, MathF.Sin(heading) * WayStep);
                 heading += bend * WayStep;
-                outside |= !rooms.Any(r => r.Distance(p) < CavernVoxels.Rough + 0.1f);
+                outside = outside || !IsInside(rooms, p);
             }
             if (Mouth(points) is not { } end) continue;
             var way = points.Take(end + 1).ToArray();
@@ -163,6 +192,12 @@ public sealed class CavernPlacement(TerrainGenerator terrain, IReadOnlyList<Cave
             return way;
         }
         return null;
+    }
+
+    private static bool IsInside(CavernRoom[] rooms, Vector3 p)
+    {
+        foreach (var room in rooms) if (room.Distance(p) < CavernVoxels.Rough + 0.1f) return true;
+        return false;
     }
 
     private bool IsInRegion(Vector3 p, int regionX, int regionZ)
@@ -174,8 +209,11 @@ public sealed class CavernPlacement(TerrainGenerator terrain, IReadOnlyList<Cave
     }
 
     // Index of the first point in the open, or null when the sea or a gap below comes near the way before it.
-    private int? Mouth(List<Vector3> points)
+    // On a steep slope the ground may lie up to maxDrop blocks below the last step.
+    private int? Mouth(List<Vector3> points, float maxDrop = 0)
     {
+        // Most ways never leave the rock, which their middle alone tells.
+        if (!Solid(points).Contains(false)) return null;
         const float around = CavernSite.WayRadius + CavernSite.Shell + 1;
         const int perPoint = 7;
         var cells = new List<Vector3>(points.Count * perPoint);
@@ -199,18 +237,15 @@ public sealed class CavernPlacement(TerrainGenerator terrain, IReadOnlyList<Cave
                 for (int k = 0; k < perPoint; k++) if (!solid[c + k]) return null;
             }
             // Ground must stay under the feet, but nothing may be above the last step.
-            else if (!solid[c + 2]) return null;
-            else if (!solid[c] && !solid[c + 1]) return i;
+            else if (!solid[c + 2])
+                return !solid[c] && i > 0 && terrain.GroundAt(OnMap(points[i].X), OnMap(points[i].Z)) is var ground && ground > points[i].Y - maxDrop
+                    && ground > terrain.WaterAt(OnMap(points[i].X), OnMap(points[i].Z)) ? i - 1 : null;
+            else if (!solid[c] && !solid[c + 1])
+                return points[i].Y > terrain.WaterAt(OnMap(points[i].X), OnMap(points[i].Z)) ? i : null;
         }
         return null;
     }
 
-    private bool[] Solid(List<Vector3> cells)
-    {
-        if (cells.Count == 0) return [];
-        var (x, y, z, density) = (new float[cells.Count], new float[cells.Count], new float[cells.Count], new float[cells.Count]);
-        for (int i = 0; i < cells.Count; i++) (x[i], y[i], z[i]) = (MathF.Floor(cells[i].X), MathF.Floor(cells[i].Y), MathF.Floor(cells[i].Z));
-        terrain.SampleDensity(density, x, y, z);
-        return Array.ConvertAll(density, TerrainGenerator.IsSolid);
-    }
+    private bool[] Solid(List<Vector3> cells) =>
+        terrain.SampleSolid(cells.Count, i => (OnMap(cells[i].X), MathF.Floor(cells[i].Y), OnMap(cells[i].Z)));
 }

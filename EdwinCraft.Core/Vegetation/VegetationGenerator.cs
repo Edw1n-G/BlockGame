@@ -41,17 +41,24 @@ public sealed class VegetationGenerator
     private const int Step = 8, StepsPerCell = Coarse / Step;
 
     private readonly TerrainGenerator _terrain;
-    private readonly TreeSpecies[] _trees, _shrubs;
-    private readonly Func<int, int, BiomeMix> _biomeAt;
+    private readonly PlantChances _trees, _shrubs;
     private readonly int _seed;
+    // One per worker: a tile asks for the density at some 100,000 places.
+    private readonly ThreadLocal<Samples> _samples;
 
     public VegetationGenerator(TerrainGenerator terrain, IReadOnlyList<TreeSpecies> species)
     {
         _terrain = terrain;
-        _trees = species.Where(s => s.Layer == TreeLayer.Tree).ToArray();
-        _shrubs = species.Where(s => s.Layer == TreeLayer.Shrub).ToArray();
         _seed = terrain.Settings.Seed;
-        _biomeAt = (x, z) => Biomes.MixAt(terrain.Settings, x, z);
+        _samples = new(() => new(terrain));
+        (_trees, _shrubs) = (Chances(TreeLayer.Tree), Chances(TreeLayer.Shrub));
+
+        PlantChances Chances(TreeLayer layer)
+        {
+            var kinds = species.Where(s => s.Layer == layer).ToArray();
+            return terrain.Biomes.Climate is { } climate ? new PlanetFlora(climate.Atlas, kinds)
+                : new BiomeChances((x, z) => Biomes.MixAt(terrain.Settings, x, z), kinds);
+        }
     }
 
     /// <summary>Every plant of a tile, in a fixed order.</summary>
@@ -59,7 +66,7 @@ public sealed class VegetationGenerator
     {
         var plants = new List<GeneratedPlant>();
         int x0 = tile.X * Size, y0 = tile.Y * Size, z0 = tile.Z * Size;
-        int lowest = _terrain.LowestSoilY;
+        int lowest = _terrain.LowestPlantY;
         if (y0 + Size <= lowest) return plants;
 
         // Most tiles are all rock or all sky. The same test ends the search in the far terrain's octree.
@@ -109,13 +116,13 @@ public sealed class VegetationGenerator
         for (int cz = 0; cz < treeCells; cz++)
         for (int cx = 0; cx < treeCells; cx++)
             if (open[cz * CoarseCells / treeCells * CoarseCells + cx * CoarseCells / treeCells] != 0
-                && TreePlacement.InCell(_seed, x0 / TreePlacement.CellSize + cx, z0 / TreePlacement.CellSize + cz, _biomeAt, _trees) is { } tree
+                && TreePlacement.InCell(_seed, x0 / TreePlacement.CellSize + cx, z0 / TreePlacement.CellSize + cz, _trees) is { } tree
                 && _terrain.IsOnMap(tree.X, tree.Z))
                 candidates.Add(tree);
         for (int cz = 0; cz < shrubCells; cz++)
         for (int cx = 0; cx < shrubCells; cx++)
             if (open[cz * CoarseCells / shrubCells * CoarseCells + cx * CoarseCells / shrubCells] != 0
-                && TreePlacement.ShrubInCell(_seed, x0 / TreePlacement.ShrubCellSize + cx, z0 / TreePlacement.ShrubCellSize + cz, _biomeAt, _shrubs, _trees) is { } shrub
+                && TreePlacement.ShrubInCell(_seed, x0 / TreePlacement.ShrubCellSize + cx, z0 / TreePlacement.ShrubCellSize + cz, _shrubs, _trees) is { } shrub
                 && _terrain.IsOnMap(shrub.X, shrub.Z))
                 candidates.Add(shrub);
     }
@@ -123,7 +130,8 @@ public sealed class VegetationGenerator
     // Finds the ground blocks under the candidates. All density samples of a pass go to the noise in one batch.
     private void FindGround(List<TreeCandidate> candidates, uint[] open, int x0, int y0, int z0, int lowest, List<GeneratedPlant> plants)
     {
-        var samples = new Samples(_terrain);
+        var samples = _samples.Value!;
+        samples.Clear();
         for (int i = 0; i < candidates.Count; i++)
             foreach (int cell in OpenCells(open, candidates[i], x0, z0))
                 for (int s = 0; s <= StepsPerCell; s++) samples.Add(candidates[i], y0 + cell * Coarse + s * Step);
@@ -148,7 +156,8 @@ public sealed class VegetationGenerator
                 if (samples.Solid(k)) found[k] = (found[k].Candidate, found[k].Solid + half);
         }
 
-        found.RemoveAll(f => f.Solid < lowest);
+        found.RemoveAll(f => f.Solid < lowest || _terrain.IsShore(candidates[f.Candidate].X, f.Solid, candidates[f.Candidate].Z)
+            || f.Solid < _terrain.WaterAt(candidates[f.Candidate].X, candidates[f.Candidate].Z));
         samples.Clear();
         // The first blocks one by one, for low overhangs, then every fourth.
         const int near = 2, checks = near + Headroom / 4;
@@ -187,19 +196,29 @@ public sealed class VegetationGenerator
         }
     }
 
+    /// <summary>Asks whether there is rock at many places, a part at a time, and keeps only the answers.</summary>
     private sealed class Samples(TerrainGenerator terrain)
     {
-        private readonly List<float> _x = [], _y = [], _z = [];
-        private float[] _density = [];
+        private const int Part = 1024;
+        private readonly float[] _x = new float[Part], _y = new float[Part], _z = new float[Part], _density = new float[Part];
+        private readonly List<bool> _solid = [];
+        private int _waiting;
 
-        public void Clear() { _x.Clear(); _y.Clear(); _z.Clear(); }
-        public void Add(in TreeCandidate c, int y) { _x.Add(c.X); _y.Add(y); _z.Add(c.Z); }
-        public bool Solid(int i) => TerrainGenerator.IsSolid(_density[i]);
+        public void Clear() { _solid.Clear(); _waiting = 0; }
+        public void Add(in TreeCandidate c, int y)
+        {
+            if (_waiting == Part) Run();
+            (_x[_waiting], _y[_waiting], _z[_waiting]) = (c.X, y, c.Z);
+            _waiting++;
+        }
+        public bool Solid(int i) => _solid[i];
+
+        /// <summary>Answers what is still open. Call it after the last <see cref="Add"/>.</summary>
         public void Run()
         {
-            if (_density.Length < _x.Count) _density = new float[_x.Count];
-            terrain.SampleDensity(_density.AsSpan(0, _x.Count), System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_x),
-                System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_y), System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_z));
+            terrain.SampleDensity(_density.AsSpan(0, _waiting), _x.AsSpan(0, _waiting), _y.AsSpan(0, _waiting), _z.AsSpan(0, _waiting));
+            for (int i = 0; i < _waiting; i++) _solid.Add(TerrainGenerator.IsSolid(_density[i]));
+            _waiting = 0;
         }
     }
 }

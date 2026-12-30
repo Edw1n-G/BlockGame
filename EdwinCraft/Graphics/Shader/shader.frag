@@ -28,17 +28,17 @@ uniform float uDaylight;
 #include "light_grid.glsl"
 uniform ivec3 uCameraBlock;
 uniform vec3 uCameraFraction;
-// Texture layers of grass tops and leaves, tinted by region so large meadows and forests are not one flat green; -1 for none.
-uniform float uGrassLayer;
+// Texture layer of leaves, tinted by region like grass, so large forests are not one flat green; -1 for none.
 uniform float uLeavesLayer;
 // Wrap-around world period in blocks (0 = off): the foliage tint repeats with it, so it has no seam.
 uniform float uWrapPeriod;
+// Texture layer of the fluid (water) block; -1 for none.
+uniform float uFluidLayer;
 #ifdef FLUID_DITHER
-// Texture layer of the fluid (water) block. Fluid faces are drawn with a screen-door pattern
+// Fluid faces are drawn with a screen-door pattern
 // (every other pixel) so terrain below stays visible without sorting. A separate program because
 // discard disables early depth testing for everything it draws. The same program cuts out transparent texels of
 // see-through blocks (glass); with see-through water off, those texels show their colour instead.
-uniform float uFluidLayer;
 #endif
 
 // Moving textures: per entry (layer, scroll u, scroll v, wobble) from the block files' "scroll" and "wobble".
@@ -52,10 +52,9 @@ out vec4 outColor;
 #include "block_glow.glsl"
 #include "block_material.glsl"
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-
-// Lattice values repeat every `cells` cells when cells > 0.
-float cellHash(vec2 i, float cells) { return hash(cells > 0.0 ? mod(i, cells) : i); }
+#include "meadow.glsl"
+// How far blades stand on the grass, 0 without any.
+uniform float uGrassRadius;
 
 // Waves on moving fluids in world space, on top of the ripples of their texture: the slope along x and z.
 vec2 waveSlope(vec2 xz, float distance)
@@ -66,41 +65,36 @@ vec2 waveSlope(vec2 xz, float distance)
     return slope / (1.0 + 0.02 * distance);
 }
 
-float valueNoise(vec2 p, float cells)
-{
-    vec2 i = floor(p), f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(cellHash(i, cells), cellHash(i + vec2(1, 0), cells), f.x),
-               mix(cellHash(i + vec2(0, 1), cells), cellHash(i + vec2(1, 1), cells), f.x), f.y);
-}
+#include "water.glsl"
 
-// Noise with cells of about `size` blocks; on a wrap-around world the size is adjusted so a whole
-// number of cells fits the period.
-float tintNoise(vec2 xz, float size)
+// Between high blades the ground lies in the dark. Behind the last ones it takes on the look of a field.
+vec3 meadow(vec4 grass, vec2 xz, float distance)
 {
-    if (uWrapPeriod <= 0.0) return valueNoise(xz / size, 0.0);
-    float cells = max(1.0, floor(uWrapPeriod / size + 0.5));
-    return valueNoise(xz * (cells / uWrapPeriod), cells);
-}
-
-// Dry yellow-green to lush blue-green over a few hundred blocks, with smaller patches on top.
-vec3 foliageTint(vec2 xz)
-{
-    float n = tintNoise(xz, 160.0) * 0.7 + tintNoise(xz, 40.0) * 0.3;
-    return mix(vec3(1.10, 1.03, 0.75), vec3(0.80, 1.0, 0.90), smoothstep(0.2, 0.8, n));
+    // High blades hide more of it.
+    float lush = min(mix(grass.y, grass.z, lushness(xz)), 1.0);
+    float below = uGrassRadius > 0.0 ? 1.0 - smoothstep(0.35, 0.95, distance / uGrassRadius) : 0.0;
+    float tufts = mix(mix(0.78, 1.16, valueNoise(floor(xz * 4.0) / 4.0 * 1.7, 0.0)), 0.95, smoothstep(60.0, 200.0, distance));
+    return (grass.w > 0.0 ? grassTint(xz) : vec3(1.0)) * mix(1.0, mix(tufts, 0.45, below), lush * (1.0 - smoothstep(150.0, 500.0, distance)));
 }
 
 void main()
 {
 #ifdef FLUID_DITHER
-    if (abs(fragTexCoords.z - uFluidLayer) < 0.5 && ((int(gl_FragCoord.x) + int(gl_FragCoord.y)) & 1) == 0)
+    // Farther levels draw no ground under water, so there the sky would shine through.
+    // Towards them fewer and fewer pixels are left out, so that no edge shows where they begin.
+    const int order[16] = int[16](0, 8, 2, 8, 8, 4, 8, 6, 3, 8, 1, 8, 8, 7, 8, 5); // 8: always drawn
+    ivec2 pixel = ivec2(gl_FragCoord.xy) & 3;
+    int turn = order[pixel.y * 4 + pixel.x];
+    if (fragLevel == 0 && abs(fragTexCoords.z - uFluidLayer) < 0.5 && turn < 8 && float(turn) + 0.5 > 8.0 * smoothstep(24.0, 100.0, fragHorizontalDistance))
         discard;
 #endif
     // Derivatives outside any branch, so mip selection stays right when an animated layer or tiled far terrain wraps
     // its coordinates; smooth far terrain repeats the texture per cell, so distant slopes blend to the average colour.
     vec2 uvDx = dFdx(fragTexCoords.xy), uvDy = dFdy(fragTexCoords.xy);
     vec3 place = fragTexCoords;
+    vec2 worldDx = dFdx(fragWorld.xz), worldDy = dFdy(fragWorld.xz);
     int anim = -1;
+    vec2 current = vec2(0.0);
     for (int i = 0; i < uAnimCount; i++)
         if (abs(fragTexCoords.z - uAnim[i].x) < 0.5) anim = i;
     if (anim >= 0)
@@ -110,16 +104,28 @@ void main()
         // Ripples in world space, so neighbouring faces sway together without seams.
         uv += a.w * vec2(sin(6.2831853 * (fragWorld.z * 0.25 + fragWorld.y * 0.25 + uTime * 0.35)),
                          sin(6.2831853 * (fragWorld.x * 0.25 - fragWorld.y * 0.25 + uTime * 0.27)));
+        if (abs(fragTexCoords.z - uFluidLayer) < 0.5) current = currentAt(fragWorld.xz);
+        // Falling from one step of a river to the next.
+        if (abs(fragNormal.y) < 0.5) uv.y += 2.0 * min(length(current), 1.0) * uTime;
         place.xy = fract(uv);
     }
     else if (fragTiled > 0.5) place.xy = fract(place.xy);
+    bool flows = fragNormal.y > 0.5 && dot(current, current) > 0.0004;
     vec4 texColor = anim >= 0 || fragTiled > 0.5 ? textureGrad(uTexture, place, uvDx, uvDy) : texture(uTexture, place);
+    if (flows)
+    {
+        texColor = mix(textureGrad(uTexture, vec3(fract(fragWorld.xz - carriedBy(current, uTime, 0)), place.z), worldDx, worldDy),
+                       textureGrad(uTexture, vec3(fract(fragWorld.xz - carriedBy(current, uTime, 1)), place.z), worldDx, worldDy), secondCopy(uTime));
+        texColor.rgb = mix(texColor.rgb, vec3(0.85, 0.93, 1.0), 0.55 * foam(fragWorld.xz, current, uTime));
+    }
 #ifdef FLUID_DITHER
     // See-through blocks (glass) cut out their transparent texels; every other block texture is opaque.
     if (texColor.a < 0.5)
         discard;
 #endif
-    if (abs(fragTexCoords.z - uGrassLayer) < 0.5 || abs(fragTexCoords.z - uLeavesLayer) < 0.5)
+    for (int i = 0; i < 4; i++)
+        if (abs(fragTexCoords.z - uGrass[i].x) < 0.5) texColor.rgb *= meadow(uGrass[i], fragWorld.xz, fragHorizontalDistance);
+    if (abs(fragTexCoords.z - uLeavesLayer) < 0.5)
         texColor.rgb *= foliageTint(fragWorld.xz);
     float blockLight = clamp(fragBlockLight, 0.0, 1.0);
     vec3 relative = fragWorld - vec3(uCameraBlock) - uCameraFraction;
@@ -141,7 +147,8 @@ void main()
         material = materialOf(textureGrad(uBlockMaterial, place, uvDx, uvDy), fragNormal, distance);
         if (anim >= 0 && fragNormal.y > 0.5)
         {
-            vec2 slope = waveSlope(fragWorld.xz, distance);
+            vec2 slope = flows ? mix(waveSlope(fragWorld.xz - carriedBy(current, uTime, 0), distance), waveSlope(fragWorld.xz - carriedBy(current, uTime, 1), distance), secondCopy(uTime))
+                : waveSlope(fragWorld.xz, distance);
             material.normal = normalize(fragNormal - vec3(slope.x, 0.0, slope.y));
         }
         color *= bumpLight(material, fragNormal);

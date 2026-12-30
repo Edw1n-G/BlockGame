@@ -17,8 +17,6 @@ public sealed class Rain
     public const float FallSpeed = 22f;
     /// <summary>Snowflakes fall at this speed.</summary>
     public const float SnowFallSpeed = 3f;
-    /// <summary>World height above which it snows in every biome.</summary>
-    public const float SnowLine = TerrainGenerator.SnowLine;
     /// <summary>How fast snowflakes sway sideways, in blocks per second.</summary>
     public const float SnowSway = 0.7f;
 
@@ -39,17 +37,17 @@ public sealed class Rain
     private readonly Drop[] _drops = new Drop[MaxDrops];
     private readonly Splash[] _splashes = new Splash[MaxSplashes];
     private readonly Random _random;
-    private readonly Func<int, int, Biome>? _biomeAt;
+    private readonly Func<Vector3, PrecipitationKind> _kindAt;
     public int Count { get; private set; }
     public ReadOnlySpan<Drop> Drops => _drops.AsSpan(0, Count);
     public int SplashCount { get; private set; }
     public ReadOnlySpan<Splash> Splashes => _splashes.AsSpan(0, SplashCount);
 
-    /// <param name="biomeAt">Biome of a column; null means meadow everywhere (biomes off).</param>
-    public Rain(int seed = 1, Func<int, int, Biome>? biomeAt = null)
+    /// <param name="kindAt">What falls at a place; null means a meadow everywhere.</param>
+    public Rain(int seed = 1, Func<Vector3, PrecipitationKind>? kindAt = null)
     {
         _random = new Random(seed);
-        _biomeAt = biomeAt;
+        _kindAt = kindAt ?? (place => Precipitation.At(Biome.Meadow, place.Y));
     }
 
     /// <summary>Rain strength in [0, 1] after <paramref name="seconds"/> of play: dry, then a shower that fades in and out.</summary>
@@ -99,7 +97,7 @@ public sealed class Rain
                 camera.X + ((float)_random.NextDouble() * 2 - 1) * Radius,
                 camera.Y + SpawnHeight * (0.5f + 0.5f * (float)_random.NextDouble()),
                 camera.Z + ((float)_random.NextDouble() * 2 - 1) * Radius);
-            var kind = Precipitation.At(_biomeAt?.Invoke((int)MathF.Floor(p.X), (int)MathF.Floor(p.Z)) ?? Biome.Meadow, p.Y);
+            var kind = _kindAt(p);
             if (kind == PrecipitationKind.None || Stops(p)) continue;
             _drops[Count++] = new Drop(p, kind == PrecipitationKind.Snow);
         }

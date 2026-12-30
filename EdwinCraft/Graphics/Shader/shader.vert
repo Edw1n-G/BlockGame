@@ -196,7 +196,7 @@ void main()
     vec2 uv = quadUVs[corner];
     // Bits 12-14: a part of a slab or of stairs, which shows that part of the picture.
     uint box = (ao >> 12) & 7u;
-    if (box != 0u) { inCell = boxCorner(box, inCell); uv = boxUv(face, inCell); }
+    if (box != 0u) { inCell = boxCorner(box, inCell); uv = boxUv(box, face, inCell); }
     vec3 position = blockPosition + inCell;
     // A face belongs to the octant of its block (a boundary face to the block that emits it), so all six
     // vertices agree and the whole quad collapses to a point that rasterizes nothing.

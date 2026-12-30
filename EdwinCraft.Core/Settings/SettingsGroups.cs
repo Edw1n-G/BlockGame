@@ -16,6 +16,8 @@ public interface IWorldSettings
     string Worldtype { get; }
     int MapSize { get; }
     bool WrapWorld { get; }
+    /// <summary>Whether the world has a map of the whole planet; needs <see cref="WrapWorld"/> and the full size.</summary>
+    bool PlanetMap { get; }
     bool Trees { get; }
     bool NaturalTrees { get; }
     bool Caves { get; }

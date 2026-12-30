@@ -47,6 +47,13 @@ public sealed class BlockRules
     /// </summary>
     public bool FluidsFlow { get; set; } = true;
 
+    /// <summary>Between these heights blocks can be broken and placed; everywhere in a world without limits.</summary>
+    public int LowestY { get; set; } = int.MinValue;
+    public int HighestY { get; set; } = int.MaxValue;
+
+    /// <summary>Whether a block at this height can be broken at all, by whomever.</summary>
+    public bool CanBreak(int y) => y >= LowestY && y <= HighestY;
+
     private void Set(int x, int y, int z, ushort block)
     {
         _world.SetBlock(x, y, z, block);
@@ -62,7 +69,7 @@ public sealed class BlockRules
     public ushort Break(int x, int y, int z)
     {
         ushort broken = _world.GetBlockAt(x, y, z);
-        if (broken == 0) return 0;
+        if (broken == 0 || !CanBreak(y)) return 0;
         if (DoorAt(x, y, z) is { } door)
         {
             // Both halves go.
@@ -165,7 +172,7 @@ public sealed class BlockRules
     /// </summary>
     public (int X, int Y, int Z, ushort Block)? PlacementAt(in BlockResult hit, ushort block, Vector3 facing = default)
     {
-        if (!_registry.CanStand(block)) return null;
+        if (!_registry.CanStand(block) || hit.HitPosition.Y + Math.Max(0, hit.HitNormal.Y) > HighestY) return null;
         int x = hit.HitPosition.X, y = hit.HitPosition.Y, z = hit.HitPosition.Z;
         // With something on the stove already, holding on must not put the next piece on the floor before it.
         if (CooksOn(hit, block)) return Cooks(hit, block) ? (x, y + 1, z, block) : null;

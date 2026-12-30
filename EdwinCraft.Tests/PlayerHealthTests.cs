@@ -168,6 +168,18 @@ public class PlayerHealthTests
     }
 
     [Fact]
+    public void OnHardAFedPlayerHeals_AndAHungryOneDoesNot()
+    {
+        var health = new PlayerHealth { Hunger = true, Difficulty = EdwinCraft.Core.Settings.Difficulty.Hard };
+        health.Restore(10, 4);
+        Wait(health, 30);
+        Assert.Equal(10, health.Health);
+        health.Eat(10);
+        Wait(health, 31);
+        Assert.InRange(health.Health, 19, 20);
+    }
+
+    [Fact]
     public void WithoutHungerFoodStaysAndEatingHeals()
     {
         var health = new PlayerHealth();

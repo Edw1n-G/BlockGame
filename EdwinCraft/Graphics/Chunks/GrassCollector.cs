@@ -72,7 +72,7 @@ internal sealed unsafe class GrassCollector : IDisposable
     /// <param name="farIndices">Indices per block of the far draw; they follow those of the near one.</param>
     /// <param name="occlusion">Leaves out blocks whose grass this frame's terrain hides; null keeps them.</param>
     /// <returns>Whether there may be anything to draw.</returns>
-    internal bool Collect(ChunkProvider provider, in Frustum frustum, Vector3 camera, int grassLayer, float radius, float nearRadius, float margin, uint nearIndices, uint farIndices,
+    internal bool Collect(ChunkProvider provider, in Frustum frustum, Vector3 camera, ReadOnlySpan<Vector4> grass, float radius, float nearRadius, float margin, uint nearIndices, uint farIndices,
         ObjectOcclusion? occlusion)
     {
         foreach (var list in _jobs.Values) list.Clear();
@@ -104,7 +104,7 @@ internal sealed unsafe class GrassCollector : IDisposable
         _program.SetUniform("uPlanes", planes);
         _program.SetUniform("uCameraBlock", origin.X, origin.Y, origin.Z);
         _program.SetUniform("uCameraFraction", origin.Fraction);
-        _program.SetUniform("uGrassLayer", grassLayer);
+        _program.SetUniform("uGrass", grass);
         _program.SetUniform("uCapacity", Capacity);
         _program.SetUniform("uRadius", radius);
         _program.SetUniform("uNearRadius", nearRadius);

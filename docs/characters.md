@@ -208,6 +208,7 @@ Each NPC kind's `npc` block says where and when it appears; a kind without one s
 | --- | --- |
 | `weight` | Relative chance among the kinds that fit the spot and time (default 1). |
 | `biomes` | Biomes it spawns in: `meadow`, `forest`, `plains`, `desert`, `snowy`; empty or missing means all. With biomes off in the settings, every biome fits. |
+| `habitat` | On a planet instead of `biomes`: ranges as in docs/trees.md for `temperature`, `moisture`, `slope` and `trees` (how densely trees stand, as the chance per 8x8 blocks). The better a place suits it, the more often it appears. |
 | `time` | `any` (default), `day` or `night` (night is when the day-night light is mostly dark). |
 | `homeRadius` | How far it strolls from where it appeared, in blocks (default 10). |
 | `animal` | Animals have their own limit (ten around the player), so they never take the place of people (default false). |

@@ -130,8 +130,8 @@ public sealed class PlayerHealth
 
         if (Hunger) GetHungry(seconds);
 
-        // Regeneration.
-        if (Health < Max && (!Hunger || Food > HungryBelow) && SinceDamage >= RegenDelay && !IsDead && Difficulty != Difficulty.Hard)
+        // Regeneration. With hunger it costs food, which is the only way food heals, so it is there on hard, too.
+        if (Health < Max && (Hunger ? Food > HungryBelow : Difficulty != Difficulty.Hard) && SinceDamage >= RegenDelay && !IsDead)
         {
             _regenClock += seconds;
             while (_regenClock >= RegenInterval && Health < Max)

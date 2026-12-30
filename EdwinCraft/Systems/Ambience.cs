@@ -21,7 +21,7 @@ public sealed class Ambience : IGameFeature
     public static int Order => 240;
 
     public static IGameSystem? Create(GameWorld game) => SoundPlayer.TryCreate() is { } sound
-        ? new Ambience(sound, game.Settings, game.World, game.Registry, game.Player, game.Clock, game.BiomeAt) : null;
+        ? new Ambience(sound, game.Settings, game.World, game.Registry, game.Player, game.Clock, game.Weather, game.Biomes) : null;
 
     private readonly SoundPlayer _sound;
     private readonly GameSettings _settings;
@@ -29,7 +29,8 @@ public sealed class Ambience : IGameFeature
     private readonly BlockRegistry _registry;
     private readonly PlayerCharacter _player;
     private readonly WorldClock _clock;
-    private readonly Func<int, int, Biome>? _biomeAt;
+    private readonly LocalWeather _weather;
+    private readonly BiomeMap _biomes;
     private readonly Footsteps _footsteps = new();
     private readonly JumpSounds _jumps = new();
     private readonly Surroundings _surroundings = new();
@@ -38,17 +39,18 @@ public sealed class Ambience : IGameFeature
     private bool _paused;
     private float _seconds;
 
-    /// <param name="biomeAt">Biome of a column, which decides whether a shower is rain, snow or neither; null without biomes.</param>
-    public Ambience(SoundPlayer sound, GameSettings settings, World world, BlockRegistry registry, PlayerCharacter player, WorldClock clock,
-        Func<int, int, Biome>? biomeAt)
+    /// <param name="biomes">Decides whether a shower is rain, snow or neither.</param>
+    public Ambience(SoundPlayer sound, GameSettings settings, World world, BlockRegistry registry, PlayerCharacter player, WorldClock clock, LocalWeather weather,
+        BiomeMap biomes)
     {
-        _biomeAt = biomeAt;
+        _biomes = biomes;
         _sound = sound;
         _settings = settings;
         _world = world;
         _registry = registry;
         _player = player;
         _clock = clock;
+        _weather = weather;
         player.BlockBroken += (position, id) => { if (settings.Sound) sound.PlayBreak(position, registry.GetSoundMaterial(id)); };
         player.BlockPlaced += (position, _) => { if (settings.Sound) sound.PlayPlace(position); };
         player.BucketUsed += position => PlayEffect(position + new Vector3(0.5f), SoundLibrary.Bucket);
@@ -81,12 +83,12 @@ public sealed class Ambience : IGameFeature
         _sound.SetVolume(_settings.SoundVolume);
         bool on = _settings.Sound && !paused;
         float daylight = _clock.Daylight;
-        float rain = _clock.RainIntensity;
         var eye = viewer.Position;
+        float rain = _weather.RainAt(eye);
         _sound.SetCrickets(CricketLoudness(daylight, rain, on, eye.Y < TerrainGenerator.SeaLevel));
         _sound.SetWind(WindLoudness(rain, on, eye.Y < TerrainGenerator.SeaLevel));
-        _sound.SetBirds(BirdLoudness(daylight, rain, on, eye.Y < TerrainGenerator.SeaLevel || eye.Y > Rain.SnowLine));
-        _sound.SetRain(RainLoudness(rain, Precipitation.At(_biomeAt?.Invoke((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Z)) ?? Biome.Meadow, eye.Y), on,
+        _sound.SetBirds(BirdLoudness(daylight, rain, on, eye.Y < TerrainGenerator.SeaLevel || eye.Y > _biomes.SnowLineAt((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Z))));
+        _sound.SetRain(RainLoudness(rain, _biomes.PrecipitationAt(eye), on,
             _world.IsFluid((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z))));
         HearRoom(eye);
         if (!paused) _hums.Update(eye, _seconds, HumAt);

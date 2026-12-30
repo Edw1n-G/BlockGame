@@ -60,6 +60,13 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     public int Seed { get; set; } = 1;
     /// <summary>The built-in world graph (encoded FastNoise2 node tree).</summary>
     public const string DefaultWorldtype = "FQkECG8SgzoLAADIwwQCHAkM@BpkEJFgIECKabRDsLAAC8QRs@B/BAoGEOxROL4Yj8L1PRQCFgIXCQ0JC@BPBABAPhehQ/C3sULj8EAwrXozsEChwJLgAB@BCSUJCw@ACVEEI/C9T0YZmYmwCAC@BOAI@BKJAjNzMw+CQk@B+QhAfhes+GM3MTD8MEiQIzczMPgkJ@BMEIIAQ@ABDNzMy+G@BD8kAv8MAAvsUTg+DAsAAIA/DA==";
+    /// <summary>
+    /// The built-in graph of a world with a planet (<see cref="PlanetMap"/>), where the map makes the ground and the graph
+    /// only shapes steep rock: simplex noise in all three dimensions, from about -1 to 1.
+    /// </summary>
+    public const string PlanetWorldtype = "DQACAAAACGZmJkAJBgAAAAhCBAPNzMw+BA==";
+    /// <summary>The built-in graph for the kind of world that is chosen.</summary>
+    public string BuiltInWorldtype => PlanetMap ? PlanetWorldtype : DefaultWorldtype;
     public string Worldtype { get; set; } = DefaultWorldtype;
     /// <summary>
     /// Chunks from the origin to the border. The default makes a planet 16 km around, so the far side is just past the
@@ -81,6 +88,12 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
     /// the start (see <c>WorldWrap</c>). Off: the map ends at <see cref="MapSize"/> with empty space beyond.
     /// </summary>
     public bool WrapWorld { get; set; } = true;
+
+    /// <summary>
+    /// A new world gets a map of the whole planet, calculated before it starts (<see cref="Terrain.Planet.PlanetAtlas"/>).
+    /// The ground follows it. Off by default as long as climate, rivers and settlements do not.
+    /// </summary>
+    public bool PlanetMap { get; set; }
 
     /// <summary>Root folder for saved worlds; null disables saving (tests and benchmarks).</summary>
     public string? SaveDirectory { get; set; }
@@ -237,6 +250,7 @@ public class GameSettings : IWorldSettings, ISessionRules, IClientSettings
                 Worldtype = this.Worldtype,
                 MapSize = this.MapSize,
                 WrapWorld = this.WrapWorld,
+                PlanetMap = this.PlanetMap,
                 SaveDirectory = this.SaveDirectory,
                 PlayerName = this.PlayerName,
                 ServerAddress = this.ServerAddress,

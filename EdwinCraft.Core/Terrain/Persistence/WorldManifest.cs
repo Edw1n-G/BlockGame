@@ -25,6 +25,8 @@ public sealed record WorldManifest
     public int MapSize { get; init; }
     /// <summary>Planet world: crossing the border leads to the opposite side.</summary>
     public bool WrapWorld { get; init; }
+    /// <summary>Whether it has a map of the whole planet (planet.bin); false in worlds made before there were any.</summary>
+    public bool PlanetMap { get; init; }
     public bool Trees { get; init; }
     public bool Caves { get; init; }
     public bool Biomes { get; init; }
@@ -50,6 +52,7 @@ public sealed record WorldManifest
         Worldtype = settings.Worldtype,
         MapSize = settings.MapSize,
         WrapWorld = settings.WrapWorld,
+        PlanetMap = settings.PlanetMap,
         Trees = settings.Trees,
         Caves = settings.Caves,
         Biomes = settings.Biomes,
@@ -71,6 +74,7 @@ public sealed record WorldManifest
     {
         if (MapSize > 0) settings.SetMapSize(MapSize);
         settings.WrapWorld = WrapWorld;
+        settings.PlanetMap = PlanetMap;
         settings.Trees = Trees;
         settings.Caves = Caves;
         settings.Biomes = Biomes;

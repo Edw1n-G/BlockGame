@@ -1,0 +1,111 @@
+using System.Numerics;
+
+namespace EdwinCraft.Core.Terrain.Planet;
+
+/// <summary>
+/// The map of a whole planet, one point per 16 blocks: ground, water, climate, magic, and what people have built. Made once
+/// for a world by <see cref="PlanetBuilder"/> and kept in its folder (<see cref="PlanetFile"/>), so everything in the
+/// world can ask what lies far away. Cannot change, so every thread may read it.
+/// It holds local values, not biomes: what grows and lives at a place follows from what each species likes.
+/// </summary>
+public sealed class PlanetAtlas
+{
+    /// <summary>Water deeper than this in a hollow is a lake.</summary>
+    public const float LakeDepth = 1.5f;
+    /// <summary>From this <see cref="Discharge"/> on, water is a river.</summary>
+    public const float RiverDischarge = 45;
+    /// <summary>Where the clouds hang. The highest mountains stand above them.</summary>
+    public const float CloudHeight = 240;
+
+    private readonly float[] _height, _level, _temperature, _rain, _moisture, _magic, _discharge;
+    private readonly byte[] _down;
+
+    internal PlanetAtlas(PlanetGrid grid, int seed, PlanetFields fields, IReadOnlyList<PlanetPlace> places, IReadOnlyList<PlanetRoad> roads, int? start)
+    {
+        (Grid, Seed, Places, Roads, Start) = (grid, seed, places, roads, start);
+        (_height, _level, _temperature, _rain, _moisture, _magic, _discharge, _down) =
+            (fields.Height, fields.Level, fields.Temperature, fields.Rain, fields.Moisture, fields.Magic, fields.Discharge, fields.Down);
+        Islands = new PlanetIslands(this);
+    }
+
+    public PlanetGrid Grid { get; }
+    public int Seed { get; }
+    public IReadOnlyList<PlanetPlace> Places { get; }
+    public IReadOnlyList<PlanetRoad> Roads { get; }
+    /// <summary>The point where new players start; null on a planet without a village.</summary>
+    public int? Start { get; }
+
+    /// <summary>What floats above the ground.</summary>
+    internal PlanetIslands Islands { get; }
+
+    /// <summary>The ground at a block, below 0 under the sea.</summary>
+    public float Height(float x, float z) => Grid.Sample(_height, x, z);
+    /// <summary>Degrees Celsius at the ground.</summary>
+    public float Temperature(float x, float z) => Grid.Sample(_temperature, x, z);
+    /// <summary>Rain; 1 is about the mean over all land.</summary>
+    public float Rain(float x, float z) => Grid.Sample(_rain, x, z);
+    /// <summary>The water plants find: rain, and more beside rivers and lakes.</summary>
+    public float Moisture(float x, float z) => Grid.Sample(_moisture, x, z);
+    /// <summary>The magic in the ground, 0..1.</summary>
+    public float Magic(float x, float z) => Grid.Sample(_magic, x, z);
+
+    public float HeightAt(int point) => _height[point];
+    public float TemperatureAt(int point) => _temperature[point];
+    public float RainAt(int point) => _rain[point];
+    public float MoistureAt(int point) => _moisture[point];
+    public float MagicAt(int point) => _magic[point];
+    /// <summary>The surface of the water at a lake or river, and the ground elsewhere; 0 on the sea.</summary>
+    public float LevelAt(int point) => _level[point];
+    /// <summary>The water that runs through a point: 1 is the mean rain of 10,000 square blocks.</summary>
+    public float Discharge(int point) => _discharge[point];
+
+    public bool IsSea(int point) => _down[point] == PlanetFields.NoWay;
+    public bool IsLake(int point) => !IsSea(point) && _level[point] - _height[point] > LakeDepth;
+    public bool IsRiver(int point) => !IsSea(point) && _discharge[point] > RiverDischarge;
+
+    /// <summary>The neighbour the water of a point runs to; the point itself in the sea. Followed far enough, every way ends there.</summary>
+    public int Downstream(int point) => IsSea(point) ? point : Grid.Next(point, _down[point]);
+
+    /// <summary>The steepest slope from a point to a neighbour.</summary>
+    public float SlopeAt(int point) => SlopeOf(Grid, _height, point);
+
+    internal static float SlopeOf(PlanetGrid grid, float[] height, int point)
+    {
+        float steepest = 0, here = MathF.Max(0, height[point]);
+        for (int d = 0; d < 8; d++) steepest = MathF.Max(steepest, MathF.Abs(here - MathF.Max(0, height[grid.Next(point, d)])) / grid.Step(d));
+        return steepest;
+    }
+
+    /// <summary>
+    /// How the water of a lake or river moves at a point, in blocks per second along X and Z: towards the outlet of a lake,
+    /// down a river, slower where it is wide and deep. Zero on the sea and on land.
+    /// </summary>
+    public Vector2 Flow(int point)
+    {
+        bool lake = IsLake(point);
+        if (!lake && !IsRiver(point)) return Vector2.Zero;
+        // The way of a single point is one of eight directions; with the water around it, a smooth one.
+        var sum = Vector2.Zero;
+        for (int row = -2; row <= 2; row++)
+        for (int column = -2; column <= 2; column++)
+        {
+            int near = Grid.Offset(point, column, row);
+            if (!IsLake(near) && !IsRiver(near)) continue;
+            var (x, z) = Grid.Way(near, Downstream(near));
+            sum += Vector2.Normalize(new Vector2(x, z)) * MathF.Log2(2 + _discharge[near]) / (1 + column * column + row * row);
+        }
+        if (sum.LengthSquared() < 1e-6f) return Vector2.Zero;
+        int down = Downstream(point);
+        float speed = lake
+            ? 0.05f + 0.45f * MathF.Min(1, _discharge[point] / (60 * (_level[point] - _height[point])))
+            : Math.Clamp(0.6f + 6 * MathF.Sqrt(MathF.Max(0, _level[point] - _level[down]) / Grid.Distance(point, down)), 0.6f, 3);
+        return Vector2.Normalize(sum) * speed;
+    }
+}
+
+/// <summary>The values of all points while a planet is made, saved or read.</summary>
+internal sealed record PlanetFields(float[] Height, float[] Level, float[] Temperature, float[] Rain, float[] Moisture, float[] Magic, float[] Discharge, byte[] Down)
+{
+    /// <summary>In <see cref="Down"/>: the sea, which drains nowhere. Smaller numbers are directions of the grid.</summary>
+    public const byte NoWay = 8;
+}

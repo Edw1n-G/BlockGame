@@ -1,6 +1,8 @@
 // A sheep: grazes in flocks, also in the snow.
 {
-  "npc": { "weight": 3, "biomes": ["meadow", "plains", "snowy"], "animal": true, "herd": 6, "homeRadius": 12, "young": { "scale": 0.55, "head": 1.25 },
+  "npc": { "weight": 3, "biomes": ["meadow", "plains", "snowy"],
+    "habitat": { "temperature": [-6, 0, 17, 24], "moisture": [0.15, 0.3, 1.3, 2], "slope": 0.9, "trees": [0, 0, 0.25, 0.4] },
+    "animal": true, "herd": 6, "homeRadius": 12, "young": { "scale": 0.55, "head": 1.25 },
     // Some minutes after being fed it can be shorn.
     "product": { "block": "core:wool", "seconds": 200, "with": "core:shears", "count": 3 } },
   "body": { "width": 0.6, "height": 1.05, "front": 0.72, "back": 0.65 },

@@ -51,6 +51,8 @@ public sealed class GameWorld(IReadOnlyList<IGameSystem> systems)
     public required Renderer Renderer { get; init; }
     public required InputManager Input { get; init; }
     public required WorldClock Clock { get; init; }
+    /// <summary>The rain at every place.</summary>
+    public required LocalWeather Weather { get; init; }
     public required BlockParticles Particles { get; init; }
     public required CharacterCast Characters { get; init; }
     public required ChunkRequestor Chunks { get; init; }
@@ -60,6 +62,8 @@ public sealed class GameWorld(IReadOnlyList<IGameSystem> systems)
     public required Func<int, int, Biome>? BiomeAt { get; init; }
 
     public GameSettings Settings => Engine.Settings;
+    /// <summary>Which biome lies where, and what falls from its sky.</summary>
+    public BiomeMap Biomes => Engine.TerrainGenerator.Biomes;
     public BlockRegistry Registry => Engine.BlockRegistry;
     public World World => Engine.World;
     public BlockRules Rules => Engine.Rules;
@@ -67,7 +71,8 @@ public sealed class GameWorld(IReadOnlyList<IGameSystem> systems)
     public string? SaveFolder => Engine.ChunkStore?.Directory;
 
     public bool IsNight => DayCycle.Nightness(Clock.Daylight) > 0.5f;
-    public bool IsRaining => Clock.RainIntensity > 0.1f;
+    /// <summary>Whether it rains or snows where the player is.</summary>
+    public bool IsRaining => Weather.RainAt(Player.Camera.Position) > LocalWeather.Noticed;
     /// <summary>Whether the world on the screen is one tried out in the Node Editor, which must stay as it is and is not saved.</summary>
     public bool ShowsLiveTree => Find<NodeEditorSession>()?.LiveTreeApplied == true;
 

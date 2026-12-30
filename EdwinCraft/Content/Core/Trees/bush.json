@@ -32,5 +32,7 @@
   "fruitColor": [0.36, 0.32, 0.9],
   "fruitPieces": 4,
   // Chance per 4x4 block cell (shrubs keep 2.5 blocks from trees).
-  "biomes": { "meadow": 0.12, "forest": 0.16, "plains": 0.06, "snowy": 0.03, "tundra": 0.035, "autumn": 0.1, "blossom": 0.12, "swamp": 0.05, "jungle": 0.08 }
+  "biomes": { "meadow": 0.12, "forest": 0.16, "plains": 0.06, "snowy": 0.03, "tundra": 0.035, "autumn": 0.1, "blossom": 0.12, "swamp": 0.05, "jungle": 0.08 },
+  // On a planet: where it likes to grow, and the chance per 4x4 block cell at the best places (docs/trees.md, "Habitat").
+  "habitat": { "density": 0.16, "temperature": [-2, 3, 22, 28], "moisture": [0.35, 0.6, 2.5, 4], "slope": 0.9 }
 }

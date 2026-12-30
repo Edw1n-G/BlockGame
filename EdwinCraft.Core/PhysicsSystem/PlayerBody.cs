@@ -27,6 +27,7 @@ public sealed class PlayerBody
     private readonly Func<int, int, int, bool> _isSolid;
     private readonly Func<int, int, int, bool>? _isFluid;
     private readonly Func<int, int, int, BlockShape>? _shapeAt;
+    private readonly Func<Vector3, Vector2>? _current;
     private readonly float _halfWidth, _height;
 
     /// <summary>Whether the body's lower half is in fluid.</summary>
@@ -39,8 +40,9 @@ public sealed class PlayerBody
 
     /// <param name="isSolid">Returns whether the block cell blocks movement; treat unloaded cells as solid.</param>
     /// <param name="shapeAt">What shape the block in a solid cell has; every solid cell is whole when missing.</param>
+    /// <param name="current">What fluid carries the body with at a place, in blocks per second along X and Z.</param>
     public PlayerBody(Vector3 feetPosition, Func<int, int, int, bool> isSolid, Func<int, int, int, bool>? isFluid = null,
-        float halfWidth = HalfWidth, float height = Height, Func<int, int, int, BlockShape>? shapeAt = null)
+        float halfWidth = HalfWidth, float height = Height, Func<int, int, int, BlockShape>? shapeAt = null, Func<Vector3, Vector2>? current = null)
     {
         Position = feetPosition;
         _isSolid = isSolid;
@@ -48,6 +50,7 @@ public sealed class PlayerBody
         _halfWidth = halfWidth;
         _height = height;
         _shapeAt = shapeAt;
+        _current = current;
     }
 
     public Vector3 EyePosition => Position + new Vector3(0, EyeHeight, 0);
@@ -121,8 +124,11 @@ public sealed class PlayerBody
         float dt = Math.Clamp(seconds, 0, MaxStepSeconds);
         if (dt == 0) return;
         if (StepLag > 0) StepLag = Math.Max(0, StepLag - Math.Max(StepLag * StepLagRate, StepLagMinSpeed) * dt);
+        // A current alone lifts nobody onto the bank.
+        bool walks = horizontalVelocity != Vector2.Zero;
         if (InFluid)
         {
+            if (_current != null) horizontalVelocity += _current(Position);
             // Holding jump swims up (and out onto a shore); otherwise sink slowly.
             VerticalVelocity = jump ? SwimSpeed : Math.Max(VerticalVelocity - Gravity * dt, -SinkSpeed);
         }
@@ -146,7 +152,7 @@ public sealed class PlayerBody
         Offset(ref box, 0, dx);
         float dz = MoveAxis(box, 2, wantZ);
         if (guard && dz != 0 && !HasGroundBelow(Shifted(box, 2, dz))) dz = 0;
-        if (!guard && OnGround && (dx != wantX || dz != wantZ) && TryStepUp(start, wantX, wantZ, out var stepped)
+        if (!guard && walks && OnGround && (dx != wantX || dz != wantZ) && TryStepUp(start, wantX, wantZ, out var stepped)
             && MathF.Abs(stepped.X) + MathF.Abs(stepped.Z) > MathF.Abs(dx) + MathF.Abs(dz) + Epsilon)
         {
             Position += new Vector3(stepped.X, dy + stepped.Y, stepped.Z);

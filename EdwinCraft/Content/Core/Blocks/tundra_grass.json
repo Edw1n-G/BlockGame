@@ -11,6 +11,8 @@
     "isSolid": true,
     "isTransparent": false,
     "lightEmission": 0,
+    "slab": "Tundra Grass Slab",
+    "blades": [0.15, 0.5],
     "sound": "dirt"
   },
   "textures": {

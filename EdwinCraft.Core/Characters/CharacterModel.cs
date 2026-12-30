@@ -260,7 +260,7 @@ public sealed class CharacterModel
             ? t : throw new FormatException($"npc time must be any, day or night, not '{npc.Time}'");
         return new NpcTraits
         {
-            Weight = npc.Weight ?? 1, Biomes = biomes, Time = time,
+            Weight = npc.Weight ?? 1, Biomes = biomes, Habitat = npc.Habitat?.Checked(), Time = time,
             HomeRadius = npc.HomeRadius ?? NpcTraits.Default.HomeRadius, Voice = npc.Voice, Animal = npc.Animal ?? false, Resident = npc.Resident ?? false, Herd = npc.Herd ?? 1,
             Young = npc.Young == null ? null : YoungTraitsOf(npc.Young),
             Trades = [.. (npc.Trades ?? []).Select(Trade)],
@@ -408,6 +408,7 @@ public sealed class CharacterModel
     {
         public float? Weight { get; set; }
         public List<string>? Biomes { get; set; }
+        public Terrain.Planet.Habitat? Habitat { get; set; }
         public string? Time { get; set; }
         public float? HomeRadius { get; set; }
         public bool? Animal { get; set; }

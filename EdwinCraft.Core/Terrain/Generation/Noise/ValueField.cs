@@ -18,7 +18,7 @@ internal sealed class ValueField(float scaleX, float scaleY, float scaleZ, float
 
     public sealed class Buffers
     {
-        internal float[] Corners = [], Sheet = [], Line = [], WeightX = [];
+        internal float[] Near = [], Far = [], Sheet = [], Line = [], WeightX = [];
         internal int[] CellX = [], CellY = [];
         internal float[] WeightY = [];
     }
@@ -33,32 +33,30 @@ internal sealed class ValueField(float scaleX, float scaleY, float scaleZ, float
         if (b.CellY.Length < grid.SizeY) (b.CellY, b.WeightY) = (new int[grid.SizeY], new float[grid.SizeY]);
         for (int i = 0; i < sizeX; i++) (b.CellX[i], b.WeightX[i]) = Place(grid.X(i), scaleX);
         for (int i = 0; i < grid.SizeY; i++) (b.CellY[i], b.WeightY[i]) = Place(grid.Y(i), scaleY);
-        int firstX = b.CellX[0], firstY = b.CellY[0], firstZ = Place(grid.Z(0), scaleZ).Cell;
-        int cornersX = b.CellX[sizeX - 1] + 2 - firstX, cornersY = b.CellY[grid.SizeY - 1] + 2 - firstY, cornersZ = Place(grid.Z(grid.SizeZ - 1), scaleZ).Cell + 2 - firstZ;
+        int firstX = b.CellX[0], firstY = b.CellY[0];
+        int cornersX = b.CellX[sizeX - 1] + 2 - firstX, cornersY = b.CellY[grid.SizeY - 1] + 2 - firstY;
         for (int i = 0; i < sizeX; i++) b.CellX[i] -= firstX;
         // One more vector, so that reading the next corner stays inside.
         int width = cornersX + 7 & ~7, plane = width * cornersY;
-        if (b.Corners.Length < plane * cornersZ) b.Corners = new float[plane * cornersZ];
-        if (b.Sheet.Length < plane) b.Sheet = new float[plane];
+        if (b.Near.Length < plane) (b.Near, b.Far, b.Sheet) = (new float[plane], new float[plane], new float[plane]);
         if (b.Line.Length < width + 8) b.Line = new float[width + 8];
 
-        for (int k = 0, at = 0; k < cornersZ; k++)
-        for (int j = 0; j < cornersY; j++)
-        {
-            int yz = unchecked((firstY + j) * PrimeY ^ (firstZ + k) * PrimeZ ^ seed);
-            var x = (Vector256.Create(firstX) + Counting) * Vector256.Create(PrimeX);
-            for (int i = 0; i < width; i += 8, at += 8, x += Vector256.Create(unchecked(8 * PrimeX))) Store(CornerValue(x ^ Vector256.Create(yz)), b.Corners, at);
-        }
-
-        // Between corners the field stays between them; the last vector of a row may hold some that are not used.
-        var (low, high) = Extremes(b.Corners, 0, plane * cornersZ);
-        Vector256<float> ends = _range.Of(Vector256.Create(low, high, low, high, low, high, low, high));
+        float low = float.PositiveInfinity, high = float.NegativeInfinity;
+        // Which layers of corners Near and Far hold. Far levels skip most: keeping all would take megabytes there.
+        int nearZ = 0, farZ = 0;
+        bool any = false;
         bool few = cornersX <= 8;
         for (int iz = 0, row = 0; iz < grid.SizeZ; iz++)
         {
             var (cz, wz) = Place(grid.Z(iz), scaleZ);
-            int near = (cz - firstZ) * plane;
-            for (int i = 0; i < plane; i += 8) Store(Lerp(Load(b.Corners, near + i), Load(b.Corners, near + plane + i), Vector256.Create(wz)), b.Sheet, i);
+            if (!any || nearZ != cz)
+            {
+                if (any && farZ == cz) (b.Near, b.Far) = (b.Far, b.Near);
+                else Layer(b.Near, cz);
+                Layer(b.Far, cz + 1);
+                (nearZ, farZ, any) = (cz, cz + 1, true);
+            }
+            for (int i = 0; i < plane; i += 8) Store(Lerp(Load(b.Near, i), Load(b.Far, i), Vector256.Create(wz)), b.Sheet, i);
             for (int iy = 0; iy < grid.SizeY; iy++, row += sizeX)
             {
                 int before = (b.CellY[iy] - firstY) * width;
@@ -81,7 +79,21 @@ internal sealed class ValueField(float scaleX, float scaleY, float scaleZ, float
                 }
             }
         }
+        // Between corners the field stays between them; the last vector of a row may hold some that are not used.
+        Vector256<float> ends = _range.Of(Vector256.Create(low, high, low, high, low, high, low, high));
         return (Lowest(ends), Highest(ends));
+
+        void Layer(float[] corners, int cellZ)
+        {
+            for (int j = 0, at = 0; j < cornersY; j++)
+            {
+                int yz = unchecked((firstY + j) * PrimeY ^ cellZ * PrimeZ ^ seed);
+                var x = (Vector256.Create(firstX) + Counting) * Vector256.Create(PrimeX);
+                for (int i = 0; i < width; i += 8, at += 8, x += Vector256.Create(unchecked(8 * PrimeX))) Store(CornerValue(x ^ Vector256.Create(yz)), corners, at);
+            }
+            var (least, most) = Extremes(corners, 0, plane);
+            (low, high) = (MathF.Min(low, least), MathF.Max(high, most));
+        }
     }
 
     /// <summary>The field at any positions, given in whole vectors.</summary>
@@ -97,7 +109,8 @@ internal sealed class ValueField(float scaleX, float scaleY, float scaleZ, float
             var py = Load(y, i) * Vector256.Create(scaleY) * Vector256.Create(_frequency);
             var pz = Load(z, i) * Vector256.Create(scaleZ) * Vector256.Create(_frequency);
             Vector256<float> fx = Vector256.Floor(px), fy = Vector256.Floor(py), fz = Vector256.Floor(pz);
-            if (!Vector256.EqualsAll((fx ^ lastX) | (fy ^ lastY) | (fz ^ lastZ), Vector256<float>.Zero))
+            // As bits: cells 1 and -1 differ only in the sign, which as numbers would be a zero.
+            if (((fx ^ lastX) | (fy ^ lastY) | (fz ^ lastZ)).AsInt32() != Vector256<int>.Zero)
             {
                 (lastX, lastY, lastZ) = (fx, fy, fz);
                 var x0 = Vector256.ConvertToInt32Native(fx) * Vector256.Create(PrimeX);
@@ -114,7 +127,8 @@ internal sealed class ValueField(float scaleX, float scaleY, float scaleZ, float
                 c011 = CornerValue(x0 ^ yz11); c111 = CornerValue(x1 ^ yz11);
             }
             Vector256<float> wx = Hermite(px - fx), wy = Hermite(py - fy), wz = Hermite(pz - fz);
-            Store(_range.Of(Lerp(Lerp(Lerp(c000, c100, wx), Lerp(c010, c110, wx), wy), Lerp(Lerp(c001, c101, wx), Lerp(c011, c111, wx), wy), wz)), result, i);
+            // In the order of the grid, so that both round alike and a plant finds exactly the ground of the chunk.
+            Store(_range.Of(Lerp(Lerp(Lerp(c000, c001, wz), Lerp(c010, c011, wz), wy), Lerp(Lerp(c100, c101, wz), Lerp(c110, c111, wz), wy), wx)), result, i);
         }
     }
 

@@ -9,7 +9,7 @@ namespace EdwinCraft.Core.Societies;
 public sealed class SocietyFounding(PlanetAtlas atlas, SocietyRules rules)
 {
     // Roads further than this are not worth a caravan.
-    private const float LongestWay = 6000;
+    internal const float LongestWay = 6000;
     private const int MaxNeighbours = 8;
     // How far people go for wood and game, in points of the atlas to each side.
     private const int Reach = 12;
@@ -133,13 +133,7 @@ public sealed class SocietyFounding(PlanetAtlas atlas, SocietyRules rules)
     // The nearest places along the roads.
     private Neighbour[][] Neighbours(IReadOnlyList<PlanetPlace> places)
     {
-        var next = new Dictionary<int, HashSet<int>>();
-        foreach (var road in atlas.Roads)
-            for (int i = 1; i < road.Points.Length; i++)
-            {
-                Of(road.Points[i - 1]).Add(road.Points[i]);
-                Of(road.Points[i]).Add(road.Points[i - 1]);
-            }
+        var roads = new RoadNet(atlas);
         var placeAt = new Dictionary<int, int>();
         for (int i = 0; i < places.Count; i++) placeAt.TryAdd(places[i].Point, i);
         Neighbour[][] near = [.. places.Select((place, index) => From(place.Point, index))];
@@ -154,26 +148,13 @@ public sealed class SocietyFounding(PlanetAtlas atlas, SocietyRules rules)
         }
         return near;
 
-        HashSet<int> Of(int point) => next.TryGetValue(point, out var set) ? set : next[point] = [];
-
         Neighbour[] From(int start, int self)
         {
             var found = new List<Neighbour>();
-            var ways = new Dictionary<int, float> { [start] = 0 };
-            var open = new PriorityQueue<int, (float, int)>();
-            open.Enqueue(start, (0, start));
-            while (found.Count < MaxNeighbours && open.TryDequeue(out int point, out var at))
+            foreach (var (point, way, _) in roads.From(start, LongestWay))
             {
-                if (at.Item1 > ways[point]) continue;
-                if (placeAt.TryGetValue(point, out int place) && place != self) found.Add(new(place, at.Item1));
-                if (!next.TryGetValue(point, out var beside)) continue;
-                foreach (int to in beside)
-                {
-                    float way = at.Item1 + atlas.Grid.Distance(point, to);
-                    if (way > LongestWay || ways.TryGetValue(to, out float known) && known <= way) continue;
-                    ways[to] = way;
-                    open.Enqueue(to, (way, to));
-                }
+                if (placeAt.TryGetValue(point, out int place) && place != self) found.Add(new(place, way));
+                if (found.Count == MaxNeighbours) break;
             }
             return [.. found];
         }

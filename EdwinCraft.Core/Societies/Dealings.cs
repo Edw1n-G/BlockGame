@@ -28,7 +28,7 @@ public sealed class Dealings(SocietyRules rules, Trade trade)
     private const float Premium = 1.25f, FriendPremium = 0.4f;
     // A gift worth what everyone eats in a day makes a stranger known; an order is work done for them and counts more.
     private const float GiftEsteem = 0.25f, OrderEsteem = 0.35f;
-    private const float HitEsteem = 0.06f;
+    private const float HitEsteem = 0.06f, RobberyEsteem = 0.3f, CompanyEsteem = 0.08f;
     // For something they have none of, caravans offer many times its worth. A single player would get rich with that at once.
     private const float MostValued = 2.5f;
 
@@ -140,5 +140,34 @@ public sealed class Dealings(SocietyRules rules, Trade trade)
     public void Hurt(Settlement place)
     {
         lock (place.Gate) place.Esteem = MathF.Max(-1, place.Esteem - HitEsteem);
+    }
+
+    /// <summary>
+    /// The player takes a part of what a caravan carries. Returns how much of each good; null when it is no longer on this
+    /// way, as it has just arrived. Its home hears of it at once: a caravan that is late is asked about.
+    /// </summary>
+    /// <param name="to">The settlement the letter goes to.</param>
+    /// <param name="home">The one the caravan belongs to.</param>
+    public float[]? Rob(Letter letter, Settlement to, Settlement home, float part)
+    {
+        float[] taken = [.. letter.Cargo.Select(amount => amount * part)];
+        lock (to.Gate)
+        {
+            int at = to.Inbox.FindIndex(other => ReferenceEquals(other, letter));
+            if (at < 0) return null;
+            to.Inbox[at] = letter with { Cargo = [.. letter.Cargo.Zip(taken, (had, gone) => had - gone)] };
+        }
+        lock (home.Gate)
+        {
+            home.Esteem = MathF.Max(-1, home.Esteem - RobberyEsteem);
+            if (home.NeighbourAt(letter.Goal) is >= 0 and var goal) home.Tell(DeedKind.Robbed, goal);
+        }
+        return taken;
+    }
+
+    /// <summary>The player went a good part of the way with a caravan of this settlement.</summary>
+    public void Accompanied(Settlement home)
+    {
+        lock (home.Gate) home.Esteem += (1 - home.Esteem) * CompanyEsteem;
     }
 }

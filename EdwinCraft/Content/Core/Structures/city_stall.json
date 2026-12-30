@@ -1,0 +1,124 @@
+// A stall of the market under a striped awning. Written by tools/structures/build_city.py.
+{
+  "weight": 1,
+  "city": "stall",
+  "biomes": ["meadow", "plains", "forest"],
+  "foundation": "core:stone_bricks",
+  "blocks": {
+    "p": "core:tree_log",
+    "f": "core:wood_planks",
+    "c": "core:polished_stone",
+    "t": "core:chest",
+    "a": "core:awning",
+    "A": "core:awning_slab",
+    "y": "core:tree_log",
+    "j": "core:jug"
+  },
+  "variants": {
+    "autumn": {
+      "biomes": [
+        "autumn"
+      ],
+      "foundation": "core:stone_bricks",
+      "blocks": {}
+    },
+    "blossom": {
+      "biomes": [
+        "blossom"
+      ],
+      "foundation": "core:polished_stone",
+      "blocks": {
+        "p": "core:charred_planks"
+      }
+    },
+    "warm": {
+      "biomes": [
+        "swamp",
+        "jungle"
+      ],
+      "foundation": "core:mossy_stone_bricks",
+      "blocks": {
+        "c": "core:mossy_stone_bricks"
+      }
+    },
+    "dry": {
+      "biomes": [
+        "desert",
+        "savanna",
+        "badlands"
+      ],
+      "foundation": "core:sandstone",
+      "blocks": {
+        "p": "core:polished_stone"
+      }
+    },
+    "cold": {
+      "biomes": [
+        "snowy",
+        "tundra"
+      ],
+      "foundation": "core:stone_bricks",
+      "blocks": {
+        "c": "core:stone_bricks"
+      }
+    }
+  },
+  "loot": [
+    {
+      "block": "core:apple",
+      "count": 6,
+      "chance": 0.6
+    },
+    {
+      "block": "core:bread",
+      "count": 3,
+      "chance": 0.5
+    },
+    {
+      "block": "core:carrot",
+      "count": 6,
+      "chance": 0.5
+    },
+    {
+      "block": "core:berries",
+      "count": 6,
+      "chance": 0.5
+    },
+    {
+      "block": "core:egg",
+      "count": 3,
+      "chance": 0.3
+    },
+    {
+      "block": "core:fish",
+      "count": 2,
+      "chance": 0.3
+    }
+  ],
+  "layers": [
+    [
+      "ccccc",
+      "ccccc",
+      "ccccc",
+      "ccccc"
+    ],
+    [
+      "pfffp",
+      ".....",
+      ".....",
+      "py.tp"
+    ],
+    [
+      "pj..p",
+      ".....",
+      ".....",
+      "p...p"
+    ],
+    [
+      "AAAAA",
+      "aaaaa",
+      "aaaaa",
+      "aaaaa"
+    ]
+  ]
+}

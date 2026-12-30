@@ -318,7 +318,7 @@ public sealed class SettlementBuildingTests : IClassFixture<PlanetClimateTests.P
                 else Assert.True(chunks.TryPublishChunkData(touched[i], request, chunk));
             }
         }
-        var changes = new StructureChanges(chunks, _world.Registry, _world.Structures.PathBlock, block => _world.Registry.HasTag(block, "tag:dirt"));
+        var changes = new StructureChanges(chunks, _world.Registry, _world.Structures.PavingAt, block => _world.Registry.HasTag(block, "tag:dirt"));
         changes.Add(site, own.Path);
         for (int i = 0; i < 50; i++) changes.Tick(_ => true);
         Assert.True(changes.Waiting >= touched.Count);

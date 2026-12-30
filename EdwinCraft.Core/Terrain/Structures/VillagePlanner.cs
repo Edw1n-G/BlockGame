@@ -10,8 +10,31 @@ public sealed record StructureRegion(StructureSite[] Sites, Dictionary<(int X, i
 {
     public static readonly StructureRegion Empty = new([], new Dictionary<(int, int), int>());
 
+    /// <summary>What the paths are made of; 0 for the usual block of a path.</summary>
+    public ushort Paving { get; init; }
+
     /// <summary>The houses someone lives in. Several of them are a village and know where it meets.</summary>
     public IReadOnlyList<Residence> Residences { get; } = FindResidences(Sites);
+
+    // The lowest and highest path in each column of chunks. The streets of a city have thousands of blocks, and every chunk
+    // of the far levels asks for those below it.
+    private readonly (int Low, int High)[] _pathHeights = HeightsByChunk(Path);
+    private const int ChunksWide = StructurePlacement.RegionSize / 16;
+
+    private static (int Low, int High)[] HeightsByChunk(Dictionary<(int X, int Z), int> path)
+    {
+        if (path.Count == 0) return [];
+        var heights = new (int Low, int High)[ChunksWide * ChunksWide];
+        Array.Fill(heights, (int.MaxValue, int.MinValue));
+        foreach (var ((x, z), y) in path)
+        {
+            ref var here = ref heights[ChunkIndex(x >> 4, z >> 4)];
+            here = (Math.Min(here.Low, y), Math.Max(here.High, y));
+        }
+        return heights;
+    }
+
+    private static int ChunkIndex(int chunkX, int chunkZ) => (chunkX & (ChunksWide - 1)) * ChunksWide + (chunkZ & (ChunksWide - 1));
 
     private static IReadOnlyList<Residence> FindResidences(IReadOnlyList<StructureSite> sites)
     {
@@ -36,8 +59,21 @@ public sealed record StructureRegion(StructureSite[] Sites, Dictionary<(int X, i
     {
         foreach (var site in Sites)
             if (site.Meets(minX, minY, minZ, maxX, maxY, maxZ)) return true;
-        foreach (var ((x, z), y) in Path)
-            if (x >= minX && x <= maxX && z >= minZ && z <= maxZ && y >= minY && y <= maxY) return true;
+        if (_pathHeights.Length == 0) return false;
+        // Only the part of the box that lies in this region.
+        var (anyX, anyZ) = Path.Keys.First();
+        int regionX = anyX & -StructurePlacement.RegionSize, regionZ = anyZ & -StructurePlacement.RegionSize;
+        (minX, maxX) = (Math.Max(minX, regionX), Math.Min(maxX, regionX + StructurePlacement.RegionSize - 1));
+        (minZ, maxZ) = (Math.Max(minZ, regionZ), Math.Min(maxZ, regionZ + StructurePlacement.RegionSize - 1));
+        for (int cx = minX >> 4; cx <= maxX >> 4; cx++)
+        for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++)
+        {
+            var (low, high) = _pathHeights[ChunkIndex(cx, cz)];
+            if (minY > high || maxY < low) continue;
+            for (int x = Math.Max(minX, cx * 16); x <= Math.Min(maxX, cx * 16 + 15); x++)
+            for (int z = Math.Max(minZ, cz * 16); z <= Math.Min(maxZ, cz * 16 + 15); z++)
+                if (Path.TryGetValue((x, z), out int y) && y >= minY && y <= maxY) return true;
+        }
         return false;
     }
 }

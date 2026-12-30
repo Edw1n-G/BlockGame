@@ -17,6 +17,7 @@
   "furnace_lit": "core:furnace_lit",
   "sapling": "core:tree_sapling",
   "path": "core:path",
+  "street": "core:cobblestone",
   "bridge": "core:wood_planks",
   "sky_crystal": "core:teal_crystal",
   "field": "core:field",

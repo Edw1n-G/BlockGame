@@ -1,0 +1,78 @@
+// A street lamp. Written by tools/structures/build_city.py.
+{
+  "weight": 1,
+  "city": "lamp",
+  "biomes": ["meadow", "plains", "forest"],
+  "foundation": "core:stone_bricks",
+  "blocks": {
+    "s": "core:stone_bricks",
+    "p": "core:tree_log",
+    "L": "core:iron_lamp"
+  },
+  "variants": {
+    "autumn": {
+      "biomes": [
+        "autumn"
+      ],
+      "foundation": "core:stone_bricks",
+      "blocks": {}
+    },
+    "blossom": {
+      "biomes": [
+        "blossom"
+      ],
+      "foundation": "core:polished_stone",
+      "blocks": {
+        "s": "core:polished_stone",
+        "p": "core:charred_planks"
+      }
+    },
+    "warm": {
+      "biomes": [
+        "swamp",
+        "jungle"
+      ],
+      "foundation": "core:mossy_stone_bricks",
+      "blocks": {
+        "s": "core:mossy_stone_bricks"
+      }
+    },
+    "dry": {
+      "biomes": [
+        "desert",
+        "savanna",
+        "badlands"
+      ],
+      "foundation": "core:sandstone",
+      "blocks": {
+        "s": "core:sandstone",
+        "p": "core:polished_stone"
+      }
+    },
+    "cold": {
+      "biomes": [
+        "snowy",
+        "tundra"
+      ],
+      "foundation": "core:stone_bricks",
+      "blocks": {}
+    }
+  },
+  "layers": [
+    [
+      "s"
+    ],
+    [
+      "p"
+    ],
+    [
+      "p"
+    ],
+    [
+      "p"
+    ],
+    [
+      "L"
+    ]
+  ]
+}

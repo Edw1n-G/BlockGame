@@ -9,12 +9,10 @@ namespace EdwinCraft.Core.Terrain.Structures;
 /// already, loaded or saved; others are generated with them. A chunk that is just being generated is asked again later, and
 /// nothing changes while someone stands in the way. A few chunks per tick, so nobody feels a village growing. Tick only.
 /// </summary>
-/// <param name="path">Block of the paths; 0 for none.</param>
+/// <param name="pavingAt">Block of the paths in a column (<see cref="StructurePlacement.PavingAt"/>); 0 for none.</param>
 /// <param name="isSoil">What a path may be laid over.</param>
-public sealed class StructureChanges(ChunkProvider chunks, BlockRegistry registry, ushort path, Func<ushort, bool> isSoil)
+public sealed class StructureChanges(ChunkProvider chunks, BlockRegistry registry, Func<int, int, ushort> pavingAt, Func<ushort, bool> isSoil)
 {
-    private readonly ushort _halfPath = registry.SlabOf(path) is { } slab ? slab.Bottom : (ushort)0;
-
     private const int ChunksPerTick = 4, TriesPerTick = 32;
 
     private sealed record Work(ChunkCoord Chunk, StructureSite Site, (int X, int Y, int Z, bool IsGround)[] Path);
@@ -74,13 +72,14 @@ public sealed class StructureChanges(ChunkProvider chunks, BlockRegistry registr
     private bool Do(Work work) => chunks.Rewrite(work.Chunk, blocks =>
     {
         StructurePlacement.Place(work.Site, work.Chunk.X * 16, work.Chunk.Y * 16, work.Chunk.Z * 16, blocks);
-        if (path == 0) return;
         foreach (var (x, y, z, isGround) in work.Path)
         {
+            ushort path = pavingAt(x, z);
+            if (path == 0) continue;
             ref ushort ground = ref blocks[ChunkData.ToIndex(x & 15, y & 15, z & 15)];
             if (registry.SlabOf(ground) is { } slab)
             {
-                if (ground == slab.Bottom && isSoil(slab.Full)) ground = _halfPath;
+                if (ground == slab.Bottom && isSoil(slab.Full)) ground = registry.SlabOf(path) is { } half ? half.Bottom : (ushort)0;
             }
             else if (isGround && isSoil(ground)) ground = path;
         }

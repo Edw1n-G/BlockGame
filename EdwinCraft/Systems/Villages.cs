@@ -85,7 +85,7 @@ public sealed class Villages : IGameFeature
         if (buildings != null)
         {
             var ground = new ChunkForestTerrain(game.Engine.ChunkProvider, game.Registry);
-            _changes = new(game.Engine.ChunkProvider, game.Registry, game.Registry.GetRoleBlock(BlockRoles.Path), ground.IsSoil);
+            _changes = new(game.Engine.ChunkProvider, game.Registry, game.Engine.TerrainGenerator.Structures!.PavingAt, ground.IsSoil);
         }
         game.Input.SetActionBindings(Actions.ToggleVillages, () =>
         {

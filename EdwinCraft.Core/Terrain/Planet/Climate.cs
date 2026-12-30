@@ -9,9 +9,12 @@ internal sealed class Climate(int seed)
     /// <summary>Degrees lost per block of height.</summary>
     public const float Lapse = 0.05f;
     /// <summary>Land at least this warm with less rain than this is desert; 1 is the mean rain over all land.</summary>
-    public const float DesertWarmth = 19, DesertRain = 0.28f;
+    public const float DesertWarmth = PlanetClimate.DesertWarmth, DesertRain = PlanetClimate.DesertMoisture;
     /// <summary>Deserts may take this part of the land. Where the wind left more of it dry, all but the driest gets some more rain.</summary>
     public const float MostDesert = 0.14f;
+    // Far from the sea much land gets no rain at all. This slow noise, as rain, decides which of it stays desert.
+    private const float Stray = 0.15f;
+    private const int StrayLength = 5;
 
     // Wind and moisture change slowly, so a coarse grid does. The numbers below belong to its 64 blocks per point.
     private const int CoarseSize = 256;
@@ -41,7 +44,7 @@ internal sealed class Climate(int seed)
             temperature[p] = Temperature(grid, p, MathF.Max(0, height[p]));
             rain[p] = coarse.Between(rainThere, (grid.Column(p) + 0.5f) * perPoint - 0.5f, (grid.Row(p) + 0.5f) * perPoint - 0.5f);
         });
-        LimitDeserts(temperature, rain, sea);
+        LimitDeserts(grid, temperature, rain, sea);
         return (temperature, rain);
     }
 
@@ -119,8 +122,8 @@ internal sealed class Climate(int seed)
                 float warmth = Math.Clamp((temperature[p] + 12) / 38, 0.05f, 1);
                 float falls = arriving * (0.014f * belt + 0.0045f * climb) + MathF.Max(0, arriving - 0.25f - 1.1f * warmth) * 0.5f;
                 falls = MathF.Min(falls, arriving * 0.6f);
-                // The sea gives moisture, and so do plants: a third of the rain over land rises again.
-                to[p] = arriving - falls + water[p] * 0.05f * warmth * MathF.Max(0, 1.3f - arriving) + (1 - water[p]) * falls * 0.3f;
+                // The sea gives moisture, and so do plants: most of the rain over land rises again, or no place far inland would get any.
+                to[p] = arriving - falls + water[p] * 0.05f * warmth * MathF.Max(0, 1.3f - arriving) + (1 - water[p]) * falls * 0.7f;
                 if (counted) rain[p] += falls;
             });
             (moisture, next) = (next, moisture);
@@ -158,7 +161,7 @@ internal sealed class Climate(int seed)
         return values;
     }
 
-    private static void LimitDeserts(float[] temperature, float[] rain, bool[] sea)
+    private void LimitDeserts(PlanetGrid grid, float[] temperature, float[] rain, bool[] sea)
     {
         var dry = new List<float>();
         int land = 0;
@@ -166,13 +169,19 @@ internal sealed class Climate(int seed)
         {
             if (sea[p]) continue;
             land++;
-            if (temperature[p] > DesertWarmth && rain[p] < DesertRain) dry.Add(rain[p]);
+            if (temperature[p] > DesertWarmth && rain[p] < DesertRain) dry.Add(Wetness(p));
         }
         int allowed = (int)(land * MostDesert);
         if (dry.Count <= allowed) return;
         dry.Sort();
-        // The driest part stays as it is; from there on the land gets more, up to just enough for the first point beyond the limit.
-        float driest = dry[0], limit = dry[allowed], more = DesertRain + 0.02f - limit, range = MathF.Max(1e-4f, limit - driest);
-        for (int p = 0; p < rain.Length; p++) rain[p] += more * Math.Clamp((rain[p] - driest) / range, 0, 1);
+        // Nothing is given to the driest place and little to most of the desert, but just enough to the first place beyond the limit.
+        float driest = dry[0], range = MathF.Max(1e-6f, dry[allowed] - driest);
+        grid.ForEach(p =>
+        {
+            float part = Math.Clamp((Wetness(p) - driest) / range, 0, 1);
+            rain[p] = MathF.Max(rain[p], (DesertRain + 0.02f) * part * part * part);
+        });
+
+        float Wetness(int p) => rain[p] + Stray * PlanetNoise.Fractal(grid.Column(p) / (float)grid.Size, grid.Row(p) / (float)grid.Size, StrayLength, 4, seed + 730);
     }
 }

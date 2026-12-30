@@ -115,7 +115,8 @@ public class TerrainGenerator
         foreach (var surface in _surfaces)
             if (surface is not null)
                 foreach (ushort rock in surface.Layers.Append(surface.Under))
-                    if (!registry.Falls(rock)) _carvable[rock] = true; // Loose sand would hang over a tunnel.
+                    // Loose sand would hang over a tunnel, and holes in ground that is the same block on top would take the plants' footing.
+                    if (!registry.Falls(rock) && !surface.IsOnTop(rock)) _carvable[rock] = true;
         _halves = new ushort[registry.BlockCount];
         for (int id = 1; id < _halves.Length; id++)
             if (registry.SlabOf((ushort)id) is { } half) _halves[half.Full] = half.Bottom;

@@ -12,6 +12,8 @@ public sealed class VegetationLoader<T>(JobScheduler scheduler, JobPriority prio
     private readonly HashSet<VegetationTile> _pending = [];
     private ConcurrentQueue<(VegetationTile Tile, T? Result)> _done = new();
     private readonly Dictionary<VegetationTile, T> _results = [];
+    // The owner asks for all it needs again and again, so results only pile up where it has long gone past.
+    private const int MostResults = 128;
 
     /// <summary>Tiles that are waiting, being worked on, or done but not collected.</summary>
     public int Pending => _pending.Count;
@@ -42,6 +44,7 @@ public sealed class VegetationLoader<T>(JobScheduler scheduler, JobPriority prio
     {
         while (TryTake(out var finished, out var result)) _results[finished] = result;
         if (_results.Remove(tile, out var wanted)) return wanted;
+        if (_results.Count > MostResults) _results.Clear();
         Request(tile);
         return null;
     }

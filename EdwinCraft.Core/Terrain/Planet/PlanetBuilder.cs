@@ -72,7 +72,7 @@ public sealed class PlanetBuilder(int seed, int size = PlanetBuilder.DefaultSize
         cancel.ThrowIfCancellationRequested();
         var settlements = new Settlements(surface, seed);
         var places = settlements.Choose();
-        int? start = settlements.Start(places);
+        int? start = settlements.Start(places, moisture);
         Report(PlanetStage.Places, PlacesDone, null);
         var roads = new Roads(surface);
         var ways = roads.Connect(places, cancel);

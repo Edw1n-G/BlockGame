@@ -9,7 +9,7 @@ public sealed class Tree
 {
     internal Tree(int id, int x, int y, int z, TreeSpecies species, uint seed, float maturity)
     {
-        Id = id; X = x; Y = y; Z = z; Species = species; Seed = seed; Maturity = maturity;
+        Id = id; X = x; Y = y; Z = z; Species = species; Seed = seed; Maturity = StartMaturity = maturity;
     }
 
     /// <summary>Unique in this session (not saved).</summary>
@@ -21,6 +21,8 @@ public sealed class Tree
     public TreeSpecies Species { get; }
     public uint Seed { get; }
     public float Maturity { get; internal set; }
+    /// <summary>How grown it was when it came into this forest.</summary>
+    internal float StartMaturity { get; }
     /// <summary>Keys of branches cut off (see <see cref="TreeBranch.Key"/>).</summary>
     public HashSet<uint> Removed { get; } = [];
     /// <summary>When it was planted, on the forest's clock; null for trees that grow only near the player.</summary>
@@ -129,8 +131,9 @@ public readonly record struct ForestRegion(int X, int Layer, int Z);
 /// (<see cref="VegetationGenerator"/>) once; from then on its trees live here, grouped in <see cref="ForestRegion"/>s:
 /// those near the player grow on the simulation tick, from sapling to full grown in their species'
 /// <see cref="TreeSpecies.GrowMinutes"/>, and fall over when the block under them is removed. Cutting a branch
-/// removes it and everything on it; cutting the trunk fells the tree. A felled tree stays felled after saving
-/// (<see cref="ForestStore"/>), because its tile is not planted again. Main thread only.
+/// removes it and everything on it; cutting the trunk fells the tree. A tile nobody changed is
+/// forgotten when the player is far away, and planted again when they come back. A felled tree stays felled, also after
+/// saving (<see cref="ForestStore"/>), because its tile is not planted again. Main thread only.
 /// </summary>
 public sealed class Forest
 {
@@ -152,9 +155,13 @@ public sealed class Forest
 
     private readonly Dictionary<ForestRegion, Region> _regions = new();
     private readonly HashSet<VegetationTile> _planted = new();
+    // Tiles that are no longer as the generator makes them, and so never forgotten.
+    private readonly HashSet<VegetationTile> _kept = new();
     // Regions within the radius of the last update, nearest first; rebuilt when the player or the set of regions changes.
     private readonly List<Region> _active = [];
-    private (ForestRegion Home, float Radius, float Height, int Regions) _activeFor;
+    private (ForestRegion Home, float Radius, float Height, int Changes) _activeFor;
+    // Counts regions that came or went.
+    private int _regionChanges;
     private readonly Func<VegetationTile, IReadOnlyList<GeneratedPlant>?>? _plants;
     private readonly Dictionary<(int X, int Y, int Z), int> _trunkCells = new();
     private readonly IForestTerrain _terrain;
@@ -270,6 +277,7 @@ public sealed class Forest
         if (checkGround) _sinceGroundCheck = 0;
         RetryPlants(seconds);
         PlantAround(cx, cy, cz, (int)radius, (int)height);
+        if (checkGround) ForgetFar(cx, cy, cz, (int)radius, (int)height);
         RefreshActive(RegionOf(cx, cy, cz), radius, height);
         foreach (var region in _active)
         {
@@ -302,6 +310,39 @@ public sealed class Forest
         }
     }
 
+    /// <summary>Tiles this many blocks beyond the planted ones are forgotten, so that nobody at the edge plants them over and over.</summary>
+    private const int ForgetMargin = VegetationTile.Size / 2;
+    /// <summary>Growth that may be lost: about three minutes beside a sapling that needs half an hour. Where players stay longer the trees are kept.</summary>
+    private const float ForgottenGrowth = 0.1f;
+
+    // Without this the trees of everywhere a player has been would fill the memory and the saved file. The generator
+    // makes the same ones again, so only tiles somebody changed stay.
+    private void ForgetFar(int cx, int cy, int cz, int radius, int height)
+    {
+        if (_plants is null) return;
+        const int size = VegetationTile.Size, regions = size / RegionSize, layers = size / LayerHeight;
+        foreach (var tile in _planted)
+        {
+            if (_kept.Contains(tile)) continue;
+            if (Beyond(tile.X, cx) <= radius + ForgetMargin && Beyond(tile.Z, cz) <= radius + ForgetMargin
+                && Math.Max(tile.Y * size - cy, cy - (tile.Y + 1) * size) <= height + ForgetMargin) continue;
+            _planted.Remove(tile);
+            for (int x = 0; x < regions; x++)
+            for (int z = 0; z < regions; z++)
+            for (int l = 0; l < layers; l++)
+            {
+                if (!_regions.Remove(new(tile.X * regions + x, tile.Y * layers + l, tile.Z * regions + z), out var region)) continue;
+                RemoveTrunkCells(region);
+                _regionChanges++;
+            }
+        }
+
+        // Blocks between a tile and the player along one axis, around the world where it wraps.
+        static int Beyond(int tile, int at) => Math.Abs(WorldWrap.Block(tile * size + size / 2 - at)) - size / 2;
+    }
+
+    private void Keep(Tree tree) => _kept.Add(VegetationTile.Of(tree.X, tree.Y - 1, tree.Z));
+
     private void Place(in GeneratedPlant p)
     {
         // A sapling set there before the tile was planted, or a tree of a world saved before tiles existed.
@@ -312,7 +353,7 @@ public sealed class Forest
 
     private void RefreshActive(ForestRegion home, float radius, float height)
     {
-        var now = (home, radius, height, _regions.Count);
+        var now = (home, radius, height, _regionChanges);
         if (_activeFor == now) return;
         _activeFor = now;
         _active.Clear();
@@ -332,13 +373,21 @@ public sealed class Forest
     {
         if (_pendingCuts.Remove((tree.X, tree.Y, tree.Z), out var cuts))
         {
+            Keep(tree);
             if (cuts.Contains(0)) return; // Felled elsewhere before this world placed it.
             foreach (uint key in cuts) tree.Removed.Add(key);
         }
         if (_pendingPicks.Remove((tree.X, tree.Y, tree.Z), out var picks))
+        {
+            Keep(tree);
             foreach (uint fruit in picks) tree.Picked[fruit] = _clock + RegrowSeconds;
+        }
         var place = RegionOf(tree.X, tree.Y, tree.Z);
-        if (!_regions.TryGetValue(place, out var region)) _regions[place] = region = new Region(place);
+        if (!_regions.TryGetValue(place, out var region))
+        {
+            _regions[place] = region = new Region(place);
+            _regionChanges++;
+        }
         region.Trees.Add(tree);
         Changed(region);
     }
@@ -381,6 +430,7 @@ public sealed class Forest
             return null;
         }
         var region = RegionOfTree(tree);
+        Keep(tree);
         if (branchKey == 0)
         {
             region?.Trees.Remove(tree);
@@ -400,6 +450,7 @@ public sealed class Forest
     public bool Pick(Tree tree, uint fruit)
     {
         if (!tree.Picked.TryAdd(fruit, _clock + RegrowSeconds)) return false;
+        Keep(tree);
         FruitChanged(tree);
         return true;
     }
@@ -506,6 +557,7 @@ public sealed class Forest
                 ? TreeGrowth.MaturityAfter(tree.Species, _clock - planted)
                 : Math.Min(TreeGrowth.MaxMaturity, tree.Maturity + rate);
             if (Tree.Step(tree.Maturity) != before) changed = true;
+            if (tree.Maturity - tree.StartMaturity > ForgottenGrowth) Keep(tree);
         }
         if (changed) Changed(region, growthOnly: true);
     }
@@ -524,7 +576,11 @@ public sealed class Forest
                 {
                     region.Trees.RemoveAt(i);
                     Changed(region);
-                    if (tree.Grounded) TreeToppled?.Invoke(tree);
+                    if (tree.Grounded)
+                    {
+                        Keep(tree);
+                        TreeToppled?.Invoke(tree);
+                    }
                     continue;
                 }
                 tree.Grounded = true;
@@ -542,11 +598,16 @@ public sealed class Forest
         }
     }
 
-    private void RefreshTrunkCells(Region region)
+    private void RemoveTrunkCells(Region region)
     {
         foreach (var cell in region.TrunkCells)
             if (_trunkCells.TryGetValue(cell, out int count)) { if (count <= 1) _trunkCells.Remove(cell); else _trunkCells[cell] = count - 1; }
         region.TrunkCells.Clear();
+    }
+
+    private void RefreshTrunkCells(Region region)
+    {
+        RemoveTrunkCells(region);
         foreach (var tree in region.Trees)
         {
             var seen = new HashSet<(int, int, int)>();
@@ -615,6 +676,7 @@ public sealed class Forest
         if (hit.Branch < 0 || hit.Branch >= skeleton.Branches.Count) return default;
         var (volume, leaves, fruits) = skeleton.Subtree(hit.Branch);
         var region = RegionOfTree(tree);
+        Keep(tree);
         if (hit.Branch == 0)
         {
             region?.Trees.Remove(tree);
@@ -654,7 +716,9 @@ public sealed class Forest
         if (TreePlacement.Planted(_biomeAt(x, z), _trees, x, y, z, roll, maturity) is not { } p) return false;
         foreach (var nearby in Nearby(x, y, z, 1)) return false;
         _pendingCuts.Remove((WorldWrap.Block(x), y, WorldWrap.Block(z))); // A new tree, not the one cut there before.
-        AddTree(new Tree(_nextId++, p.X, p.Y, p.Z, p.Species, p.Seed, p.Maturity) { Grounded = true, PlantedAt = Shared ? _clock : null });
+        var tree = new Tree(_nextId++, p.X, p.Y, p.Z, p.Species, p.Seed, p.Maturity) { Grounded = true, PlantedAt = Shared ? _clock : null };
+        Keep(tree);
+        AddTree(tree);
         return true;
     }
 
@@ -679,6 +743,8 @@ public sealed class Forest
     {
         _regions.Clear();
         _planted.Clear();
+        _kept.Clear();
+        _regionChanges++;
         _oldDecided.Clear();
         _trunkCells.Clear();
         _active.Clear();
@@ -704,7 +770,10 @@ public sealed class Forest
             foreach (uint key in t.Removed) tree.Removed.Add(key);
             foreach (var (fruit, seconds) in t.Picked) tree.Picked[fruit] = _clock + seconds;
             AddTree(tree);
+            Keep(tree);
         }
+        // The file does not say what somebody changed.
+        _kept.UnionWith(_planted);
     }
 
     // Placement cells decided by saves from before vegetation tiles, one bit per cell of a 16×16 column: 2×2 tree cells,

@@ -5,7 +5,7 @@
     "tag:loose",
     "tag:mineable_shovel",
     "tag:earth",
-    "tag:not_on_starting_hotbar"
+    "tag:not_on_starting_hotbar", "tag:loose"
   ],
   "properties": {
     "hardness": 0.6,

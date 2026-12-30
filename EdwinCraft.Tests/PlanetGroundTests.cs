@@ -39,8 +39,12 @@ public sealed class PlanetGroundTests : IClassFixture<PlanetGroundTests.Planet>,
     }
 
     private IEnumerable<int> Points => Enumerable.Range(0, _atlas.Grid.Count);
-    // Steep in the middle and all around.
-    private int Steep => Points.MaxBy(p => Enumerable.Range(0, 8).Min(d => _atlas.SlopeAt(_atlas.Grid.Next(p, d))));
+    // Steep in the middle and all around, but not a pit or peak, which the ground between the points of the map rounds off.
+    // Kept, because the ground itself moves with the graph.
+    private int[] SteepPlaces => _steep ??= Points.Where(p => _atlas.HeightAt(p) > 40).OrderByDescending(p => Enumerable.Range(0, 8).Min(d => _atlas.SlopeAt(_atlas.Grid.Next(p, d))))
+        .Where(p => _atlas.Grid.Block(p) is var (x, z) && MathF.Abs(Generator.GroundAt(x, z) - _atlas.HeightAt(p)) < 12).Take(6).ToArray();
+    private int[]? _steep;
+    private int Steep => SteepPlaces[0];
     private int Flat => Points.First(p => !_atlas.IsSea(p) && _atlas.HeightAt(p) > 20 && _atlas.SlopeAt(p) < 0.05f);
 
     private float[] Cube(int point, int step = 1, int size = 32, int shift = 0)
@@ -121,17 +125,22 @@ public sealed class PlanetGroundTests : IClassFixture<PlanetGroundTests.Planet>,
     [Fact]
     public void HalfStepsOnRockAskForNoJump()
     {
-        var (x, z) = _atlas.Grid.Block(Steep);
         const int size = 48;
-        var heights = Walked((x & -16) - 16, (z & -16) - 16, size, out int halves);
-        Assert.True(halves > 0);
-        // Nobody walks up more than one block at once.
-        int tooHigh = 0;
-        for (int i = 1; i < size; i++)
-        for (int j = 1; j < size; j++)
-            foreach (float? before in new[] { heights[i - 1, j], heights[i, j - 1] })
-                if (MathF.Abs((heights[i, j] - before) ?? 0) == 1.5f) tooHigh++;
-        Assert.InRange(tooHigh, 0, halves / 2);
+        int tooHigh = 0, laid = 0;
+        // A single place may be a stair of ledges, so several count together.
+        foreach (int point in SteepPlaces)
+        {
+            var (x, z) = _atlas.Grid.Block(point);
+            var heights = Walked((x & -16) - 16, (z & -16) - 16, size, out int halves);
+            laid += halves;
+            // Nobody walks up more than one block at once.
+            for (int i = 1; i < size; i++)
+            for (int j = 1; j < size; j++)
+                foreach (float? before in new[] { heights[i - 1, j], heights[i, j - 1] })
+                    if (MathF.Abs((heights[i, j] - before) ?? 0) == 1.5f) tooHigh++;
+        }
+        Assert.True(laid > 0);
+        Assert.InRange(tooHigh, 0, laid / 3);
     }
 
     [Fact]
@@ -172,7 +181,7 @@ public sealed class PlanetGroundTests : IClassFixture<PlanetGroundTests.Planet>,
     [Fact]
     public void SteepRockHangsOver_AndFlatLandDoesNot()
     {
-        Assert.True(Undersides(Cube(Steep, size: 64)) > 20);
+        Assert.True(SteepPlaces.Sum(p => Undersides(Cube(p, size: 64))) > 120);
         Assert.Equal(0, Undersides(Cube(Flat, size: 64)));
 
         static int Undersides(float[] field) =>

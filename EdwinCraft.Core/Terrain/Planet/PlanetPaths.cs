@@ -98,8 +98,6 @@ internal sealed class PlanetPaths
     /// <summary>Changes the height of the ground at a column and how much rock may move it, and tells whether the column is paved.</summary>
     public bool Shape(float x, float z, ref float height, ref float rock)
     {
-        // Not into the sea.
-        if (height < 1) return false;
         float nearest = float.MaxValue, level = 0;
         bool paved = false;
         foreach (int i in _strips.Near(x, z))

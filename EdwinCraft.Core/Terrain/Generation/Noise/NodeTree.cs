@@ -10,7 +10,7 @@ internal sealed class NodeTree
     public enum Kind : byte
     {
         Gradient = 4, Simplex = 6, Perlin = 8, Value = 9, CellularDistance = 11, CellularLookup = 12, FractalFBm = 13,
-        Subtract = 22, Multiply = 23, MinSmooth = 28, DomainAxisScale = 36, SeedOffset = 37, DomainRotatePlane = 46
+        Add = 21, Subtract = 22, Multiply = 23, MinSmooth = 28, DomainAxisScale = 36, SeedOffset = 37, DomainRotatePlane = 46
     }
 
     /// <summary>An input that takes a number or another node.</summary>

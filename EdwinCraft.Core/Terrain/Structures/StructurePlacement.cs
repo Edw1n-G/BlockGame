@@ -282,11 +282,7 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
         int fill = site.Foundation, cut = MaxCut + site.Structure.Definition.Slope, span = fill + cut + 2;
         int low = ground - fill, side = size + 2 * Yard;
         if (!MayFit(site, low, low + span - 1)) return null;
-        var cells = new (int, int, int)[side * side * span];
-        for (int x = 0, i = 0; x < side; x++)
-        for (int z = 0; z < side; z++)
-        for (int k = 0; k < span; k++) cells[i++] = (site.X + x - Yard, low + k, site.Z + z - Yard);
-        var solid = Solid(cells);
+        var solid = SolidBox(site.X - Yard, low, site.Z - Yard, side, span, side);
         int? Height(int x, int z) // Counted from the site's corner; null when it lies outside the span.
         {
             int column = ((x + Yard) * side + z + Yard) * span;
@@ -366,14 +362,9 @@ public sealed class StructurePlacement(TerrainGenerator terrain, IReadOnlyList<S
         return !Solid([.. below]).Contains(false);
     }
 
-    internal bool[] Solid((int X, int Y, int Z)[] cells)
-    {
-        var x = new float[cells.Length];
-        var y = new float[cells.Length];
-        var z = new float[cells.Length];
-        for (int i = 0; i < cells.Length; i++) (x[i], y[i], z[i]) = (cells[i].X, cells[i].Y, cells[i].Z);
-        var density = new float[cells.Length];
-        terrain.SampleDensity(density, x, y, z);
-        return Array.ConvertAll(density, TerrainGenerator.IsSolid);
-    }
+    private bool[] Solid((int X, int Y, int Z)[] cells) => terrain.SampleSolid(cells.Length, i => cells[i]);
+
+    /// <summary>Whether the blocks of a box are rock, column by column along Z and then X, each from below.</summary>
+    internal bool[] SolidBox(int x, int y, int z, int sizeX, int sizeY, int sizeZ) =>
+        terrain.SampleSolid(sizeX * sizeY * sizeZ, i => (x + i / (sizeY * sizeZ), y + i % sizeY, z + i / sizeY % sizeZ));
 }

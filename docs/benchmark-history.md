@@ -683,3 +683,71 @@ build, 2 to 4 runs each; runs swing by up to 20 %. No Tier C gate.
 On the ground most of the work is in the surface, which is needed; the hidden chunks are the cheap ones. Four more places on
 the ground load 77 to 89 % of the chunks. The flood takes about 60 ms on one core each time the player enters another chunk,
 which is what flight costs more. At three views the loaded scene looks the same as before, pixel by pixel.
+
+## 2026-12-28: Own noise for the new default graph, cheaper plants
+
+The recording of a flight on the PC (RTX 5070 Ti, `bbc3acb`) showed chunks computed by FastNoise2 again, since `TerrainNoise`
+did not know the new default graph, and two thirds of all memory requests in the search for places of plants. Its 28 % for
+`VisibleChunkLoader.Update` were waiting, which the flame graphs no longer count. Base `bbc3acb`. Cloud container (4 shared
+cores), no graphics unless noted; runs swing by 20 %, old and new alternately. No Tier C gate.
+
+| | Before | After |
+|---|---:|---:|
+| Default view at (40, 230, -40), seed 1, loaded after (s), median of 4 | 11.6 | 7.7 |
+| CPU time for it (s), median | 42.5 | 27.2 |
+| .NET allocations for it (MB) | 1,294 | 718 |
+| Chunks generated for it | 95,591 | 75,711 |
+| Generating one chunk, best of 9 (us): LOD0 / 1 / 2 / 3 / 4 / 5 / 6 | 155 / 250 / 311 / 333 / 337 / 269 / 362 | 120 / 128 / 140 / 177 / 144 / 122 / 203 |
+| Plants of 192 tiles, seed 36 (ms), best of 4 | 857 | 639 |
+| .NET allocations for them (MB) | 247 | 43 |
+| Game in flight, 30 FPS cap, software graphics, 20 s: CPU time of the game's own code (s) | 11.5 | 7.4 |
+| Same flight: .NET allocations (MB) | 719 | 408 |
+
+The bounds of the own noise tell more far chunks from ones with a surface than its samples do, so the LOD tree ends earlier.
+1,510 such chunks were checked block by block (every second one for LOD4), 827 million blocks: no surface was missed.
+
+Plants and buildings first still asked FastNoise2 for the ground, whose tiny differences set some plants one block too high
+or too low. Since they ask the own noise, which gives single places the same bits as the chunk, that is over. Plants of seeds
+1, 36 and 666 (432 tiles each, some 432,000 plants) that do not stand on the density of their chunk:
+
+| FastNoise2 with | `bbc3acb` | Own noise for chunks only | Own noise for both |
+|---|---:|---:|---:|
+| AVX-512 | 0 | 528 | 0 |
+| AVX2 | 0 | 5,011 | 0 |
+
+The last plant led to an error older than this change: the value noise took cell -1 for cell 1 when one followed the other,
+as it compared the numbers of cells by their bits but the result as a number. Among 60,000 chunks of LOD0, 1 and 4 none
+had a block changed by it.
+
+On the PC (Windows, RTX 5070 Ti, flight, two recordings each) loading and generating chunks went from 13.9 / 13.2 to
+8.3 / 8.1 s of CPU time and memory requests from 9.1 / 9.3 to 3.1 / 2.9 GB, but memory use rose from 1,111 / 1,060 to
+1,288 / 1,244 MB. Buffers kept for every worker were the reason. With the smaller ones below it is 1,179 / 1,178 MB, next to 1,038 / 1,111 MB
+of `bbc3acb` recorded with it:
+
+| Kept memory (cloud) | Before | After |
+|---|---:|---:|
+| Noise buffers of one worker that made chunks of LOD0 to 8 (KB) | 2,723 | 1,034 |
+| .NET heap with the default view loaded, 4 workers (MB) | 178 | 161 |
+
+The searches for buildings and plants now ask for 1,024 places at a time, so that no array of a whole village
+(a million places) stays in the pool. Loading takes as long as before.
+
+## 2026-12-30: Clearing garbage away earlier
+
+Recordings from the PC (Windows) had 248 MB (`bbc3acb`) to 487 MB (planet world) of .NET memory that was
+only garbage or free. .NET sizes the pile of new objects by the processor's cache. `System.GC.Gen0MaxBudget` limits it.
+Flight without graphics at 60 blocks/s, 12 s, chunks, far levels and plants as in the game, two threads growing trees all
+the time, some 5 GB of allocations. Cloud container (4 shared cores, 260 MB of cache), medians of two runs. No Tier C gate.
+
+| Limit | Memory use, mean (MB) | Pauses, 90 % below (ms) | All pauses (ms) | Tree regions built |
+|---|---:|---:|---:|---:|
+| none | 334 | 32.9 | 772 | 4,406 |
+| 64 MB | 272 | 15.8 | 564 | 4,366 |
+| **32 MB** | **236** | **4.4** | **581** | **4,456** |
+| 16 MB | 224 | 3.5 | 838 | 4,258 |
+| 8 MB | 219 | 3.0 | 1,309 | 3,975 |
+| 4 MB | 248 | 2.9 | 2,109 | 3,475 |
+
+In the running game (software graphics, one frame per second, so little garbage), flight of 25 s, two runs: 1,009 / 1,034 to
+990 / 990 MB, longest pause 62 / 94 to 37 / 26 ms. `System.GC.ConserveMemory` saved at most another 10 MB in the first test
+and brought pauses of 91 ms in the game, so it is not set. Not measured on the PC.

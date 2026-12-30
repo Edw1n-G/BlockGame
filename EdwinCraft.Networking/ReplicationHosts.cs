@@ -323,8 +323,18 @@ public sealed class PlayerReplicationClient : IDisposable
         _current = current;
         network.PacketReceived += packet =>
         {
+            // It can come before the first snapshot.
+            if (packet is PlayerListPacket list)
+            {
+                _list = list;
+                Players?.OnPlayers(list);
+            }
             if (packet is not PlayerSnapshotPacket snapshot || Network.Welcome is not { } welcome) return;
-            if (Players == null || Players.ConnectionGeneration != welcome.ConnectionGeneration) Players = Create(welcome);
+            if (Players == null || Players.ConnectionGeneration != welcome.ConnectionGeneration)
+            {
+                Players = Create(welcome);
+                if (_list != null) Players.OnPlayers(_list);
+            }
             Players.OnSnapshot(snapshot);
         };
     }
@@ -332,6 +342,8 @@ public sealed class PlayerReplicationClient : IDisposable
     public NetworkClient Network { get; }
     /// <summary>Fraction (0..1) of the next tick already elapsed; blend <see cref="ClientPlayers.PreviousPredicted"/> to <see cref="ClientPlayers.Predicted"/> by it.</summary>
     public double TickAlpha => _tick.Alpha;
+
+    private PlayerListPacket? _list;
 
     /// <summary>Null until the first snapshot arrived.</summary>
     public ClientPlayers? Players { get; private set; }

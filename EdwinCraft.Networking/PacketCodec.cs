@@ -49,7 +49,8 @@ public static class PacketCodec
                 break;
             case PlanetRequestPacket p:
                 writer.UInt(p.ConnectionGeneration);
-                writer.Int(p.Part);
+                writer.Int(p.First);
+                writer.Int(p.Count);
                 break;
             case PlanetPartPacket p:
                 if (p.Data.Length > Protocol.PlanetPartBytes) throw new ArgumentException($"at most {Protocol.PlanetPartBytes} bytes per part");
@@ -276,7 +277,7 @@ public static class PacketCodec
             PacketId.Challenge => reader.Bytes(ClientIdentity.ChallengeBytes, out byte[] challenge) ? new ChallengePacket(challenge) : null,
             PacketId.Proof => reader.Bytes(ClientIdentity.PublicKeyBytes, out byte[] key) && reader.Bytes(ClientIdentity.SignatureBytes, out byte[] signature)
                 ? new ProofPacket(key, signature) : null,
-            PacketId.PlanetRequest => reader.UInt(out uint og) && reader.Int(out int wanted) ? new PlanetRequestPacket(og, wanted) : null,
+            PacketId.PlanetRequest => reader.UInt(out uint og) && reader.Int(out int wanted) && reader.Int(out int wantedCount) ? new PlanetRequestPacket(og, wanted, wantedCount) : null,
             PacketId.PlanetPart => reader.UInt(out uint vg) && reader.Int(out int part) && reader.UShort(out ushort size)
                 && (size <= Protocol.PlanetPartBytes || reader.Fail("part too large")) && reader.Bytes(size, out byte[] piece) ? new PlanetPartPacket(vg, part, piece) : null,
             PacketId.Reject => ReadReject(ref reader),

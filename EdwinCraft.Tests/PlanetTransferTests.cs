@@ -7,7 +7,7 @@ namespace EdwinCraft.Tests;
 public class PlanetTransferTests
 {
     private readonly SimulatedNetworkTransport.Hub _hub = new();
-    private readonly byte[] _file = new byte[10 * Protocol.PlanetPartBytes + 77];
+    private readonly byte[] _file = new byte[1500 * Protocol.PlanetPartBytes + 77];
     private readonly NetworkServer _server;
     private double _now;
 
@@ -77,11 +77,51 @@ public class PlanetTransferTests
         Assert.StartsWith("HandshakeTimeout", _server.LastRejection);
     }
 
+    [Fact]
+    public void PartsMayArriveInAnyOrder()
+    {
+        _hub.Now = () => _now;
+        (_hub.Latency, _hub.Jitter) = (0.05, 0.1);
+        var client = Join();
+        while (client.State is not (ClientState.Synchronizing or ClientState.Failed) && _now < 60) Round(client, 1 / 60.0);
+        Assert.Null(client.FailureReason);
+        Assert.Equal(_file, client.Planet);
+        // One round after the other with as many parts as at first would take over five seconds.
+        Assert.InRange(_now, 0, 4);
+    }
+
+    [Fact]
+    public void MorePartsAreUnderWayAsLongAsTheyDoNotQueue()
+    {
+        var download = new PlanetDownload(PlanetOffer.Of(new byte[4000 * Protocol.PlanetPartBytes]));
+        var part = new byte[Protocol.PlanetPartBytes];
+        double now = 0;
+        // Takes everything that was asked for; every seventh part got lost and came later.
+        void Round(double seconds)
+        {
+            var (first, count) = download.Ask(now);
+            for (int i = 0; i < count; i++) Assert.True(download.Take(first + i, part, now + seconds * (i % 7 == 3 ? 4 : 1)));
+            now += seconds * 4;
+        }
+        for (int i = 0; i < 3; i++) Round(0.1);
+        Assert.Equal(8 * PlanetDownload.FirstWindow, download.Window);
+        for (int i = 0; i < 20; i++) Round(0.5); // All are slow: they queue.
+        Assert.Equal(PlanetDownload.LeastWindow, download.Window);
+        Round(0.1);
+        Assert.InRange(download.Window, PlanetDownload.LeastWindow + 1, 2 * PlanetDownload.LeastWindow - 1);
+        Assert.False(download.Take(0, part, now)); // There already.
+        Assert.False(download.Take(3999, part, now)); // Not asked for.
+    }
+
     [Theory]
-    [InlineData(1)]
-    [InlineData(-1)]
-    [InlineData(int.MaxValue)]
-    public void NobodyGetsPartsInAnyOtherOrder(int part)
+    [InlineData(-1, 1)]
+    [InlineData(0, 0)]
+    [InlineData(0, int.MaxValue)]
+    [InlineData(1500, 2)]
+    [InlineData(int.MaxValue, 1)]
+    [InlineData(3, 1, 3)]
+    [InlineData(3, 4, 6)]
+    public void NobodyGetsPartsThatDoNotExistOrTheSameTwice(int first, int count, int again = -1)
     {
         var raw = new SimulatedNetworkTransport(_hub);
         NetworkClient client = null!;
@@ -90,7 +130,9 @@ public class PlanetTransferTests
             // Before the client says that it is ready.
             HasPlanet = _ =>
             {
-                raw.TrySend(_peer, Protocol.ChunkChannel, Delivery.ReliableOrdered, PacketCodec.Encode(new PlanetRequestPacket(client.Welcome!.ConnectionGeneration, part)));
+                void Ask(int from, int parts) => raw.TrySend(_peer, Protocol.ChunkChannel, Delivery.ReliableUnordered, PacketCodec.Encode(new PlanetRequestPacket(client.Welcome!.ConnectionGeneration, from, parts)));
+                Ask(first, count);
+                if (again >= 0) Ask(again, 1);
                 return true;
             }
         };

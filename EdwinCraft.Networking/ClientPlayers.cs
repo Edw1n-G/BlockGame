@@ -131,15 +131,23 @@ public sealed class ClientPlayers
         else _lead = 0;
         _newestTick = snapshot.ServerTick;
 
-        var seen = new HashSet<int>();
         foreach (var state in snapshot.Players)
         {
-            seen.Add(state.PlayerId);
             if (state.PlayerId == LocalPlayerId) Reconcile(state, snapshot.AckedInputSequence);
-            else Remember(snapshot.ServerTick, state);
+            // Someone unknown has left, or the list with them is still on its way.
+            else if (_here?.Contains(state.PlayerId) != false) Remember(snapshot.ServerTick, state);
         }
-        // Players missing from a snapshot have left.
-        foreach (int gone in _remote.Keys.Where(id => !seen.Contains(id)).ToList()) _remote.Remove(gone);
+    }
+
+    // Who is on the server; null until the first list.
+    private HashSet<int>? _here;
+
+    /// <summary>Takes the list of everyone on the server: those who are missing in it have left.</summary>
+    public void OnPlayers(PlayerListPacket list)
+    {
+        if (list.ConnectionGeneration != ConnectionGeneration) return;
+        _here = list.Players.Select(p => p.PlayerId).ToHashSet();
+        foreach (int gone in _remote.Keys.Where(id => !_here.Contains(id)).ToList()) _remote.Remove(gone);
     }
 
     private void Reconcile(in PlayerState state, uint? ack)

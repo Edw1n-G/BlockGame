@@ -186,6 +186,34 @@ def path(rng):
     return img
 
 
+def cobblestone(rng):
+    """Round stones set close together, no two alike, with dark joints."""
+    points = [((row + 0.5) * 8 + rng.uniform(-1.4, 1.4), (col + 0.5 + 0.5 * (row % 2)) * 8 + rng.uniform(-1.4, 1.4)) for row in range(4) for col in range(4)]
+    tones = [rng.uniform(0.82, 1.14) for _ in points]
+    img = surface(rng, (128, 126, 124), 0.10)
+    for y in range(SIZE):
+        for x in range(SIZE):
+            off = [((y - py + 16) % SIZE - 16, (x - px + 16) % SIZE - 16) for py, px in points]
+            far = [np.hypot(*o) for o in off]
+            first, second = np.argsort(far)[:2]
+            if far[second] - far[first] < 1.3:
+                img[y, x] = np.array((62, 60, 60), float) * rng.uniform(0.9, 1.1)
+            else:
+                img[y, x] *= tones[first] * (1.04 - 0.035 * (off[first][0] + off[first][1]))
+    return img
+
+
+def awning(rng):
+    img = surface(rng, (226, 214, 190), 0.05)
+    red = surface(rng, (176, 52, 44), 0.07)
+    for x in range(SIZE):
+        if x // 8 % 2:
+            img[:, x] = red[:, x]
+        if x % 8 == 7:
+            img[:, x] *= 0.86
+    return img
+
+
 def whole_door(rng):
     """Both halves above each other, 32x64: upright planks between two rails, a small window and a handle."""
     img = np.vstack([surface(rng, (134, 96, 58), 0.10), surface(rng, (134, 96, 58), 0.10)])
@@ -545,7 +573,7 @@ def lost_block(rng):
 
 
 PICTURES = [lost_block, workbench_side, workbench_top, furnace_side, furnace_side_lit, furnace_top, apple_side, apple_top, berries_side, berries_top, stone_bricks, polished_stone, bricks, snow_bricks, sandstone_side, sandstone_top, charred_planks, plaster,
-            roof_tiles, thatch, iron_lamp, iron_grate, path, door_top, door_bottom, door,
+            roof_tiles, thatch, iron_lamp, iron_grate, path, cobblestone, awning, door_top, door_bottom, door,
             dripstone, violet_crystal, teal_crystal, ice, moss, mossy_stone_bricks, mushroom_stem, glowing_mushroom,
             dry_grass, dry_grass_side, tundra_grass, tundra_grass_side, fallen_leaves, fallen_leaves_side, petals, petals_side, mud,
             red_sand, red_rock, orange_rock, pale_rock, brown_rock]

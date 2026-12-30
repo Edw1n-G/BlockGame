@@ -10,8 +10,13 @@ public sealed record StructureRegion(StructureSite[] Sites, Dictionary<(int X, i
 {
     public static readonly StructureRegion Empty = new([], new Dictionary<(int, int), int>());
 
+    /// <summary>What the paths are made of; 0 for the usual block of a path.</summary>
+    public ushort Paving { get; init; }
+
     /// <summary>The houses someone lives in. Several of them are a village and know where it meets.</summary>
     public IReadOnlyList<Residence> Residences { get; } = FindResidences(Sites);
+
+    private readonly (int Low, int High) _pathHeights = Path.Count == 0 ? (int.MaxValue, int.MinValue) : (Path.Values.Min(), Path.Values.Max());
 
     private static IReadOnlyList<Residence> FindResidences(IReadOnlyList<StructureSite> sites)
     {
@@ -36,6 +41,8 @@ public sealed record StructureRegion(StructureSite[] Sites, Dictionary<(int X, i
     {
         foreach (var site in Sites)
             if (site.Meets(minX, minY, minZ, maxX, maxY, maxZ)) return true;
+        // The streets of a city have thousands of columns.
+        if (minY > _pathHeights.High || maxY < _pathHeights.Low) return false;
         foreach (var ((x, z), y) in Path)
             if (x >= minX && x <= maxX && z >= minZ && z <= maxZ && y >= minY && y <= maxY) return true;
         return false;

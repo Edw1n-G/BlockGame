@@ -1,4 +1,8 @@
 {
+  "block.core:awning": "Markise",
+  "block.core:awning_slab": "Markisenstufe",
+  "block.core:cobblestone": "Kopfsteinpflaster",
+  "block.core:cobblestone_slab": "Pflasterstufe",
   "block.core:knight_idol": "Ritterfigur",
   "block.core:spider_idol": "Spinnenfigur",
   "block.core:apple": "Apfel",

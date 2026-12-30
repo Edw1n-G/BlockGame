@@ -16,6 +16,12 @@ internal sealed class Wonders(PlanetSurface surface, float[] border, int seed)
     /// <summary>The rain a giant forest needs at least.</summary>
     public const float ForestRain = 1.7f;
 
+    // How strong the magic is along the borders between plates; only in a giant forest it is stronger.
+    private const float LineMagic = 0.6f;
+
+    /// <summary>How much of a giant forest a place with this magic is: 1 in the middle, 0 outside.</summary>
+    public static float GiantForestAt(float magic) => Math.Clamp((magic - LineMagic) / (1 - LineMagic), 0, 1);
+
     private readonly PlanetGrid _grid = surface.Grid;
 
     public List<PlanetPlace> Choose()
@@ -63,7 +69,7 @@ internal sealed class Wonders(PlanetSurface surface, float[] border, int seed)
         {
             float forest = 0;
             foreach (int middle in forests) forest = MathF.Max(forest, 1 - Math.Clamp((_grid.Distance(middle, p) - ForestCore) / (ForestEdge - ForestCore), 0, 1));
-            magic[p] = MathF.Max(forest, 0.6f * Line(p));
+            magic[p] = MathF.Max(forest, LineMagic * Line(p));
             rain[p] = surface.Rain[p] + forest * MathF.Max(0, ForestRain - surface.Rain[p]);
         });
         return (magic, rain);

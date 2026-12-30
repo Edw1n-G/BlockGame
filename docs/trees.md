@@ -46,6 +46,7 @@ A world with a planet (Documentation.md 10.4) has no fixed biomes. There a speci
 | `temperature` | degrees Celsius. Four numbers that rise: none below the first or above the last, best between the second and the third |
 | `moisture` | water in the ground, 1 is about the mean rain of all land; the bank of a river or lake has up to 1.2 more |
 | `magic` | magic in the ground, 0 to 1 |
+| `giantForest` | chance per cell in the giant forests of the planet (Documentation.md 10.2), in every climate; so far only the kapok |
 | `slope` | steepest ground, in blocks up per block (default 0.6) |
 | `land` | biome whose name and ground a place gets where this species leads (`autumn`, `blossom`) |
 

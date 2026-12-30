@@ -118,10 +118,14 @@ public sealed class PlanetFlora : PlantChances
             else chance = Species[i].DensityIn(PlanetClimate.Classify(place.Temperature, place.Moisture, place.Slope, red: false));
             total += chances[i] = chance * dense;
         }
-        if (total <= 0) return;
-        float kept = MathF.Min(1, MostTogether / total) * clearing;
-        foreach (ref float chance in chances) chance *= kept;
-        total *= kept;
+        // The trees of a giant forest stand in every climate and leave no clearings; what else grows there gets the room between them.
+        float giants = 0;
+        foreach (var species in Species) giants += species.Habitat?.InGiantForest(place) ?? 0;
+        if (total + giants <= 0) return;
+        float most = MathF.Max(0, MostTogether - giants), kept = total > most ? most / total * clearing : clearing;
+        total = 0;
+        for (int i = 0; i < chances.Length; i++)
+            total += chances[i] = chances[i] * kept + (Species[i].Habitat?.InGiantForest(place) ?? 0);
         if (total < LeadingTrees) return;
         // Species that make the same land do it together.
         for (int i = 0; i < chances.Length; i++)

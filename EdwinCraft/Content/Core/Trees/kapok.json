@@ -30,5 +30,5 @@
   // Chance per 8x8 block cell to stand there, per biome.
   "biomes": {"jungle": 0.2},
   // On a planet: where it likes to grow, and the chance per 8x8 block cell at the best places (docs/trees.md, "Habitat").
-  "habitat": { "density": 0.2, "temperature": [19, 22, 32, 40], "moisture": [1.1, 1.6, 5, 6], "slope": 0.5 }
+  "habitat": { "density": 0.2, "temperature": [19, 22, 32, 40], "moisture": [1.1, 1.6, 5, 6], "slope": 0.5, "giantForest": 0.3 }
 }

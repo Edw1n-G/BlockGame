@@ -558,7 +558,7 @@
   "planet.stage.places": "Städte und Dörfer",
   "planet.stage.roads": "Straßen und Bergpfade",
   "planet.done": "Fertig nach {0} s",
-  "planet.preview": "Vorschau: Der Boden im Spiel folgt dieser Karte. Klima, Flüsse und Siedlungen noch nicht.",
+  "planet.preview": "Die Welt im Spiel folgt dieser Karte: Boden, Klima, Flüsse und Siedlungen.",
   "planet.legend": "Rot: Städte. Orange: Orte. Weiß: Dörfer. Rosa: Außenposten und Bergpfade. Lila: schwebende Inseln. Türkis: Wälder der Riesenbäume. Gelb: Start.",
   "planet.enter": "Welt betreten",
   "planet.failed": "Der Planet konnte nicht berechnet oder gespeichert werden: {0}",

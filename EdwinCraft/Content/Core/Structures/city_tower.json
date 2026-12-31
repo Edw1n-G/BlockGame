@@ -8,6 +8,7 @@
   "blocks": {
     "s": "core:stone_bricks",
     "w": "core:plaster",
+    "p": "core:tree_log",
     "f": "core:wood_planks",
     "k": "core:roof_tiles",
     "n": "core:roof_tiles_stairs_plus_z",
@@ -35,6 +36,7 @@
       "foundation": "core:polished_stone",
       "blocks": {
         "s": "core:polished_stone",
+        "p": "core:charred_planks",
         "k": "core:charred_planks",
         "n": "core:charred_planks_stairs_plus_z",
         "u": "core:charred_planks_stairs"
@@ -64,6 +66,7 @@
       "blocks": {
         "s": "core:sandstone",
         "w": "core:sandstone",
+        "p": "core:polished_stone",
         "k": "core:sandstone",
         "n": "core:sandstone_stairs_plus_z",
         "u": "core:sandstone_stairs"
@@ -228,7 +231,7 @@
       "nnnnnnnn",
       "wkkkkkkw",
       "w......w",
-      "w......w",
+      "wppppppw",
       "w......w",
       "w......w",
       "wkkkkkkw",

@@ -72,7 +72,7 @@ public sealed class HandPass(Gpu gpu, CharacterModel? player, HandMotion motion,
         _shader.SetUniform("uView", frame.View);
         _shader.SetUniform("uFogColor", frame.FogColor);
         _shader.SetUniform("uLayers", _layers);
-        _shader.SetUniform("uGlow", blocks.GetLightEmission(motion.Block) > 0 ? 1f : 0f);
+        _shader.SetUniform("uGlow", blocks.GetLightEmission(motion.Block) > 0 && !blocks.Models.Has(motion.Block) ? 1f : 0f);
         _light.SetOn(_shader);
         _shader.SetTexture("uTexture", frame.TerrainTexture.Texture);
         _shader.SetBuffer(4, frame.BlockModels);

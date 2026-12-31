@@ -34,7 +34,7 @@ internal sealed class SingleBlocks(Gpu gpu, BlockRegistry blocks) : IDisposable
         for (int i = 0; i < _layers.Length; i++) _layers[i] = blocks.Get(block, Faces[i]);
         _shader.SetUniform("uModel", place);
         _shader.SetUniform("uLayers", _layers);
-        _shader.SetUniform("uGlow", blocks.GetLightEmission(block) > 0 ? 1f : 0f);
+        _shader.SetUniform("uGlow", blocks.GetLightEmission(block) > 0 && !blocks.Models.Has(block) ? 1f : 0f);
         DrawParts(gpu, _shader, blocks, block);
     }
 

@@ -59,7 +59,22 @@ public sealed class BlockRules
         _world.SetBlock(x, y, z, block);
         Changed?.Invoke(x, y, z, block);
         if (block == 0 && FluidsFlow) _flow.Open(x, y, z);
+        // What was fixed to the block falls off with it.
+        if (block == 0)
+            foreach (var (fx, fy, fz) in FixedTo(x, y, z)) Set(fx, fy, fz, 0);
     }
+
+    /// <summary>The torches and the like (<see cref="Mount"/>) around a cell that hold on to the block in it.</summary>
+    private List<(int X, int Y, int Z)> FixedTo(int x, int y, int z)
+    {
+        var found = new List<(int, int, int)>();
+        foreach (var (dx, dy, dz) in Around)
+            if (_world.GetBlockAt(x + dx, y + dy, z + dz) is var beside && _registry.MountOf(beside) is { } mount && mount.HolderOf(beside) == (-dx, -dy, -dz))
+                found.Add((x + dx, y + dy, z + dz));
+        return found;
+    }
+
+    private static readonly (int X, int Y, int Z)[] Around = [(0, 1, 0), (0, -1, 0), (1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1)];
 
     /// <summary>
     /// Breaks the block at (x, y, z): it becomes air, falling blocks above it (<c>"falls": true</c>) drop, and
@@ -89,13 +104,14 @@ public sealed class BlockRules
 
     /// <summary>
     /// What a walking player gets for breaking the block at (x, y, z), to be asked before <see cref="Break"/>: what its file's
-    /// <c>drops</c> say or one of the block itself (<see cref="YieldOf"/>), and the same for a plant or half a block of earth on it.
+    /// <c>drops</c> say or one of the block itself (<see cref="YieldOf"/>), and the same for a plant or half a block of earth on it and what is fixed to it.
     /// </summary>
     public IReadOnlyList<(ushort Block, int Count)> Yield(int x, int y, int z)
     {
         var gained = new List<(ushort, int)>();
         Collect(_world.GetBlockAt(x, y, z));
         if (_world.GetBlockAt(x, y + 1, z) is var above && (_registry.SeedOf(above) != 0 || IsGroundHalf(above))) Collect(above);
+        foreach (var (fx, fy, fz) in FixedTo(x, y, z)) Collect(_world.GetBlockAt(fx, fy, fz));
         return gained;
 
         void Collect(ushort block)
@@ -145,9 +161,9 @@ public sealed class BlockRules
 
     /// <summary>
     /// The form in which a player holds a block: for an open door the closed one, for a hanging slab the lying one, for stairs those
-    /// with the plain name, for a plant its seeds, for a burning furnace the cold one. An ore stays an ore, also when breaking it gives something else.
+    /// with the plain name, for a torch on a wall the standing one, for a plant its seeds, for a burning furnace the cold one. An ore stays an ore, also when breaking it gives something else.
     /// </summary>
-    public ushort ItemOf(ushort block) => _registry.SeedOf(block) is var seed and not 0 ? seed : _registry.SlabOf(block) is { } slab ? slab.Bottom : _registry.StairsOf(block) is { } stairs ? stairs.Item : _registry.IsDoor(block) && !_registry.IsSolid(block) ? _registry.OtherDoor(block) : _registry.GetGiven(block) is var given && _registry.CanStand(given) ? given : block;
+    public ushort ItemOf(ushort block) => _registry.SeedOf(block) is var seed and not 0 ? seed : _registry.SlabOf(block) is { } slab ? slab.Bottom : _registry.StairsOf(block) is { } stairs ? stairs.Item : _registry.MountOf(block) is { } mount ? mount.Standing : _registry.IsDoor(block) && !_registry.IsSolid(block) ? _registry.OtherDoor(block) : _registry.GetGiven(block) is var given && _registry.CanStand(given) ? given : block;
 
     /// <summary>What a player gets for breaking a block: its <see cref="ItemOf"/>, or the material its file names (<see cref="BlockRegistry.GetGiven"/>), like the diamond in an ore.</summary>
     public ushort YieldOf(ushort block) => _registry.GetGiven(ItemOf(block));
@@ -172,7 +188,8 @@ public sealed class BlockRules
     /// <summary>
     /// Where a player who aims at <paramref name="hit"/> puts <paramref name="block"/>, and what stands there then: outside
     /// the aimed face. A slab lies in the lower half or hangs in the upper one, whichever is aimed at, and makes a whole
-    /// block with a half that is already there. Stairs lead up in the direction of <paramref name="facing"/>. Null when something else fills that cell: the ray to the aimed face can
+    /// block with a half that is already there. Stairs lead up in the direction of <paramref name="facing"/>. A torch holds on to the aimed face,
+    /// or to what else is around when that is too small for it (<see cref="Mount"/>), and stands nowhere without. Null when something else fills that cell: the ray to the aimed face can
     /// come past a slab or a door leaf, and for a tool, which stands nowhere. The lower half of natural ground
     /// (<see cref="NaturalGroundTag"/>) counts as free, or walls on a slope would stand half a block above the ground.
     /// </summary>
@@ -199,6 +216,14 @@ public sealed class BlockRules
         bool free = there == 0 || _registry.IsFluid(there);
         // Seeds become a plant on soil; anywhere else they are a small heap.
         if (_registry.PlantOf(block) is var plant and not 0 && hit.HitNormal.Y > 0 && there == 0 && IsSoil(_world.GetBlockAt(x, y - 1, z))) return (x, y, z, plant);
+        if (_registry.MountOf(block) is { } mount)
+        {
+            if (!free) return null;
+            bool Holds(int dx, int dy, int dz) => _registry.Holds(_world.GetBlockAt(x + dx, y + dy, z + dz), -dx, -dy, -dz);
+            var (hx, hy, hz) = (-hit.HitNormal.X, -hit.HitNormal.Y, -hit.HitNormal.Z);
+            ushort aimed = Holds(hx, hy, hz) ? mount.HeldFrom(hx, hy, hz) : (ushort)0;
+            return (aimed != 0 ? aimed : mount.Best(Holds)) is var held and not 0 ? (x, y, z, held) : null;
+        }
         if (slab is not { } own) return free ? (x, y, z, _registry.StairsOf(block)?.LeadingTo(facing) ?? block) : null;
         if (there == (top ? own.Bottom : own.Top)) return (x, y, z, own.Full);
         return free ? (x, y, z, top ? own.Top : own.Bottom) : null;

@@ -137,7 +137,7 @@ public sealed class BlockContentTests : IDisposable
         // What fed animals give.
         had.UnionWith(EdwinCraft.Core.Characters.CharacterModel.LoadContent().Values.Select(kind => kind.Npc.Product?.Block).OfType<string>());
         had.UnionWith(EdwinCraft.Core.Terrain.Caverns.CavernDefinition.Shipped.SelectMany(c => c.Growths.SelectMany(g => new[] { g.Block, g.Stem })
-            .Append(c.Floor).Append(c.Wall).Append(c.Light)).Where(block => block != ""));
+            .Append(c.Floor).Append(c.Wall).Append(c.Light).Append(c.Mark)).Where(block => block != ""));
         had.UnionWith(EdwinCraft.Core.Terrain.Generation.BiomeSurfaceDefinition.Shipped.SelectMany(s => s.Layers.Select(l => l.Block).Append(s.Top).Append(s.Patch).Append(s.Under)).Where(block => block != ""));
         // A planet lays the lower halves of its ground on the edges of steps.
         var ground = had.Select(registry.GetBlockId).ToHashSet();
@@ -165,6 +165,7 @@ public sealed class BlockContentTests : IDisposable
         had.UnionWith(had.Select(registry.GetBlockId).Where(registry.IsDoor).Select(id => registry.GetBlockName(registry.OtherDoor(id))!).ToList());
         had.UnionWith(had.Select(registry.GetBlockId).Where(id => registry.SlabOf(id) != null).Select(id => registry.GetBlockName(registry.SlabOf(id)!.Value.Top)!).ToList());
         had.UnionWith(Enumerable.Range(1, registry.BlockCount - 1).Where(id => registry.StairsOf((ushort)id) is { } stairs && had.Contains(registry.GetBlockName(stairs.Item)!)).Select(id => registry.GetBlockName((ushort)id)!).ToList());
+        had.UnionWith(Enumerable.Range(1, registry.BlockCount - 1).Where(id => registry.MountOf((ushort)id) is { } mount && had.Contains(registry.GetBlockName(mount.Standing)!)).Select(id => registry.GetBlockName((ushort)id)!).ToList());
         var missing = Enumerable.Range(1, registry.BlockCount - 1).Select(id => registry.GetBlockName((ushort)id)!).Except(had);
         Assert.Equal(["core:lava", registry.GetBlockName(registry.GetRoleBlock(BlockRoles.Placeholder))!], missing);
     }

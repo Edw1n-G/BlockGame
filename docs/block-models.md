@@ -30,6 +30,9 @@ A block can be a 3D model instead of a cube: a plant, a lantern, a torch. It tak
 | --- | --- |
 | `mesh` | `<namespace>:<file name>` of the model |
 | `turns` | `true` turns each block by a random quarter, so that a field does not look like a pattern. Leave it out for a lantern. |
+| `wall` | A second model for the block on a wall. The wall is at z = 0 in the file (north); the game turns it for the other sides. |
+| `ceiling` | A second model for the block under a ceiling. |
+| `shines` | The textures that shine in a block with `lightEmission`, such as the flame. Without it the whole block glows. Only these also follow `scroll` and `wobble`. |
 | `sways` | 0 to 1, how far the top moves in the wind. Default 0. Anything above 0 is also lit like a plant, evenly from above. |
 
 ## The model
@@ -46,7 +49,21 @@ A block can be a 3D model instead of a cube: a plant, a lantern, a torch. It tak
 
 The box one aims at, and stands on if the block is solid, is made from the size of the model: an upright box around the middle of the cell, in eighths of a block.
 
+Models for a wall and a ceiling have a box of their own, at that wall or under that ceiling.
+
 A mistake in a file stops loading with a message that names the file; a mod with one is left out.
+
+## On walls and ceilings
+
+A block with `wall` or `ceiling` in its `model` is fixed to what holds it (`Mount`). The game registers a further block for each way, such as `core:lantern_hanging` and `core:torch_wall_minus_x` (the wall is at -X). Players and recipes know only the block itself.
+
+- The side one aims at decides the way. If nothing holds it there, the floor, the ceiling and then the walls are tried; without any it cannot be placed.
+- It is held by a side that is solid where the model touches it. When that block is broken, the lantern comes off with it.
+- In building files write the block itself: the way is chosen from the blocks around it, the floor first, and turns with the building.
+
+## The lantern and the torch
+
+`tools/blocks/build_light_models.py` builds their five models and paints what shines. Their iron, wood and cloth are ambientCG materials from `make_materials.py`.
 
 ## The crops
 
@@ -55,6 +72,5 @@ A mistake in a file stops loading with a message that names the file; a mod with
 ## Not there yet
 
 - Models cast no shadows; they do get them.
-- A block has one model: nothing turns it towards a wall, so a torch on a wall needs a block for each side, as doors and stairs have them.
 - Nothing moves except in the wind.
 - Slabs and stairs cannot be made of a block with a model.

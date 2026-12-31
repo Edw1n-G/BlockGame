@@ -10,7 +10,7 @@
   { "id": "stone_pickaxe", "kind": "have", "items": ["core:stone_pickaxe"] },
   { "id": "eat", "kind": "eaten", "items": ["core:apple", "core:berries", "core:baked_apple", "core:potato", "core:baked_potato", "core:bread"] },
   { "id": "coal", "kind": "have", "items": ["core:coal_ore"], "count": 3 },
-  { "id": "light", "kind": "placed", "items": ["core:lantern", "core:iron_lamp"] },
+  { "id": "light", "kind": "placed", "items": ["core:torch", "core:lantern", "core:iron_lamp"] },
   { "id": "bed", "kind": "slept", "items": ["core:bed"] },
   { "id": "chest", "kind": "placed", "items": ["core:chest"] },
   { "id": "door", "kind": "placed", "items": ["core:door"] },

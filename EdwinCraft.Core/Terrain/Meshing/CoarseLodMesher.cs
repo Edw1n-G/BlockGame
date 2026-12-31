@@ -47,6 +47,7 @@ public class CoarseLodMesher : BaseMesher
         Span<int> starts = stackalloc int[FaceGroups.Count + 1];
         var shadows = new ShadowQuads(stackalloc ushort[ShadowQuads.Length]);
         bool[] letsLightThrough = _blockRegistry.LetsLightThrough;
+        ushort[] plants = _blockRegistry.FarPlantLayers;
         for (int group = 0; group < FaceGroups.Count; group++)
         {
             starts[group] = (int)_faceCount;
@@ -76,7 +77,7 @@ public class CoarseLodMesher : BaseMesher
                 {
                     int z = BitOperations.TrailingZeroCount(visible) - 1;
                     ushort block = blocks[x * 256 + y * 16 + z];
-                    words[i] = position | ((uint)z << 8) | ((uint)_blockRegistry.Get(block, face) << 15);
+                    words[i] = position | ((uint)z << 8) | ((plants[block] is var layer and not BlockRegistry.NoLayer ? layer : (uint)_blockRegistry.Get(block, face)) << 15);
                     if (letsLightThrough[block]) casting &= ~(1u << z);
                 }
                 shadows.Add(face, x, y, casting);

@@ -34,6 +34,7 @@ A block can be a 3D model instead of a cube: a plant, a lantern, a torch. It tak
 | `ceiling` | A second model for the block under a ceiling. |
 | `shines` | The textures that shine in a block with `lightEmission`, such as the flame. Without it the whole block glows. Only these also follow `scroll` and `wobble`. |
 | `sways` | 0 to 1, how far the top moves in the wind. Default 0. Anything above 0 is also lit like a plant, evenly from above. |
+| `ground`, `cover` | A color such as `"#C39D49"` that the ground right below the block takes on some way off (from 5 blocks on, fully at 30), and how much of it, above 0 to 1. For thin plants: from above and far away a ripe field would otherwise look like bare soil. It costs no triangles. |
 
 ## The model
 

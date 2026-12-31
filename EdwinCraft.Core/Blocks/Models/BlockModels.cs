@@ -22,6 +22,7 @@ public sealed class BlockModels
     private const int SwayShift = 17, SwaySteps = 15;
 
     private readonly Dictionary<ushort, Entry> _entries = new();
+    private readonly Dictionary<ushort, uint> _grounds = new();
     private readonly List<ModelQuad> _quads = new();
     private readonly List<uint> _words = new(), _faces = new();
 
@@ -53,6 +54,21 @@ public sealed class BlockModels
     public static uint PackPlaced(int x, int y, int z, int turn, ushort block) => (uint)(x | y << 4 | z << 8 | turn << 12) | (uint)block << 16;
     public static (Vector3 Cell, int Turn, ushort Block) UnpackPlaced(uint word) =>
         (new(word & 15, word >> 4 & 15, word >> 8 & 15), (int)(word >> 12 & 3), (ushort)(word >> 16));
+
+    /// <summary>
+    /// What the block does to the top face below it, for the free upper half of that face's second word: red, green, blue and
+    /// how much of it, 4 bits each; 0 for nothing.
+    /// </summary>
+    internal uint GroundOf(ushort block) => _grounds.GetValueOrDefault(block);
+
+    internal void SetGround(ushort block, string color, float cover, string sourcePath)
+    {
+        if (color.Length != 7 || color[0] != '#' || !uint.TryParse(color.AsSpan(1), System.Globalization.NumberStyles.AllowHexSpecifier, null, out uint rgb))
+            throw new InvalidDataException($"{sourcePath}: \"ground\" must be a color like \"#C39D49\", not '{color}'.");
+        if (!(cover is > 0 and <= 1)) throw new InvalidDataException($"{sourcePath}: \"ground\" needs a \"cover\" above 0 and up to 1.");
+        static uint Step(float part) => (uint)MathF.Round(part * 15);
+        _grounds[block] = Step((rgb >> 16) / 255f) << 16 | Step((rgb >> 8 & 255) / 255f) << 20 | Step((rgb & 255) / 255f) << 24 | Math.Max(1, Step(cover)) << 28;
+    }
 
     public bool Has(ushort block) => _entries.ContainsKey(block);
     public Entry? Of(ushort block) => _entries.GetValueOrDefault(block);

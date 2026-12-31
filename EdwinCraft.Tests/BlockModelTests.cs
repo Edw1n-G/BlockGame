@@ -171,9 +171,13 @@ public sealed class BlockModelTests : IDisposable
         var entry = Registry.Models.Of(wheat)!;
         Assert.Equal(0, none);
         Assert.Equal((2 * entry.Count, 2 * entry.Model.DetailCount), (count, detailCount));
-        // The stone keeps all six faces, exactly as bright.
+        // The stone keeps all six faces, exactly as bright; only its top knows the color of the wheat on it.
         Assert.Equal(6, g.Start(FaceGroups.Count));
-        Assert.Equal(alone[..12], faces[..12]);
+        for (int i = 0; i < 6; i++)
+        {
+            bool top = (faces[i * 2] >> 12 & 7) == BlockRegistry.Top;
+            Assert.Equal((alone[i * 2], alone[i * 2 + 1] | (top ? Registry.Models.GroundOf(wheat) : 0)), (faces[i * 2], faces[i * 2 + 1]));
+        }
         for (int i = 6; i < 6 + count; i++)
         {
             uint where = faces[i * 2] & 0xFFF, rest = faces[i * 2 + 1];
@@ -193,6 +197,62 @@ public sealed class BlockModelTests : IDisposable
         var turns = Enumerable.Range(0, 400).GroupBy(i => (entry.FirstAt(i % 20, 7, i / 20 - 10) - entry.First) / entry.Count).ToDictionary(g => g.Key, g => g.Count());
         Assert.Equal([0, 1, 2, 3], turns.Keys.Order());
         Assert.All(turns.Values, count => Assert.InRange(count, 60, 140));
+    }
+
+    [Fact]
+    public void TheGroundUnderAFieldKnowsItsColor_AlsoAcrossChunks()
+    {
+        ushort wheat = Id("wheat_ripe"), field = Id("field");
+        var coord = new ChunkCoord(0, 0, 0, 0);
+        var above = new ChunkCoord(0, 1, 0, 0);
+        var blocks = new ushort[4096];
+        blocks[3 * 256 + 4 * 16 + 5] = field;
+        blocks[3 * 256 + 5 * 16 + 5] = wheat;
+        blocks[3 * 256 + 4 * 16 + 9] = field;
+        blocks[7 * 256 + 15 * 16 + 7] = field;
+        var upper = new ushort[4096];
+        upper[7 * 256 + 7] = wheat;
+        _session.ChunkProvider.Chunkdata[above] = new ChunkData(above, upper);
+        using var mesher = new Lod0Mesher(coord, new ChunkData(coord, blocks), _session.ChunkProvider, Registry);
+        var ground = mesher.CpuFaces.ToArray().Take(mesher.Groups.Start(FaceGroups.Count) * 2).Chunk(2).Where(f => f[1] >> 15 != 0).ToDictionary(f => f[0] & 0x7FFF, f => f[1] & 0xFFFF0000);
+        uint color = Registry.Models.GroundOf(wheat);
+        Assert.NotEqual(0u, color);
+        Assert.Equal(new() { [3u | 4 << 4 | 5 << 8] = color, [7u | 15 << 4 | 7 << 8] = color }, ground);
+    }
+
+    [Fact]
+    public void AFarFieldHasNoHoles()
+    {
+        ushort LayerOf(string block)
+        {
+            var coord = new ChunkCoord(0, 0, 0, 1);
+            var blocks = new ushort[4096];
+            blocks[3 * 256 + 4 * 16 + 5] = Id(block);
+            using var mesher = new Lod1Mesher(coord, new ChunkData(coord, blocks), _session.ChunkProvider, Registry);
+            return Assert.Single(mesher.CpuFaces.ToArray().Take(6).Select(word => (ushort)(word >> 15)).Distinct());
+        }
+        Assert.Equal(Registry.TextureLayer("core:wheat_straw"), LayerOf("wheat_ripe"));
+        Assert.Equal(Registry.TextureLayer("core:carrot_leaf"), LayerOf("carrot_ripe"));
+        Assert.Equal(Registry.TextureLayer("core:potato_leaf"), LayerOf("potato_ripe"));
+        Assert.Equal(Registry.Get(Id("field"), BlockRegistry.Top), LayerOf("wheat_sprouts"));
+        Assert.Equal(Registry.Get(Id("stone"), BlockRegistry.Top), LayerOf("stone"));
+    }
+
+    [Theory]
+    [InlineData("yellow", 0.5f)]
+    [InlineData("#C39D4", 0.5f)]
+    [InlineData("#C39D49", 0)]
+    [InlineData("#C39D49", 1.5f)]
+    public void AGroundThatIsNoColorIsRefused(string color, float cover) =>
+        Assert.Contains("wheat.json", Assert.Throws<InvalidDataException>(() => new BlockModels().SetGround(1, color, cover, "wheat.json")).Message);
+
+    [Fact]
+    public void AGroundIsFourTimesFourBits()
+    {
+        var models = new BlockModels();
+        models.SetGround(1, "#FF0033", 1, "");
+        Assert.Equal(0xF30F0000u, models.GroundOf(1));
+        Assert.Equal(0u, models.GroundOf(2));
     }
 
     [Fact]

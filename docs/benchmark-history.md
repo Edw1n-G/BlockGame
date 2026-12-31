@@ -855,3 +855,18 @@ The models cover less of the picture than the cubes, which makes up for their 77
 
 Building the mesh of one chunk with 64 lanterns (median of 60 rounds of 100, two runs each): 373 and 381 us before, 346 and
 349 us after. That mesh grows from 6.7 to 45.6 KB, 8 bytes per quad.
+
+## 2026-12-31: Fields keep their color at a distance
+
+Before is the branch of PR 355. Cloud container, software renderer (lavapipe), 1200 x 800, frame rate cap 30, ray-traced
+shadows on, before and after in turns. **Not measured on a real graphics card.**
+
+View at eye level over fields of wheat, carrots and potatoes that fill the lower half of the picture, three runs each. The
+runs differ from each other by more than before and after do, so no extra cost could be measured.
+
+| GPU time | Before (ms) | After (ms) |
+|---|---:|---:|
+| Terrain | 611, 732, 823 | 556, 797, 563 |
+| Whole frame | 912, 1,064, 1,207 | 797, 1,176, 819 |
+
+The mesh does not grow: the color uses 16 bits of the face that were free.

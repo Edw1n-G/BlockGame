@@ -148,7 +148,9 @@ public class Lod0Mesher : BaseMesher
                 if (modelled != null) visible &= ~modelRows[RowMasks.Index(x, y)];
                 if (visible != 0)
                 {
+                    int first = (int)_faceCount;
                     AddRow(blocks, occluders, light, x, y, face, visible);
+                    if (any && face == BlockRegistry.Top && (visible & modelRows[RowMasks.Index(x, y + 1)]) != 0) AddGround(neighborhood, x, y, visible, first);
                     uint casting = visible >> 1;
                     if (any)
                         for (uint rest = visible & see[RowMasks.Index(x, y)]; rest != 0; rest &= rest - 1)
@@ -167,6 +169,14 @@ public class Lod0Mesher : BaseMesher
         Groups = new FaceGroups(starts);
         if (modelled != null) AddModels(blocks, modelled, light);
         AddShadowQuads(shadows, CollectionsMarshal.AsSpan(parted), size: 16);
+    }
+
+    /// <summary>Notes on the top faces just added for a row, from <paramref name="first"/> on, which plants stand on them (see <see cref="BlockModels.GroundOf"/>).</summary>
+    private void AddGround(ushort[]?[] neighborhood, int x, int y, uint visible, int first)
+    {
+        var words = CollectionsMarshal.AsSpan(Faces);
+        for (int i = first; visible != 0; visible &= visible - 1, i++)
+            words[i * 2 + 1] |= _blockRegistry.Models.GroundOf(BlockAt(neighborhood, x, y + 1, BitOperations.TrailingZeroCount(visible) - 1));
     }
 
     /// <summary>Adds the quads of the blocks in these cells that are models.</summary>

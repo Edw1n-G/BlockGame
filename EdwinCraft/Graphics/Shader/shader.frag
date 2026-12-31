@@ -10,6 +10,8 @@ centroid in float fragTiled; // 1: the picture repeats on the face; 0: it fills 
 flat in int fragLevel;
 flat in int fragSkirt;
 flat in vec3 fragNormal;
+flat in vec4 fragGround;
+const float GROUND_START = 5.0, GROUND_FULL = 30.0; // Blocks from the camera between which the ground takes on the color of its plants.
 // Debug view (F4): tint by LOD level, skirts magenta.
 uniform int uLodColors;
 const vec3 levelColors[9] = vec3[9](vec3(1.0), vec3(0.2, 0.9, 0.2), vec3(0.2, 0.5, 1.0), vec3(1.0, 0.85, 0.1),
@@ -155,6 +157,10 @@ void main()
         if (abs(fragTexCoords.z - uGrass[i].x) < 0.5) texColor.rgb = meadow(texColor.rgb, i, fragWorld.xz, fragHorizontalDistance);
     if (abs(fragTexCoords.z - uLeavesLayer) < 0.5)
         texColor.rgb *= foliageTint(fragWorld.xz);
+    // Thin plants leave most of the ground bare. Close by it is seen between them, some way off the field is one color.
+    float grown = fragGround.a > 0.0 ? smoothstep(GROUND_START, GROUND_FULL, length(relative)) : 0.0, covered = grown * fragGround.a;
+    // Not evenly: a field is denser in some places than in others.
+    if (grown > 0.0) texColor.rgb = mix(texColor.rgb, fragGround.rgb * (0.74 + 0.28 * tintNoise(fragWorld.xz, 0.5) + 0.24 * tintNoise(fragWorld.xz, 4.5)), covered);
     float blockLight = clamp(fragBlockLight, 0.0, 1.0);
     // Half a block out of the face: the middle of the cell the light comes through.
     vec2 grid = gridLight(relative + 0.5 * fragNormal);
@@ -162,6 +168,9 @@ void main()
     uint casters = groundCasters(relative);
     // The shapes of plants stand still, so a swaying one would flicker in its own shade.
     if (fragTiled < -1.5) casters &= ~SHADOW_OF_MODELS;
+    // The color of the plants stands for them, so it does not lie in their shade. On the way there one texel after the
+    // other leaves it, which takes no second ray.
+    if (grown > 0.0 && hash(mod(floor(fragWorld.xz * 32.0), 1024.0)) < grown) casters &= ~SHADOW_OF_MODELS;
     float sun = grid.x > 0.0 ? sunOn(relative, fragNormal, casters) : 1.0;
     sun = sunInRelief(relief, sun);
     float daylight = uDaylight * sun;
@@ -185,6 +194,7 @@ void main()
                 : waveSlope(fragWorld.xz, distance);
             material.normal = normalize(fragNormal - vec3(slope.x, 0.0, slope.y));
         }
+        material.smoothness *= 1.0 - covered;
         if (relief.wall) material = Material(relief.normal, 0.0, 0.0);
         color *= reliefLight(relief, material, fragNormal);
     }

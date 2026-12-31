@@ -47,6 +47,8 @@ centroid out float fragTiled;
 flat out int fragLevel;
 flat out int fragSkirt;
 flat out vec3 fragNormal;
+// The color plants give the ground they stand on, and how much of it; see BlockModels.GroundOf.
+flat out vec4 fragGround;
 
 #include "block_box.glsl"
 #include "lod_nodes.glsl"
@@ -81,7 +83,7 @@ const vec3 corners[24] = vec3[24](
 void hide()
 {
     gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
-    fragLevel = 0; fragSkirt = 0; fragNormal = vec3(0.0);
+    fragLevel = 0; fragSkirt = 0; fragNormal = vec3(0.0); fragGround = vec4(0.0);
     fragTexCoords = vec3(0.0); fragHorizontalDistance = 0.0; fragbrightness = 0.0; fragWorld = vec3(0.0); fragBlockLight = 0.0; fragTiled = 0.0;
 }
 
@@ -142,6 +144,7 @@ void main()
     Chunk chunk = loadChunk();
     fragLevel = findMSB(int(chunk.scale));
     fragSkirt = 0;
+    fragGround = vec4(0.0);
     ivec3 origin = chunk.origin;
     if (uWrapPeriod > 0.0)
     {
@@ -239,4 +242,5 @@ void main()
     fragBlockLight = float((ao >> 8) & 15u) / 15.0;
     fragTiled = 0.0;
     fragNormal = normals[face];
+    fragGround = vec4(ao >> 16 & 15u, ao >> 20 & 15u, ao >> 24 & 15u, ao >> 28) / 15.0;
 }

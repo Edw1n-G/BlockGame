@@ -32,6 +32,9 @@ public static class BlockDefinitionLoader
         public string? Mesh { get; set; }
         public bool Turns { get; set; }
         public float Sways { get; set; }
+        /// <summary>A color ("#C39D49") the ground below takes on some way off, where thin plants would hardly show, and how much of it, 0 to 1.</summary>
+        public string? Ground { get; set; }
+        public float Cover { get; set; }
         /// <summary>Models for the block on a wall (which is at -Z in the file) and under the ceiling (see <see cref="Mount"/>).</summary>
         public string? Wall { get; set; }
         public string? Ceiling { get; set; }

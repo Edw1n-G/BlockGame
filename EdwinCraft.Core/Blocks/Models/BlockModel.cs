@@ -52,6 +52,9 @@ public sealed class BlockModel
     /// <summary>First the details, then what is drawn at every distance.</summary>
     public IReadOnlyList<ModelQuad> Quads { get; }
     public int DetailCount { get; }
+    /// <summary>The texture on most of its surface.</summary>
+    public string MainTexture => Quads.GroupBy(quad => quad.Texture)
+        .MaxBy(quads => quads.Sum(quad => Vector3.Cross(quad.C.Position - quad.A.Position, quad.D.Position - quad.B.Position).Length()))!.Key;
     public Vector3 Min { get; }
     public Vector3 Max { get; }
 

@@ -180,6 +180,7 @@ public class BlockRegistry : IDisposable
         _doorTable = null;
         _shapeTable = null;
         _layeredTable = null;
+        _farPlantLayers = null;
     }
 
     /// <summary>Returns the texture layer for a block face; face indices must be in 0..5.</summary>
@@ -354,6 +355,28 @@ public class BlockRegistry : IDisposable
 
     /// <summary>What a door turns into when it is used (<c>properties.door</c>); 0 for other blocks.</summary>
     public ushort OtherDoor(ushort blockId) => DoorTable is var table && blockId < table.Length ? table[blockId] : (ushort)0;
+
+    /// <summary>In <see cref="FarPlantLayers"/>: the block shows its own textures.</summary>
+    internal const ushort NoLayer = ushort.MaxValue;
+    private ushort[]? _farPlantLayers;
+    /// <summary>
+    /// By ID: the texture that plants with a ground color (<see cref="BlockModels.GroundOf"/>) show on their cubes in far terrain,
+    /// where their own would have holes to look through: the one that covers most of the model or, where the plants are sparse, the field's.
+    /// </summary>
+    internal ushort[] FarPlantLayers
+    {
+        get
+        {
+            if (!_initialized) InitializeHeadless();
+            if (_farPlantLayers != null) return _farPlantLayers;
+            var layers = new ushort[_definitions.Count];
+            ushort soil = GetRoleBlock(BlockRoles.Field);
+            for (int id = 0; id < layers.Length; id++)
+                layers[id] = Models.GroundOf((ushort)id) >> 28 is var cover and > 0
+                    ? cover < 8 && soil != 0 ? Get(soil, Top) : TextureLayer(Models.Of((ushort)id)!.Model.MainTexture) : NoLayer;
+            return _farPlantLayers = layers;
+        }
+    }
 
     private bool[]? _layeredTable;
     /// <summary>By ID: whether faces between two blocks of this kind are kept (<c>properties.layered</c>).</summary>
@@ -793,6 +816,7 @@ public class BlockRegistry : IDisposable
         }
         try { Models.Add(id, model, new(mesh, turns, file.Sways, quarter), texture => ResolveTextureId(texture, blockId, $"of the model {mesh}", sourcePath)); }
         catch (InvalidDataException e) { throw new InvalidDataException($"{sourcePath}: {e.Message}", e); }
+        if (file.Ground != null) Models.SetGround(id, file.Ground, file.Cover, sourcePath);
         return model;
     }
 

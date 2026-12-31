@@ -35,7 +35,8 @@ vec4 bark()
     // Before any branch: they need the neighbouring pixels.
     vec2 uvDx = dFdx(fragUv.xy), uvDy = dFdy(fragUv.xy);
     vec3 placeDx = dFdx(fragStill), placeDy = dFdy(fragStill);
-    vec3 normal = normalize(fragNormal), place = vec3(fragUv.xy, uBarks[int(fragUv.z + 0.5)]);
+    // The bark repeats, but the block textures end at their edge.
+    vec3 normal = normalize(fragNormal), place = vec3(fract(fragUv.xy), uBarks[int(fragUv.z + 0.5)]);
     float distance = length(fragStill);
     Relief relief = Relief(place.xy, normal, false, 1.0, 0.0);
     // Farther away a texel is smaller than a pixel, and a wood has many trunks there.
@@ -44,7 +45,7 @@ vec4 bark()
     if (close)
     {
         textureAxes(normal, placeDx, placeDy, uvDx, uvDy, u, v);
-        relief = reliefAt(fract(place.xy), place.z, normal, u, v, fragStill);
+        relief = reliefAt(place.xy, place.z, normal, u, v, fragStill);
         if (distance < RELIEF_END) place.xy = relief.uv;
     }
     vec3 texel = textureGrad(uBlockColor, place, uvDx, uvDy).rgb;

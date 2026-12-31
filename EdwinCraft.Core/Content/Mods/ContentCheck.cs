@@ -43,11 +43,11 @@ public static class ContentCheck
 
     private static ReadOnlySpan<byte> TrueType => [0, 1, 0, 0];
 
-    // All block pictures go into one texture array, so they must have one size.
+    // All block pictures go into one texture array and their maps into others beside it, so they must have one size.
     private static void CheckPictures(ContentSet content)
     {
         (int, int)? size = null;
-        foreach (var file in content.Files("Textures", ".png"))
+        foreach (var file in content.Files("Textures", ".png").Concat(content.Files(Blocks.TextureMaps.Folder, ".png")))
         {
             var found = SizeOf(file.Path) ?? throw new InvalidDataException($"{file.Path} is no PNG picture");
             size ??= found;

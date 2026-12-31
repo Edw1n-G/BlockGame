@@ -84,6 +84,40 @@ public sealed class ModTests : IDisposable
     }
 
     [Fact]
+    public void MapsOfATextureCountOnlyWithThePictureTheyWerePaintedFor()
+    {
+        string stone = Path.Combine(ContentFolders.Root, "Core", "Textures", "stone.png");
+        void Picture(string path) { Write(path, ""); File.Copy(stone, Path.Combine(_mods, path), overwrite: true); }
+        Mod("base");
+        Write("base/Blocks/ruby.json", "{ \"textures\": { \"sides\": \"base:ruby\" } }");
+        foreach (string file in new[] { "Textures/ruby", "Materials/ruby_normal", "Materials/ruby_height" }) Picture($"base/{file}.png");
+        var maps = MapsOf(Load(), "base:ruby");
+        Assert.EndsWith("ruby_normal.png", maps.Normal);
+        Assert.EndsWith("ruby_height.png", maps.Height);
+        Assert.Null(maps.Specular);
+
+        // Another picture without maps is plain; the maps that come with it count.
+        Mod("paint", "\"side\": \"client\", \"requires\": { \"base\": {} }");
+        Picture("paint/Changes/base/Textures/ruby.png");
+        Assert.Equal(default, MapsOf(Load(), "base:ruby"));
+        Picture("paint/Changes/base/Materials/ruby_height.png");
+        maps = MapsOf(Load(), "base:ruby");
+        Assert.Contains("paint", maps.Height);
+        Assert.Null(maps.Normal);
+
+        Mod("typo");
+        Picture("typo/Materials/nothing_height.png");
+        Assert.Contains("belongs to no texture", string.Join(' ', ProblemOf(Load(), "typo")!.Args));
+
+        static TextureMaps MapsOf(ModSet set, string block)
+        {
+            Assert.All(set.Mods, mod => Assert.Null(mod.Problem));
+            var registry = RegistryOf(set);
+            return registry.TextureMaps[registry.Get(registry.GetBlockId(block), BlockRegistry.Front)];
+        }
+    }
+
+    [Fact]
     public void ModsSwitchOffFeaturesOfTheGameAndOfModsTheyName()
     {
         Mod("aa", "\"withoutFeatures\": [\"core:fishing\"]");

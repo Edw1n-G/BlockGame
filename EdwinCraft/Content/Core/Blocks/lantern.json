@@ -5,10 +5,12 @@
     "tag:light"
   ],
   "properties": {
+    "model": { "mesh": "core:lantern", "wall": "core:lantern_wall", "ceiling": "core:lantern_hanging", "shines": [ "core:lantern_light", "core:yellow_lantern" ] },
     "hardness": 0.3,
     "isSolid": true,
-    "isTransparent": false,
-    "lightEmission": 14
+    "isTransparent": true,
+    "lightEmission": 14,
+    "sound": "stone"
   },
   "textures": {
     "top": "core:yellow_lantern",

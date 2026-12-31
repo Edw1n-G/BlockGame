@@ -5,7 +5,8 @@ namespace EdwinCraft.Core.Blocks.Models;
 /// <summary>How a block uses a model (<c>properties.model</c>).</summary>
 /// <param name="Turns">Whether each block of it is turned another way, so that a field does not look like a pattern.</param>
 /// <param name="Sways">How far its top moves in the wind, 0 (not at all, the default) to 1.</param>
-public sealed record ModelUse(string Mesh, bool Turns, float Sways);
+/// <param name="Quarter">Quarter turns all blocks of it get.</param>
+public sealed record ModelUse(string Mesh, bool Turns, float Sways, int Quarter = 0);
 
 /// <summary>
 /// All block models of a registry in one table of quads, as the shaders read it (<c>block_model.glsl</c>). A block takes one run of
@@ -56,7 +57,7 @@ public sealed class BlockModels
         for (int turn = 0; turn < turns; turn++)
             foreach (var original in model.Quads)
             {
-                var quad = original.Turned(turn);
+                var quad = original.Turned((use.Quarter + turn) & 3);
                 uint layer = layerOf(quad.Texture);
                 _faces.Add(layer << 15 | (uint)MainFace(quad.Normal) << 12);
                 _faces.Add((uint)_quads.Count << 16 | 1u << 15);

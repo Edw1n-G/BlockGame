@@ -7,6 +7,7 @@ tools/blocks/materials.json. Materials used:
 
 https://ambientcg.com/a/Bark014
 https://ambientcg.com/a/Bricks101
+https://ambientcg.com/a/Fabric026
 https://ambientcg.com/a/Fabric048
 https://ambientcg.com/a/Grass004
 https://ambientcg.com/a/Ground023
@@ -19,6 +20,7 @@ https://ambientcg.com/a/Ground106
 https://ambientcg.com/a/Ground110
 https://ambientcg.com/a/Ice003
 https://ambientcg.com/a/Metal009
+https://ambientcg.com/a/Metal046A
 https://ambientcg.com/a/Moss002
 https://ambientcg.com/a/PavingStones138
 https://ambientcg.com/a/Plaster003

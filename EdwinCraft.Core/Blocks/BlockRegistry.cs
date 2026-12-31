@@ -40,6 +40,9 @@ public class BlockRegistry : IDisposable
         public BlockShape Shape { get; init; }
         public Slab? Slab { get; init; }
         public Stairs? Stairs { get; init; }
+        public Mount? Mount { get; set; }
+        /// <summary>Layers of the model's textures that shine.</summary>
+        public ushort[] Shines { get; init; } = [];
         public Tool? Tool { get; init; }
         public ItemShape Item { get; init; } = new(1, 1, ItemShape.DefaultStack);
         public bool CarriedOnly { get; init; }
@@ -217,7 +220,8 @@ public class BlockRegistry : IDisposable
     }
 
     /// <summary>
-    /// How strongly each texture layer shines by itself, 0..1: the light of the blocks that show it. A texture that is also
+    /// How strongly each texture layer shines by itself, 0..1: the light of the blocks that show it, or of the models whose file
+    /// says that it does (<c>model.shines</c>). A texture that is also
     /// on a block without light does not shine.
     /// </summary>
     internal float[] LayerGlow()
@@ -225,7 +229,7 @@ public class BlockRegistry : IDisposable
         var glow = new float[TexturePaths.Count];
         var dark = new bool[glow.Length];
         foreach (var block in _definitions)
-            foreach (ushort layer in block.Layers)
+            foreach (ushort layer in block.Shines.Length > 0 ? block.Shines : block.Layers)
             {
                 if (layer >= glow.Length || block.Tags.Contains("tag:air")) continue;
                 if (block.LightEmission == 0) dark[layer] = true;
@@ -450,6 +454,25 @@ public class BlockRegistry : IDisposable
     {
         if (!_initialized) InitializeHeadless();
         return blockId < _definitions.Count ? _definitions[blockId].Stairs : null;
+    }
+
+    /// <summary>The ways a block like a torch can be fixed, asked for any of them, or null for other blocks.</summary>
+    public Mount? MountOf(ushort blockId)
+    {
+        if (!_initialized) InitializeHeadless();
+        return blockId < _definitions.Count ? _definitions[blockId].Mount : null;
+    }
+
+    /// <summary>
+    /// Whether something can be fixed (<see cref="Mount"/>) to the side of a block that points to (x, y, z): that side must be solid
+    /// and reach the border of the cell, a wall all over.
+    /// </summary>
+    public bool Holds(ushort blockId, int x, int y, int z)
+    {
+        if (!IsSolid(blockId) || IsDoor(blockId) || MountOf(blockId) != null) return false;
+        int face = y > 0 ? Top : y < 0 ? Bottom : z > 0 ? Front : z < 0 ? Back : x < 0 ? Left : Right;
+        int side = BlockShapes.ShapeSide(ShapeOf(blockId), face);
+        return y != 0 ? side != 0 : side == 15;
     }
 
     private bool[]? _fluidTable;
@@ -733,7 +756,8 @@ public class BlockRegistry : IDisposable
                 Ore = block.Ore == null ? null : OreVein.From(id, blockId, block.Ore, fullPath),
                 Tool = block.Properties?.Tool is { } tool ? Tool.From(id, tool, fullPath) : null,
                 Item = ItemShape.From(block.Properties?.Item, block.Properties?.Tool != null, fullPath),
-                CarriedOnly = block.Properties?.CarriedOnly == true || block.Properties?.Tool != null
+                CarriedOnly = block.Properties?.CarriedOnly == true || block.Properties?.Tool != null,
+                Shines = [.. (block.Properties?.Model?.Shines ?? []).Select(texture => ResolveTextureId(texture, blockId, "that shines", fullPath))]
             });
 
             _blockIdByName[blockId] = id;
@@ -745,6 +769,8 @@ public class BlockRegistry : IDisposable
         foreach (var (blockId, fullPath, block) in blocks)
             if (NormalizeDisplayName(block.Properties?.Stairs) is { } name) RegisterStairs(_blockIdByName[blockId], name, fullPath);
         foreach (var (blockId, fullPath, block) in blocks)
+            if (block.Properties?.Model is { } file && (file.Wall ?? file.Ceiling) != null) RegisterMounts(_blockIdByName[blockId], file, models, meshes, fullPath);
+        foreach (var (blockId, fullPath, block) in blocks)
             if (block.Properties is { } properties) ResolveLinks(_definitions[_blockIdByName[blockId]], properties, fullPath, isRemoved);
         for (int id = 1; id < _definitions.Count; id++)
             for (ushort stage = _definitions[id].Plant; stage != 0 && _definitions[stage].Seed == 0; stage = _definitions[stage].Becomes?.Into ?? 0)
@@ -752,17 +778,65 @@ public class BlockRegistry : IDisposable
     }
 
     private BlockModel AddModel(ushort id, string blockId, BlockDefinitionLoader.ModelFile file, Dictionary<string, ContentFile> files,
-        Dictionary<string, BlockModel> read, string sourcePath)
+        Dictionary<string, BlockModel> read, string sourcePath) => AddModel(id, blockId, file.Mesh, file.Turns, file, 0, files, read, sourcePath);
+
+    private BlockModel AddModel(ushort id, string blockId, string? name, bool turns, BlockDefinitionLoader.ModelFile file, int quarter,
+        Dictionary<string, ContentFile> files, Dictionary<string, BlockModel> read, string sourcePath)
     {
-        string mesh = NormalizeOptional(file.Mesh) ?? throw new InvalidDataException($"{sourcePath}: \"model\" needs a \"mesh\".");
+        string mesh = NormalizeOptional(name) ?? throw new InvalidDataException($"{sourcePath}: \"model\" needs a \"mesh\".");
         if (!read.TryGetValue(mesh, out var model))
         {
-            if (!files.TryGetValue(mesh, out var found)) throw new InvalidDataException($"{sourcePath}: unknown model '{file.Mesh}': expected a .glb file named like it in a Models folder.");
+            if (!files.TryGetValue(mesh, out var found)) throw new InvalidDataException($"{sourcePath}: unknown model '{name}': expected a .glb file named like it in a Models folder.");
             read[mesh] = model = BlockModel.Parse(File.ReadAllBytes(found.Path), found.Path);
         }
-        try { Models.Add(id, model, new(mesh, file.Turns, file.Sways), texture => ResolveTextureId(texture, blockId, $"of the model {mesh}", sourcePath)); }
+        try { Models.Add(id, model, new(mesh, turns, file.Sways, quarter), texture => ResolveTextureId(texture, blockId, $"of the model {mesh}", sourcePath)); }
         catch (InvalidDataException e) { throw new InvalidDataException($"{sourcePath}: {e.Message}", e); }
         return model;
+    }
+
+    // The same block under the ceiling and at the four walls, each with the model for it.
+    private void RegisterMounts(ushort standing, BlockDefinitionLoader.ModelFile file, Dictionary<string, ContentFile> files, Dictionary<string, BlockModel> read, string sourcePath)
+    {
+        var block = _definitions[standing];
+        if (block.IsFluid || block.Door != null || block.Falls || block.Plant != 0 || block.Sows != null)
+            throw new InvalidDataException($"{sourcePath}: a fluid, a door, seeds or a falling block cannot have a model for walls or the ceiling.");
+        ushort hanging = 0, onWall = 0;
+        if (NormalizeOptional(file.Ceiling) is { } ceiling) hanging = Register("_hanging", ceiling, 0, BlockShapes.UnderCeiling);
+        if (NormalizeOptional(file.Wall) is { } wall)
+        {
+            string[] suffixes = ["_wall_plus_x", "_wall_minus_x", "_wall_plus_z", "_wall_minus_z"];
+            for (int side = 0; side < suffixes.Length; side++)
+            {
+                int at = side;
+                ushort id = Register(suffixes[side], wall, Mount.Quarters[side], (min, max) => BlockShapes.AtWall(min, max, at));
+                if (side == 0) onWall = id;
+            }
+        }
+        var mount = new Mount(standing, hanging, onWall);
+        foreach (ushort id in new[] { standing, hanging }.Concat(Enumerable.Range(onWall, onWall == 0 ? 0 : 4).Select(id => (ushort)id)))
+            if (id != 0) _definitions[id].Mount = mount;
+
+        ushort Register(string suffix, string mesh, int quarter, Func<System.Numerics.Vector3, System.Numerics.Vector3, BlockShape> shapeOf)
+        {
+            string name = block.Name + suffix;
+            ushort id = (ushort)_definitions.Count;
+            if (!_blockIdByName.TryAdd(name, id)) throw new InvalidDataException($"{sourcePath}: its model needs the name '{name}', which another block has.");
+            var model = AddModel(id, block.Name, mesh, false, file, quarter, files, read, sourcePath);
+            _definitions.Add(block with { Name = name, Tags = TagsOfPart(block, id), Shape = shapeOf(model.Min, model.Max), Ore = null });
+            return id;
+        }
+    }
+
+    // What is made of a block in another form has its tags, but is not what a new player holds.
+    private HashSet<string> TagsOfPart(BlockDefinition whole, ushort id)
+    {
+        var tags = new HashSet<string>(whole.Tags, StringComparer.OrdinalIgnoreCase) { Player.Hotbar.NotOnStartingBarTag };
+        foreach (string tag in tags)
+        {
+            if (!_blockIdsByTag.TryGetValue(tag, out var entries)) _blockIdsByTag[tag] = entries = new();
+            entries.Add(id);
+        }
+        return tags;
     }
 
     // Other blocks a block file names.
@@ -820,12 +894,7 @@ public class BlockRegistry : IDisposable
         ushort id = (ushort)_definitions.Count;
         if (!_blockIdByName.TryAdd(name, id))
             throw new InvalidDataException($"{sourcePath}: \"{property}\" needs the name '{name}', which another block has.");
-        var tags = new HashSet<string>(whole.Tags, StringComparer.OrdinalIgnoreCase) { Player.Hotbar.NotOnStartingBarTag };
-        foreach (string tag in tags)
-        {
-            if (!_blockIdsByTag.TryGetValue(tag, out var entries)) _blockIdsByTag[tag] = entries = new();
-            entries.Add(id);
-        }
+        var tags = TagsOfPart(whole, id);
         _definitions.Add(complete(whole with
         {
             Name = name,
@@ -998,7 +1067,8 @@ public class BlockRegistry : IDisposable
         foreach (var d in _definitions)
         {
             if (d.Scroll == default && d.Wobble == 0) continue;
-            foreach (ushort layer in d.Layers)
+            // Of a model only the flame moves.
+            foreach (ushort layer in d.Shines.Length > 0 ? d.Shines : d.Layers)
                 if (seen.Add(layer)) result.Add(new TextureAnimation(layer, d.Scroll, d.Wobble));
         }
         return result;
@@ -1020,6 +1090,7 @@ public class BlockRegistry : IDisposable
     {
         if (!_initialized) InitializeHeadless();
         if (blockId >= _definitions.Count) return "?";
+        if (_definitions[blockId].Mount is { } mount) blockId = mount.Standing;
         if (Content.UiText.Own("block." + _definitions[blockId].Name) is { } translated) return translated;
         string name = _definitions[blockId].DisplayName;
         return name.Length > 0 ? name : DefaultDisplayName(_definitions[blockId].Name);

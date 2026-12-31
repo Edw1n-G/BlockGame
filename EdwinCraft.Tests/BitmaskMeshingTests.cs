@@ -19,7 +19,7 @@ public class BitmaskMeshingTests : EngineTestBase
         var random = new Random(seed);
         var registry = Session.BlockRegistry;
         ushort[] palette = mixed
-            ? [Stone, registry.GetBlockId("core:glass"), registry.FluidId, registry.GetBlockId("core:lantern"), registry.GetBlockId("core:dirt")]
+            ? [Stone, registry.GetBlockId("core:glass"), registry.FluidId, registry.GetBlockId("core:iron_lamp"), registry.GetBlockId("core:dirt")]
             : [Stone, registry.GetBlockId("core:dirt"), registry.GetBlockId("core:grass")];
         for (int i = 0; i < 27; i++)
         {

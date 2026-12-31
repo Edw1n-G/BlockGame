@@ -56,7 +56,7 @@ public class StructureTests
         foreach (var structure in Structure.Resolve(StructureDefinition.Shipped, session.BlockRegistry).Where(s => s.Definition.Decay == 0))
         {
             // Stairs turn with the building, so only their kind stays.
-            int Kind(int id) => id > 0 && session.BlockRegistry.StairsOf((ushort)id) is { } stairs ? stairs.Item : id;
+            int Kind(int id) => id > 0 && session.BlockRegistry.StairsOf((ushort)id) is { } stairs ? stairs.Item : id > 0 && session.BlockRegistry.MountOf((ushort)id) is { } mount ? mount.Standing : id;
             var expected = structure.Cells.Select(Kind).Order().ToArray();
             for (int turns = 0; turns < 4; turns++)
             {

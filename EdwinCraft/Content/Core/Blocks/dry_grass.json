@@ -14,6 +14,7 @@
     "lightEmission": 0,
     "slab": "Dry Grass Slab",
     "blades": [0.45, 1.6],
+    "bladeStyle": { "lean": 0.45, "tip": [1.2, 1.12, 0.92], "plumes": 0.045, "plumeColor": [0.95, 0.88, 0.72] },
     "sound": "dirt"
   },
   "textures": {

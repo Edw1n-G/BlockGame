@@ -53,6 +53,7 @@ out vec4 outColor;
 #include "block_material.glsl"
 #include "block_relief.glsl"
 
+#include "wind.glsl"
 #include "meadow.glsl"
 // How far blades stand on the grass, 0 without any.
 uniform float uGrassRadius;
@@ -68,14 +69,32 @@ vec2 waveSlope(vec2 xz, float distance)
 
 #include "water.glsl"
 
-// Between high blades the ground lies in the dark. Behind the last ones it takes on the look of a field.
-vec3 meadow(vec4 grass, vec2 xz, float distance)
+// Between high blades the ground lies in the dark. Behind the last ones it takes on the look of a field: the colour of the
+// tips, the flowers and plumes, and the gusts that roll over it.
+vec3 meadow(vec3 color, int kind, vec2 xz, float distance)
 {
+    vec4 grass = uGrass[kind], tip = uBlades[kind * 6 + 1], plume = uBlades[kind * 6 + 2];
+    float growth = lushness(xz);
     // High blades hide more of it.
-    float lush = min(mix(grass.y, grass.z, lushness(xz)), 1.0);
+    float lush = min(mix(grass.y, grass.z, growth), 1.0);
+    if (grass.w > 0.0) color *= grassTint(xz);
     float below = uGrassRadius > 0.0 ? 1.0 - smoothstep(0.35, 0.95, distance / uGrassRadius) : 0.0;
-    float tufts = mix(mix(0.78, 1.16, valueNoise(floor(xz * 4.0) / 4.0 * 1.7, 0.0)), 0.95, smoothstep(60.0, 200.0, distance));
-    return (grass.w > 0.0 ? grassTint(xz) : vec3(1.0)) * mix(1.0, mix(tufts, 0.45, below), lush * (1.0 - smoothstep(150.0, 500.0, distance)));
+    if (below >= 1.0) return color * mix(1.0, 0.45, lush);
+    vec3 field = mix(vec3(1.0), tip.rgb, 0.45 * lush);
+    float near = 1.0 - smoothstep(300.0, 500.0, distance);
+    if (near <= 0.0) return color * field;
+    float tufts = distance < 200.0 ? mix(mix(0.78, 1.16, valueNoise(floor(xz * 4.0) / 4.0 * 1.7, 0.0)), 0.95, smoothstep(60.0, 200.0, distance)) : 0.95;
+    float light = mix(1.0, tufts + 0.22 * (gustAt(xz, uTime) - 0.4), lush * near);
+    color *= mix(field * light, vec3(mix(1.0, 0.45, lush)), below);
+
+    // In spots like the real ones; far away they melt into one colour.
+    float plumes = 4.0 * tip.w, flowers = 4.0 * plume.w, shown = near * (1.0 - below);
+    if (plumes + flowers <= 0.0) return color;
+    plumes *= plumesAt(xz, growth);
+    flowers *= flowersAt(xz) * smoothstep(0.1, 0.3, growth);
+    if (plumes + flowers <= 0.0) return color;
+    float spots = distance < 250.0 ? mix(smoothstep(0.45, 0.75, valueNoise(xz * 2.3, 0.0)) * 2.0, 1.0, smoothstep(80.0, 250.0, distance)) : 1.0;
+    return mix(color, (plume.rgb * plumes + flowerColor(kind, xz) * flowers) / (plumes + flowers), min((plumes + flowers) * spots, 0.8) * shown);
 }
 
 void main()
@@ -132,8 +151,8 @@ void main()
     if (texColor.a < 0.5)
         discard;
 #endif
-    for (int i = 0; i < 4; i++)
-        if (abs(fragTexCoords.z - uGrass[i].x) < 0.5) texColor.rgb *= meadow(uGrass[i], fragWorld.xz, fragHorizontalDistance);
+    for (int i = 0; i < GRASS_KINDS && uGrass[i].x >= 0.0; i++)
+        if (abs(fragTexCoords.z - uGrass[i].x) < 0.5) texColor.rgb = meadow(texColor.rgb, i, fragWorld.xz, fragHorizontalDistance);
     if (abs(fragTexCoords.z - uLeavesLayer) < 0.5)
         texColor.rgb *= foliageTint(fragWorld.xz);
     float blockLight = clamp(fragBlockLight, 0.0, 1.0);

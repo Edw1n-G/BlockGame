@@ -33,6 +33,7 @@ public class BlockRegistry : IDisposable
         public string? Sound { get; init; }
         public string? Tint { get; init; }
         public System.Numerics.Vector2 Blades { get; init; }
+        public BladeStyle BladeStyle { get; init; } = BladeStyle.Plain;
         public System.Numerics.Vector2 Scroll { get; init; }
         public float Wobble { get; init; }
         public OreVein? Ore { get; init; }
@@ -751,6 +752,7 @@ public class BlockRegistry : IDisposable
                 Sound = NormalizeOptional(block.Properties?.Sound),
                 Tint = NormalizeOptional(block.Properties?.Tint),
                 Blades = ReadBlades(block.Properties?.Blades, fullPath),
+                BladeStyle = BladeStyle.From(block.Properties?.BladeStyle, fullPath),
                 Scroll = ReadScroll(block.Properties?.Scroll, fullPath),
                 Wobble = Math.Clamp(block.Properties?.Wobble ?? 0, 0, MaxWobble),
                 Ore = block.Ore == null ? null : OreVein.From(id, blockId, block.Ore, fullPath),
@@ -1042,13 +1044,13 @@ public class BlockRegistry : IDisposable
     }
 
     /// <summary>A top texture on which blades of grass stand, and how high they are where it grows worst and best.</summary>
-    public readonly record struct GrassTop(ushort Layer, float Low, float High, bool Tinted);
+    public readonly record struct GrassTop(ushort Layer, float Low, float High, bool Tinted, BladeStyle Style);
 
     /// <summary>The tops with blades (<c>properties.blades</c>), one for each texture.</summary>
     public IReadOnlyList<GrassTop> GrassTops()
     {
         if (!_initialized) InitializeHeadless();
-        return [.. _definitions.Where(d => d.Blades.Y > 0).Select(d => new GrassTop(d.Layers[BlockDefinitionLoader.Top], d.Blades.X, d.Blades.Y, string.Equals(d.Tint, "grass", StringComparison.OrdinalIgnoreCase)))
+        return [.. _definitions.Where(d => d.Blades.Y > 0).Select(d => new GrassTop(d.Layers[BlockDefinitionLoader.Top], d.Blades.X, d.Blades.Y, string.Equals(d.Tint, "grass", StringComparison.OrdinalIgnoreCase), d.BladeStyle))
             .DistinctBy(t => t.Layer)];
     }
 

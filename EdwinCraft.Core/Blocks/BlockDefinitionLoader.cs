@@ -158,10 +158,24 @@ public static class BlockDefinitionLoader
         /// <summary>Colour tint the terrain shader gives the top texture: "grass" or "leaves"; none when absent.</summary>
         public string? Tint { get; set; }
         public float[]? Blades { get; set; }
+        /// <summary>How those blades look, see <see cref="Blocks.BladeStyle"/>.</summary>
+        public BladeStyleFile? BladeStyle { get; set; }
         /// <summary>Texture scroll in texture widths per second, [u, v] (flowing water, lava); none when absent.</summary>
         public float[]? Scroll { get; set; }
         /// <summary>How far, in texture widths, the terrain shader sways the block's texels over time (ripples); 0 for none.</summary>
         public float Wobble { get; set; }
+    }
+
+    internal sealed class BladeStyleFile
+    {
+        public float? Lean { get; set; }
+        public float? Width { get; set; }
+        public float? Clumps { get; set; }
+        public float[]? Tip { get; set; }
+        public float? Plumes { get; set; }
+        public float[]? PlumeColor { get; set; }
+        public float? Flowers { get; set; }
+        public float[][]? FlowerColors { get; set; }
     }
 
     internal sealed class ItemFile

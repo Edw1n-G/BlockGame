@@ -51,6 +51,7 @@ flat out vec3 fragNormal;
 #include "block_box.glsl"
 #include "lod_nodes.glsl"
 #include "block_model.glsl"
+#include "wind.glsl"
 uniform float uTime;
 uniform float uWind; // 1 in dry weather, more in rain
 
@@ -111,13 +112,11 @@ vec3 quadCorner(ivec3 edge, int axis, uint place, int first, int second)
     return vec3(edge - 1) + vec3(place & 63u, place >> 6 & 63u, place >> 12 & 63u) / 32.0;
 }
 
-// Gusts that travel across the land, as in grass.vert: how far something of this height above the ground leans.
+// How far something of this height above the ground leans in the gusts that also bend the grass.
 vec2 windAt(vec2 world, float height)
 {
-    const vec2 direction = vec2(0.8, 0.6);
-    float band = dot(world, direction) * 0.4, gust = 0.5 + 0.5 * sin(band - uTime * 1.7);
-    float tremble = sin(uTime * 5.0 + dot(world, vec2(5.1, 3.7)));
-    return (direction * (0.02 + 0.14 * gust * gust) + vec2(-direction.y, direction.x) * 0.02 * tremble) * uWind * height * height;
+    float gust = gustAt(world, uTime), tremble = sin(uTime * 5.0 + dot(world, vec2(5.1, 3.7)));
+    return (WIND_DIRECTION * (0.02 + 0.14 * gust) + vec2(-WIND_DIRECTION.y, WIND_DIRECTION.x) * 0.02 * tremble) * uWind * height * height;
 }
 
 // A quad of a block that is a 3D model; its number is in the upper half of the second word.

@@ -477,10 +477,14 @@ The world is drawn into a picture that holds more light than a screen can show (
 
 ### 5.9 Shine and bumps (PBR materials)
 
-Blocks have small bumps, and smooth ones mirror the sky and the sun (`GameSettings.Shine`; `block_material.glsl`). Nobody paints maps for it: `TextureArray.MaterialOf` makes them from the block textures at load.
+Blocks have small bumps, and smooth ones mirror the sky and the sun (`GameSettings.Shine`; `block_material.glsl`). A block texture can have painted material maps; for one without, a plain block, `TextureArray.MaterialOf` makes them from the picture at load.
+
+- **Maps** lie in `Content/<Namespace>/Materials`, are as large as the texture and named after it (`TextureMaps`): `stone_normal.png` (OpenGL style, green points up), `stone_height.png` (white is the face of the block, black an eighth of a block below it) and `stone_specular.png` (red: smoothness, green: metal). Each is optional and replaces only its part of what is made from the picture; a height map without a normal map gives the slopes too. Maps count only together with the picture of the same pack, so a mod that replaces a picture does not get the old bumps.
+- **Relief**: up to 20 blocks away every texel with a height map is a small column (`block_relief.glsl`). The shader follows the look from texel to texel until it meets one, so columns hide each other, have walls of their own and shade their neighbours from the sun. Without a height map this ends after one step. The outline of a block stays straight. Only blocks of LOD0 have it, not the block in the hand, fluids or faces with `fragTiled` below 0 (models).
+- **Where the game's maps come from**: `tools/blocks/make_materials.py` scales materials of ambientCG (CC0) down to the size of the textures, by the recipes in `materials.json`.
 
 - **Per texel** `TextureArray.Material` holds the slope along u and v (bright texels stand out, dark ones lie deeper), the smoothness (dark texels, such as joints, are less smooth) and whether it is metal. The slope is also what all blocks without `smoothness` use.
-- **Per block** the file says `smoothness` (0 not at all, the default, to 1 like a mirror) and `metal` (mirrors in its own color). When blocks share a texture, the smoothest one counts.
+- **Per block without a specular map** the file says `smoothness` (0 not at all, the default, to 1 like a mirror) and `metal` (mirrors in its own color). When blocks share a texture, the smoothest one counts.
 - **Bumps** make a texel up to 50 % darker or 40 % brighter, by how it leans towards the sun (towards a fixed direction at night). They fade out 40 blocks away.
 - **Mirrored** is no picture of the world, only sky color above and darker ground below, by the direction the light would come from. It is never darker than about half the light at the place, so metal is not black in a cave with a lantern. The flatter one looks at a surface, the more it mirrors. The sun is a spot of light on top, not in the shade (5.6), at night or in the rain.
 - **Water** and other fluids with `scroll` or `wobble` have waves in world space on their top side (`waveSlope` in `shader.frag`).

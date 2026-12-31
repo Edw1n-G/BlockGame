@@ -17,12 +17,26 @@ void textureAxes(vec3 normal, out vec3 u, out vec3 v)
     v = cross(normal, u);
 }
 
-Material materialOf(vec4 texel, vec3 normal, float distance)
+// The same for a face the picture lies on in any way, from how both change from pixel to pixel.
+void textureAxes(vec3 normal, vec3 placeDx, vec3 placeDy, vec2 uvDx, vec2 uvDy, out vec3 u, out vec3 v)
+{
+    float turn = uvDx.x * uvDy.y - uvDx.y * uvDy.x;
+    if (abs(turn) < 1e-12) { textureAxes(normal, u, v); return; }
+    u = normalize((placeDx * uvDy.y - placeDy * uvDx.y) * sign(turn));
+    v = normalize((placeDy * uvDx.x - placeDx * uvDy.x) * sign(turn));
+}
+
+Material materialOf(vec4 texel, vec3 normal, vec3 u, vec3 v, float distance)
 {
     vec2 slope = (texel.rg * 255.0 - 128.0) / 127.0 * (1.0 - smoothstep(0.5 * BUMPS_END, BUMPS_END, distance));
+    return Material(normalize(normal - slope.x * u - slope.y * v), texel.b, texel.a);
+}
+
+Material materialOf(vec4 texel, vec3 normal, float distance)
+{
     vec3 u, v;
     textureAxes(normal, u, v);
-    return Material(normalize(normal - slope.x * u - slope.y * v), texel.b, texel.a);
+    return materialOf(texel, normal, u, v, distance);
 }
 
 // How much brighter or darker the bumps make a texel: what leans towards the sun, or up at night, gets more light.

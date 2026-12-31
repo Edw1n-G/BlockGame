@@ -17,6 +17,7 @@
         <!-- All data files, so none that Core reads is missing here (without Smelting/ furnaces took no ore). -->
         <Content Include="../EdwinCraft/Content/**/*.json" Exclude="../EdwinCraft/Content/**/Characters/**;../EdwinCraft/Content/**/Ui/**;../EdwinCraft/Content/**/Giants/**" Link="Content/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
         <Content Include="../EdwinCraft/Content/**/Characters/**/*.*" Link="Content/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+        <Content Include="../EdwinCraft/Content/**/Models/**/*.glb" Link="Content/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
         <Content Include="../EdwinCraft/Content/**/Textures/*.png" Link="Content/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 

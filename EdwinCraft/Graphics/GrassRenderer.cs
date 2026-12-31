@@ -60,6 +60,9 @@ internal sealed class GrassRenderer : IDisposable
         .. Enumerable.Range(0, FarBlades).SelectMany(blade => FarBlade.Select(corner => (uint)blade * FarCorners + corner))
     ];
 
+    /// <summary>How strong the wind is while it rains this much (0 to 1), for all plants.</summary>
+    internal static float WindFor(float rain) => 1 + 0.8f * Math.Clamp(rain, 0, 1);
+
     /// <summary>
     /// Culls for and draws around <paramref name="camera"/> (the player's, also while the debug camera is on);
     /// <paramref name="terrain"/> supplies the view and fog of this frame.
@@ -81,7 +84,7 @@ internal sealed class GrassRenderer : IDisposable
         _shader.SetUniform("uViewportHeight", (float)viewportHeight);
         // Wrapped hourly like the texture animations, so the float keeps its precision.
         _shader.SetUniform("uTime", (float)(_clock.Elapsed.TotalSeconds % 3600));
-        _shader.SetUniform("uWind", 1 + 0.8f * Math.Clamp(rain, 0, 1));
+        _shader.SetUniform("uWind", WindFor(rain));
         _shader.SetUniform("uGrass", _grass);
         sceneLight.SetOn(_shader);
         _shader.SetUniform("uFogColor", terrain.FogColor);

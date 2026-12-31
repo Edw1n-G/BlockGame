@@ -67,13 +67,17 @@ public class Lod0Mesher : BaseMesher
         var shapes = registry.ShapeTable;
         bool[] layered = registry.LayeredTable;
         bool anyShaped = false;
-        Span<uint> see = any ? stackalloc uint[RowMasks.Length] : default, shaped = any ? stackalloc uint[RowMasks.Length] : default;
+        // Cells of this chunk whose block is a model: its quads come after all block faces.
+        var models = registry.Models;
+        List<int>? modelled = null;
+        Span<uint> see = any ? stackalloc uint[RowMasks.Length] : default, shaped = any ? stackalloc uint[RowMasks.Length] : default, modelRows = any ? stackalloc uint[RowMasks.Length] : default;
         Span<uint> occluders = stackalloc uint[RowMasks.Length];
         for (int row = 0; row < RowMasks.Length; row++) occluders[row] = ~air[row] & RowMasks.Padded;
         if (any)
         {
             see.Clear();
             shaped.Clear();
+            modelRows.Clear();
             for (int x = -1; x <= 16; x++)
             for (int y = -1; y <= 16; y++)
             {
@@ -84,6 +88,13 @@ public class Lod0Mesher : BaseMesher
                     ushort id = BlockAt(neighborhood, x, y, bit - 1);
                     if (!seeThrough[id]) continue;
                     see[row] |= 1u << bit;
+                    if (models.Has(id))
+                    {
+                        // No faces of its own, like a part, but nothing AddParts could draw.
+                        modelRows[row] |= 1u << bit;
+                        if ((uint)x < 16 && (uint)y < 16 && bit is >= 1 and <= 16) (modelled ??= []).Add(x * 256 + y * 16 + bit - 1);
+                        continue;
+                    }
                     if (shapes[id] == BlockShape.Whole) continue;
                     shaped[row] |= 1u << bit;
                     anyShaped = true;
@@ -133,6 +144,7 @@ public class Lod0Mesher : BaseMesher
                     }
                 uint parts = anyShaped ? shaped[RowMasks.Index(x, y)] & RowMasks.Interior : 0;
                 visible &= ~parts;
+                if (modelled != null) visible &= ~modelRows[RowMasks.Index(x, y)];
                 if (visible != 0)
                 {
                     AddRow(blocks, occluders, light, x, y, face, visible);
@@ -152,7 +164,34 @@ public class Lod0Mesher : BaseMesher
         }
         starts[FaceGroups.Count] = (int)_faceCount;
         Groups = new FaceGroups(starts);
+        if (modelled != null) AddModels(blocks, modelled, light);
         AddShadowQuads(shadows, CollectionsMarshal.AsSpan(parted), size: 16);
+    }
+
+    /// <summary>Adds the quads of the blocks in these cells that are models.</summary>
+    private void AddModels(ushort[] blocks, List<int> cells, BlockLight? light)
+    {
+        var models = _blockRegistry.Models;
+        var faces = models.Faces;
+        // First the details of all blocks, so that the graphics card can leave them out far away.
+        foreach (bool details in new[] { true, false })
+            foreach (int cell in cells)
+            {
+                int x = cell >> 8, y = cell >> 4 & 15, z = cell & 15;
+                var entry = models.Of(blocks[cell])!;
+                int first = entry.FirstAt(ChunkPosition.X * 16 + x, ChunkPosition.Y * 16 + y, ChunkPosition.Z * 16 + z), count = entry.Model.DetailCount;
+                if (!details) (first, count) = (first + count, entry.Count - count);
+                var words = AppendFaces(count);
+                faces.Slice(first * 2, count * 2).CopyTo(words);
+                uint place = (uint)x | (uint)y << 4 | (uint)z << 8, glow = light == null ? 0u : (light.At(x, y, z) & 15u) << 8;
+                for (int i = 0; i < words.Length; i += 2)
+                {
+                    words[i] |= place;
+                    words[i + 1] |= glow;
+                }
+                ModelCount += count;
+                if (details) ModelDetailCount += count;
+            }
     }
 
     /// <summary>Adds the faces in one direction of the boxes a slab, stairs or a small block consist of.</summary>
@@ -174,8 +213,8 @@ public class Lod0Mesher : BaseMesher
                 ushort nextBlock = BlockAt(neighborhood, ox, oy, oz);
                 var next = shapes[nextBlock];
                 // Opposite faces are 0 and 1, 2 and 3, 4 and 5.
-                // Stalks hide nothing.
-                if (next != BlockShape.Whole && !_blockRegistry.LayeredTable[nextBlock] && (side & ~BlockShapes.ShapeSide(next, face ^ 1)) == 0) continue;
+                // Stalks and models hide nothing.
+                if (next != BlockShape.Whole && !_blockRegistry.Models.Has(nextBlock) && !_blockRegistry.LayeredTable[nextBlock] && (side & ~BlockShapes.ShapeSide(next, face ^ 1)) == 0) continue;
             }
             uint around = 0;
             for (int u = 0; u < 3; u++)

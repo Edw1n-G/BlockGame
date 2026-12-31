@@ -6,10 +6,10 @@
   ],
   // Its own seed. In dug up grass now and then, and in the chests of farmers.
   "properties": {
+    "model": { "mesh": "core:carrot" },
     "hardness": 0.1,
     "isSolid": false,
     "isTransparent": true,
-    "small": true,
     "falls": true,
     "food": 3,
     "sows": "core:carrot_sprouts",

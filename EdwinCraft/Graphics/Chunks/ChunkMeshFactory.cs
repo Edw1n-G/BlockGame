@@ -73,7 +73,7 @@ internal sealed class ChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
         if (smooth && records % 2 != 0) throw new ArgumentException("Expected whole smooth quads.", nameof(mesh));
         if (mesh.SkirtStart >= 0 && (mesh.SkirtStart >= records || smooth && mesh.SkirtStart % 2 != 0)) throw new ArgumentException("Skirts must start at a quad inside the mesh.", nameof(mesh));
         if (mesh.Groups.IsGrouped && mesh.Groups.Start(FaceGroups.Count) is var end && (mesh.SkirtStart >= 0 ? end != mesh.SkirtStart
-            : (mesh.Format == MeshFormat.FarFaces ? (end + 1) / 2 : end) != (mesh.ShadowCount > 0 ? mesh.ShadowStart : records)))
+            : (mesh.Format == MeshFormat.FarFaces ? (end + 1) / 2 : end + mesh.ModelCount) != (mesh.ShadowCount > 0 ? mesh.ShadowStart : records)))
             throw new ArgumentException("Groups do not cover the mesh.", nameof(mesh));
         if (!Allocator.TryAllocate(records, out var allocation, far: mesh.Model.M11 > 1)) throw new MeshPageCapacityException();
         try
@@ -93,7 +93,7 @@ internal sealed class ChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
             _peakPadding = Math.Max(_peakPadding, Allocator.PaddingBytes);
             return new ChunkMesh(this, allocation) 
             {
-                Format = mesh.Format, Groups = mesh.Groups, SkirtStart = mesh.SkirtStart, ShadowStart = mesh.ShadowStart, ShadowCount = mesh.ShadowCount
+                Format = mesh.Format, Groups = mesh.Groups, SkirtStart = mesh.SkirtStart, ModelCount = mesh.ModelCount, ModelDetailCount = mesh.ModelDetailCount, ShadowStart = mesh.ShadowStart, ShadowCount = mesh.ShadowCount
             };
         }
         catch

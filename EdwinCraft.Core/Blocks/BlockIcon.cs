@@ -1,3 +1,6 @@
+using System.Numerics;
+using EdwinCraft.Core.Blocks.Models;
+
 namespace EdwinCraft.Core.Blocks;
 
 /// <summary>An RGBA8 image (row-major, 4 bytes per pixel, top row first).</summary>
@@ -103,6 +106,82 @@ public static class BlockIcon
             pixels[i + 1] = (byte)Math.Clamp(MathF.Round(g / a), 0, 255);
             pixels[i + 2] = (byte)Math.Clamp(MathF.Round(b / a), 0, 255);
             pixels[i + 3] = (byte)Math.Clamp(MathF.Round(a / count * 255f), 0, 255);
+        }
+        return new RgbaImage(size, size, pixels);
+    }
+
+    /// <summary>
+    /// A 3D model, seen from the same side as the cubes and as large as the icon allows.
+    /// <paramref name="pictureOf"/> gives the texture with a name.
+    /// </summary>
+    public static RgbaImage RenderModel(int size, BlockModel model, Func<string, RgbaImage> pictureOf, int samples = 4)
+    {
+        if (size <= 0) throw new ArgumentOutOfRangeException(nameof(size));
+        if (samples <= 0) throw new ArgumentOutOfRangeException(nameof(samples));
+        // Right, down and towards the viewer, who looks along (-1, -1, -1); see SampleBox.
+        static Vector3 Seen(Vector3 p) => new((p.X - p.Z) / 2, (p.X + p.Z) / 4 - p.Y / 2, p.X + p.Y + p.Z);
+        Vector3 low = new(float.MaxValue), high = new(float.MinValue);
+        foreach (var quad in model.Quads)
+            foreach (var corner in quad.Corners) (low, high) = (Vector3.Min(low, Seen(corner.Position)), Vector3.Max(high, Seen(corner.Position)));
+        int wide = size * samples;
+        float scale = 0.94f * wide / MathF.Max(MathF.Max(high.X - low.X, high.Y - low.Y), 0.01f);
+        var middle = (low + high) / 2;
+
+        var colors = new Vector4[wide * wide];
+        var nearest = new float[wide * wide];
+        Array.Fill(nearest, float.MinValue);
+        foreach (var quad in model.Quads)
+        {
+            var normal = quad.Normal;
+            float towards = normal.X + normal.Y + normal.Z;
+            if (towards <= 0 && !quad.TwoSided) continue;
+            if (towards < 0) normal = -normal;
+            var part = normal * normal;
+            float light = part.Y * (normal.Y > 0 ? TopShade : RightShade) + part.Z * LeftShade + part.X * RightShade;
+            var picture = pictureOf(quad.Texture);
+            Fill(quad.A, quad.B, quad.C);
+            Fill(quad.A, quad.C, quad.D);
+
+            void Fill(ModelCorner a, ModelCorner b, ModelCorner c)
+            {
+                Vector3 On(ModelCorner corner)
+                {
+                    var p = Seen(corner.Position);
+                    return new((p.X - middle.X) * scale + wide / 2f, (p.Y - middle.Y) * scale + wide / 2f, p.Z);
+                }
+                Vector3 p = On(a), q = On(b), r = On(c);
+                float area = (q.X - p.X) * (r.Y - p.Y) - (q.Y - p.Y) * (r.X - p.X);
+                if (MathF.Abs(area) < 1e-6f) return;
+                int right = Math.Min(wide - 1, (int)MathF.Max(p.X, MathF.Max(q.X, r.X))), bottom = Math.Min(wide - 1, (int)MathF.Max(p.Y, MathF.Max(q.Y, r.Y)));
+                for (int y = Math.Max(0, (int)MathF.Min(p.Y, MathF.Min(q.Y, r.Y))); y <= bottom; y++)
+                for (int x = Math.Max(0, (int)MathF.Min(p.X, MathF.Min(q.X, r.X))); x <= right; x++)
+                {
+                    var at = new Vector2(x + 0.5f, y + 0.5f);
+                    float ofB = ((at.X - p.X) * (r.Y - p.Y) - (at.Y - p.Y) * (r.X - p.X)) / area, ofC = ((q.X - p.X) * (at.Y - p.Y) - (q.Y - p.Y) * (at.X - p.X)) / area, ofA = 1 - ofB - ofC;
+                    if (ofA < 0 || ofB < 0 || ofC < 0) continue;
+                    float depth = ofA * p.Z + ofB * q.Z + ofC * r.Z;
+                    if (depth <= nearest[y * wide + x]) continue;
+                    var uv = ofA * a.Uv + ofB * b.Uv + ofC * c.Uv;
+                    var texel = Texel(picture, uv.X, 1 - uv.Y);
+                    if (texel.A < 128) continue;
+                    float shade = light * (ofA * a.Shade + ofB * b.Shade + ofC * c.Shade);
+                    nearest[y * wide + x] = depth;
+                    colors[y * wide + x] = new(texel.R * shade, texel.G * shade, texel.B * shade, 1);
+                }
+            }
+        }
+
+        var pixels = new byte[size * size * 4];
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
+        {
+            var sum = Vector4.Zero;
+            for (int sy = 0; sy < samples; sy++)
+            for (int sx = 0; sx < samples; sx++) sum += colors[(y * samples + sy) * wide + x * samples + sx];
+            if (sum.W <= 0) continue;
+            int i = (y * size + x) * 4;
+            for (int channel = 0; channel < 3; channel++) pixels[i + channel] = (byte)Math.Clamp(MathF.Round(sum[channel] / sum.W), 0, 255);
+            pixels[i + 3] = (byte)MathF.Round(255 * sum.W / (samples * samples));
         }
         return new RgbaImage(size, size, pixels);
     }

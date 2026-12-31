@@ -7,6 +7,8 @@ uniform mat4 uProjection;
 uniform int uBox;
 uniform float uLayers[6]; // Texture layer per face, in the order of the corners.
 #include "block_box.glsl"
+#include "block_model.glsl"
+uniform int uFirstQuad; // of a block that is a 3D model; -1 for others
 #include "carried_light.glsl"
 #include "cube_corners.glsl"
 out vec3 fragTexture;
@@ -24,11 +26,22 @@ void main()
 {
     int face = gl_VertexID / 6;
     int corner = quad[gl_VertexID % 6];
-    vec3 position = boxCorner(uint(uBox), corners[face * 4 + corner]);
-    fragTexture = vec3(uBox == 0 ? uvs[corner] : boxUv(uint(uBox), face, position), uLayers[face]);
+    vec3 position, normal;
+    float shade = 1.0;
+    if (uFirstQuad >= 0)
+    {
+        ModelVertex v = modelVertex(uFirstQuad + face, gl_VertexID % 6, (inverse(uModel) * vec4(0.0, 0.0, 0.0, 1.0)).xyz + 0.5);
+        position = v.position; normal = v.normal; fragTexture = v.texture; shade = v.shade;
+    }
+    else
+    {
+        position = boxCorner(uint(uBox), corners[face * 4 + corner]);
+        normal = normals[face];
+        fragTexture = vec3(uBox == 0 ? uvs[corner] : boxUv(uint(uBox), face, position), uLayers[face]);
+    }
     // The brightness terrain faces have, blended while the block turns with the arm.
-    vec3 n = normalize(mat3(uModel) * normals[face]);
-    fragLight = mix(mix(0.65, 0.8, n.z * n.z), n.y > 0.0 ? 1.0 : 0.5, n.y * n.y);
+    vec3 n = normalize(mat3(uModel) * normal);
+    fragLight = shade * mix(mix(0.65, 0.8, n.z * n.z), n.y > 0.0 ? 1.0 : 0.5, n.y * n.y);
     vec4 relative = uModel * vec4(position - 0.5, 1.0);
     fragHorizontalDistance = length(relative.xz);
     fragPlace = relative.xyz;

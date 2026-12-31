@@ -7,6 +7,8 @@ uniform mat4 uView; // Of the world, only its turn.
 uniform int uBox;
 uniform float uLayers[6]; // Texture layer per face, in the order of the corners below.
 #include "block_box.glsl"
+#include "block_model.glsl"
+uniform int uFirstQuad; // of a block that is a 3D model; -1 for others
 out vec3 fragTexture;
 out float fragLight;
 out vec3 fragPlace, fragNormal; // Relative to the eyes, in the directions of the world.
@@ -26,13 +28,25 @@ void main()
 {
     int face = gl_VertexID / 6;
     int corner = quad[gl_VertexID % 6];
-    vec3 position = boxCorner(uint(uBox), corners[face * 4 + corner]);
-    fragTexture = vec3(uBox == 0 ? uvs[corner] : boxUv(uint(uBox), face, position), uLayers[face]);
-    fragLight = light[face];
+    vec3 position, normal;
+    if (uFirstQuad >= 0)
+    {
+        ModelVertex v = modelVertex(uFirstQuad + face, gl_VertexID % 6, (inverse(uModel) * vec4(0.0, 0.0, 0.0, 1.0)).xyz + 0.5);
+        position = v.position; normal = v.normal; fragTexture = v.texture;
+        vec3 n2 = normal * normal;
+        fragLight = v.shade * (n2.x * light[4] + n2.z * light[2] + n2.y * (normal.y > 0.0 ? light[0] : light[1]));
+    }
+    else
+    {
+        position = boxCorner(uint(uBox), corners[face * 4 + corner]);
+        normal = normals[face];
+        fragTexture = vec3(uBox == 0 ? uvs[corner] : boxUv(uint(uBox), face, position), uLayers[face]);
+        fragLight = light[face];
+    }
     vec4 inView = uModel * vec4(position - 0.5, 1.0);
     mat3 toWorld = transpose(mat3(uView));
     fragPlace = toWorld * inView.xyz;
-    fragNormal = toWorld * normalize(mat3(uModel) * normals[face]);
+    fragNormal = toWorld * normalize(mat3(uModel) * normal);
     gl_Position = uProjection * inView;
     fragSun = sunAt(vec3(0.0), SHADOW_OF_WORLD);
     fragGrid = gridLight(vec3(0.0));

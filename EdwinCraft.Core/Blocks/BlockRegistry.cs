@@ -61,6 +61,8 @@ public class BlockRegistry : IDisposable
     private List<BlockDefinition> _definitions = new();
 
     internal IReadOnlyList<string> TexturePaths { get; private set; } = [];
+    /// <summary>The material maps of each texture, in the order of <see cref="TexturePaths"/>.</summary>
+    internal IReadOnlyList<TextureMaps> TextureMaps { get; private set; } = [];
     private bool _initialized;
 
     public const int Top = 0;
@@ -108,8 +110,9 @@ public class BlockRegistry : IDisposable
 
         if (Directory.Exists(root))
         {
-            var (blocks, textures, roles, isRemoved) = BlockDefinitionLoader.Load(root);
+            var (blocks, textures, maps, roles, isRemoved) = BlockDefinitionLoader.Load(root);
             TexturePaths = textures.Select(texture => texture.FullPath).ToArray();
+            TextureMaps = maps;
             for (ushort i = 0; i < textures.Count; i++)
                 _textureLayersByName[textures[i].TextureId] = i;
             _isRemoved = isRemoved;
@@ -155,6 +158,7 @@ public class BlockRegistry : IDisposable
         _roles.Clear();
         _definitions.Clear();
         TexturePaths = [];
+        TextureMaps = [];
         _initialized = false;
         _lightEmitters = null;
         _seeThroughBlocks = null;

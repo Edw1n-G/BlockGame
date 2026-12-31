@@ -1,0 +1,33 @@
+Block textures and their material maps (EdwinCraft/Content/Core/Textures and Materials) are partly made from materials of
+ambientCG.com by Lennart Demes, provided under the Creative Commons CC0 1.0 Universal License:
+https://creativecommons.org/publicdomain/zero/1.0/
+
+They were scaled down and recoloured by tools/blocks/make_materials.py. Which one became what is in
+tools/blocks/materials.json. Materials used:
+
+https://ambientcg.com/a/Bark014
+https://ambientcg.com/a/Bricks101
+https://ambientcg.com/a/Fabric048
+https://ambientcg.com/a/Grass004
+https://ambientcg.com/a/Ground023
+https://ambientcg.com/a/Ground037
+https://ambientcg.com/a/Ground048
+https://ambientcg.com/a/Ground054
+https://ambientcg.com/a/Ground080
+https://ambientcg.com/a/Ground103
+https://ambientcg.com/a/Ground106
+https://ambientcg.com/a/Ground110
+https://ambientcg.com/a/Ice003
+https://ambientcg.com/a/Metal009
+https://ambientcg.com/a/Moss002
+https://ambientcg.com/a/PavingStones138
+https://ambientcg.com/a/Plaster003
+https://ambientcg.com/a/Rock022
+https://ambientcg.com/a/Rock023
+https://ambientcg.com/a/Rock030
+https://ambientcg.com/a/Rock061
+https://ambientcg.com/a/RoofingTiles014A
+https://ambientcg.com/a/ScatteredLeaves001
+https://ambientcg.com/a/Snow006
+https://ambientcg.com/a/Tiles074
+https://ambientcg.com/a/Wood049

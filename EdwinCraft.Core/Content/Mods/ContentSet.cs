@@ -13,7 +13,7 @@ public sealed record ContentPack(ModManifest Manifest, string Folder, ModSetting
 /// <summary>One file of the content as the game sees it, after the changes of all mods.</summary>
 public sealed class ContentFile
 {
-    internal ContentFile(string owner, string kind, string relative, string path) => (Namespace, Kind, Relative, Path) = (owner, kind, relative, path);
+    internal ContentFile(string owner, string kind, string relative, string path) => (Namespace, Kind, Relative, Path, Source) = (owner, kind, relative, path, owner);
 
     /// <summary>The pack the file belongs to, whoever changed it.</summary>
     public string Namespace { get; }
@@ -24,6 +24,8 @@ public sealed class ContentFile
     public string Path { get; internal set; }
     /// <summary>File name without folder and extension.</summary>
     public string Name => System.IO.Path.GetFileNameWithoutExtension(Relative);
+    /// <summary>The pack the file on disk comes from: the owner, or the mod that replaced it.</summary>
+    internal string Source { get; set; } = "";
     internal string? Text { get; set; }
 
     public string ReadText() => Text ?? File.ReadAllText(Path);
@@ -60,7 +62,7 @@ public sealed class ContentSet
 
     // Kinds whose files have no namespace in the game: a later file of the same name replaces an earlier one.
     private static readonly HashSet<string> SharedNames = ["Biomes", "Caverns", "Characters", "Music", "Sounds", "Structures", "Trees"];
-    private static readonly HashSet<string> ClientKinds = ["Keys", "Music", "Sounds", "Text", "Textures", "Ui"], ServerKinds = ["Characters", "Smelting"];
+    private static readonly HashSet<string> ClientKinds = ["Keys", "Materials", "Music", "Sounds", "Text", "Textures", "Ui"], ServerKinds = ["Characters", "Smelting"];
     private static readonly HashSet<string> LookFields = ["name", "properties/scroll", "properties/wobble", "properties/smoothness", "properties/metal", "properties/tint", "properties/sound", "properties/hum"];
 
     private readonly List<ContentFile> _files = [];
@@ -158,7 +160,7 @@ public sealed class ContentSet
         }
         if (!IsJson(path))
         {
-            file.Path = path;
+            (file.Path, file.Source) = (path, pack.Id);
             Write(pack, what, RemovedPath, path);
             return;
         }

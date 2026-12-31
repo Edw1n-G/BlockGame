@@ -6,7 +6,7 @@ centroid in float fragbrightness;
 centroid in float fragHorizontalDistance;
 centroid in vec3 fragWorld;
 centroid in float fragBlockLight;
-centroid in float fragTiled; // 1: the picture repeats on the face; 0: it fills a side of a block; -1: it lies in any way.
+centroid in float fragTiled; // 1: the picture repeats on the face; 0: it fills a side of a block; -1: it lies in any way; -2: the same on a plant that sways.
 flat in int fragLevel;
 flat in int fragSkirt;
 flat in vec3 fragNormal;
@@ -140,7 +140,10 @@ void main()
     // Half a block out of the face: the middle of the cell the light comes through.
     vec2 grid = gridLight(relative + 0.5 * fragNormal);
     // Where the sky does not reach, no ray has to look for the sun.
-    float sun = grid.x > 0.0 ? sunOn(relative, fragNormal, groundCasters(relative)) : 1.0;
+    uint casters = groundCasters(relative);
+    // The shapes of plants stand still, so a swaying one would flicker in its own shade.
+    if (fragTiled < -1.5) casters &= ~SHADOW_OF_MODELS;
+    float sun = grid.x > 0.0 ? sunOn(relative, fragNormal, casters) : 1.0;
     if (relief.open < 1.0 || relief.wall) sun = min(sun, 1.0 - uSunShadow * (relief.wall ? 1.0 - relief.open * step(0.0, dot(relief.normal, uSunDirection)) : 1.0 - relief.open));
     float daylight = uDaylight * sun;
     // Lantern light comes with the mesh here, so it also shows beyond the grid.

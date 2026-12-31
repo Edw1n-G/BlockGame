@@ -62,7 +62,10 @@ public sealed unsafe class RayScene : IDisposable
         shape.KeptAt = -1;
     }
 
-    private static AccelerationStructureInstanceKHR Describe(RayShape shape, in Matrix4x4 place, byte kinds)
+    /// <summary>The same for many things at once that were described before.</summary>
+    internal void Add(ReadOnlySpan<AccelerationStructureInstanceKHR> things) => _things.AddRange(things);
+
+    internal static AccelerationStructureInstanceKHR Describe(RayShape shape, in Matrix4x4 place, byte kinds)
     {
         var thing = new AccelerationStructureInstanceKHR
         {

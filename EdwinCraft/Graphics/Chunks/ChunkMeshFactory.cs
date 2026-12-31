@@ -93,7 +93,7 @@ internal sealed class ChunkMeshFactory : IChunkGpuMeshFactory, IDisposable
             _peakPadding = Math.Max(_peakPadding, Allocator.PaddingBytes);
             return new ChunkMesh(this, allocation) 
             {
-                Format = mesh.Format, Groups = mesh.Groups, SkirtStart = mesh.SkirtStart, ModelCount = mesh.ModelCount, ModelDetailCount = mesh.ModelDetailCount, ShadowStart = mesh.ShadowStart, ShadowCount = mesh.ShadowCount
+                Format = mesh.Format, Groups = mesh.Groups, SkirtStart = mesh.SkirtStart, ModelCount = mesh.ModelCount, ModelDetailCount = mesh.ModelDetailCount, ModelBlocks = mesh.ModelBlocks, ShadowStart = mesh.ShadowStart, ShadowCount = mesh.ShadowCount
             };
         }
         catch

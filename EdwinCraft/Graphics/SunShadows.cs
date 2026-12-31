@@ -11,7 +11,7 @@ namespace EdwinCraft.Graphics;
 
 /// <summary>What casts a shadow; must match sun_shadow.glsl.</summary>
 [Flags]
-public enum ShadowKind : byte { World = 1, Characters = 2, FarPlants = 4 }
+public enum ShadowKind : byte { World = 1, Characters = 2, FarPlants = 4, Models = 8 }
 
 /// <summary>A render pass whose things cast shadows; the renderer asks each frame before anything is drawn.</summary>
 public interface IShadowCaster
@@ -30,6 +30,7 @@ public sealed class SunShadows : IDisposable
     private readonly Gpu _gpu;
     private readonly RayScene _scene;
     private readonly ChunkRayShapes _chunks;
+    private readonly ModelShadows _models;
     // The scene is laid out around a place that stays while the player moves, so the terrain in it need not be moved.
     private CameraOrigin? _anchor;
     private const float AnchorDistance = 128;
@@ -42,11 +43,12 @@ public sealed class SunShadows : IDisposable
     /// <summary>How far around the player shadows are seen, in blocks.</summary>
     public float Reach { get; private set; }
 
-    internal SunShadows(Gpu gpu, ChunkMeshFactory meshes)
+    internal SunShadows(Gpu gpu, ChunkMeshFactory meshes, Core.Blocks.Models.BlockModels models)
     {
         _gpu = gpu;
         _scene = gpu.Rays ?? throw new NotSupportedException("The graphics card cannot trace rays.");
         _chunks = new(gpu, meshes);
+        _models = new(gpu, models);
     }
 
     /// <summary>Prepares the frame's shadows and fills in the sun's part of <paramref name="light"/>.</summary>
@@ -64,12 +66,14 @@ public sealed class SunShadows : IDisposable
         if (radius <= 0)
         {
             _chunks.Clear();
+            _models.Clear();
             _shown = 0;
             return;
         }
         (_player, _light, Reach) = (player, light, radius);
         if (_anchor is not { } anchor || Vector3.Distance(anchor.Position, player) > AnchorDistance) _anchor = anchor = CameraOrigin.From(player);
         using (_gpu.Measure("Shapes of chunks")) _chunks.Update(provider, culler, player, anchor);
+        using (_gpu.Measure("Shapes of models")) _models.Update(provider, culler, player, anchor);
         light.FarPlantShadows = float.MaxValue;
         if (_chunks.Complete) _shown = Math.Min(_shown + seconds / FadeSeconds, 1);
         light.SunShadow = SceneLight.ShadeAt(time, rain) * _shown;
@@ -78,6 +82,7 @@ public sealed class SunShadows : IDisposable
         light.ShadowOrigin = -origin.Relative(anchor.Position);
         light.ShadowRadius = radius;
         using (_gpu.Measure("Shapes of things")) foreach (var caster in casters) caster.CastShadows(this);
+        _models.Cast();
         using (_gpu.Measure("Build scene")) _scene.Build();
     }
 
@@ -90,5 +95,9 @@ public sealed class SunShadows : IDisposable
     public void Add(RayShape shape, in Matrix4x4 turn, Vector3 position, ShadowKind kind) =>
         _scene.Add(shape, turn * Matrix4x4.CreateTranslation(_anchor!.Value.Relative(WorldWrap.NearestImage(position, _player))), (byte)kind);
 
-    public void Dispose() => _chunks.Dispose();
+    public void Dispose()
+    {
+        _chunks.Dispose();
+        _models.Dispose();
+    }
 }

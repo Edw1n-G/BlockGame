@@ -9,7 +9,7 @@ uniform float uFarPlantShadows; // Horizontal distance from the player at which 
 const float LONGEST_SHADOW = 3000.0;
 
 // What casts a shadow; must match SunShadows.cs.
-const uint SHADOW_OF_WORLD = 1u, SHADOW_OF_CHARACTERS = 2u, SHADOW_OF_FAR_PLANTS = 4u;
+const uint SHADOW_OF_MODELS = 8u, SHADOW_OF_WORLD = 1u | SHADOW_OF_MODELS, SHADOW_OF_CHARACTERS = 2u, SHADOW_OF_FAR_PLANTS = 4u;
 
 #ifdef RAY_QUERY
 #extension GL_EXT_ray_query : require

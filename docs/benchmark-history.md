@@ -63,6 +63,20 @@ No candidate entries yet. Insert reviewed generated entries here, newest first.
 
 ## Diagnostic follow-ups
 
+### Shadows of block models — 2026-12-31
+
+In the cloud on a software renderer (llvmpipe) that traces rays in software, far terrain off, frame cap 30 (never reached),
+F3 display, two runs each, given as a range. A real card has not been measured.
+
+| View | GPU per frame, before → after | of it shadow setup | CPU per frame |
+| --- | ---: | ---: | ---: |
+| Field of 128 x 64 blocks fills the screen | 572-585 → 719-774 ms | 13-14 → 52-93 ms | 10-21 → 9 ms |
+| Garden in front of that field | 340-445 → 475-499 ms | 11-12 → 37-38 ms | 8-12 → 9-10 ms |
+
+The setup grows with the number of blocks that are models, so only the nearest 4,096 cast shadows. With 8,192 the first view took
+1,022-1,060 ms.
+
+
 ### Crops as 3D models — 2026-12-31
 
 Measured in the cloud on a software renderer (llvmpipe), without ray tracing, frame cap 30 (never reached), GPU and CPU

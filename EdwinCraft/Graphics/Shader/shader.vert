@@ -41,7 +41,7 @@ centroid out vec3 fragWorld;
 // Lantern light in front of the face, 0..1 (bits 8-11 of the second face word).
 centroid out float fragBlockLight;
 // 1 for smooth far terrain: the texture repeats (fragTexCoords.xy go past 1 and the fragment shader wraps them).
-// -1 for block models, on which the texture may lie any way.
+// -1 for block models, on which the texture may lie any way; -2 for those that sway in the wind.
 centroid out float fragTiled;
 // Debug view (F4): LOD level of the chunk, and 1 for smooth-terrain skirts.
 flat out int fragLevel;
@@ -135,7 +135,7 @@ void placeModel(ivec3 origin, vec3 block, uint second)
         : n2.x * faceShade[4] + n2.z * faceShade[2] + n2.y * (v.normal.y > 0.0 ? faceShade[0] : faceShade[1]));
     fragNormal = plant ? vec3(0.0, 1.0, 0.0) : v.normal;
     fragBlockLight = float((second >> 8) & 15u) / 15.0;
-    fragTiled = -1.0;
+    fragTiled = plant ? -2.0 : -1.0;
 }
 
 void main()

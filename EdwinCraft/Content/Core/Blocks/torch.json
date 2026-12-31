@@ -1,0 +1,21 @@
+{
+  "name": "Torch",
+  "tags": [
+    "tag:block",
+    "tag:light",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    "model": { "mesh": "core:torch", "wall": "core:torch_wall", "shines": [ "core:torch_flame", "core:torch_ember" ] },
+    "hardness": 0.1,
+    "isSolid": false,
+    "isTransparent": true,
+    "lightEmission": 12,
+    "scroll": [ 0, -0.45 ],
+    "wobble": 0.06,
+    "sound": "wood"
+  },
+  "textures": {
+    "sides": "core:torch_wood"
+  }
+}

@@ -1,5 +1,6 @@
 using EdwinCraft.Core.Terrain.Planet;
 using EdwinCraft.Core.Blocks;
+using EdwinCraft.Core.Blocks.Models;
 using EdwinCraft.Core.Terrain.Selection;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Engine;
@@ -40,6 +41,7 @@ public class Renderer : IDisposable
     private long _nextMemoryQuery;
     private BlockHighlight? _highlight;
     private GrassRenderer? _grass;
+    private GpuBuffer _blockModels = null!;
     private SunShadows? _shadows; // Null without a card that can trace rays.
     private readonly SceneLight _light = new() { Carried = Graphics.CarriedLights.Create() };
     /// <summary>Debug view (F9): terrain is drawn as triangle edges, so face and chunk structure show.</summary>
@@ -112,18 +114,23 @@ public class Renderer : IDisposable
         ushort leavesId = registry.FirstWithTint("leaves");
         var tops = registry.GrassTops();
         var grass = GrassRenderer.Tops(tops);
+        var looks = GrassRenderer.Looks(tops);
         float leaves = leavesId != 0 ? registry.Get(leavesId, BlockDefinitionLoader.Top) : -1;
         // Moving textures ("scroll" / "wobble" in block files: water, lava).
         var animations = registry.TextureAnimations().Take(ShaderManager.MaxTextureAnimations)
             .Select(a => new System.Numerics.Vector4(a.Layer, a.Scroll.X, a.Scroll.Y, a.Wobble)).ToArray();
         foreach (var shader in new[] { _terrainshader, _fluidShader })
-            if (shader != null) { shader.FluidLayer = fluid; shader.Grass = grass; shader.LeavesLayer = leaves; shader.TextureAnimations = animations; }
+            if (shader != null) { shader.FluidLayer = fluid; shader.Grass = grass; shader.Blades = looks; shader.LeavesLayer = leaves; shader.TextureAnimations = animations; }
+        _blockModels = GpuBuffer.From(gpu, registry.Models.Any ? registry.Models.Words : new uint[BlockModels.WordsPerQuad]);
         _highlight = new BlockHighlight(gpu);
-        if (tops.Count > 0) _grass = new GrassRenderer(gpu, _meshes, grass);
+        if (tops.Count > 0) _grass = new GrassRenderer(gpu, _meshes, grass, looks);
         _sky = new Sky(gpu);
-        if (gpu.Rays != null) _shadows = new SunShadows(gpu, _meshes);
+        if (gpu.Rays != null) _shadows = new SunShadows(gpu, _meshes, registry.Models);
         _terrainTexture = terrainTexture;
     }
+
+    /// <summary>Up to where block models are drawn with all their details with the default field of view, in blocks.</summary>
+    private const float ModelDetailDistance = 16;
 
     /// <summary>Smallest far plane; the far terrain levels push it out to their fog end.</summary>
     public const float MinFarPlane = 1500f;
@@ -251,7 +258,11 @@ public class Renderer : IDisposable
         _activeShader.LodColors = LodColors;
         // Wrapped hourly so the float keeps its precision in long sessions (moving textures jump once an hour).
         _activeShader.AnimationTime = (float)(_cloudClock.Elapsed.TotalSeconds % 3600);
+        _activeShader.Wind = GrassRenderer.WindFor(RainIntensity);
+        _activeShader.Shader.SetBuffer(4, _blockModels);
         _activeShader.FieldOfView = settings.FieldOfView * (Zoomed ? ZoomFactor : 1 + SprintFovBoost * SprintFovBlend);
+        // A narrower view shows them larger.
+        _meshes.Culler.ModelDetailDistance = ModelDetailDistance * GameSettings.DefaultFieldOfView / _activeShader.FieldOfView;
         Frustum frustum = _activeShader.Use(_camera, ViewCamera);
         float time = TimeOfDay ?? 0.5f;
         var zenith = System.Numerics.Vector3.Lerp(DayCycle.ZenithColor(time) * (1 - RainDarkening * Math.Clamp(RainIntensity, 0, 1)), LightningSky, 0.5f * Lightning);
@@ -328,7 +339,7 @@ public class Renderer : IDisposable
                 (ViewCamera ?? _camera).Position, _light, _activeShader.FogColor,
                 _activeShader.FogEnd * ShaderManager.FogStartFraction, _activeShader.FogEnd, (int)target.Height,
                 (int)_gpu.Screen.Height, CameraInWater, _terrainTexture, frustum, _camera.Position,
-                culler.Objects);
+                culler.Objects, _blockModels);
             PartTimer?.Start(GpuPart.Objects);
             using (_gpu.Measure("Objects"))
                 foreach (var pass in _passes)
@@ -476,6 +487,7 @@ public class Renderer : IDisposable
         _sky?.Dispose();
         _highlight?.Dispose();
         _grass?.Dispose();
+        _blockModels?.Dispose();
         _shadows?.Dispose();
         foreach (var pass in _passes) pass.Dispose();
         _passes.Clear();

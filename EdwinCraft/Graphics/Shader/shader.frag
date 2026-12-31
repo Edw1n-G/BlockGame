@@ -6,7 +6,7 @@ centroid in float fragbrightness;
 centroid in float fragHorizontalDistance;
 centroid in vec3 fragWorld;
 centroid in float fragBlockLight;
-centroid in float fragTiled;
+centroid in float fragTiled; // 1: the picture repeats on the face; 0: it fills a side of a block; -1: it lies in any way; -2: the same on a plant that sways.
 flat in int fragLevel;
 flat in int fragSkirt;
 flat in vec3 fragNormal;
@@ -51,7 +51,9 @@ out vec4 outColor;
 #include "hdr.glsl"
 #include "block_glow.glsl"
 #include "block_material.glsl"
+#include "block_relief.glsl"
 
+#include "wind.glsl"
 #include "meadow.glsl"
 // How far blades stand on the grass, 0 without any.
 uniform float uGrassRadius;
@@ -67,14 +69,32 @@ vec2 waveSlope(vec2 xz, float distance)
 
 #include "water.glsl"
 
-// Between high blades the ground lies in the dark. Behind the last ones it takes on the look of a field.
-vec3 meadow(vec4 grass, vec2 xz, float distance)
+// Between high blades the ground lies in the dark. Behind the last ones it takes on the look of a field: the colour of the
+// tips, the flowers and plumes, and the gusts that roll over it.
+vec3 meadow(vec3 color, int kind, vec2 xz, float distance)
 {
+    vec4 grass = uGrass[kind], tip = uBlades[kind * 6 + 1], plume = uBlades[kind * 6 + 2];
+    float growth = lushness(xz);
     // High blades hide more of it.
-    float lush = min(mix(grass.y, grass.z, lushness(xz)), 1.0);
+    float lush = min(mix(grass.y, grass.z, growth), 1.0);
+    if (grass.w > 0.0) color *= grassTint(xz);
     float below = uGrassRadius > 0.0 ? 1.0 - smoothstep(0.35, 0.95, distance / uGrassRadius) : 0.0;
-    float tufts = mix(mix(0.78, 1.16, valueNoise(floor(xz * 4.0) / 4.0 * 1.7, 0.0)), 0.95, smoothstep(60.0, 200.0, distance));
-    return (grass.w > 0.0 ? grassTint(xz) : vec3(1.0)) * mix(1.0, mix(tufts, 0.45, below), lush * (1.0 - smoothstep(150.0, 500.0, distance)));
+    if (below >= 1.0) return color * mix(1.0, 0.45, lush);
+    vec3 field = mix(vec3(1.0), tip.rgb, 0.45 * lush);
+    float near = 1.0 - smoothstep(300.0, 500.0, distance);
+    if (near <= 0.0) return color * field;
+    float tufts = distance < 200.0 ? mix(mix(0.78, 1.16, valueNoise(floor(xz * 4.0) / 4.0 * 1.7, 0.0)), 0.95, smoothstep(60.0, 200.0, distance)) : 0.95;
+    float light = mix(1.0, tufts + 0.22 * (gustAt(xz, uTime) - 0.4), lush * near);
+    color *= mix(field * light, vec3(mix(1.0, 0.45, lush)), below);
+
+    // In spots like the real ones; far away they melt into one colour.
+    float plumes = 4.0 * tip.w, flowers = 4.0 * plume.w, shown = near * (1.0 - below);
+    if (plumes + flowers <= 0.0) return color;
+    plumes *= plumesAt(xz, growth);
+    flowers *= flowersAt(xz) * smoothstep(0.1, 0.3, growth);
+    if (plumes + flowers <= 0.0) return color;
+    float spots = distance < 250.0 ? mix(smoothstep(0.45, 0.75, valueNoise(xz * 2.3, 0.0)) * 2.0, 1.0, smoothstep(80.0, 250.0, distance)) : 1.0;
+    return mix(color, (plume.rgb * plumes + flowerColor(kind, xz) * flowers) / (plumes + flowers), min((plumes + flowers) * spots, 0.8) * shown);
 }
 
 void main()
@@ -111,7 +131,15 @@ void main()
     }
     else if (fragTiled > 0.5) place.xy = fract(place.xy);
     bool flows = fragNormal.y > 0.5 && dot(current, current) > 0.0004;
-    vec4 texColor = anim >= 0 || fragTiled > 0.5 ? textureGrad(uTexture, place, uvDx, uvDy) : texture(uTexture, place);
+    vec3 relative = fragWorld - vec3(uCameraBlock) - uCameraFraction;
+    vec3 relativeDx = dFdx(relative), relativeDy = dFdy(relative);
+    Relief relief = Relief(place.xy, fragNormal, false, 1.0, 0.0);
+    if (uShine > 0.0 && anim < 0 && fragLevel == 0 && abs(fragTiled) < 0.5)
+    {
+        relief = reliefAt(place.xy, place.z, fragNormal, relative);
+        place.xy = relief.uv;
+    }
+    vec4 texColor = anim >= 0 || fragTiled > 0.5 || uShine > 0.0 ? textureGrad(uTexture, place, uvDx, uvDy) : texture(uTexture, place);
     if (flows)
     {
         texColor = mix(textureGrad(uTexture, vec3(fract(fragWorld.xz - carriedBy(current, uTime, 0)), place.z), worldDx, worldDy),
@@ -123,16 +151,19 @@ void main()
     if (texColor.a < 0.5)
         discard;
 #endif
-    for (int i = 0; i < 4; i++)
-        if (abs(fragTexCoords.z - uGrass[i].x) < 0.5) texColor.rgb *= meadow(uGrass[i], fragWorld.xz, fragHorizontalDistance);
+    for (int i = 0; i < GRASS_KINDS && uGrass[i].x >= 0.0; i++)
+        if (abs(fragTexCoords.z - uGrass[i].x) < 0.5) texColor.rgb = meadow(texColor.rgb, i, fragWorld.xz, fragHorizontalDistance);
     if (abs(fragTexCoords.z - uLeavesLayer) < 0.5)
         texColor.rgb *= foliageTint(fragWorld.xz);
     float blockLight = clamp(fragBlockLight, 0.0, 1.0);
-    vec3 relative = fragWorld - vec3(uCameraBlock) - uCameraFraction;
     // Half a block out of the face: the middle of the cell the light comes through.
     vec2 grid = gridLight(relative + 0.5 * fragNormal);
     // Where the sky does not reach, no ray has to look for the sun.
-    float sun = grid.x > 0.0 ? sunOn(relative, fragNormal, groundCasters(relative)) : 1.0;
+    uint casters = groundCasters(relative);
+    // The shapes of plants stand still, so a swaying one would flicker in its own shade.
+    if (fragTiled < -1.5) casters &= ~SHADOW_OF_MODELS;
+    float sun = grid.x > 0.0 ? sunOn(relative, fragNormal, casters) : 1.0;
+    sun = sunInRelief(relief, sun);
     float daylight = uDaylight * sun;
     // Lantern light comes with the mesh here, so it also shows beyond the grid.
     vec3 light = max(vec3(daylightAt(daylight, grid)), lanternLight(blockLight));
@@ -144,14 +175,18 @@ void main()
     if (uShine > 0.0)
     {
         float distance = length(relative);
-        material = materialOf(textureGrad(uBlockMaterial, place, uvDx, uvDy), fragNormal, distance);
+        vec3 u, v;
+        if (fragTiled < -0.5) textureAxes(fragNormal, relativeDx, relativeDy, uvDx, uvDy, u, v);
+        else textureAxes(fragNormal, u, v);
+        material = materialOf(textureGrad(uBlockMaterial, place, uvDx, uvDy), fragNormal, u, v, distance);
         if (anim >= 0 && fragNormal.y > 0.5)
         {
             vec2 slope = flows ? mix(waveSlope(fragWorld.xz - carriedBy(current, uTime, 0), distance), waveSlope(fragWorld.xz - carriedBy(current, uTime, 1), distance), secondCopy(uTime))
                 : waveSlope(fragWorld.xz, distance);
             material.normal = normalize(fragNormal - vec3(slope.x, 0.0, slope.y));
         }
-        color *= bumpLight(material, fragNormal);
+        if (relief.wall) material = Material(relief.normal, 0.0, 0.0);
+        color *= reliefLight(relief, material, fragNormal);
     }
     float fog = uFogEnd > 0.0 ? smoothstep(uFogStart, uFogEnd, fragHorizontalDistance) : 0.0;
     color = mix(color, uFogColor, fog);
@@ -159,6 +194,6 @@ void main()
     // After the fog, so the far levels stay readable.
     if (uLodColors != 0)
         color = fragSkirt != 0 ? vec3(1.0, 0.0, 1.0) : mix(color, levelColors[min(fragLevel, 8)], 0.5);
-    vec3 linear = withShine(toLinear(color), texColor.rgb, material, fragNormal, relative, light, grid.x * grid.x, sun, uFogColor, 1.0 - fog);
+    vec3 linear = withShine(toLinear(color), texColor.rgb, material, fragNormal, relative, light, grid.x * grid.x * (1.0 - 0.7 * relief.depth), sun, uFogColor, 1.0 - fog);
     outColor = vec4(linear + glow, texColor.a);
 }

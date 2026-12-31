@@ -14,6 +14,7 @@
     "lightEmission": 0,
     "slab": "Tundra Grass Slab",
     "blades": [0.15, 0.5],
+    "bladeStyle": { "lean": 0.5, "clumps": 0.8, "tip": [1.15, 1.05, 0.9], "flowers": 0.03, "flowerColors": [[0.95, 0.94, 0.9], [0.72, 0.35, 0.62]] },
     "sound": "dirt"
   },
   "textures": {

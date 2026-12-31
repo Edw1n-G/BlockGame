@@ -99,6 +99,12 @@ public class BaseMesher : IDisposable
 
     /// <summary>Direction groups of the faces (of the records in smooth terrain); default when the mesher does not group them.</summary>
     internal FaceGroups Groups { get; private protected set; }
+    /// <summary>Quads of block models, which follow the direction groups because they may face any way.</summary>
+    internal int ModelCount { get; private protected set; }
+    /// <summary>How many of them, the first ones, are only needed near the player.</summary>
+    internal int ModelDetailCount { get; private protected set; }
+    /// <summary>The blocks they belong to (see <c>BlockModels.PackPlaced</c>); null without any.</summary>
+    internal uint[]? ModelBlocks { get; private protected set; }
     /// <summary>First record of the skirts, which come last and are only needed next to a finer level; -1 without skirts.</summary>
     internal int SkirtStart { get; private protected set; } = -1;
 
@@ -143,7 +149,7 @@ public class BaseMesher : IDisposable
         {
             GpuMesh = _provider.GpuMeshFactory.Create(new()
             {
-                Words = Records, Model = model, Format = Format, Groups = Groups, SkirtStart = SkirtStart, ShadowStart = ShadowStart, ShadowCount = _shadowCount
+                Words = Records, Model = model, Format = Format, Groups = Groups, SkirtStart = SkirtStart, ModelCount = ModelCount, ModelDetailCount = ModelDetailCount, ModelBlocks = ModelBlocks, ShadowStart = ShadowStart, ShadowCount = _shadowCount
             });
         }
 

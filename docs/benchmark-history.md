@@ -63,6 +63,35 @@ No candidate entries yet. Insert reviewed generated entries here, newest first.
 
 ## Diagnostic follow-ups
 
+### Shadows of block models — 2026-12-31
+
+In the cloud on a software renderer (llvmpipe) that traces rays in software, far terrain off, frame cap 30 (never reached),
+F3 display, two runs each, given as a range. A real card has not been measured.
+
+| View | GPU per frame, before → after | of it shadow setup | CPU per frame |
+| --- | ---: | ---: | ---: |
+| Field of 128 x 64 blocks fills the screen | 572-585 → 719-774 ms | 13-14 → 52-93 ms | 10-21 → 9 ms |
+| Garden in front of that field | 340-445 → 475-499 ms | 11-12 → 37-38 ms | 8-12 → 9-10 ms |
+
+The setup grows with the number of blocks that are models, so only the nearest 4,096 cast shadows. With 8,192 the first view took
+1,022-1,060 ms.
+
+
+### Crops as 3D models — 2026-12-31
+
+Measured in the cloud on a software renderer (llvmpipe), without ray tracing, frame cap 30 (never reached), GPU and CPU
+times of the F3 display, one run each. These show the direction, not what a graphics card needs; a real card has not been measured.
+
+| View | Terrain GPU, before → after | CPU per frame, before → after |
+| --- | ---: | ---: |
+| Field of 128 x 64 blocks fills the screen (worst case) | 118 → 427 ms | 7.3 → 9.6 ms |
+| Garden in front of that field | 100 → 329 ms | 7.7 → 9.6 ms |
+
+A chunk with 256 ripe plants on dirt: mesh 86 us without plants, 104 to 223 us with them; 496 to 756 KB of graphics
+memory instead of a few dozen. Chunks without models are unchanged. Leaving the details out beyond 16 blocks and few quads far away cut the worst
+case from 934 ms (all quads, up to 40 blocks, measured beside another run).
+
+
 ### Packed vertex-pulling GPU median at 24/10 — 2026-12-01
 
 The [archived vertex-pulling comparison](benchmark-history/archive/2026-12-01-pre-baseline-review.md#packed-face-vertex-pulling--2026-12-01)
@@ -809,3 +838,20 @@ of the world (28 ms) closes them.
 | seed 7, one run | 361 | 319 | 1,023 | 995 | 15 | 46 |
 
 The whole game includes the graphics memory here, since the processor draws. Not measured on the PC.
+
+## 2026-12-31: Lanterns and torches as models
+
+Before is the branch of PR 351, where a lantern is a cube. Cloud container, software renderer (lavapipe), 1280 x 800, frame
+rate cap 30, timings instead of frame rates. **Not measured on a real graphics card.**
+
+View over 315 lanterns and torches (torches are lantern cubes before), four samples each:
+
+| GPU time | Before (ms) | After (ms) |
+|---|---:|---:|
+| Terrain | 229-245 | 224-234 |
+| Glow | 10.5-12.1 | 10.5-11.6 |
+
+The models cover less of the picture than the cubes, which makes up for their 77 to 105 quads.
+
+Building the mesh of one chunk with 64 lanterns (median of 60 rounds of 100, two runs each): 373 and 381 us before, 346 and
+349 us after. That mesh grows from 6.7 to 45.6 KB, 8 bytes per quad.

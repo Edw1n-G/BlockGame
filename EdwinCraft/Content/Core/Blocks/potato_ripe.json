@@ -6,12 +6,10 @@
     "tag:not_on_starting_hotbar"
   ],
   "properties": {
+    "model": { "mesh": "core:potato_ripe", "turns": true, "sways": 0.35 },
     "hardness": 0.1,
     "isSolid": false,
     "isTransparent": true,
-    "seeThrough": true,
-    "layered": true,
-    "low": true,
     "drops": [
       { "block": "core:potato", "count": 4 }
     ],

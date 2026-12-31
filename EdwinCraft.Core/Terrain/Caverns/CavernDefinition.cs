@@ -36,9 +36,10 @@ public sealed record CavernGrowth(GrowthKind Kind, string Block, string Stem = "
 /// <param name="Pool">Fluid in the low parts of the floor; empty for none.</param>
 /// <param name="PoolLevel">Its surface compared to the average floor: 0 fills about half of the cavern, -1 and less only hollows.</param>
 /// <param name="Light">Block set into the wall of the way down every few steps; empty for none.</param>
+/// <param name="Mark">Block of the shards that stand around the mouth of the way; the light when the file names none.</param>
 /// <param name="UnderIslands">Whether it is a hall deep under each group of floating islands of a planet, and nowhere else.</param>
 public sealed record CavernDefinition(string Name, float Weight, IReadOnlySet<Biome> Biomes, int MinY, int MaxY,
-    string Floor, float FloorShare, string Wall, float WallShare, string Pool, int PoolLevel, string Light, IReadOnlyList<CavernGrowth> Growths, bool UnderIslands = false)
+    string Floor, float FloorShare, string Wall, float WallShare, string Pool, int PoolLevel, string Light, string Mark, IReadOnlyList<CavernGrowth> Growths, bool UnderIslands = false)
 {
     public const string Folder = "Caverns";
     /// <summary>Longest growth.</summary>
@@ -62,6 +63,7 @@ public sealed record CavernDefinition(string Name, float Weight, IReadOnlySet<Bi
         public string? Pool { get; set; }
         public int PoolLevel { get; set; } = -1;
         public string? Light { get; set; }
+        public string? Mark { get; set; }
         public bool UnderIslands { get; set; }
         public CavernGrowth[]? Growths { get; set; }
     }
@@ -101,7 +103,7 @@ public sealed record CavernDefinition(string Name, float Weight, IReadOnlySet<Bi
         var biomes = (file.Biomes ?? Enum.GetNames<Biome>())
             .Select(b => Enum.TryParse(b, true, out Biome biome) ? biome : throw Bad($"unknown biome {b}")).ToArray();
         return new CavernDefinition(name, Math.Max(0, file.Weight), Generation.Biomes.Named(biomes), file.MinY, file.MaxY,
-            Clean(file.Floor), Math.Clamp(file.FloorShare, 0, 1), Clean(file.Wall), Math.Clamp(file.WallShare, 0, 1), Clean(file.Pool), Math.Clamp(file.PoolLevel, -4, 0), Clean(file.Light),
+            Clean(file.Floor), Math.Clamp(file.FloorShare, 0, 1), Clean(file.Wall), Math.Clamp(file.WallShare, 0, 1), Clean(file.Pool), Math.Clamp(file.PoolLevel, -4, 0), Clean(file.Light), Clean(file.Mark ?? file.Light),
             [.. (file.Growths ?? []).Select(g => g with { Block = Clean(g.Block), Stem = Clean(g.Stem), Chance = Math.Clamp(g.Chance, 0, 1), Width = Math.Clamp(g.Width, 1, MaxWidth) })], file.UnderIslands);
     }
 
@@ -111,7 +113,7 @@ public sealed record CavernDefinition(string Name, float Weight, IReadOnlySet<Bi
     public void AppendCanonicalText(StringBuilder text)
     {
         text.Append(CultureInfo.InvariantCulture, $"{Name} {Weight:R} ").AppendJoin(',', Biomes.Order())
-            .Append(CultureInfo.InvariantCulture, $" {MinY} {MaxY} {Floor} {FloorShare:R} {Wall} {WallShare:R} {Pool} {PoolLevel} {Light} {UnderIslands}");
+            .Append(CultureInfo.InvariantCulture, $" {MinY} {MaxY} {Floor} {FloorShare:R} {Wall} {WallShare:R} {Pool} {PoolLevel} {Light} {Mark} {UnderIslands}");
         foreach (var g in Growths)
             text.Append(CultureInfo.InvariantCulture, $" {g.Kind} {g.Block} {g.Stem} {g.Chance:R} {g.MinLength} {g.MaxLength} {g.Ceiling} {g.Width}");
         text.Append('\n');
@@ -119,7 +121,7 @@ public sealed record CavernDefinition(string Name, float Weight, IReadOnlySet<Bi
 }
 
 /// <summary>A <see cref="CavernDefinition"/> with block IDs; 0 where it names no block.</summary>
-public sealed record Cavern(CavernDefinition Definition, ushort Floor, ushort Wall, ushort Pool, ushort Light, IReadOnlyList<(CavernGrowth Growth, ushort Block, ushort Stem)> Growths)
+public sealed record Cavern(CavernDefinition Definition, ushort Floor, ushort Wall, ushort Pool, ushort Light, ushort Mark, IReadOnlyList<(CavernGrowth Growth, ushort Block, ushort Stem)> Growths)
 {
     /// <summary>The caverns whose blocks all exist; others are left out, like recipes. They do without blocks that a mod removed.</summary>
     public static IReadOnlyList<Cavern> Resolve(IEnumerable<CavernDefinition> definitions, BlockRegistry registry)
@@ -135,7 +137,7 @@ public sealed record Cavern(CavernDefinition Definition, ushort Floor, ushort Wa
                 known &= registry.IsRemoved(name);
                 return 0;
             }
-            var cavern = new Cavern(d, Id(d.Floor), Id(d.Wall), Id(d.Pool), Id(d.Light), [.. d.Growths.Where(g => !registry.IsRemoved(g.Block) && !registry.IsRemoved(g.Stem)).Select(g => (g, Id(g.Block), Id(g.Stem)))]);
+            var cavern = new Cavern(d, Id(d.Floor), Id(d.Wall), Id(d.Pool), Id(d.Light), Id(d.Mark), [.. d.Growths.Where(g => !registry.IsRemoved(g.Block) && !registry.IsRemoved(g.Stem)).Select(g => (g, Id(g.Block), Id(g.Stem)))]);
             if (known) result.Add(cavern);
         }
         return result;

@@ -3,6 +3,7 @@
 
     python3 tools/blocks/paint_blocks.py [output folder]
 
+For textures named in materials.json, give tools/blocks/painted as the folder and run make_materials.py afterwards.
 Needs Pillow and numpy. The same seeds give the same pictures, so a changed colour changes only that block.
 """
 import sys

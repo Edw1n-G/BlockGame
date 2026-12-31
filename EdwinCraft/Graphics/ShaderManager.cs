@@ -32,6 +32,8 @@ public class ShaderManager : IDisposable
     public float FluidLayer { get; set; } = -1;
     /// <summary>Tops with blades of grass as meadow.glsl wants them: layer, lowest and highest blades, 1 if tinted by region.</summary>
     public System.Numerics.Vector4[] Grass { get; set; } = GrassRenderer.Tops([]);
+    /// <summary>How those blades look, see <see cref="GrassRenderer.Looks"/>.</summary>
+    public System.Numerics.Vector4[] Blades { get; set; } = GrassRenderer.Looks([]);
     /// <summary>How far blades stand on the grass, in blocks; 0 without any. The ground between them is darker.</summary>
     public float GrassRadius { get; set; }
     /// <summary>Texture layer of leaves, tinted by region; -1 for none.</summary>
@@ -42,7 +44,9 @@ public class ShaderManager : IDisposable
     public const int MaxTextureAnimations = 8;
     /// <summary>Animated texture layers: (layer, scroll u, scroll v, wobble), at most <see cref="MaxTextureAnimations"/>.</summary>
     public System.Numerics.Vector4[] TextureAnimations { get; set; } = [];
-    /// <summary>Seconds on the texture animation clock.</summary>
+    /// <summary>How strongly plants that are block models sway: 1 in dry weather.</summary>
+    public float Wind { get; set; } = 1;
+    /// <summary>Seconds on the clock of texture animations and wind.</summary>
     public float AnimationTime { get; set; }
     /// <summary>Fraction of <see cref="FogEnd"/> where fog begins.</summary>
     public const float FogStartFraction = 0.6f;
@@ -97,15 +101,14 @@ public class ShaderManager : IDisposable
         _shader.SetUniform("uFogEnd", FogEnd);
         _shader.SetUniform("uFluidLayer", FluidLayer);
         _shader.SetUniform("uGrass", Grass);
+        _shader.SetUniform("uBlades", Blades);
         _shader.SetUniform("uGrassRadius", GrassRadius);
         _shader.SetUniform("uLeavesLayer", LeavesLayer);
         _shader.SetUniform("uLodColors", LodColors ? 1 : 0);
         _shader.SetUniform("uAnimCount", TextureAnimations.Length);
-        if (TextureAnimations.Length > 0)
-        {
-            _shader.SetUniform("uAnim", TextureAnimations.AsSpan());
-            _shader.SetUniform("uTime", AnimationTime);
-        }
+        if (TextureAnimations.Length > 0) _shader.SetUniform("uAnim", TextureAnimations.AsSpan());
+        _shader.SetUniform("uTime", AnimationTime);
+        _shader.SetUniform("uWind", Wind);
 
         return frustum;
     }

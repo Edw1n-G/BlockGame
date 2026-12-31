@@ -322,7 +322,7 @@ public sealed class FarmingTests : IDisposable
     }
 
     [Fact]
-    public void StalksInsideAFieldAreDrawn()
+    public void EveryPlantOfAFieldIsDrawn_AndTheGroundBelowIt()
     {
         World.SetBlock(5, 1, 5, Id("wheat_ripe"));
         World.SetBlock(6, 1, 5, Id("wheat_ripe"));
@@ -331,8 +331,8 @@ public sealed class FarmingTests : IDisposable
         var origin = new ChunkCoord(0, 0, 0, 0);
         using var mesher = new Lod0Mesher(origin, _session.ChunkProvider.GetChunkData(origin)!, _session.ChunkProvider, Registry);
         var above = mesher.CpuFaces.ToArray().Chunk(2).Where(f => (f[0] >> 4 & 15) == 1).ToList();
-        // Four sides and the top each, also where two of them touch.
-        Assert.Equal(20, above.Count);
+        // All quads of each model, also where two of them touch.
+        Assert.Equal(2 * Registry.Models.Of(Id("wheat_ripe"))!.Count + 2 * Registry.Models.Of(Id("wheat_young"))!.Count, above.Count);
         Assert.Equal(256, mesher.CpuFaces.ToArray().Chunk(2).Count(f => (f[0] >> 4 & 15) == 0 && (f[0] >> 12 & 7) == BlockRegistry.Top));
     }
 

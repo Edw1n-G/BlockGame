@@ -39,6 +39,13 @@ public sealed class CarriedBlockPass(Gpu gpu, IReadOnlyList<CharacterDraw> chara
     /// <summary>Brings a block, as the unit cube around the origin, into the form it is carried in.</summary>
     internal static Matrix4x4 Shaped(BlockRegistry blocks, ushort block)
     {
+        // The middle of a model lies in the middle of the hand, and small ones are shown larger.
+        if (blocks.Models.Of(block)?.Model is { } model)
+        {
+            var extent = model.Max - model.Min;
+            return Matrix4x4.CreateTranslation(new Vector3(0.5f) - (model.Min + model.Max) / 2)
+                * Matrix4x4.CreateScale(1.4f / MathF.Max(extent.X, MathF.Max(extent.Y, extent.Z)));
+        }
         // A door shows the picture of the whole leaf on its sides.
         var size = blocks.IsDoor(block) ? new Vector3(0.7f, 1.4f, Door.Thickness)
             // What cannot stand is only a picture.

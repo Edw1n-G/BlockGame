@@ -46,6 +46,8 @@ A block can be a 3D model instead of a cube: a plant, a lantern, a torch. It tak
 
 The box one aims at, and stands on if the block is solid, is made from the size of the model: an upright box around the middle of the cell, in eighths of a block.
 
+Models cast shadows on cards that can trace rays, with all their quads, and nothing has to be set for it. See-through texels cast shadows too. The shadow stands still when the plant sways, and plants do not shade each other.
+
 A mistake in a file stops loading with a message that names the file; a mod with one is left out.
 
 ## The crops
@@ -54,7 +56,6 @@ A mistake in a file stops loading with a message that names the file; a mod with
 
 ## Not there yet
 
-- Models cast no shadows; they do get them.
 - A block has one model: nothing turns it towards a wall, so a torch on a wall needs a block for each side, as doors and stairs have them.
 - Nothing moves except in the wind.
 - Slabs and stairs cannot be made of a block with a model.

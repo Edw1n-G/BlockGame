@@ -16,6 +16,7 @@ internal sealed class ChunkMesh(ChunkMeshFactory owner, MeshPageAllocator.Alloca
     /// <summary>Quads of block models right after the groups.</summary>
     internal int ModelCount { get; init; }
     internal int ModelDetailCount { get; init; }
+    internal uint[]? ModelBlocks { get; init; }
     public ulong AllocatedBytes => (ulong)((Allocation.FaceCount + owner.Allocator.FacesPerPage - 1) / owner.Allocator.FacesPerPage) * (ulong)owner.Allocator.FacesPerPage * 8;
     public bool CanReuse => false;
     private bool _disposed;

@@ -124,7 +124,7 @@ public class Renderer : IDisposable
         _highlight = new BlockHighlight(gpu);
         if (tops.Count > 0) _grass = new GrassRenderer(gpu, _meshes, grass);
         _sky = new Sky(gpu);
-        if (gpu.Rays != null) _shadows = new SunShadows(gpu, _meshes);
+        if (gpu.Rays != null) _shadows = new SunShadows(gpu, _meshes, registry.Models);
         _terrainTexture = terrainTexture;
     }
 

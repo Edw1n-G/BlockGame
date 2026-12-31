@@ -196,6 +196,37 @@ public sealed class BlockModelTests : IDisposable
     }
 
     [Fact]
+    public void AShadowStandsAsItsBlockIsDrawn()
+    {
+        ushort wheat = Id("wheat_ripe");
+        var coord = new ChunkCoord(-2, 3, 5, 0);
+        var blocks = new ushort[4096];
+        for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) blocks[x * 256 + 7 * 16 + z] = wheat;
+        using var mesher = new Lod0Mesher(coord, new ChunkData(coord, blocks), _session.ChunkProvider, Registry);
+        Assert.Equal(256, mesher.ModelBlocks!.Length);
+        var entry = Registry.Models.Of(wheat)!;
+        // The number of the first quad of each block in the picture.
+        var first = mesher.CpuFaces.ToArray().Chunk(2).GroupBy(f => f[0] & 0xFFF).ToDictionary(g => g.Key, g => (int)g.Min(f => f[1] >> 16));
+        foreach (uint word in mesher.ModelBlocks)
+        {
+            var (_, turn, block) = BlockModels.UnpackPlaced(word);
+            Assert.Equal(wheat, block);
+            Assert.Equal(first[word & 0xFFF], entry.First + turn * entry.Count);
+        }
+        for (int turn = 0; turn < 4; turn++)
+        {
+            var place = ModelShadows.PlaceOf(new(3, 4, 5), turn);
+            foreach (var quad in entry.Model.Quads)
+                for (int c = 0; c < 4; c++)
+                    Assert.True(Vector3.Distance(Vector3.Transform(quad.Corners[c].Position, place), quad.Turned(turn).Corners[c].Position + new Vector3(3, 4, 5)) < 1e-4f);
+        }
+    }
+
+    [Fact]
+    public void APlacedBlockFitsIntoAWord() =>
+        Assert.Equal((new Vector3(15, 1, 14), 3, (ushort)65535), BlockModels.UnpackPlaced(BlockModels.PackPlaced(15, 1, 14, 3, 65535)));
+
+    [Fact]
     public void TheCullerLearnsWhereModelsEndAndWhichAreDetails()
     {
         var node = LodCuller.NodeFor(new(1, 2, 3, 0), 0, 1, MeshFormat.Faces, new FaceGroups([0, 1, 2, 3, 4, 5, 6]), modelCount: 5000, modelDetailCount: 1300);

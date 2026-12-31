@@ -22,7 +22,7 @@ full-grown tree; the player is 1.8 tall. Out-of-range values are clamped.
 | `twigs`, `twigAngle`, `twigLength` | side twigs per branch |
 | `lean`, `wobble` | how much trunk and branches bend at random |
 | `leafSize`, `leafDensity`, `leaves` | leaf card size (m), cards per metre of twig, `broad`, `needle` or `blossom` (no green in the texture, so any `leafColor` shows as it is) |
-| `bark`, `barkColor`, `leafColor` | `oak`, `birch` or `spruce` bark texture and tints |
+| `bark`, `barkColor`, `leafColor` | `oak`, `birch` or `spruce` bark and tints. Barks are block textures with material maps: `oak` is the side of the log block, the others are `birch_bark.png` and `spruce_bark.png` in `Textures` (`TreeTextures.BarkTexture`) |
 | `growMinutes` | real minutes (in loaded chunks) from sapling to full-grown |
 | `fruit`, `fruitPerHundredLeaves` | block that the fruit of a grown tree gives when its branch is cut (`core:apple`), and how many hang per hundred leaf clusters |
 | `fruitSize`, `fruitColor`, `fruitPieces` | width (m) and colour of a hanging fruit, and how many hang together as one (berries) |
@@ -124,7 +124,8 @@ is the close mesh (8-sided trunk, 3 crossed leaf cards per leaf); 1-3 drop sides
 leaf (made larger to keep the crown's volume). A full-grown oak is about 4-7k triangles at detail 0 and under 700
 at detail 3. `Trees` batches every `ForestRegion` (16×16 columns, 128 blocks high) into one mesh per detail level,
 built on worker threads; detail switches at 40, 96 and 180 blocks. `tree.vert/frag` add wind sway and leaf flutter and alpha-test the leaf
-textures (procedural `TreeTextures`, 32×32 per layer).
+textures (procedural `TreeTextures`, 32×32 per layer). Bark is lit like the blocks beside it, with bumps and relief close by
+(Documentation.md 5.9).
 
 In a forest a pixel lies on many leaf cards, and shading one sends a ray towards the sun. So `TreeRenderer` first draws the
 batches up to `DepthFirst` (64) blocks away into the depth buffer alone (`tree_depth.vert/frag`), then shades only what is

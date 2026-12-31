@@ -1,4 +1,5 @@
 using System.Numerics;
+using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Characters;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Vegetation;
@@ -6,6 +7,7 @@ using EdwinCraft.Core.Vegetation.Growth;
 using EdwinCraft.Graphics;
 using EdwinCraft.Input;
 using EdwinCraft.Player;
+using EdwinCraft.Textures;
 using Silk.NET.Input;
 using Silk.NET.Maths;
 using Silk.NET.Windowing;
@@ -33,6 +35,7 @@ public sealed class TreePreview(IWindow window, TreePreview.PreviewOptions optio
     // Empty here, but the shaders read them.
     private LightWaysTexture? _lightWays;
     private LightGridTexture? _lightGrid;
+    private TextureArray? _blockTextures;
     private TreeRenderer? _trees;
     private CharacterRenderer? _characters;
     private CharacterAnimator? _player;
@@ -69,7 +72,9 @@ public sealed class TreePreview(IWindow window, TreePreview.PreviewOptions optio
         _hdr = new HdrPostProcess(gpu);
         _lightWays = new LightWaysTexture(gpu);
         _lightGrid = new LightGridTexture(gpu);
-        _trees = new TreeRenderer(gpu);
+        var registry = new BlockRegistry();
+        _blockTextures = BlockTextureLoader.Load(gpu, registry);
+        _trees = new TreeRenderer(gpu, registry);
         _characters = new CharacterRenderer(gpu);
         inputManager.UnlockMouse();
         window.Size = new Vector2D<int>(options.Width, options.Height);
@@ -225,6 +230,7 @@ public sealed class TreePreview(IWindow window, TreePreview.PreviewOptions optio
         foreach (var (mesh, _, _) in _rows) _trees?.Delete(mesh);
         _rows.Clear();
         _trees?.Dispose();
+        _blockTextures?.Dispose();
         _characters?.Dispose();
         return true;
     }

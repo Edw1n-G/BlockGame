@@ -113,6 +113,10 @@ def make(name, recipes, downloads, fetch):
     share, at = recipe.get("part", 1), recipe.get("at", (0, 0))
     small = {kind: shrink(part(picture, share, at)) for kind, picture in maps.items()}
     before = painted(name)
+    if recipe.get("upright"):
+        # A quarter turn to the left, for boards that stand; what a normal leans to turns with it.
+        small = {kind: np.rot90(picture).copy() for kind, picture in small.items()}
+        if "NormalGL" in small: small["NormalGL"] = np.stack([1 - small["NormalGL"][..., 1], small["NormalGL"][..., 0], small["NormalGL"][..., 2]], 2)
 
     color = sharper(small["Color"], recipe.get("sharpen", 0.6))
     if "AmbientOcclusion" in small: color = color * (0.4 + 0.6 * small["AmbientOcclusion"])
@@ -130,12 +134,22 @@ def make(name, recipes, downloads, fetch):
         elif recipe["layout"] == "flat": faces = np.ones_like(faces)
         height = faces * (1 - recipe.get("grain", 0.2) * (1 - height))
     else: color = in_palette(color, before.reshape(-1, 3).mean(0), recipe.get("contrast", 0.08), recipe.get("keep", 0.2), recipe.get("hue", HUE))
+    # The panes and the handle of a door stay as painted: what is blue, and what is grey.
+    blue = before[..., 2] - before[..., 0]
+    glass = (blue > 0.1) & ("glass" in recipe)
+    iron = (blue >= 0) & (blue <= 0.1) & ("iron" in recipe)
+    color[glass | iron] = before[glass | iron]
+    height[iron] = 1
+    height[glass] = 1 - 1 / deep  # A texel behind the frame.
     # Whole steps: neighbours of nearly the same height become one surface instead of many small columns.
     depth = deep * (1 - np.round(height * steps) / steps)
     if "layout" in recipe: normal[..., :2] += slopes(-depth)[..., :2] * 0.7
 
     smooth = np.clip((1 - small["Roughness"][..., 0]) * recipe.get("smooth", 0.35), 0, 1) if "Roughness" in small else np.zeros((SIZE, SIZE))
     metal = small["Metalness"][..., 0] if "Metalness" in small else np.zeros((SIZE, SIZE))
+    normal[glass | iron] = (0, 0, 1)
+    smooth[iron], metal[iron] = recipe.get("iron", 0), 1
+    smooth[glass], metal[glass] = recipe.get("glass", 0), 0
     return color, normal / np.linalg.norm(normal, axis=2, keepdims=True), depth, smooth, metal
 
 

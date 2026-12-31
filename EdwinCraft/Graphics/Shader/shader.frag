@@ -144,7 +144,7 @@ void main()
     // The shapes of plants stand still, so a swaying one would flicker in its own shade.
     if (fragTiled < -1.5) casters &= ~SHADOW_OF_MODELS;
     float sun = grid.x > 0.0 ? sunOn(relative, fragNormal, casters) : 1.0;
-    if (relief.open < 1.0 || relief.wall) sun = min(sun, 1.0 - uSunShadow * (relief.wall ? 1.0 - relief.open * step(0.0, dot(relief.normal, uSunDirection)) : 1.0 - relief.open));
+    sun = sunInRelief(relief, sun);
     float daylight = uDaylight * sun;
     // Lantern light comes with the mesh here, so it also shows beyond the grid.
     vec3 light = max(vec3(daylightAt(daylight, grid)), lanternLight(blockLight));
@@ -167,7 +167,7 @@ void main()
             material.normal = normalize(fragNormal - vec3(slope.x, 0.0, slope.y));
         }
         if (relief.wall) material = Material(relief.normal, 0.0, 0.0);
-        color *= bumpLight(material, fragNormal) * (1.0 - 0.35 * relief.depth);
+        color *= reliefLight(relief, material, fragNormal);
     }
     float fog = uFogEnd > 0.0 ? smoothstep(uFogStart, uFogEnd, fragHorizontalDistance) : 0.0;
     color = mix(color, uFogColor, fog);

@@ -123,7 +123,7 @@ public sealed class Trees : IGameFeature, IAimTarget
             _sharedTrunks = new SharedTrunks(context.JobScheduler, generator, species, biomeAt,
                 (x, y, z) => ground.BlockIfLoaded(x, y, z) is not { } block || ground.IsSolid(block));
         context.World.ExtraSolid = _sharedTrunks != null ? _sharedTrunks.IsTrunkCell : Forest.IsTrunkCell;
-        _renderer = new TreeRenderer(gpu);
+        _renderer = new TreeRenderer(gpu, registry);
         _far = new FarVegetation(gpu, context, Forest, _renderer, generator);
         _pass = new TreePass(this);
         renderer.AddPass(_pass);

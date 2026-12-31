@@ -32,6 +32,8 @@ public class ShaderManager : IDisposable
     public float FluidLayer { get; set; } = -1;
     /// <summary>Tops with blades of grass as meadow.glsl wants them: layer, lowest and highest blades, 1 if tinted by region.</summary>
     public System.Numerics.Vector4[] Grass { get; set; } = GrassRenderer.Tops([]);
+    /// <summary>How those blades look, see <see cref="GrassRenderer.Looks"/>.</summary>
+    public System.Numerics.Vector4[] Blades { get; set; } = GrassRenderer.Looks([]);
     /// <summary>How far blades stand on the grass, in blocks; 0 without any. The ground between them is darker.</summary>
     public float GrassRadius { get; set; }
     /// <summary>Texture layer of leaves, tinted by region; -1 for none.</summary>
@@ -99,6 +101,7 @@ public class ShaderManager : IDisposable
         _shader.SetUniform("uFogEnd", FogEnd);
         _shader.SetUniform("uFluidLayer", FluidLayer);
         _shader.SetUniform("uGrass", Grass);
+        _shader.SetUniform("uBlades", Blades);
         _shader.SetUniform("uGrassRadius", GrassRadius);
         _shader.SetUniform("uLeavesLayer", LeavesLayer);
         _shader.SetUniform("uLodColors", LodColors ? 1 : 0);

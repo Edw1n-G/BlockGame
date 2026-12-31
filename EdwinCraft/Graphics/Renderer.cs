@@ -114,15 +114,16 @@ public class Renderer : IDisposable
         ushort leavesId = registry.FirstWithTint("leaves");
         var tops = registry.GrassTops();
         var grass = GrassRenderer.Tops(tops);
+        var looks = GrassRenderer.Looks(tops);
         float leaves = leavesId != 0 ? registry.Get(leavesId, BlockDefinitionLoader.Top) : -1;
         // Moving textures ("scroll" / "wobble" in block files: water, lava).
         var animations = registry.TextureAnimations().Take(ShaderManager.MaxTextureAnimations)
             .Select(a => new System.Numerics.Vector4(a.Layer, a.Scroll.X, a.Scroll.Y, a.Wobble)).ToArray();
         foreach (var shader in new[] { _terrainshader, _fluidShader })
-            if (shader != null) { shader.FluidLayer = fluid; shader.Grass = grass; shader.LeavesLayer = leaves; shader.TextureAnimations = animations; }
+            if (shader != null) { shader.FluidLayer = fluid; shader.Grass = grass; shader.Blades = looks; shader.LeavesLayer = leaves; shader.TextureAnimations = animations; }
         _blockModels = GpuBuffer.From(gpu, registry.Models.Any ? registry.Models.Words : new uint[BlockModels.WordsPerQuad]);
         _highlight = new BlockHighlight(gpu);
-        if (tops.Count > 0) _grass = new GrassRenderer(gpu, _meshes, grass);
+        if (tops.Count > 0) _grass = new GrassRenderer(gpu, _meshes, grass, looks);
         _sky = new Sky(gpu);
         if (gpu.Rays != null) _shadows = new SunShadows(gpu, _meshes);
         _terrainTexture = terrainTexture;

@@ -30,12 +30,15 @@ public sealed class BlockModels
     public sealed record Entry(BlockModel Model, int First, int Count, int Turns)
     {
         /// <summary>The first quad of the block at a place in the world.</summary>
-        public int FirstAt(int x, int y, int z)
+        public int FirstAt(int x, int y, int z) => First + TurnAt(x, y, z) * Count;
+
+        /// <summary>By how many quarters the block at a place in the world is turned.</summary>
+        public int TurnAt(int x, int y, int z)
         {
-            if (Turns == 1) return First;
+            if (Turns == 1) return 0;
             uint hash = (uint)x * 0x9E3779B1u ^ (uint)y * 0x85EBCA77u ^ (uint)z * 0xC2B2AE3Du;
             hash = (hash ^ hash >> 15) * 0x2C1B3C6Du;
-            return First + (int)(hash >> 30) * Count;
+            return (int)(hash >> 30);
         }
     }
 
@@ -44,6 +47,11 @@ public sealed class BlockModels
     public ReadOnlySpan<uint> Words => System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_words);
     /// <summary>For each quad the two words of a face in a chunk mesh, without place and light.</summary>
     internal ReadOnlySpan<uint> Faces => System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_faces);
+
+    /// <summary>A block of a chunk in one word: its cell (x, y, z in 4 bits each), its quarter turns (2 bits) and its number (16 bits).</summary>
+    public static uint PackPlaced(int x, int y, int z, int turn, ushort block) => (uint)(x | y << 4 | z << 8 | turn << 12) | (uint)block << 16;
+    public static (Vector3 Cell, int Turn, ushort Block) UnpackPlaced(uint word) =>
+        (new(word & 15, word >> 4 & 15, word >> 8 & 15), (int)(word >> 12 & 3), (ushort)(word >> 16));
 
     public bool Has(ushort block) => _entries.ContainsKey(block);
     public Entry? Of(ushort block) => _entries.GetValueOrDefault(block);

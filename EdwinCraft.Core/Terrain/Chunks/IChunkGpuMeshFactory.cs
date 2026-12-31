@@ -39,6 +39,8 @@ public readonly ref struct MeshUpload
     public int ModelCount { get; init; }
     /// <summary>How many of them, the first ones, can be left out far away.</summary>
     public int ModelDetailCount { get; init; }
+    /// <summary>The blocks that are models, which cast shadows by themselves (see <c>BlockModels.PackPlaced</c>); null without any.</summary>
+    public uint[]? ModelBlocks { get; init; }
     /// <summary>First record of the quads that cast shadows (see <see cref="ShadowQuads"/>). They come last and are not drawn.</summary>
     public int ShadowStart { get; init; }
     /// <summary>How many there are, a word each.</summary>

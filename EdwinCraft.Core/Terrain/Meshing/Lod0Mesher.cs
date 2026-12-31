@@ -1,4 +1,5 @@
 using EdwinCraft.Core.Blocks;
+using EdwinCraft.Core.Blocks.Models;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Terrain.Chunks;
 using System.Numerics;
@@ -173,6 +174,13 @@ public class Lod0Mesher : BaseMesher
     {
         var models = _blockRegistry.Models;
         var faces = models.Faces;
+        ModelBlocks = new uint[cells.Count];
+        for (int i = 0; i < cells.Count; i++)
+        {
+            int x = cells[i] >> 8, y = cells[i] >> 4 & 15, z = cells[i] & 15;
+            ushort block = blocks[cells[i]];
+            ModelBlocks[i] = BlockModels.PackPlaced(x, y, z, models.Of(block)!.TurnAt(ChunkPosition.X * 16 + x, ChunkPosition.Y * 16 + y, ChunkPosition.Z * 16 + z), block);
+        }
         // First the details of all blocks, so that the graphics card can leave them out far away.
         foreach (bool details in new[] { true, false })
             foreach (int cell in cells)

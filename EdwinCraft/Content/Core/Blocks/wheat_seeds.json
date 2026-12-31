@@ -7,10 +7,10 @@
   ],
   // Now and then in dug up grass. On dirt, grass or a field they become a plant.
   "properties": {
+    "model": { "mesh": "core:wheat_seeds" },
     "hardness": 0.1,
     "isSolid": false,
     "isTransparent": true,
-    "small": true,
     "falls": true,
     "sows": "core:wheat_sprouts",
     "sound": "leaves"

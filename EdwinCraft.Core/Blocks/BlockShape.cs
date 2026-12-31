@@ -5,24 +5,28 @@ namespace EdwinCraft.Core.Blocks;
 
 /// <summary>
 /// The part of its cell a block fills: all of it, one half (a <see cref="Slab"/>), or the lower half and a step on it at one
-/// side (<see cref="Stairs"/>, named after the side the step is at), or a small box on the floor (a fruit).
+/// side (<see cref="Stairs"/>, named after the side the step is at), or a small box on the floor (a fruit). From
+/// <see cref="Column"/> on follow 64 upright boxes in the middle of the cell, around the models of blocks (see
+/// <see cref="BlockShapes.Around"/>).
 /// </summary>
-public enum BlockShape : byte { Whole, LowerHalf, UpperHalf, StairsPlusX, StairsMinusX, StairsPlusZ, StairsMinusZ, Small }
+public enum BlockShape : byte { Whole, LowerHalf, UpperHalf, StairsPlusX, StairsMinusX, StairsPlusZ, StairsMinusZ, Small, Column = 64 }
 
 /// <summary>A block shape as boxes, for bodies, rays, chunk faces and pictures of the block.</summary>
 public static class BlockShapes
 {
-    private const int Count = 8;
+    private const int Count = 128, Listed = 8, Eighths = 8;
 
     // Box codes as block_box.glsl knows them: 0-2 as in BlockShape, from 3 to 6 the step of those stairs without what is under it, 7 the small box.
-    private static readonly AABB[] CodedBoxes =
+    // From 64 on width - 1 (3 bits) and height - 1 (3 bits) of a column, in eighths of a block.
+    private static readonly AABB[] CodedBoxes = BuildBoxes(
     [
         Box(0, 0, 0, 1, 1, 1), Box(0, 0, 0, 1, 0.5f, 1), Box(0, 0.5f, 0, 1, 1, 1),
         Box(0.5f, 0.5f, 0, 1, 1, 1), Box(0, 0.5f, 0, 0.5f, 1, 1), Box(0, 0.5f, 0.5f, 1, 1, 1), Box(0, 0.5f, 0, 1, 1, 0.5f),
         Box(0.3f, 0, 0.3f, 0.7f, 0.4f, 0.7f)
-    ];
+    ]);
 
-    private static readonly byte[][] CodesByShape = [[0], [1], [2], [1, 3], [1, 4], [1, 5], [1, 6], [7]];
+    private static readonly byte[][] CodesByShape = [[0], [1], [2], [1, 3], [1, 4], [1, 5], [1, 6], [7],
+        .. Enumerable.Range(Listed, Count - Listed).Select(code => new[] { (byte)code })];
     private static readonly AABB[][] BoxesByShape = Array.ConvertAll(CodesByShape, codes => Array.ConvertAll(codes, code => CodedBoxes[code]));
 
     // Which quarters of a cell's side a box fills, by code and face; and the same for whole shapes.
@@ -72,6 +76,28 @@ public static class BlockShapes
             if (hit && (first is not { } other || near < other.Distance)) first = (near, side);
         }
         return first;
+    }
+
+    /// <summary>The column that holds a model from <paramref name="min"/> to <paramref name="max"/>, as far as that lies in its cell.</summary>
+    public static BlockShape Around(Vector3 min, Vector3 max)
+    {
+        float reach = MathF.Max(MathF.Max(0.5f - min.X, max.X - 0.5f), MathF.Max(0.5f - min.Z, max.Z - 0.5f));
+        // A little less, so that rounding in a file does not cost an eighth.
+        static int Eighth(float length) => Math.Clamp((int)MathF.Ceiling(length * Eighths - 0.01f), 1, Eighths);
+        int width = Eighth(2 * reach), height = Eighth(max.Y);
+        return width == Eighths && height == Eighths ? BlockShape.Whole : (BlockShape)((int)BlockShape.Column | width - 1 | height - 1 << 3);
+    }
+
+    private static AABB[] BuildBoxes(AABB[] listed)
+    {
+        var boxes = new AABB[Count];
+        listed.CopyTo(boxes, 0);
+        for (int code = (int)BlockShape.Column; code < Count; code++)
+        {
+            float half = ((code & 7) + 1) / (2f * Eighths), height = ((code >> 3 & 7) + 1) / (float)Eighths;
+            boxes[code] = Box(0.5f - half, 0, 0.5f - half, 0.5f + half, height, 0.5f + half);
+        }
+        return boxes;
     }
 
     private static AABB Box(float x0, float y0, float z0, float x1, float y1, float z1) =>

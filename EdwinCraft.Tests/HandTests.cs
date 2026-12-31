@@ -55,7 +55,9 @@ public class HandTests
             var shape = session.BlockRegistry.ShapeOf(id);
             var boxes = EdwinCraft.Core.Blocks.BlockShapes.Boxes(shape);
             if (boxes.Length != 1 || shape == EdwinCraft.Core.Blocks.BlockShape.UpperHalf) continue; // Upper halves are never carried.
-            var middleOfBox = new Vector3(0, (boxes[0].MinY + boxes[0].MaxY) / 2 - 0.5f, 0);
+            // A model counts itself, not the box in eighths around it.
+            var middleOfBox = session.BlockRegistry.Models.Of(id)?.Model is { } mesh ? (mesh.Min + mesh.Max) / 2 - new Vector3(0.5f)
+                : new Vector3(0, (boxes[0].MinY + boxes[0].MaxY) / 2 - 0.5f, 0);
             var at = Vector3.Transform(middleOfBox, EdwinCraft.Graphics.Passes.CarriedBlockPass.Shaped(session.BlockRegistry, id));
             Assert.InRange(MathF.Abs(at.Y), 0, 0.001f);
         }

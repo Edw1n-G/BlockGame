@@ -38,7 +38,8 @@ public sealed class GltfMesh
         }
     }
 
-    private static GltfMesh ParseUnchecked(byte[] glb)
+    /// <summary>Splits a .glb into its description and its data.</summary>
+    internal static (JsonDocument Json, ReadOnlyMemory<byte> Bin) Open(byte[] glb)
     {
         if (glb.Length < 20 || BitConverter.ToUInt32(glb, 0) != 0x46546C67) throw new FormatException("not a binary glTF (.glb) file");
         if (BitConverter.ToUInt32(glb, 4) != 2) throw new FormatException("only glTF 2.0 is supported");
@@ -54,7 +55,12 @@ public sealed class GltfMesh
             else if (type == 0x004E4942) bin = chunk;
             offset += 8 + length;
         }
-        if (json == null) throw new FormatException("the .glb has no JSON chunk");
+        return (json ?? throw new FormatException("the .glb has no JSON chunk"), bin);
+    }
+
+    private static GltfMesh ParseUnchecked(byte[] glb)
+    {
+        var (json, bin) = Open(glb);
         using (json)
         {
             var root = json.RootElement;
@@ -192,7 +198,7 @@ public sealed class GltfMesh
             * Matrix4x4.CreateTranslation(t[0], t[1], t[2]);
     }
 
-    private static Matrix4x4 GlobalTransform(JsonElement nodes, Dictionary<int, int> parentOf, int node)
+    internal static Matrix4x4 GlobalTransform(JsonElement nodes, Dictionary<int, int> parentOf, int node)
     {
         var m = LocalTransform(nodes[node]);
         for (int n = node; parentOf.TryGetValue(n, out int p); n = p) m *= LocalTransform(nodes[p]);
@@ -200,7 +206,7 @@ public sealed class GltfMesh
     }
 
     /// <summary>Reads accessors into floats, honouring strides and normalized integer types.</summary>
-    private sealed class Accessors(JsonElement root, ReadOnlyMemory<byte> bin)
+    internal sealed class Accessors(JsonElement root, ReadOnlyMemory<byte> bin)
     {
         public int Components(int index) => root.GetProperty("accessors")[index].GetProperty("type").GetString() switch
         {

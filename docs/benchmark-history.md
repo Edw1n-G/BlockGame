@@ -63,6 +63,21 @@ No candidate entries yet. Insert reviewed generated entries here, newest first.
 
 ## Diagnostic follow-ups
 
+### Crops as 3D models — 2026-12-31
+
+Measured in the cloud on a software renderer (llvmpipe), without ray tracing, frame cap 30 (never reached), GPU and CPU
+times of the F3 display, one run each. These show the direction, not what a graphics card needs; a real card has not been measured.
+
+| View | Terrain GPU, before → after | CPU per frame, before → after |
+| --- | ---: | ---: |
+| Field of 128 x 64 blocks fills the screen (worst case) | 118 → 427 ms | 7.3 → 9.6 ms |
+| Garden in front of that field | 100 → 329 ms | 7.7 → 9.6 ms |
+
+A chunk with 256 ripe plants on dirt: mesh 86 us without plants, 104 to 223 us with them; 496 to 756 KB of graphics
+memory instead of a few dozen. Chunks without models are unchanged. Leaving the details out beyond 16 blocks and few quads far away cut the worst
+case from 934 ms (all quads, up to 40 blocks, measured beside another run).
+
+
 ### Packed vertex-pulling GPU median at 24/10 — 2026-12-01
 
 The [archived vertex-pulling comparison](benchmark-history/archive/2026-12-01-pre-baseline-review.md#packed-face-vertex-pulling--2026-12-01)

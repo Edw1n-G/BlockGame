@@ -32,7 +32,7 @@ A mod is a folder with a `mod.json`. It adds content (blocks, recipes, structure
 
 ## Content
 
-The folders are those of `Content/Core` (see section 6 of [Documentation.md](../Documentation.md)): `Blocks`, `Textures`, `Recipes`, `Smelting`, `Goals`, `Map`, `Structures`, `Societies` (see [societies.md](societies.md)), `Caverns`, `Biomes`, `Characters`, `Trees`, `Sounds`, `Music`, `Text`. Block pictures must be as large as those of the game (32x32).
+The folders are those of `Content/Core` (see section 6 of [Documentation.md](../Documentation.md)): `Blocks`, `Textures`, `Models` (3D models of blocks, see [block-models.md](block-models.md)), `Recipes`, `Smelting`, `Goals`, `Map`, `Structures`, `Societies` (see [societies.md](societies.md)), `Caverns`, `Biomes`, `Characters`, `Trees`, `Sounds`, `Music`, `Text`. Block pictures must be as large as those of the game (32x32).
 
 How much room an item takes in the inventory is `properties.item` in its block file, such as `{ "width": 1, "height": 3, "stack": 1 }`. A new kind of tool gets its own equipment place by itself; its name is the text `inventory.place.<kind>`.
 

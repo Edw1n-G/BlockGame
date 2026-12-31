@@ -171,9 +171,13 @@ public sealed class BlockModelTests : IDisposable
         var entry = Registry.Models.Of(wheat)!;
         Assert.Equal(0, none);
         Assert.Equal((2 * entry.Count, 2 * entry.Model.DetailCount), (count, detailCount));
-        // The stone keeps all six faces, exactly as bright.
+        // The stone keeps all six faces, exactly as bright; only its top knows the color of the wheat on it.
         Assert.Equal(6, g.Start(FaceGroups.Count));
-        Assert.Equal(alone[..12], faces[..12]);
+        for (int i = 0; i < 6; i++)
+        {
+            bool top = (faces[i * 2] >> 12 & 7) == BlockRegistry.Top;
+            Assert.Equal((alone[i * 2], alone[i * 2 + 1] | (top ? Registry.Models.GroundOf(wheat) : 0)), (faces[i * 2], faces[i * 2 + 1]));
+        }
         for (int i = 6; i < 6 + count; i++)
         {
             uint where = faces[i * 2] & 0xFFF, rest = faces[i * 2 + 1];

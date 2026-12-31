@@ -5,19 +5,20 @@ namespace EdwinCraft.Core.Blocks;
 
 /// <summary>
 /// The part of its cell a block fills: all of it, one half (a <see cref="Slab"/>), or the lower half and a step on it at one
-/// side (<see cref="Stairs"/>, named after the side the step is at), or a small box on the floor (a fruit). From
-/// <see cref="Column"/> on follow 64 upright boxes in the middle of the cell, around the models of blocks (see
-/// <see cref="BlockShapes.Around"/>).
+/// side (<see cref="Stairs"/>, named after the side the step is at), or a small box on the floor (a fruit). Boxes around the
+/// models of blocks follow (see <see cref="BlockShapes.Around"/>): from <see cref="Column"/> on 64 upright ones in the middle of the
+/// floor, from <see cref="Hanging"/> on the same under the ceiling, from <see cref="OnWall"/> on 64 at the walls.
 /// </summary>
-public enum BlockShape : byte { Whole, LowerHalf, UpperHalf, StairsPlusX, StairsMinusX, StairsPlusZ, StairsMinusZ, Small, Column = 64 }
+public enum BlockShape : byte { Whole, LowerHalf, UpperHalf, StairsPlusX, StairsMinusX, StairsPlusZ, StairsMinusZ, Small, Column = 64, Hanging = 128, OnWall = 192 }
 
 /// <summary>A block shape as boxes, for bodies, rays, chunk faces and pictures of the block.</summary>
 public static class BlockShapes
 {
-    private const int Count = 128, Listed = 8, Eighths = 8;
+    private const int Count = 256, Listed = 8, Eighths = 8;
 
     // Box codes as block_box.glsl knows them: 0-2 as in BlockShape, from 3 to 6 the step of those stairs without what is under it, 7 the small box.
-    // From 64 on width - 1 (3 bits) and height - 1 (3 bits) of a column, in eighths of a block.
+    // From 64 on width - 1 (3 bits) and height - 1 (3 bits) of a column, in eighths of a block; from 128 on the same from the
+    // ceiling down. From 192 on the side of the wall (2 bits, as in Mount.Sides), then width and depth in quarters less one (2 bits each).
     private static readonly AABB[] CodedBoxes = BuildBoxes(
     [
         Box(0, 0, 0, 1, 1, 1), Box(0, 0, 0, 1, 0.5f, 1), Box(0, 0.5f, 0, 1, 1, 1),
@@ -88,14 +89,39 @@ public static class BlockShapes
         return width == Eighths && height == Eighths ? BlockShape.Whole : (BlockShape)((int)BlockShape.Column | width - 1 | height - 1 << 3);
     }
 
+    /// <summary>As <see cref="Around"/> for a model that hangs from the ceiling.</summary>
+    public static BlockShape UnderCeiling(Vector3 min, Vector3 max)
+    {
+        // The same box upside down.
+        var standing = Around(new(min.X, 0, min.Z), new(max.X, 1 - min.Y, max.Z));
+        return standing == BlockShape.Whole ? standing : standing - BlockShape.Column + BlockShape.Hanging;
+    }
+
+    /// <summary>The box for a model whose wall is at -Z, once it is turned to one of the <see cref="Mount.Sides"/>.</summary>
+    public static BlockShape AtWall(Vector3 min, Vector3 max, int side)
+    {
+        static int Quarter(float length) => Math.Clamp((int)MathF.Ceiling(length * 4 - 0.01f), 1, 4);
+        int width = Quarter(2 * MathF.Max(0.5f - min.X, max.X - 0.5f)), depth = Quarter(max.Z);
+        return (BlockShape)((int)BlockShape.OnWall | side | width - 1 << 2 | depth - 1 << 4);
+    }
+
     private static AABB[] BuildBoxes(AABB[] listed)
     {
         var boxes = new AABB[Count];
         listed.CopyTo(boxes, 0);
-        for (int code = (int)BlockShape.Column; code < Count; code++)
+        for (int code = (int)BlockShape.Column; code < (int)BlockShape.OnWall; code++)
         {
             float half = ((code & 7) + 1) / (2f * Eighths), height = ((code >> 3 & 7) + 1) / (float)Eighths;
-            boxes[code] = Box(0.5f - half, 0, 0.5f - half, 0.5f + half, height, 0.5f + half);
+            bool hangs = code >= (int)BlockShape.Hanging;
+            boxes[code] = Box(0.5f - half, hangs ? 1 - height : 0, 0.5f - half, 0.5f + half, hangs ? 1 : height, 0.5f + half);
+        }
+        for (int code = (int)BlockShape.OnWall; code < Count; code++)
+        {
+            float half = ((code >> 2 & 3) + 1) / 8f, depth = ((code >> 4 & 3) + 1) / 4f;
+            const float Low = 1f / Eighths, High = 7f / Eighths;
+            var (x, z) = Mount.Sides[code & 3];
+            float x0 = x > 0 ? 1 - depth : x < 0 ? 0 : 0.5f - half, z0 = z > 0 ? 1 - depth : z < 0 ? 0 : 0.5f - half;
+            boxes[code] = Box(x0, Low, z0, x0 + (x != 0 ? depth : 2 * half), High, z0 + (z != 0 ? depth : 2 * half));
         }
         return boxes;
     }

@@ -208,12 +208,34 @@ public sealed record Structure(StructureDefinition Definition, ushort Foundation
             var ids = definition.Cells.Select(name => name is null ? -1 : name == "" ? 0
                 : registry.TryGetBlockId(name, out ushort id) ? id : registry.IsRemoved(name) ? 0 : -2).ToArray();
             if (ids.Contains(-2)) continue;
+            FixMounts(ids, definition, registry);
             var turned = new int[4][];
             for (int turns = 0; turns < 4; turns++)
-                turned[turns] = Array.ConvertAll(ids, id => id > 0 && registry.StairsOf((ushort)id) is { } stairs ? stairs.Turned((ushort)id, turns) : id);
+                turned[turns] = Array.ConvertAll(ids, id => id > 0 && registry.StairsOf((ushort)id) is { } stairs ? stairs.Turned((ushort)id, turns)
+                    : id > 0 && registry.MountOf((ushort)id) is { } mount ? mount.Turned((ushort)id, turns) : id);
             var loot = (definition.Loot ?? []).Where(l => registry.TryGetBlockId(l.Block, out _)).Select(l => (registry.GetBlockId(l.Block), l.Count, l.Chance)).ToArray();
             result.Add(new Structure(definition, foundation, ids, turned, loot));
         }
         return result;
+    }
+
+    // A building's file only says that there is a lantern: with nothing below it hangs from the ceiling or on a wall.
+    private static void FixMounts(int[] ids, StructureDefinition definition, BlockRegistry registry)
+    {
+        var (sizeX, sizeY, sizeZ) = (definition.SizeX, definition.SizeY, definition.SizeZ);
+        for (int i = 0; i < ids.Length; i++)
+        {
+            if (ids[i] <= 0 || registry.MountOf((ushort)ids[i]) is not { } mount || ids[i] != mount.Standing) continue;
+            int x = i / sizeZ / sizeY, y = i / sizeZ % sizeY, z = i % sizeZ;
+            ushort best = mount.Best((dx, dy, dz) =>
+            {
+                int nx = x + dx, ny = y + dy, nz = z + dz;
+                // The lowest layer stands on the ground.
+                if (ny < 0) return true;
+                return nx >= 0 && nx < sizeX && ny < sizeY && nz >= 0 && nz < sizeZ && ids[(nx * sizeY + ny) * sizeZ + nz] is > 0 and var beside
+                    && registry.Holds((ushort)beside, -dx, -dy, -dz);
+            });
+            if (best != 0) ids[i] = best;
+        }
     }
 }

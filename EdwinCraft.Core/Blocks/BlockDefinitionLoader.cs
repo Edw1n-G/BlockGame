@@ -32,6 +32,11 @@ public static class BlockDefinitionLoader
         public string? Mesh { get; set; }
         public bool Turns { get; set; }
         public float Sways { get; set; }
+        /// <summary>Models for the block on a wall (which is at -Z in the file) and under the ceiling (see <see cref="Mount"/>).</summary>
+        public string? Wall { get; set; }
+        public string? Ceiling { get; set; }
+        /// <summary>Textures of the models that shine by themselves, as brightly as the block's light. The block's scroll and wobble move them.</summary>
+        public List<string>? Shines { get; set; }
     }
 
     internal sealed class ToolFile

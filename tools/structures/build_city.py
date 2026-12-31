@@ -289,6 +289,7 @@ def workshop(folder):
     b.put(4, 3, 6, "l")
     b.stairs(1, 1, 4, 4)
     b.put(4, 7, 6, "l")
+    b.box(1, 8, 6, w - 2, 8, 6, "p")  # The beam it hangs from.
     beds(b, 5, [(6, 5)])
     b.write(folder, "city_workshop", "A smith's workshop, open to the street, with rooms above.", "workshop", 1.5, True,
             loot=[("iron_ingot", 5, 0.7), ("charcoal", 8, 0.6), ("iron_pickaxe", 1, 0.2), ("iron_axe", 1, 0.2), ("iron_shovel", 1, 0.2)])
@@ -334,6 +335,7 @@ def hall(folder):
     for x in (4, 9, 14):
         b.put(x, 4, 8, "l")
         b.put(x, 9, 8, "l")
+    b.box(1, 10, 8, w - 2, 10, 8, "p")  # The beam the upper ones hang from.
     b.stairs(1, 1, 5, 5)
     b.box(6, 6, 9, 12, 6, 9, "h")
     b.put(16, 1, 12, "t")
@@ -499,6 +501,7 @@ def defences(folder):
             b.box(x, 5, z, x, 6, z, "i")
     b.gable_to_side(0, w - 1, 0, w - 1, 14, (0, w - 1))
     b.put(3, 13, 3, "l")
+    b.box(1, 14, 3, w - 2, 14, 3, "p")
     b.write(folder, "city_tower", "A tower of the city wall.", "tower", slope=3)
 
     w, d = 12, 6

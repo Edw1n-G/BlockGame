@@ -50,7 +50,7 @@ public sealed record CavernSite(Cavern Cavern, CavernRoom[] Rooms, int FloorY, V
     /// <summary>Sets the part of the crystals around the mouth that lies in the chunk at (cx, cy, cz).</summary>
     internal void PlaceMarks(ushort[] blocks, int cx, int cy, int cz)
     {
-        if (Cavern.Light == 0) return;
+        if (Cavern.Mark == 0) return;
         foreach (var mark in Marks)
             for (int side = 0; side < 5; side++)
             {
@@ -58,7 +58,7 @@ public sealed record CavernSite(Cavern Cavern, CavernRoom[] Rooms, int FloorY, V
                 if ((x | z) is < 0 or > 15) continue;
                 // The middle shard is the tallest, and all have a root in the ground.
                 int height = side == 0 ? mark.Height : (mark.Height - 1) * side / 6;
-                for (int y = Math.Max(0, mark.Y - 2 - cy); y < Math.Min(16, mark.Y + height - cy); y++) blocks[ChunkData.ToIndex(x, y, z)] = Cavern.Light;
+                for (int y = Math.Max(0, mark.Y - 2 - cy); y < Math.Min(16, mark.Y + height - cy); y++) blocks[ChunkData.ToIndex(x, y, z)] = Cavern.Mark;
             }
     }
 
@@ -80,6 +80,9 @@ public sealed record CavernSite(Cavern Cavern, CavernRoom[] Rooms, int FloorY, V
                 var side = new Vector3(-ahead.Z, 0, ahead.X) * (k / LightEvery % 2 == 0 ? 1 : -1);
                 var at = Way[k] + side * (WayRadius + 0.6f);
                 int x = (int)MathF.Floor(at.X) - cx, y = (int)MathF.Floor(at.Y) - cy, z = (int)MathF.Floor(at.Z) - cz;
+                // Not where the way takes the ground from under it.
+                var below = new Vector3(MathF.Floor(at.X) + 0.5f, MathF.Floor(at.Y) - 0.5f, MathF.Floor(at.Z) + 0.5f);
+                if (Way.Any(p => Vector3.DistanceSquared(p, below) <= WayRadius * WayRadius)) continue;
                 if ((x | y | z) is >= 0 and < 16 && isSolid(blocks[ChunkData.ToIndex(x, y, z)])) blocks[ChunkData.ToIndex(x, y, z)] = Cavern.Light;
             }
         foreach (var p in Way) Around(p, WayRadius, cx, cy, cz, (i, _, _) => blocks[i] = 0);

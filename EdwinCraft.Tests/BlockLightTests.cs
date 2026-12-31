@@ -92,6 +92,11 @@ public class BlockLightTests : EngineTestBase
         using var lit = new Lod0Mesher(coord, new ChunkData(coord, blocks), Provider, Session.BlockRegistry);
         Assert.Equal(13u, LightOfFace(lit, 8, 4, 8, 0)); // floor top under the lantern looks into (8,5,8)
         Assert.Equal(10u, LightOfFace(lit, 11, 4, 8, 0));
-        Assert.Equal(13u, LightOfFace(lit, 8, 6, 8, 0)); // the lantern's own top
+        // The lantern is a model, which is as bright as its own cell.
+        Assert.Equal(14u, lit.CpuFaces[(lit.CpuFaces.Length / 2 - 1) * 2 + 1] >> 8 & 15);
+
+        blocks[ChunkData.ToIndex(8, 6, 8)] = Session.BlockRegistry.GetBlockId("core:iron_lamp");
+        using var cube = new Lod0Mesher(coord, new ChunkData(coord, blocks), Provider, Session.BlockRegistry);
+        Assert.Equal(14u, LightOfFace(cube, 8, 6, 8, 0)); // the lamp's own top
     }
 }

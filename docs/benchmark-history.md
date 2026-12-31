@@ -838,3 +838,20 @@ of the world (28 ms) closes them.
 | seed 7, one run | 361 | 319 | 1,023 | 995 | 15 | 46 |
 
 The whole game includes the graphics memory here, since the processor draws. Not measured on the PC.
+
+## 2026-12-31: Lanterns and torches as models
+
+Before is the branch of PR 351, where a lantern is a cube. Cloud container, software renderer (lavapipe), 1280 x 800, frame
+rate cap 30, timings instead of frame rates. **Not measured on a real graphics card.**
+
+View over 315 lanterns and torches (torches are lantern cubes before), four samples each:
+
+| GPU time | Before (ms) | After (ms) |
+|---|---:|---:|
+| Terrain | 229-245 | 224-234 |
+| Glow | 10.5-12.1 | 10.5-11.6 |
+
+The models cover less of the picture than the cubes, which makes up for their 77 to 105 quads.
+
+Building the mesh of one chunk with 64 lanterns (median of 60 rounds of 100, two runs each): 373 and 381 us before, 346 and
+349 us after. That mesh grows from 6.7 to 45.6 KB, 8 bytes per quad.

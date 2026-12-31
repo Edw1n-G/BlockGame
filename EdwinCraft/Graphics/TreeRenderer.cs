@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Vegetation;
 using EdwinCraft.Graphics.Vulkan;
 using Silk.NET.Vulkan;
@@ -70,8 +71,8 @@ public sealed class TreeBatchMesh
 public readonly record struct TreeHighlight(TreeBatchMesh Batch, int Tree, int FirstBranch, int LastBranch, float Strength);
 
 /// <summary>
-/// Draws tree batches built by <see cref="TreeMesher"/>: bark and leaf cards from one small texture array
-/// (<see cref="TreeTextures"/>), alpha-tested, both sides of every card, camera-relative positions, wind in the vertex
+/// Draws tree batches built by <see cref="TreeMesher"/>: leaf cards from one small texture array
+/// (<see cref="TreeTextures"/>), alpha-tested, bark from the block textures with their material maps, both sides of every card, camera-relative positions, wind in the vertex
 /// shader. Main thread only.
 /// <para>
 /// A pixel in a forest lies on many leaf cards, and shading one is dear: it sends a ray towards the sun. So the trees near the
@@ -100,6 +101,7 @@ public sealed class TreeRenderer : IDisposable
     private readonly Gpu _gpu;
     private readonly Shader _shader, _depth;
     private readonly GpuTexture _texture;
+    private readonly Vector3 _barks;
     private readonly List<DrawIndexedIndirectCommand> _commands = [];
     private readonly List<OcclusionBox> _boxes = [];
     private readonly List<Drawn> _order = [];
@@ -107,22 +109,33 @@ public sealed class TreeRenderer : IDisposable
     /// <summary>A batch to draw, with its box and the distance to it from the camera.</summary>
     internal readonly record struct Drawn(TreeBatchMesh Mesh, Matrix4x4 Model, OcclusionBox Box, float Distance);
 
-    public TreeRenderer(Gpu gpu)
+    /// <param name="registry">Where the barks are among the block textures, which have to be loaded (<see cref="Textures.TextureArray"/>).</param>
+    public TreeRenderer(Gpu gpu, BlockRegistry registry)
     {
         _gpu = gpu;
+        _barks = BarksIn(registry);
         _shader = new Shader(gpu, Shader.PathOf("tree.vert"), Shader.PathOf("tree.frag"));
         _depth = new Shader(gpu, Shader.PathOf("tree_depth.vert"), Shader.PathOf("tree_depth.frag"));
         _texture = CreateTextures();
+    }
+
+    /// <summary>The block texture layer of each <see cref="BarkKind"/>.</summary>
+    internal static Vector3 BarksIn(BlockRegistry registry)
+    {
+        ushort log = registry.Get(registry.GetRoleBlock(BlockRoles.Log), BlockRegistry.Front);
+        float Layer(BarkKind bark) => TreeTextures.BarkTexture(bark) is { } id ? registry.TextureLayer(id) : log;
+        return new(Layer(BarkKind.Oak), Layer(BarkKind.Birch), Layer(BarkKind.Spruce));
     }
 
     private GpuTexture CreateTextures()
     {
         // Crisp texels up close; mipmaps keep distant crowns from shimmering.
         var sampling = new Sampling(Filter.Nearest, Filter.Nearest, SamplerMipmapMode.Linear, SamplerAddressMode.Repeat);
-        var texture = new GpuTexture(_gpu, Format.R8G8B8A8Unorm, TreeTextures.Size, TreeTextures.Size, sampling, mips: 4, layers: TreeTextures.LayerCount);
+        const int Layers = TreeTextures.LayerCount - TreeTextures.BarkLayers;
+        var texture = new GpuTexture(_gpu, Format.R8G8B8A8Unorm, TreeTextures.Size, TreeTextures.Size, sampling, mips: 4, layers: Layers);
         ReadOnlySpan<byte> data = TreeTextures.Generate();
         const int layerBytes = TreeTextures.Size * TreeTextures.Size * 4;
-        for (int layer = 0; layer < TreeTextures.LayerCount; layer++) texture.Write(data.Slice(layer * layerBytes, layerBytes), (uint)layer);
+        for (int layer = 0; layer < Layers; layer++) texture.Write(data.Slice(layer * layerBytes, layerBytes), (uint)layer);
         texture.GenerateMips();
         return texture;
     }
@@ -225,8 +238,8 @@ public sealed class TreeRenderer : IDisposable
             shader.SetUniform("uFadeVertical", FadeVertical);
             shader.SetTexture("uTexture", _texture);
         }
+        _shader.SetUniform("uBarks", _barks);
         _shader.SetUniform("uLightDirection", CharacterRenderer.LightDirection);
-        _shader.SetUniform("uAmbient", 0.5f);
         light.SetOn(_shader);
         _shader.SetUniform("uFogColor", fogColor);
         _shader.SetUniform("uFogStart", fogStart);

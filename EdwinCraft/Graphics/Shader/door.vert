@@ -12,6 +12,7 @@ out float fragHorizontalDistance;
 out vec3 fragCarriedLight;
 out vec3 fragPlace;
 flat out vec3 fragNormal;
+flat out int fragBroad; // 1 on the two large sides.
 #include "carried_light.glsl"
 
 #include "cube_corners.glsl"
@@ -21,6 +22,7 @@ const int quad[6] = int[6](0,1,2,0,2,3);
 void main()
 {
     int face = gl_VertexID / 6;
+    fragBroad = face == 2 || face == 3 ? 1 : 0;
     vec3 corner = corners[face * 4 + quad[gl_VertexID % 6]];
     // Both sides show the picture from the hinge on, so the handle is never at the hinge.
     vec2 uv = face < 2 ? vec2(corner.x, corner.z * uDepth) : face < 4 ? corner.xy : vec2(corner.z * uDepth, corner.y);

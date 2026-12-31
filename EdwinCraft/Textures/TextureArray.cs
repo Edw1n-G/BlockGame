@@ -11,9 +11,10 @@ public sealed class TextureArray : IDisposable
     /// <summary>Crisp texels at every distance, also seen at a flat angle; no blending between neighboring blocks.</summary>
     private static readonly Sampling Sampling = Sampling.Nearest with { Anisotropy = 16 };
 
-    private const string GlowName = "uBlockGlow", MaterialName = "uBlockMaterial", HeightName = "uBlockHeight";
+    private const string ColorName = "uBlockColor", GlowName = "uBlockGlow", MaterialName = "uBlockMaterial", HeightName = "uBlockHeight";
     private readonly Gpu _gpu;
 
+    /// <summary>The pictures. Shaders whose own texture is another one find it as uBlockColor.</summary>
     public GpuTexture Texture { get; }
     /// <summary>How strongly each texel shines by itself (block_glow.glsl), 0 for blocks that give no light. All shaders find it.</summary>
     public GpuTexture Glow { get; }
@@ -53,6 +54,7 @@ public sealed class TextureArray : IDisposable
         Texture.GenerateMips();
         Glow.GenerateMips();
         Material.GenerateMips();
+        gpu.SharedTextures[ColorName] = Texture;
         gpu.SharedTextures[GlowName] = Glow;
         gpu.SharedTextures[MaterialName] = Material;
         gpu.SharedTextures[HeightName] = Height;
@@ -157,6 +159,7 @@ public sealed class TextureArray : IDisposable
 
     public void Dispose()
     {
+        if (_gpu.SharedTextures.GetValueOrDefault(ColorName) == Texture) _gpu.SharedTextures.Remove(ColorName);
         if (_gpu.SharedTextures.GetValueOrDefault(GlowName) == Glow) _gpu.SharedTextures.Remove(GlowName);
         if (_gpu.SharedTextures.GetValueOrDefault(MaterialName) == Material) _gpu.SharedTextures.Remove(MaterialName);
         if (_gpu.SharedTextures.GetValueOrDefault(HeightName) == Height) _gpu.SharedTextures.Remove(HeightName);

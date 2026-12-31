@@ -23,7 +23,8 @@ float depthAt(ivec2 texel, ivec2 size, float layer)
 }
 
 // at: relative to the camera. Follows the look through the texels until it meets a column.
-Relief reliefAt(vec2 uv, float layer, vec3 normal, vec3 at)
+// u, v: the directions the picture runs in. Where it is drawn smaller or larger than a block, so is the depth.
+Relief reliefAt(vec2 uv, float layer, vec3 normal, vec3 u, vec3 v, vec3 at)
 {
     Relief found = Relief(uv, normal, false, 1.0, 0.0);
     float distance = length(at), strength = 1.0 - smoothstep(0.5 * RELIEF_END, RELIEF_END, distance);
@@ -32,8 +33,7 @@ Relief reliefAt(vec2 uv, float layer, vec3 normal, vec3 at)
     vec2 texels = vec2(size), start = clamp(uv, 0.0, 0.99999) * texels;
     ivec2 cell = ivec2(floor(start));
     float depth = strength * depthAt(cell, size, layer);
-    vec3 u, v, look = at / distance;
-    textureAxes(normal, u, v);
+    vec3 look = at / distance;
     float down = max(-dot(look, normal), 0.05);
     vec2 along = vec2(dot(look, u), dot(look, v)) / down * texels; // Texels per block of depth.
     vec2 perCell = 1.0 / max(abs(along), vec2(1e-5));
@@ -71,4 +71,23 @@ Relief reliefAt(vec2 uv, float layer, vec3 normal, vec3 at)
         }
     }
     return found;
+}
+
+// The same on a side of a block.
+Relief reliefAt(vec2 uv, float layer, vec3 normal, vec3 at)
+{
+    vec3 u, v;
+    textureAxes(normal, u, v);
+    return reliefAt(uv, layer, normal, u, v, at);
+}
+
+// How bright the bumps and columns leave a texel; the shade between columns is in relief.open.
+float reliefLight(Relief relief, Material material, vec3 normal) { return bumpLight(material, normal) * (1.0 - 0.35 * relief.depth); }
+
+// Takes the sun from what stands in the shade of a higher texel or on the far side of a column. sun: result of sunOn.
+float sunInRelief(Relief relief, float sun)
+{
+    if (relief.open >= 1.0 && !relief.wall) return sun;
+    float open = relief.wall ? relief.open * step(0.0, dot(relief.normal, uSunDirection)) : relief.open;
+    return min(sun, 1.0 - uSunShadow * (1.0 - open));
 }

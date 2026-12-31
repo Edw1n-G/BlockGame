@@ -6,10 +6,10 @@
     "tag:not_on_starting_hotbar"
   ],
   "properties": {
+    "model": { "mesh": "core:wheat" },
     "hardness": 0.1,
     "isSolid": false,
     "isTransparent": true,
-    "small": true,
     "falls": true,
     "sound": "leaves"
   },

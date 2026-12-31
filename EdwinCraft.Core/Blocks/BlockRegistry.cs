@@ -1,4 +1,7 @@
 
+using EdwinCraft.Core.Blocks.Models;
+using EdwinCraft.Core.Content.Mods;
+
 namespace EdwinCraft.Core.Blocks;
 
 /// <summary>Loads block definitions and texture paths, assigning block IDs and per-face texture layers without GPU access.</summary>
@@ -60,7 +63,12 @@ public class BlockRegistry : IDisposable
     private readonly Dictionary<string, ushort> _roles = new(StringComparer.OrdinalIgnoreCase);
     private List<BlockDefinition> _definitions = new();
 
+    /// <summary>The 3D models of blocks that are no cubes.</summary>
+    public BlockModels Models { get; private set; } = new();
+
     internal IReadOnlyList<string> TexturePaths { get; private set; } = [];
+    /// <summary>The material maps of each texture, in the order of <see cref="TexturePaths"/>.</summary>
+    internal IReadOnlyList<TextureMaps> TextureMaps { get; private set; } = [];
     private bool _initialized;
 
     public const int Top = 0;
@@ -108,12 +116,13 @@ public class BlockRegistry : IDisposable
 
         if (Directory.Exists(root))
         {
-            var (blocks, textures, roles, isRemoved) = BlockDefinitionLoader.Load(root);
+            var (blocks, textures, maps, roles, models, isRemoved) = BlockDefinitionLoader.Load(root);
             TexturePaths = textures.Select(texture => texture.FullPath).ToArray();
+            TextureMaps = maps;
             for (ushort i = 0; i < textures.Count; i++)
                 _textureLayersByName[textures[i].TextureId] = i;
             _isRemoved = isRemoved;
-            RegisterBlocks(blocks, isRemoved);
+            RegisterBlocks(blocks, models, isRemoved);
             foreach (var (role, blockName) in roles)
                 if (_blockIdByName.TryGetValue(blockName, out ushort roleBlock)) _roles[role] = roleBlock;
         }
@@ -155,6 +164,8 @@ public class BlockRegistry : IDisposable
         _roles.Clear();
         _definitions.Clear();
         TexturePaths = [];
+        Models = new();
+        TextureMaps = [];
         _initialized = false;
         _lightEmitters = null;
         _seeThroughBlocks = null;
@@ -314,7 +325,7 @@ public class BlockRegistry : IDisposable
         {
             if (!_initialized) InitializeHeadless();
             return _letsLightThrough ??= [.. Enumerable.Range(0, _definitions.Count)
-                .Select(id => _definitions[id].SeeThrough && ShapeOf((ushort)id) == BlockShape.Whole && !IsDoor((ushort)id))];
+                .Select(id => _definitions[id].SeeThrough && (Models.Has((ushort)id) || ShapeOf((ushort)id) == BlockShape.Whole && !IsDoor((ushort)id)))];
         }
     }
 
@@ -644,8 +655,9 @@ public class BlockRegistry : IDisposable
     /// <summary>Whether a mod took this block away. What is built of several blocks can do without it then.</summary>
     public bool IsRemoved(string name) => _isRemoved(name);
 
-    private void RegisterBlocks(List<(string BlockId, string FullPath, BlockDefinitionLoader.BlockFile Data)> blocks, Func<string, bool> isRemoved)
+    private void RegisterBlocks(List<(string BlockId, string FullPath, BlockDefinitionLoader.BlockFile Data)> blocks, Dictionary<string, ContentFile> models, Func<string, bool> isRemoved)
     {
+        var meshes = new Dictionary<string, BlockModel>(StringComparer.OrdinalIgnoreCase);
         _definitions = new List<BlockDefinition>
         {
             new()
@@ -680,6 +692,7 @@ public class BlockRegistry : IDisposable
                 }
             }
 
+            BlockModel? model = block.Properties?.Model is { } modelFile ? AddModel(id, blockId, modelFile, models, meshes, fullPath) : null;
             _definitions.Add(new BlockDefinition
             {
                 Name = blockId,
@@ -692,7 +705,7 @@ public class BlockRegistry : IDisposable
                 IsSolid = (block.Properties?.IsSolid ?? true) && !tags.Contains("tag:fluid"),
                 IsTransparent = block.Properties?.IsTransparent ?? block.Properties?.Door != null,
                 // Around a door leaf and a small block one sees the floor and the walls.
-                SeeThrough = block.Properties?.Door != null || block.Properties?.Small == true || block.Properties?.Low == true || (block.Properties?.SeeThrough ?? tags.Contains("tag:fluid")),
+                SeeThrough = model != null || block.Properties?.Door != null || block.Properties?.Small == true || block.Properties?.Low == true || (block.Properties?.SeeThrough ?? tags.Contains("tag:fluid")),
                 Door = NormalizeOptional(block.Properties?.Door),
                 IsFluid = tags.Contains("tag:fluid"),
                 ContactDamage = Math.Max(0, block.Properties?.ContactDamage ?? 0),
@@ -703,7 +716,7 @@ public class BlockRegistry : IDisposable
                 Hum = NormalizeOptional(block.Properties?.Hum),
                 Gives = NormalizeOptional(block.Properties?.Gives),
                 Bucket = ReadBucket(block.Properties?.Bucket, fullPath),
-                Shape = block.Properties?.Small == true ? BlockShape.Small : block.Properties?.Low == true ? BlockShape.LowerHalf : BlockShape.Whole,
+                Shape = model != null ? BlockShapes.Around(model.Min, model.Max) : block.Properties?.Small == true ? BlockShape.Small : block.Properties?.Low == true ? BlockShape.LowerHalf : BlockShape.Whole,
                 Layered = block.Properties?.Layered ?? false,
                 Pace = Math.Max(0, block.Properties?.Pace ?? 1),
                 Pollinates = Math.Max(1, block.Properties?.Pollinates ?? 1),
@@ -736,6 +749,20 @@ public class BlockRegistry : IDisposable
         for (int id = 1; id < _definitions.Count; id++)
             for (ushort stage = _definitions[id].Plant; stage != 0 && _definitions[stage].Seed == 0; stage = _definitions[stage].Becomes?.Into ?? 0)
                 _definitions[stage].Seed = (ushort)id;
+    }
+
+    private BlockModel AddModel(ushort id, string blockId, BlockDefinitionLoader.ModelFile file, Dictionary<string, ContentFile> files,
+        Dictionary<string, BlockModel> read, string sourcePath)
+    {
+        string mesh = NormalizeOptional(file.Mesh) ?? throw new InvalidDataException($"{sourcePath}: \"model\" needs a \"mesh\".");
+        if (!read.TryGetValue(mesh, out var model))
+        {
+            if (!files.TryGetValue(mesh, out var found)) throw new InvalidDataException($"{sourcePath}: unknown model '{file.Mesh}': expected a .glb file named like it in a Models folder.");
+            read[mesh] = model = BlockModel.Parse(File.ReadAllBytes(found.Path), found.Path);
+        }
+        try { Models.Add(id, model, new(mesh, file.Turns, file.Sways), texture => ResolveTextureId(texture, blockId, $"of the model {mesh}", sourcePath)); }
+        catch (InvalidDataException e) { throw new InvalidDataException($"{sourcePath}: {e.Message}", e); }
+        return model;
     }
 
     // Other blocks a block file names.
@@ -787,7 +814,7 @@ public class BlockRegistry : IDisposable
         Func<BlockDefinition, BlockDefinition> complete)
     {
         var whole = _definitions[full];
-        if (whole.IsFluid || whole.Door != null || whole.Shape != BlockShape.Whole || whole.Falls && property != "slab")
+        if (whole.IsFluid || whole.Door != null || Models.Has(full) || whole.Shape != BlockShape.Whole || whole.Falls && property != "slab")
             throw new InvalidDataException($"{sourcePath}: a fluid, a door or a small block cannot have \"{property}\", nor a falling block stairs.");
         string name = whole.Name + suffix;
         ushort id = (ushort)_definitions.Count;
@@ -851,6 +878,9 @@ public class BlockRegistry : IDisposable
                 $"Unknown texture '{textureName}' for {blockId} face {faceName} in {sourcePath}: expected a PNG named like it in a Textures folder.");
         return layer;
     }
+
+    /// <summary>The number of a block texture, by its full name ("core:dirt").</summary>
+    public ushort TextureLayer(string name) => _textureLayersByName.TryGetValue(NormalizeId(name), out ushort layer) ? layer : throw new InvalidDataException($"Unknown texture '{name}'.");
 
     private static string? NormalizeDisplayName(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 

@@ -6,12 +6,10 @@
     "tag:not_on_starting_hotbar"
   ],
   "properties": {
+    "model": { "mesh": "core:wheat_sprouts", "turns": true, "sways": 0.4 },
     "hardness": 0.1,
     "isSolid": false,
     "isTransparent": true,
-    "seeThrough": true,
-    "layered": true,
-    "low": true,
     "becomes": { "block": "core:wheat_young", "seconds": 150, "over": "tag:field" },
     "drops": [
       { "block": "core:wheat_seeds" }

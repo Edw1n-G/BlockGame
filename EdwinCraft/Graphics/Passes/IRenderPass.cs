@@ -1,4 +1,5 @@
 using System.Numerics;
+using EdwinCraft.Graphics.Vulkan;
 using EdwinCraft.Textures;
 
 namespace EdwinCraft.Graphics.Passes;
@@ -40,7 +41,8 @@ public static class PassOrder
 /// <c>CullingFrustum</c> (absolute world coordinates) and <c>CullingPosition</c> belong to the player's camera also while the debug camera is on: passes cull with these, never
 /// with View and Projection, so the debug camera shows what the player's view keeps. In a wrap-around world test the copy
 /// nearest <c>CullingPosition</c>. <c>Occlusion</c> hides what lies behind the terrain; it is null when the frame has no
-/// occlusion culling, and set only while the viewer is the culling camera.
+/// occlusion culling, and set only while the viewer is the culling camera. <c>BlockModels</c> are the quads of all blocks that
+/// are 3D models, for binding 4 of a shader with <c>block_model.glsl</c>.
 /// </summary>
 public readonly record struct FrameContext(
     Matrix4x4 View,
@@ -57,7 +59,8 @@ public readonly record struct FrameContext(
     TextureArray TerrainTexture,
     Frustum CullingFrustum,
     Vector3 CullingPosition,
-    ObjectOcclusion? Occlusion)
+    ObjectOcclusion? Occlusion,
+    GpuBuffer BlockModels)
 {
     /// <summary>For passes without shadows and lanterns.</summary>
     public float Daylight => Light.Daylight;

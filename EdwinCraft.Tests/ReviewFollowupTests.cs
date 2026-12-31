@@ -17,7 +17,9 @@ public class ReviewFollowupTests : EngineTestBase
         Task<bool> edit;
         lock (lifetime.Gate)
         {
-            edit = Task.Run(() => { started.Set(); return Provider.ModifyBlock(1, 1, 1, Stone); });
+            // A thread of its own: tests running beside this one can keep the thread pool busy for seconds.
+            edit = Task.Factory.StartNew(() => { started.Set(); return Provider.ModifyBlock(1, 1, 1, Stone); },
+                TestContext.Current.CancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default);
             Assert.True(started.Wait(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
             Assert.False(edit.Wait(TimeSpan.FromMilliseconds(100), TestContext.Current.CancellationToken));
             Provider.UnloadChunk(coord);

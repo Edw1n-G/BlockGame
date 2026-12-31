@@ -6,7 +6,7 @@ centroid in float fragbrightness;
 centroid in float fragHorizontalDistance;
 centroid in vec3 fragWorld;
 centroid in float fragBlockLight;
-centroid in float fragTiled;
+centroid in float fragTiled; // 1: the picture repeats on the face; 0: it fills a side of a block; -1: it lies in any way.
 flat in int fragLevel;
 flat in int fragSkirt;
 flat in vec3 fragNormal;
@@ -51,6 +51,7 @@ out vec4 outColor;
 #include "hdr.glsl"
 #include "block_glow.glsl"
 #include "block_material.glsl"
+#include "block_relief.glsl"
 
 #include "meadow.glsl"
 // How far blades stand on the grass, 0 without any.
@@ -111,7 +112,15 @@ void main()
     }
     else if (fragTiled > 0.5) place.xy = fract(place.xy);
     bool flows = fragNormal.y > 0.5 && dot(current, current) > 0.0004;
-    vec4 texColor = anim >= 0 || fragTiled > 0.5 ? textureGrad(uTexture, place, uvDx, uvDy) : texture(uTexture, place);
+    vec3 relative = fragWorld - vec3(uCameraBlock) - uCameraFraction;
+    vec3 relativeDx = dFdx(relative), relativeDy = dFdy(relative);
+    Relief relief = Relief(place.xy, fragNormal, false, 1.0, 0.0);
+    if (uShine > 0.0 && anim < 0 && fragLevel == 0 && abs(fragTiled) < 0.5)
+    {
+        relief = reliefAt(place.xy, place.z, fragNormal, relative);
+        place.xy = relief.uv;
+    }
+    vec4 texColor = anim >= 0 || fragTiled > 0.5 || uShine > 0.0 ? textureGrad(uTexture, place, uvDx, uvDy) : texture(uTexture, place);
     if (flows)
     {
         texColor = mix(textureGrad(uTexture, vec3(fract(fragWorld.xz - carriedBy(current, uTime, 0)), place.z), worldDx, worldDy),
@@ -128,11 +137,11 @@ void main()
     if (abs(fragTexCoords.z - uLeavesLayer) < 0.5)
         texColor.rgb *= foliageTint(fragWorld.xz);
     float blockLight = clamp(fragBlockLight, 0.0, 1.0);
-    vec3 relative = fragWorld - vec3(uCameraBlock) - uCameraFraction;
     // Half a block out of the face: the middle of the cell the light comes through.
     vec2 grid = gridLight(relative + 0.5 * fragNormal);
     // Where the sky does not reach, no ray has to look for the sun.
     float sun = grid.x > 0.0 ? sunOn(relative, fragNormal, groundCasters(relative)) : 1.0;
+    if (relief.open < 1.0 || relief.wall) sun = min(sun, 1.0 - uSunShadow * (relief.wall ? 1.0 - relief.open * step(0.0, dot(relief.normal, uSunDirection)) : 1.0 - relief.open));
     float daylight = uDaylight * sun;
     // Lantern light comes with the mesh here, so it also shows beyond the grid.
     vec3 light = max(vec3(daylightAt(daylight, grid)), lanternLight(blockLight));
@@ -144,14 +153,18 @@ void main()
     if (uShine > 0.0)
     {
         float distance = length(relative);
-        material = materialOf(textureGrad(uBlockMaterial, place, uvDx, uvDy), fragNormal, distance);
+        vec3 u, v;
+        if (fragTiled < -0.5) textureAxes(fragNormal, relativeDx, relativeDy, uvDx, uvDy, u, v);
+        else textureAxes(fragNormal, u, v);
+        material = materialOf(textureGrad(uBlockMaterial, place, uvDx, uvDy), fragNormal, u, v, distance);
         if (anim >= 0 && fragNormal.y > 0.5)
         {
             vec2 slope = flows ? mix(waveSlope(fragWorld.xz - carriedBy(current, uTime, 0), distance), waveSlope(fragWorld.xz - carriedBy(current, uTime, 1), distance), secondCopy(uTime))
                 : waveSlope(fragWorld.xz, distance);
             material.normal = normalize(fragNormal - vec3(slope.x, 0.0, slope.y));
         }
-        color *= bumpLight(material, fragNormal);
+        if (relief.wall) material = Material(relief.normal, 0.0, 0.0);
+        color *= bumpLight(material, fragNormal) * (1.0 - 0.35 * relief.depth);
     }
     float fog = uFogEnd > 0.0 ? smoothstep(uFogStart, uFogEnd, fragHorizontalDistance) : 0.0;
     color = mix(color, uFogColor, fog);
@@ -159,6 +172,6 @@ void main()
     // After the fog, so the far levels stay readable.
     if (uLodColors != 0)
         color = fragSkirt != 0 ? vec3(1.0, 0.0, 1.0) : mix(color, levelColors[min(fragLevel, 8)], 0.5);
-    vec3 linear = withShine(toLinear(color), texColor.rgb, material, fragNormal, relative, light, grid.x * grid.x, sun, uFogColor, 1.0 - fog);
+    vec3 linear = withShine(toLinear(color), texColor.rgb, material, fragNormal, relative, light, grid.x * grid.x * (1.0 - 0.7 * relief.depth), sun, uFogColor, 1.0 - fog);
     outColor = vec4(linear + glow, texColor.a);
 }

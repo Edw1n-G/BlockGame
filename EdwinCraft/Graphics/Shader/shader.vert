@@ -41,6 +41,7 @@ centroid out vec3 fragWorld;
 // Lantern light in front of the face, 0..1 (bits 8-11 of the second face word).
 centroid out float fragBlockLight;
 // 1 for smooth far terrain: the texture repeats (fragTexCoords.xy go past 1 and the fragment shader wraps them).
+// -1 for block models, on which the texture may lie any way.
 centroid out float fragTiled;
 // Debug view (F4): LOD level of the chunk, and 1 for smooth-terrain skirts.
 flat out int fragLevel;
@@ -49,6 +50,9 @@ flat out vec3 fragNormal;
 
 #include "block_box.glsl"
 #include "lod_nodes.glsl"
+#include "block_model.glsl"
+uniform float uTime;
+uniform float uWind; // 1 in dry weather, more in rain
 
 // Whether a LOD0 chunk already shows the ground around a point (in cells) of a coarser chunk.
 bool shownNear(Chunk chunk, vec3 point)
@@ -105,6 +109,33 @@ vec3 quadCorner(ivec3 edge, int axis, uint place, int first, int second)
     edge[(axis + 1) % 3] += first - 1;
     edge[(axis + 2) % 3] += second - 1;
     return vec3(edge - 1) + vec3(place & 63u, place >> 6 & 63u, place >> 12 & 63u) / 32.0;
+}
+
+// Gusts that travel across the land, as in grass.vert: how far something of this height above the ground leans.
+vec2 windAt(vec2 world, float height)
+{
+    const vec2 direction = vec2(0.8, 0.6);
+    float band = dot(world, direction) * 0.4, gust = 0.5 + 0.5 * sin(band - uTime * 1.7);
+    float tremble = sin(uTime * 5.0 + dot(world, vec2(5.1, 3.7)));
+    return (direction * (0.02 + 0.14 * gust * gust) + vec2(-direction.y, direction.x) * 0.02 * tremble) * uWind * height * height;
+}
+
+// A quad of a block that is a 3D model; its number is in the upper half of the second word.
+void placeModel(ivec3 origin, vec3 block, uint second)
+{
+    vec3 cell = vec3(origin - uCameraBlock) - uCameraFraction + block; // relative to the camera
+    ModelVertex v = modelVertex(int(second >> 16), gl_VertexID % 6, -cell);
+    bool plant = v.sway > 0.0;
+    if (plant) v.position.xz += v.sway * windAt(vec2(origin.xz) + block.xz + v.position.xz, max(v.position.y, 0.0));
+    place(origin, 1.0, block + v.position);
+    fragTexCoords = v.texture;
+    vec3 n2 = v.normal * v.normal;
+    // Thin leaves let light through, so plants have less contrast, and are lit by the sky above them like the grass.
+    fragbrightness = v.shade * (plant ? 0.82 + 0.18 * abs(dot(v.normal, vec3(0.5, 0.7, 0.5)))
+        : n2.x * faceShade[4] + n2.z * faceShade[2] + n2.y * (v.normal.y > 0.0 ? faceShade[0] : faceShade[1]));
+    fragNormal = plant ? vec3(0.0, 1.0, 0.0) : v.normal;
+    fragBlockLight = float((second >> 8) & 15u) / 15.0;
+    fragTiled = -1.0;
 }
 
 void main()
@@ -188,10 +219,11 @@ void main()
     int faceIndex = gl_VertexID / 6;
     uint faceData = faceWords[chunk.farFaces ? faceIndex : faceIndex * 2];
     uint ao = chunk.farFaces ? 0u : faceWords[faceIndex * 2 + 1];
+    vec3 blockPosition = vec3(faceData & 15u, (faceData >> 4) & 15u, (faceData >> 8) & 15u);
+    if ((ao >> 15 & 1u) != 0u) { placeModel(origin, blockPosition, ao); return; } // only in LOD0
     bool flip = (ao & 3u) + ((ao >> 4) & 3u) > ((ao >> 2) & 3u) + ((ao >> 6) & 3u);
     int corner = flip ? flippedCorners[gl_VertexID % 6] : defaultCorners[gl_VertexID % 6];
     int face = int((faceData >> 12) & 7u);
-    vec3 blockPosition = vec3(faceData & 15u, (faceData >> 4) & 15u, (faceData >> 8) & 15u);
     vec3 inCell = corners[face * 4 + corner];
     vec2 uv = quadUVs[corner];
     // Bits 12-14: a part of a slab or of stairs, which shows that part of the picture.

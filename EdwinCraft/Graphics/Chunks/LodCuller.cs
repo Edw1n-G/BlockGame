@@ -30,7 +30,7 @@ internal sealed unsafe class LodCuller : IDisposable
     [StructLayout(LayoutKind.Sequential)]
     internal struct Request { public uint KeyXZ, KeyYL; public float Priority; public uint Reserved; }
 
-    internal const uint SmoothBit = 1u << 24, GroupedBit = 1u << 25, UniformBit = 1u << 26, SkirtsBit = 1u << 27, FarFacesBit = 1u << 28, OccupiedBit = 1u << 31, ChildrenBit = 1u << 20;
+    internal const uint SmoothBit = 1u << 24, GroupedBit = 1u << 25, UniformBit = 1u << 26, SkirtsBit = 1u << 27, FarFacesBit = 1u << 28, ModelsBit = 1u << 29, OccupiedBit = 1u << 31, ChildrenBit = 1u << 20;
     private const int NodeBytes = 32, RunBytes = 16, TotalsBytes = 16, RequestBytes = 16, DrawBytes = 16, WorkGroup = 64;
     /// <summary>Requests one frame can report; more come back in later frames.</summary>
     internal const int MaxRequests = 2048;
@@ -164,10 +164,16 @@ internal sealed unsafe class LodCuller : IDisposable
         return buffer;
     }
 
+    // Must match cull.comp.
+    internal const int ModelEndBits = 21, DetailStep = 512, DetailSteps = 2047;
+
+    /// <summary>From how far on chunks leave out the details of block models, in blocks.</summary>
+    internal float ModelDetailDistance { get; set; } = 16;
+
     internal static uint PackXZ(ChunkCoord coord) => (ushort)coord.X | ((uint)(ushort)coord.Z << 16);
     internal static uint PackYL(ChunkCoord coord) => (ushort)coord.Y | ((uint)coord.LodLevel << 16) | OccupiedBit;
 
-    internal static Node NodeFor(ChunkCoord coord, int runStart, int runCount, MeshFormat format, FaceGroups groups, bool uniform = false, int skirtStart = -1)
+    internal static Node NodeFor(ChunkCoord coord, int runStart, int runCount, MeshFormat format, FaceGroups groups, bool uniform = false, int skirtStart = -1, int modelCount = 0, int modelDetailCount = 0)
     {
         var node = new Node { KeyXZ = PackXZ(coord), KeyYL = PackYL(coord), RunStart = (uint)runStart, RunCount = (uint)runCount };
         // Reserved: the first skirt record; cull.comp leaves the skirts out unless lod.comp says a finer level is near.
@@ -181,6 +187,14 @@ internal sealed unsafe class LodCuller : IDisposable
             node.Starts12 = (uint)(groups.Start(1) | groups.Start(2) << 16);
             node.Starts34 = (uint)(groups.Start(3) | groups.Start(4) << 16);
             node.Starts56 = (uint)groups.Start(5) | (uint)groups.Start(6) << 16;
+            if (modelCount > 0)
+            {
+                // Reserved: where the quads of block models end, which follow the groups, and how many of them are details, in
+                // whole steps: the few left over are drawn everywhere.
+                node.KeyYL |= ModelsBit;
+                node.Reserved = checked((uint)(groups.Start(6) + modelCount)) | (uint)Math.Min(modelDetailCount / DetailStep, DetailSteps) << ModelEndBits;
+                if (groups.Start(6) + modelCount >= 1 << ModelEndBits) throw new ArgumentOutOfRangeException(nameof(modelCount));
+            }
         }
         return node;
     }
@@ -293,7 +307,7 @@ internal sealed unsafe class LodCuller : IDisposable
             }
             // A freed range is only used again for the same number of runs, so ranges never overlap in part.
             _changedRuns[start] = source.Length;
-            _nodes[index] = NodeFor(coord, start, source.Length, mesh.Format, mesh.Groups, skirtStart: mesh.SkirtStart);
+            _nodes[index] = NodeFor(coord, start, source.Length, mesh.Format, mesh.Groups, skirtStart: mesh.SkirtStart, modelCount: mesh.ModelCount, modelDetailCount: mesh.ModelDetailCount);
         }
         _changedNodes.Add(index);
     }
@@ -364,6 +378,7 @@ internal sealed unsafe class LodCuller : IDisposable
         _program.SetUniform("uNearCount", _slots.Grid.Levels[0].Count);
         _program.SetUniform("uCommandsPerSlab", _commandsPerSlab);
         _program.SetUniform("uCullDirections", cullDirections);
+        _program.SetUniform("uModelDetailDistance", ModelDetailDistance);
         // The first pass does not look at the pyramid, but Vulkan wants every texture of a shader set.
         _program.SetTexture("uDepthPyramid", _gpu.Target.Depth!);
         if (target is not { } view || _pyramid is null)

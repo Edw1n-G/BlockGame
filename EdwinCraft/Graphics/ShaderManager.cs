@@ -42,7 +42,9 @@ public class ShaderManager : IDisposable
     public const int MaxTextureAnimations = 8;
     /// <summary>Animated texture layers: (layer, scroll u, scroll v, wobble), at most <see cref="MaxTextureAnimations"/>.</summary>
     public System.Numerics.Vector4[] TextureAnimations { get; set; } = [];
-    /// <summary>Seconds on the texture animation clock.</summary>
+    /// <summary>How strongly plants that are block models sway: 1 in dry weather.</summary>
+    public float Wind { get; set; } = 1;
+    /// <summary>Seconds on the clock of texture animations and wind.</summary>
     public float AnimationTime { get; set; }
     /// <summary>Fraction of <see cref="FogEnd"/> where fog begins.</summary>
     public const float FogStartFraction = 0.6f;
@@ -101,11 +103,9 @@ public class ShaderManager : IDisposable
         _shader.SetUniform("uLeavesLayer", LeavesLayer);
         _shader.SetUniform("uLodColors", LodColors ? 1 : 0);
         _shader.SetUniform("uAnimCount", TextureAnimations.Length);
-        if (TextureAnimations.Length > 0)
-        {
-            _shader.SetUniform("uAnim", TextureAnimations.AsSpan());
-            _shader.SetUniform("uTime", AnimationTime);
-        }
+        if (TextureAnimations.Length > 0) _shader.SetUniform("uAnim", TextureAnimations.AsSpan());
+        _shader.SetUniform("uTime", AnimationTime);
+        _shader.SetUniform("uWind", Wind);
 
         return frustum;
     }

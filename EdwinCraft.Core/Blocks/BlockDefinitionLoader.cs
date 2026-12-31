@@ -27,6 +27,13 @@ public static class BlockDefinitionLoader
         public int? Seed { get; set; }
     }
 
+    internal sealed class ModelFile
+    {
+        public string? Mesh { get; set; }
+        public bool Turns { get; set; }
+        public float Sways { get; set; }
+    }
+
     internal sealed class ToolFile
     {
         public string? Kind { get; set; }
@@ -100,6 +107,11 @@ public static class BlockDefinitionLoader
         public bool Small { get; set; }
         /// <summary>Fills only the lower half of the cell, like a slab (young plants).</summary>
         public bool Low { get; set; }
+        /// <summary>
+        /// Shows the block as a 3D model from the Models folder instead of a cube (see <see cref="Models.BlockModel"/>). Its textures are
+        /// then what far terrain, particles and maps show. The model's size also says where one can aim at the block and, if it is solid, stand.
+        /// </summary>
+        public ModelFile? Model { get; set; }
         /// <summary>For see-through blocks that stand close together, like stalks: faces between two of the same kind are kept, too.</summary>
         public bool Layered { get; set; }
         /// <summary>Seeds: the plant that grows when this is placed on dirt, grass or a field.</summary>
@@ -185,8 +197,8 @@ public static class BlockDefinitionLoader
     public const string RolesFileName = "roles.json";
 
     /// <param name="IsRemoved">Whether a mod took a block away, so that others naming it are no mistake.</param>
-    internal sealed record LoadedBlocks(List<(string BlockId, string FullPath, BlockFile Data)> Blocks, List<(string TextureId, string FullPath)> Textures,
-        Dictionary<string, string> Roles, Func<string, bool> IsRemoved);
+    internal sealed record LoadedBlocks(List<(string BlockId, string FullPath, BlockFile Data)> Blocks, List<(string TextureId, string FullPath)> Textures, TextureMaps[] Maps,
+        Dictionary<string, string> Roles, Dictionary<string, ContentFile> Models, Func<string, bool> IsRemoved);
 
     internal static LoadedBlocks Load(string root)
     {
@@ -204,7 +216,7 @@ public static class BlockDefinitionLoader
             }
             else blockFiles.Add(($"{file.Namespace}:{file.Name.ToLowerInvariant()}", file));
         }
-        var textures = content.Files("Textures", ".png").Select(file => (TextureId: $"{file.Namespace}:{file.Name.ToLowerInvariant()}", FullPath: file.Path)).ToList();
+        var pictures = content.Files("Textures", ".png").Select(file => (TextureId: $"{file.Namespace}:{file.Name.ToLowerInvariant()}", File: file)).ToList();
 
         blockFiles.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
         // Block IDs come from this order, so two files with one name (e.g. a stale copy in a subfolder of a build's
@@ -213,7 +225,8 @@ public static class BlockDefinitionLoader
             if (blockFiles[i].Id == blockFiles[i - 1].Id)
                 throw new InvalidDataException(
                     $"Two block files are named '{blockFiles[i].Id}': {blockFiles[i - 1].File.Path} and {blockFiles[i].File.Path}. Delete the stale one.");
-        textures.Sort((a, b) => string.CompareOrdinal(a.TextureId, b.TextureId));
+        pictures.Sort((a, b) => string.CompareOrdinal(a.TextureId, b.TextureId));
+        var textures = pictures.Select(picture => (picture.TextureId, FullPath: picture.File.Path)).ToList();
 
         var blocks = new List<(string BlockId, string FullPath, BlockFile Data)>();
         foreach (var (blockId, file) in blockFiles)
@@ -226,7 +239,9 @@ public static class BlockDefinitionLoader
                 throw new InvalidDataException($"Block file without valid 'textures': {fullPath}");
             blocks.Add((blockId, fullPath, data));
         }
-        return new LoadedBlocks(blocks, textures, roles, content.IsRemovedBlock);
+        var models = new Dictionary<string, ContentFile>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in content.Files("Models", ".glb")) models[$"{file.Namespace}:{file.Name}"] = file;
+        return new LoadedBlocks(blocks, textures, TextureMaps.Find(content, pictures), roles, models, content.IsRemovedBlock);
     }
 
     public const int Top = BlockRegistry.Top;

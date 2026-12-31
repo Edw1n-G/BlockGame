@@ -29,6 +29,49 @@ public class BlockMaterialTests
     }
 
     [Fact]
+    public void PaintedMapsTakeThePlaceOfWhatIsMadeFromThePicture()
+    {
+        byte[] plain = TextureArray.MaterialOf(Gray(0, 200, 0), 3, 0.5f, 0), material = [.. plain];
+        TextureArray.UseMaps(material, 3, null, null, null);
+        Assert.Equal(plain, material);
+
+        // Leaning to the right goes down along u; green up goes down along v.
+        byte[] normal = [218, 128, 218, 255, 128, 218, 218, 255, 128, 128, 255, 255];
+        TextureArray.UseMaps(material, 3, normal, Gray(0, 255, 0), null);
+        Assert.True(material[0] < 10 && Math.Abs(material[1] - 128) <= 1);
+        Assert.True(material[5] < 10 && Math.Abs(material[4] - 128) <= 1);
+        Assert.InRange(material[8], 127, 129);
+        Assert.Equal(plain[2], material[2]);
+
+        TextureArray.UseMaps(material, 3, null, null, [10, 20, 0, 255, 30, 40, 0, 255, 50, 60, 0, 255]);
+        Assert.Equal([10, 20, 30, 40, 50, 60], new[] { 2, 3, 6, 7, 10, 11 }.Select(i => material[i]));
+    }
+
+    [Fact]
+    public void AHeightMapAloneGivesTheSlopesToo()
+    {
+        byte[] material = TextureArray.MaterialOf(Gray(90, 90, 90, 90), 4, 0, 0);
+        TextureArray.UseMaps(material, 4, null, Gray(0, 100, 200, 200), null);
+        Assert.True(material[4] > 128 && material[12] < 128);
+        Assert.Equal([0, 100, 200, 200], TextureArray.HeightOf(Gray(0, 100, 200, 200), 4));
+        Assert.Equal([255, 255, 255, 255], TextureArray.HeightOf(null, 4));
+    }
+
+    [Fact]
+    public void EveryMapInTheGameBelongsToATexture()
+    {
+        var registry = new BlockRegistry();
+        registry.InitializeHeadless();
+        Assert.Equal(registry.TexturePaths.Count, registry.TextureMaps.Count);
+        for (int i = 0; i < registry.TextureMaps.Count; i++)
+        {
+            string name = Path.GetFileNameWithoutExtension(registry.TexturePaths[i]);
+            foreach (string? map in new[] { registry.TextureMaps[i].Normal, registry.TextureMaps[i].Height, registry.TextureMaps[i].Specular })
+                if (map != null) Assert.StartsWith(name + "_", Path.GetFileName(map), StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
     public void BlockFilesSayWhatIsSmoothAndWhatIsMetal()
     {
         var registry = new BlockRegistry();

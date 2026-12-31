@@ -59,6 +59,9 @@ vec3 withShine(vec3 own, vec3 texel, Material material, vec3 normal, vec3 at, ve
     // The flatter one looks at a surface, the more it mirrors.
     vec3 mirrored = straight + (max(vec3(material.smoothness), straight) - straight) * pow(1.0 - facing, 5.0);
 
+    // Earth and bark scatter what they would mirror: without this a grey veil lies on dark blocks.
+    mirrored *= mix(smoothstep(0.0, 0.4, material.smoothness), 1.0, material.metal);
+
     // The sky above and darker ground below; rough surfaces blur the line. Clouds and the land make it less blue than the
     // open sky is.
     vec3 to = reflect(-view, material.normal);

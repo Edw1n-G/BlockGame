@@ -172,6 +172,6 @@ void main()
     // After the fog, so the far levels stay readable.
     if (uLodColors != 0)
         color = fragSkirt != 0 ? vec3(1.0, 0.0, 1.0) : mix(color, levelColors[min(fragLevel, 8)], 0.5);
-    vec3 linear = withShine(toLinear(color), texColor.rgb, material, fragNormal, relative, light, grid.x * grid.x, sun, uFogColor, 1.0 - fog);
+    vec3 linear = withShine(toLinear(color), texColor.rgb, material, fragNormal, relative, light, grid.x * grid.x * (1.0 - 0.7 * relief.depth), sun, uFogColor, 1.0 - fog);
     outColor = vec4(linear + glow, texColor.a);
 }

@@ -785,7 +785,7 @@ Erosion leaves the land between the mountains almost flat. `PlanetRelief` shapes
 - **Kept free.** Nothing is shaped within 40 blocks of water, roads and settlements and everything only from 160 on, so these lie in valleys. Cities, towns and floating islands get more room (`PlanetRelief.Room`). Steep mountains are left alone.
 - **Surface.** Cliffs are bare rock (`TerrainGenerator.IsCliff`), and nothing grows there. The world graph shapes their rock, so live node editing changes them, too.
 - **Far levels.** From `PlanetGround.CoarsestArch` on arches are left out. A chunk a needle may reach into is never called uniform (`MayFloatIn`).
-- **Cost** on one core: 0.3 to 0.5 s once when a planet is loaded, about 2 MB, and about 10 microseconds more per chunk (whole LOD0 chunk 47 to 60 instead of 38 to 48). Far levels are the same within the noise of the measurement.
+- **Cost** on one core: about 0.5 s once when a planet is loaded, about 2 MB, and 15 to 30 % more time per chunk (docs/benchmark-history.md), mostly because cliffs ask the world graph. Columns far from every edge skip the noises (`IsFarFromEdges`), and `IsBare` skips all squares without cliffs; keep it so, as both are asked for every column.
 
 ### 10.4 Climate, plants and animals of a planet (`PlanetClimate`, `PlanetFlora`)
 

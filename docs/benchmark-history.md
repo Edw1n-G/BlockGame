@@ -855,3 +855,21 @@ The models cover less of the picture than the cubes, which makes up for their 77
 
 Building the mesh of one chunk with 64 lanterns (median of 60 rounds of 100, two runs each): 373 and 381 us before, 346 and
 349 us after. That mesh grows from 6.7 to 45.6 KB, 8 bytes per quad.
+
+## 2027-01-01: Plateaus, gorges and needles on a planet
+
+Before is the branch of PR 355. Cloud container (4 shared cores, noisy), planet of seed 7, one thread, blocks of 4 x 4 x 5 LOD0
+chunks and 130 far chunks per level at random places on land. Mean of five runs each, taken in turns. No Tier C gate.
+
+| Time per chunk | Before (us) | After (us) |
+|---|---:|---:|
+| LOD0, density only | 21 | 33 |
+| LOD0, whole | 50 | 59 |
+| LOD1 | 2,970 | 3,820 |
+| LOD2 | 6,520 | 7,790 |
+| LOD3 | 9,450 | 10,820 |
+| LOD4 | 810 | 1,220 |
+| LOD5 | 1,070 | 1,350 |
+
+Shaping the relief takes about 0.5 s once per planet and 2 MB. Single runs differ by up to 30 %. The first version took 1.8
+times as long on far levels, because every column worked out all noises twice. Frame times were not measured.

@@ -48,6 +48,8 @@ internal sealed class PlanetRelief
     private static readonly float[] TierHeight = [27, 23, 21];
     /// <summary>Blocks from the foot of a cliff to its edge, and of a ramp to its top.</summary>
     private const float CliffWidth = 6, RampWidth = 58;
+    // How far the noises can move a cliff, and how wide a ledge can be.
+    private const float Ragged = 6, MostLedge = 7.5f;
     // Where contours lie far apart, distances along the field mean nothing.
     private const float LeastChange = 0.0012f;
 
@@ -245,9 +247,12 @@ internal sealed class PlanetRelief
         PlanetNoise.Fractal((x + _period / 2f) / _period, (z + _period / 2f) / _period, _period / length, layers, _atlas.Seed + salt, gain);
 
     /// <summary>Shapes a column whose ground lies at <paramref name="height"/> without the relief.</summary>
-    public ReliefColumn At(float x, float z, float height)
+    public ReliefColumn At(float x, float z, float height) => At(x, z, height, TouchedAt(x, z));
+
+    private byte TouchedAt(float x, float z) => _touched[_grid.At((int)MathF.Floor((x + _period / 2f) / _grid.Spacing - 0.5f), (int)MathF.Floor((z + _period / 2f) / _grid.Spacing - 0.5f))];
+
+    private ReliefColumn At(float x, float z, float height, byte touched)
     {
-        byte touched = _touched[_grid.At((int)MathF.Floor((x + _period / 2f) / _grid.Spacing - 0.5f), (int)MathF.Floor((z + _period / 2f) / _grid.Spacing - 0.5f))];
         bool bare = false;
         float cliff = 0, tiers = 0, lift = (touched & Raised) != 0 ? Land(x, z, out cliff, out tiers, out bare) : 0, rock = cliff;
         float low = float.PositiveInfinity, high = float.NegativeInfinity;
@@ -316,7 +321,15 @@ internal sealed class PlanetRelief
     }
 
     /// <summary>Whether rock lies bare at a column, where nothing grows.</summary>
-    public bool IsBare(float x, float z) => At(x, z, MathF.Max(0, _atlas.Height(x, z))).Bare;
+    public bool IsBare(float x, float z)
+    {
+        // Asked for every column that is seen, and most have none of it. Hills alone bare nothing, but a gorge through them is deeper.
+        byte touched = TouchedAt(x, z);
+        if (touched == Hilly) touched = 0;
+        var cell = (Down(Canonical(x)), Down(Canonical(z)));
+        if (touched == 0 && !_needleCells.ContainsKey(cell) && !_archCells.ContainsKey(cell)) return false;
+        return At(x, z, MathF.Max(0, _atlas.Height(x, z)), touched).Bare;
+    }
 
     // How far the plateaus lift a column. Cliff is 1 in the middle of a cliff and 0 beside it; field is the value the tiers come from;
     // bare are the cliffs with a rim of rock, as a thick layer of earth would show at their edges.
@@ -327,7 +340,10 @@ internal sealed class PlanetRelief
         field = Between(_tiers, x, z, out float change);
         if (field <= 0) return 0;
         change = MathF.Max(change, LeastChange);
+        // Most land lies far from every edge, and needs none of the noises.
+        if (IsFarFromEdges(field, change, RampWidth + Ragged, out float whole)) return whole;
         float ramp = Smooth(0.16f, 0.36f, Noise(x, z, RampLength, 1, 805));
+        if (ramp <= 0 && IsFarFromEdges(field, change, CliffWidth + Ragged + MostLedge, out whole)) return whole;
         // Buttresses and gullies along the cliffs, none on the ramps.
         float ragged = (1 - ramp) * (4.5f * Noise(x, z, 32, 2, 806) + 1);
         float width = float.Lerp(CliffWidth, RampWidth, ramp), lift = 0;
@@ -345,6 +361,19 @@ internal sealed class PlanetRelief
             bare |= ramp < 0.6f && !onLedge && inside < width + (ledge < 1.5f ? 0 : ledge) + 1.5f;
         }
         return lift;
+    }
+
+    // Whether no tier begins or ends within so many blocks; then also what the tiers below lift.
+    private static bool IsFarFromEdges(float field, float change, float reach, out float lift)
+    {
+        lift = 0;
+        for (int tier = 0; tier < TierFrom.Length; tier++)
+        {
+            float inside = field - TierFrom[tier];
+            if (inside >= reach * change) lift += TierHeight[tier];
+            else if (inside > -reach * change) return false;
+        }
+        return true;
     }
 
     // 1 in a gorge, 0 outside, and in between on its walls. Higher land has wider ones.

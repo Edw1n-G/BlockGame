@@ -431,6 +431,10 @@ def brown_rock(rng):
     return layered_rock(rng, (112, 66, 52))
 
 
+def hard_rock(rng):
+    return layered_rock(rng, (60, 63, 70))
+
+
 # Fruits show only the middle of their pictures: rows and columns 9 to 22, on the sides the lower rows 19 to 31.
 def round_side(rng, colour, shine):
     img = surface(rng, colour, 0.10)
@@ -577,7 +581,7 @@ PICTURES = [lost_block, workbench_side, workbench_top, furnace_side, furnace_sid
             roof_tiles, thatch, iron_lamp, iron_grate, path, cobblestone, awning, door_top, door_bottom, door,
             dripstone, violet_crystal, teal_crystal, ice, moss, mossy_stone_bricks, mushroom_stem, glowing_mushroom,
             dry_grass, dry_grass_side, tundra_grass, tundra_grass_side, fallen_leaves, fallen_leaves_side, petals, petals_side, mud,
-            red_sand, red_rock, orange_rock, pale_rock, brown_rock]
+            red_sand, red_rock, orange_rock, pale_rock, brown_rock, hard_rock]
 
 
 def main():

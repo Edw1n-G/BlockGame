@@ -19,6 +19,7 @@
   "orange_rock": { "asset": "Rock022", "part": 0.6, "at": [0.3, 0.3], "depth": 2, "contrast": 0.07, "keep": 0 },
   "red_rock": { "asset": "Rock022", "part": 0.6, "at": [0.1, 0.5], "depth": 2, "contrast": 0.06, "keep": 0 },
   "brown_rock": { "asset": "Rock061", "part": 0.6, "depth": 2, "contrast": 0.05, "keep": 0 },
+  "hard_rock": { "asset": "Rock030", "part": 0.6, "depth": 3, "contrast": 0.06, "keep": 0, "hue": 0.1, "smooth": 0.8 },
   "dripstone": { "asset": "Rock030", "part": 0.5, "layout": "dark joints", "depth": 2, "between": [4, 50] },
   "sandstone_side": { "asset": "Ground054", "part": 0.5, "layout": "dark joints", "depth": 1 },
   "sandstone_top": { "asset": "Ground054", "part": 0.5, "layout": "flat" },

@@ -670,6 +670,10 @@ public class PlayerCharacter : IDisposable, IChunkFocus
     /// <summary>Raised when a tool is worn out and gone.</summary>
     public event Action<Tool>? ToolBroke;
 
+    /// <summary>Raised once when a walking player starts on a block that is too hard for the tools they wear.</summary>
+    public event Action<ushort>? TooHard;
+    private (int X, int Y, int Z)? _tooHard;
+
     private void WearDown(Tool? tool)
     {
         if (tool != null && ToolWear.Use(tool, Inventory)) ToolBroke?.Invoke(tool);
@@ -686,6 +690,13 @@ public class PlayerCharacter : IDisposable, IChunkFocus
         (int, int, int)? target = hit.Hit && _rules.CanBreak(hit.HitPosition.Y) ? (hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z) : null;
         ushort block = hit.Hit ? GetBlock(hit.HitPosition.X, hit.HitPosition.Y, hit.HitPosition.Z) : (ushort)0;
         ToolInUse = block == 0 ? null : Toolbox.For(block, Inventory, Registry);
+        if (target != null && !Toolbox.Breaks(ToolInUse, block, Registry))
+        {
+            if (_tooHard != target) TooHard?.Invoke(block);
+            _tooHard = target;
+            target = null;
+        }
+        else _tooHard = null;
         if (Mining.Update((float)seconds, target, Registry.GetHardness(block), held, ToolInUse?.Speed ?? 1))
         {
             BreakBlock(hit);

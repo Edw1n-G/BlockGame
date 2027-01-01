@@ -186,6 +186,7 @@ public class Game : IStates, IGameHost
         _notice = null;
         _player.Slept += OnSlept;
         _player.ToolBroke += OnToolBroke;
+        _player.TooHard += OnTooHard;
         _playerRenderer = new Renderer(_chunkProvider);
         _playerRenderer.Setup(_playerCamera, _gpu, _terrainTexture, registry, _context.TerrainGenerator.Current, _context.TerrainGenerator.Meadows);
 
@@ -581,6 +582,14 @@ public class Game : IStates, IGameHost
     {
         _features?.PlaySound(_player.Camera.Position + _player.Camera.Front, "branch_snap");
         ShowNotice(EdwinCraft.Core.Content.UiText.T("hud.tool_broke", _context.BlockRegistry.GetDisplayName(tool.Id)));
+    }
+
+    private void OnTooHard(ushort block)
+    {
+        string name = _context.BlockRegistry.GetDisplayName(block);
+        ShowNotice(Toolbox.Needed(block, _context.BlockRegistry) is { } tool
+            ? EdwinCraft.Core.Content.UiText.T("hud.too_hard", name, _context.BlockRegistry.GetDisplayName(tool.Id))
+            : EdwinCraft.Core.Content.UiText.T("hud.too_hard_for_all", name));
     }
 
     /// <summary>E opens the crafting menu while walking (flying has every block) and closes it again.</summary>

@@ -22,7 +22,7 @@ internal sealed class ItemInfo(BlockRegistry registry, HudState hud)
         if (registry.GetFood(item) is > 0 and var food) lines.Add(T("item.food", food / 2));
         if (registry.GetFuel(item) is > 0 and var fuel) lines.Add(T("item.fuel", fuel));
         if (registry.Tools.FirstOrDefault(tool => registry.HasTag(item, tool.MineableTag)) is { } helps)
-            lines.Add(T(KeyFor("item.mined_with", helps.Kind)));
+            lines.Add(Toolbox.Needed(item, registry) is { } needed ? T("item.needs_tool", registry.GetDisplayName(needed.Id)) : T(KeyFor("item.mined_with", helps.Kind)));
         if (registry.GetBlockName(item) is { } name && All.ContainsKey($"item.hint.{name}")) lines.Add(T($"item.hint.{name}"));
         return lines;
     }

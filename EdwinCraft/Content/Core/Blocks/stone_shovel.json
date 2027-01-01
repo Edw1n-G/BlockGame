@@ -7,7 +7,7 @@
     "properties": {
         "item": { "width": 1, "height": 3 },
         // Breaks blocks tagged "tag:mineable_shovel" this many times faster while a walking player has it in its equipment place; worn out after "uses" blocks.
-        "tool": { "kind": "shovel", "speed": 2.5, "uses": 150 }
+        "tool": { "kind": "shovel", "speed": 2.5, "strength": 5, "uses": 150 }
     },
     "textures": {
         "sides": "core:stone_shovel"

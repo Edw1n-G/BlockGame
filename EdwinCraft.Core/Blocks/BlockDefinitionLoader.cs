@@ -43,6 +43,8 @@ public static class BlockDefinitionLoader
     {
         public string? Kind { get; set; }
         public float Speed { get; set; }
+        /// <summary>Hardness of the hardest block it breaks; without it no more than bare hands do.</summary>
+        public float Strength { get; set; } = Blocks.Tool.HandStrength;
         /// <summary>Blocks it breaks before it is worn out; 0 (the default) for a tool that lasts.</summary>
         public int Uses { get; set; }
     }

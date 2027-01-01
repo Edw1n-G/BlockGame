@@ -4,6 +4,7 @@
   "dirt": "core:dirt",
   "grass": "core:grass",
   "stone": "core:stone",
+  "hard_rock": "core:hard_rock",
   "snow": "core:snow",
   "sand": "core:sand",
   "log": "core:tree_log",

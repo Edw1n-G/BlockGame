@@ -6,7 +6,7 @@
     ],
     "properties": {
         // Breaks blocks tagged "tag:mineable_axe" this many times faster while a walking player has it in its equipment place; worn out after "uses" blocks.
-        "tool": { "kind": "axe", "speed": 4, "uses": 500 }
+        "tool": { "kind": "axe", "speed": 4, "strength": 12, "uses": 500 }
     },
     "textures": {
         "sides": "core:iron_axe"

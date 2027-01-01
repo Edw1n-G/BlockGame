@@ -6,7 +6,10 @@ using EdwinCraft.Core.PhysicsSystem;
 using EdwinCraft.Core.Player;
 using EdwinCraft.Core.Rules;
 using EdwinCraft.Core.Settings;
+using EdwinCraft.Core.Terrain;
+using EdwinCraft.Input;
 using EdwinCraft.Networking;
+using EdwinCraft.Player;
 
 namespace EdwinCraft.Tests;
 
@@ -55,6 +58,67 @@ public sealed class ToolTests : IDisposable
         inventory.Add(ToolNamed("core:stone_pickaxe").Id);
         Assert.NotNull(Toolbox.For(Registry.GetBlockId("core:stone_slab"), inventory, Registry));
         Assert.NotNull(Toolbox.For(Registry.GetBlockId("core:stone_stairs"), inventory, Registry));
+    }
+
+    [Theory]
+    [InlineData("core:stone", null)]
+    [InlineData("core:tree_log", null)]
+    [InlineData("core:coal_ore", null)]
+    [InlineData("core:iron_ore", "core:stone_pickaxe")]
+    [InlineData("core:diamond_ore", "core:iron_pickaxe")]
+    [InlineData("core:hard_rock", "core:iron_pickaxe")]
+    public void HardBlocksNeedAStrongTool(string name, string? weakest)
+    {
+        ushort block = Registry.GetBlockId(name);
+        Assert.Equal(weakest, Toolbox.Needed(block, Registry) is { } needed ? Registry.GetBlockName(needed.Id) : null);
+        Assert.Equal(weakest == null, Toolbox.Breaks(null, block, Registry));
+        foreach (var tool in Registry.Tools.Where(tool => tool.Kind == "pickaxe"))
+        {
+            var inventory = Inventory.ForPlayer(Registry.ItemRules);
+            inventory.Add(tool.Id);
+            bool strong = weakest == null || tool.Strength >= ToolNamed(weakest).Strength;
+            Assert.Equal(strong, Toolbox.Breaks(Toolbox.For(block, inventory, Registry), block, Registry));
+        }
+    }
+
+    [Fact]
+    public void EveryBlockCanBeBrokenWithSomeTool_AndWhatToolsAreMadeOfWithAWeakerOne()
+    {
+        for (ushort id = 1; id < Registry.BlockCount; id++)
+            Assert.True(Toolbox.Breaks(null, id, Registry) || Toolbox.Needed(id, Registry) != null, Registry.GetBlockName(id));
+        Assert.True(Toolbox.Needed(Registry.GetBlockId("core:iron_ore"), Registry)!.Strength < ToolNamed("core:iron_pickaxe").Strength);
+        Assert.True(Toolbox.Needed(Registry.GetBlockId("core:diamond_ore"), Registry)!.Strength < ToolNamed("core:diamond_pickaxe").Strength);
+    }
+
+    [Fact]
+    public void AWalkingPlayerGetsThroughHardRockOnlyWithAnIronPickaxe()
+    {
+        ushort rock = Registry.GetBlockId("core:hard_rock");
+        var blocks = new ushort[ChunkData.BlockCount];
+        Array.Fill(blocks, rock);
+        var origin = new ChunkCoord(0, 0, 0, 0);
+        _session.ChunkProvider.Chunkdata[origin] = new ChunkData(origin, blocks);
+        using var player = new PlayerCharacter(new Vector3(8.5f, 17.7f, 8.5f), new InputManager(), _session.World, _session.Physics, _session.Rules);
+        player.Camera.Rotate(0, 89); // Look straight down.
+        player.ToggleWalkMode();
+        int told = 0;
+        player.TooHard += block => { Assert.Equal(rock, block); told++; };
+        void Mine(float seconds) { for (float t = 0; t < seconds; t += 0.1f) player.UpdateMining(0.1, held: true); }
+
+        player.Inventory.Add(ToolNamed("core:stone_pickaxe").Id);
+        Mine(30);
+        Assert.Equal((rock, 1, 0f), (_session.World.GetBlockAt(8, 15, 8), told, player.Mining.Progress));
+        Assert.Equal(1, player.ToolWear.Left(ToolNamed("core:stone_pickaxe")));
+        player.UpdateMining(0.1, held: false);
+        Mine(1);
+        Assert.Equal(2, told); // a new try is told again
+
+        player.Inventory.Add(ToolNamed("core:iron_pickaxe").Id);
+        Assert.True(player.Inventory.SendAcross(player.Inventory.SlotOf(ToolNamed("core:iron_pickaxe").Id)));
+        Mine(1);
+        Assert.Equal(rock, _session.World.GetBlockAt(8, 15, 8));
+        Mine(1.5f);
+        Assert.Equal((0, 2, 1), (_session.World.GetBlockAt(8, 15, 8), told, player.Inventory.Count(rock)));
     }
 
     [Fact]

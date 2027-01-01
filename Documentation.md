@@ -774,6 +774,19 @@ With `GameSettings.PlanetMap` (off by default, "Planet mit Kontinenten und Gebir
 - **Start.** `TerrainGenerator.StartOn`: at the village the atlas names, or the nearest dry ground. The atlas chooses a village in mild, gentle land that is not near a swamp (`Settlements.Start`).
 - **Swamps.** Mud is the ground and lies below it, too. Caves leave it alone there (`BiomeSurface.IsOnTop`), or plants would hang over their holes.
 
+### 10.3.1 Plateaus, gorges and needles (`PlanetRelief`)
+
+Erosion leaves the land between the mountains almost flat. `PlanetRelief` shapes it after the map is done, from the atlas alone: nothing of it is in `planet.bin`, and a server and its players come to the same land. `PlanetGround.Natural` asks it for every column, before water and paths, so chunks of all levels, plants and collisions agree.
+
+- **Plateaus** rise in up to three tiers of 27, 23 and 21 blocks over a bit more than a quarter of the land. Their contours are baked as a field on 512 x 512 points; value divided by change is the distance to the contour, so a cliff is as steep (about 6 blocks wide) wherever it stands. A noise turns parts of the edge into ramps of 58 blocks, which are the ways up: about 80 % of the high ground can be reached on foot.
+- **Gorges** follow the zero line of another field, up to 17 blocks below the ground around and never below y 6, and cut through plateaus as well. Here and there a bridge of rock is left across.
+- **Needles** stand in groups of up to seven in about every second cell of 640 blocks, 30 to 135 blocks high, with arches between neighbours. An arch or bridge is a span of rock above the ground, handled like a floating island (`PlanetGround.Hang`).
+- **Hills** of up to 26 blocks lie between all of this, lower ones on the plateaus.
+- **Kept free.** Nothing is shaped within 40 blocks of water, roads and settlements and everything only from 160 on, so these lie in valleys. Cities, towns and floating islands get more room (`PlanetRelief.Room`). Steep mountains are left alone.
+- **Surface.** Cliffs are bare rock (`TerrainGenerator.IsCliff`), and nothing grows there. The world graph shapes their rock, so live node editing changes them, too.
+- **Far levels.** From `PlanetGround.CoarsestArch` on arches are left out. A chunk a needle may reach into is never called uniform (`MayFloatIn`).
+- **Cost** on one core: 0.3 to 0.5 s once when a planet is loaded, about 2 MB, and about 10 microseconds more per chunk (whole LOD0 chunk 47 to 60 instead of 38 to 48). Far levels are the same within the noise of the measurement.
+
 ### 10.4 Climate, plants and animals of a planet (`PlanetClimate`, `PlanetFlora`)
 
 Everything that asks for a biome, a snow line or the kind of a shower asks `TerrainGenerator.Biomes` (`BiomeMap`). In a world without a planet it answers from `Biomes` and the fixed `SnowLine`, on a planet from `PlanetClimate`. Do not call `Biomes.At(settings, ...)` in new code.

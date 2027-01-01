@@ -19,6 +19,7 @@ public sealed class PlanetAtlas
 
     private readonly float[] _height, _level, _temperature, _rain, _moisture, _magic, _discharge;
     private readonly byte[] _down;
+    private readonly Lazy<PlanetRelief> _relief;
 
     internal PlanetAtlas(PlanetGrid grid, int seed, PlanetFields fields, IReadOnlyList<PlanetPlace> places, IReadOnlyList<PlanetRoad> roads, int? start)
     {
@@ -26,6 +27,7 @@ public sealed class PlanetAtlas
         (_height, _level, _temperature, _rain, _moisture, _magic, _discharge, _down) =
             (fields.Height, fields.Level, fields.Temperature, fields.Rain, fields.Moisture, fields.Magic, fields.Discharge, fields.Down);
         Islands = new PlanetIslands(this);
+        _relief = new(() => new PlanetRelief(this));
     }
 
     public PlanetGrid Grid { get; }
@@ -37,6 +39,8 @@ public sealed class PlanetAtlas
 
     /// <summary>What floats above the ground.</summary>
     internal PlanetIslands Islands { get; }
+    /// <summary>Plateaus, gorges and needles, which the heights here know nothing of. Worked out when someone first asks.</summary>
+    internal PlanetRelief Relief => _relief.Value;
 
     /// <summary>The ground at a block, below 0 under the sea.</summary>
     public float Height(float x, float z) => Grid.Sample(_height, x, z);

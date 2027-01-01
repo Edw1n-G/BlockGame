@@ -63,7 +63,11 @@ public sealed class PlanetGroundTests : IClassFixture<PlanetGroundTests.Planet>,
         {
             var (x, z) = _atlas.Grid.Block(point);
             if (_atlas.HeightAt(point) < -3) Assert.Equal(TerrainGenerator.SeaLevel, Generator.GroundAt(x, z));
-            else if (_atlas.HeightAt(point) > 10) Assert.InRange(Generator.GroundAt(x, z), _atlas.HeightAt(point) - 9, _atlas.HeightAt(point) + 9);
+            else if (_atlas.HeightAt(point) > 10 && !Generator.IsCliff(x, z))
+            {
+                float shaped = _atlas.Relief.At(x, z, _atlas.HeightAt(point)).Height;
+                Assert.InRange(Generator.GroundAt(x, z), shaped - 9, shaped + 9);
+            }
         }
     }
 
@@ -96,12 +100,22 @@ public sealed class PlanetGroundTests : IClassFixture<PlanetGroundTests.Planet>,
         return heights;
     }
 
+    // No cliff of a plateau, gorge or needle around; those have steps of any height.
+    private bool IsPlain(int point)
+    {
+        var (x, z) = _atlas.Grid.Block(point);
+        for (int dx = -32; dx <= 48; dx += 4)
+        for (int dz = -32; dz <= 48; dz += 4)
+            if (Generator.IsCliff(x + dx, z + dz)) return false;
+        return true;
+    }
+
     [Fact]
     public void GentleLandGoesUpInHalfBlocks()
     {
         const int size = 48; // Over the edges of chunks too.
         int climbed = 0;
-        foreach (int point in Points.Where(p => _atlas.HeightAt(p) > 12 && _atlas.SlopeAt(p) is > 0.08f and < 0.2f && !_atlas.IsRiver(p) && !_atlas.IsLake(p)).Where((_, i) => i % 97 == 0).Take(5))
+        foreach (int point in Points.Where(p => _atlas.HeightAt(p) > 12 && _atlas.SlopeAt(p) is > 0.08f and < 0.2f && !_atlas.IsRiver(p) && !_atlas.IsLake(p) && IsPlain(p)).Where((_, i) => i % 97 == 0).Take(5))
         {
             var (x, z) = _atlas.Grid.Block(point);
             var heights = Walked((x & -16) - 16, (z & -16) - 16, size, out int halves);

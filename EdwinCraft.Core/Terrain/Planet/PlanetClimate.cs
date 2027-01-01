@@ -38,6 +38,8 @@ public sealed class PlanetClimate
     private const float SwampWarmth = 6, SwampSlope = 0.1f;
     /// <summary>With at least this chance of a tree per 8×8 blocks a place is a forest.</summary>
     public const float ForestTrees = 0.25f;
+    // Bare even where snow lies.
+    private const float CliffSlope = 1.5f;
     // How often red and yellow deserts change around the planet.
     private const int RedCells = 14;
 
@@ -123,7 +125,9 @@ public sealed class PlanetClimate
             var here = ValuesAt(x, z);
             float stray = Stray(x, z);
             var biome = Named(MathF.Max(here.X + stray * StrayWarmth, SnowBelow), here.Z + stray * StrayMoisture, here.W, x + stray * StrayBlocks, z - stray * StrayBlocks);
-            return new GroundCover(biome, LineOf(here.Y + stray * StrayWarmth), here.W + stray * StraySlope, IsShore(x, z, stray));
+            // Cliffs are too narrow for the map to know their slope.
+            float slope = climate._atlas.Relief.IsBare(x, z) ? MathF.Max(here.W, CliffSlope) : here.W + stray * StraySlope;
+            return new GroundCover(biome, LineOf(here.Y + stray * StrayWarmth), slope, IsShore(x, z, stray));
         }
 
         public bool IsShoreAt(int x, int z)

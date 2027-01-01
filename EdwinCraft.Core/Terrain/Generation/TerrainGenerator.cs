@@ -185,6 +185,9 @@ public class TerrainGenerator
     /// <summary>Whether a road or trail of the planet runs over a column, or at most <paramref name="wider"/> blocks beside it.</summary>
     public bool OnPath(int x, int z, float wider = 0) => _pathId != 0 && _ground?.OnPath(x, z, wider) == true;
 
+    /// <summary>Whether a column is a cliff of a planet's plateaus, gorges and needles, where nothing grows.</summary>
+    internal bool IsCliff(int x, int z) => _ground?.IsCliff(x, z) == true;
+
     /// <summary>The map the ground follows; null in a world without one.</summary>
     public PlanetAtlas? Planet { get; }
 

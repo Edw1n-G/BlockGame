@@ -787,6 +787,18 @@ Erosion leaves the land between the mountains almost flat. `PlanetRelief` shapes
 - **Far levels.** From `PlanetGround.CoarsestArch` on arches are left out. A chunk a needle may reach into is never called uniform (`MayFloatIn`).
 - **Cost** on one core: about 0.5 s once when a planet is loaded, about 2 MB, and 15 to 30 % more time per chunk (docs/benchmark-history.md), mostly because cliffs ask the world graph. Columns far from every edge skip the noises (`IsFarFromEdges`), and `IsBare` skips all squares without cliffs; keep it so, as both are asked for every column.
 
+### 10.3.2 Rims, gates and the far lands (`RimLine`, `PlanetRim`)
+
+The planet is ordered from easy to hard by height, so that places meant for later are no short walk from the start.
+
+- **Lines.** `RimLine.Choose` draws two closed lines around the start village when a planet is built: the start rim 900 to 2,300 blocks away, which leaves every city outside if it can, and the far rim 5,400 to 7,600 blocks away, which runs through cities. A line is a distance per direction; the cheapest closed one is found over all distances and directions (water, settlements and bends cost). It decides where roads may run, so it is kept in `planet.bin` (version 4).
+- **Cliffs.** `PlanetRim` makes three sheer cliffs of 30, 27 and 23 blocks along the line, 144 blocks thick, with ledges between. Keep them sheer and their ends blunt: a slanted face beside a steep mountain, a tapering end or a river bank inside is a way up. Rivers vanish in the rock, and in the sea the rim ends as a headland. Swimming around it stays possible.
+- **Rock.** The whole rim, down to the bottom of the world, is of the block with the role `hard_rock`, or of stone while there is none (`TerrainGenerator.Harden`). Caves and ores leave it alone, and caverns keep away from it. Blocks piled up beside it are still a way over it.
+- **Hidden ways.** Five lead through the start rim: caves with dead ends and a hall, and clefts up to the top with another one down elsewhere. Two needles with an arch stand in front of each mouth as a mark.
+- **Gates.** The far rim is open only where it meets a city, or a town where no city lies well. Roads run around rims and through gates. A gate must join the middle lands with a large part of the far ones (`LeadingNowhere`); a planet without any such gate gets no far rim.
+- **Far lands.** Beyond it plateaus are higher and stand closer, so the land between them lies deep. `PlanetRelief.GloomAt` tells how far a place belongs to it. The biome `gloom` takes the place of meadow, plains, savanna and jungle there, with trees whose habitat has `onlyInGloom`. `PlanetHaze.GloomAt` takes daylight, sunshine and colour of the sky (`Renderer`) and ends the view at 750 blocks; on the heights there is more light. This is only for the eye: animals and plants still ask the normal light.
+- **Checks.** `PlanetRimTests` walks over every block of the start rim with its ways open and without them. Rerun it after any change of the shape, as a single step of one block is enough to open a rim.
+
 ### 10.4 Climate, plants and animals of a planet (`PlanetClimate`, `PlanetFlora`)
 
 Everything that asks for a biome, a snow line or the kind of a shower asks `TerrainGenerator.Biomes` (`BiomeMap`). In a world without a planet it answers from `Biomes` and the fixed `SnowLine`, on a planet from `PlanetClimate`. Do not call `Biomes.At(settings, ...)` in new code.

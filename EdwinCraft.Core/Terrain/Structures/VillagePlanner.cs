@@ -169,7 +169,7 @@ internal sealed class VillagePlanner(StructurePlacement placement, TerrainGenera
         {
             Biome.Savanna or Biome.Badlands => Biome.Desert,
             Biome.Tundra => Biome.Snowy,
-            Biome.Autumn => Biome.Forest,
+            Biome.Autumn or Biome.Gloom => Biome.Forest,
             _ => Biome.Meadow
         };
 

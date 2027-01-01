@@ -57,7 +57,9 @@ public sealed class PlanetReliefTests : IClassFixture<PlanetGroundTests.Planet>,
     [Fact]
     public void WaterRoadsAndSettlementsLieOnUntouchedGround()
     {
-        var kept = Land.Where(l => _atlas.IsRiver(l.Point) || _atlas.IsLake(l.Point)).Select(l => l.Point)
+        // Rivers end in the rock of a rim.
+        bool IsRim(int x, int z) => Relief.Rims.Any(r => r.Line.Closes(x, z));
+        var kept = Land.Where(l => (_atlas.IsRiver(l.Point) || _atlas.IsLake(l.Point)) && !IsRim(l.X, l.Z)).Select(l => l.Point)
             .Concat(_atlas.Roads.SelectMany(r => r.Points)).Concat(_atlas.Places.Where(p => p.Kind != PlaceKind.GiantForest).Select(p => p.Point));
         foreach (int point in kept)
         {

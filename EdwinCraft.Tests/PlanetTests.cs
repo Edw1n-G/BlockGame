@@ -58,7 +58,7 @@ public sealed class PlanetTests(PlanetTests.Planets planets) : IClassFixture<Pla
 
         Assert.True(atlas.MoistureAt(atlas.Start!.Value) < PlanetClimate.SwampMoisture);
 
-        // Every city and town can be reached by road from the first, unless water or more than 6,000 blocks lie between.
+        // Every city and town can be reached by road from the first, unless water, a rim or more than 6,000 blocks lie between.
         var beside = atlas.Roads.SelectMany(r => r.Points.Zip(r.Points.Skip(1))).SelectMany(p => new[] { p, (p.Second, p.First) }).ToLookup(p => p.Item1, p => p.Item2);
         var towns = atlas.Places.Where(p => p.Kind is PlaceKind.City or PlaceKind.Town).Select(p => p.Point).ToArray();
         int Reached(int start, Func<int, IEnumerable<int>> next)
@@ -69,8 +69,10 @@ public sealed class PlanetTests(PlanetTests.Planets planets) : IClassFixture<Pla
             return towns.Count(seen.Contains);
         }
         int byRoad = towns.Max(t => Reached(t, p => beside[p]));
-        int onFoot = towns.Max(t => Reached(t, p => Enumerable.Range(0, 8).Select(d => atlas.Grid.Next(p, d)).Where(n => !atlas.IsSea(n) && !atlas.IsLake(n))));
+        int onFoot = towns.Max(t => Reached(t, p => Enumerable.Range(0, 8).Select(d => atlas.Grid.Next(p, d)).Where(n => !atlas.IsSea(n) && !atlas.IsLake(n) && !IsClosed(n))));
         Assert.Equal(onFoot, byRoad);
+
+        bool IsClosed(int p) => atlas.Grid.Block(p) is var (x, z) && (atlas.StartRim?.Closes(x, z) == true || atlas.FarRim?.Closes(x, z) == true);
     }
 
     [Theory, InlineData(1), InlineData(7)]
@@ -170,6 +172,9 @@ public sealed class PlanetTests(PlanetTests.Planets planets) : IClassFixture<Pla
             (read.HeightAt(p), read.LevelAt(p), read.MoistureAt(p), read.Discharge(p), read.Downstream(p))));
         Assert.Equal(built.Places, read.Places);
         Assert.Equal(built.Start, read.Start);
+        Assert.Equal(built.StartRim!.Radii, read.StartRim!.Radii);
+        Assert.Equal(built.FarRim!.Radii, read.FarRim!.Radii);
+        Assert.Equal(built.FarRim.Gates, read.FarRim.Gates);
     }
 
     [Fact]

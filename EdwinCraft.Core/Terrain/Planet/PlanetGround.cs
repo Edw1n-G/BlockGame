@@ -91,6 +91,8 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
         for (int x = 0; x < sizeX; x++, i++)
         {
             var (height, rock, water, bank, paved, arch) = ColumnAt(startX + x * step, startZ + z * step);
+            // Coarse levels would show a cave as a slit in the rock above it.
+            if (step > CoarsestArch && arch.High - arch.Low > arch.Low - height) (height, water) = (arch.High, PlanetWater.None);
             (made.Height[i], made.Rock[i]) = (height, rock);
             made.AnyBank |= bank;
             // Smooth levels are too coarse for one.
@@ -141,10 +143,21 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
         var natural = Natural(atlas, x, z);
         var (height, rock) = (natural.Height, natural.Rock);
         bool path = _paths?.IsNear(x, z) == true, paved = path && _paths!.Shape(x, z, ref height, ref rock);
+        // No water inside a rim, or one could swim through it.
+        if (natural.Deep > PlanetRim.Grotto) return new Column(height, rock, PlanetWater.None, false, false, Above());
         // After the paths, so that they go down to the bank and over a bridge.
         bool bank = _water.IsNear(x, z);
         int water = bank ? _water.Shape(x, z, ref height, ref rock) : PlanetWater.None;
-        return new Column(height, rock, water, bank || path, paved, natural.HasArch ? (natural.Low, natural.High) : PlanetIslands.None);
+        if (natural.Deep > 0)
+        {
+            // A river ends in a grotto there, whose ceiling comes down to the water. Its banks would be a way up.
+            if (water == PlanetWater.None) return new Column(natural.Height, 0, water, false, false, Above());
+            float ceiling = water + 7 * (1 - natural.Deep / PlanetRim.Grotto);
+            return new Column(height, 0, water, true, paved, ceiling < natural.Height ? (ceiling, natural.Height) : PlanetIslands.None);
+        }
+        return new Column(height, rock, water, bank || path, paved, Above());
+
+        (float, float) Above() => natural.HasArch ? (natural.Low, natural.High) : PlanetIslands.None;
     }
 
     /// <summary>The ground without rivers, lakes and paths, and how much the graph counts there.</summary>
@@ -160,9 +173,9 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
             height += land * hills;
         }
         float rock = Math.Clamp((slope - RockFrom) / (RockFull - RockFrom), 0, 1);
-        if (land <= 0) return new ReliefColumn(height, rock, false, float.PositiveInfinity, float.NegativeInfinity);
         var shaped = atlas.Relief.At(x, z, height);
-        return shaped with { Rock = MathF.Max(rock, shaped.Rock) };
+        // The graph would open and close the ways of a rim, and make steps in its cliffs.
+        return shaped with { Rock = shaped.Deep > 0 ? 0 : MathF.Max(rock, shaped.Rock) };
 
         float Noise(int length, int salt)
         {
@@ -229,6 +242,9 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
 
     /// <summary>Whether a column is a cliff or has an arch above it, where nothing grows.</summary>
     public bool IsCliff(int x, int z) => atlas.Relief.IsBare(x, z);
+
+    /// <summary>The shape of the land.</summary>
+    public PlanetRelief Relief => atlas.Relief;
 
     /// <summary>The floating islands.</summary>
     public PlanetIslands Islands => atlas.Islands;

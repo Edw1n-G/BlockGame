@@ -1,0 +1,28 @@
+// The tall, black conifer of the far, dark lands.
+{
+  "form": "conifer",
+  "height": 27,
+  "sizeVariation": 0.18,
+  "trunkRadius": 0.33,
+  "crownBase": 0.3,
+  "branches": 50,
+  "branchAngle": 100,
+  "branchAngleVariation": 8,
+  "branchLength": 0.26,
+  "branchUpturn": 0.12,
+  "twigs": 3,
+  "twigAngle": 55,
+  "twigLength": 0.45,
+  "lean": 1.5,
+  "wobble": 4,
+  "leafSize": 1.45,
+  "leafDensity": 1.25,
+  "leaves": "needle",
+  "bark": "spruce",
+  "leafColor": [0.15, 0.27, 0.24],
+  "barkColor": [0.5, 0.48, 0.5],
+  "growMinutes": 50,
+  "biomes": {},
+  // On a planet: where it likes to grow, and the chance per 8x8 block cell at the best places (docs/trees.md, "Habitat").
+  "habitat": { "density": 0.5, "temperature": [-4, 1, 30, 36], "moisture": [0.3, 0.6, 3, 5], "slope": 0.9, "gloom": 1, "onlyInGloom": true, "land": "gloom" }
+}

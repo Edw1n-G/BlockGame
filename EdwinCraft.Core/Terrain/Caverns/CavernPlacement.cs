@@ -125,7 +125,8 @@ public sealed partial class CavernPlacement
                 float turn = Roll(i * 10 + 3) * MathF.Tau;
                 rooms[i] = new CavernRoom(middle + new Vector3(MathF.Cos(turn) * rooms[0].Radius.X, -1, MathF.Sin(turn) * rooms[0].Radius.Z), radius);
             }
-            if (!IsInRock(rooms)) continue;
+            // One below a rim would be a way to the other side.
+            if (rooms.Any(r => terrain.MayBeRim(r.Middle, r.Radius.X + CavernSite.Shell)) || !IsInRock(rooms)) continue;
             int floor = (int)MathF.Round(middle.Y - rooms[0].Radius.Y * 0.45f);
             if (WayDown(rooms, floor, regionX, regionZ, Roll) is { } way) return new CavernSite(cavern, rooms, floor, way, (int)hash);
         }
@@ -188,6 +189,7 @@ public sealed partial class CavernPlacement
             }
             if (Mouth(points) is not { } end) continue;
             var way = points.Take(end + 1).ToArray();
+            if (way.Any(w => terrain.MayBeRim(w, CavernSite.WayRadius + CavernSite.Shell))) continue;
             if (terrain.Structures is { } houses && way.Any(w => w.Y > TerrainGenerator.SeaLevel && houses.Blocks((int)MathF.Floor(w.X), (int)MathF.Floor(w.Y), (int)MathF.Floor(w.Z), 6))) continue;
             return way;
         }

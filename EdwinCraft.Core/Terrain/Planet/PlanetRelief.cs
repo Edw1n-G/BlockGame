@@ -19,7 +19,8 @@ internal readonly record struct Arch(Vector2 From, Vector2 To, float Level, floa
 /// <param name="Rock">How much the world graph may shape the rock here, 0..1.</param>
 /// <param name="Bare">Whether the rock lies bare: cliffs, needles, and where an arch hangs above.</param>
 /// <param name="Low">The lower side of the arch or bridge of rock above, with <paramref name="High"/> as its upper one; below it where there is none.</param>
-internal readonly record struct ReliefColumn(float Height, float Rock, bool Bare, float Low, float High)
+/// <param name="Deep">How far the column lies inside the rim of the start land; at most 0 outside.</param>
+internal readonly record struct ReliefColumn(float Height, float Rock, bool Bare, float Low, float High, float Deep = 0)
 {
     public bool HasArch => Low < High;
 }
@@ -76,7 +77,11 @@ internal sealed class PlanetRelief
     private readonly byte[] _depth;
     // What happens in the square between a point and the next ones. Most squares have little, and need no further look.
     private readonly byte[] _touched;
-    private const byte Raised = 1, Hilly = 2, Cut = 4;
+    private const byte Raised = 1, Hilly = 2, Cut = 4, Rimmed = 8;
+    private readonly PlanetRim[] _rims;
+    // How hard a land is to cross: 0 in the start land, PerZone in the middle lands, twice that in the far ones.
+    private readonly byte[] _hard;
+    private const byte PerZone = 100;
     private readonly Dictionary<(int X, int Z), List<int>> _needleCells = [], _archCells = [];
 
     public PlanetRelief(PlanetAtlas atlas)
@@ -85,6 +90,18 @@ internal sealed class PlanetRelief
         _period = atlas.Grid.Period;
         _grid = new PlanetGrid(GridSize, _period);
         var room = Room(atlas);
+        var around = room;
+        _rims = [.. new[] { atlas.StartRim, atlas.FarRim }.OfType<RimLine>().Select(line => new PlanetRim(atlas.Grid, atlas.Seed, line, atlas.IsSea, atlas.Height, (x, z) => _grid.Sample(around, x, z)))];
+        _hard = new byte[_grid.Count];
+        if (_rims.Length > 0) room = new float[_grid.Count];
+        _grid.ForEach(p =>
+        {
+            var (x, z) = _grid.Block(p);
+            _hard[p] = (byte)(atlas.StartRim?.Across(x, z) < 0 ? 0 : atlas.FarRim?.Across(x, z) > 0 ? 2 * PerZone : PerZone);
+            if (_rims.Length == 0) return;
+            // A plateau at the foot of a rim would be half the way up.
+            room[p] = MathF.Min(around[p], _rims.Min(rim => MathF.Abs(rim.Line.Across(x, z))) - RimLine.Half);
+        });
         (_tiers, _gorges, _hills) = (new short[_grid.Count], new short[_grid.Count], new short[_grid.Count]);
         (_depth, _touched) = (new byte[_grid.Count], new byte[_grid.Count]);
         var slope = new float[atlas.Grid.Count];
@@ -93,16 +110,18 @@ internal sealed class PlanetRelief
         {
             var (blockX, blockZ) = _grid.Block(p);
             float x = blockX, z = blockZ;
-            float free = Smooth(KeptFree, AllFree, room[p]) * (1 - Smooth(GentleSlope, MountainSlope, atlas.Grid.Sample(slope, x, z)));
+            float hard = _hard[p] / (float)PerZone, wild = MathF.Max(0, hard - 1);
+            // In the far lands the plateaus come closer and leave narrow valleys.
+            float free = Smooth(KeptFree + 10 * wild, AllFree - 65 * wild, room[p]) * (1 - Smooth(GentleSlope, MountainSlope, atlas.Grid.Sample(slope, x, z)));
             float region = Noise(x, z, RegionLength, 2, 801);
-            float tiers = Noise(x, z, ContourLength, 4, 802, 0.42f) + 0.5f * region + 0.2f - 1.6f * (1 - free);
+            float tiers = Noise(x, z, ContourLength, 4, 802, 0.42f) + 0.5f * region + (hard < 1 ? -0.1f : 0.2f) + 0.35f * wild - 1.6f * (1 - free);
             _tiers[p] = Kept(tiers);
             _gorges[p] = Kept(Noise(x, z, GorgeLength, 3, 803, 0.4f));
-            _depth[p] = (byte)(255 * free * Smooth(-0.2f, 0.05f, Noise(x, z, RegionLength, 2, 804) + 0.5f * region));
+            _depth[p] = (byte)(255 * MathF.Min(1, hard) * free * Smooth(-0.2f, 0.05f, Noise(x, z, RegionLength, 2, 804) + 0.5f * region));
             _hills[p] = Kept(free * Smooth(-0.35f, 0.25f, Noise(x, z, RegionLength / 2, 1, 840)) * MathF.Max(0, 0.45f + 0.75f * Noise(x, z, HillLength, 2, 841, 0.35f)));
         });
         _grid.ForEach(p => _touched[p] = Touched(p));
-        (Needles, Arches) = Stand(room, slope);
+        (Needles, Arches) = Stand(room, around, slope);
         // The graph shapes the rock by up to 20 blocks, and hills may lie below.
         _highestNeedle = Needles.Count == 0 ? 0 : Needles.Max(n => MathF.Max(0, atlas.Height(n.X, n.Z)) + n.Foot + n.Height) + 50;
         for (int i = 0; i < Needles.Count; i++)
@@ -120,6 +139,8 @@ internal sealed class PlanetRelief
         static short Kept(float value) => (short)(Math.Clamp(value, -2, 2) * Unit);
     }
 
+    /// <summary>The closed cliffs around the start land and around the middle lands.</summary>
+    public IReadOnlyList<PlanetRim> Rims => _rims;
     public IReadOnlyList<Needle> Needles { get; }
     public IReadOnlyList<Arch> Arches { get; }
 
@@ -141,7 +162,10 @@ internal sealed class PlanetRelief
         }
         float fastest = MathF.Max(1.42f * change / _grid.Spacing, LeastChange * Unit);
         bool cut = depth != 0 && (above && below || nearest <= GorgeReach * fastest);
-        return (byte)((highest > 0 ? Raised : 0) | (hills > 0 ? Hilly : 0) | (cut ? Cut : 0));
+        return (byte)((highest > 0 ? Raised : 0) | (hills > 0 ? Hilly : 0) | (cut ? Cut : 0) | (_rims.Any(IsNear) ? Rimmed : 0));
+
+        // The square reaches from the point to the next ones.
+        bool IsNear(PlanetRim rim) => _grid.Block(point) is var (x, z) && MathF.Abs(rim.Line.Across(x, z)) < RimLine.Half + 20 + 3 * _grid.Spacing;
     }
 
     // Blocks to the next water, road or settlement, for each point of the grid.
@@ -178,7 +202,7 @@ internal sealed class PlanetRelief
     }
 
     // Groups of needles, each group with at most two arches between neighbours.
-    private (List<Needle>, List<Arch>) Stand(float[] room, float[] slope)
+    private (List<Needle>, List<Arch>) Stand(float[] room, float[] water, float[] slope)
     {
         var needles = new List<Needle>();
         var arches = new List<Arch>();
@@ -217,7 +241,39 @@ internal sealed class PlanetRelief
                 built++;
             }
         }
+        foreach (var rim in _rims)
+            foreach (var way in rim.Ways)
+            {
+                Mark(way.Inner, rim.Line.Middle);
+                Mark(way.Outer, rim.Line.Middle);
+            }
         return (needles, arches);
+
+        // Two needles and an arch stand in front of every hidden way, so that one who looks around finds it.
+        void Mark(Vector2 mouth, Vector2 start)
+        {
+            var at = mouth;
+            // Away from the rock, whichever side it is on.
+            for (int i = 0; i < 24 && _rims.Min(rim => MathF.Abs(rim.Line.Across(at.X, at.Y))) < RimLine.Half + 42; i++)
+                at = mouth + (i + 1) * 4 * Vector2.Normalize(mouth - Nearest(mouth, start));
+            var aside = mouth == at ? Vector2.UnitX : Vector2.Normalize(at - mouth);
+            aside = new Vector2(-aside.Y, aside.X) * 20;
+            Needle one = Tower(at - aside, 46), other = Tower(at + aside, 38);
+            if (_grid.Sample(water, at.X, at.Y) < 34) return;
+            needles.Add(one);
+            needles.Add(other);
+            arches.Add(new Arch(new(one.X, one.Z), new(other.X, other.Z), MathF.Min(Ground(one), Ground(other)) + 21, 3.5f));
+        }
+
+        Needle Tower(Vector2 at, float height) => new(at.X, at.Y, 7, height, 0);
+
+        // A place on the line of the rim beside a mouth: towards the start from the outer side, away from it from the inner one.
+        Vector2 Nearest(Vector2 mouth, Vector2 start)
+        {
+            var way = new Vector2(Short(mouth.X - start.X), Short(mouth.Y - start.Y));
+            float side = _rims[0].Line.Across(mouth.X, mouth.Y) < 0 ? 1 : -1;
+            return mouth + side * Vector2.Normalize(way);
+        }
 
         float Ground(Needle needle) => MathF.Max(0, _atlas.Height(needle.X, needle.Z)) + needle.Foot;
     }
@@ -247,7 +303,32 @@ internal sealed class PlanetRelief
         PlanetNoise.Fractal((x + _period / 2f) / _period, (z + _period / 2f) / _period, _period / length, layers, _atlas.Seed + salt, gain);
 
     /// <summary>Shapes a column whose ground lies at <paramref name="height"/> without the relief.</summary>
-    public ReliefColumn At(float x, float z, float height) => At(x, z, height, TouchedAt(x, z));
+    public ReliefColumn At(float x, float z, float height)
+    {
+        // Under the sea there is nothing but the headlands of the rim.
+        var column = height > 0 ? At(x, z, height, TouchedAt(x, z)) : new ReliefColumn(height, 0, false, float.PositiveInfinity, float.NegativeInfinity);
+        return InRim(x, z, column.Height, out var rim) ? new ReliefColumn(rim.Height, 0, rim.Bare, rim.Low, rim.High, rim.Deep) : column;
+    }
+
+    private bool InRim(float x, float z, float height, out RimColumn column)
+    {
+        if ((TouchedAt(x, z) & Rimmed) != 0)
+            foreach (var rim in _rims)
+                if (rim.Shape(x, z, height, out column)) return true;
+        column = default;
+        return false;
+    }
+
+    /// <summary>Whether a column belongs to a closed rim, from its top down to the bottom of the world.</summary>
+    public bool IsRim(float x, float z) => InRim(x, z, 0, out _);
+
+    /// <summary>Whether a square of columns may touch a rim.</summary>
+    public bool MayBeRim(int startX, int startZ, int size)
+    {
+        if (_rims.Length == 0) return false;
+        float half = size / 2f, reach = RimLine.Half + 20 + size;
+        return _rims.Any(rim => MathF.Abs(rim.Line.Across(startX + half, startZ + half)) < reach);
+    }
 
     private byte TouchedAt(float x, float z) => _touched[_grid.At((int)MathF.Floor((x + _period / 2f) / _grid.Spacing - 0.5f), (int)MathF.Floor((z + _period / 2f) / _grid.Spacing - 0.5f))];
 
@@ -325,7 +406,8 @@ internal sealed class PlanetRelief
     {
         // Asked for every column that is seen, and most have none of it. Hills alone bare nothing, but a gorge through them is deeper.
         byte touched = TouchedAt(x, z);
-        if (touched == Hilly) touched = 0;
+        if ((touched & Rimmed) != 0 && InRim(x, z, _atlas.Height(x, z), out var rim)) return rim.Bare;
+        if (touched is Hilly or Rimmed) touched = 0;
         var cell = (Down(Canonical(x)), Down(Canonical(z)));
         if (touched == 0 && !_needleCells.ContainsKey(cell) && !_archCells.ContainsKey(cell)) return false;
         return At(x, z, MathF.Max(0, _atlas.Height(x, z)), touched).Bare;
@@ -334,6 +416,16 @@ internal sealed class PlanetRelief
     // How far the plateaus lift a column. Cliff is 1 in the middle of a cliff and 0 beside it; field is the value the tiers come from;
     // bare are the cliffs with a rim of rock, as a thick layer of earth would show at their edges.
     private float Land(float x, float z, out float cliff, out float field, out bool bare)
+    {
+        float lift = Tiers(x, z, out cliff, out field, out bare);
+        // Higher walls in the far lands.
+        return lift <= 0 ? lift : lift * (1 + 0.3f * GloomAt(x, z));
+    }
+
+    /// <summary>How far a place belongs to the far, dark lands, 0..1.</summary>
+    public float GloomAt(float x, float z) => MathF.Max(0, Sample(_hard, x, z) / PerZone - 1);
+
+    private float Tiers(float x, float z, out float cliff, out float field, out bool bare)
     {
         cliff = 0;
         bare = false;
@@ -386,13 +478,15 @@ internal sealed class PlanetRelief
         return 1 - Smooth(half, half + wall, away);
     }
 
-    private float Depth(float x, float z)
+    private float Depth(float x, float z) => Sample(_depth, x, z) / 255;
+
+    private float Sample(byte[] values, float x, float z)
     {
         float column = (x + _period / 2f) / _grid.Spacing - 0.5f, row = (z + _period / 2f) / _grid.Spacing - 0.5f;
         int left = (int)MathF.Floor(column), top = (int)MathF.Floor(row);
         float right = column - left, down = row - top;
-        int a = _depth[_grid.At(left, top)], b = _depth[_grid.At(left + 1, top)], c = _depth[_grid.At(left, top + 1)], d = _depth[_grid.At(left + 1, top + 1)];
-        return (a | b | c | d) == 0 ? 0 : float.Lerp(float.Lerp(a, b, right), float.Lerp(c, d, right), down) / 255;
+        int a = values[_grid.At(left, top)], b = values[_grid.At(left + 1, top)], c = values[_grid.At(left, top + 1)], d = values[_grid.At(left + 1, top + 1)];
+        return (a | b | c | d) == 0 ? 0 : float.Lerp(float.Lerp(a, b, right), float.Lerp(c, d, right), down);
     }
 
     // Blocks beside the line on which a bridge may lie: one straight line per cell, along either axis.

@@ -4,30 +4,46 @@ namespace EdwinCraft.Core.Terrain.Planet;
 
 /// <summary>
 /// How far one can see at a place of a planet: haze closes in on the open sea, so that it feels wide although the next
-/// coast is not far, rain hides the distance, and inside a cloud one sees a few steps.
+/// coast is not far, rain hides the distance, the far lands lie in gloom, and inside a cloud one sees a few steps.
 /// </summary>
 public sealed class PlanetHaze
 {
     /// <summary>Blocks until everything is hidden: on the open sea, in heavy rain, inside a thick cloud.</summary>
     public const float OnSea = 1400, InRain = 1000, InCloud = 55;
+    /// <summary>The same in the far, dark lands.</summary>
+    public const float InGloom = 750;
 
     private const int Size = 128, Blur = 3;
     private readonly PlanetGrid _grid;
-    private readonly float[] _sea;
+    private readonly float[] _sea, _gloom;
 
     public PlanetHaze(PlanetAtlas atlas)
     {
         _grid = new PlanetGrid(Math.Min(Size, atlas.Grid.Size), atlas.Grid.Period);
         int each = atlas.Grid.Size / _grid.Size;
         var sea = new float[_grid.Count];
+        var gloom = new float[_grid.Count];
+        _grid.ForEach(p => gloom[p] = _grid.Block(p) is var (x, z) && atlas.FarRim?.Across(x, z) > 0 ? 1 : 0);
         for (int point = 0; point < atlas.Grid.Count; point++)
             if (atlas.IsSea(point)) sea[_grid.At(atlas.Grid.Column(point) / each, atlas.Grid.Row(point) / each)] += 1f / (each * each);
-        _sea = new float[_grid.Count];
-        for (int point = 0; point < _sea.Length; point++)
+        (_sea, _gloom) = (Blurred(sea), Blurred(gloom));
+    }
+
+    private float[] Blurred(float[] values)
+    {
+        var blurred = new float[values.Length];
+        for (int point = 0; point < blurred.Length; point++)
         for (int row = -Blur; row <= Blur; row++)
         for (int column = -Blur; column <= Blur; column++)
-            _sea[point] += sea[_grid.Offset(point, column, row)] / ((2 * Blur + 1) * (2 * Blur + 1));
+            blurred[point] += values[_grid.Offset(point, column, row)] / ((2 * Blur + 1) * (2 * Blur + 1));
+        return blurred;
     }
+
+    /// <summary>
+    /// How dark it is at a place, 0..1: it begins behind the rim around the far lands and is complete some hundred blocks
+    /// further. On their heights there is more light than in the valleys.
+    /// </summary>
+    public float GloomAt(Vector3 place) => Between(0.45f, 0.95f, _grid.Sample(_gloom, place.X, place.Z)) * (1 - 0.4f * Between(70, 130, place.Y));
 
     /// <summary>The part of the surroundings of a place that is sea, 0..1; about one half on a coast.</summary>
     public float SeaAround(float x, float z) => _grid.Sample(_sea, x, z);
@@ -46,6 +62,7 @@ public sealed class PlanetHaze
         float sea = Between(0.3f, 0.8f, SeaAround(place.X, place.Z)) * (1 - Between(70, 230, place.Y));
         float rain = sky.Rain * (1 - Between(PlanetWeather.CloudBase, PlanetWeather.CloudBase + 30, place.Y));
         float view = Closer(Closer(farthest, OnSea, sea), InRain, rain);
+        view = Closer(view, InGloom, GloomAt(place));
         return Closer(view, InCloud, CloudAt(place.Y, sky));
     }
 

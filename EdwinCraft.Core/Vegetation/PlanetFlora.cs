@@ -124,8 +124,9 @@ public sealed class PlanetFlora : PlantChances
         var grid = _atlas.Grid;
         float u = grid.Column(point) / (float)grid.Size, v = grid.Row(point) / (float)grid.Size;
         var place = new LocalValues(_atlas.TemperatureAt(point), _atlas.MoistureAt(point), _atlas.SlopeAt(point), _atlas.MagicAt(point), 0);
-        // The land of a floating island is level, and its crystals keep it warm and moist.
         var (blockX, blockZ) = grid.Block(point);
+        place = place with { Gloom = _atlas.Relief.GloomAt(blockX, blockZ) };
+        // The land of a floating island is level, and its crystals keep it warm and moist.
         if (_atlas.Islands.Covers(blockX, blockZ))
             place = place with { Slope = 0, Temperature = place.Temperature + IslandWarmth, Moisture = MathF.Max(place.Moisture, IslandMoisture) };
         float dense = 1 + MoreAtWater * Math.Clamp((place.Moisture - _atlas.RainAt(point)) / GroundWater.AtTheBank, 0, 1);

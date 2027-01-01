@@ -1,0 +1,32 @@
+// A dead tree of the far, dark lands: crooked bare branches with a few withered leaves.
+// Sizes are in blocks (1 block = 1 m; the player is 1.8 tall) for a full-grown tree. Format: docs/trees.md.
+{
+  "form": "broadleaf",
+  "height": 13,
+  "sizeVariation": 0.18,
+  "trunkRadius": 0.42,
+  "crownBase": 0.24,
+  "leaderStart": 0.55,
+  "leaders": 3,
+  "branches": 9,
+  "branchAngle": 58,
+  "branchAngleVariation": 14,
+  "branchLength": 0.42,
+  "branchUpturn": 0.35,
+  "twigs": 6,
+  "twigAngle": 48,
+  "twigLength": 0.5,
+  "lean": 5,
+  "wobble": 20,
+  "leafSize": 1.7,
+  "leafDensity": 0.1,
+  "leaves": "broad",
+  "bark": "oak",
+  "leafColor": [0.24, 0.2, 0.17],
+  "barkColor": [0.62, 0.6, 0.62],
+  "growMinutes": 45,
+  // Chance per 8x8 block cell to stand there, per biome.
+  "biomes": {},
+  // On a planet: where it likes to grow, and the chance per 8x8 block cell at the best places (docs/trees.md, "Habitat").
+  "habitat": { "density": 0.14, "temperature": [-4, 1, 34, 40], "moisture": [0.1, 0.25, 3, 5], "slope": 0.8, "gloom": 1, "onlyInGloom": true, "land": "gloom" }
+}

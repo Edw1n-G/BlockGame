@@ -73,10 +73,16 @@ public sealed class PlanetBuilder(int seed, int size = PlanetBuilder.DefaultSize
         var settlements = new Settlements(surface, seed);
         var places = settlements.Choose();
         int? start = settlements.Start(places, moisture);
+        PlanetPlace[] known = [.. places, .. wonderPlaces];
+        RimLine?[] rims = [RimOf(RimShape.Start), RimOf(RimShape.Far)];
+        RimLine? RimOf(RimShape shape) => start is { } middle ? RimLine.Choose(surface, known, middle, shape) : null;
+        var closed = new bool[grid.Count];
+        grid.ForEach(p => closed[p] = grid.Block(p) is var (x, z) && rims.Any(rim => rim?.Closes(x, z) == true));
+        places.RemoveAll(p => closed[p.Point]);
         Report(PlanetStage.Places, PlacesDone, null);
-        var roads = new Roads(surface);
+        var roads = new Roads(surface, closed);
         var ways = roads.Connect(places, cancel);
-        ways.AddRange(roads.JoinVillages(places, ways, cancel));
+        ways.AddRange(roads.JoinVillages(places, ways, start, cancel));
         var (outposts, trails) = roads.CrossMountains(places, ways, cancel);
         places.AddRange(outposts);
         places.AddRange(wonderPlaces);
@@ -94,7 +100,7 @@ public sealed class PlanetBuilder(int seed, int size = PlanetBuilder.DefaultSize
                 if (grid.Next(p, d) == water.Down[p]) down[p] = d;
         });
         var contents = new MemoryStream();
-        PlanetFile.Write(contents, grid, seed, new PlanetFields(height, level, temperature, rain, moisture, magic, water.Discharge, down), places, ways, start);
+        PlanetFile.Write(contents, grid, seed, new PlanetFields(height, level, temperature, rain, moisture, magic, water.Discharge, down), places, ways, start, rims);
         file?.Invoke(contents.ToArray());
         contents.Position = 0;
         var atlas = PlanetFile.Read(contents, seed, size, period)!;

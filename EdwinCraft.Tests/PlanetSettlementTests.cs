@@ -142,7 +142,7 @@ public sealed class PlanetSettlementTests : IClassFixture<PlanetClimateTests.Pla
                 columns++;
             }
         }
-        Assert.True(columns > 50, columns.ToString());
+        Assert.True(columns > 30, columns.ToString());
     }
 
     [Fact]

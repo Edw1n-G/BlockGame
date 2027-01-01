@@ -96,10 +96,34 @@ internal sealed class Settlements(PlanetSurface surface, int seed)
         return count;
     }
 
-    /// <summary>Where a new player starts: a village in mild, gentle land, but not in a swamp. Null when there is none.</summary>
+    /// <summary>
+    /// Where a new player starts: a village in mild, gentle land, but not in a swamp. Rather inland and away from cities, as
+    /// cliffs around it close the start land (<see cref="RimShape.Start"/>), and the sea leaves them open. Null when there is none.
+    /// </summary>
     /// <param name="moisture">The rain and what seeps from rivers and lakes.</param>
-    public int? Start(IEnumerable<PlanetPlace> places, float[] moisture) => places.Where(p => p.Kind == PlaceKind.Village)
-        .OrderBy(p => MathF.Abs(surface.Temperature[p.Point] - 15) + 4 * MathF.Abs(surface.Rain[p.Point] - 1) + 20 * surface.Slope[p.Point]
-            + 20 * MathF.Max(0, moisture[p.Point] - DrySoil))
-        .Select(p => (int?)p.Point).FirstOrDefault();
+    public int? Start(IReadOnlyList<PlanetPlace> places, float[] moisture)
+    {
+        int[] cities = [.. places.Where(p => p.Kind == PlaceKind.City).Select(p => p.Point)];
+        return places.Where(p => p.Kind == PlaceKind.Village)
+            .OrderBy(p => MathF.Abs(surface.Temperature[p.Point] - 15) + 4 * MathF.Abs(surface.Rain[p.Point] - 1) + 20 * surface.Slope[p.Point]
+                + 20 * MathF.Max(0, moisture[p.Point] - DrySoil) + 40 * SeaAround(p.Point)
+                + (cities.Any(c => _grid.Distance(c, p.Point) < RimShape.Start.Nearest + 450) ? 15 : 0))
+            .Select(p => (int?)p.Point).FirstOrDefault();
+    }
+
+    // The part of what the start land may cover that is sea.
+    private float SeaAround(int point)
+    {
+        const int rings = 4, directions = 24;
+        int sea = 0;
+        var middle = PlanetStrips.Middle(_grid, point);
+        for (int ring = 1; ring <= rings; ring++)
+        for (int d = 0; d < directions; d++)
+        {
+            var (sin, cos) = MathF.SinCos(d * MathF.Tau / directions);
+            float far = RimShape.Start.Best * ring / rings;
+            if (surface.Sea[_grid.PointAt(middle.X + far * cos, middle.Y + far * sin)]) sea++;
+        }
+        return sea / (float)(rings * directions);
+    }
 }

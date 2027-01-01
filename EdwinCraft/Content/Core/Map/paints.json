@@ -10,7 +10,7 @@
     {
       "item": "core:paint_green", "color": "#7f9a4e",
       "blocks": [
-        "core:grass", "core:moss", "core:tree_leaves", "core:thorny_cactus",
+        "core:grass", "core:dusk_grass", "core:moss", "core:tree_leaves", "core:thorny_cactus",
         "core:potato_sprouts", "core:potato_young", "core:potato_ripe", "core:carrot_sprouts", "core:carrot_young", "core:carrot_ripe",
         "core:wheat_sprouts", "core:wheat_young", "core:wheat_green"
       ]

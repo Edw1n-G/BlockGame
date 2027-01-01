@@ -21,13 +21,17 @@ public sealed class PlanetAtlas
     private readonly byte[] _down;
     private readonly Lazy<PlanetRelief> _relief;
 
-    internal PlanetAtlas(PlanetGrid grid, int seed, PlanetFields fields, IReadOnlyList<PlanetPlace> places, IReadOnlyList<PlanetRoad> roads, int? start)
+    internal PlanetAtlas(PlanetGrid grid, int seed, PlanetFields fields, IReadOnlyList<PlanetPlace> places, IReadOnlyList<PlanetRoad> roads, int? start, IReadOnlyList<float[]?>? rims = null)
     {
         (Grid, Seed, Places, Roads, Start) = (grid, seed, places, roads, start);
         (_height, _level, _temperature, _rain, _moisture, _magic, _discharge, _down) =
             (fields.Height, fields.Level, fields.Temperature, fields.Rain, fields.Moisture, fields.Magic, fields.Discharge, fields.Down);
+        if (start is { } middle && rims is [var first, var second])
+            (StartRim, FarRim) = (Line(RimShape.Start, first), Line(RimShape.Far, second));
         Islands = new PlanetIslands(this);
         _relief = new(() => new PlanetRelief(this));
+
+        RimLine? Line(RimShape shape, float[]? radii) => radii == null ? null : new(grid, shape, start!.Value, radii, places);
     }
 
     public PlanetGrid Grid { get; }
@@ -36,6 +40,10 @@ public sealed class PlanetAtlas
     public IReadOnlyList<PlanetRoad> Roads { get; }
     /// <summary>The point where new players start; null on a planet without a village.</summary>
     public int? Start { get; }
+
+    /// <summary>The cliffs that close the easy land around the start, and those between the middle lands and the far, dark ones; null on a planet without.</summary>
+    internal RimLine? StartRim { get; }
+    internal RimLine? FarRim { get; }
 
     /// <summary>What floats above the ground.</summary>
     internal PlanetIslands Islands { get; }

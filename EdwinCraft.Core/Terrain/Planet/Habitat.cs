@@ -6,7 +6,8 @@ namespace EdwinCraft.Core.Terrain.Planet;
 /// <param name="Slope">Blocks up per block.</param>
 /// <param name="Magic">0..1.</param>
 /// <param name="Trees">How densely trees stand, as the chance of one per 8×8 blocks.</param>
-public readonly record struct LocalValues(float Temperature, float Moisture, float Slope, float Magic, float Trees);
+/// <param name="Gloom">1 in the far, dark lands, 0 elsewhere.</param>
+public readonly record struct LocalValues(float Temperature, float Moisture, float Slope, float Magic, float Trees, float Gloom = 0);
 
 /// <summary>
 /// The places a plant or an animal likes, on worlds with a planet. A range is four numbers: it does not live below the
@@ -21,6 +22,9 @@ public sealed record Habitat
     /// <summary>1 is about the mean rain of all land; beside water it is up to 1.2 more.</summary>
     public float[]? Moisture { get; init; }
     public float[]? Magic { get; init; }
+    /// <summary>How well it does in the far, dark lands, 0..1 (default 0.25); with <see cref="OnlyInGloom"/> it grows nowhere else.</summary>
+    public float Gloom { get; init; } = 0.25f;
+    public bool OnlyInGloom { get; init; }
     /// <summary>For trees: the chance per placement cell in the giant forests of a planet, in every climate.</summary>
     public float GiantForest { get; init; }
     /// <summary>For animals: how densely trees stand, as the chance of one per 8×8 blocks.</summary>
@@ -38,7 +42,7 @@ public sealed record Habitat
     {
         float likes = MathF.Min(Within(Temperature, place.Temperature), Within(Moisture, place.Moisture));
         likes = MathF.Min(likes, MathF.Min(Within(Magic, place.Magic), Within(Trees, place.Trees)));
-        return likes * OnSlope(place);
+        return likes * OnSlope(place) * float.Lerp(OnlyInGloom ? 0 : 1, Gloom, place.Gloom);
     }
 
     /// <summary>The chance per placement cell that the giant forests of the planet give it at a place.</summary>

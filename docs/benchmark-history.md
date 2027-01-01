@@ -873,3 +873,20 @@ chunks and 130 far chunks per level at random places on land. Mean of five runs 
 
 Shaping the relief takes about 0.5 s once per planet and 2 MB. Single runs differ by up to 30 %. The first version took 1.8
 times as long on far levels, because every column worked out all noises twice. Frame times were not measured.
+
+## 2027-01-01: Rims, gates and far lands on a planet
+
+Before is the entry above (commit 48466fb2), measured the same way on the same machine, in turns. Best of three to six runs, as
+single ones differ by up to 60 % on this busy machine. The two planets of seed 7 differ, as roads now go around the rims.
+
+| Time per chunk | Before (us) | After (us) |
+|---|---:|---:|
+| LOD0, density only | 26 to 30 | 26 to 30 |
+| LOD0, whole | 44 to 58 | 47 to 61 |
+| LOD1 | 2,690 | 2,710 |
+| LOD2 | 5,230 | 5,170 |
+| LOD3 | 8,970 | 8,370 |
+| LOD4 | 930 | 930 |
+| LOD5 | 1,070 | 1,070 |
+
+Frame times were not measured.

@@ -26,6 +26,7 @@ public class TerrainGenerator
     private readonly ushort _dirtId;
     private readonly ushort _grassId;
     private readonly ushort _stoneId;
+    private readonly ushort _hardRockId;
     private readonly ushort _snowId;
     private readonly ushort _sandId;
     // Zero when the registry has no tree blocks (headless fallback registry).
@@ -46,6 +47,8 @@ public class TerrainGenerator
     private readonly MeshSourcePool _meshSources = new();
     // By block ID: whether caves may carve it (stone, dirt, ores and the rock of biomes).
     private readonly bool[] _carvable;
+    // Stone and the coloured layers that stand in its place.
+    private readonly bool[] _rocks;
     // The lower half of each block that has one, else 0.
     private readonly ushort[] _halves;
     // Null in a world without a planet, whose ground is the world graph alone.
@@ -96,6 +99,7 @@ public class TerrainGenerator
         _dirtId = registry.RequireRoleBlock(BlockRoles.Dirt);
         _grassId = registry.RequireRoleBlock(BlockRoles.Grass);
         _stoneId = registry.RequireRoleBlock(BlockRoles.Stone);
+        _hardRockId = registry.GetRoleBlock(BlockRoles.HardRock);
         _snowId = registry.RequireRoleBlock(BlockRoles.Snow);
         _sandId = registry.GetRoleBlock(BlockRoles.Sand);
         _logId = registry.GetRoleBlock(BlockRoles.Log);
@@ -117,6 +121,9 @@ public class TerrainGenerator
                 foreach (ushort rock in surface.Layers.Append(surface.Under))
                     // Loose sand would hang over a tunnel, and holes in ground that is the same block on top would take the plants' footing.
                     if (!registry.Falls(rock) && !surface.IsOnTop(rock)) _carvable[rock] = true;
+        _rocks = new bool[_carvable.Length];
+        _rocks[_stoneId] = true;
+        foreach (var surface in _surfaces) foreach (ushort rock in surface?.Layers ?? []) _rocks[rock] = true;
         _halves = new ushort[registry.BlockCount];
         for (int id = 1; id < _halves.Length; id++)
             if (registry.SlabOf((ushort)id) is { } half) _halves[half.Full] = half.Bottom;
@@ -187,6 +194,10 @@ public class TerrainGenerator
 
     /// <summary>Whether a column is a cliff of a planet's plateaus, gorges and needles, where nothing grows.</summary>
     internal bool IsCliff(int x, int z) => _ground?.IsCliff(x, z) == true;
+
+    /// <summary>Whether a closed rim of a planet may lie at most <paramref name="reach"/> blocks from a place, seen from above.</summary>
+    internal bool MayBeRim(System.Numerics.Vector3 at, float reach) =>
+        _ground?.Relief.MayBeRim((int)MathF.Floor(at.X - reach), (int)MathF.Floor(at.Z - reach), (int)MathF.Ceiling(2 * reach)) == true;
 
     /// <summary>The map the ground follows; null in a world without one.</summary>
     public PlanetAtlas? Planet { get; }
@@ -376,11 +387,13 @@ public class TerrainGenerator
             if (!floating && IsAllStone(field, size, stepSize) && !(layered && MayBeLayered(startX, startZ, size * stepSize)))
             {
                 blocks.AsSpan().Fill(_stoneId);
+                Harden(blocks, size, startX, startZ, stepSize);
                 return blocks;
             }
 
             var islands = _ground is not null && allSolid is null ? _ground.IslandsIn(startX, startZ, stepSize, size) : default;
             FillBlocks(field, blocks, size, startX, startY, startZ, stepSize, layered, water, highestWater, paved, islands);
+            Harden(blocks, size, startX, startZ, stepSize);
             if (!islands.IsEmpty && _skyCrystalId != 0) AddCrystals(blocks, size, startX, startY, startZ, stepSize, islands);
             return blocks;
         }
@@ -388,6 +401,20 @@ public class TerrainGenerator
         {
             // No clearing needed: every value is overwritten before the next read.
             ArrayPool<float>.Shared.Return(densityField);
+        }
+    }
+
+    // The rims of a planet are of hard rock all the way down, so that nobody digs through or under them without good tools.
+    // Caves and ores take only the rock they know and leave it alone.
+    private void Harden(ushort[] blocks, int size, int startX, int startZ, int step)
+    {
+        if (_hardRockId == 0 || _ground?.Relief.MayBeRim(startX, startZ, size * step) != true) return;
+        for (int x = 0; x < size; x++)
+        for (int z = 0; z < size; z++)
+        {
+            if (!_ground.Relief.IsRim(startX + x * step, startZ + z * step)) continue;
+            for (int i = x * size * size + z, end = i + size * size; i < end; i += size)
+                if (_rocks[blocks[i]]) blocks[i] = _hardRockId;
         }
     }
 
@@ -775,7 +802,8 @@ public class TerrainGenerator
         if (_waterId != 0 && _ground?.ShowsWater(worldX, worldZ, MathF.Min(step * 0.35f, 10)) == true) return _registry.Get(_waterId, BlockDefinitionLoader.Top);
         if (_pathId != 0 && step <= WidestPathStep && _ground?.OnPath(worldX, worldZ, step * 0.2f) == true) return _registry.Get(_pathId, BlockDefinitionLoader.Top);
         // Cliffs and overhangs show rock, slopes earth.
-        if (normalY < 0.55f) return _registry.Get(_surfaces[(int)biomes.At(x, z)]?.RockAt(y) ?? _stoneId, BlockDefinitionLoader.Front);
+        bool hard = _hardRockId != 0 && _ground?.Relief.IsRim(worldX, worldZ) == true;
+        if (normalY < 0.55f) return _registry.Get(hard ? _hardRockId : _surfaces[(int)biomes.At(x, z)]?.RockAt(y) ?? _stoneId, BlockDefinitionLoader.Front);
         var ground = biomes.GroundAt(x, z);
         Biome biome = ground.Biome;
         var surface = _surfaces[(int)biome];
@@ -788,7 +816,7 @@ public class TerrainGenerator
         else if (surface is not null) top = normalY < 0.8f ? ground.HasThinSoil ? BareRock(ground, y) : surface.RockAt(y) ?? surface.Under : surface.TopAt(_settings.Seed, x, z);
         else if (biome == Biome.Desert && _sandId != 0) top = _sandId;
         else top = normalY >= 0.8f ? _grassId : ground.HasThinSoil ? _stoneId : _dirtId;
-        return _registry.Get(top, BlockDefinitionLoader.Top);
+        return _registry.Get(hard && _rocks[top] ? _hardRockId : top, BlockDefinitionLoader.Top);
     }
 
     /// <summary>Samples the density grid (16 x 17 x 16, x fastest) of a chunk.</summary>

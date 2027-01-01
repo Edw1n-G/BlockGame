@@ -44,6 +44,6 @@ public sealed class PlanetSky : IGameFeature
         // Without clouds in the picture nobody would understand the white around a mountain top.
         if (!shown) sky = sky with { Cover = 0 };
         // The end of the terrain is known from the last picture on.
-        if (_renderer.ViewEnd > 0) _renderer.Haze = new(_haze.ViewFrom(place, sky, _renderer.ViewEnd), PlanetHaze.CloudAt(place.Y, sky), 0.65f * (weather?.RainAt(place, _clock.WeatherSeconds) ?? 0));
+        if (_renderer.ViewEnd > 0) _renderer.Haze = new(_haze.ViewFrom(place, sky, _renderer.ViewEnd), PlanetHaze.CloudAt(place.Y, sky), 0.65f * (weather?.RainAt(place, _clock.WeatherSeconds) ?? 0), _haze.GloomAt(place));
     }
 }

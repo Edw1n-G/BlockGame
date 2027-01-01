@@ -10,14 +10,14 @@ public static class PlanetFile
 {
     public const string FileName = "planet.bin";
     /// <summary>Raise it when the format or anything that shapes a planet changes; older files are then made anew.</summary>
-    public const int Version = 3;
+    public const int Version = 4;
     private const uint Mark = 0x4C504345; // "ECPL"
     private const int MostPlaces = 10_000, MostRoads = 10_000;
 
     // Steps per unit, and what is added before.
     private const float HeightSteps = 32, TemperatureSteps = 4, TemperatureShift = 32, RainSteps = 50, MagicSteps = 255, DischargeSteps = 16;
 
-    internal static void Write(Stream stream, PlanetGrid grid, int seed, PlanetFields fields, IReadOnlyList<PlanetPlace> places, IReadOnlyList<PlanetRoad> roads, int? start)
+    internal static void Write(Stream stream, PlanetGrid grid, int seed, PlanetFields fields, IReadOnlyList<PlanetPlace> places, IReadOnlyList<PlanetRoad> roads, int? start, IReadOnlyList<RimLine?> rims)
     {
         using (var head = new BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true))
         {
@@ -51,6 +51,11 @@ public static class PlanetFile
             foreach (int point in road.Points) writer.Write(point);
         }
         writer.Write(start ?? -1);
+        foreach (var rim in rims)
+        {
+            writer.Write(rim != null);
+            foreach (float blocks in rim?.Radii ?? []) writer.Write((ushort)blocks);
+        }
 
         // The difference to the point before is mostly small, which packs well. High and low bytes apart do so even better.
         void WriteShorts(Func<int, float> value)
@@ -123,7 +128,16 @@ public static class PlanetFile
             roads[i] = new PlanetRoad(trail, points);
         }
         int start = reader.ReadInt32();
-        return new PlanetAtlas(grid, seed, new PlanetFields(height, depth, temperature, rain, moisture, magic, discharge, down), places, roads, start < 0 ? null : Point(start));
+        float[]?[] rims = [Rim(RimShape.Start), Rim(RimShape.Far)];
+        return new PlanetAtlas(grid, seed, new PlanetFields(height, depth, temperature, rain, moisture, magic, discharge, down), places, roads, start < 0 ? null : Point(start), rims);
+
+        float[]? Rim(RimShape shape)
+        {
+            if (!reader.ReadBoolean()) return null;
+            var radii = new float[shape.Directions];
+            for (int i = 0; i < radii.Length; i++) radii[i] = reader.ReadUInt16() is var blocks && shape.Allows(blocks) ? blocks : throw new InvalidDataException("a rim too near or too far");
+            return radii;
+        }
 
         int Count(int most) => reader.ReadInt32() is var count && count >= 0 && count <= most ? count : throw new InvalidDataException("too many entries");
         int Point(int point) => point >= 0 && point < grid.Count ? point : throw new InvalidDataException("a point outside the planet");

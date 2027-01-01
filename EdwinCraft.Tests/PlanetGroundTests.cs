@@ -1,3 +1,5 @@
+using System.Numerics;
+using EdwinCraft.Core.Blocks;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Engine;
 using EdwinCraft.Core.Settings;
@@ -100,13 +102,15 @@ public sealed class PlanetGroundTests : IClassFixture<PlanetGroundTests.Planet>,
         return heights;
     }
 
-    // No cliff of a plateau, gorge or needle around; those have steps of any height.
+    // No rim and no cliff of a plateau, gorge or needle around; those have steps of any height.
     private bool IsPlain(int point)
     {
         var (x, z) = _atlas.Grid.Block(point);
         for (int dx = -32; dx <= 48; dx += 4)
         for (int dz = -32; dz <= 48; dz += 4)
-            if (Generator.IsCliff(x + dx, z + dz)) return false;
+            if (Generator.IsCliff(x + dx, z + dz) || _atlas.Relief.IsRim(x + dx, z + dz)
+                // Nor a ramp up to a plateau.
+                || Math.Abs(Generator.GroundAt(x + dx, z + dz) - Generator.GroundAt(x + dx + 8, z + dz)) > 3 || Math.Abs(Generator.GroundAt(x + dx, z + dz) - Generator.GroundAt(x + dx, z + dz + 8)) > 3) return false;
         return true;
     }
 
@@ -130,10 +134,30 @@ public sealed class PlanetGroundTests : IClassFixture<PlanetGroundTests.Planet>,
                         steps++;
                         if (MathF.Abs(from - to) > 0.5f) full++;
                     }
-            Assert.InRange(full, 0, steps / 20);
+            Assert.True(full <= steps / 20, $"{x} {z}: {full} of {steps}, rims {string.Join(' ', _atlas.Relief.Rims.Select(r => r.Line.Across(x, z)))}");
             climbed += steps;
         }
         Assert.True(climbed > 500);
+    }
+
+    [Fact]
+    public void ARimIsHardRockAllTheWayDown()
+    {
+        ushort hard = _session.BlockRegistry.RequireRoleBlock(BlockRoles.HardRock), stone = _session.BlockRegistry.RequireRoleBlock(BlockRoles.Stone);
+        foreach (var rim in _atlas.Relief.Rims)
+            for (int d = 0; d < 16; d++)
+            {
+                float angle = d * MathF.Tau / 16;
+                var at = rim.Line.Middle + rim.Line.Radius(angle, out _) * new Vector2(MathF.Cos(angle), MathF.Sin(angle));
+                int x = WorldWrap.Block((int)at.X), z = WorldWrap.Block((int)at.Y);
+                if (!_atlas.Relief.IsRim(x, z) || _atlas.Relief.At(x, z, _atlas.Height(x, z)).HasArch) continue;
+                int top = Generator.GroundAt(x, z);
+                // Also where caves, ores and far chunks would come.
+                for (int y = top - 8; y > -120; y -= 16)
+                    Assert.True(hard == Generator.GenerateChunk(ChunkData.WorldToChunkCoord(x, y, z)).GetBlock(x & 15, y & 15, z & 15), $"{x} {y} {z} top {top} {_atlas.Relief.At(x, z, _atlas.Height(x, z))}");
+                var chunk = Generator.GenerateChunk(ChunkData.WorldToChunkCoord(x, top - 20, z));
+                Assert.DoesNotContain(stone, Enumerable.Range(0, 16).Where(i => _atlas.Relief.IsRim((x & -16) + i, z)).Select(i => chunk.GetBlock(i, top - 20 & 15, z & 15)));
+            }
     }
 
     [Fact]

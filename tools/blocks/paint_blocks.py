@@ -378,6 +378,21 @@ def tundra_grass_side(rng):
     return on_dirt(rng, tundra_grass(np.random.default_rng(6)))
 
 
+def dusk_grass(rng):
+    """Dark, cold turf of the far lands, with black moss and a few pale blades."""
+    img = surface(rng, (52, 68, 62), 0.2)
+    for _ in range(46):
+        y, x = rng.integers(SIZE), rng.integers(SIZE)
+        spot = ((30, 40, 44), (66, 88, 78), (104, 112, 118))[rng.choice(3, p=(0.45, 0.4, 0.15))]
+        for dy, dx in ((0, 0), (1, 0), (0, 1)):
+            img[(y + dy) % SIZE, (x + dx) % SIZE] = np.array(spot, float) * rng.uniform(0.88, 1.1)
+    return img
+
+
+def dusk_grass_side(rng):
+    return on_dirt(rng, dusk_grass(np.random.default_rng(7)))
+
+
 def fallen_leaves(rng):
     return litter(rng, (122, 112, 58), ((206, 104, 38), (222, 152, 50), (174, 58, 36), (150, 92, 44)), 110)
 
@@ -580,7 +595,7 @@ def lost_block(rng):
 PICTURES = [lost_block, workbench_side, workbench_top, furnace_side, furnace_side_lit, furnace_top, apple_side, apple_top, berries_side, berries_top, stone_bricks, polished_stone, bricks, snow_bricks, sandstone_side, sandstone_top, charred_planks, plaster,
             roof_tiles, thatch, iron_lamp, iron_grate, path, cobblestone, awning, door_top, door_bottom, door,
             dripstone, violet_crystal, teal_crystal, ice, moss, mossy_stone_bricks, mushroom_stem, glowing_mushroom,
-            dry_grass, dry_grass_side, tundra_grass, tundra_grass_side, fallen_leaves, fallen_leaves_side, petals, petals_side, mud,
+            dry_grass, dry_grass_side, tundra_grass, tundra_grass_side, dusk_grass, dusk_grass_side, fallen_leaves, fallen_leaves_side, petals, petals_side, mud,
             red_sand, red_rock, orange_rock, pale_rock, brown_rock, hard_rock]
 
 

@@ -61,7 +61,7 @@ public sealed class ContentSet
     private const string RemovedPath = "";
 
     // Kinds whose files have no namespace in the game: a later file of the same name replaces an earlier one.
-    private static readonly HashSet<string> SharedNames = ["Biomes", "Caverns", "Characters", "Music", "Sounds", "Structures", "Trees"];
+    private static readonly HashSet<string> SharedNames = ["Biomes", "Caverns", "Characters", "Labyrinths", "Music", "Sounds", "Structures", "Trees"];
     private static readonly HashSet<string> ClientKinds = ["Keys", "Materials", "Music", "Sounds", "Text", "Textures", "Ui"], ServerKinds = ["Characters", "Smelting"];
     private static readonly HashSet<string> LookFields = ["name", "properties/scroll", "properties/wobble", "properties/smoothness", "properties/metal", "properties/tint", "properties/sound", "properties/hum"];
 

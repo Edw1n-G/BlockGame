@@ -1,0 +1,31 @@
+// A dungeon of the far lands: deep, dark and winding, with the best finds. Format: Documentation.md ("Labyrinths").
+{
+  "place": "farLands",
+  "count": 8,
+  "columns": 5,
+  "rows": 5,
+  "levels": 3,
+  "depth": 130,
+  "climbs": 1.5,
+  "loops": 0.06,
+  "drops": 0.2,
+  "floor": "core:mud",
+  "floorShare": 0.3,
+  "wall": "core:stone_bricks",
+  "wallShare": 0.3,
+  "light": "core:violet_crystal",
+  "lights": 0.5,
+  "mark": "core:stone_bricks",
+  "chests": 0.4,
+  "growths": [
+    { "kind": "spike", "block": "core:teal_crystal", "chance": 0.012, "minLength": 1, "maxLength": 4, "ceiling": true },
+    { "kind": "spike", "block": "core:dripstone", "chance": 0.04, "minLength": 2, "maxLength": 6, "ceiling": true }
+  ],
+  "loot": [
+    { "block": "core:diamond", "count": 4, "chance": 0.8 },
+    { "block": "core:iron_ingot", "count": 14, "chance": 0.9 },
+    { "block": "core:honey_cake", "count": 3, "chance": 0.5 },
+    { "block": "core:diamond_pickaxe", "count": 1, "chance": 0.2 },
+    { "block": "core:lantern", "count": 4, "chance": 0.5 }
+  ]
+}

@@ -1,0 +1,30 @@
+// A dungeon of the middle lands on two levels. Format: Documentation.md ("Labyrinths").
+{
+  "place": "middleLands",
+  "count": 10,
+  "columns": 4,
+  "rows": 4,
+  "levels": 2,
+  "depth": 60,
+  "loops": 0.1,
+  "drops": 0.15,
+  "floor": "core:cobblestone",
+  "floorShare": 0.5,
+  "wall": "core:mossy_stone_bricks",
+  "wallShare": 0.6,
+  "light": "core:iron_lamp",
+  "lights": 0.6,
+  "mark": "core:stone_bricks",
+  "chests": 0.35,
+  "growths": [
+    { "kind": "spike", "block": "core:dripstone", "chance": 0.015, "minLength": 1, "maxLength": 4, "ceiling": true }
+  ],
+  "loot": [
+    { "block": "core:iron_ingot", "count": 8, "chance": 0.9 },
+    { "block": "core:coal_ore", "count": 14, "chance": 0.7 },
+    { "block": "core:bread", "count": 5, "chance": 0.7 },
+    { "block": "core:lantern", "count": 3, "chance": 0.5 },
+    { "block": "core:iron_pickaxe", "count": 1, "chance": 0.3 },
+    { "block": "core:diamond", "count": 1, "chance": 0.15 }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "name": "Dusk Grass",
+  "tags": [
+    "tag:block",
+    "tag:loose",
+    "tag:mineable_shovel",
+    "tag:dirt",
+    "tag:not_on_starting_hotbar", "tag:natural_ground"
+  ],
+  "properties": {
+    "hardness": 0.5,
+    "isSolid": true,
+    "isTransparent": false,
+    "lightEmission": 0,
+    "slab": "Dusk Grass Slab",
+    "blades": [0.3, 0.9],
+    "bladeStyle": { "lean": 0.7, "clumps": 0.8, "tip": [1.0, 1.15, 1.25], "flowers": 0.02, "flowerColors": [[0.62, 0.5, 0.85], [0.55, 0.75, 0.9]] },
+    "sound": "dirt"
+  },
+  "textures": {
+    "top": "core:dusk_grass",
+    "bottom": "core:dirt",
+    "sides": "core:dusk_grass_side"
+  }
+}

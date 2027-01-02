@@ -23,7 +23,9 @@ public class BiomeTests
             counts[biome] = counts.GetValueOrDefault(biome) + 1;
         }
         string shares = string.Join(", ", counts.OrderBy(p => p.Key).Select(p => $"{p.Key} {100.0 * p.Value / total:F1}%"));
-        foreach (Biome biome in Enum.GetValues<Biome>())
+        // Gloom lies only in the far lands of a planet.
+        Assert.DoesNotContain(Biome.Gloom, counts.Keys);
+        foreach (Biome biome in Enum.GetValues<Biome>().Where(b => b != Biome.Gloom))
             Assert.True(100.0 * counts.GetValueOrDefault(biome) / total is >= 2 and <= 25, shares);
     }
 
@@ -148,7 +150,7 @@ public class BiomeFileTests
         foreach (var biome in Enum.GetValues<Biome>())
         {
             Assert.Equal(Added.Contains(biome), surfaces[(int)biome] != null);
-            if (Added.Contains(biome)) Assert.Contains(species, s => s.DensityIn(biome) > 0);
+            if (Added.Contains(biome)) Assert.Contains(species, s => s.DensityIn(biome) > 0 || s.Habitat?.Land == biome);
         }
         Assert.Contains("only", Assert.Throws<InvalidDataException>(() => BiomeSurfaceDefinition.Parse("desert", "{}")).Message);
         Assert.Contains("layer", Assert.Throws<InvalidDataException>(() => BiomeSurfaceDefinition.Parse("swamp", """{ "layers": [{ "height": 3 }] }""")).Message);

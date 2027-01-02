@@ -45,6 +45,42 @@ public sealed class PlanetWaterTests : IClassFixture<PlanetClimateTests.Planet>,
     private int[] Lakes => Some(_atlas.IsLake, 8);
 
     [Fact]
+    public void CavesAreDryDownToASeaUnderThePlanet_AndNoSeaRunsIntoThem()
+    {
+        long dry = 0, wet = 0;
+        int[] coasts = Some(p => _atlas.IsBroad(p) != _atlas.IsBroad(_atlas.Grid.Next(p, 0)), 12);
+        foreach (int point in coasts.Concat(Some(p => _atlas.IsSea(p) && _atlas.HeightAt(p) < -12, 4)))
+        {
+            var (px, pz) = _atlas.Grid.Block(point);
+            const int bottom = -144, height = 208;
+            var blocks = new ushort[16, height, 16];
+            for (int cy = 0; cy < height / 16; cy++)
+            {
+                var chunk = Generator.GenerateChunk(ChunkData.WorldToChunkCoord(px, bottom + 16 * cy, pz));
+                for (int x = 0; x < 16; x++) for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) blocks[x, cy * 16 + y, z] = chunk.GetBlock(x, y, z);
+            }
+            for (int x = 1; x < 15; x++) for (int z = 1; z < 15; z++)
+            {
+                bool under = false;
+                for (int y = height - 2; y > 0; y--)
+                {
+                    ushort block = blocks[x, y, z];
+                    under |= block != 0 && block != _water;
+                    if (!under) continue;
+                    if (block == _water && bottom + y < PlanetGround.UndergroundSea) wet++;
+                    if (bottom + y is >= PlanetGround.UndergroundSeaBed and < PlanetGround.UndergroundSeaBottom) Assert.True(block != 0 && block != _water);
+                    if (block != 0) continue;
+                    dry++;
+                    Assert.True(bottom + y is >= PlanetGround.UndergroundSea or < PlanetGround.UndergroundSeaBed);
+                    foreach (var (sx, sy, sz) in new[] { (x - 1, y, z), (x + 1, y, z), (x, y, z - 1), (x, y, z + 1), (x, y + 1, z) })
+                        Assert.NotEqual(_water, blocks[sx, sy, sz]);
+                }
+            }
+        }
+        Assert.True(dry > 5000 && wet > 5000, $"{dry} {wet}");
+    }
+
+    [Fact]
     public void WaterStandsInItsBedAndNeverBesideOpenAir()
     {
         const int size = 48;
@@ -82,7 +118,7 @@ public sealed class PlanetWaterTests : IClassFixture<PlanetClimateTests.Planet>,
     public void TheCurrentCarriesDownstreamAndNeverUphill()
     {
         int moved = 0;
-        foreach (int point in Rivers.Concat(Lakes))
+        foreach (int point in Rivers.Concat(Some(p => _atlas.IsLake(p) && !_atlas.IsEnd(p), 8)))
         {
             var (x, z) = _atlas.Grid.Block(point);
             var at = new Vector2(x, z);

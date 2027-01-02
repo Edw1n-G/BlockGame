@@ -11,6 +11,7 @@
   "grass": { "asset": "Grass004", "part": 0.25, "depth": 2, "contrast": 0.07, "keep": 0, "smooth": 0 },
   "dry_grass": { "asset": "Grass004", "part": 0.25, "depth": 2, "contrast": 0.07, "keep": 0, "smooth": 0 },
   "tundra_grass": { "asset": "Ground037", "part": 0.4, "depth": 1.5, "contrast": 0.07, "smooth": 0 },
+  "dusk_grass": { "asset": "Ground037", "part": 0.4, "depth": 1.5, "contrast": 0.07, "smooth": 0 },
   "moss": { "asset": "Moss002", "part": 0.4, "depth": 1.5, "contrast": 0.06, "keep": 0, "smooth": 0 },
   "petals": { "asset": "Grass004", "part": 0.25, "layout": "flat", "contrast": 0.05, "smooth": 0 },
   "fallen_leaves": { "asset": "ScatteredLeaves001", "part": 0.25, "depth": 2, "contrast": 0.13, "keep": 0.5, "smooth": 0 },
@@ -62,6 +63,7 @@
   "dirt-grass": { "over": ["dirt", "grass"], "rows": 12 },
   "dry_grass_side": { "over": ["dirt", "dry_grass"], "rows": 12 },
   "tundra_grass_side": { "over": ["dirt", "tundra_grass"], "rows": 12 },
+  "dusk_grass_side": { "over": ["dirt", "dusk_grass"], "rows": 12 },
   "petals_side": { "over": ["dirt", "petals"], "rows": 12 },
   "fallen_leaves_side": { "over": ["dirt", "fallen_leaves"], "rows": 12 }
 }

@@ -61,7 +61,7 @@ internal sealed class CavernVoxels
             if (cell == Leave) continue;
             ref ushort block = ref blocks[ChunkData.ToIndex(x - cx, y - cy, z - cz)];
             if (cell != Closed) block = cell;
-            else if (y < TerrainGenerator.SeaLevel && !isSolid(block)) block = stone;
+            else if (y < _site.ClosedBelow && !isSolid(block)) block = stone;
         }
     }
 

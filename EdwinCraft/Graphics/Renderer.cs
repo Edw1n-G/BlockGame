@@ -62,6 +62,10 @@ public class Renderer : IDisposable
     public float ViewEnd { get; private set; }
     /// <summary>How much full rain darkens sky and light.</summary>
     public const float RainDarkening = 0.35f;
+    // What is lost of the daylight, of the sky and of the direct sun in the far lands of a planet.
+    private const float GloomDarkening = 0.3f, GloomSky = 0.5f, GloomSun = 0.7f;
+    // The sky there is left with this colour.
+    private static readonly System.Numerics.Vector3 GloomTint = new(0.8f, 0.9f, 1.15f);
     /// <summary>Light of a lightning flash in [0, 1]; brightens the sky and the terrain light.</summary>
     public float Lightning { get; set; }
     private static readonly System.Numerics.Vector3 LightningSky = new(0.72f, 0.77f, 0.95f);
@@ -267,10 +271,10 @@ public class Renderer : IDisposable
         float time = TimeOfDay ?? 0.5f;
         var zenith = System.Numerics.Vector3.Lerp(DayCycle.ZenithColor(time) * (1 - RainDarkening * Math.Clamp(RainIntensity, 0, 1)), LightningSky, 0.5f * Lightning);
         // Inside a cloud the sky above is as white as the land.
-        if (Haze is { } haze) zenith = System.Numerics.Vector3.Lerp(Grayed(zenith, haze.Gray), _activeShader.FogColor, haze.InCloud);
+        if (Haze is { } haze) zenith = System.Numerics.Vector3.Lerp(Gloomy(Grayed(zenith, haze.Gray), haze.Gloom), _activeShader.FogColor, haze.InCloud);
         // Seen from inside a fluid nothing mirrors the sky.
         _light.Shine = settings.Shine && !CameraInWater && !CameraInLava;
-        _light.SunShine = SceneLight.SunShineAt(time, RainIntensity);
+        _light.SunShine = SceneLight.SunShineAt(time, RainIntensity) * (1 - GloomSun * (Haze?.Gloom ?? 0));
         _light.SunDirection = DayCycle.SunDirection(time);
         _light.SkyZenith = zenith;
         if (settings.SkyGradient && _sky != null && !CameraInWater && !CameraInLava)
@@ -453,6 +457,9 @@ public class Renderer : IDisposable
     private static System.Numerics.Vector3 Grayed(System.Numerics.Vector3 color, float part) =>
         System.Numerics.Vector3.Lerp(color, new(0.3f * color.X + 0.5f * color.Y + 0.2f * color.Z), part);
 
+    private static System.Numerics.Vector3 Gloomy(System.Numerics.Vector3 sky, float gloom) =>
+        gloom <= 0 ? sky : System.Numerics.Vector3.Lerp(sky, Grayed(sky, 0.7f) * GloomTint * (1 - GloomSky), gloom);
+
     public void Clear()
     {
         var sky = TimeOfDay is { } time ? DayCycle.SkyColor(time) : DayCycle.DaySky;
@@ -460,9 +467,9 @@ public class Renderer : IDisposable
         if (CameraInWater) sky = UnderwaterColor * daylight;
         float overcast = CameraInLava ? 1 : 1 - RainDarkening * Math.Clamp(RainIntensity, 0, 1);
         if (CameraInLava) sky = InLavaColor;
-        else if (!CameraInWater && Haze is { } haze) sky = System.Numerics.Vector3.Lerp(Grayed(sky, haze.Gray), new(0.86f * daylight), haze.InCloud);
+        else if (!CameraInWater && Haze is { } haze) sky = System.Numerics.Vector3.Lerp(Gloomy(Grayed(sky, haze.Gray), haze.Gloom), new(0.86f * daylight), haze.InCloud);
         sky *= overcast;
-        daylight *= overcast;
+        daylight *= overcast * (CameraInLava ? 1 : 1 - GloomDarkening * (Haze?.Gloom ?? 0));
         if (Lightning > 0 && !CameraInLava && !CameraInWater)
         {
             sky = System.Numerics.Vector3.Lerp(sky, LightningSky, 0.6f * Lightning);

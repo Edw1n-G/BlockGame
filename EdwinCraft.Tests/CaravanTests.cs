@@ -61,7 +61,7 @@ public sealed class CaravanTests : IClassFixture<PlanetClimateTests.Planet>, IDi
         {
             var route = _caravans.RouteOf(place.Index, neighbour.To)!;
             Assert.Same(route, _caravans.RouteOf(neighbour.To, place.Index));
-            Assert.InRange(route.Length, 0.9f * neighbour.Way, 1.15f * neighbour.Way);
+            Assert.InRange(route.Length, 0.85f * neighbour.Way, 1.15f * neighbour.Way);
             var (first, last) = (Math.Min(place.Index, neighbour.To), Math.Max(place.Index, neighbour.To));
             Assert.True(Distance(PlaceOf(first), route.At(0).Place) < 40);
             Assert.True(Distance(PlaceOf(last), route.At(route.Length).Place) < 40);

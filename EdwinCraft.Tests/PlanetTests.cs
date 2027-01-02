@@ -18,13 +18,34 @@ public sealed class PlanetTests(PlanetTests.Planets planets) : IClassFixture<Pla
     private static IEnumerable<int> Points(PlanetAtlas atlas) => Enumerable.Range(0, atlas.Grid.Count);
 
     [Theory, InlineData(1), InlineData(7)]
-    public void AQuarterIsSea_AndThereAreHighMountains(int seed)
+    public void AnOceanRemains_AndThereAreHighMountains(int seed)
     {
         var atlas = planets.BySeed[seed];
-        Assert.InRange(Points(atlas).Count(atlas.IsSea) / (float)atlas.Grid.Count, 0.24f, 0.26f);
+        // With the part of it that stands higher in the middle lands.
+        Assert.InRange(Points(atlas).Count(atlas.IsEnd) / (float)atlas.Grid.Count, 0.1f, 0.26f);
+        Assert.Contains(Points(atlas), atlas.IsSea);
         // The full grid resolves the peaks, which end 60 to 150 blocks higher, above PlanetAtlas.CloudHeight.
-        Assert.InRange(Points(atlas).Max(atlas.HeightAt), 200, 500);
-        Assert.All(Points(atlas), p => Assert.Equal(atlas.IsSea(p), atlas.HeightAt(p) < 0));
+        Assert.InRange(Points(atlas).Max(atlas.HeightAt), 200, 560);
+        // The bottom of a higher sea may lie below the ocean.
+        Assert.All(Points(atlas), p => Assert.True(atlas.HeightAt(p) < 0 ? atlas.IsSea(p) || atlas.IsLake(p) : !atlas.IsSea(p)));
+    }
+
+    // 10 has an ocean with straits, the others only one basin.
+    [Theory, InlineData(1), InlineData(7), InlineData(10)]
+    public void HigherSeasStandAtHeightsOfTheirOwn_AndRunOver(int seed)
+    {
+        var atlas = planets.BySeed.TryGetValue(seed, out var known) ? known : new PlanetBuilder(seed, Size).Build();
+        var high = Points(atlas).Where(p => atlas.IsBroad(p) && !atlas.IsSea(p)).ToArray();
+        Assert.True(high.Select(p => MathF.Round(atlas.LevelAt(p) / 6)).Distinct().Count() >= 3);
+        Assert.InRange(high.Union(Points(atlas).Where(atlas.IsEnd)).Count() / (float)atlas.Grid.Count, 0.15f, 0.33f);
+        Assert.All(high, p =>
+        {
+            Assert.InRange(atlas.LevelAt(p), 1, 90 + PlanetAtlas.MiddleLift);
+            int at = p;
+            while (atlas.IsLake(at) && !atlas.IsEnd(at)) at = atlas.Downstream(at);
+            // A rim may stand in between.
+            Assert.True(atlas.IsEnd(at) || atlas.IsLifted(at) != atlas.IsLifted(p) || atlas.LevelAt(at) <= atlas.LevelAt(p) + 0.1f);
+        });
     }
 
     // 23, 27, 32 and 37 once had a third of their land as desert; each of the seeds had several seas.
@@ -58,7 +79,7 @@ public sealed class PlanetTests(PlanetTests.Planets planets) : IClassFixture<Pla
 
         Assert.True(atlas.MoistureAt(atlas.Start!.Value) < PlanetClimate.SwampMoisture);
 
-        // Every city and town can be reached by road from the first, unless water or more than 6,000 blocks lie between.
+        // Every city and town can be reached by road from the first, unless water, a rim or more than 6,000 blocks lie between.
         var beside = atlas.Roads.SelectMany(r => r.Points.Zip(r.Points.Skip(1))).SelectMany(p => new[] { p, (p.Second, p.First) }).ToLookup(p => p.Item1, p => p.Item2);
         var towns = atlas.Places.Where(p => p.Kind is PlaceKind.City or PlaceKind.Town).Select(p => p.Point).ToArray();
         int Reached(int start, Func<int, IEnumerable<int>> next)
@@ -69,8 +90,10 @@ public sealed class PlanetTests(PlanetTests.Planets planets) : IClassFixture<Pla
             return towns.Count(seen.Contains);
         }
         int byRoad = towns.Max(t => Reached(t, p => beside[p]));
-        int onFoot = towns.Max(t => Reached(t, p => Enumerable.Range(0, 8).Select(d => atlas.Grid.Next(p, d)).Where(n => !atlas.IsSea(n) && !atlas.IsLake(n))));
+        int onFoot = towns.Max(t => Reached(t, p => Enumerable.Range(0, 8).Select(d => atlas.Grid.Next(p, d)).Where(n => !atlas.IsSea(n) && !atlas.IsLake(n) && !IsClosed(n))));
         Assert.Equal(onFoot, byRoad);
+
+        bool IsClosed(int p) => atlas.Grid.Block(p) is var (x, z) && (atlas.StartRim?.Closes(x, z) == true || atlas.FarRim?.Closes(x, z) == true);
     }
 
     [Theory, InlineData(1), InlineData(7)]
@@ -83,7 +106,7 @@ public sealed class PlanetTests(PlanetTests.Planets planets) : IClassFixture<Pla
         foreach (int from in water)
         {
             int at = from, steps = 0;
-            for (; !atlas.IsSea(at); at = atlas.Downstream(at)) Assert.True(steps++ < atlas.Grid.Count, "the water runs in a circle");
+            for (; !atlas.IsEnd(at); at = atlas.Downstream(at)) Assert.True(steps++ < atlas.Grid.Count, "the water runs in a circle");
         }
     }
 
@@ -91,7 +114,7 @@ public sealed class PlanetTests(PlanetTests.Planets planets) : IClassFixture<Pla
     public void WaterMovesTheWayItRuns(int seed)
     {
         var atlas = planets.BySeed[seed];
-        var water = Points(atlas).Where(p => atlas.IsLake(p) || atlas.IsRiver(p)).ToArray();
+        var water = Points(atlas).Where(p => !atlas.IsEnd(p) && (atlas.IsLake(p) || atlas.IsRiver(p))).ToArray();
         Assert.All(water, p => Assert.InRange(atlas.Flow(p).Length(), 0, 3.001f));
         int along = water.Count(p =>
         {
@@ -99,7 +122,7 @@ public sealed class PlanetTests(PlanetTests.Planets planets) : IClassFixture<Pla
             return System.Numerics.Vector2.Dot(atlas.Flow(p), new(x, z)) > 0;
         });
         Assert.True(along > 0.9 * water.Length, $"{along} of {water.Length}");
-        Assert.All(Points(atlas).Where(atlas.IsSea), p => Assert.Equal(default, atlas.Flow(p)));
+        Assert.All(Points(atlas).Where(atlas.IsEnd), p => Assert.Equal(default, atlas.Flow(p)));
     }
 
     [Theory, InlineData(1), InlineData(7)]
@@ -170,6 +193,9 @@ public sealed class PlanetTests(PlanetTests.Planets planets) : IClassFixture<Pla
             (read.HeightAt(p), read.LevelAt(p), read.MoistureAt(p), read.Discharge(p), read.Downstream(p))));
         Assert.Equal(built.Places, read.Places);
         Assert.Equal(built.Start, read.Start);
+        Assert.Equal(built.StartRim!.Radii, read.StartRim!.Radii);
+        Assert.Equal(built.FarRim!.Radii, read.FarRim!.Radii);
+        Assert.Equal(built.FarRim.Gates, read.FarRim.Gates);
     }
 
     [Fact]

@@ -38,6 +38,8 @@ public sealed class PlanetClimate
     private const float SwampWarmth = 6, SwampSlope = 0.1f;
     /// <summary>With at least this chance of a tree per 8×8 blocks a place is a forest.</summary>
     public const float ForestTrees = 0.25f;
+    // Bare even where snow lies.
+    private const float CliffSlope = 1.5f;
     // How often red and yellow deserts change around the planet.
     private const int RedCells = 14;
 
@@ -67,7 +69,7 @@ public sealed class PlanetClimate
 
     /// <summary>What a column is like for animals.</summary>
     public LocalValues ValuesAt(int x, int z) => new(_atlas.Temperature(x, z), _atlas.Moisture(x, z),
-        _atlas.SlopeAt(_atlas.Grid.PointAt(x, z)), _atlas.Magic(x, z), _trees.TotalAt(_atlas.Grid.PointAt(x, z)));
+        _atlas.SlopeAt(_atlas.Grid.PointAt(x, z)), _atlas.Magic(x, z), _trees.TotalAt(_atlas.Grid.PointAt(x, z)), _atlas.Relief.GloomAt(x, z));
 
     /// <summary>The biome that follows from the weather alone, without what grows there; forests come out as meadows.</summary>
     internal static Biome Classify(float temperature, float moisture, float slope, bool red)
@@ -123,7 +125,9 @@ public sealed class PlanetClimate
             var here = ValuesAt(x, z);
             float stray = Stray(x, z);
             var biome = Named(MathF.Max(here.X + stray * StrayWarmth, SnowBelow), here.Z + stray * StrayMoisture, here.W, x + stray * StrayBlocks, z - stray * StrayBlocks);
-            return new GroundCover(biome, LineOf(here.Y + stray * StrayWarmth), here.W + stray * StraySlope, IsShore(x, z, stray));
+            // Cliffs are too narrow for the map to know their slope.
+            float slope = climate._atlas.Relief.IsBare(x, z) ? MathF.Max(here.W, CliffSlope) : here.W + stray * StraySlope;
+            return new GroundCover(biome, LineOf(here.Y + stray * StrayWarmth), slope, IsShore(x, z, stray));
         }
 
         public bool IsShoreAt(int x, int z)
@@ -151,7 +155,10 @@ public sealed class PlanetClimate
             var atlas = climate._atlas;
             bool red = temperature > DesertWarmth && moisture < DesertMoisture && IsRed(atlas, x, z);
             var biome = Classify(temperature, moisture, slope, red);
-            if (biome is not (Biome.Meadow or Biome.Plains)) return biome;
+            // Deserts, ice and swamps stay what they are, only darker.
+            if (biome is not (Biome.Meadow or Biome.Plains or Biome.Savanna or Biome.Jungle)) return biome;
+            if (atlas.Relief.GloomAt(x, z) > 0.5f) return Biome.Gloom;
+            if (biome is Biome.Savanna or Biome.Jungle) return biome;
             int point = atlas.Grid.PointAt(x, z);
             return climate._trees.LandAt(point) ?? (climate._trees.TotalAt(point) >= ForestTrees ? Biome.Forest : biome);
         }

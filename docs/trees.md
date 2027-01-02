@@ -49,6 +49,8 @@ A world with a planet (Documentation.md 10.4) has no fixed biomes. There a speci
 | `giantForest` | chance per cell in the giant forests of the planet (Documentation.md 10.2), in every climate; so far only the kapok |
 | `slope` | steepest ground, in blocks up per block (default 0.6) |
 | `land` | biome whose name and ground a place gets where this species leads (`autumn`, `blossom`) |
+| `gloom` | share of `density` that is left in the dark far lands of a planet (default 0.25) |
+| `onlyInGloom` | true: grows nowhere else |
 
 Every range can be left out. Without `habitat` the species grows by `biomes` on planets, too.
 

@@ -33,7 +33,9 @@ public enum Biome : byte
     /// <summary>Meadow with trees in blossom.</summary>
     Blossom,
     /// <summary>Cold, open land around the snow: pale grass, patches of snow, single small trees.</summary>
-    Tundra
+    Tundra,
+    /// <summary>The far lands of a planet: dusky grass under dark and dead trees. Only there, whatever the climate.</summary>
+    Gloom
 }
 
 /// <summary>
@@ -42,7 +44,7 @@ public enum Biome : byte
 /// </summary>
 public struct BiomeMix
 {
-    [InlineArray(12)]
+    [InlineArray(13)]
     private struct Shares { private float _first; }
 
     private Shares _shares;
@@ -130,7 +132,7 @@ public static class Biomes
     {
         Biome.Savanna => Biome.Plains,
         Biome.Badlands => Biome.Desert,
-        Biome.Jungle or Biome.Swamp or Biome.Autumn => Biome.Forest,
+        Biome.Jungle or Biome.Swamp or Biome.Autumn or Biome.Gloom => Biome.Forest,
         Biome.Blossom => Biome.Meadow,
         Biome.Tundra => Biome.Snowy,
         _ => biome

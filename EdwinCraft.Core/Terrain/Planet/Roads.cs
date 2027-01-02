@@ -3,7 +3,8 @@ namespace EdwinCraft.Core.Terrain.Planet;
 /// <summary>
 /// Roads between cities and towns, and trails that lead over the mountains past an outpost, wherever people live near them.
 /// </summary>
-internal sealed class Roads(PlanetSurface surface)
+/// <param name="closed">Points no road may cross: a rim.</param>
+internal sealed class Roads(PlanetSurface surface, bool[] closed)
 {
     private const float LongestRoad = 3200, LongestLink = 6000;
     /// <summary>Mountains are ground this high that also stands out above what is around it.</summary>
@@ -51,21 +52,21 @@ internal sealed class Roads(PlanetSurface surface)
         }
     }
 
-    // Which land each point belongs to, from 1: what one can reach without crossing a sea or lake.
+    // Which land each point belongs to, from 1: what one can reach without crossing a sea, a lake or a rim.
     private int[] Lands()
     {
         var land = new int[_grid.Count];
         var front = new Queue<int>();
         for (int start = 0, lands = 0; start < land.Length; start++)
         {
-            if (land[start] != 0 || surface.Sea[start] || surface.IsLake(start)) continue;
+            if (land[start] != 0 || IsClosed(start)) continue;
             land[start] = ++lands;
             front.Enqueue(start);
             while (front.TryDequeue(out int point))
                 for (int d = 0; d < 8; d++)
                 {
                     int next = _grid.Next(point, d);
-                    if (land[next] != 0 || surface.Sea[next] || surface.IsLake(next)) continue;
+                    if (land[next] != 0 || IsClosed(next)) continue;
                     land[next] = land[start];
                     front.Enqueue(next);
                 }
@@ -74,10 +75,12 @@ internal sealed class Roads(PlanetSurface surface)
     }
 
     /// <summary>A narrow path from every village to the nearest road, town or joined village, if one is near.</summary>
-    public List<PlanetRoad> JoinVillages(IReadOnlyList<PlanetPlace> places, IReadOnlyList<PlanetRoad> roads, CancellationToken cancel)
+    public List<PlanetRoad> JoinVillages(IReadOnlyList<PlanetPlace> places, IReadOnlyList<PlanetRoad> roads, int? start, CancellationToken cancel)
     {
         // Only what hangs together counts, so that no two villages have a path to each other alone.
         var known = roads.SelectMany(road => road.Points).Concat(places.Where(p => p.Kind != PlaceKind.Village).Select(p => p.Point)).ToHashSet();
+        // The start land often has no town; then its villages meet at the one where players start.
+        if (start is { } middle) known.Add(middle);
         if (known.Count == 0) return [];
         var goals = new bool[_grid.Count];
         foreach (int point in known) goals[point] = true;
@@ -97,18 +100,19 @@ internal sealed class Roads(PlanetSurface surface)
         return paths;
     }
 
+    private bool IsClosed(int point) => closed[point] || surface.Sea[point] || surface.IsLake(point);
     private int Next(int point, int direction) => _grid.Next(point, direction);
 
     private float RoadCost(int point, int direction, int next, bool[] built)
     {
-        if (surface.Sea[next] || surface.IsLake(next)) return float.PositiveInfinity;
+        if (IsClosed(next)) return float.PositiveInfinity;
         float slope = MathF.Abs(surface.Height[next] - surface.Height[point]) / _grid.Step(direction);
         return _grid.Step(direction) * (1 + 3 * slope + 60 * slope * slope) * (built[next] ? 0.35f : 1) + (surface.IsRiver(next) && !built[next] ? 90 : 0);
     }
 
     private float TrailCost(int point, int direction, int next)
     {
-        if (surface.Sea[next] || surface.IsLake(next)) return float.PositiveInfinity;
+        if (IsClosed(next)) return float.PositiveInfinity;
         float slope = MathF.Abs(surface.Height[next] - surface.Height[point]) / _grid.Step(direction);
         return _grid.Step(direction) * (1 + 2 * slope + 30 * slope * slope) + (surface.IsRiver(next) ? 60 : 0);
     }
@@ -156,7 +160,7 @@ internal sealed class Roads(PlanetSurface surface)
         _grid.ForEach(p =>
         {
             float height = surface.Height[p];
-            if (surface.Sea[p] || height < MountainHeight || surface.IsLake(p)) return;
+            if (IsClosed(p) || height < MountainHeight) return;
             float around = 0;
             for (int d = 0; d < 8; d++)
                 around += MathF.Max(0, surface.Height[_grid.Offset(p, Around[d].X * away, Around[d].Z * away)]) / 8;

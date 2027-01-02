@@ -19,7 +19,14 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
 
     /// <summary>Nobody digs deeper: below lies the mantle.</summary>
     public const int Mantle = -384;
-    /// <summary>Nobody builds higher. Peaks end near y 420; the space between is for clouds and floating islands.</summary>
+    /// <summary>
+    /// The surface of the sea in the caves. They are dry above it, whatever the height of the seas under the sky, and widen
+    /// into halls around it. It has a bottom, <see cref="UndergroundSeaBottom"/>, with solid rock below down to
+    /// <see cref="UndergroundSeaBed"/>; the caves under that are dry again, and from <see cref="UndergroundLava"/> on full of lava.
+    /// </summary>
+    public const int UndergroundSea = -72;
+    public const int UndergroundSeaBottom = -104, UndergroundSeaBed = -116, UndergroundLava = -144;
+    /// <summary>Nobody builds higher. Peaks end near y 500; the space between is for clouds and floating islands.</summary>
     public const int Ceiling = 700;
 
     /// <summary>From this slope on, in blocks up per block, the graph begins to shape the rock; from the second one on it does fully.</summary>
@@ -30,10 +37,14 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
     private const float MostGraph = 1.25f, Reach = RockStrength * MostGraph;
     // The graph is asked every so many blocks. Nobody sees the difference, and it is most of the work.
     private const int Coarse = 4;
+    private const int CoarsestArch = 8;
 
     // The hills end where the land does, so they move no coast.
     private const float FlatHills = 1.2f, SteepHills = 13, SteepRidges = 9, SteepRock = 5, HillsFrom = 0.12f, HillsFull = 0.52f, CoastHeight = 6;
     private const int HillLength = 128;
+    /// <summary>A river vanishes below the way down through a gate where that lies so much higher.</summary>
+    private const float OverRiver = 3.5f;
+
 
     /// <summary>The columns of a chunk; those above and below it share them.</summary>
     private sealed class Columns(int x, int z, int step, int sizeX, int sizeZ)
@@ -45,6 +56,8 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
         public float[] Surface = [];
         /// <summary>Up to where water stands; empty where there are no rivers and lakes.</summary>
         public int[] Water = [];
+        /// <summary>The height of the water next to a column that lies dry, or <see cref="PlanetWater.None"/>; empty where there is none.</summary>
+        public int[] Beside = [];
         /// <summary>Whether beds and banks lie here, which caves must not open.</summary>
         public bool AnyBank;
         /// <summary>The lowest height at which there is no water and no bridge.</summary>
@@ -53,6 +66,9 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
         public bool[] Paved = [];
         /// <summary>The floating islands above; empty where there are none.</summary>
         public (float Low, float High)[] Islands = [];
+        /// <summary>The arches of rock above; empty where there are none.</summary>
+        public (float Low, float High)[] Arches = [];
+        public float HighestArch = float.MinValue;
         public float Lowest = float.MaxValue, Highest = float.MinValue;
         /// <summary>See <see cref="HalfStepsIn"/>; null until someone asks.</summary>
         public int[]? HalfSteps;
@@ -74,7 +90,8 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
     /// <param name="Water">Up to where a river or lake stands, or <see cref="PlanetWater.None"/>.</param>
     /// <param name="Bank">Whether it may be bed, bank or path, which no cave may open.</param>
     /// <param name="Paved">Whether a path runs here; over water it is a bridge.</param>
-    private readonly record struct Column(float Height, float Rock, int Water, bool Bank, bool Paved);
+    /// <param name="Arch">The rock that hangs above the ground, as of a floating island.</param>
+    private readonly record struct Column(float Height, float Rock, int Water, bool Bank, bool Paved, (float Low, float High) Arch, int Beside = PlanetWater.None);
 
     private Columns ColumnsAt(int startX, int startZ, int step, int sizeX, int sizeZ)
     {
@@ -85,9 +102,23 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
         for (int z = 0, i = 0; z < sizeZ; z++)
         for (int x = 0; x < sizeX; x++, i++)
         {
-            var (height, rock, water, bank, paved) = ColumnAt(startX + x * step, startZ + z * step);
+            var (height, rock, water, bank, paved, arch, beside) = ColumnAt(startX + x * step, startZ + z * step);
+            // Coarse levels would show a cave as a slit in the rock above it.
+            if (step > CoarsestArch && arch.High - arch.Low > arch.Low - height) (height, water) = (arch.High, PlanetWater.None);
             (made.Height[i], made.Rock[i]) = (height, rock);
-            made.AnyBank |= bank;
+            // The bottom of the sea and its coast, too.
+            made.AnyBank |= bank || height < CoastHeight + 2;
+            // Smooth levels are too coarse for one.
+            if (arch.Low < arch.High && step <= CoarsestArch)
+            {
+                if (made.Arches.Length == 0)
+                {
+                    made.Arches = new (float, float)[sizeX * sizeZ];
+                    Array.Fill(made.Arches, PlanetIslands.None);
+                }
+                made.Arches[i] = arch;
+                made.HighestArch = MathF.Max(made.HighestArch, arch.High);
+            }
             if (made.Islands.Length > 0)
             {
                 var island = atlas.Islands.At(startX + x * step, startZ + z * step);
@@ -95,6 +126,15 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
                 if (step > 8 && island.Low < island.High) island.Low = MathF.Min(island.Low, island.High - 1.2f * step);
                 made.Islands[i] = island;
                 if (island.Low < island.High) (made.LowestIsland, made.HighestIsland) = (MathF.Min(made.LowestIsland, island.Low), MathF.Max(made.HighestIsland, island.High));
+            }
+            if (beside != PlanetWater.None)
+            {
+                if (made.Beside.Length == 0)
+                {
+                    made.Beside = new int[sizeX * sizeZ];
+                    Array.Fill(made.Beside, PlanetWater.None);
+                }
+                made.Beside[i] = beside;
             }
             if (water != PlanetWater.None)
             {
@@ -122,16 +162,40 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
 
     private Column ColumnAt(float x, float z)
     {
-        var (height, rock) = Natural(atlas, x, z);
+        var natural = Natural(atlas, x, z);
+        var (height, rock) = (natural.Height, natural.Rock);
         bool path = _paths?.IsNear(x, z) == true, paved = path && _paths!.Shape(x, z, ref height, ref rock);
+        float road = height;
+        // No water inside a rim, or one could swim through it.
+        if (natural.Deep > PlanetRim.Grotto) return new Column(height, rock, PlanetWater.None, false, false, Above());
         // After the paths, so that they go down to the bank and over a bridge.
         bool bank = _water.IsNear(x, z);
-        int water = bank ? _water.Shape(x, z, ref height, ref rock) : PlanetWater.None;
-        return new Column(height, rock, water, bank || path, paved);
+        float hard = rock;
+        int beside = PlanetWater.None, water = bank ? _water.Shape(x, z, ref height, ref rock, out beside) : PlanetWater.None;
+        // The map knows nothing of the way down through a gate; a river on it would cut it in two.
+        if (bank && natural.Gate > 0)
+        {
+            if (water == PlanetWater.None) height = MathF.Max(height, float.Lerp(height, road, natural.Gate));
+            else if (natural.Gate >= 1 && road > water + OverRiver) (height, rock, water) = (road, hard, PlanetWater.None);
+        }
+        // Beside the mouth of a river a bank is hardly higher than the sea.
+        if (paved && water == PlanetWater.None) height = MathF.Max(height, MathF.Min(road, PlanetPaths.LowestLevel));
+        if (natural.Deep > 0)
+        {
+            // A river ends in a grotto there, whose ceiling comes down to the water. Its banks would be a way up.
+            if (water == PlanetWater.None) return new Column(natural.Height, 0, water, false, false, Above());
+            float ceiling = water + 7 * (1 - natural.Deep / PlanetRim.Grotto), top = natural.HasArch ? natural.High : natural.Height;
+            // Where the cliff hangs over, its rock may already be higher.
+            if (natural.HasArch) ceiling = MathF.Max(ceiling, natural.Low);
+            return new Column(height, 0, water, true, paved, ceiling < top ? (ceiling, top) : PlanetIslands.None);
+        }
+        return new Column(height, rock, water, bank || path, paved, Above(), beside);
+
+        (float, float) Above() => natural.HasArch ? (natural.Low, natural.High) : PlanetIslands.None;
     }
 
     /// <summary>The ground without rivers, lakes and paths, and how much the graph counts there.</summary>
-    private static (float Height, float Rock) Natural(PlanetAtlas atlas, float x, float z)
+    private static ReliefColumn Natural(PlanetAtlas atlas, float x, float z)
     {
         var (height, slope) = Smooth(atlas, x, z);
         float land = Math.Clamp(height / CoastHeight, 0, 1);
@@ -142,7 +206,10 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
             if (steep > 0) hills += SteepRidges * steep * Noise(HillLength / 2, 32) + SteepRock * steep * steep * Noise(HillLength / 4, 33);
             height += land * hills;
         }
-        return (height, Math.Clamp((slope - RockFrom) / (RockFull - RockFrom), 0, 1));
+        float rock = Math.Clamp((slope - RockFrom) / (RockFull - RockFrom), 0, 1);
+        var shaped = atlas.Relief.At(x, z, height);
+        // The graph would open and close the ways of a rim, and make steps in its cliffs.
+        return shaped with { Rock = shaped.Deep > 0 ? 0 : MathF.Max(rock, shaped.Rock) };
 
         float Noise(int length, int salt)
         {
@@ -151,7 +218,7 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
         }
     }
 
-    /// <summary>The height of the map between its points and its slope, both without edges (a cubic B-spline).</summary>
+    /// <summary>The height of the map between its points and its slope, without the lift of the middle lands and both without edges (a cubic B-spline).</summary>
     private static (float Height, float Slope) Smooth(PlanetAtlas atlas, float x, float z)
     {
         var grid = atlas.Grid;
@@ -163,7 +230,7 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
         for (int j = 0; j < 4; j++)
         {
             var four = new Vector4(Known(-1), Known(0), Known(1), Known(2));
-            float Known(int i) => Shore(atlas.HeightAt(grid.At(left + i, top + j - 1)));
+            float Known(int i) => Shore(atlas.UnliftedAt(grid.At(left + i, top + j - 1)));
             float here = Vector4.Dot(four, across);
             height += down[j] * here;
             alongX += down[j] * Vector4.Dot(four, acrossSlope);
@@ -171,11 +238,13 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
         }
         return (height, MathF.Sqrt(alongX * alongX + alongZ * alongZ) / grid.Spacing);
 
-        static Vector4 Slopes(float t)
-        {
-            float o = 1 - t;
-            return new Vector4(-o * o, 3 * t * t - 4 * t, -3 * t * t + 2 * t + 1, t * t) / 2;
-        }
+    }
+
+    /// <summary>The slope of <see cref="Weights"/>.</summary>
+    internal static Vector4 Slopes(float t)
+    {
+        float o = 1 - t;
+        return new Vector4(-o * o, 3 * t * t - 4 * t, -3 * t * t + 2 * t + 1, t * t) / 2;
     }
 
     /// <summary>How much each of four points in a row counts for a place between the middle two of them.</summary>
@@ -191,7 +260,7 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
     /// <summary>The height of the highest block that may be ground in a column, and of the lowest that may be open above. Without the floating islands, on which nobody builds.</summary>
     public (int Lowest, int Highest) SpanAt(int x, int z)
     {
-        var (height, rock, _, _, _) = ColumnAt(x, z);
+        var (height, rock, _, _, _, _, _) = ColumnAt(x, z);
         float reach = rock > 0 ? Reach : 1;
         return ((int)MathF.Floor(height - reach) - 1, (int)MathF.Ceiling(height + reach));
     }
@@ -202,14 +271,23 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
     /// <summary>The lower and upper side of the floating islands over a grid of columns, x fastest; empty where there is none.</summary>
     public ReadOnlySpan<(float Low, float High)> IslandsIn(int startX, int startZ, int step, int size) => ColumnsAt(startX, startZ, step, size, size).Islands;
 
-    /// <summary>Whether a floating island may reach into a cube of blocks, where coarse samples could miss it.</summary>
-    public bool MayFloatIn(int startX, int startY, int startZ, int size) => atlas.Islands.Meets(startX, startZ, size, startY, startY + size);
+    /// <summary>Whether a floating island, needle or arch may reach into a cube of blocks, where coarse samples could miss it.</summary>
+    public bool MayFloatIn(int startX, int startY, int startZ, int size) => atlas.Islands.Meets(startX, startZ, size, startY, startY + size) || atlas.Relief.MayStandIn(startX, startY, startZ, size);
+
+    /// <summary>Whether a column is a cliff or has an arch above it, where nothing grows.</summary>
+    public bool IsCliff(int x, int z) => atlas.Relief.IsBare(x, z);
+
+    /// <summary>How much higher than elsewhere the land around a chunk lies, as a whole number: what counts its depth from the sea does so from there.</summary>
+    public int LiftIn(int startX, int startZ, int length) => atlas.IsLifted(atlas.Grid.PointAt(startX + length / 2, startZ + length / 2)) ? PlanetAtlas.MiddleLift : 0;
+
+    /// <summary>The shape of the land.</summary>
+    public PlanetRelief Relief => atlas.Relief;
 
     /// <summary>The floating islands.</summary>
     public PlanetIslands Islands => atlas.Islands;
 
     /// <summary>Whether water would be seen at a column from far away.</summary>
-    public bool ShowsWater(float x, float z, float wider) => _water.IsNear(x, z) && _water.Shows(x, z, wider);
+    public bool ShowsWater(float x, float z, float wider) => _water.IsNear(x, z) && _water.Shows(x, z, wider) && !atlas.Relief.IsRim(x, z);
 
     /// <summary>Whether a road or trail runs over a column, or at most <paramref name="wider"/> blocks beside it.</summary>
     public bool OnPath(float x, float z, float wider) => _paths?.IsOn(x, z, wider) == true;
@@ -232,6 +310,9 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
         var columns = ColumnsAt(startX, startZ, step, size, size);
         return columns.AnyBank ? columns.Height : default;
     }
+
+    /// <summary>The height of the water next to each dry column of a grid, or <see cref="PlanetWater.None"/>, x fastest; empty where there is none. A cliff there may be much higher.</summary>
+    public ReadOnlySpan<int> WaterBesideIn(int startX, int startZ, int step, int size) => ColumnsAt(startX, startZ, step, size, size).Beside;
 
     /// <summary>No half step in a column.</summary>
     public const int NoStep = int.MinValue;
@@ -301,7 +382,7 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
     public bool IsAir(int startX, int startY, int startZ, int size)
     {
         var columns = ColumnsAt(startX, startZ, 1, size, size);
-        return startY > columns.Highest + (columns.AnyRock ? Reach : 0) && startY >= columns.HighestWater
+        return startY > columns.Highest + (columns.AnyRock ? Reach : 0) && startY >= columns.HighestWater && startY > columns.HighestArch
             && (startY > columns.HighestIsland || startY + size < columns.LowestIsland);
     }
 
@@ -311,11 +392,17 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
     {
         var columns = ColumnsAt(startX, startZ, step, sizeX, sizeZ);
         FillGround(field, columns, startX, startY, startZ, step, sizeX, sizeY, sizeZ, water);
-        if (columns.Islands.Length == 0) return;
+        Hang(field, columns.Islands, startY, step, sizeX, sizeY, sizeZ);
+        Hang(field, columns.Arches, startY, step, sizeX, sizeY, sizeZ);
+    }
+
+    private static void Hang(Span<float> field, (float Low, float High)[] above, int startY, int step, int sizeX, int sizeY, int sizeZ)
+    {
+        if (above.Length == 0) return;
         for (int z = 0, i = 0; z < sizeZ; z++)
         for (int y = 0; y < sizeY; y++)
         for (int x = 0; x < sizeX; x++, i++)
-            field[i] = MathF.Min(field[i], PlanetIslands.Density(columns.Islands[z * sizeX + x], startY + y * step + 0.5f));
+            field[i] = MathF.Min(field[i], PlanetIslands.Density(above[z * sizeX + x], startY + y * step + 0.5f));
     }
 
     private void FillGround(Span<float> field, Columns columns, int startX, int startY, int startZ, int step, int sizeX, int sizeY, int sizeZ, bool water)
@@ -386,16 +473,24 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
 
     private void SampleGround(Span<float> result, ReadOnlySpan<float> x, ReadOnlySpan<float> y, ReadOnlySpan<float> z)
     {
-        const int corners = 8;
         List<(int Index, float Rock)>? open = null;
+        List<(int Index, (float Low, float High) Arch)>? arches = null;
         Column column = default;
         for (int i = 0; i < x.Length; i++)
         {
             if (i == 0 || x[i] != x[i - 1] || z[i] != z[i - 1]) column = ColumnAt(x[i], z[i]);
             result[i] = y[i] + 0.5f - column.Height;
             if (column.Rock > 0 && MathF.Abs(result[i]) < Reach) (open ??= []).Add((i, column.Rock));
+            if (column.Arch.Low < column.Arch.High) (arches ??= []).Add((i, column.Arch));
         }
-        if (open is null) return;
+        if (open is not null) ShapeRock(result, x, y, z, open);
+        // After the rock, as in Fill.
+        if (arches is not null) foreach (var (i, arch) in arches) result[i] = MathF.Min(result[i], PlanetIslands.Density(arch, y[i] + 0.5f));
+    }
+
+    private void ShapeRock(Span<float> result, ReadOnlySpan<float> x, ReadOnlySpan<float> y, ReadOnlySpan<float> z, List<(int Index, float Rock)> open)
+    {
+        const int corners = 8;
 
         int count = open.Count * corners;
         float[] rented = ArrayPool<float>.Shared.Rent(count * 4);

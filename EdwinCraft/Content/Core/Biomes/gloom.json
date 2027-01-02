@@ -1,0 +1,2 @@
+// Ground of the far, dark lands of a planet. Format: Documentation.md ("Biomes").
+{ "top": "core:dusk_grass", "patch": "core:mud", "patchShare": 0.08 }

@@ -157,7 +157,8 @@ public sealed class VegetationGenerator
         }
 
         found.RemoveAll(f => f.Solid < lowest || _terrain.IsShore(candidates[f.Candidate].X, f.Solid, candidates[f.Candidate].Z)
-            || f.Solid < _terrain.WaterAt(candidates[f.Candidate].X, candidates[f.Candidate].Z));
+            || f.Solid < _terrain.WaterAt(candidates[f.Candidate].X, candidates[f.Candidate].Z)
+            || _terrain.IsCliff(candidates[f.Candidate].X, candidates[f.Candidate].Z));
         samples.Clear();
         // The first blocks one by one, for low overhangs, then every fourth.
         const int near = 2, checks = near + Headroom / 4;

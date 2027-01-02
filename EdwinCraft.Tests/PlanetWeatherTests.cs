@@ -147,7 +147,7 @@ public sealed class PlanetWeatherTests(PlanetClimateTests.Planet planet) : IClas
         const float farthest = 8192;
         var haze = new PlanetHaze(_atlas);
         var land = Places.MinBy(p => haze.SeaAround(p.X, p.Z));
-        var sea = Places.MaxBy(p => haze.SeaAround(p.X, p.Z));
+        var sea = Places.Where(p => haze.GloomAt(new(p.X, 10, p.Z)) == 0).MaxBy(p => haze.SeaAround(p.X, p.Z));
         var fine = new SkyOver(0.2f, 0, 0);
         var storm = new SkyOver(1, 1, 1);
         Assert.Equal(farthest, haze.ViewFrom(new(land.X, 40, land.Z), fine, farthest), 1f);
@@ -155,6 +155,8 @@ public sealed class PlanetWeatherTests(PlanetClimateTests.Planet planet) : IClas
         Assert.Equal(farthest, haze.ViewFrom(new(sea.X, 300, sea.Z), fine, farthest), 1f);
         Assert.Equal(PlanetHaze.InRain, haze.ViewFrom(new(land.X, 40, land.Z), storm, farthest), 5f);
         Assert.Equal(PlanetHaze.InCloud, haze.ViewFrom(new(land.X, PlanetWeather.CloudBase + 40, land.Z), storm, farthest), 5f);
+        var gloomy = Places.Where(p => haze.SeaAround(p.X, p.Z) == 0).MaxBy(p => haze.GloomAt(new(p.X, 20, p.Z)));
+        Assert.Equal(PlanetHaze.InGloom, haze.ViewFrom(new(gloomy.X, 20, gloomy.Z), fine, farthest), 5f);
         // A short view stays as it is.
         Assert.Equal(300, haze.ViewFrom(new(sea.X, 10, sea.Z), fine, 300));
         Assert.Equal(0, PlanetHaze.CloudAt(PlanetWeather.CloudTop + 20, storm));

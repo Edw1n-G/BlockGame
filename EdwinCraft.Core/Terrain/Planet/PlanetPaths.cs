@@ -16,7 +16,7 @@ internal sealed class PlanetPaths
     /// <summary>Blocks up per block of way.</summary>
     private const float Steepest = 0.6f;
     /// <summary>Paths keep out of the beach.</summary>
-    private const float LowestLevel = 2.6f;
+    public const float LowestLevel = 2.6f;
     private const int Smoothings = 6, Flattenings = 40;
 
     private readonly PlanetStrips _strips;

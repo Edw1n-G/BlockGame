@@ -4,7 +4,7 @@
     "tag:block",
     "tag:mineable_pickaxe",
     "tag:earth",
-    "tag:not_on_starting_hotbar"
+    "tag:not_on_starting_hotbar", "tag:natural_ground"
   ],
   "properties": {
     // Above the strength of wooden and stone pickaxes: it takes an iron one.
@@ -12,6 +12,8 @@
     "isSolid": true,
     "isTransparent": false,
     "lightEmission": 0,
+    // Half steps on the slopes of the hidden ways.
+    "slab": "Hard Rock Slab",
     "sound": "stone"
   },
   "textures": {

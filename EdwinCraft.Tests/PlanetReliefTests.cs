@@ -43,10 +43,13 @@ public sealed class PlanetReliefTests : IClassFixture<PlanetGroundTests.Planet>,
         return density[0] < 0;
     }
 
+    // Ground at a height of 20, without the lift of the middle lands.
+    private ReliefColumn Shaped(int x, int z) => Relief.At(x, z, 20) is var column ? column with { Height = column.Height - _atlas.LiftAt(x, z) } : default;
+
     [Fact]
     public void AGoodPartOfTheLandIsRaised_AndMostOfItIsNoCliff()
     {
-        var land = Land.Where((_, i) => i % 7 == 0).Select(l => Relief.At(l.X, l.Z, 20)).ToArray();
+        var land = Land.Where((_, i) => i % 7 == 0).Select(l => Shaped(l.X, l.Z)).ToArray();
         Assert.InRange(land.Count(l => l.Height > 35) / (float)land.Length, 0.1f, 0.5f);
         Assert.Contains(land, l => l.Height < 12);
         Assert.InRange(land.Count(l => l.Bare) / (float)land.Length, 0.005f, 0.1f);
@@ -64,11 +67,13 @@ public sealed class PlanetReliefTests : IClassFixture<PlanetGroundTests.Planet>,
         foreach (int point in kept)
         {
             var (x, z) = _atlas.Grid.Block(point);
-            var column = Relief.At(x, z, 20);
+            var column = Shaped(x, z);
             Assert.True(column.Height is > 19 and < 21, $"{x} {z} {column} river {_atlas.IsRiver(point)} lake {_atlas.IsLake(point)} broad {_atlas.IsBroad(point)} depth {_atlas.WaterDepth(x, z)} place {_atlas.Places.FirstOrDefault(p => p.Point == point)}");
             Assert.False(column.Bare || column.HasArch);
         }
     }
+
+    private float Level(Arch arch) => arch.Level + _atlas.LiftAt(arch.From.X, arch.From.Y);
 
     [Fact]
     public void BothEndsOfAnArchLieInRock_AndThereIsAirBelow()
@@ -76,10 +81,11 @@ public sealed class PlanetReliefTests : IClassFixture<PlanetGroundTests.Planet>,
         int open = 0;
         foreach (var arch in Relief.Arches)
         {
-            foreach (var end in new[] { arch.From, arch.To }) Assert.True(IsGround(end.X, arch.Level - 2, end.Y));
+            float level = Level(arch);
+            foreach (var end in new[] { arch.From, arch.To }) Assert.True(IsGround(end.X, level - 2, end.Y));
             var middle = (arch.From + arch.To) / 2;
-            Assert.True(IsGround(middle.X, arch.Level, middle.Y));
-            if (!IsGround(middle.X, arch.Level - 12, middle.Y)) open++;
+            Assert.True(IsGround(middle.X, level, middle.Y));
+            if (!IsGround(middle.X, level - 12, middle.Y)) open++;
         }
         Assert.True(open > 0.8 * Relief.Arches.Count, $"{open} of {Relief.Arches.Count}");
     }
@@ -99,7 +105,7 @@ public sealed class PlanetReliefTests : IClassFixture<PlanetGroundTests.Planet>,
     public void EveryLevelSeesTheSameArch()
     {
         var arch = Relief.Arches[0];
-        int x0 = (int)arch.From.X & -16, y0 = (int)arch.Level - 24 & -16, z0 = (int)arch.From.Y & -16;
+        int x0 = (int)arch.From.X & -16, y0 = (int)Level(arch) - 24 & -16, z0 = (int)arch.From.Y & -16;
         const int size = 32;
         var fine = new float[size * size * size];
         Generator.FillDensity(fine, x0, y0, z0, 1, size, size, size);

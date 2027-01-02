@@ -10,16 +10,22 @@ internal readonly record struct RimColumn(float Height, float Deep, bool Bare, f
 /// <summary>
 /// A closed rim of cliffs around the start (<see cref="RimLine"/>), so that nobody simply walks to places meant for later.
 /// No road crosses it but at its gates, and rivers vanish in the rock. A rim without gates has a few hidden ways instead:
-/// over it (a cleft up, and another one down elsewhere) or through it (a winding cave).
+/// over it (a cleft up) or through it (a winding cave).
+/// Each rim hides the step between two heights of the land (<see cref="PlanetAtlas.LiftAt"/>): the one around the start is a
+/// cliff on that side alone, with the middle lands level behind its edge; the far one is a wall towards them and falls off behind it.
 /// All of it follows from the line and the map. Cannot change, so every thread may read it.
 /// </summary>
 internal sealed class PlanetRim
 {
     private const float Half = RimLine.Half;
-    // Three cliffs, each too high to jump, with ledges between them.
-    private static readonly (float From, float Height)[] Cliffs = [(0, 30), (16, 27), (32, 23)];
+    // Three cliffs, each too high to jump, with ledges between them. Each goes up at most to the top of the rim.
+    private static readonly (float From, float Height)[] StartCliffs = [(0, 30), (16, 27), (32, 23)], FarCliffs = [(0, 30), (16, 38), (32, 42)];
+    /// <summary>The far rim stands so much higher than the middle lands, which is its first cliff.</summary>
+    private const float Wall = 30;
+    // The start rim does so only where water ends at it, or the rock in which it vanishes would be missing.
+    private const float Dam = 14, DamFrom = 90, DamFull = 50;
     // Sheer: on a slanted face beside a steep mountain one could go up along a line of equal height.
-    private const float CliffWidth = 1.4f, LedgeNoise = 4, TopHeight = 80, TopNoise = 6, Wave = 12, Rough = 3;
+    private const float CliffWidth = 1.4f, LedgeNoise = 4, TopNoise = 6, Wave = 12, Rough = 3;
     private const int WaveLength = 200;
     /// <summary>Rivers run so far into the rock before it ends them.</summary>
     public const float Grotto = 14;
@@ -31,7 +37,8 @@ internal sealed class PlanetRim
     private readonly PlanetGrid _grid;
     private readonly int _seed;
     private readonly RimLine _line;
-    private readonly Func<float, float, float> _depth;
+    private readonly Func<float, float, float> _depth, _lift, _room;
+    private readonly (float From, float Height)[] _cliffs;
     private readonly Dictionary<(int, int), List<Piece>> _pieces = [];
 
     /// <summary>A short straight piece of a way.</summary>
@@ -44,12 +51,14 @@ internal sealed class PlanetRim
     /// <param name="Inner">Its mouth on the side of the start, in blocks, and <paramref name="Outer"/> the other one.</param>
     public readonly record struct Way(bool Cave, Vector2 Inner, Vector2 Outer);
 
-    /// <param name="height">The ground at the points of the grid.</param>
+    /// <param name="height">The ground without the lift of the middle lands.</param>
+    /// <param name="lift">How much is added to it.</param>
     /// <param name="depth">How deep the sea or a lake is at a block; 0 on land.</param>
     /// <param name="room">Blocks to the next water, road or settlement around a block.</param>
-    public PlanetRim(PlanetGrid grid, int seed, RimLine line, Func<float, float, float> depth, Func<float, float, float> height, Func<float, float, float> room)
+    public PlanetRim(PlanetGrid grid, int seed, RimLine line, Func<float, float, float> depth, Func<float, float, float> height, Func<float, float, float> lift, Func<float, float, float> room)
     {
-        (_grid, _seed, _line, _depth) = (grid, seed, line, depth);
+        (_grid, _seed, _line, _depth, _lift, _room) = (grid, seed, line, depth, lift, room);
+        _cliffs = line.Shape.AtCities ? FarCliffs : StartCliffs;
         Ways = line.Shape.AtCities ? [] : Open(height, room);
     }
 
@@ -67,7 +76,7 @@ internal sealed class PlanetRim
     private float Noise(float x, float z, int length, int layers, int salt) =>
         PlanetNoise.Fractal((x + _grid.Period / 2f) / _grid.Period, (z + _grid.Period / 2f) / _grid.Period, _grid.Period / length, layers, _seed + salt);
 
-    /// <summary>Shapes a column of the rim whose ground lies at <paramref name="height"/> without it. False outside of it.</summary>
+    /// <summary>Shapes a column of the rim whose ground lies at <paramref name="height"/> without it and without the lift, which the result has. False outside of it.</summary>
     public bool Shape(float x, float z, float height, out RimColumn column)
     {
         column = default;
@@ -77,13 +86,13 @@ internal sealed class PlanetRim
         float deep = MathF.Min(Half - MathF.Abs(across + Wave * Noise(x, z, WaveLength, 1, 850)), _line.FromGate(x, z)) + Rough * Noise(x, z, 24, 2, 851);
         if (deep <= 0) return false;
 
-        float lift = 0;
+        float ground = height + _lift(x, z), depth = _depth(x, z), rise = height + PlanetAtlas.MiddleLift + Crest(x, z) - ground, lift = 0;
         bool bare = false;
-        for (int i = 0; i < Cliffs.Length; i++)
+        for (int i = 0; i < _cliffs.Length && lift < rise - 0.5f; i++)
         {
-            float into = deep - Cliffs[i].From - (i == 0 ? 0 : LedgeNoise * Noise(x, z, 64, 1, 852 + i));
+            float into = deep - _cliffs[i].From - (i == 0 ? 0 : LedgeNoise * Noise(x, z, 64, 1, 852 + i));
             if (into <= 0) continue;
-            lift += Cliffs[i].Height * Smooth(0, CliffWidth, into);
+            lift += MathF.Min(_cliffs[i].Height, rise - lift) * Smooth(0, CliffWidth, into);
             bare |= into < CliffWidth + 1.5f;
         }
         float top = Smooth(40, 52, deep);
@@ -93,7 +102,7 @@ internal sealed class PlanetRim
             bare |= Noise(x, z, 48, 2, 856) > 0.22f;
         }
         // Out of a sea or lake it rises from the surface.
-        float raised = height + lift + _depth(x, z) * Smooth(0, CliffWidth, deep);
+        float raised = ground + lift + depth * Smooth(0, CliffWidth, deep);
         column = new RimColumn(raised, deep, bare, float.PositiveInfinity, float.NegativeInfinity);
 
         if (!_pieces.TryGetValue(Cell(x, z), out var near)) return true;
@@ -110,7 +119,7 @@ internal sealed class PlanetRim
         float level = float.Lerp(piece.LevelFrom, piece.LevelTo, along);
         level = float.Lerp(level, raised, float.Lerp(piece.OwnFrom, piece.OwnTo, along));
         // Its mouth goes over into the ground in front of the rim.
-        level = float.Lerp(MathF.Max(height, 0), level, Smooth(0, 10, deep));
+        level = float.Lerp(MathF.Max(ground, 0), level, Smooth(0, 10, deep));
         float ceiling = float.PositiveInfinity;
         if (piece.Roof > 0)
         {
@@ -122,6 +131,9 @@ internal sealed class PlanetRim
             : new RimColumn(level, deep, true, float.PositiveInfinity, float.NegativeInfinity);
         return true;
     }
+
+    // How far the top stands above the middle lands.
+    private float Crest(float x, float z) => _line.Shape.AtCities ? Wall : Dam * (1 - Smooth(DamFull, DamFrom, _room(x, z)));
 
     private (int, int) Cell(float x, float z)
     {
@@ -148,7 +160,7 @@ internal sealed class PlanetRim
     // Ends nobody gets out at, from a point of the cave.
     private static readonly (int From, Vector2[] Way)[] DeadEnds = [(4, [new(168, -26), new(214, -4), new(206, 22)]), (8, [new(-164, 22), new(-196, -6)]), (11, [new(132, 30), new(170, 40)])];
     private const int Hall = 6;
-    // Up from the foot to the top.
+    // Up from the foot to the top, which is as high as the land behind it.
     private static readonly Vector2[] Cleft = [new(0, -Mouth), new(2, -54), new(26, -43), new(110, -45), new(190, -41), new(224, -28), new(216, -4)];
 
     private List<Way> Open(Func<float, float, float> height, Func<float, float, float> room)
@@ -196,31 +208,19 @@ internal sealed class PlanetRim
         {
             var up = Course(angle, Cleft, side, 1);
             if (!Fits(up, from) || IsNearOther(up[0])) return;
-            float around = _line.Radius(angle, out _);
-            // Down again so far along the rim that one has to look for it.
-            for (float further = 480; further <= 900; further += 60)
-            {
-                float there = angle + side * further / around;
-                var down = Course(there, Cleft, side, -1);
-                if (!Fits(down, from) || IsNearOther(down[0])) continue;
-                if (!Rise(up, out float upTo) || !Rise(down, out float downTo)) return;
-                Lay(up, Ground(up[0]), upTo, 3, 0, true);
-                Lay(down, Ground(down[0]), downTo, 3, 0, true);
-                ways.Add(new Way(false, up[0], down[0]));
-                return;
-            }
-        }
-
-        bool Rise(List<Vector2> line, out float to)
-        {
-            to = height(line[^1].X, line[^1].Y) + TopHeight + TopNoise * Noise(line[^1].X, line[^1].Y, 72, 2, 855);
-            return MathF.Abs(to - Ground(line[0])) < SteepestWay * Length(line);
+            var end = up[^1];
+            var behind = World(angle + side * Cleft[^1].X / _line.Radius(angle, out _), Mouth);
+            if (room(behind.X, behind.Y) <= from) return;
+            float to = height(end.X, end.Y) + PlanetAtlas.MiddleLift + Crest(end.X, end.Y) + TopNoise * Noise(end.X, end.Y, 72, 2, 855);
+            if (MathF.Abs(to - Ground(up[0])) > SteepestWay * Length(up)) return;
+            Lay(up, Ground(up[0]), to, 3, 0, true);
+            ways.Add(new Way(false, up[0], behind));
         }
 
         bool IsNearOther(Vector2 at) => ways.Any(w => Apart(w.Inner, at) < WaysApart || Apart(w.Outer, at) < WaysApart / 2);
         float Apart(Vector2 a, Vector2 b) => MathF.Sqrt(MathF.Pow(Short(a.X - b.X), 2) + MathF.Pow(Short(a.Y - b.Y), 2));
-        float Ground(Vector2 at) => MathF.Max(1, height(at.X, at.Y));
-        bool Fits(List<Vector2> line, float from) => line.All(at => room(at.X, at.Y) > from) && Ground(line[0]) > 2 && Ground(line[^1]) > 2;
+        float Ground(Vector2 at) => MathF.Max(1, height(at.X, at.Y)) + _lift(at.X, at.Y);
+        bool Fits(List<Vector2> line, float from) => line.All(at => room(at.X, at.Y) > from) && height(line[0].X, line[0].Y) > 2 && height(line[^1].X, line[^1].Y) > 2;
     }
 
     private float Short(float way) => way - _grid.Period * MathF.Round(way / _grid.Period);

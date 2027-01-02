@@ -28,10 +28,11 @@ public static class CaveCarver
     /// computes it (the noise grid stays aligned to the chunk).
     /// </summary>
     /// <param name="hallsAt">Around this height the tunnels widen into halls that hang together; null for none.</param>
-    public static bool Fill(Span<bool> carve, int seed, int chunkStartX, int chunkStartY, int chunkStartZ, int stepSize, bool border = false, int? hallsAt = null)
+    /// <param name="lift">Tunnels reach so much higher than <see cref="MaxY"/>.</param>
+    public static bool Fill(Span<bool> carve, int seed, int chunkStartX, int chunkStartY, int chunkStartZ, int stepSize, bool border = false, int? hallsAt = null, int lift = 0)
     {
         int size = border ? 18 : 16, gridPoints = border ? 16 / Grid + 3 : 16 / Grid + 1, first = border ? Grid - 1 : 0;
-        if (chunkStartY - (border ? stepSize : 0) >= MaxY) return false;
+        if (chunkStartY - (border ? stepSize : 0) >= MaxY + lift) return false;
         if (border) { chunkStartX -= Grid * stepSize; chunkStartY -= Grid * stepSize; chunkStartZ -= Grid * stepSize; }
         Span<float> a = stackalloc float[gridPoints * gridPoints * gridPoints];
         for (int gx = 0; gx < gridPoints; gx++)
@@ -48,7 +49,7 @@ public static class CaveCarver
         for (int gx = 0; gx < gridPoints - 1; gx++)
         for (int gy = 0; gy < gridPoints - 1; gy++)
         {
-            if (chunkStartY + gy * Grid * stepSize >= MaxY) break;
+            if (chunkStartY + gy * Grid * stepSize >= MaxY + lift) break;
             // The widest it gets within the cell.
             float widest = WidthAt(hallsAt is { } hall ? Math.Clamp((hall - chunkStartY) / stepSize, gy * Grid, (gy + 1) * Grid) : 0);
             for (int gz = 0; gz < gridPoints - 1; gz++)
@@ -82,7 +83,7 @@ public static class CaveCarver
             for (int x = Math.Max(gx * Grid, first); x < x1; x++)
             for (int y = Math.Max(gy * Grid, first); y < y1; y++)
             {
-                if (chunkStartY + y * stepSize >= MaxY) break;
+                if (chunkStartY + y * stepSize >= MaxY + lift) break;
                 float width = WidthAt(y);
                 for (int z = Math.Max(gz * Grid, first); z < z1; z++)
                     carve[((x - first) * size + y - first) * size + z - first] =

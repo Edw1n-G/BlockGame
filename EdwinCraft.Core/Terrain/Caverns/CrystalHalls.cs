@@ -41,7 +41,7 @@ public sealed partial class CavernPlacement
         int seed = (int)Generation.TerrainGenerator.TreeHash(terrain.Settings.Seed ^ 0x4A11, number, 0);
         float Roll(int salt) => (Generation.TerrainGenerator.TreeHash(seed, salt, 0) >> 40) / (float)(1 << 24);
         var d = cavern.Definition;
-        var middle = new Vector3(x, d.MinY + Roll(1) * (d.MaxY - d.MinY), z);
+        var middle = new Vector3(x, d.MinY + Roll(1) * (d.MaxY - d.MinY) + terrain.LiftAt(x, z), z);
         for (int k = 0; k < 2 * Directions * Widths; k++)
         {
             // Every try leaves the hall on another side, half of them turning the other way.
@@ -57,11 +57,11 @@ public sealed partial class CavernPlacement
             }
             int floor = (int)MathF.Round(middle.Y - rooms[0].Radius.Y * 0.45f);
             var points = Wind(rooms[0], floor, heading, turn, Winding + k / (2 * Directions) * Wider);
-            if (Mouth(points, maxDrop: 9) is not { } end) continue;
+            if (Mouth(points, ClosedBelow(middle), maxDrop: 9) is not { } end) continue;
             var way = points.Take(end + 1).ToArray();
             // Deep below a house or road it is in nobody's way.
             if (terrain.Structures is { } houses && way.Any(w => w.Y > terrain.GroundAt(OnMap(w.X), OnMap(w.Z)) - 12 && houses.Blocks(OnMap(w.X), (int)MathF.Floor(w.Y), OnMap(w.Z), 6))) continue;
-            return new CavernSite(cavern, rooms, floor, way, seed) { Marks = Marks(way, Roll) };
+            return new CavernSite(cavern, rooms, floor, way, seed) { Marks = Marks(way, Roll), ClosedBelow = ClosedBelow(middle) };
         }
         return null;
     }

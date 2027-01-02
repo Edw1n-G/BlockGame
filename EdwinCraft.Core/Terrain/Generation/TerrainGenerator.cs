@@ -1003,6 +1003,7 @@ public class TerrainGenerator
             int side = (size - 16) / 2 * stepSize;
             var banks = _ground is null ? default : _ground.BanksIn(chunkStartX - side, chunkStartZ - side, stepSize, size);
             var beside = _ground is null ? default : _ground.WaterBesideIn(chunkStartX - side, chunkStartZ - side, stepSize, size);
+            var mouths = stepSize == 1 ? Labyrinths?.MouthsNear(chunkStartX, chunkStartY, chunkStartZ) : null;
             for (int i = 0; i < count; i++)
             {
                 if (!carve[i]) continue;
@@ -1014,6 +1015,7 @@ public class TerrainGenerator
                 int globalY = firstY + y * stepSize;
                 if (shallow && globalY < SeaLevel) continue;
                 if (_ground is not null && globalY is < PlanetGround.Mantle or >= PlanetGround.UndergroundSeaBed and < PlanetGround.UndergroundSeaBottom) continue;
+                if (mouths is not null && IsNear(mouths, chunkStartX + i / size / size, globalY, chunkStartZ + i % size)) continue;
                 // A tunnel would open the bed or bank of a river.
                 if (!banks.IsEmpty && globalY > banks[i % size * size + i / size / size] - RockUnderWater) continue;
                 // Nor may it run out into one that opens in a cliff beside it.
@@ -1025,6 +1027,13 @@ public class TerrainGenerator
         finally
         {
             ArrayPool<bool>.Shared.Return(carve);
+        }
+
+        static bool IsNear(List<System.Numerics.Vector3> mouths, int x, int y, int z)
+        {
+            foreach (var mouth in mouths)
+                if (System.Numerics.Vector3.DistanceSquared(mouth, new(x, y, z)) < LabyrinthPlacement.CavesKeepAway * LabyrinthPlacement.CavesKeepAway) return true;
+            return false;
         }
     }
 

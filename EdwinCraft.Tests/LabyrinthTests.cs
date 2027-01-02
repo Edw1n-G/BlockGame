@@ -75,7 +75,7 @@ public sealed class LabyrinthTests : IClassFixture<PlanetGroundTests.Planet>, ID
                 if (kind.IsShortcut)
                 {
                     var rim = kind.Place == LabyrinthPlace.StartRim ? start : far;
-                    Assert.True(rim.Across(site.Ways[0].Mouth.X, site.Ways[0].Mouth.Z) < -RimLine.Half);
+                    Assert.True(rim.Across(site.Ways[0].Mouth.X, site.Ways[0].Mouth.Z) < -RimLine.Half / 2);
                     Assert.True(rim.Across(site.Ways[1].Mouth.X, site.Ways[1].Mouth.Z) > RimLine.Half);
                     // Nobody gets through by chance.
                     Assert.True(site.Maze.Steps >= 12 && site.Maze.Forks >= 5 && site.Maze.DeadEnds >= 3, $"it is no labyrinth: {site.Maze.Steps} corridors, {site.Maze.Forks} forks, {site.Maze.DeadEnds} dead ends");

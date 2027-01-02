@@ -21,6 +21,8 @@ public sealed class LabyrinthPlacement
     /// <summary>A labyrinth in a rim has so much rock above the floor of its uppermost level, and begins so far outside the rock.</summary>
     private const int RoofAbove = 15;
     private const float InFront = 16;
+    /// <summary>Those in the start rim lie so much farther from its cliff than its middle.</summary>
+    private const float IntoStartRim = 16;
     private const float WayStep = 1.5f;
     /// <summary>A way leads so far from its room before it winds, and stays level in a small hall every so many points.</summary>
     private const float Lead = 27;
@@ -29,6 +31,7 @@ public sealed class LabyrinthPlacement
     private const float Apart = 320, ShortcutsApart = 1300, FromHiddenWays = 280;
     /// <summary>The first dungeon of the start land lies at most so far from where players start, and no nearer than the other.</summary>
     private const float NearStart = 750, NearestStart = 180;
+    internal const int CavesKeepAway = 34;
     private const int TriesPerPlace = 200, Attempts = 10, Turns = 8;
     // Blocks a dungeon is laid deeper with every attempt; most of what is in the way lies close below the ground.
     private const int Deeper = 8;
@@ -62,6 +65,25 @@ public sealed class LabyrinthPlacement
         {
             if (SiteNear(spot, coord.X * 16, coord.Z * 16, 16, out int x, out int z) is { } site && site.Meets(x, coord.Y * 16, z, x + 15, coord.Y * 16 + 15, z + 15)) site.Place(ref chunk, x, coord.Y * 16, z, blocks);
         }
+    }
+
+    /// <summary>
+    /// The mouths of shortcuts near a full-resolution chunk, as its coordinates count them. No other cave comes closer than
+    /// <see cref="CavesKeepAway"/>, or one would take it for the way in, or get lost in it right behind the entrance.
+    /// </summary>
+    internal List<Vector3>? MouthsNear(int startX, int startY, int startZ)
+    {
+        List<Vector3>? mouths = null;
+        foreach (var spot in _spots)
+        {
+            if (!spot.Kind.Definition.IsShortcut || SiteNear(spot, startX, startZ, 16 + CavesKeepAway, out int x, out int z) is not { } site) continue;
+            foreach (var way in site.Ways)
+            {
+                var mouth = way.Mouth + new Vector3(startX - x, 0, startZ - z);
+                if (Vector3.Distance(mouth, new Vector3(startX + 8, startY + 8, startZ + 8)) < CavesKeepAway + 14) (mouths ??= []).Add(mouth);
+            }
+        }
+        return mouths;
     }
 
     /// <summary>Whether a plant whose base is at this block (canonical coordinates) would stand in or over a mouth.</summary>
@@ -132,6 +154,8 @@ public sealed class LabyrinthPlacement
         middle = default;
         var rim = planet.Relief.Rims.FirstOrDefault(r => r.Line == (kind.Definition.Place == LabyrinthPlace.StartRim ? planet.StartRim : planet.FarRim));
         if (rim == null) return null;
+        // The foot of the cliff around the start is hollowed out in places.
+        float inwards = rim.Line.Shape.AtCities ? 0 : IntoStartRim;
         float angle = Roll(seed, 1) * MathF.Tau;
         var on = middle = At(angle).Middle;
         if (rim.Line.FromGate(on.X, on.Y) < 300 || others.Any(o => o.Kind == kind && Distance(o.Middle, on) < ShortcutsApart)) return null;
@@ -152,7 +176,8 @@ public sealed class LabyrinthPlacement
             var (sin, cos) = MathF.SinCos(angle);
             Vector2 outwards = new(cos, sin), around = new(-sin, cos);
             // The line may run aslant.
-            return new Frame(rim.Line.Middle + radius * outwards, Vector2.Normalize(outwards - change / radius * around));
+            var along = Vector2.Normalize(outwards - change / radius * around);
+            return new Frame(rim.Line.Middle + radius * outwards + inwards * along, along);
         }
     }
 
@@ -257,7 +282,8 @@ public sealed class LabyrinthPlacement
     private LabyrinthSite? Through(Labyrinth kind, Frame frame, int seed, int leastLevels, Func<Vector2, bool, bool> mayOpen)
     {
         var d = kind.Definition;
-        float inner = Ground(frame.Middle - (RimLine.Half + InFront) * frame.Along), outer = Ground(frame.Middle + (RimLine.Half + InFront) * frame.Along);
+        float into = d.Place == LabyrinthPlace.StartRim ? IntoStartRim : 0;
+        float inner = Ground(frame.Middle - (RimLine.Half + InFront + into) * frame.Along), outer = Ground(frame.Middle + (RimLine.Half + InFront) * frame.Along);
         float roof = float.MaxValue, half = LabyrinthSite.Spacing / 2;
         // Between the rooms as well, as a gorge may cut into the rock.
         for (float across = -d.Columns; across <= d.Columns; across++)
@@ -273,7 +299,7 @@ public sealed class LabyrinthPlacement
         if (Way(first, -frame.Along, false) is not { } enter || Way(last, frame.Along, true) is not { } leave) return null;
         return new LabyrinthSite(kind, maze, rooms, [enter, leave], seed, blocks.Chest, blocks.Water);
 
-        float Ground(Vector2 at) => terrain.GroundAt(survey.OnMap(at.X), survey.OnMap(at.Y));
+        float Ground(Vector2 at) => Foot(at.X, at.Y);
         LabyrinthWay? Way(int room, Vector2 heading, bool isLast) => WayOut(rooms[room], heading, seed + room, at => mayOpen(at, isLast)) ?? WayUp(rooms[room], heading, seed + room, at => mayOpen(at, isLast));
     }
 
@@ -350,8 +376,13 @@ public sealed class LabyrinthPlacement
                 int steps = (int)(away / WayStep);
                 var way = Enumerable.Range(0, steps + 1).Select(i => new Vector3(from.X + i * WayStep * ahead.X,
                     float.Lerp(room.Floor.Y, floor, Math.Clamp((i * WayStep - 12) / (away - 12), 0, 1)) + CavernSite.WayRadius, from.Y + i * WayStep * ahead.Y)).ToList();
-                // Rock all around until shortly before the end, or it would be a trench.
-                if (!way.Take(way.Count - 8).All(p => Foot(p.X, p.Z) > p.Y + CavernSite.WayRadius + 2)) break;
+                // Where the foot of a cliff is hollowed out, one comes out below the rock and walks on along the ground.
+                int open = way.FindIndex(p => Foot(p.X, p.Z) <= p.Y + CavernSite.WayRadius + 2);
+                if (open < 12) break;
+                if (way.Skip(open + 6).Any(p => MathF.Abs(Foot(p.X, p.Z) + 1 + CavernSite.WayRadius - p.Y) > 3)) continue;
+                int outside = way.FindIndex(open + 3 < way.Count ? open + 3 : open, p => MathF.Abs(Foot(p.X, p.Z) + 1 + CavernSite.WayRadius - p.Y) < 1) + 2;
+                if (outside < 2 || outside > open + 16) continue;
+                if (way.Count > outside) way.RemoveRange(outside, way.Count - outside);
                 var mouth = way[^1];
                 if (!IsLevel(mouth) || terrain.Structures is { } houses && houses.Blocks(survey.OnMap(mouth.X), (int)floor, survey.OnMap(mouth.Z), 8)) continue;
                 return new LabyrinthWay([.. way], [], Stones(way, seed), Closed(way));

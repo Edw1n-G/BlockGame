@@ -10,7 +10,7 @@ namespace EdwinCraft.Core.Terrain.Planet;
 internal sealed record RimShape(float Nearest, float Farthest, float Best, int Directions, float Step, bool AtCities)
 {
     /// <summary>Closes the easy land around the start.</summary>
-    public static readonly RimShape Start = new(900, 2300, 1550, 256, 16, AtCities: false);
+    public static readonly RimShape Start = new(700, 1700, 1100, 256, 16, AtCities: false);
     /// <summary>Lies between the middle lands and the far, dark ones.</summary>
     public static readonly RimShape Far = new(5400, 7600, 6800, 1024, 32, AtCities: true);
 

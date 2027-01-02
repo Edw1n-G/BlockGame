@@ -15,7 +15,7 @@
   "wall": "core:stone_bricks",
   "wallShare": 0.2,
   "light": "core:teal_crystal",
-  "lights": 0.15,
+  "lights": 0.6,
   "mark": "core:stone_bricks",
   "chests": 0.25,
   "growths": [

@@ -914,3 +914,18 @@ Making a planet took 9.2 s before and 11.8 s after, in one run each. Frame times
 Before is commit 51267a2e, measured in turns on the same machine with seed 7, 600 chunks at the ground, three runs each with buildings.
 The machine was noisy, and no difference stands out: density 120 to 170 us before and 120 to 220 after, a whole chunk 3.3 to 3.9 ms
 before and 3.3 to 4.7 after (the buildings of a place are planned the first time). Frame times were not measured.
+
+## 2027-01-02: Labyrinths below the rims and dungeons
+
+Before is commit a4bb3f09, measured in turns on the same machine (3 cores, no graphics) at the start of seed 7, two runs each. It counts
+from an empty session, so the choice of the places and the sites near the start are in it.
+
+| Loading | Before | After |
+|---|---:|---:|
+| Near chunks | 4.5 to 4.6 s | 4.6 to 5.0 s |
+| All chunks | 10.2 to 10.5 s | 10.4 to 10.8 s |
+| Memory | +71 MB | +73 MB |
+| Faces | 9.29 M | 9.29 M |
+
+A chunk inside a labyrinth takes 0.22 to 0.43 ms. Laying out all sites before the first chunk instead of each when it is needed cost
+1.7 s more. Frame times were not measured.

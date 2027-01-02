@@ -871,21 +871,21 @@ One reason for both: crystal grows where plates collide, and it pushes rock upwa
 - **Cost** on one core: about 20 microseconds more per chunk around an island, nothing measurable elsewhere.
 - **Not yet:** islands do not sink when their crystal is mined, the compass does not feel them, and the forests of giant trees have no roots deep into the earth.
 
-### 10.9 Labyrinths: shortcuts below the rims and dungeons (`Terrain/Labyrinths`)
+### 10.9 Settlements that live by themselves (`Societies`)
+
+Every settlement of a planet has a `Ledger` with its people, stores, tools, fields and buildings, and a leader who decides once a day what to do. `SocietyRounds` lets them all live in rounds of 25 seconds on the job scheduler, near the player or not. They act on each other only by letters, so the result is the same for any number of cores. V shows the settlement the player is in (`VillagePage`). What they build goes up in the world, on room `BuildingGround` finds, in stages, and never on a player's camp (`PlayerCamps`, `tag:camp`). Players give things and fulfil orders on the same page (`Dealings`), and the residents (`VillageLife`) go to the work their ledger speaks of, with its tools in their hands (`WorkPlaces`). Caravans walk the roads as people one can talk to, go along with or rob (`Caravans`, `CaravanPeople`, `RoadNet`). Everything about it, the JSON files included, is in [docs/societies.md](docs/societies.md).
+
+### 10.10 Labyrinths: shortcuts below the rims and dungeons (`Terrain/Labyrinths`)
 
 Two labyrinths below each rim lead from one side to the other, and dungeons of three sizes lie in the start land, the middle lands and the far lands. There are no enemies in them; finding the way is the challenge. Kinds are files, see "Labyrinths" in 6.1.
 
 - `Maze` decides which rooms of a lattice are joined, without any blocks. From a room at most one corridor leaves to each side and no two cross, so corridors only meet in rooms. Of 24 mazes the one whose shortest way is the longest is kept. Holes in a floor lead into a pool in the room below: one can fall on, but not climb back.
-- `LabyrinthPlacement` finds the places of all labyrinths when the first chunk asks (0.8 to 2 s on one core, once per world), from the seed, the names of the files and the ground alone. Shortcuts keep away from gates and hidden ways, and all keep away from each other, caverns, crystal halls and lakes above. A way winds up from the first room to open ground away from houses and cliffs (`WaySurvey`, shared with the caverns).
+- `LabyrinthPlacement` chooses about where all labyrinths lie when the first chunk asks, from the map alone, and lays one out when the first chunk near it is made (20 to 200 ms). Everything follows from the seed, the names of the files and the ground. Shortcuts keep away from gates and hidden ways, and all keep away from each other, caverns, crystal halls and lakes above. A way winds up from the first room to open ground away from houses and cliffs (`WaySurvey`, shared with the caverns).
 - `LabyrinthSite` holds rooms, corridors and ways as straight pieces by chunk. What a block is follows from them alone, so a chunk needs no other one and nothing large stays in memory. The floor follows the middle of a corridor exactly and never rises by more than one block.
 - Around everything lie three blocks of closed rock, so no cave, water or lava runs in. Below the rims it is `hard_rock`: whoever wants to dig in needs an iron pickaxe. Only the ways up may be joined by caves, and only above sea level.
 - Chests hold what the file lists (`TerrainGenerator.LootAt`, also on servers).
 - Like caverns they are dug into full-resolution chunks only.
 - `LabyrinthTests` walks through the generated blocks of every one: to each room, to both mouths and out into the open.
-
-### 10.9 Settlements that live by themselves (`Societies`)
-
-Every settlement of a planet has a `Ledger` with its people, stores, tools, fields and buildings, and a leader who decides once a day what to do. `SocietyRounds` lets them all live in rounds of 25 seconds on the job scheduler, near the player or not. They act on each other only by letters, so the result is the same for any number of cores. V shows the settlement the player is in (`VillagePage`). What they build goes up in the world, on room `BuildingGround` finds, in stages, and never on a player's camp (`PlayerCamps`, `tag:camp`). Players give things and fulfil orders on the same page (`Dealings`), and the residents (`VillageLife`) go to the work their ledger speaks of, with its tools in their hands (`WorkPlaces`). Caravans walk the roads as people one can talk to, go along with or rob (`Caravans`, `CaravanPeople`, `RoadNet`). Everything about it, the JSON files included, is in [docs/societies.md](docs/societies.md).
 
 ## 11. Tests and benchmarks
 

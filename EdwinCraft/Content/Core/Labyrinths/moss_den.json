@@ -12,7 +12,7 @@
   "wall": "core:moss",
   "wallShare": 0.2,
   "light": "core:glowing_mushroom",
-  "lights": 0.6,
+  "lights": 0.8,
   "mark": "core:cobblestone",
   "chests": 0.2,
   "growths": [

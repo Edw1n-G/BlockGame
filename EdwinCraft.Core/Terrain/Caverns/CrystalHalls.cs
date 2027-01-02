@@ -21,8 +21,6 @@ public sealed partial class CavernPlacement
     /// <summary>The halls under the floating islands; those left out found no way down.</summary>
     public IEnumerable<CavernSite> Halls => _halls.Select(h => h.Site.Value).OfType<CavernSite>();
 
-    private int OnMap(float block) => (int)MathF.Floor(terrain.Islands?.Canonical(block) ?? block);
-
     // The hall near a column, and the column as the hall counts it: one at the seam of the map reaches over it.
     private CavernSite? HallAt(ref int x, ref int z)
     {
@@ -57,10 +55,10 @@ public sealed partial class CavernPlacement
             }
             int floor = (int)MathF.Round(middle.Y - rooms[0].Radius.Y * 0.45f);
             var points = Wind(rooms[0], floor, heading, turn, Winding + k / (2 * Directions) * Wider);
-            if (Mouth(points, maxDrop: 9) is not { } end) continue;
+            if (survey.Mouth(points, maxDrop: 9) is not { } end) continue;
             var way = points.Take(end + 1).ToArray();
             // Deep below a house or road it is in nobody's way.
-            if (terrain.Structures is { } houses && way.Any(w => w.Y > terrain.GroundAt(OnMap(w.X), OnMap(w.Z)) - 12 && houses.Blocks(OnMap(w.X), (int)MathF.Floor(w.Y), OnMap(w.Z), 6))) continue;
+            if (terrain.Structures is { } houses && way.Any(w => w.Y > terrain.GroundAt(survey.OnMap(w.X), survey.OnMap(w.Z)) - 12 && houses.Blocks(survey.OnMap(w.X), (int)MathF.Floor(w.Y), survey.OnMap(w.Z), 6))) continue;
             return new CavernSite(cavern, rooms, floor, way, seed) { Marks = Marks(way, Roll) };
         }
         return null;
@@ -94,9 +92,9 @@ public sealed partial class CavernPlacement
             var (sin, cos) = MathF.SinCos((i + roll(200 + i)) * MathF.Tau / 9);
             float away = CavernSite.WayRadius + 3 + 4 * roll(220 + i);
             int x = (int)MathF.Floor(mouth.X + cos * away), z = (int)MathF.Floor(mouth.Z + sin * away);
-            int ground = terrain.GroundAt(OnMap(x), OnMap(z));
+            int ground = terrain.GroundAt(survey.OnMap(x), survey.OnMap(z));
             // Not in the open way, which goes on in front of the mouth, nor on or under a cliff beside it.
-            if (MathF.Abs(ground - mouth.Y) > 7 || ground <= terrain.WaterAt(OnMap(x), OnMap(z))) continue;
+            if (MathF.Abs(ground - mouth.Y) > 7 || ground <= terrain.WaterAt(survey.OnMap(x), survey.OnMap(z))) continue;
             if (way.Any(p => MathF.Abs(p.Y - ground) < 6 && Vector2.Distance(new(p.X, p.Z), new(x + 0.5f, z + 0.5f)) < CavernSite.WayRadius + 1.6f)) continue;
             marks.Add((x, ground + 1, z, 2 + (int)(roll(240 + i) * 5)));
         }

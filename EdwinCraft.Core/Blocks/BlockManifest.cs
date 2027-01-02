@@ -44,6 +44,7 @@ public sealed class BlockManifest
         // Both sides generate the untouched terrain themselves, so they must build the same ground, houses and caverns.
         foreach (var structure in Terrain.Structures.StructureDefinition.Shipped) structure.AppendCanonicalText(text);
         foreach (var cavern in Terrain.Caverns.CavernDefinition.Shipped) cavern.AppendCanonicalText(text);
+        foreach (var labyrinth in Terrain.Labyrinths.LabyrinthDefinition.Shipped) labyrinth.AppendCanonicalText(text);
         foreach (var surface in Terrain.Generation.BiomeSurfaceDefinition.Shipped) surface.AppendCanonicalText(text);
         return new BlockManifest(names, text.ToString());
     }

@@ -1,0 +1,30 @@
+// Leads below the cliffs behind the middle lands to the far ones, past the gate cities. Format: Documentation.md ("Labyrinths").
+{
+  "place": "farRim",
+  "count": 2,
+  "columns": 6,
+  "rows": 7,
+  "levels": 5,
+  "top": -160,
+  "climbs": 1.6,
+  "loops": 0.08,
+  "drops": 0.2,
+  "shell": "core:hard_rock",
+  "floor": "core:mud",
+  "floorShare": 0.3,
+  "wall": "core:stone_bricks",
+  "wallShare": 0.2,
+  "light": "core:teal_crystal",
+  "lights": 0.15,
+  "mark": "core:stone_bricks",
+  "chests": 0.25,
+  "growths": [
+    { "kind": "spike", "block": "core:dripstone", "chance": 0.05, "minLength": 2, "maxLength": 6, "ceiling": true }
+  ],
+  "loot": [
+    { "block": "core:iron_ingot", "count": 10, "chance": 0.9 },
+    { "block": "core:lantern", "count": 3, "chance": 0.6 },
+    { "block": "core:stew", "count": 3, "chance": 0.6 },
+    { "block": "core:diamond", "count": 2, "chance": 0.4 }
+  ]
+}

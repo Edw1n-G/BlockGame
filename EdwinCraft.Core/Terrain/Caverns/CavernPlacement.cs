@@ -29,12 +29,13 @@ public sealed partial class CavernPlacement
     private readonly IReadOnlyList<Cavern> caverns;
     private readonly ushort stone;
     private readonly Func<ushort, bool> isSolid;
+    private readonly WaySurvey survey;
     private readonly ConcurrentDictionary<(int X, int Z), Lazy<CavernSite?>> _regions = new();
     private readonly List<(CavernSite Site, Lazy<CavernVoxels> Voxels)> _built = [];
 
     public CavernPlacement(TerrainGenerator terrain, IReadOnlyList<Cavern> caverns, ushort stone, Func<ushort, bool> isSolid)
     {
-        (this.terrain, this.stone, this.isSolid) = (terrain, stone, isSolid);
+        (this.terrain, this.stone, this.isSolid, survey) = (terrain, stone, isSolid, new WaySurvey(terrain));
         this.caverns = [.. caverns.Where(c => !c.Definition.UnderIslands)];
         var under = caverns.Where(c => c.Definition.UnderIslands).ToArray();
         if (under.Length > 0 && terrain.Islands is { } islands)
@@ -84,6 +85,18 @@ public sealed partial class CavernPlacement
             float dx = p.X - x - 0.5f, dz = p.Z - z - 0.5f;
             if (dx * dx + dz * dz < clear * clear && MathF.Abs(p.Y - y) < CavernSite.WayRadius + 4) return true;
         }
+        return false;
+    }
+
+    /// <summary>Whether a room or way of a cavern under no island comes near a place (canonical coordinates).</summary>
+    internal bool IsNear(Vector3 at, float distance)
+    {
+        int x = (int)MathF.Floor(at.X), y = (int)MathF.Floor(at.Y), z = (int)MathF.Floor(at.Z), reach = (int)MathF.Ceiling(distance);
+        if (y - reach > MaxMouthY + 8) return false;
+        for (int rx = Region(x - reach); rx <= Region(x + reach); rx++)
+        for (int rz = Region(z - reach); rz <= Region(z + reach); rz++)
+            if (InRegion(rx, rz) is { } site && site.Meets(x - reach, y - reach, z - reach, x + reach, y + reach, z + reach)
+                && (site.Rooms.Any(r => ((at - r.Middle) / (r.Radius * CavernVoxels.Rough + new Vector3(distance))).Length() < 1) || site.Way.Any(p => Vector3.Distance(p, at) < distance + CavernSite.WayRadius))) return true;
         return false;
     }
 
@@ -162,7 +175,7 @@ public sealed partial class CavernPlacement
             }
             cells.Add(room.Middle + new Vector3(0, reach.Y * CavernVoxels.Rough, 0));
         }
-        return !Solid(cells).Contains(false);
+        return !survey.Solid(cells).Contains(false);
     }
 
     /// <summary>
@@ -187,7 +200,7 @@ public sealed partial class CavernPlacement
                 heading += bend * WayStep;
                 outside = outside || !IsInside(rooms, p);
             }
-            if (Mouth(points) is not { } end) continue;
+            if (survey.Mouth(points) is not { } end) continue;
             var way = points.Take(end + 1).ToArray();
             if (way.Any(w => terrain.MayBeRim(w, CavernSite.WayRadius + CavernSite.Shell))) continue;
             if (terrain.Structures is { } houses && way.Any(w => w.Y > TerrainGenerator.SeaLevel && houses.Blocks((int)MathF.Floor(w.X), (int)MathF.Floor(w.Y), (int)MathF.Floor(w.Z), 6))) continue;
@@ -209,45 +222,4 @@ public sealed partial class CavernPlacement
         return x is >= margin and < RegionSize - margin && z is >= margin and < RegionSize - margin
             && terrain.IsOnMap((int)MathF.Floor(p.X), (int)MathF.Floor(p.Z));
     }
-
-    // Index of the first point in the open, or null when the sea or a gap below comes near the way before it.
-    // On a steep slope the ground may lie up to maxDrop blocks below the last step.
-    private int? Mouth(List<Vector3> points, float maxDrop = 0)
-    {
-        // Most ways never leave the rock, which their middle alone tells.
-        if (!Solid(points).Contains(false)) return null;
-        const float around = CavernSite.WayRadius + CavernSite.Shell + 1;
-        const int perPoint = 7;
-        var cells = new List<Vector3>(points.Count * perPoint);
-        foreach (var p in points)
-        {
-            cells.Add(p);
-            cells.Add(p + new Vector3(0, around, 0));
-            cells.Add(p - new Vector3(0, around, 0));
-            cells.Add(p + new Vector3(around, 0, 0));
-            cells.Add(p - new Vector3(around, 0, 0));
-            cells.Add(p + new Vector3(0, 0, around));
-            cells.Add(p - new Vector3(0, 0, around));
-        }
-        var solid = Solid(cells);
-        for (int i = 0; i < points.Count; i++)
-        {
-            int c = i * perPoint;
-            if (points[i].Y - around <= TerrainGenerator.SeaLevel + 1)
-            {
-                // Everything around must be rock as long as the sea could run in.
-                for (int k = 0; k < perPoint; k++) if (!solid[c + k]) return null;
-            }
-            // Ground must stay under the feet, but nothing may be above the last step.
-            else if (!solid[c + 2])
-                return !solid[c] && i > 0 && terrain.GroundAt(OnMap(points[i].X), OnMap(points[i].Z)) is var ground && ground > points[i].Y - maxDrop
-                    && ground > terrain.WaterAt(OnMap(points[i].X), OnMap(points[i].Z)) ? i - 1 : null;
-            else if (!solid[c] && !solid[c + 1])
-                return points[i].Y > terrain.WaterAt(OnMap(points[i].X), OnMap(points[i].Z)) ? i : null;
-        }
-        return null;
-    }
-
-    private bool[] Solid(List<Vector3> cells) =>
-        terrain.SampleSolid(cells.Count, i => (OnMap(cells[i].X), MathF.Floor(cells[i].Y), OnMap(cells[i].Z)));
 }

@@ -1,0 +1,28 @@
+// A small cave for the first days, close below the ground. Format: Documentation.md ("Labyrinths").
+{
+  "place": "startLand",
+  "count": 5,
+  "columns": 3,
+  "rows": 3,
+  "levels": 1,
+  "depth": 26,
+  "loops": 0.1,
+  "floor": "core:moss",
+  "floorShare": 0.6,
+  "wall": "core:moss",
+  "wallShare": 0.2,
+  "light": "core:glowing_mushroom",
+  "lights": 0.6,
+  "mark": "core:cobblestone",
+  "chests": 0.2,
+  "growths": [
+    { "kind": "spike", "block": "core:stone", "chance": 0.03, "minLength": 1, "maxLength": 3, "ceiling": true }
+  ],
+  "loot": [
+    { "block": "core:torch", "count": 6, "chance": 1 },
+    { "block": "core:apple", "count": 4, "chance": 0.8 },
+    { "block": "core:coal_ore", "count": 8, "chance": 0.8 },
+    { "block": "core:iron_ore", "count": 6, "chance": 0.7 },
+    { "block": "core:stone_pickaxe", "count": 1, "chance": 0.4 }
+  ]
+}

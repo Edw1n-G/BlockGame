@@ -22,6 +22,7 @@ public static class ContentCheck
         Societies.SocietyRules.Load(registry);
         Terrain.Structures.StructureDefinition.Load(ContentFolders.Root);
         Terrain.Caverns.CavernDefinition.Load(ContentFolders.Root);
+        Terrain.Labyrinths.LabyrinthDefinition.Load(ContentFolders.Root);
         Terrain.Generation.BiomeSurfaceDefinition.Load(ContentFolders.Root);
         foreach (var file in Characters.CharacterModel.ContentFiles()) file.Read(text => Characters.CharacterModel.Parse(text, file.Name, Path.GetDirectoryName(file.Path)));
         foreach (var file in content.Files(Vegetation.TreeSpecies.Folder)) file.Read(text => Vegetation.TreeSpecies.Parse(file.Name, text));

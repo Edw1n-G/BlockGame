@@ -173,7 +173,7 @@ public sealed class VegetationGenerator
             var (i, solid) = found[k];
             var t = candidates[i];
             if (_terrain.Structures?.Blocks(t.X, solid + 1, t.Z, t.Species.Layer == TreeLayer.Tree ? TreeDistance : 1) == true) continue;
-            if (_terrain.Caverns?.Blocks(t.X, solid + 1, t.Z, 1) == true) continue;
+            if (_terrain.IsMouth(t.X, solid + 1, t.Z)) continue;
             // The islands above one another in a column would otherwise all grow the same tree.
             plants.Add(new GeneratedPlant(t.X, solid + 1, t.Z, t.Species, t.Seed ^ (uint)solid * 2654435761u, t.Maturity));
         }

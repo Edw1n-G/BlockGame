@@ -12,6 +12,7 @@ using System.Buffers;
 using EdwinCraft.Core.Terrain.Chunks;
 using EdwinCraft.Core.Terrain.Lod;
 using EdwinCraft.Core.Terrain.Caverns;
+using EdwinCraft.Core.Terrain.Labyrinths;
 using EdwinCraft.Core.Terrain.Planet;
 using EdwinCraft.Core.Vegetation;
 using EdwinCraft.Core.Terrain.Structures;
@@ -62,6 +63,9 @@ public class TerrainGenerator
 
     // Null when caverns are off for this world or the content has none that its blocks can fill.
     public CavernPlacement? Caverns { get; }
+
+    /// <summary>Null in worlds without a planet, where caverns are off, and where the content has none that its blocks can fill.</summary>
+    public LabyrinthPlacement? Labyrinths { get; }
     /// <summary>The floating islands of a planet; null in every other world.</summary>
     internal Planet.PlanetIslands? Islands => _ground?.Islands;
 
@@ -131,6 +135,8 @@ public class TerrainGenerator
             Structures = new StructurePlacement(this, structures, registry.GetRoleBlock(BlockRoles.Path), registry.GetRoleBlock(BlockRoles.Street));
         if (_settings.Caves && _settings.Caverns && Cavern.Resolve(CavernDefinition.Shipped, registry) is { Count: > 0 } caverns)
             Caverns = new CavernPlacement(this, caverns, _stoneId, registry.IsSolid);
+        if (planet is not null && _settings.Caves && _settings.Caverns && Labyrinth.Resolve(LabyrinthDefinition.Shipped, registry) is { Count: > 0 } labyrinths)
+            Labyrinths = new LabyrinthPlacement(this, planet, labyrinths, new LabyrinthBlocks(_stoneId, _waterId, registry.GetRoleBlock(BlockRoles.Chest), registry.IsSolid, registry.IsFluid));
     }
     
     private static List<TreeSpecies> Trees() => [.. TreeSpecies.LoadAll().Where(s => s.Layer == TreeLayer.Tree)];
@@ -198,6 +204,12 @@ public class TerrainGenerator
     /// <summary>Whether a closed rim of a planet may lie at most <paramref name="reach"/> blocks from a place, seen from above.</summary>
     internal bool MayBeRim(System.Numerics.Vector3 at, float reach) =>
         _ground?.Relief.MayBeRim((int)MathF.Floor(at.X - reach), (int)MathF.Floor(at.Z - reach), (int)MathF.Ceiling(2 * reach)) == true;
+
+    /// <summary>Whether a plant or step at a block would stand in or over the mouth of a cavern or labyrinth, or right beside it.</summary>
+    public bool IsMouth(int x, int y, int z) => Caverns?.Blocks(x, y, z, 1) == true || Labyrinths?.Blocks(x, y, z, 1) == true;
+
+    /// <summary>What an untouched chest at a block (canonical coordinates) holds; null when the world has made none there.</summary>
+    public IReadOnlyList<(ushort Block, int Count)>? LootAt(int x, int y, int z, ushort chest) => Structures?.LootAt(x, y, z, chest) ?? Labyrinths?.LootAt(x, y, z);
 
     /// <summary>The map the ground follows; null in a world without one.</summary>
     public PlanetAtlas? Planet { get; }
@@ -276,6 +288,8 @@ public class TerrainGenerator
             if (_settings.Trees && _logId != 0 && _leavesId != 0)
                 PlaceTrees(chunkBlocks, chunkStartX, chunkStartY, chunkStartZ);
         }
+        // Also in the open, where stones stand around its mouth.
+        Labyrinths?.Place(coord, ref chunkBlocks);
         if (_ground is not null) AddHalfSteps(_ground, onRock, ref chunkBlocks, chunkStartX, chunkStartY, chunkStartZ);
         // Last, so nothing grows or digs into a house. It may stand in a chunk that was all air.
         Structures?.Place(coord, ref chunkBlocks);
@@ -561,7 +575,7 @@ public class TerrainGenerator
             }
             if (_halves[ground] == 0) return;
             if (Structures is not null) ground = Structures.GroundUnder(worldX, worldY, worldZ, ground);
-            if (_halves[ground] is not (var half and not 0) || Caverns?.Blocks(worldX, worldY, worldZ, 1) == true) return;
+            if (_halves[ground] is not (var half and not 0) || IsMouth(worldX, worldY, worldZ)) return;
             blocks ??= new ushort[ChunkData.BlockCount];
             blocks[ChunkData.ToIndex(x, y, z)] = half;
         }
@@ -1047,7 +1061,7 @@ public class TerrainGenerator
                 if (ground != _sandId && ground != sand || y + height > 15 || chunkStartY + y < SeaLevel) break;
                 // Not in a doorway or a cavern's mouth.
                 if (Structures?.Blocks(chunkStartX + x, chunkStartY + y + 1, chunkStartZ + z, 2) == true) break;
-                if (Caverns?.Blocks(chunkStartX + x, chunkStartY + y + 1, chunkStartZ + z, 1) == true) break;
+                if (IsMouth(chunkStartX + x, chunkStartY + y + 1, chunkStartZ + z)) break;
                 bool clear = true;
                 for (int h = 1; h <= height && clear; h++)
                 {

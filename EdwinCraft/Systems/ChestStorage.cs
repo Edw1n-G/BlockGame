@@ -24,7 +24,7 @@ public sealed class ChestStorage : IGameFeature, IChestMoves
 
     public static IGameSystem? Create(GameWorld game)
     {
-        var chests = new ChestStorage(game.Player, game.World, game.Registry, game.SaveFolder, game.Engine.TerrainGenerator.Structures, game.Multiplayer, game.PlaySound);
+        var chests = new ChestStorage(game.Player, game.World, game.Registry, game.SaveFolder, game.Engine.TerrainGenerator.LootAt, game.Multiplayer, game.PlaySound);
         chests.Opened += game.Host.Pause;
         return chests;
     }
@@ -54,9 +54,9 @@ public sealed class ChestStorage : IGameFeature, IChestMoves
     private bool _intoHand;
 
     /// <param name="saveDirectory">The world's folder; null keeps the contents in memory only.</param>
-    /// <param name="structures">The world's buildings, whose chests are not empty; null without any.</param>
+    /// <param name="found">What a chest the world made holds (<see cref="Core.Terrain.Generation.TerrainGenerator.LootAt"/>); null where all are empty.</param>
     /// <param name="server">The server that keeps the contents; null in a local world.</param>
-    public ChestStorage(PlayerCharacter player, World world, BlockRegistry registry, string? saveDirectory, StructurePlacement? structures,
+    public ChestStorage(PlayerCharacter player, World world, BlockRegistry registry, string? saveDirectory, Func<int, int, int, ushort, IReadOnlyList<(ushort Block, int Count)>?>? found,
         Multiplayer? server, Action<Vector3, string> playSound)
     {
         _player = player;
@@ -65,7 +65,7 @@ public sealed class ChestStorage : IGameFeature, IChestMoves
         _world = world;
         _server = server;
         _playSound = playSound;
-        _chests = new Chests((x, y, z) => structures?.LootAt(x, y, z, _chest), registry.ItemRules);
+        _chests = new Chests((x, y, z) => found?.Invoke(x, y, z, _chest), registry.ItemRules);
         _smelting = Smelting.Load(registry);
         _furnaces = new Furnaces(_chests, _smelting, registry.GetRoleBlock(BlockRoles.Furnace), registry.GetRoleBlock(BlockRoles.FurnaceLit),
             (x, y, z) => world.Provider.GetChunkData(ChunkData.WorldToChunkCoord(x, y, z)) == null ? null : world.GetBlockAt(x, y, z),

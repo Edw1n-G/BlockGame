@@ -1,0 +1,31 @@
+// Leads below the cliffs around the start to the middle lands. Format: Documentation.md ("Labyrinths").
+{
+  "place": "startRim",
+  "count": 2,
+  "columns": 5,
+  "rows": 7,
+  "levels": 3,
+  "top": -150,
+  "climbs": 1.2,
+  "loops": 0.12,
+  "drops": 0.14,
+  "shell": "core:hard_rock",
+  "floor": "core:moss",
+  "floorShare": 0.35,
+  "wall": "core:mossy_stone_bricks",
+  "wallShare": 0.25,
+  "light": "core:violet_crystal",
+  "lights": 0.3,
+  "mark": "core:mossy_stone_bricks",
+  "chests": 0.25,
+  "growths": [
+    { "kind": "spike", "block": "core:dripstone", "chance": 0.03, "minLength": 1, "maxLength": 4, "ceiling": true }
+  ],
+  "loot": [
+    { "block": "core:torch", "count": 8, "chance": 0.9 },
+    { "block": "core:bread", "count": 4, "chance": 0.7 },
+    { "block": "core:coal_ore", "count": 10, "chance": 0.7 },
+    { "block": "core:iron_ingot", "count": 6, "chance": 0.6 },
+    { "block": "core:lantern", "count": 2, "chance": 0.4 }
+  ]
+}

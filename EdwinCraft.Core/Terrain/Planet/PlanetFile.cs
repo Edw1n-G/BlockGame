@@ -10,7 +10,7 @@ public static class PlanetFile
 {
     public const string FileName = "planet.bin";
     /// <summary>Raise it when the format or anything that shapes a planet changes; older files are then made anew.</summary>
-    public const int Version = 6;
+    public const int Version = 7;
     private const uint Mark = 0x4C504345; // "ECPL"
     private const int MostPlaces = 10_000, MostRoads = 10_000;
 

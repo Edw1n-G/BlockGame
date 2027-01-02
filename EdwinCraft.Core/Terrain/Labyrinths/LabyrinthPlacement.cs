@@ -236,13 +236,13 @@ public sealed class LabyrinthPlacement
     /// <summary>Out of a room and then around and up to the first open ground that suits. Null when there is none.</summary>
     private LabyrinthWay? WayUp(LabyrinthRoom room, Vector2 heading, int seed, Func<Vector2, bool> mayOpen)
     {
-        int first = (int)(Roll(seed, 10) * 2);
+        int first = (int)(Roll(seed, 10) * 2), sea = TerrainGenerator.SeaLevel + terrain.LiftAt(room.Floor.X, room.Floor.Z);
         for (int k = 0; k < 2 * Windings.Length * Turns; k++)
         {
             float turn = (k + first) % 2 == 0 ? 1 : -1, radius = Windings[k / 2 % Windings.Length];
             // Each round leads a little farther away, and so comes out elsewhere.
             var (points, halls) = Wind(room, heading, turn, radius, Lead + k / (2 * Windings.Length) * 5);
-            if (survey.Mouth(points, maxDrop: 3.5f) is not { } end || end < 12) continue;
+            if (survey.Mouth(points, sea, maxDrop: 3.5f) is not { } end || end < 12) continue;
             // On until its floor has come up to the ground.
             while (end + 1 < points.Count && points[end].Y - CavernSite.WayRadius < terrain.GroundAt(survey.OnMap(points[end].X), survey.OnMap(points[end].Z)) + 1) end++;
             var way = points.GetRange(0, end + 1);

@@ -11,15 +11,16 @@ namespace EdwinCraft.Core.Terrain.Generation;
 public static class OrePlacer
 {
     /// <summary>Places every ore's veins into <paramref name="blocks"/> (a full-resolution chunk).</summary>
+    /// <param name="lift">Veins reach so much higher than their block file says.</param>
     public static void Place(Span<ushort> blocks, IReadOnlyList<OreVein> ores, ushort stoneId, int seed,
-        int chunkX, int chunkY, int chunkZ)
+        int chunkX, int chunkY, int chunkZ, int lift = 0)
     {
         int startY = chunkY * 16;
         for (int o = 0; o < ores.Count; o++)
         {
             var ore = ores[o];
             // Skip chunks entirely outside the ore's height band.
-            if (startY + 15 < ore.MinY || startY > ore.MaxY) continue;
+            if (startY + 15 < ore.MinY || startY > ore.MaxY + (long)lift) continue;
             ulong state = Hash(seed, chunkX, chunkY, chunkZ, ore.Seed);
             int veins = (int)ore.VeinsPerChunk;
             if (Next01(ref state) < ore.VeinsPerChunk - veins) veins++;
@@ -30,7 +31,7 @@ public static class OrePlacer
                 {
                     int globalY = startY + y;
                     int i = ChunkData.ToIndex(x, y, z);
-                    if (globalY >= ore.MinY && globalY <= ore.MaxY && blocks[i] == stoneId) blocks[i] = ore.BlockId;
+                    if (globalY >= ore.MinY && globalY <= ore.MaxY + (long)lift && blocks[i] == stoneId) blocks[i] = ore.BlockId;
                     // Walk one block in a random direction, staying inside the chunk.
                     switch (Next(ref state) % 6)
                     {

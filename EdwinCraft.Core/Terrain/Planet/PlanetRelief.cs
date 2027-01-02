@@ -11,7 +11,7 @@ internal readonly record struct Needle(float X, float Z, float Radius, float Hei
     public float Reach => Radius * 2.2f;
 }
 
-/// <summary>An arch of rock between two needles. <paramref name="Level"/> is the height of its deck above the sea.</summary>
+/// <summary>An arch of rock between two needles. <paramref name="Level"/> is the height of its deck, without the lift of the middle lands.</summary>
 internal readonly record struct Arch(Vector2 From, Vector2 To, float Level, float Half);
 
 /// <summary>What the relief makes of a column.</summary>
@@ -19,8 +19,9 @@ internal readonly record struct Arch(Vector2 From, Vector2 To, float Level, floa
 /// <param name="Rock">How much the world graph may shape the rock here, 0..1.</param>
 /// <param name="Bare">Whether the rock lies bare: cliffs, needles, and where an arch hangs above.</param>
 /// <param name="Low">The lower side of the arch or bridge of rock above, with <paramref name="High"/> as its upper one; below it where there is none.</param>
-/// <param name="Deep">How far the column lies inside the rim of the start land; at most 0 outside.</param>
-internal readonly record struct ReliefColumn(float Height, float Rock, bool Bare, float Low, float High, float Deep = 0)
+/// <param name="Deep">How far the column lies inside a rim; at most 0 outside.</param>
+/// <param name="Gate">How far it belongs to the way down through a gate, below which rivers vanish, 0..1.</param>
+internal readonly record struct ReliefColumn(float Height, float Rock, bool Bare, float Low, float High, float Deep = 0, float Gate = 0)
 {
     public bool HasArch => Low < High;
 }
@@ -66,6 +67,9 @@ internal sealed class PlanetRelief
     private const int BridgeCell = 384;
     private const float BridgeHalf = 3.6f;
 
+    /// <summary>So many blocks above its lower end, and below its upper one, the way through a gate goes over into the land around.</summary>
+    private const float GateEdge = 20;
+
     private const int NeedleCell = 640, CellBits = 7, Cell = 1 << CellBits;
     private const float NeedleChance = 0.5f;
 
@@ -93,7 +97,7 @@ internal sealed class PlanetRelief
         _grid = new PlanetGrid(GridSize, _period);
         var around = Room(atlas, _ => 0);
         var room = Room(atlas, p => atlas.IsBroad(p) && atlas.Grid.Block(p) is var (x, z) ? AllFree * Smooth(-0.02f, 0.12f, Noise(x, z, CoastLength, 2, 808)) : 0);
-        _rims = [.. new[] { atlas.StartRim, atlas.FarRim }.OfType<RimLine>().Select(line => new PlanetRim(atlas.Grid, atlas.Seed, line, atlas.WaterDepth, atlas.Height, (x, z) => _grid.Sample(around, x, z)))];
+        _rims = [.. new[] { atlas.StartRim, atlas.FarRim }.OfType<RimLine>().Select(line => new PlanetRim(atlas.Grid, atlas.Seed, line, atlas.WaterDepth, atlas.Unlifted, atlas.LiftAt, (x, z) => _grid.Sample(around, x, z)))];
         _hard = new byte[_grid.Count];
         _grid.ForEach(p =>
         {
@@ -125,7 +129,7 @@ internal sealed class PlanetRelief
         _grid.ForEach(p => _touched[p] = Touched(p, around[p] < 3 * _grid.Spacing));
         (Needles, Arches) = Stand(room, around, slope);
         // The graph shapes the rock by up to 20 blocks, and hills may lie below.
-        _highestNeedle = Needles.Count == 0 ? 0 : Needles.Max(n => MathF.Max(0, atlas.Height(n.X, n.Z)) + n.Foot + n.Height) + 50;
+        _highestNeedle = Needles.Count == 0 ? 0 : Needles.Max(n => MathF.Max(0, atlas.Unlifted(n.X, n.Z)) + atlas.LiftAt(n.X, n.Z) + n.Foot + n.Height) + 50;
         for (int i = 0; i < Needles.Count; i++)
         {
             var needle = Needles[i];
@@ -277,7 +281,7 @@ internal sealed class PlanetRelief
             return mouth + side * Vector2.Normalize(way);
         }
 
-        float Ground(Needle needle) => MathF.Max(0, _atlas.Height(needle.X, needle.Z)) + needle.Foot;
+        float Ground(Needle needle) => MathF.Max(0, _atlas.Unlifted(needle.X, needle.Z)) + needle.Foot;
     }
 
     private void Remember(Dictionary<(int, int), List<int>> cells, int number, float lowX, float lowZ, float highX, float highZ)
@@ -304,12 +308,14 @@ internal sealed class PlanetRelief
     private float Noise(float x, float z, int length, int layers, int salt, float gain = 0.5f) =>
         PlanetNoise.Fractal((x + _period / 2f) / _period, (z + _period / 2f) / _period, _period / length, layers, _atlas.Seed + salt, gain);
 
-    /// <summary>Shapes a column whose ground lies at <paramref name="height"/> without the relief.</summary>
+    /// <summary>Shapes a column whose ground lies at <paramref name="height"/> without the relief and without the lift of the middle lands. The result has both.</summary>
     public ReliefColumn At(float x, float z, float height)
     {
         // Under the sea there is nothing but the rims.
         var column = height > 0 ? At(x, z, height, TouchedAt(x, z)) : new ReliefColumn(height, 0, false, float.PositiveInfinity, float.NegativeInfinity);
-        return InRim(x, z, column.Height, out var rim) ? new ReliefColumn(rim.Height, 0, rim.Bare, rim.Low, rim.High, rim.Deep) : column;
+        if (InRim(x, z, column.Height, out var rim)) return new ReliefColumn(rim.Height, 0, rim.Bare, rim.Low, rim.High, rim.Deep);
+        if (_atlas.LiftAt(x, z) is not (not 0 and var lift)) return column;
+        return column with { Height = column.Height + lift, Low = column.Low + lift, High = column.High + lift, Gate = Math.Clamp(MathF.Min(lift, PlanetAtlas.MiddleLift - lift) / GateEdge, 0, 1) };
     }
 
     private bool InRim(float x, float z, float height, out RimColumn column)
@@ -416,11 +422,11 @@ internal sealed class PlanetRelief
     {
         // Asked for every column that is seen, and most have none of it. Hills alone bare nothing, but a gorge through them is deeper.
         byte touched = TouchedAt(x, z);
-        if ((touched & Rimmed) != 0 && InRim(x, z, _atlas.Height(x, z), out var rim)) return rim.Bare;
+        if ((touched & Rimmed) != 0 && InRim(x, z, _atlas.Unlifted(x, z), out var rim)) return rim.Bare;
         if ((touched & ~Coastal) is Hilly or Rimmed or 0) touched = 0;
         var cell = (Down(Canonical(x)), Down(Canonical(z)));
         if (touched == 0 && !_needleCells.ContainsKey(cell) && !_archCells.ContainsKey(cell)) return false;
-        return At(x, z, MathF.Max(0, _atlas.Height(x, z)), touched).Bare;
+        return At(x, z, MathF.Max(0, _atlas.Unlifted(x, z)), touched).Bare;
     }
 
     // How far the plateaus lift a column. Cliff is 1 in the middle of a cliff and 0 beside it; field is the value the tiers come from;

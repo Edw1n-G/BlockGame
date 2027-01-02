@@ -15,7 +15,8 @@ internal sealed class WaySurvey(TerrainGenerator terrain)
     /// Index of the first point in the open, or null when the sea or a gap below comes near the way before it.
     /// On a steep slope the ground may lie up to <paramref name="maxDrop"/> blocks below the last step.
     /// </summary>
-    public int? Mouth(IReadOnlyList<Vector3> points, float maxDrop = 0)
+    /// <param name="sea">Height of the sea there, higher where the land and its water are lifted.</param>
+    public int? Mouth(IReadOnlyList<Vector3> points, int sea, float maxDrop = 0)
     {
         // Most ways never leave the rock, which their middle alone tells.
         if (!Solid(points).Contains(false)) return null;
@@ -37,7 +38,7 @@ internal sealed class WaySurvey(TerrainGenerator terrain)
         {
             if (!IsChecked(points[i], i)) continue;
             c += perPoint;
-            if (points[i].Y - around <= TerrainGenerator.SeaLevel + 1)
+            if (points[i].Y - around <= sea + 1)
             {
                 // Everything around must be rock as long as the sea could run in.
                 for (int k = 0; k < perPoint; k++) if (!solid[c + k]) return null;
@@ -45,14 +46,23 @@ internal sealed class WaySurvey(TerrainGenerator terrain)
             // Ground must stay under the feet, but nothing may be above the last step.
             else if (!solid[c + 2])
                 return !solid[c] && i > 0 && terrain.GroundAt(OnMap(points[i].X), OnMap(points[i].Z)) is var ground && ground > points[i].Y - maxDrop
-                    && ground > terrain.WaterAt(OnMap(points[i].X), OnMap(points[i].Z)) ? i - 1 : null;
+                    && IsDry(points[i], ground) ? i - 1 : null;
             else if (!solid[c] && !solid[c + 1])
-                return points[i].Y > terrain.WaterAt(OnMap(points[i].X), OnMap(points[i].Z)) ? i : null;
+                return IsDry(points[i], points[i].Y) ? i : null;
         }
         return null;
 
         // Deep below there is only rock or the bottom of a sea, and no gap so small that two of three points miss it.
         static bool IsChecked(Vector3 p, int i) => p.Y > Deep || i % 3 == 0;
+    }
+
+    // No water stands at a mouth or right beside it, where it would run in.
+    private bool IsDry(Vector3 mouth, float ground)
+    {
+        const float beside = CavernSite.WayRadius + 2;
+        bool Is(float x, float z, float above) => above > terrain.WaterAt(OnMap(mouth.X + x), OnMap(mouth.Z + z));
+        float bottom = mouth.Y - CavernSite.WayRadius;
+        return Is(0, 0, ground) && Is(beside, 0, bottom) && Is(-beside, 0, bottom) && Is(0, beside, bottom) && Is(0, -beside, bottom);
     }
 
     public bool[] Solid(IReadOnlyList<Vector3> cells) =>

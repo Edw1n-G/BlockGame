@@ -29,7 +29,7 @@ public sealed class PlanetRimTests(PlanetTests.Planets planets) : IClassFixture<
         var atlas = planets.BySeed[seed];
         var open = atlas.Relief.Rims[0];
         // No room anywhere, so none is made.
-        var shut = new PlanetRim(atlas.Grid, seed, open.Line, atlas.WaterDepth, atlas.Height, (_, _) => 0);
+        var shut = new PlanetRim(atlas.Grid, seed, open.Line, atlas.WaterDepth, atlas.Unlifted, atlas.LiftAt, (_, _) => 0);
         Assert.Empty(shut.Ways);
         var reached = Walk(atlas, shut);
         Assert.All(open.Ways, w => Assert.True(reached(w.Inner) && !reached(w.Outer), w.ToString()));
@@ -69,12 +69,59 @@ public sealed class PlanetRimTests(PlanetTests.Planets planets) : IClassFixture<
                 var at = rim.Line.Middle + rim.Line.Radius(angle, out _) * new Vector2(MathF.Cos(angle), MathF.Sin(angle));
                 if (rim.Line.FromGate(at.X, at.Y) < 60) continue;
                 float height = atlas.Height(at.X, at.Y), water = height + atlas.WaterDepth(at.X, at.Y);
-                Assert.True(rim.Shape(at.X, at.Y, height, out var made));
+                Assert.True(rim.Shape(at.X, at.Y, atlas.Unlifted(at.X, at.Y), out var made));
                 // Hidden ways lie lower.
-                if (rim.Line.Shape.AtCities) Assert.True(made.Height > water + 65, $"{at} {made.Height} {water}");
-                overSea |= height < 0;
+                if (rim.Line.Shape.AtCities) Assert.True(made.Height > water - atlas.LiftAt(at.X, at.Y) + PlanetAtlas.MiddleLift + 20, $"{at} {made.Height} {water}");
+                overSea |= atlas.Unlifted(at.X, at.Y) < 0;
             }
         Assert.True(overSea);
+    }
+
+    [Theory, InlineData(1), InlineData(7)]
+    public void TheMiddleLandsLieAsHighAsTheStartRim_AndTheFarOnesLowAgain(int seed)
+    {
+        var atlas = planets.BySeed[seed];
+        for (int point = 0; point < atlas.Grid.Count; point++)
+        {
+            float fromStart = Across(atlas, atlas.StartRim!, point), toFar = Across(atlas, atlas.FarRim!, point);
+            if (MathF.Abs(fromStart) < RimLine.Half || MathF.Abs(toFar) < RimLine.Half || atlas.Grid.Block(point) is var (x, z) && atlas.FarRim!.Ramp(x, z, 0) != null) continue;
+            bool middle = fromStart > 0 && toFar < 0;
+            Assert.Equal(middle, atlas.IsLifted(point));
+            Assert.Equal(middle ? PlanetAtlas.MiddleLift : 0, atlas.LiftAt(x, z));
+            // The water comes along, so the ocean of the middle lands is a lake high above the other one.
+            if (atlas.IsEnd(point)) Assert.Equal((!middle, middle ? PlanetAtlas.MiddleLift : 0), (atlas.IsSea(point), atlas.LevelAt(point)));
+        }
+        // The way out of the start land ends on the height of the land behind.
+        var rim = atlas.Relief.Rims[0];
+        var around = Enumerable.Range(0, 360).Select(i => i * MathF.Tau / 360).Select(angle =>
+        {
+            var (sin, cos) = MathF.SinCos(angle);
+            Vector2 At(float across) => rim.Line.Middle + (rim.Line.Radius(angle, out _) + across) * new Vector2(cos, sin);
+            float Ground(Vector2 at) => atlas.Relief.At(at.X, at.Y, atlas.Unlifted(at.X, at.Y)).Height;
+            return (Inside: Ground(At(-100)), Top: Ground(At(20)), Outside: Ground(At(100)));
+        }).ToArray();
+        Assert.InRange(around.Average(a => a.Top - a.Inside), 60, 110);
+        Assert.InRange(around.Average(a => a.Top - a.Outside), -25, 25);
+    }
+
+    [Theory, InlineData(1), InlineData(7)]
+    public void GoingDownThroughAGateTakesNoJump(int seed)
+    {
+        var atlas = planets.BySeed[seed];
+        var far = atlas.FarRim!;
+        foreach (var (at, city) in far.Gates)
+        {
+            var outwards = Vector2.Normalize(PlanetStrips.Way(atlas.Grid, atlas.Start!.Value, city));
+            float before = atlas.LiftAt(at.X - 120 * outwards.X, at.Y - 120 * outwards.Y);
+            Assert.Equal(PlanetAtlas.MiddleLift, before);
+            for (int along = -119; along < 260; along++)
+            {
+                float lift = atlas.LiftAt(at.X + along * outwards.X, at.Y + along * outwards.Y);
+                Assert.InRange(before - lift, -0.01f, 0.5f);
+                before = lift;
+            }
+            Assert.Equal(0, before);
+        }
     }
 
     [Fact]
@@ -105,7 +152,7 @@ public sealed class PlanetRimTests(PlanetTests.Planets planets) : IClassFixture<
             {
                 float x = line.Middle.X + column - reach, z = line.Middle.Y + row - reach;
                 float across = line.Across(x, z), height = atlas.Height(x, z);
-                height = MathF.Abs(across) < Outside && rim.Shape(x, z, height, out var made) ? made.Height : height + atlas.WaterDepth(x, z);
+                height = MathF.Abs(across) < Outside && rim.Shape(x, z, atlas.Unlifted(x, z), out var made) ? made.Height : height + atlas.WaterDepth(x, z);
                 ground[row * size + column] = (int)MathF.Floor(MathF.Max(0, height));
             }
         });

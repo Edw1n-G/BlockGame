@@ -198,6 +198,9 @@ public class TerrainGenerator
     /// <summary>Whether a road or trail of the planet runs over a column, or at most <paramref name="wider"/> blocks beside it.</summary>
     public bool OnPath(int x, int z, float wider = 0) => _pathId != 0 && _ground?.OnPath(x, z, wider) == true;
 
+    /// <summary>How much higher than elsewhere the land around a block lies, in the middle lands of a planet.</summary>
+    internal int LiftAt(float x, float z) => _ground?.LiftIn(WorldWrap.Block((int)MathF.Floor(x)), WorldWrap.Block((int)MathF.Floor(z)), 1) ?? 0;
+
     /// <summary>Whether a column is a cliff of a planet's plateaus, gorges and needles, where nothing grows.</summary>
     internal bool IsCliff(int x, int z) => _ground?.IsCliff(x, z) == true;
 
@@ -279,7 +282,7 @@ public class TerrainGenerator
             // Ores before caves, so tunnels cut through veins and show them in their walls. Only full-resolution chunks
             // get ores: far LOD chunks are too coarse to show a vein.
             if (_ores.Count > 0)
-                OrePlacer.Place(chunkBlocks, _ores, _stoneId, _settings.Seed, coord.X, coord.Y, coord.Z);
+                OrePlacer.Place(chunkBlocks, _ores, _stoneId, _settings.Seed, coord.X, coord.Y, coord.Z, _ground?.LiftIn(chunkStartX, chunkStartZ, 16) ?? 0);
 
             if (_settings.Caves)
                 CarveCaves(chunkBlocks, 16, chunkStartX, chunkStartY, chunkStartZ, 1);
@@ -571,7 +574,7 @@ public class TerrainGenerator
                 }
                 var paved = _pathId != 0 ? planet.PavedIn(startX, startZ, 1, size) : default;
                 ground = !paved.IsEmpty && paved[z * size + x] ? _pathId : TopBlock(sampler.GroundAt(worldX, worldZ), worldX, worldY - 1, worldZ);
-                if (worldY <= CaveCarver.MaxY && _carvable[ground]) return;
+                if (worldY <= CaveCarver.MaxY + planet.LiftIn(startX, startZ, size) && _carvable[ground]) return;
             }
             if (_halves[ground] == 0) return;
             if (Structures is not null) ground = Structures.GroundUnder(worldX, worldY, worldZ, ground);
@@ -969,10 +972,12 @@ public class TerrainGenerator
         bool[] carve = ArrayPool<bool>.Shared.Rent(count);
         try
         {
-            if (!CaveCarver.Fill(carve.AsSpan(0, count), _settings.Seed, chunkStartX, chunkStartY, chunkStartZ, stepSize, border: size > 16, hallsAt: _ground is null ? null : water))
+            if (!CaveCarver.Fill(carve.AsSpan(0, count), _settings.Seed, chunkStartX, chunkStartY, chunkStartZ, stepSize, border: size > 16, hallsAt: _ground is null ? null : water,
+                    lift: _ground?.LiftIn(chunkStartX, chunkStartZ, 16 * stepSize) ?? 0))
                 return;
             int side = (size - 16) / 2 * stepSize;
             var banks = _ground is null ? default : _ground.BanksIn(chunkStartX - side, chunkStartZ - side, stepSize, size);
+            var beside = _ground is null ? default : _ground.WaterBesideIn(chunkStartX - side, chunkStartZ - side, stepSize, size);
             for (int i = 0; i < count; i++)
             {
                 if (!carve[i]) continue;
@@ -986,6 +991,8 @@ public class TerrainGenerator
                 if (_ground is not null && globalY is < PlanetGround.Mantle or >= PlanetGround.UndergroundSeaBed and < PlanetGround.UndergroundSeaBottom) continue;
                 // A tunnel would open the bed or bank of a river.
                 if (!banks.IsEmpty && globalY > banks[i % size * size + i / size / size] - RockUnderWater) continue;
+                // Nor may it run out into one that opens in a cliff beside it.
+                if (!beside.IsEmpty && beside[i % size * size + i / size / size] is not PlanetWater.None and var level && globalY <= level && globalY > level - RockUnderWater) continue;
                 blocks[i] = _lavaId != 0 && globalY < lava ? _lavaId
                     : _waterId != 0 && globalY < water && globalY >= waterBottom ? _waterId : (ushort)0;
             }

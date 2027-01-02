@@ -56,7 +56,7 @@ public sealed partial class CavernPlacement
     {
         // A region is a whole number of chunks and a cavern stays inside its region.
         int cx = coord.X * 16, cy = coord.Y * 16, cz = coord.Z * 16;
-        if (cy <= MaxMouthY + 8 && InRegion(Region(cx), Region(cz)) is { } site) Dig(site, blocks, cx, cy, cz);
+        if (cy <= MaxMouthY + Planet.PlanetAtlas.MiddleLift + 8 && InRegion(Region(cx), Region(cz)) is { } site) Dig(site, blocks, cx, cy, cz);
         // Dug last, so its walls close what runs into them.
         if (HallAt(ref cx, ref cz) is { } hall)
         {
@@ -75,7 +75,7 @@ public sealed partial class CavernPlacement
     /// <summary>Whether a plant whose base is at this block (canonical coordinates) would stand in or over a mouth.</summary>
     public bool Blocks(int x, int y, int z, int distance)
     {
-        if (y <= MaxMouthY + 8 && InRegion(Region(x), Region(z)) is { } site && Blocks(site, x, y, z, distance)) return true;
+        if (y <= MaxMouthY + Planet.PlanetAtlas.MiddleLift + 8 && InRegion(Region(x), Region(z)) is { } site && Blocks(site, x, y, z, distance)) return true;
         return HallAt(ref x, ref z) is { } hall && Blocks(hall, x, y, z, distance);
     }
 
@@ -131,7 +131,7 @@ public sealed partial class CavernPlacement
             var biome = terrain.Biomes.At((int)MathF.Floor(middle.X), (int)MathF.Floor(middle.Z));
             if (Pick(biome, Roll(3)) is not { } cavern) continue;
             var d = cavern.Definition;
-            middle.Y = d.MinY + Roll(4) * (d.MaxY - d.MinY);
+            middle.Y = d.MinY + Roll(4) * (d.MaxY - d.MinY) + terrain.LiftAt(middle.X, middle.Z);
 
             var rooms = new CavernRoom[1 + (int)(Roll(5) * 3)];
             rooms[0] = new CavernRoom(middle, new Vector3(15 + Roll(6) * 8, 9 + Roll(7) * 4, 15 + Roll(8) * 8));
@@ -145,10 +145,12 @@ public sealed partial class CavernPlacement
             // One below a rim would be a way to the other side.
             if (rooms.Any(r => terrain.MayBeRim(r.Middle, r.Radius.X + CavernSite.Shell)) || !IsInRock(rooms)) continue;
             int floor = (int)MathF.Round(middle.Y - rooms[0].Radius.Y * 0.45f);
-            if (WayDown(rooms, floor, regionX, regionZ, Roll) is { } way) return new CavernSite(cavern, rooms, floor, way, (int)hash);
+            if (WayDown(rooms, floor, regionX, regionZ, Roll) is { } way) return new CavernSite(cavern, rooms, floor, way, (int)hash) { ClosedBelow = ClosedBelow(middle) };
         }
         return null;
     }
+
+    private int ClosedBelow(Vector3 middle) => TerrainGenerator.SeaLevel + terrain.LiftAt(middle.X, middle.Z);
 
     private Cavern? Pick(Biome biome, float roll)
     {
@@ -189,7 +191,7 @@ public sealed partial class CavernPlacement
     private Vector3[]? WayDown(CavernRoom[] rooms, int floor, int regionX, int regionZ, Func<int, float> roll)
     {
         var room = rooms[0];
-        float first = roll(100) * MathF.Tau;
+        float first = roll(100) * MathF.Tau, highest = MaxMouthY + terrain.LiftAt(room.Middle.X, room.Middle.Z);
         for (int k = 0; k < Directions; k++)
         {
             float heading = first + k * MathF.Tau / Directions, bend = (roll(101 + k) - 0.5f) * 0.05f;
@@ -197,17 +199,17 @@ public sealed partial class CavernPlacement
             var (sin, cos) = MathF.SinCos(heading);
             var p = new Vector3(room.Middle.X + cos * room.Radius.X * 0.8f, floor + CavernSite.WayRadius + 1, room.Middle.Z + sin * room.Radius.Z * 0.8f);
             bool outside = false; // It climbs only behind the last wall, so there is always a floor under it.
-            while (p.Y < MaxMouthY && IsInRegion(p, regionX, regionZ))
+            while (p.Y < highest && IsInRegion(p, regionX, regionZ))
             {
                 points.Add(p);
                 p += new Vector3(MathF.Cos(heading) * WayStep, outside ? Climb * WayStep : 0, MathF.Sin(heading) * WayStep);
                 heading += bend * WayStep;
                 outside = outside || !IsInside(rooms, p);
             }
-            if (survey.Mouth(points) is not { } end) continue;
+            if (survey.Mouth(points, ClosedBelow(room.Middle)) is not { } end) continue;
             var way = points.Take(end + 1).ToArray();
             if (way.Any(w => terrain.MayBeRim(w, CavernSite.WayRadius + CavernSite.Shell))) continue;
-            if (terrain.Structures is { } houses && way.Any(w => w.Y > TerrainGenerator.SeaLevel && houses.Blocks((int)MathF.Floor(w.X), (int)MathF.Floor(w.Y), (int)MathF.Floor(w.Z), 6))) continue;
+            if (terrain.Structures is { } houses && way.Any(w => w.Y > ClosedBelow(room.Middle) && houses.Blocks((int)MathF.Floor(w.X), (int)MathF.Floor(w.Y), (int)MathF.Floor(w.Z), 6))) continue;
             return way;
         }
         return null;

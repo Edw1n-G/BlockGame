@@ -21,9 +21,11 @@ public sealed class PlanetTests(PlanetTests.Planets planets) : IClassFixture<Pla
     public void AnOceanRemains_AndThereAreHighMountains(int seed)
     {
         var atlas = planets.BySeed[seed];
-        Assert.InRange(Points(atlas).Count(atlas.IsSea) / (float)atlas.Grid.Count, 0.1f, 0.26f);
+        // With the part of it that stands higher in the middle lands.
+        Assert.InRange(Points(atlas).Count(atlas.IsEnd) / (float)atlas.Grid.Count, 0.1f, 0.26f);
+        Assert.Contains(Points(atlas), atlas.IsSea);
         // The full grid resolves the peaks, which end 60 to 150 blocks higher, above PlanetAtlas.CloudHeight.
-        Assert.InRange(Points(atlas).Max(atlas.HeightAt), 200, 500);
+        Assert.InRange(Points(atlas).Max(atlas.HeightAt), 200, 560);
         // The bottom of a higher sea may lie below the ocean.
         Assert.All(Points(atlas), p => Assert.True(atlas.HeightAt(p) < 0 ? atlas.IsSea(p) || atlas.IsLake(p) : !atlas.IsSea(p)));
     }
@@ -35,13 +37,14 @@ public sealed class PlanetTests(PlanetTests.Planets planets) : IClassFixture<Pla
         var atlas = planets.BySeed.TryGetValue(seed, out var known) ? known : new PlanetBuilder(seed, Size).Build();
         var high = Points(atlas).Where(p => atlas.IsBroad(p) && !atlas.IsSea(p)).ToArray();
         Assert.True(high.Select(p => MathF.Round(atlas.LevelAt(p) / 6)).Distinct().Count() >= 3);
-        Assert.InRange((high.Length + Points(atlas).Count(atlas.IsSea)) / (float)atlas.Grid.Count, 0.15f, 0.33f);
+        Assert.InRange(high.Union(Points(atlas).Where(atlas.IsEnd)).Count() / (float)atlas.Grid.Count, 0.15f, 0.33f);
         Assert.All(high, p =>
         {
-            Assert.InRange(atlas.LevelAt(p), 1, 90);
+            Assert.InRange(atlas.LevelAt(p), 1, 90 + PlanetAtlas.MiddleLift);
             int at = p;
-            while (atlas.IsLake(at)) at = atlas.Downstream(at);
-            Assert.True(atlas.IsSea(at) || atlas.LevelAt(at) <= atlas.LevelAt(p) + 0.1f);
+            while (atlas.IsLake(at) && !atlas.IsEnd(at)) at = atlas.Downstream(at);
+            // A rim may stand in between.
+            Assert.True(atlas.IsEnd(at) || atlas.IsLifted(at) != atlas.IsLifted(p) || atlas.LevelAt(at) <= atlas.LevelAt(p) + 0.1f);
         });
     }
 
@@ -103,7 +106,7 @@ public sealed class PlanetTests(PlanetTests.Planets planets) : IClassFixture<Pla
         foreach (int from in water)
         {
             int at = from, steps = 0;
-            for (; !atlas.IsSea(at); at = atlas.Downstream(at)) Assert.True(steps++ < atlas.Grid.Count, "the water runs in a circle");
+            for (; !atlas.IsEnd(at); at = atlas.Downstream(at)) Assert.True(steps++ < atlas.Grid.Count, "the water runs in a circle");
         }
     }
 
@@ -111,7 +114,7 @@ public sealed class PlanetTests(PlanetTests.Planets planets) : IClassFixture<Pla
     public void WaterMovesTheWayItRuns(int seed)
     {
         var atlas = planets.BySeed[seed];
-        var water = Points(atlas).Where(p => atlas.IsLake(p) || atlas.IsRiver(p)).ToArray();
+        var water = Points(atlas).Where(p => !atlas.IsEnd(p) && (atlas.IsLake(p) || atlas.IsRiver(p))).ToArray();
         Assert.All(water, p => Assert.InRange(atlas.Flow(p).Length(), 0, 3.001f));
         int along = water.Count(p =>
         {
@@ -119,7 +122,7 @@ public sealed class PlanetTests(PlanetTests.Planets planets) : IClassFixture<Pla
             return System.Numerics.Vector2.Dot(atlas.Flow(p), new(x, z)) > 0;
         });
         Assert.True(along > 0.9 * water.Length, $"{along} of {water.Length}");
-        Assert.All(Points(atlas).Where(atlas.IsSea), p => Assert.Equal(default, atlas.Flow(p)));
+        Assert.All(Points(atlas).Where(atlas.IsEnd), p => Assert.Equal(default, atlas.Flow(p)));
     }
 
     [Theory, InlineData(1), InlineData(7)]

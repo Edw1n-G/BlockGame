@@ -78,7 +78,8 @@ internal sealed class Climate(int seed)
         coarse.ForEach(p =>
         {
             var (x, z) = coarse.Block(p);
-            ground[p] = MathF.Max(0, atlas.Height(x, z));
+            // As when the planet was made; high land that wide turns no wind aside.
+            ground[p] = MathF.Max(0, atlas.Unlifted(x, z));
         });
         var (windX, windZ) = Wind(coarse, ground);
         return (coarse, windX, windZ);

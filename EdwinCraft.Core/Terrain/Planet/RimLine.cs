@@ -36,6 +36,10 @@ internal sealed class RimLine
     private const float Canyon = 22, Sides = 9;
     /// <summary>A canyon is so much longer than the rim is thick, to both sides.</summary>
     private const float CanyonEnd = 40;
+    /// <summary>The ground of the two sides meets so near to the line, deep inside the rock.</summary>
+    public const float StepHalf = 20;
+    // Through a gate the ground goes down evenly, from the inner end of the rim to so many blocks beyond the outer one, and there falls off to the sides over as many blocks.
+    private const float RampBeyond = 150, RampSide = 110;
     private const int MostTries = 6;
     /// <summary>With fewer cities as gates, towns are gates as well.</summary>
     private const int LeastGates = 3;
@@ -280,6 +284,28 @@ internal sealed class RimLine
             from = MathF.Min(from, MathF.Abs(away.X * outwards.Y - away.Y * outwards.X) - _canyon);
         }
         return from;
+    }
+
+    /// <summary>
+    /// The ground of a gate, 1 on the side of the middle lands and 0 on the far one: null away from all gates. Inside tells how much it
+    /// decides alone, 1 in the canyon and 0 in the rock; beyond the rim it only fills up what is lower.
+    /// </summary>
+    /// <param name="wider">Look so many blocks further around.</param>
+    public (float Level, float Inside)? Ramp(float x, float z, float wider)
+    {
+        foreach (var (at, outwards, _) in _gates)
+        {
+            var away = new Vector2(x, z) - at;
+            away -= _grid.Period * new Vector2(MathF.Round(away.X / _grid.Period), MathF.Round(away.Y / _grid.Period));
+            float along = Vector2.Dot(away, outwards), aside = MathF.Abs(away.X * outwards.Y - away.Y * outwards.X) - _canyon;
+            if (along < -Half - Apart - CanyonEnd - wider || along > Half + RampBeyond + wider || aside > RampSide + wider) continue;
+            float level = Math.Clamp((Half + RampBeyond - along) / (2 * Half + RampBeyond), 0, 1);
+            float inside = Math.Clamp(1 - aside / 20, 0, 1);
+            // No canyon any more: a heap of earth at its mouth.
+            float beyond = Math.Clamp((along - Half) / 20, 0, 1);
+            return (MathF.Max(0, level - MathF.Max(0, aside) / RampSide), float.Lerp(inside, 0, beyond));
+        }
+        return null;
     }
 
     /// <summary>Whether no road and no house may be at a place.</summary>

@@ -118,7 +118,7 @@ public sealed class PlanetWaterTests : IClassFixture<PlanetClimateTests.Planet>,
     public void TheCurrentCarriesDownstreamAndNeverUphill()
     {
         int moved = 0;
-        foreach (int point in Rivers.Concat(Lakes))
+        foreach (int point in Rivers.Concat(Some(p => _atlas.IsLake(p) && !_atlas.IsEnd(p), 8)))
         {
             var (x, z) = _atlas.Grid.Block(point);
             var at = new Vector2(x, z);

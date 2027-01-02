@@ -25,6 +25,9 @@ public sealed record CavernSite(Cavern Cavern, CavernRoom[] Rooms, int FloorY, V
     /// <summary>Crystals on the ground around the mouth, so it is found: the lowest block of each and its height.</summary>
     public IReadOnlyList<(int X, int Y, int Z, int Height)> Marks { get; init; } = [];
 
+    /// <summary>Below this height it is closed against tunnels from the side: the level of the sea, higher where the land and its water are lifted.</summary>
+    public int ClosedBelow { get; init; } = TerrainGenerator.SeaLevel;
+
     /// <summary>Middle of the opening on the surface.</summary>
     public Vector3 Mouth => Way[^1];
 
@@ -70,7 +73,7 @@ public sealed record CavernSite(Cavern Cavern, CavernRoom[] Rooms, int FloorY, V
             Around(p, WayRadius + Shell, cx, cy, cz, (i, y, _) =>
             {
                 // Tunnels above the sea may join it from the sides, but not take the ground away.
-                if ((y < TerrainGenerator.SeaLevel || y + 1 < p.Y - 1) && !isSolid(blocks[i])) blocks[i] = stone;
+                if ((y < ClosedBelow || y + 1 < p.Y - 1) && !isSolid(blocks[i])) blocks[i] = stone;
             });
         if (Cavern.Light != 0)
             for (int k = LightEvery; k < Way.Length - 1; k += LightEvery)

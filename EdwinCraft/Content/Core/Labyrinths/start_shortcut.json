@@ -15,7 +15,7 @@
   "wall": "core:mossy_stone_bricks",
   "wallShare": 0.25,
   "light": "core:violet_crystal",
-  "lights": 0.3,
+  "lights": 0.7,
   "mark": "core:mossy_stone_bricks",
   "chests": 0.25,
   "growths": [

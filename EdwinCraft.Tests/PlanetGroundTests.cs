@@ -68,7 +68,7 @@ public sealed class PlanetGroundTests : IClassFixture<PlanetGroundTests.Planet>,
             if (_atlas.IsSea(point) && _atlas.HeightAt(point) < -3) Assert.Equal(TerrainGenerator.SeaLevel, Generator.GroundAt(x, z));
             else if (_atlas.HeightAt(point) > 10 && !_atlas.IsLake(point) && !Generator.IsCliff(x, z))
             {
-                float shaped = _atlas.Relief.At(x, z, _atlas.HeightAt(point)).Height;
+                float shaped = _atlas.Relief.At(x, z, _atlas.UnliftedAt(point)).Height;
                 Assert.InRange(Generator.GroundAt(x, z), shaped - 9, shaped + 9);
             }
         }
@@ -153,11 +153,11 @@ public sealed class PlanetGroundTests : IClassFixture<PlanetGroundTests.Planet>,
                 float angle = d * MathF.Tau / 16;
                 var at = rim.Line.Middle + rim.Line.Radius(angle, out _) * new Vector2(MathF.Cos(angle), MathF.Sin(angle));
                 int x = WorldWrap.Block((int)at.X), z = WorldWrap.Block((int)at.Y);
-                if (!_atlas.Relief.IsRim(x, z) || _atlas.Relief.At(x, z, _atlas.Height(x, z)).HasArch) continue;
+                if (!_atlas.Relief.IsRim(x, z) || _atlas.Relief.At(x, z, _atlas.Unlifted(x, z)).HasArch) continue;
                 int top = Generator.GroundAt(x, z);
                 // Also where caves, ores and far chunks would come.
                 for (int y = top - 8; y > -120; y -= 16)
-                    Assert.True(hard == Generator.GenerateChunk(ChunkData.WorldToChunkCoord(x, y, z)).GetBlock(x & 15, y & 15, z & 15), $"{x} {y} {z} top {top} {_atlas.Relief.At(x, z, _atlas.Height(x, z))}");
+                    Assert.True(hard == Generator.GenerateChunk(ChunkData.WorldToChunkCoord(x, y, z)).GetBlock(x & 15, y & 15, z & 15), $"{x} {y} {z} top {top} {_atlas.Relief.At(x, z, _atlas.Unlifted(x, z))}");
                 var chunk = Generator.GenerateChunk(ChunkData.WorldToChunkCoord(x, top - 20, z));
                 Assert.DoesNotContain(stone, Enumerable.Range(0, 16).Where(i => _atlas.Relief.IsRim((x & -16) + i, z)).Select(i => chunk.GetBlock(i, top - 20 & 15, z & 15)));
             }

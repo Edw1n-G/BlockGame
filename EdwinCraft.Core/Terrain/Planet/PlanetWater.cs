@@ -75,7 +75,7 @@ internal sealed class PlanetWater
     private IEnumerable<Strip> Rivers()
     {
         var grid = _atlas.Grid;
-        bool IsStream(int point) => _atlas.IsRiver(point) || _lake[point] != 0 && _atlas.Discharge(point) > PlanetAtlas.RiverDischarge;
+        bool IsStream(int point) => _atlas.IsRiver(point) || !_atlas.IsEnd(point) && _lake[point] != 0 && _atlas.Discharge(point) > PlanetAtlas.RiverDischarge;
         var levels = Levels(IsStream);
         for (int point = 0; point < grid.Count; point++)
         {
@@ -96,8 +96,8 @@ internal sealed class PlanetWater
             if (spring)
                 foreach (var piece in Bend(point, here, after / 2, after, levels[point], (levels[point] + levels[down]) / 2, _atlas.Discharge(point) / 4, _atlas.Discharge(point)))
                     yield return piece;
-            if (_atlas.IsSea(down))
-                foreach (var piece in Bend(point, after, after * 1.5f, after * 2, (levels[point] + levels[down]) / 2, 0, _atlas.Discharge(point), _atlas.Discharge(point)))
+            if (_atlas.IsEnd(down))
+                foreach (var piece in Bend(point, after, after * 1.5f, after * 2, (levels[point] + levels[down]) / 2, levels[down], _atlas.Discharge(point), _atlas.Discharge(point)))
                     yield return piece;
         }
     }
@@ -119,6 +119,7 @@ internal sealed class PlanetWater
         var front = new Queue<int>();
         for (int point = 0; point < grid.Count; point++)
         {
+            if (_atlas.IsEnd(point)) levels[point] = _atlas.LevelAt(point);
             if (!isStream(point)) continue;
             int down = _atlas.Downstream(point);
             if (isStream(down)) continue;
@@ -130,7 +131,8 @@ internal sealed class PlanetWater
             {
                 int above = grid.Next(point, d);
                 if (!isStream(above) || _atlas.Downstream(above) != point) continue;
-                levels[above] = _lake[above] != 0 ? MathF.Max(OwnLevel(above), 0) : MathF.Max(OwnLevel(above), levels[point]);
+                levels[above] = _lake[above] != 0 ? MathF.Max(OwnLevel(above), 0) : _atlas.IsLifted(above) != _atlas.IsLifted(point) ? OwnLevel(above) // Inside a rim, which hides the step.
+                    : MathF.Max(OwnLevel(above), levels[point]);
                 front.Enqueue(above);
             }
         return levels;
@@ -155,14 +157,18 @@ internal sealed class PlanetWater
     /// Digs beds and raises banks: changes the height of the ground at a column and how much rock may move it, and returns
     /// the height up to which water stands there, or <see cref="None"/>.
     /// </summary>
-    public int Shape(float x, float z, ref float height, ref float rock)
+    public int Shape(float x, float z, ref float height, ref float rock) => Shape(x, z, ref height, ref rock, out _);
+
+    /// <param name="beside">The height of the water next to the column where it has none itself, or <see cref="None"/>.</param>
+    public int Shape(float x, float z, ref float height, ref float rock, out int beside)
     {
+        beside = None;
         int water = None;
         float own = height, firm = float.MinValue;
         var (lake, inside) = LakeAt(x, z);
         if (lake != 0)
         {
-            int level = _lakeLevel[lake];
+            int level = beside = _lakeLevel[lake];
             rock *= Math.Clamp(1 - inside * 3, 0, 1);
             if (inside >= 0.5f)
             {
@@ -212,6 +218,7 @@ internal sealed class PlanetWater
         }
         if (nearest < BankWidth + radius)
         {
+            beside = Math.Max(beside, nearestLevel);
             float back = nearest / (BankWidth + radius);
             back = back * back * (3 - 2 * back);
             float bank = nearestLevel + Freeboard + 0.05f * nearest;

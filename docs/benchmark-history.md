@@ -908,3 +908,9 @@ chunks made again take 0 to 6 % more.
 | LOD5 | 710 to 720 | 700 to 730 |
 
 Making a planet took 9.2 s before and 11.8 s after, in one run each. Frame times were not measured.
+
+## 2027-01-02: Middle lands 80 blocks higher
+
+Before is commit 51267a2e, measured in turns on the same machine with seed 7, 600 chunks at the ground, three runs each with buildings.
+The machine was noisy, and no difference stands out: density 120 to 170 us before and 120 to 220 after, a whole chunk 3.3 to 3.9 ms
+before and 3.3 to 4.7 after (the buildings of a place are planned the first time). Frame times were not measured.

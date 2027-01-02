@@ -67,7 +67,7 @@ internal sealed class Maze
             var steps = maze.StepsFrom(start);
             maze.Goal = goal ?? maze.Rooms.MaxBy(r => steps[r]);
             maze.Steps = steps[maze.Goal];
-            int worth = maze.Steps + 2 * maze.Forks;
+            int worth = maze.Steps * (1 + maze.Forks);
             if (maze.Steps > 0 && worth > most) (best, most) = (maze, worth);
         }
         return best;

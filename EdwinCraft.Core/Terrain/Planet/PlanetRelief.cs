@@ -38,6 +38,8 @@ internal sealed class PlanetRelief
     private const int GridSize = 512;
     /// <summary>Blocks from water, roads and villages up to which nothing is shaped, and from which on everything may be.</summary>
     private const float KeptFree = 40, AllFree = 160;
+    // On some coasts plateaus come up to the sea and end there as cliffs.
+    private const int CoastLength = 1400;
     /// <summary>A needle with its scree stands at least this far from them.</summary>
     private const float NeedleRoom = 80;
     /// <summary>Steeper land is left to the mountains.</summary>
@@ -77,7 +79,7 @@ internal sealed class PlanetRelief
     private readonly byte[] _depth;
     // What happens in the square between a point and the next ones. Most squares have little, and need no further look.
     private readonly byte[] _touched;
-    private const byte Raised = 1, Hilly = 2, Cut = 4, Rimmed = 8;
+    private const byte Raised = 1, Hilly = 2, Cut = 4, Rimmed = 8, Coastal = 16;
     private readonly PlanetRim[] _rims;
     // How hard a land is to cross: 0 in the start land, PerZone in the middle lands, twice that in the far ones.
     private readonly byte[] _hard;
@@ -89,18 +91,17 @@ internal sealed class PlanetRelief
         _atlas = atlas;
         _period = atlas.Grid.Period;
         _grid = new PlanetGrid(GridSize, _period);
-        var room = Room(atlas);
-        var around = room;
-        _rims = [.. new[] { atlas.StartRim, atlas.FarRim }.OfType<RimLine>().Select(line => new PlanetRim(atlas.Grid, atlas.Seed, line, atlas.IsSea, atlas.Height, (x, z) => _grid.Sample(around, x, z)))];
+        var around = Room(atlas, _ => 0);
+        var room = Room(atlas, p => atlas.IsBroad(p) && atlas.Grid.Block(p) is var (x, z) ? AllFree * Smooth(-0.02f, 0.12f, Noise(x, z, CoastLength, 2, 808)) : 0);
+        _rims = [.. new[] { atlas.StartRim, atlas.FarRim }.OfType<RimLine>().Select(line => new PlanetRim(atlas.Grid, atlas.Seed, line, atlas.WaterDepth, atlas.Height, (x, z) => _grid.Sample(around, x, z)))];
         _hard = new byte[_grid.Count];
-        if (_rims.Length > 0) room = new float[_grid.Count];
         _grid.ForEach(p =>
         {
             var (x, z) = _grid.Block(p);
             _hard[p] = (byte)(atlas.StartRim?.Across(x, z) < 0 ? 0 : atlas.FarRim?.Across(x, z) > 0 ? 2 * PerZone : PerZone);
             if (_rims.Length == 0) return;
             // A plateau at the foot of a rim would be half the way up.
-            room[p] = MathF.Min(around[p], _rims.Min(rim => MathF.Abs(rim.Line.Across(x, z))) - RimLine.Half);
+            room[p] = MathF.Min(room[p], _rims.Min(rim => MathF.Abs(rim.Line.Across(x, z))) - RimLine.Half);
         });
         (_tiers, _gorges, _hills) = (new short[_grid.Count], new short[_grid.Count], new short[_grid.Count]);
         (_depth, _touched) = (new byte[_grid.Count], new byte[_grid.Count]);
@@ -120,7 +121,8 @@ internal sealed class PlanetRelief
             _depth[p] = (byte)(255 * MathF.Min(1, hard) * free * Smooth(-0.2f, 0.05f, Noise(x, z, RegionLength, 2, 804) + 0.5f * region));
             _hills[p] = Kept(free * Smooth(-0.35f, 0.25f, Noise(x, z, RegionLength / 2, 1, 840)) * MathF.Max(0, 0.45f + 0.75f * Noise(x, z, HillLength, 2, 841, 0.35f)));
         });
-        _grid.ForEach(p => _touched[p] = Touched(p));
+        // Where water lies in the square or beside it.
+        _grid.ForEach(p => _touched[p] = Touched(p, around[p] < 3 * _grid.Spacing));
         (Needles, Arches) = Stand(room, around, slope);
         // The graph shapes the rock by up to 20 blocks, and hills may lie below.
         _highestNeedle = Needles.Count == 0 ? 0 : Needles.Max(n => MathF.Max(0, atlas.Height(n.X, n.Z)) + n.Foot + n.Height) + 50;
@@ -145,7 +147,7 @@ internal sealed class PlanetRelief
     public IReadOnlyList<Arch> Arches { get; }
 
     // Between points the fields lie between the values of the 16 around, and change no faster than these do.
-    private byte Touched(int point)
+    private byte Touched(int point, bool coastal)
     {
         int highest = int.MinValue, hills = 0, depth = 0, nearest = int.MaxValue, change = 0;
         bool above = false, below = false;
@@ -162,20 +164,20 @@ internal sealed class PlanetRelief
         }
         float fastest = MathF.Max(1.42f * change / _grid.Spacing, LeastChange * Unit);
         bool cut = depth != 0 && (above && below || nearest <= GorgeReach * fastest);
-        return (byte)((highest > 0 ? Raised : 0) | (hills > 0 ? Hilly : 0) | (cut ? Cut : 0) | (_rims.Any(IsNear) ? Rimmed : 0));
+        return (byte)((highest > 0 ? Raised : 0) | (hills > 0 ? Hilly : 0) | (cut ? Cut : 0) | (_rims.Any(IsNear) ? Rimmed : 0) | (coastal ? Coastal : 0));
 
         // The square reaches from the point to the next ones.
         bool IsNear(PlanetRim rim) => _grid.Block(point) is var (x, z) && MathF.Abs(rim.Line.Across(x, z)) < RimLine.Half + 20 + 3 * _grid.Spacing;
     }
 
-    // Blocks to the next water, road or settlement, for each point of the grid.
-    private float[] Room(PlanetAtlas atlas)
+    // Blocks to the next water, road or settlement, for each point of the grid, and how many more water leaves.
+    private float[] Room(PlanetAtlas atlas, Func<int, float> atWater)
     {
         var grid = _grid;
         var room = new float[grid.Count];
         Array.Fill(room, float.MaxValue);
         int Here(int p) => atlas.Grid.Block(p) is var (x, z) ? grid.PointAt(x, z) : 0;
-        for (int p = 0; p < atlas.Grid.Count; p++) if (atlas.IsSea(p) || atlas.IsLake(p) || atlas.IsRiver(p)) room[Here(p)] = 0;
+        for (int p = 0; p < atlas.Grid.Count; p++) if (atlas.IsSea(p) || atlas.IsLake(p) || atlas.IsRiver(p)) room[Here(p)] = MathF.Min(room[Here(p)], atlas.IsRiver(p) ? 0 : atWater(p));
         foreach (var road in atlas.Roads) foreach (int p in road.Points) room[Here(p)] = MathF.Min(room[Here(p)], 10);
         // Less than nothing where a place needs more room than its point.
         foreach (var place in atlas.Places)
@@ -225,7 +227,7 @@ internal sealed class PlanetRelief
                 float along = (i - (wanted - 1) / 2f) * 42 + 16 * (Roll() - 0.5f), aside = 46 * (Roll() - 0.5f);
                 float radius = 9 + 13 * Roll(), height = tallest * (0.55f + 0.45f * Roll());
                 float nx = x + cos * along - sin * aside, nz = z + sin * along + cos * aside;
-                if (_grid.Sample(room, nx, nz) < NeedleRoom || _atlas.Grid.Sample(slope, nx, nz) > MountainSlope) continue;
+                if (_grid.Sample(room, nx, nz) < NeedleRoom || _grid.Sample(water, nx, nz) < NeedleRoom || _atlas.Grid.Sample(slope, nx, nz) > MountainSlope) continue;
                 needles.Add(new Needle(nx, nz, radius, height, Land(nx, nz, out _, out _, out _)));
             }
             int built = 0;
@@ -305,7 +307,7 @@ internal sealed class PlanetRelief
     /// <summary>Shapes a column whose ground lies at <paramref name="height"/> without the relief.</summary>
     public ReliefColumn At(float x, float z, float height)
     {
-        // Under the sea there is nothing but the headlands of the rim.
+        // Under the sea there is nothing but the rims.
         var column = height > 0 ? At(x, z, height, TouchedAt(x, z)) : new ReliefColumn(height, 0, false, float.PositiveInfinity, float.NegativeInfinity);
         return InRim(x, z, column.Height, out var rim) ? new ReliefColumn(rim.Height, 0, rim.Bare, rim.Low, rim.High, rim.Deep) : column;
     }
@@ -365,6 +367,14 @@ internal sealed class PlanetRelief
             }
         }
 
+        if (lift != 0 && (touched & Coastal) != 0)
+        {
+            // Only down to the water, where a cliff then stands.
+            float dry = Smooth(0.9f, 0.1f, _atlas.WaterDepth(x, z));
+            bare = dry > 0 && (bare || dry < 1 && MathF.Abs(lift) > 6);
+            (lift, rock) = (lift * dry, rock * dry);
+        }
+
         if (_needleCells.TryGetValue((Down(Canonical(x)), Down(Canonical(z))), out var near))
         {
             float ragged = 1 + 0.2f * Noise(x, z, 32, 2, 830), around = lift;
@@ -407,7 +417,7 @@ internal sealed class PlanetRelief
         // Asked for every column that is seen, and most have none of it. Hills alone bare nothing, but a gorge through them is deeper.
         byte touched = TouchedAt(x, z);
         if ((touched & Rimmed) != 0 && InRim(x, z, _atlas.Height(x, z), out var rim)) return rim.Bare;
-        if (touched is Hilly or Rimmed) touched = 0;
+        if ((touched & ~Coastal) is Hilly or Rimmed or 0) touched = 0;
         var cell = (Down(Canonical(x)), Down(Canonical(z)));
         if (touched == 0 && !_needleCells.ContainsKey(cell) && !_archCells.ContainsKey(cell)) return false;
         return At(x, z, MathF.Max(0, _atlas.Height(x, z)), touched).Bare;

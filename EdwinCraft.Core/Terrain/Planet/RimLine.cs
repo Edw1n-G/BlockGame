@@ -28,30 +28,50 @@ internal sealed class RimLine
     public const float Half = 72;
     /// <summary>Nothing is built, and no road runs, so close to a rim.</summary>
     private const float Apart = 24;
-    // A rim ends so far from the middle of a city that is a gate, and is whole again this much further. Towns are smaller.
-    private const float CityGate = 165, TownGate = 100, GateEnd = 55;
-    /// <summary>A place this near the line is a gate.</summary>
-    private const float OnLine = 90;
-    private const int MostTries = 10;
+    // So far behind the middle of a city the line runs, which leaves the city whole. Towns are smaller.
+    private const float BehindCity = 165 + Half + 18, BehindTown = 100 + Half + 18;
+    /// <summary>The line passes this near the place behind a city where the gate is to be, or there is none.</summary>
+    private const float OnLine = 70;
+    // Half the width of the canyon that is the gate, and what of it roads keep away from its sides.
+    private const float Canyon = 22, Sides = 9;
+    /// <summary>A canyon is so much longer than the rim is thick, to both sides.</summary>
+    private const float CanyonEnd = 40;
+    private const int MostTries = 6;
+    /// <summary>With fewer cities as gates, towns are gates as well.</summary>
+    private const int LeastGates = 3;
 
     private readonly PlanetGrid _grid;
-    private readonly (Vector2 At, float Open)[] _gates;
+    // Where the canyons cross the line, and the way through them.
+    private readonly (Vector2 At, Vector2 Outwards, int City)[] _gates;
+    private readonly float _canyon;
 
     public RimLine(PlanetGrid grid, RimShape shape, int start, float[] radii, IEnumerable<PlanetPlace> places)
     {
         (_grid, Shape, Radii, Middle) = (grid, shape, radii, PlanetStrips.Middle(grid, start));
-        bool towns = false;
-        for (int round = 0; shape.AtCities && round < 2 && _gates is not { Length: > 0 }; round++, towns = true)
-            _gates = [.. places.Where(p => p.Kind == (towns ? PlaceKind.Town : PlaceKind.City)).Select(p => PlanetStrips.Middle(grid, p.Point))
-                .Where(at => MathF.Abs(Across(at.X, at.Y)) < OnLine).Select(at => (at, towns ? TownGate : CityGate))];
-        _gates ??= [];
+        // A road must fit through between the points of a coarse map, too.
+        _canyon = MathF.Max(Canyon, 0.75f * grid.Spacing + Sides);
+        _gates = [];
+        if (!shape.AtCities) return;
+        _gates = [.. places.Where(p => p.Kind == PlaceKind.City).SelectMany(Gate)];
+        if (_gates.Length < LeastGates) _gates = [.. _gates, .. places.Where(p => p.Kind == PlaceKind.Town).SelectMany(Gate)];
+
+        IEnumerable<(Vector2, Vector2, int)> Gate(PlanetPlace place)
+        {
+            var at = PlanetStrips.Way(grid, start, place.Point);
+            float far = at.Length();
+            if (far <= 1) yield break;
+            float radius = Radius(MathF.Atan2(at.Y, at.X), out _);
+            if (MathF.Abs(radius - far - Behind(place.Kind)) < OnLine) yield return (Middle + at / far * radius, at / far, place.Point);
+        }
     }
+
+    private static float Behind(PlaceKind kind) => kind == PlaceKind.City ? BehindCity : BehindTown;
 
     public RimShape Shape { get; }
     public float[] Radii { get; }
     public Vector2 Middle { get; }
-    /// <summary>The cities that are gates; towns where no city lies on the line.</summary>
-    public IEnumerable<Vector2> Gates => _gates.Select(g => g.At);
+    /// <summary>The canyons through the rim, each with the point of the city in front of it; of a town where few cities lie well.</summary>
+    public IEnumerable<(Vector2 At, int City)> Gates => _gates.Select(g => (g.At, g.City));
 
     /// <summary>
     /// Chooses the line: it keeps away from settlements, leaves cities outside or runs through them, and crosses few rivers
@@ -60,27 +80,31 @@ internal sealed class RimLine
     /// </summary>
     public static RimLine? Choose(PlanetSurface surface, IReadOnlyList<PlanetPlace> places, int start, RimShape shape)
     {
-        if (!shape.AtCities) return Draw(surface, places, start, shape, PlaceKind.City, []);
-        // Towns help out where the cities lie badly.
-        foreach (var kind in new[] { PlaceKind.City, PlaceKind.Town })
+        if (!shape.AtCities) return Draw(surface, places, start, shape, false, []);
+        RimLine? best = null;
+        int most = 0;
+        // Towns help out where too few cities lie well.
+        foreach (bool towns in new[] { false, true })
         {
-            // A city on a headland leads nowhere. Then the line is drawn anew, past it.
+            // A gate may lead nowhere, as on an island. Then the line is drawn anew, past it.
             var useless = new HashSet<int>();
             for (int round = 0; round < MostTries; round++)
             {
-                var line = Draw(surface, places, start, shape, kind, useless);
+                var line = Draw(surface, places, start, shape, towns, useless);
                 if (line == null) return null;
-                if (line._gates.Length == 0) break;
                 var bad = line.LeadingNowhere(surface, start);
-                if (bad.Count < line._gates.Length) return line;
-                useless.UnionWith(places.Where(p => bad.Contains(p.Point)).Select(p => p.Point));
+                int good = line._gates.Length - bad.Count;
+                if (good > most) (best, most) = (line, good);
+                if (most >= LeastGates) return best;
+                if (bad.Count == 0) break;
+                useless.UnionWith(bad);
             }
         }
         // Better open land than one nobody can get to.
-        return null;
+        return best;
     }
 
-    // The points of the gates that do not join the land of the start with a large part of the far lands.
+    // The cities whose gates do not join the land of the start with a large part of the far lands.
     private List<int> LeadingNowhere(PlanetSurface surface, int start)
     {
         const float steepest = 0.9f, large = 0.35f;
@@ -108,9 +132,9 @@ internal sealed class RimLine
         // The start itself stands behind the first rim, which has ways for the player.
         int home = land[start];
         var bad = new List<int>();
-        foreach (var (at, open) in _gates)
+        foreach (var (at, _, city) in _gates)
         {
-            int gate = _grid.PointAt(at.X, at.Y), reach = (int)((Half + Apart + open) / _grid.Spacing) + 2;
+            int gate = _grid.PointAt(at.X, at.Y), reach = (int)((Half + Apart) / _grid.Spacing) + 3;
             bool fromHome = false, intoFar = false;
             for (int row = -reach; row <= reach; row++)
             for (int column = -reach; column <= reach; column++)
@@ -120,7 +144,7 @@ internal sealed class RimLine
                 fromHome |= land[near] == home;
                 intoFar |= Beyond(near) && sizes[land[near]] > large * all;
             }
-            if (!fromHome || !intoFar) bad.Add(gate);
+            if (!fromHome || !intoFar) bad.Add(city);
         }
         return bad;
 
@@ -129,7 +153,7 @@ internal sealed class RimLine
         bool Beyond(int p) => _grid.Block(p) is var (x, z) && Across(x, z) > 0;
     }
 
-    private static RimLine? Draw(PlanetSurface surface, IReadOnlyList<PlanetPlace> places, int start, RimShape shape, PlaceKind gate, HashSet<int> useless)
+    private static RimLine? Draw(PlanetSurface surface, IReadOnlyList<PlanetPlace> places, int start, RimShape shape, bool towns, HashSet<int> useless)
     {
         var grid = surface.Grid;
         int radii = (int)((shape.Farthest - shape.Nearest) / shape.Step) + 1, directions = shape.Directions;
@@ -137,7 +161,7 @@ internal sealed class RimLine
         var near = places.Where(p => p.Point != start && grid.Distance(p.Point, start) < shape.Farthest + 500).Select(p =>
         {
             var at = PlanetStrips.Way(grid, start, p.Point);
-            return (p.Kind, IsGate: shape.AtCities && p.Kind == gate && !useless.Contains(p.Point), At: at, Far: at.Length(), Room: p.Kind switch { PlaceKind.City => 420f, PlaceKind.Town => 300, PlaceKind.FloatingIslands => 420, _ => 190 });
+            return (p.Kind, IsGate: shape.AtCities && (p.Kind == PlaceKind.City || towns && p.Kind == PlaceKind.Town) && !useless.Contains(p.Point), At: at, Far: at.Length(), Room: p.Kind switch { PlaceKind.City => 420f, PlaceKind.Town => 300, PlaceKind.FloatingIslands => 420, _ => 190 });
         }).ToArray();
         var middle = PlanetStrips.Middle(grid, start);
         int onLand = 0;
@@ -152,14 +176,18 @@ internal sealed class RimLine
                 int point = grid.PointAt(middle.X + at.X, middle.Y + at.Y);
                 bool sea = surface.Sea[point];
                 anyLand |= !sea;
-                float here = sea ? 0.4f : surface.IsLake(point) ? 14 : surface.IsRiver(point) ? 5 : 1;
+                // It closes over water as well, but rather stands on land.
+                float here = sea || surface.IsLake(point) ? 4 : surface.IsRiver(point) ? 5 : 1;
                 foreach (var place in near)
                 {
                     float away = Vector2.Distance(at, place.At);
                     if (place.IsGate)
                     {
-                        // Towards its middle it gets better and better, or the line would have to jump there.
-                        if (away < place.Room) here += away < 45 ? -60 : 3;
+                        float toGate = Vector2.Distance(at, place.At * (1 + Behind(place.Kind) / place.Far));
+                        // Only right there, or the line would run around the city to stay near it.
+                        if (toGate < 45) here -= place.Kind == PlaceKind.City ? 60 : 40;
+                        else if (away < Behind(place.Kind)) here += 60;
+                        else if (away < place.Room) here += 3;
                     }
                     else if (away < place.Room) here += 60;
                     // Behind a city it would lie inside.
@@ -239,19 +267,21 @@ internal sealed class RimLine
         float Of(int direction) => Radii[direction & Shape.Directions - 1];
     }
 
-    /// <summary>How whole the rim is at a place on it: 0 in a gate, 1 away from all.</summary>
-    public float Whole(float x, float z)
+    /// <summary>Blocks from the nearest side of a canyon through the rim into the rock; less than 0 in the canyon, much away from all.</summary>
+    public float FromGate(float x, float z)
     {
-        float whole = 1;
-        foreach (var (at, open) in _gates)
+        float from = float.MaxValue;
+        foreach (var (at, outwards, _) in _gates)
         {
             var away = new Vector2(x, z) - at;
             away -= _grid.Period * new Vector2(MathF.Round(away.X / _grid.Period), MathF.Round(away.Y / _grid.Period));
-            whole = MathF.Min(whole, Math.Clamp((away.Length() - open) / GateEnd, 0, 1));
+            float along = MathF.Abs(Vector2.Dot(away, outwards));
+            if (along > Half + Apart + CanyonEnd) continue;
+            from = MathF.Min(from, MathF.Abs(away.X * outwards.Y - away.Y * outwards.X) - _canyon);
         }
-        return whole;
+        return from;
     }
 
     /// <summary>Whether no road and no house may be at a place.</summary>
-    public bool Closes(float x, float z) => MathF.Abs(Across(x, z)) < Half + Apart && Whole(x, z) > 0;
+    public bool Closes(float x, float z) => MathF.Abs(Across(x, z)) < Half + Apart && FromGate(x, z) > -Sides;
 }

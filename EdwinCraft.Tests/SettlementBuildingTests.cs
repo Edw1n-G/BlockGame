@@ -297,9 +297,9 @@ public sealed class SettlementBuildingTests : IClassFixture<PlanetClimateTests.P
         using var store = new ChunkStore(_folder.FullName, _world.Registry);
         using var chunks = new ChunkProvider(NullChunkGpuMeshFactory.Instance) { Store = store };
         var spot = NewWorld();
-        spot.Village.Ledger.Built[spot.Kind("house")] += 6;
+        spot.Village.Ledger.Built[spot.Kind("house")] += 12;
         // One that lies in several chunks.
-        var own = spot.Look().First(o => o.Site.X >> 4 != (o.Site.X + o.Site.SizeX - 1) >> 4 && o.Site.Z >> 4 != (o.Site.Z + o.Site.SizeZ - 1) >> 4);
+        var own = spot.Look().First(o => o.Site.X >> 4 != (o.Site.X + o.Site.SizeX - 1) >> 4 || o.Site.Z >> 4 != (o.Site.Z + o.Site.SizeZ - 1) >> 4);
         var site = own.Site;
         var touched = new List<ChunkCoord>();
         for (int x = site.X >> 4; x <= (site.X + site.SizeX - 1) >> 4; x++)

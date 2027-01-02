@@ -19,6 +19,13 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
 
     /// <summary>Nobody digs deeper: below lies the mantle.</summary>
     public const int Mantle = -384;
+    /// <summary>
+    /// The surface of the sea in the caves. They are dry above it, whatever the height of the seas under the sky, and widen
+    /// into halls around it. It has a bottom, <see cref="UndergroundSeaBottom"/>, with solid rock below down to
+    /// <see cref="UndergroundSeaBed"/>; the caves under that are dry again, and from <see cref="UndergroundLava"/> on full of lava.
+    /// </summary>
+    public const int UndergroundSea = -72;
+    public const int UndergroundSeaBottom = -104, UndergroundSeaBed = -116, UndergroundLava = -144;
     /// <summary>Nobody builds higher. Peaks end near y 420; the space between is for clouds and floating islands.</summary>
     public const int Ceiling = 700;
 
@@ -35,6 +42,7 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
     // The hills end where the land does, so they move no coast.
     private const float FlatHills = 1.2f, SteepHills = 13, SteepRidges = 9, SteepRock = 5, HillsFrom = 0.12f, HillsFull = 0.52f, CoastHeight = 6;
     private const int HillLength = 128;
+
 
     /// <summary>The columns of a chunk; those above and below it share them.</summary>
     private sealed class Columns(int x, int z, int step, int sizeX, int sizeZ)
@@ -94,7 +102,8 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
             // Coarse levels would show a cave as a slit in the rock above it.
             if (step > CoarsestArch && arch.High - arch.Low > arch.Low - height) (height, water) = (arch.High, PlanetWater.None);
             (made.Height[i], made.Rock[i]) = (height, rock);
-            made.AnyBank |= bank;
+            // The bottom of the sea and its coast, too.
+            made.AnyBank |= bank || height < CoastHeight + 2;
             // Smooth levels are too coarse for one.
             if (arch.Low < arch.High && step <= CoarsestArch)
             {
@@ -143,11 +152,14 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
         var natural = Natural(atlas, x, z);
         var (height, rock) = (natural.Height, natural.Rock);
         bool path = _paths?.IsNear(x, z) == true, paved = path && _paths!.Shape(x, z, ref height, ref rock);
+        float road = height;
         // No water inside a rim, or one could swim through it.
         if (natural.Deep > PlanetRim.Grotto) return new Column(height, rock, PlanetWater.None, false, false, Above());
         // After the paths, so that they go down to the bank and over a bridge.
         bool bank = _water.IsNear(x, z);
         int water = bank ? _water.Shape(x, z, ref height, ref rock) : PlanetWater.None;
+        // Beside the mouth of a river a bank is hardly higher than the sea.
+        if (paved && water == PlanetWater.None) height = MathF.Max(height, MathF.Min(road, PlanetPaths.LowestLevel));
         if (natural.Deep > 0)
         {
             // A river ends in a grotto there, whose ceiling comes down to the water. Its banks would be a way up.
@@ -250,7 +262,7 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
     public PlanetIslands Islands => atlas.Islands;
 
     /// <summary>Whether water would be seen at a column from far away.</summary>
-    public bool ShowsWater(float x, float z, float wider) => _water.IsNear(x, z) && _water.Shows(x, z, wider);
+    public bool ShowsWater(float x, float z, float wider) => _water.IsNear(x, z) && _water.Shows(x, z, wider) && !atlas.Relief.IsRim(x, z);
 
     /// <summary>Whether a road or trail runs over a column, or at most <paramref name="wider"/> blocks beside it.</summary>
     public bool OnPath(float x, float z, float wider) => _paths?.IsOn(x, z, wider) == true;

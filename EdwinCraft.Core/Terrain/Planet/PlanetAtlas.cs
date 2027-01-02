@@ -20,6 +20,9 @@ public sealed class PlanetAtlas
     private readonly float[] _height, _level, _temperature, _rain, _moisture, _magic, _discharge;
     private readonly byte[] _down;
     private readonly Lazy<PlanetRelief> _relief;
+    private readonly Lazy<bool[]> _broad;
+    // From this part of the planet on a lake looks like a sea.
+    internal const float LeastBroad = 0.0012f;
 
     internal PlanetAtlas(PlanetGrid grid, int seed, PlanetFields fields, IReadOnlyList<PlanetPlace> places, IReadOnlyList<PlanetRoad> roads, int? start, IReadOnlyList<float[]?>? rims = null)
     {
@@ -30,6 +33,7 @@ public sealed class PlanetAtlas
             (StartRim, FarRim) = (Line(RimShape.Start, first), Line(RimShape.Far, second));
         Islands = new PlanetIslands(this);
         _relief = new(() => new PlanetRelief(this));
+        _broad = new(Broad);
 
         RimLine? Line(RimShape shape, float[]? radii) => radii == null ? null : new(grid, shape, start!.Value, radii, places);
     }
@@ -52,6 +56,17 @@ public sealed class PlanetAtlas
 
     /// <summary>The ground at a block, below 0 under the sea.</summary>
     public float Height(float x, float z) => Grid.Sample(_height, x, z);
+    /// <summary>How deep the sea or a lake is at a block; 0 on land.</summary>
+    internal float WaterDepth(float x, float z)
+    {
+        float column = (x + Grid.Period / 2f) / Grid.Spacing - 0.5f, row = (z + Grid.Period / 2f) / Grid.Spacing - 0.5f;
+        int left = (int)MathF.Floor(column), top = (int)MathF.Floor(row);
+        float right = column - left, down = row - top;
+        return float.Lerp(float.Lerp(At(0, 0), At(1, 0), right), float.Lerp(At(0, 1), At(1, 1), right), down);
+
+        float At(int columns, int rows) => Grid.At(left + columns, top + rows) is var p && (IsSea(p) || IsLake(p)) ? MathF.Max(0, _level[p] - _height[p]) : 0;
+    }
+
     /// <summary>Degrees Celsius at the ground.</summary>
     public float Temperature(float x, float z) => Grid.Sample(_temperature, x, z);
     /// <summary>Rain; 1 is about the mean over all land.</summary>
@@ -73,7 +88,33 @@ public sealed class PlanetAtlas
 
     public bool IsSea(int point) => _down[point] == PlanetFields.NoWay;
     public bool IsLake(int point) => !IsSea(point) && _level[point] - _height[point] > LakeDepth;
+    /// <summary>Whether a point lies in the ocean or in one of the seas above it, which are lakes as far as their water goes.</summary>
+    public bool IsBroad(int point) => IsSea(point) || _broad.Value[point];
     public bool IsRiver(int point) => !IsSea(point) && _discharge[point] > RiverDischarge;
+
+    private bool[] Broad()
+    {
+        var broad = new bool[Grid.Count];
+        var seen = new bool[Grid.Count];
+        var lake = new List<int>();
+        for (int start = 0; start < seen.Length; start++)
+        {
+            if (seen[start] || !IsLake(start)) continue;
+            lake.Clear();
+            lake.Add(start);
+            seen[start] = true;
+            for (int i = 0; i < lake.Count; i++)
+                for (int d = 0; d < 8; d++)
+                {
+                    int next = Grid.Next(lake[i], d);
+                    if (seen[next] || !IsLake(next)) continue;
+                    seen[next] = true;
+                    lake.Add(next);
+                }
+            if (lake.Count >= LeastBroad * Grid.Count) foreach (int point in lake) broad[point] = true;
+        }
+        return broad;
+    }
 
     /// <summary>The neighbour the water of a point runs to; the point itself in the sea. Followed far enough, every way ends there.</summary>
     public int Downstream(int point) => IsSea(point) ? point : Grid.Next(point, _down[point]);

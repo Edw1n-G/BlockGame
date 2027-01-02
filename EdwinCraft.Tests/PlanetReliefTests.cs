@@ -65,7 +65,7 @@ public sealed class PlanetReliefTests : IClassFixture<PlanetGroundTests.Planet>,
         {
             var (x, z) = _atlas.Grid.Block(point);
             var column = Relief.At(x, z, 20);
-            Assert.InRange(column.Height, 19, 21);
+            Assert.True(column.Height is > 19 and < 21, $"{x} {z} {column} river {_atlas.IsRiver(point)} lake {_atlas.IsLake(point)} broad {_atlas.IsBroad(point)} depth {_atlas.WaterDepth(x, z)} place {_atlas.Places.FirstOrDefault(p => p.Point == point)}");
             Assert.False(column.Bare || column.HasArch);
         }
     }

@@ -18,13 +18,31 @@ public sealed class PlanetTests(PlanetTests.Planets planets) : IClassFixture<Pla
     private static IEnumerable<int> Points(PlanetAtlas atlas) => Enumerable.Range(0, atlas.Grid.Count);
 
     [Theory, InlineData(1), InlineData(7)]
-    public void AQuarterIsSea_AndThereAreHighMountains(int seed)
+    public void AnOceanRemains_AndThereAreHighMountains(int seed)
     {
         var atlas = planets.BySeed[seed];
-        Assert.InRange(Points(atlas).Count(atlas.IsSea) / (float)atlas.Grid.Count, 0.24f, 0.26f);
+        Assert.InRange(Points(atlas).Count(atlas.IsSea) / (float)atlas.Grid.Count, 0.1f, 0.26f);
         // The full grid resolves the peaks, which end 60 to 150 blocks higher, above PlanetAtlas.CloudHeight.
         Assert.InRange(Points(atlas).Max(atlas.HeightAt), 200, 500);
-        Assert.All(Points(atlas), p => Assert.Equal(atlas.IsSea(p), atlas.HeightAt(p) < 0));
+        // The bottom of a higher sea may lie below the ocean.
+        Assert.All(Points(atlas), p => Assert.True(atlas.HeightAt(p) < 0 ? atlas.IsSea(p) || atlas.IsLake(p) : !atlas.IsSea(p)));
+    }
+
+    // 10 has an ocean with straits, the others only one basin.
+    [Theory, InlineData(1), InlineData(7), InlineData(10)]
+    public void HigherSeasStandAtHeightsOfTheirOwn_AndRunOver(int seed)
+    {
+        var atlas = planets.BySeed.TryGetValue(seed, out var known) ? known : new PlanetBuilder(seed, Size).Build();
+        var high = Points(atlas).Where(p => atlas.IsBroad(p) && !atlas.IsSea(p)).ToArray();
+        Assert.True(high.Select(p => MathF.Round(atlas.LevelAt(p) / 6)).Distinct().Count() >= 3);
+        Assert.InRange((high.Length + Points(atlas).Count(atlas.IsSea)) / (float)atlas.Grid.Count, 0.15f, 0.33f);
+        Assert.All(high, p =>
+        {
+            Assert.InRange(atlas.LevelAt(p), 1, 90);
+            int at = p;
+            while (atlas.IsLake(at)) at = atlas.Downstream(at);
+            Assert.True(atlas.IsSea(at) || atlas.LevelAt(at) <= atlas.LevelAt(p) + 0.1f);
+        });
     }
 
     // 23, 27, 32 and 37 once had a third of their land as desert; each of the seeds had several seas.

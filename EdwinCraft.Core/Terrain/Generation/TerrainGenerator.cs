@@ -467,6 +467,8 @@ public class TerrainGenerator
                     int x = BitOperations.TrailingZeroCount(left);
                     bool floating = IsFloating(islands, z * size + x, globalY, step);
                     int standing = water.IsEmpty || floating ? PlanetWater.None : water[z * size + x];
+                    // Not the bed, but the rock above it where a river runs into a cliff or below an arch.
+                    if (standing != PlanetWater.None && globalY > standing + step) standing = PlanetWater.None;
                     bool path = !paved.IsEmpty && paved[z * size + x] && !floating;
                     blocks[(x * size + y) * size + z] = standing == PlanetWater.None ? path ? _pathId : TopBlock(GroundOf(grounds, x, floating), startX + x * step, globalY, startZ + z * step)
                         : step > 1 ? path && _bridgeId != 0 ? _bridgeId : _waterId
@@ -938,16 +940,22 @@ public class TerrainGenerator
     /// <summary>
     /// Carves tunnels (<see cref="CaveCarver"/>) through stone, dirt and ore. Surface blocks (grass, snow
     /// and sea floors) stay, so most caves open only where cliffs cut them. Carved cells below sea
-    /// level fill with water, like other underground air, and those below <see cref="LavaLevel"/> with lava.
+    /// level fill with water, like other underground air, and those below <see cref="LavaLevel"/> with lava. On a planet
+    /// both lie deeper (<see cref="PlanetGround.UndergroundSea"/>), as its seas stand at many heights.
     /// </summary>
     /// <param name="size">16, or 18 for a far chunk with its border cells.</param>
     private void CarveCaves(ushort[] blocks, int size, int chunkStartX, int chunkStartY, int chunkStartZ, int stepSize)
     {
         int count = blocks.Length, firstY = chunkStartY - (size - 16) / 2 * stepSize;
+        // From far away nobody looks into the dry caves deep down, and their walls would be most of the mesh.
+        bool shallow = _ground is not null && stepSize > 1;
+        if (shallow && firstY + size * stepSize <= SeaLevel) return;
+        int water = _ground is null ? SeaLevel : PlanetGround.UndergroundSea, lava = _ground is null ? LavaLevel : PlanetGround.UndergroundLava;
+        int waterBottom = _ground is null ? int.MinValue : PlanetGround.UndergroundSeaBottom;
         bool[] carve = ArrayPool<bool>.Shared.Rent(count);
         try
         {
-            if (!CaveCarver.Fill(carve.AsSpan(0, count), _settings.Seed, chunkStartX, chunkStartY, chunkStartZ, stepSize, border: size > 16))
+            if (!CaveCarver.Fill(carve.AsSpan(0, count), _settings.Seed, chunkStartX, chunkStartY, chunkStartZ, stepSize, border: size > 16, hallsAt: _ground is null ? null : water))
                 return;
             int side = (size - 16) / 2 * stepSize;
             var banks = _ground is null ? default : _ground.BanksIn(chunkStartX - side, chunkStartZ - side, stepSize, size);
@@ -960,11 +968,12 @@ public class TerrainGenerator
                 int y = i / size % size;
                 if (block == _dirtId && y < size - 1 && blocks[i + size] == _waterId && _waterId != 0) continue;
                 int globalY = firstY + y * stepSize;
-                if (_ground is not null && globalY < PlanetGround.Mantle) continue;
+                if (shallow && globalY < SeaLevel) continue;
+                if (_ground is not null && globalY is < PlanetGround.Mantle or >= PlanetGround.UndergroundSeaBed and < PlanetGround.UndergroundSeaBottom) continue;
                 // A tunnel would open the bed or bank of a river.
                 if (!banks.IsEmpty && globalY > banks[i % size * size + i / size / size] - RockUnderWater) continue;
-                blocks[i] = _lavaId != 0 && globalY < LavaLevel ? _lavaId
-                    : _waterId != 0 && globalY < SeaLevel ? _waterId : (ushort)0;
+                blocks[i] = _lavaId != 0 && globalY < lava ? _lavaId
+                    : _waterId != 0 && globalY < water && globalY >= waterBottom ? _waterId : (ushort)0;
             }
         }
         finally

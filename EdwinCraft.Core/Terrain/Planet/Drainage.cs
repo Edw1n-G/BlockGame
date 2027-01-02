@@ -14,14 +14,17 @@ internal sealed class Drainage
 
     private readonly PlanetGrid _grid;
     private readonly bool[] _sea, _seen;
+    private readonly float[] _seaLevel;
     private readonly PointHeap _heap;
     private readonly int[] _order;
     private float[] _smoothed;
     private int _land;
 
-    public Drainage(PlanetGrid grid, bool[] sea, float[] height)
+    /// <param name="seaLevel">The height of the water at the points of the seas; null where all lie at 0.</param>
+    public Drainage(PlanetGrid grid, bool[] sea, float[] height, float[]? seaLevel = null)
     {
         (_grid, _sea, Height) = (grid, sea, height);
+        _seaLevel = seaLevel ?? new float[grid.Count];
         _seen = new bool[grid.Count];
         _heap = new PointHeap(grid.Count);
         _order = new int[grid.Count];
@@ -48,9 +51,9 @@ internal sealed class Drainage
         Array.Clear(_seen);
         _land = 0;
         for (int p = 0; p < _grid.Count; p++)
-            if (_sea[p]) (_seen[p], Level[p], Down[p]) = (true, 0, p);
+            if (_sea[p]) (_seen[p], Level[p], Down[p]) = (true, _seaLevel[p], p);
         for (int p = 0; p < _grid.Count; p++)
-            if (_sea[p]) Reach(p, 0.001f);
+            if (_sea[p]) Reach(p, _seaLevel[p] + 0.001f);
         while (_heap.Count > 0)
         {
             int point = _heap.Pop();
@@ -104,7 +107,7 @@ internal sealed class Drainage
         {
             int point = _order[i], down = Down[point];
             bool diagonal = _grid.Column(point) != _grid.Column(down) && _grid.Row(point) != _grid.Row(down);
-            float step = _grid.Step(diagonal ? 1 : 0), below = _sea[down] ? 0 : Height[down];
+            float step = _grid.Step(diagonal ? 1 : 0), below = _sea[down] ? _seaLevel[down] : Height[down];
             float height = Height[point] + time * 3 * uplift[point];
             if (height > below)
             {
@@ -128,7 +131,7 @@ internal sealed class Drainage
                 for (int d = 0; d < 8; d += 2)
                 {
                     int next = _grid.Next(p, d);
-                    sum += (_sea[next] ? 0 : from[next]) - from[p];
+                    sum += (_sea[next] ? _seaLevel[next] : from[next]) - from[p];
                 }
             to[p] = from[p] + strength * sum;
         });

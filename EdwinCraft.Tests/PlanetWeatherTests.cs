@@ -147,7 +147,7 @@ public sealed class PlanetWeatherTests(PlanetClimateTests.Planet planet) : IClas
         const float farthest = 8192;
         var haze = new PlanetHaze(_atlas);
         var land = Places.MinBy(p => haze.SeaAround(p.X, p.Z));
-        var sea = Places.MaxBy(p => haze.SeaAround(p.X, p.Z));
+        var sea = Places.Where(p => haze.GloomAt(new(p.X, 10, p.Z)) == 0).MaxBy(p => haze.SeaAround(p.X, p.Z));
         var fine = new SkyOver(0.2f, 0, 0);
         var storm = new SkyOver(1, 1, 1);
         Assert.Equal(farthest, haze.ViewFrom(new(land.X, 40, land.Z), fine, farthest), 1f);

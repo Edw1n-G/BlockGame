@@ -16,6 +16,9 @@ public static class CaveCarver
     public const float Scale = 28f;
     /// <summary>Caves only form below this world Y, keeping mountain tops intact.</summary>
     public const int MaxY = 48;
+    /// <summary>How much wider halls are in the middle, and so many blocks above and below they end.</summary>
+    private const float HallWidth = 0.13f;
+    private const int HallReach = 22;
     private const int Grid = 4;
 
     /// <summary>
@@ -24,7 +27,8 @@ public static class CaveCarver
     /// With <paramref name="border"/> the mask is 18³ and includes the neighbors' nearest cells, each as its own chunk
     /// computes it (the noise grid stays aligned to the chunk).
     /// </summary>
-    public static bool Fill(Span<bool> carve, int seed, int chunkStartX, int chunkStartY, int chunkStartZ, int stepSize, bool border = false)
+    /// <param name="hallsAt">Around this height the tunnels widen into halls that hang together; null for none.</param>
+    public static bool Fill(Span<bool> carve, int seed, int chunkStartX, int chunkStartY, int chunkStartZ, int stepSize, bool border = false, int? hallsAt = null)
     {
         int size = border ? 18 : 16, gridPoints = border ? 16 / Grid + 3 : 16 / Grid + 1, first = border ? Grid - 1 : 0;
         if (chunkStartY - (border ? stepSize : 0) >= MaxY) return false;
@@ -45,16 +49,18 @@ public static class CaveCarver
         for (int gy = 0; gy < gridPoints - 1; gy++)
         {
             if (chunkStartY + gy * Grid * stepSize >= MaxY) break;
+            // The widest it gets within the cell.
+            float widest = WidthAt(hallsAt is { } hall ? Math.Clamp((hall - chunkStartY) / stepSize, gy * Grid, (gy + 1) * Grid) : 0);
             for (int gz = 0; gz < gridPoints - 1; gz++)
             {
-                if (!ReachesBand(a, gridPoints, gx, gy, gz)) continue;
+                if (!ReachesBand(a, gridPoints, gx, gy, gz, widest)) continue;
                 for (int i = 0; i < 8; i++)
                 {
                     int px = gx + (i >> 2), py = gy + ((i >> 1) & 1), pz = gz + (i & 1);
                     ref float corner = ref b[(px * gridPoints + py) * gridPoints + pz];
                     if (float.IsNaN(corner)) corner = Sample(px, py, pz, true);
                 }
-                if (!ReachesBand(b, gridPoints, gx, gy, gz)) continue;
+                if (!ReachesBand(b, gridPoints, gx, gy, gz, widest)) continue;
                 if (!any) carve.Clear();
                 any = true;
                 CarveCell(carve, a, b, gx, gy, gz);
@@ -65,6 +71,10 @@ public static class CaveCarver
         float Sample(int gx, int gy, int gz, bool second) => Blended(seed, chunkStartX + gx * Grid * stepSize,
             (chunkStartY + gy * Grid * stepSize) / Scale, chunkStartZ + gz * Grid * stepSize, second);
 
+        float WidthAt(int y) => hallsAt is { } middle
+            ? Width + HallWidth * MathF.Max(0, 1 - MathF.Max(0, MathF.Abs(chunkStartY + y * stepSize - middle) - HallReach / 4f) / (HallReach * 0.75f))
+            : Width;
+
         void CarveCell(Span<bool> carve, ReadOnlySpan<float> a, ReadOnlySpan<float> b, int gx, int gy, int gz)
         {
             // Grid coordinates of the cell's blocks; with a border, the outermost cells lie mostly outside the mask.
@@ -73,15 +83,16 @@ public static class CaveCarver
             for (int y = Math.Max(gy * Grid, first); y < y1; y++)
             {
                 if (chunkStartY + y * stepSize >= MaxY) break;
+                float width = WidthAt(y);
                 for (int z = Math.Max(gz * Grid, first); z < z1; z++)
                     carve[((x - first) * size + y - first) * size + z - first] =
-                        MathF.Abs(Interpolate(a, gridPoints, x, y, z) - 0.5f) < Width && MathF.Abs(Interpolate(b, gridPoints, x, y, z) - 0.5f) < Width;
+                        MathF.Abs(Interpolate(a, gridPoints, x, y, z) - 0.5f) < width && MathF.Abs(Interpolate(b, gridPoints, x, y, z) - 0.5f) < width;
             }
         }
     }
 
     // A small margin keeps rounding in the interpolation from carving a block this test ruled out.
-    private static bool ReachesBand(ReadOnlySpan<float> grid, int gridPoints, int gx, int gy, int gz)
+    private static bool ReachesBand(ReadOnlySpan<float> grid, int gridPoints, int gx, int gy, int gz, float width)
     {
         float min = float.MaxValue, max = float.MinValue;
         for (int i = 0; i < 8; i++)
@@ -90,7 +101,7 @@ public static class CaveCarver
             min = MathF.Min(min, value);
             max = MathF.Max(max, value);
         }
-        return max > 0.5f - Width - 1e-4f && min < 0.5f + Width + 1e-4f;
+        return max > 0.5f - width - 1e-4f && min < 0.5f + width + 1e-4f;
     }
 
     // On a wrap-around world the fields blend into the other side before the +X/+Z border,

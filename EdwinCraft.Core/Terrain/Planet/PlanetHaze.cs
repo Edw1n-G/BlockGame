@@ -25,7 +25,7 @@ public sealed class PlanetHaze
         var gloom = new float[_grid.Count];
         _grid.ForEach(p => gloom[p] = _grid.Block(p) is var (x, z) && atlas.FarRim?.Across(x, z) > 0 ? 1 : 0);
         for (int point = 0; point < atlas.Grid.Count; point++)
-            if (atlas.IsSea(point)) sea[_grid.At(atlas.Grid.Column(point) / each, atlas.Grid.Row(point) / each)] += 1f / (each * each);
+            if (atlas.IsBroad(point)) sea[_grid.At(atlas.Grid.Column(point) / each, atlas.Grid.Row(point) / each)] += 1f / (each * each);
         (_sea, _gloom) = (Blurred(sea), Blurred(gloom));
     }
 

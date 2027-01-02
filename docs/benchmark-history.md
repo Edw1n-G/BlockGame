@@ -890,3 +890,21 @@ single ones differ by up to 60 % on this busy machine. The two planets of seed 7
 | LOD5 | 1,070 | 1,070 |
 
 Frame times were not measured.
+
+## 2027-01-02: Seas at several heights, closed rims and dry caves
+
+Before is commit f7b65e36, measured in turns on the same machine with seed 7, 360 places near the ground and 400 chunks per far
+level, two to three runs each. The two planets differ. Far times hold the planning of buildings, which happens once per place; the same
+chunks made again take 0 to 6 % more.
+
+| Time per chunk | Before (us) | After (us) |
+|---|---:|---:|
+| LOD0, density only | 26 | 26 to 27 |
+| LOD0, whole | 45 to 47 | 45 to 48 |
+| LOD1 | 2,630 to 2,750 | 3,030 to 3,180 |
+| LOD2 | 3,280 to 3,640 | 3,690 to 4,000 |
+| LOD3 | 6,730 to 7,790 | 7,290 to 8,350 |
+| LOD4 | 790 to 820 | 800 to 820 |
+| LOD5 | 710 to 720 | 700 to 730 |
+
+Making a planet took 9.2 s before and 11.8 s after, in one run each. Frame times were not measured.

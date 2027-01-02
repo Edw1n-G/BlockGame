@@ -37,6 +37,7 @@ public sealed class PlanetBuilder(int seed, int size = PlanetBuilder.DefaultSize
         var above = landform.AboveCoast(grid);
         var (uplift, _) = landform.Rise(grid, above);
         var sea = SeaOf(above);
+        SeaSteps? seas = null;
         var height = new float[grid.Count];
         for (int p = 0; p < height.Length; p++) height[p] = sea[p] ? Landform.SeaDepth(above[p]) : 2 + above[p] * 30;
         Report(PlanetStage.Continents, 0.01f, height);
@@ -49,15 +50,27 @@ public sealed class PlanetBuilder(int seed, int size = PlanetBuilder.DefaultSize
 
         rain = Finer(grid, rain);
         Refine();
+        seas = new SeaSteps(grid, seed, sea, uplift);
+        (sea, var allSeas) = (seas.Sea, sea);
+        grid.ForEach(p => height[p] = sea[p] ? seas.Bottom(p, above[p])
+            // What was a strait is low land now.
+            : seas.Lift[p] + (allSeas[p] ? 3 + 30 * MathF.Min(0.1f, -above[p]) : height[p]));
         float bumpsAt = FirstClimateDone + (FineDone - FirstClimateDone) * StepsBeforeBumps / FineSteps;
         Erode(StepsBeforeBumps, 0.8f, rain, PlanetStage.Rivers, FirstClimateDone, bumpsAt);
-        grid.ForEach(p => { if (!sea[p]) height[p] = MathF.Max(LowestLand, height[p] + landform.Bumps(grid, p, height[p])); });
+        grid.ForEach(p => { if (!sea[p]) height[p] = MathF.Max(LowestAt(p), height[p] + landform.Bumps(grid, p, height[p] - seas.Lift[p])); });
         Erode(FineSteps - StepsBeforeBumps, 0.8f, rain, PlanetStage.Rivers, bumpsAt, FineDone);
         (temperature, rain) = climate.Calculate(grid, height, sea, cancel);
         Report(PlanetStage.Climate, SecondClimateDone, height, temperature, rain);
 
-        var water = new Drainage(grid, sea, height);
+        var water = new Drainage(grid, sea, height, seas.Level);
         water.Route();
+        seas.Open(water, height);
+        // From here on the higher seas are lakes.
+        grid.ForEach(p => sea[p] = seas.SeaOf(p) == 1);
+        water = new Drainage(grid, sea, height);
+        water.Route();
+        // A deeper outlet may drain a lake on its way, which then is no longer on a step.
+        for (int round = 0; round < 3 && seas.LowerLakes(water, height); round++) water.Route();
         water.Collect(rain);
         var slope = new float[grid.Count];
         grid.ForEach(p => slope[p] = PlanetAtlas.SlopeOf(grid, height, p));
@@ -109,7 +122,7 @@ public sealed class PlanetBuilder(int seed, int size = PlanetBuilder.DefaultSize
 
         void Erode(int steps, float time, float[]? rainThere, PlanetStage stage, float from, float to)
         {
-            var drainage = new Drainage(grid, sea, height);
+            var drainage = new Drainage(grid, sea, height, seas?.Level);
             int lastReport = 0;
             for (int i = 1; i <= steps; i++)
             {
@@ -121,8 +134,10 @@ public sealed class PlanetBuilder(int seed, int size = PlanetBuilder.DefaultSize
                 if (picture || i == steps) Report(stage, from + (to - from) * i / steps, drainage.Height);
             }
             height = drainage.Height;
-            grid.ForEach(p => { if (!sea[p]) height[p] = MathF.Max(LowestLand, height[p]); });
+            grid.ForEach(p => { if (!sea[p]) height[p] = MathF.Max(LowestAt(p), height[p]); });
         }
+
+        float LowestAt(int point) => LowestLand + (seas?.Floor[point] ?? 0);
 
         void Refine()
         {

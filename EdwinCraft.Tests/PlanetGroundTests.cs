@@ -64,8 +64,9 @@ public sealed class PlanetGroundTests : IClassFixture<PlanetGroundTests.Planet>,
         foreach (int point in Points.Where(p => p % 311 == 0 && _atlas.SlopeAt(p) < 0.1f))
         {
             var (x, z) = _atlas.Grid.Block(point);
-            if (_atlas.HeightAt(point) < -3) Assert.Equal(TerrainGenerator.SeaLevel, Generator.GroundAt(x, z));
-            else if (_atlas.HeightAt(point) > 10 && !Generator.IsCliff(x, z))
+            if (_atlas.Relief.IsRim(x, z)) continue;
+            if (_atlas.IsSea(point) && _atlas.HeightAt(point) < -3) Assert.Equal(TerrainGenerator.SeaLevel, Generator.GroundAt(x, z));
+            else if (_atlas.HeightAt(point) > 10 && !_atlas.IsLake(point) && !Generator.IsCliff(x, z))
             {
                 float shaped = _atlas.Relief.At(x, z, _atlas.HeightAt(point)).Height;
                 Assert.InRange(Generator.GroundAt(x, z), shaped - 9, shaped + 9);
@@ -109,6 +110,8 @@ public sealed class PlanetGroundTests : IClassFixture<PlanetGroundTests.Planet>,
         for (int dx = -32; dx <= 48; dx += 4)
         for (int dz = -32; dz <= 48; dz += 4)
             if (Generator.IsCliff(x + dx, z + dz) || _atlas.Relief.IsRim(x + dx, z + dz)
+                // Nor water, which has banks.
+                || Generator.WaterAt(x + dx, z + dz) != PlanetWater.None
                 // Nor a ramp up to a plateau.
                 || Math.Abs(Generator.GroundAt(x + dx, z + dz) - Generator.GroundAt(x + dx + 8, z + dz)) > 3 || Math.Abs(Generator.GroundAt(x + dx, z + dz) - Generator.GroundAt(x + dx, z + dz + 8)) > 3) return false;
         return true;

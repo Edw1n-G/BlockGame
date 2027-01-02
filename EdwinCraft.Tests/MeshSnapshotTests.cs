@@ -35,12 +35,13 @@ public class MeshSnapshotTests : EngineTestBase
             captured.Set();
             if (!resume.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken)) throw new TimeoutException("Snapshot test did not release mesh worker.");
         }
-        Task<BaseMesher> build = Task.Run<BaseMesher>(() => lod switch
+        // On a thread of its own: tests that run beside this one may keep the whole thread pool busy for seconds.
+        Task<BaseMesher> build = Task.Factory.StartNew<BaseMesher>(() => lod switch
         {
             0 => new Lod0Mesher(coord, center, Provider, Session.BlockRegistry, HoldBuild),
             1 => new Lod1Mesher(coord, center, Provider, Session.BlockRegistry, HoldBuild),
             _ => new Lod2Mesher(coord, center, Provider, Session.BlockRegistry, HoldBuild)
-        });
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         try
         {
             Assert.True(captured.Wait(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));

@@ -14,7 +14,8 @@ public readonly record struct StandingStone(int X, int Y, int Z, int Height);
 /// <summary>A way from a room up to the surface.</summary>
 /// <param name="Points">Its middle from the room to the mouth, <see cref="CavernSite.WayRadius"/> above its floor.</param>
 /// <param name="Halls">Where it stays level in a small room.</param>
-public sealed record LabyrinthWay(Vector3[] Points, IReadOnlyList<Vector3> Halls, IReadOnlyList<StandingStone> Stones)
+/// <param name="Closed">So many of its points from the room on have closed rock around them; caves may join the rest.</param>
+public sealed record LabyrinthWay(Vector3[] Points, IReadOnlyList<Vector3> Halls, IReadOnlyList<StandingStone> Stones, int Closed)
 {
     public Vector3 Mouth => Points[^1];
 }
@@ -36,7 +37,7 @@ public sealed class LabyrinthSite
     private const float HoleRadius = 1.7f, PoolRadius = 3;
     private const float NearRoom = 1, Overlap = 0.7f;
 
-    private enum Kind : byte { Corridor, Room, Hole, Pool, Way }
+    private enum Kind : byte { Corridor, Room, Hole, Pool, ClosedWay, Way }
 
     /// <summary>A straight piece with a level floor across it; a room or hole starts and ends at the same place.</summary>
     private readonly record struct Piece(Kind Kind, Vector2 From, Vector2 To, float FloorFrom, float FloorTo, float Half, float Height)
@@ -88,9 +89,9 @@ public sealed class LabyrinthSite
             for (int i = 0; i < way.Points.Length - 1; i += together)
             {
                 var (from, to) = (way.Points[i], way.Points[Math.Min(way.Points.Length - 1, i + together)]);
-                Keep(new Piece(Kind.Way, Flat(from), Flat(to), from.Y - CavernSite.WayRadius, to.Y - CavernSite.WayRadius, CavernSite.WayRadius, 2 * CavernSite.WayRadius));
+                Keep(new Piece(i + together < way.Closed ? Kind.ClosedWay : Kind.Way, Flat(from), Flat(to), from.Y - CavernSite.WayRadius, to.Y - CavernSite.WayRadius, CavernSite.WayRadius, 2 * CavernSite.WayRadius));
             }
-            foreach (var hall in way.Halls) Keep(new Piece(Kind.Way, Flat(hall), Flat(hall), hall.Y - CavernSite.WayRadius, hall.Y - CavernSite.WayRadius, 6, 7));
+            foreach (var hall in way.Halls) Keep(new Piece(Kind.ClosedWay, Flat(hall), Flat(hall), hall.Y - CavernSite.WayRadius, hall.Y - CavernSite.WayRadius, 6, 7));
         }
         (Min, Max) = (Whole(low), Whole(high));
         Furnish(chest);

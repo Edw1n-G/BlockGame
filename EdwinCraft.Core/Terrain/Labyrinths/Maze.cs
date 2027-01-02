@@ -38,6 +38,10 @@ internal sealed class Maze
     /// <summary>Corridors from the start to the goal on the shortest way.</summary>
     public int Steps { get; private set; }
 
+    /// <summary>Rooms with more than one way on.</summary>
+    public int Forks => _next.Count(n => n.Count > 2);
+    public int DeadEnds => Rooms.Count(r => _next[r].Count == 1 && r != Start && r != Goal);
+
     public bool IsDug(int room) => _dug[room];
     public IEnumerable<int> Rooms => Enumerable.Range(0, _dug.Length).Where(IsDug);
     /// <summary>The rooms a corridor leads to, and in which of four directions: along the columns, the rows, and back.</summary>
@@ -47,13 +51,14 @@ internal sealed class Maze
     public IReadOnlyList<int> Drops { get; private set; } = [];
 
     /// <summary>
-    /// Digs several mazes and keeps the one whose shortest way is the longest. Null when none reaches the goal.
+    /// Digs several mazes and keeps the one with the longest shortest way and the most rooms where one has to choose. Null when none reaches the goal.
     /// </summary>
     /// <param name="start">A room of the first row, whose way in comes from there.</param>
     /// <param name="goal">A room of the last row with a way out behind it; null for a maze with one end.</param>
     public static Maze? Dig(MazeShape shape, int start, int? goal, int seed, int tries = 24)
     {
         Maze? best = null;
+        int most = 0;
         for (int i = 0; i < tries; i++)
         {
             var random = new Random(unchecked(seed * 31 + i));
@@ -62,7 +67,8 @@ internal sealed class Maze
             var steps = maze.StepsFrom(start);
             maze.Goal = goal ?? maze.Rooms.MaxBy(r => steps[r]);
             maze.Steps = steps[maze.Goal];
-            if (maze.Steps > 0 && (best == null || maze.Steps > best.Steps)) best = maze;
+            int worth = maze.Steps + 2 * maze.Forks;
+            if (maze.Steps > 0 && worth > most) (best, most) = (maze, worth);
         }
         return best;
     }

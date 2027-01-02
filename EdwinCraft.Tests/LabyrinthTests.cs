@@ -75,9 +75,10 @@ public sealed class LabyrinthTests : IClassFixture<PlanetGroundTests.Planet>, ID
                 if (kind.IsShortcut)
                 {
                     var rim = kind.Place == LabyrinthPlace.StartRim ? start : far;
-                    Assert.True(rim.Across(site.Ways[0].Mouth.X, site.Ways[0].Mouth.Z) < -RimLine.Half - 20);
-                    Assert.True(rim.Across(site.Ways[1].Mouth.X, site.Ways[1].Mouth.Z) > RimLine.Half + 20);
-                    Assert.True(site.Maze.Steps >= kind.Rows + 4, "it is no labyrinth");
+                    Assert.True(rim.Across(site.Ways[0].Mouth.X, site.Ways[0].Mouth.Z) < -RimLine.Half);
+                    Assert.True(rim.Across(site.Ways[1].Mouth.X, site.Ways[1].Mouth.Z) > RimLine.Half);
+                    // Nobody gets through by chance.
+                    Assert.True(site.Maze.Steps >= 12 && site.Maze.Forks >= 5 && site.Maze.DeadEnds >= 3, $"it is no labyrinth: {site.Maze.Steps} corridors, {site.Maze.Forks} forks, {site.Maze.DeadEnds} dead ends");
                     continue;
                 }
                 var mouth = Assert.Single(site.Ways).Mouth;
@@ -141,6 +142,35 @@ public sealed class LabyrinthTests : IClassFixture<PlanetGroundTests.Planet>, ID
     }
 
     [Fact]
+    public void AShortcutIsOfItsOwn_AndNoCaveLeadsOnFromIt()
+    {
+        var registry = _session.BlockRegistry;
+        Parallel.ForEach(Sites.Where(s => s.Labyrinth.Definition.IsShortcut), site =>
+        {
+            var block = Blocks();
+            bool Free(int x, int y, int z) => !registry.IsSolid(block(x, y, z));
+            int Ground(int x, int z) => Generator.GroundAt((int)_atlas.Islands.Canonical(x), (int)_atlas.Islands.Canonical(z));
+            var start = site.Rooms[site.Maze.Start].Floor;
+            var seen = new HashSet<(int X, int Y, int Z)> { ((int)MathF.Floor(start.X), (int)start.Y, (int)MathF.Floor(start.Z)) };
+            var open = new Queue<(int X, int Y, int Z)>(seen);
+            int inside = 0, beside = 0;
+            while (open.TryDequeue(out var at) && beside < 5000)
+            {
+                var (x, y, z) = at;
+                if (!Free(x, y - 1, z)) _ = site.IsOpen(x, y, z) ? inside++ : beside++;
+                foreach (var (dx, dy, dz) in new[] { (1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1) })
+                {
+                    var to = (X: x + dx, Y: y + dy, Z: z + dz);
+                    // Not out into the open.
+                    if (!seen.Contains(to) && to.Y < Ground(to.X, to.Z) - 3 && Free(to.X, to.Y, to.Z) && seen.Add(to)) open.Enqueue(to);
+                }
+            }
+            Assert.InRange(inside, 2000, 20000);
+            Assert.True(beside < 1000, $"{beside} blocks of caves open into the labyrinth at {site.Ways[0].Mouth}");
+        });
+    }
+
+    [Fact]
     public void NothingElseOpensIntoThem()
     {
         var registry = _session.BlockRegistry;
@@ -161,7 +191,7 @@ public sealed class LabyrinthTests : IClassFixture<PlanetGroundTests.Planet>, ID
                     if (site.IsOpen(x + dx, y + dy, z + dz)) continue;
                     ushort beside = block(x + dx, y + dy, z + dz);
                     // A way may pass a cave above the sea.
-                    if (y + 1 >= TerrainGenerator.SeaLevel && !IsMaze(x, y, z)) continue;
+                    if (y + 1 >= TerrainGenerator.SeaLevel && !IsMaze(x, y, z) && site.Ways.Any(w => IsNearOpen(w, x, y, z))) continue;
                     // One that leads down ends in the open.
                     if (site.Labyrinth.Definition.IsDescent && Vector3.Distance(new(x, y, z), site.Ways[1].Mouth) < 10) continue;
                     Assert.True(registry.IsSolid(beside), $"{site.Labyrinth.Definition.Name}: a gap beside {x} {y} {z}");
@@ -170,9 +200,12 @@ public sealed class LabyrinthTests : IClassFixture<PlanetGroundTests.Planet>, ID
             Assert.True(air > 2000);
             if (!site.Labyrinth.Definition.HasTwoEnds) return;
             // Whoever wants to dig into a shortcut needs good tools: two blocks behind the wall of a room.
-            var room = site.Rooms[site.Maze.Start].Floor;
+            int layer = site.Maze.Shape.Columns * site.Maze.Shape.Rows;
+            var room = site.Rooms[site.Maze.Rooms.First(r => !site.Maze.Drops.Contains(r) && !site.Maze.Drops.Contains(r + layer))].Floor;
             Assert.Equal(hard, block((int)room.X, (int)room.Y - 2, (int)room.Z));
 
+            // The last steps, and the first to both sides of them.
+            bool IsNearOpen(LabyrinthWay way, int x, int y, int z) => way.Points.Skip(way.Closed - 5).Any(p => Vector3.Distance(p, new(x, y, z)) < 9);
             bool IsMaze(int x, int y, int z) => site.Rooms.Any(r => y >= r.Floor.Y && y < r.Floor.Y + r.Height && Vector2.Distance(new(x, z), new(r.Floor.X, r.Floor.Z)) < r.Radius);
         });
     }

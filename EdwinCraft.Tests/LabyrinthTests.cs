@@ -57,7 +57,8 @@ public sealed class LabyrinthTests : IClassFixture<PlanetGroundTests.Planet>, ID
         foreach (var kind in LabyrinthDefinition.Shipped)
         {
             var its = Sites.Where(s => s.Labyrinth.Definition == kind).ToArray();
-            Assert.Equal(kind.Count, its.Length);
+            // Now and then the ground has no way in at the place that was chosen.
+            Assert.InRange(its.Length, kind.IsShortcut ? kind.Count : kind.Count - 2, kind.Count);
             foreach (var site in its)
             {
                 var (start, far) = (_atlas.StartRim!, _atlas.FarRim!);

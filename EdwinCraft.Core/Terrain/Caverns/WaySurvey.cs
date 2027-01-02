@@ -6,6 +6,8 @@ namespace EdwinCraft.Core.Terrain.Caverns;
 /// <summary>Tells where a way from the deep comes out on the surface, from the terrain density alone. Thread safe.</summary>
 internal sealed class WaySurvey(TerrainGenerator terrain)
 {
+    private const float Deep = TerrainGenerator.SeaLevel - 40;
+
     /// <summary>A block as the map counts it, for a place beyond the border of a planet.</summary>
     public int OnMap(float block) => (int)MathF.Floor(terrain.Islands?.Canonical(block) ?? block);
 
@@ -20,7 +22,7 @@ internal sealed class WaySurvey(TerrainGenerator terrain)
         const float around = CavernSite.WayRadius + CavernSite.Shell + 1;
         const int perPoint = 7;
         var cells = new List<Vector3>(points.Count * perPoint);
-        foreach (var p in points)
+        foreach (var p in points.Where((p, i) => IsChecked(p, i)))
         {
             cells.Add(p);
             cells.Add(p + new Vector3(0, around, 0));
@@ -31,9 +33,10 @@ internal sealed class WaySurvey(TerrainGenerator terrain)
             cells.Add(p - new Vector3(0, 0, around));
         }
         var solid = Solid(cells);
-        for (int i = 0; i < points.Count; i++)
+        for (int i = 0, c = -perPoint; i < points.Count; i++)
         {
-            int c = i * perPoint;
+            if (!IsChecked(points[i], i)) continue;
+            c += perPoint;
             if (points[i].Y - around <= TerrainGenerator.SeaLevel + 1)
             {
                 // Everything around must be rock as long as the sea could run in.
@@ -47,6 +50,9 @@ internal sealed class WaySurvey(TerrainGenerator terrain)
                 return points[i].Y > terrain.WaterAt(OnMap(points[i].X), OnMap(points[i].Z)) ? i : null;
         }
         return null;
+
+        // Deep below there is only rock or the bottom of a sea, and no gap so small that two of three points miss it.
+        static bool IsChecked(Vector3 p, int i) => p.Y > Deep || i % 3 == 0;
     }
 
     public bool[] Solid(IReadOnlyList<Vector3> cells) =>

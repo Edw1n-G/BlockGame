@@ -24,12 +24,15 @@ public sealed partial class CavernPlacement
     private const int MaxMouthY = 72;
     // Built caverns stay in memory while the chunks around them load; they are quick to build again.
     private const int KeptVoxels = 6;
+    // No room reaches so far below its middle.
+    private const int Deepest = 20;
 
     private readonly TerrainGenerator terrain;
     private readonly IReadOnlyList<Cavern> caverns;
     private readonly ushort stone;
     private readonly Func<ushort, bool> isSolid;
     private readonly WaySurvey survey;
+    private readonly int _lowest;
     private readonly ConcurrentDictionary<(int X, int Z), Lazy<CavernSite?>> _regions = new();
     private readonly List<(CavernSite Site, Lazy<CavernVoxels> Voxels)> _built = [];
 
@@ -37,6 +40,7 @@ public sealed partial class CavernPlacement
     {
         (this.terrain, this.stone, this.isSolid, survey) = (terrain, stone, isSolid, new WaySurvey(terrain));
         this.caverns = [.. caverns.Where(c => !c.Definition.UnderIslands)];
+        _lowest = this.caverns.Count == 0 ? int.MaxValue : this.caverns.Min(c => c.Definition.MinY) - Deepest;
         var under = caverns.Where(c => c.Definition.UnderIslands).ToArray();
         if (under.Length > 0 && terrain.Islands is { } islands)
             _halls = [.. islands.Middles.Select((island, i) => new Hall(island.X, island.Z, new(() => FindHall(under[i % under.Length], island.X, island.Z, i))))];
@@ -92,7 +96,7 @@ public sealed partial class CavernPlacement
     internal bool IsNear(Vector3 at, float distance)
     {
         int x = (int)MathF.Floor(at.X), y = (int)MathF.Floor(at.Y), z = (int)MathF.Floor(at.Z), reach = (int)MathF.Ceiling(distance);
-        if (y - reach > MaxMouthY + 8) return false;
+        if (y - reach > MaxMouthY + 8 || y + reach < _lowest) return false;
         for (int rx = Region(x - reach); rx <= Region(x + reach); rx++)
         for (int rz = Region(z - reach); rz <= Region(z + reach); rz++)
             if (InRegion(rx, rz) is { } site && site.Meets(x - reach, y - reach, z - reach, x + reach, y + reach, z + reach)

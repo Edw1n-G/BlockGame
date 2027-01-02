@@ -7,8 +7,8 @@ using EdwinCraft.Core.Terrain.Planet;
 namespace EdwinCraft.Core.Terrain.Labyrinths;
 
 /// <summary>
-/// Where the labyrinths of a planet lie: shortcuts below its rims and dungeons at every stage of the way, all found
-/// at once when a chunk first asks. A pure function of the planet, the seed and the files, so a server and its clients
+/// Where the labyrinths of a planet lie: shortcuts below its rims and dungeons at every stage of the way. About where is
+/// decided for all at once from the map alone; one is laid out when the first chunk near it is made. A pure function of the planet, the seed and the files, so a server and its clients
 /// agree without loading anything. Only full-resolution chunks show them. Thread safe.
 /// </summary>
 public sealed class LabyrinthPlacement
@@ -22,44 +22,50 @@ public sealed class LabyrinthPlacement
     private const float Lead = 27;
     private const int HallEvery = 70, HallLength = 8;
     /// <summary>Blocks between two labyrinths, between two shortcuts below a rim, and from a mouth to the hidden ways over it.</summary>
-    private const float Apart = 320, ShortcutsApart = 1300, FromHiddenWays = 130;
+    private const float Apart = 320, ShortcutsApart = 1300, FromHiddenWays = 280;
     /// <summary>The first dungeon of the start land lies at most so far from where players start, and no nearer than the other.</summary>
     private const float NearStart = 750, NearestStart = 180;
-    private const int TriesPerPlace = 70, Turns = 8;
+    private const int TriesPerPlace = 200, Attempts = 10, Turns = 8;
+    // Blocks a dungeon is laid deeper with every attempt; most of what is in the way lies close below the ground.
+    private const int Deeper = 8;
+    /// <summary>So far a labyrinth is moved at most when it does not fit, and so far a way leads from its room at most.</summary>
+    private const float Shifted = 50, WayReach = 150;
     private static readonly float[] Windings = [17, 23, 30];
 
     private readonly TerrainGenerator terrain;
     private readonly PlanetAtlas planet;
     private readonly LabyrinthBlocks blocks;
     private readonly WaySurvey survey;
-    private readonly Lazy<LabyrinthSite[]> _sites;
+    private readonly Spot[] _spots;
+
+    /// <summary>About where a labyrinth lies; its site is null where the ground offers no way in after all.</summary>
+    /// <param name="Reach">Nothing of it is farther away.</param>
+    private sealed record Spot(Labyrinth Kind, Vector2 Middle, float Reach, Lazy<LabyrinthSite?> Site);
 
     internal LabyrinthPlacement(TerrainGenerator terrain, PlanetAtlas planet, IReadOnlyList<Labyrinth> kinds, LabyrinthBlocks blocks)
     {
         (this.terrain, this.planet, this.blocks, survey) = (terrain, planet, blocks, new WaySurvey(terrain));
-        _sites = new(() => FindAll(kinds));
+        _spots = FindAll(kinds);
     }
 
-    /// <summary>All labyrinths of the planet.</summary>
-    public IReadOnlyList<LabyrinthSite> Sites => _sites.Value;
+    /// <summary>All labyrinths of the planet, those nobody has come near included.</summary>
+    public IReadOnlyList<LabyrinthSite> Sites => [.. _spots.AsParallel().AsOrdered().Select(s => s.Site.Value).OfType<LabyrinthSite>()];
 
     /// <summary>Digs the part of the labyrinths that lies in a full-resolution chunk; makes the blocks when it was all air.</summary>
     public void Place(ChunkCoord coord, ref ushort[]? chunk)
     {
-        foreach (var site in _sites.Value)
+        foreach (var spot in _spots)
         {
-            var (x, z) = Near(site, coord.X * 16, coord.Z * 16);
-            if (site.Meets(x, coord.Y * 16, z, x + 15, coord.Y * 16 + 15, z + 15)) site.Place(ref chunk, x, coord.Y * 16, z, blocks);
+            if (SiteNear(spot, coord.X * 16, coord.Z * 16, 16, out int x, out int z) is { } site && site.Meets(x, coord.Y * 16, z, x + 15, coord.Y * 16 + 15, z + 15)) site.Place(ref chunk, x, coord.Y * 16, z, blocks);
         }
     }
 
     /// <summary>Whether a plant whose base is at this block (canonical coordinates) would stand in or over a mouth.</summary>
     public bool Blocks(int x, int y, int z, int distance)
     {
-        foreach (var site in _sites.Value)
+        foreach (var spot in _spots)
         {
-            var (nx, nz) = Near(site, x, z);
-            if (site.Meets(nx - distance, y, nz - distance, nx + distance, y, nz + distance) && site.IsAtMouth(nx, y, nz, distance)) return true;
+            if (SiteNear(spot, x, z, distance, out int nx, out int nz) is { } site && site.Meets(nx - distance, y, nz - distance, nx + distance, y, nz + distance) && site.IsAtMouth(nx, y, nz, distance)) return true;
         }
         return false;
     }
@@ -67,40 +73,43 @@ public sealed class LabyrinthPlacement
     /// <summary>What an untouched chest at this block (canonical coordinates) holds; null when none of a labyrinth stands there.</summary>
     public IReadOnlyList<(ushort Block, int Count)>? LootAt(int x, int y, int z)
     {
-        foreach (var site in _sites.Value)
-            if (Near(site, x, z) is var (nx, nz) && site.LootAt(nx, y, nz) is { } loot) return loot;
+        foreach (var spot in _spots)
+            if (SiteNear(spot, x, z, 0, out int nx, out int nz)?.LootAt(nx, y, nz) is { } loot) return loot;
         return null;
     }
 
-    // A column as the labyrinth counts it: one at the border of the map reaches over it.
-    private (int X, int Z) Near(LabyrinthSite site, int x, int z)
+    // The labyrinth a column may belong to, and the column as it counts them: one at the border of the map reaches over it.
+    private LabyrinthSite? SiteNear(Spot spot, int x, int z, int beside, out int nearX, out int nearZ)
     {
-        int middleX = (site.Min.X + site.Max.X) / 2, middleZ = (site.Min.Z + site.Max.Z) / 2;
-        return (middleX + (int)planet.Islands.Short(x - middleX), middleZ + (int)planet.Islands.Short(z - middleZ));
+        int middleX = (int)spot.Middle.X, middleZ = (int)spot.Middle.Y;
+        (nearX, nearZ) = (middleX + (int)planet.Islands.Short(x - middleX), middleZ + (int)planet.Islands.Short(z - middleZ));
+        return Math.Abs(nearX - middleX) > spot.Reach + beside || Math.Abs(nearZ - middleZ) > spot.Reach + beside ? null : spot.Site.Value;
     }
 
     // ---- Where they lie ----
 
-    private LabyrinthSite[] FindAll(IReadOnlyList<Labyrinth> kinds)
+    private Spot[] FindAll(IReadOnlyList<Labyrinth> kinds)
     {
-        var sites = new List<LabyrinthSite>();
+        var spots = new List<Spot>();
         int seed = terrain.Settings.Seed;
         // Shortcuts have the fewest places to choose from.
         foreach (var kind in kinds.OrderByDescending(k => k.Definition.IsShortcut).ThenBy(k => k.Definition.Name, StringComparer.Ordinal))
         {
             // By the name, so that another file does not move them all.
             int salt = kind.Definition.Name.Aggregate(seed ^ 0x1AB7, (hash, c) => hash * 31 + c);
+            float lattice = LabyrinthSite.Spacing * new Vector2(kind.Definition.Columns, kind.Definition.Rows).Length() / 2;
             for (int number = 0; number < kind.Definition.Count; number++)
                 for (int attempt = 0; attempt < TriesPerPlace; attempt++)
                 {
                     int its = (int)TerrainGenerator.TreeHash(salt, number, attempt);
-                    var site = kind.Definition.IsShortcut ? BelowRim(kind, its, sites) : InLand(kind, its, nearStart: kind.Definition.Place == LabyrinthPlace.StartLand && number == 0 && attempt < TriesPerPlace / 2, sites);
-                    if (site == null) continue;
-                    sites.Add(site);
+                    bool nearStart = kind.Definition.Place == LabyrinthPlace.StartLand && number == 0 && attempt < TriesPerPlace / 2;
+                    var layOut = kind.Definition.IsShortcut ? BelowRim(kind, its, spots, out var middle) : InLand(kind, its, nearStart, lattice, out middle);
+                    if (layOut == null || spots.Any(s => Distance(s.Middle, middle) < Apart + lattice) || planet.Islands.Middles.Any(i => Distance(new Vector2(i.X, i.Z), middle) < 100 + Shifted + lattice)) continue;
+                    spots.Add(new Spot(kind, middle, lattice + Shifted + WayReach, new(layOut)));
                     break;
                 }
         }
-        return [.. sites];
+        return [.. spots];
     }
 
     private static float Roll(int seed, int salt) => (TerrainGenerator.TreeHash(seed, salt, 77) >> 40) / (float)(1 << 24);
@@ -112,24 +121,35 @@ public sealed class LabyrinthPlacement
         public Vector2 At(MazeShape shape, int column, int row) => Middle + LabyrinthSite.Spacing * ((row - (shape.Rows - 1) / 2f) * Along + (column - (shape.Columns - 1) / 2f) * new Vector2(-Along.Y, Along.X));
     }
 
-    private LabyrinthSite? BelowRim(Labyrinth kind, int seed, List<LabyrinthSite> others)
+    private Func<LabyrinthSite?>? BelowRim(Labyrinth kind, int seed, List<Spot> others, out Vector2 middle)
     {
+        middle = default;
         var rim = planet.Relief.Rims.FirstOrDefault(r => r.Line == (kind.Definition.Place == LabyrinthPlace.StartRim ? planet.StartRim : planet.FarRim));
         if (rim == null) return null;
-        float angle = Roll(seed, 1) * MathF.Tau, radius = rim.Line.Radius(angle, out float change);
-        var (sin, cos) = MathF.SinCos(angle);
-        Vector2 outwards = new(cos, sin), around = new(-sin, cos), on = rim.Line.Middle + radius * outwards;
-        // The line may run aslant.
-        outwards = Vector2.Normalize(outwards - change / radius * around);
-        if (rim.Line.FromGate(on.X, on.Y) < 300 || others.Any(o => o.Labyrinth == kind && Distance(o, on) < ShortcutsApart)) return null;
-        if (rim.Ways.Any(w => Distance(w.Inner, on) < FromHiddenWays + 100 || Distance(w.Outer, on) < FromHiddenWays + 100)) return null;
-        return Build(kind, new Frame(on, outwards), seed, others, (mouth, last) => rim.Line.Across(mouth.X, mouth.Y) is var across && (last ? across > OutsideRim : across < -OutsideRim));
+        float angle = Roll(seed, 1) * MathF.Tau;
+        var on = middle = At(angle).Middle;
+        if (rim.Line.FromGate(on.X, on.Y) < 300 || others.Any(o => o.Kind == kind && Distance(o.Middle, on) < ShortcutsApart)) return null;
+        if (rim.Ways.Any(w => Distance(w.Inner, on) < FromHiddenWays || Distance(w.Outer, on) < FromHiddenWays)) return null;
+        // On both sides there must be land to come out on.
+        var along = At(angle).Along;
+        for (int side = -1; side <= 1; side += 2)
+            if (on + side * 135 * along is var beside && !IsLand(beside)) return null;
+        return () => Try(attempt => Build(kind, At(angle + (Roll(seed, 60 + attempt) - 0.5f) * 2 * Shifted / rim.Line.Radius(angle, out _)), seed + attempt,
+            (mouth, last) => rim.Line.Across(mouth.X, mouth.Y) is var across && (last ? across > OutsideRim : across < -OutsideRim)));
+
+        Frame At(float angle)
+        {
+            float radius = rim.Line.Radius(angle, out float change);
+            var (sin, cos) = MathF.SinCos(angle);
+            Vector2 outwards = new(cos, sin), around = new(-sin, cos);
+            // The line may run aslant.
+            return new Frame(rim.Line.Middle + radius * outwards, Vector2.Normalize(outwards - change / radius * around));
+        }
     }
 
-    private LabyrinthSite? InLand(Labyrinth kind, int seed, bool nearStart, List<LabyrinthSite> others)
+    private Func<LabyrinthSite?>? InLand(Labyrinth kind, int seed, bool nearStart, float lattice, out Vector2 middle)
     {
-        float period = planet.Grid.Period;
-        Vector2 middle;
+        middle = new Vector2(Roll(seed, 1) - 0.5f, Roll(seed, 2) - 0.5f) * planet.Grid.Period;
         if (kind.Definition.Place == LabyrinthPlace.StartLand)
         {
             if (planet.Start is not { } start) return null;
@@ -138,27 +158,36 @@ public sealed class LabyrinthPlacement
             var (sin, cos) = MathF.SinCos(Roll(seed, 1) * MathF.Tau);
             middle = new Vector2(x, z) + float.Lerp(NearestStart, most, MathF.Sqrt(Roll(seed, 2))) * new Vector2(cos, sin);
         }
-        else middle = new Vector2(Roll(seed, 1) - 0.5f, Roll(seed, 2) - 0.5f) * period;
-
-        float reach = LabyrinthSite.Spacing * MathF.Max(kind.Definition.Columns, kind.Definition.Rows) / 2 + 60;
-        if (planet.Height(middle.X, middle.Y) < 3 || planet.WaterDepth(middle.X, middle.Y) > 0) return null;
+        if (!IsLand(middle)) return null;
         float fromStart = planet.StartRim?.Across(middle.X, middle.Y) ?? 0, fromFar = planet.FarRim?.Across(middle.X, middle.Y) ?? -RimShape.Far.Nearest;
-        if (MathF.Abs(fromStart) < OutsideRim + reach || MathF.Abs(fromFar) < OutsideRim + reach) return null;
+        if (MathF.Min(MathF.Abs(fromStart), MathF.Abs(fromFar)) < OutsideRim + Shifted + lattice + WayReach / 2) return null;
         if (kind.Definition.Place != (fromStart < 0 ? LabyrinthPlace.StartLand : fromFar > 0 ? LabyrinthPlace.FarLands : LabyrinthPlace.MiddleLands)) return null;
-        var (s, c) = MathF.SinCos(Roll(seed, 3) * MathF.Tau);
-        return Build(kind, new Frame(middle, new Vector2(c, s)), seed, others, (_, _) => true);
+        // No sea or lake for a roof close above.
+        for (int i = 0; i < Turns; i++)
+            if (MathF.SinCos(i * MathF.Tau / Turns) is var (s, c) && !IsLand(middle + lattice * new Vector2(c, s))) return null;
+        var at = middle;
+        return () => Try(attempt =>
+        {
+            var (sin, cos) = MathF.SinCos(Roll(seed, 3 + 60 * attempt) * MathF.Tau);
+            return Build(kind, new Frame(at + attempt * 2 * Shifted / Attempts * new Vector2(Roll(seed, 80 + attempt) - 0.5f, Roll(seed, 100 + attempt) - 0.5f), new Vector2(cos, sin)), seed + attempt, (_, _) => true, attempt * Deeper);
+        });
+    }
+
+    private bool IsLand(Vector2 at) => planet.Height(at.X, at.Y) > 3 && planet.WaterDepth(at.X, at.Y) <= 0;
+
+    // A cavern or a house may be in the way, which only the ground itself tells. Then it is turned, moved a little and laid deeper.
+    private static LabyrinthSite? Try(Func<int, LabyrinthSite?> build)
+    {
+        for (int attempt = 0; attempt < Attempts; attempt++) if (build(attempt) is { } site) return site;
+        return null;
     }
 
     private float Distance(Vector2 a, Vector2 b) => new Vector2(planet.Islands.Short(a.X - b.X), planet.Islands.Short(a.Y - b.Y)).Length();
-    private float Distance(LabyrinthSite site, Vector2 at) => Distance(new Vector2(site.Min.X + site.Max.X, site.Min.Z + site.Max.Z) / 2, at);
 
-    private LabyrinthSite? Build(Labyrinth kind, Frame frame, int seed, List<LabyrinthSite> others, Func<Vector2, bool, bool> mayOpen)
+    private LabyrinthSite? Build(Labyrinth kind, Frame frame, int seed, Func<Vector2, bool, bool> mayOpen, int deeper = 0)
     {
         var d = kind.Definition;
         var shape = new MazeShape(d.Columns, d.Rows, d.Levels, d.Climbs, d.Loops, d.Drops);
-        float reach = LabyrinthSite.Spacing * new Vector2(d.Columns, d.Rows).Length() / 2;
-        if (others.Any(o => Distance(o, frame.Middle) < Apart + reach) || planet.Islands.Middles.Any(i => Distance(new Vector2(i.X, i.Z), frame.Middle) < 100 + reach)) return null;
-
         float lowest = float.MaxValue;
         for (int column = 0; column < d.Columns; column++)
         for (int row = 0; row < d.Rows; row++)
@@ -173,7 +202,7 @@ public sealed class LabyrinthPlacement
                 lowest = MathF.Min(lowest, terrain.GroundAt(x, z));
             }
         }
-        int top = d.Top ?? (int)lowest - d.Depth, bottom = top - (d.Levels - 1) * LabyrinthSite.LevelHeight;
+        int top = d.Top ?? (int)lowest - d.Depth - deeper, bottom = top - (d.Levels - 1) * LabyrinthSite.LevelHeight;
         if (top > lowest - 24 || bottom < PlanetGround.Mantle + 16) return null;
 
         int first = shape.Room((int)(Roll(seed, 4) * d.Columns), 0, d.Levels - 1);

@@ -30,19 +30,23 @@ public sealed class RoomEffect : IDisposable
     }
 
     private readonly EffectExtension _efx;
-    private readonly uint _slot, _reverb, _filter;
+    private readonly uint _slot, _reverb, _filter, _wallFilter;
     private readonly uint[] _sources;
+    private readonly bool[] _behindWall;
     private Room _room = new(0, 1, 1, 1);
 
     private RoomEffect(EffectExtension efx, uint[] sources)
     {
         _efx = efx;
         _sources = sources;
+        _behindWall = new bool[sources.Length];
         _slot = efx.GenAuxiliaryEffectSlot();
         _reverb = efx.GenEffect();
         _filter = efx.GenFilter();
+        _wallFilter = efx.GenFilter();
         efx.SetEffectProperty(_reverb, EffectInteger.EffectType, (int)EffectType.Reverb);
         efx.SetFilterProperty(_filter, FilterInteger.FilterType, (int)FilterType.Lowpass);
+        efx.SetFilterProperty(_wallFilter, FilterInteger.FilterType, (int)FilterType.Lowpass);
         Apply();
     }
 
@@ -67,11 +71,27 @@ public sealed class RoomEffect : IDisposable
         // What is dull is also quieter: most of these sounds are low already, and the filter alone hardly shows.
         _efx.SetFilterProperty(_filter, FilterFloat.LowpassGain, _room.Treble < 0.5f ? 0.7f : 1f);
         _efx.SetFilterProperty(_filter, FilterFloat.LowpassGainHF, _room.Treble);
-        foreach (uint source in _sources)
-        {
-            _efx.SetSourceProperty(source, EFXSourceInteger.DirectFilter, (int)_filter);
-            _efx.SetSourceProperty(source, EFXSourceInteger3.AuxiliarySendFilter, (int)_slot, 0, (int)_filter);
-        }
+        _efx.SetFilterProperty(_wallFilter, FilterFloat.LowpassGain, 0.45f);
+        _efx.SetFilterProperty(_wallFilter, FilterFloat.LowpassGainHF, 0.25f * _room.Treble);
+        for (int i = 0; i < _sources.Length; i++) Attach(i);
+    }
+
+    /// <summary>
+    /// Whether the sound of a source comes around a corner: then its direct part is dull and quiet, while the echo of the
+    /// cave stays as it is. Holds until it is set again.
+    /// </summary>
+    /// <param name="index">Place of the source in the list given to <see cref="TryCreate"/>.</param>
+    public void SetBehindWall(int index, bool behindWall)
+    {
+        if (_behindWall[index] == behindWall) return;
+        _behindWall[index] = behindWall;
+        Attach(index);
+    }
+
+    private void Attach(int index)
+    {
+        _efx.SetSourceProperty(_sources[index], EFXSourceInteger.DirectFilter, (int)(_behindWall[index] ? _wallFilter : _filter));
+        _efx.SetSourceProperty(_sources[index], EFXSourceInteger3.AuxiliarySendFilter, (int)_slot, 0, (int)_filter);
     }
 
     /// <summary>Call after the sources are gone: a slot in use cannot be deleted.</summary>
@@ -80,6 +100,7 @@ public sealed class RoomEffect : IDisposable
         _efx.DeleteAuxiliaryEffectSlot(_slot);
         _efx.DeleteEffect(_reverb);
         _efx.DeleteFilter(_filter);
+        _efx.DeleteFilter(_wallFilter);
         // The extension object is not disposed: it shares the library with AL, which would then be freed twice.
     }
 }

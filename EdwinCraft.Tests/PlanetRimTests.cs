@@ -9,29 +9,28 @@ public sealed class PlanetRimTests(PlanetTests.Planets planets) : IClassFixture<
     private const float Outside = RimLine.Half + 20;
 
     [Theory, InlineData(1), InlineData(7)]
-    public void CitiesLieOutsideTheStartLand_AndHiddenWaysLeadOutOfIt(int seed)
+    public void CitiesLieOutsideTheStartLand_AndOnlyWhoeverJumpsClimbsOutOfIt(int seed)
     {
         var atlas = planets.BySeed[seed];
         var rim = atlas.Relief.Rims[0];
         Assert.Same(atlas.StartRim, rim.Line);
         Assert.Empty(rim.Line.Gates);
         Assert.All(atlas.Places.Where(p => p.Kind == PlaceKind.City), p => Assert.True(Across(atlas, rim.Line, p.Point) > RimLine.Half));
-        Assert.Contains(rim.Ways, w => w.Cave);
-        Assert.Contains(rim.Ways, w => !w.Cave);
+        Assert.NotEmpty(rim.Ways);
 
-        var reached = Walk(atlas, rim);
-        Assert.All(rim.Ways, w => Assert.True(reached(w.Inner) && reached(w.Outer), w.ToString()));
+        Func<Vector2, bool> walking = Walk(atlas, rim, jumps: false), jumping = Walk(atlas, rim, jumps: true);
+        Assert.All(rim.Ways, w => Assert.True(walking(w.Inner) && !walking(w.Outer) && jumping(w.Outer), w.ToString()));
     }
 
     [Theory, InlineData(1), InlineData(7)]
-    public void WithoutItsHiddenWaysNobodyWalksOrSwimsOut(int seed)
+    public void WithoutItsClimbsNobodyWalksJumpsOrSwimsOut(int seed)
     {
         var atlas = planets.BySeed[seed];
         var open = atlas.Relief.Rims[0];
         // No room anywhere, so none is made.
         var shut = new PlanetRim(atlas.Grid, seed, open.Line, atlas.WaterDepth, atlas.Unlifted, atlas.LiftAt, (_, _) => 0);
         Assert.Empty(shut.Ways);
-        var reached = Walk(atlas, shut);
+        var reached = Walk(atlas, shut, jumps: true);
         Assert.All(open.Ways, w => Assert.True(reached(w.Inner) && !reached(w.Outer), w.ToString()));
     }
 
@@ -70,7 +69,7 @@ public sealed class PlanetRimTests(PlanetTests.Planets planets) : IClassFixture<
                 if (rim.Line.FromGate(at.X, at.Y) < 60) continue;
                 float height = atlas.Height(at.X, at.Y), water = height + atlas.WaterDepth(at.X, at.Y);
                 Assert.True(rim.Shape(at.X, at.Y, atlas.Unlifted(at.X, at.Y), out var made));
-                // Hidden ways lie lower.
+                // Climbs lie lower, and so does the foot of a cliff that hangs over.
                 if (rim.Line.Shape.AtCities) Assert.True(made.Height > water - atlas.LiftAt(at.X, at.Y) + PlanetAtlas.MiddleLift + 20, $"{at} {made.Height} {water}");
                 overSea |= atlas.Unlifted(at.X, at.Y) < 0;
             }
@@ -91,7 +90,7 @@ public sealed class PlanetRimTests(PlanetTests.Planets planets) : IClassFixture<
             // The water comes along, so the ocean of the middle lands is a lake high above the other one.
             if (atlas.IsEnd(point)) Assert.Equal((!middle, middle ? PlanetAtlas.MiddleLift : 0), (atlas.IsSea(point), atlas.LevelAt(point)));
         }
-        // The way out of the start land ends on the height of the land behind.
+        // The cliff around the start land ends on the height of the land behind.
         var rim = atlas.Relief.Rims[0];
         var around = Enumerable.Range(0, 360).Select(i => i * MathF.Tau / 360).Select(angle =>
         {
@@ -100,8 +99,32 @@ public sealed class PlanetRimTests(PlanetTests.Planets planets) : IClassFixture<
             float Ground(Vector2 at) => atlas.Relief.At(at.X, at.Y, atlas.Unlifted(at.X, at.Y)).Height;
             return (Inside: Ground(At(-100)), Top: Ground(At(20)), Outside: Ground(At(100)));
         }).ToArray();
-        Assert.InRange(around.Average(a => a.Top - a.Inside), 60, 110);
+        Assert.InRange(around.Average(a => a.Top - a.Inside), 90, 190);
         Assert.InRange(around.Average(a => a.Top - a.Outside), -25, 25);
+    }
+
+    [Theory, InlineData(1), InlineData(7)]
+    public void TheCliffAroundTheStartHangsOverHereAndThere(int seed)
+    {
+        var atlas = planets.BySeed[seed];
+        var line = atlas.StartRim!;
+        int over = 0, all = 0;
+        for (float angle = 0; angle < MathF.Tau; angle += 0.01f)
+        {
+            bool hangs = false;
+            for (float across = -RimLine.Half - 20; across < -20; across++)
+            {
+                var at = line.Middle + (line.Radius(angle, out _) + across) * new Vector2(MathF.Cos(angle), MathF.Sin(angle));
+                var column = atlas.Relief.At(at.X, at.Y, atlas.Unlifted(at.X, at.Y));
+                if (!column.HasArch || column.Deep <= 0) continue;
+                hangs = true;
+                // One stands below it, and it is thick enough for whoever stands on it.
+                Assert.True(column.Low > column.Height + 3 && column.High > column.Low + 3, column.ToString());
+            }
+            all++;
+            if (hangs) over++;
+        }
+        Assert.InRange(over / (float)all, 0.3f, 0.95f);
     }
 
     [Theory, InlineData(1), InlineData(7)]
@@ -140,8 +163,8 @@ public sealed class PlanetRimTests(PlanetTests.Planets planets) : IClassFixture<
 
     private static float Across(PlanetAtlas atlas, RimLine line, int point) => atlas.Grid.Block(point) is var (x, z) ? line.Across(x, z) : 0;
 
-    // Where one comes from inside of a rim by steps of one block up, and down as far as one likes, or by swimming.
-    private static Func<Vector2, bool> Walk(PlanetAtlas atlas, PlanetRim rim)
+    // Where one comes from inside of a rim by steps of one block up, and down as far as one likes, or by swimming, and by jumps over gaps.
+    private static Func<Vector2, bool> Walk(PlanetAtlas atlas, PlanetRim rim, bool jumps)
     {
         var line = rim.Line;
         int reach = (int)line.Radii.Max() + 150, size = 2 * reach;
@@ -166,12 +189,33 @@ public sealed class PlanetRimTests(PlanetTests.Planets planets) : IClassFixture<
                 open.Enqueue(row * size + column);
             }
         while (open.TryDequeue(out int at))
+        {
+            bool edge = false;
             foreach (int next in new[] { at - 1, at + 1, at - size, at + size })
-                if (next >= 0 && next < seen.Length && !seen[next] && ground[next] <= ground[at] + 1)
-                {
-                    seen[next] = true;
-                    open.Enqueue(next);
-                }
+            {
+                if (next < 0 || next >= seen.Length) continue;
+                edge |= ground[next] < ground[at] - 1;
+                if (ground[next] <= ground[at] + 1) See(next);
+            }
+            if (!jumps || !edge) continue;
+            // So far one comes with a run-up.
+            const int reach2 = 19, most = 4;
+            for (int row = -most; row <= most; row++)
+            for (int column = -most; column <= most; column++)
+            {
+                if (row * row + column * column is < 4 or > reach2 || at + row * size + column is var landing && (landing < 0 || landing >= seen.Length || seen[landing] || ground[landing] > ground[at])) continue;
+                bool free = true;
+                for (int i = 1; i < 8 && free; i++) free = ground[at + (int)MathF.Round(row * i / 8f) * size + (int)MathF.Round(column * i / 8f)] <= ground[at];
+                if (free) See(landing);
+            }
+        }
+        void See(int place)
+        {
+            if (seen[place]) return;
+            seen[place] = true;
+            open.Enqueue(place);
+        }
+
         return place =>
         {
             int x = (int)(place.X - line.Middle.X) + reach, z = (int)(place.Y - line.Middle.Y) + reach;

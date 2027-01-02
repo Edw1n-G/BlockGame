@@ -184,8 +184,10 @@ internal sealed class PlanetGround(PlanetAtlas atlas, PlanetGround.FillGrid grap
         {
             // A river ends in a grotto there, whose ceiling comes down to the water. Its banks would be a way up.
             if (water == PlanetWater.None) return new Column(natural.Height, 0, water, false, false, Above());
-            float ceiling = water + 7 * (1 - natural.Deep / PlanetRim.Grotto);
-            return new Column(height, 0, water, true, paved, ceiling < natural.Height ? (ceiling, natural.Height) : PlanetIslands.None);
+            float ceiling = water + 7 * (1 - natural.Deep / PlanetRim.Grotto), top = natural.HasArch ? natural.High : natural.Height;
+            // Where the cliff hangs over, its rock may already be higher.
+            if (natural.HasArch) ceiling = MathF.Max(ceiling, natural.Low);
+            return new Column(height, 0, water, true, paved, ceiling < top ? (ceiling, top) : PlanetIslands.None);
         }
         return new Column(height, rock, water, bank || path, paved, Above(), beside);
 

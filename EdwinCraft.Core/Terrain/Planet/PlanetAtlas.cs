@@ -18,10 +18,10 @@ public sealed class PlanetAtlas
     public const float CloudHeight = 240;
 
     /// <summary>
-    /// So many blocks the lands between the two rims lie above those on both sides, water and all. A step of 80, because
+    /// So many blocks the lands between the two rims lie above those on both sides, water and all. A step of 96, because
     /// seas must stand on multiples of 8 (<see cref="SeaSteps"/>) and ores lie in chunks of 16.
     /// </summary>
-    public const int MiddleLift = 80;
+    public const int MiddleLift = 96;
 
     // Without the lift.
     private readonly float[] _height, _level, _temperature, _rain, _moisture, _magic, _discharge;

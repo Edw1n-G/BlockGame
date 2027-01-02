@@ -112,6 +112,8 @@ public sealed class PlanetBuilder(int seed, int size = PlanetBuilder.DefaultSize
             for (byte d = 0; d < 8; d++)
                 if (grid.Next(p, d) == water.Down[p]) down[p] = d;
         });
+        // Last, as all that was decided before also fits the gentler land.
+        if (rims[0] is { } around) StartLand.Sink(surface, around, height, level);
         var contents = new MemoryStream();
         PlanetFile.Write(contents, grid, seed, new PlanetFields(height, level, temperature, rain, moisture, magic, water.Discharge, down), places, ways, start, rims);
         file?.Invoke(contents.ToArray());

@@ -21,13 +21,17 @@ public enum LabyrinthPlace
     /// <summary>Below the first rim, with a mouth on each side of it.</summary>
     StartRim,
     /// <summary>Below the second rim, with a mouth on each side of it.</summary>
-    FarRim
+    FarRim,
+    /// <summary>From the middle lands down to the shore of the boss sea.</summary>
+    SeaShore,
+    /// <summary>From the far lands down to the ground of the deep world.</summary>
+    DeepWorld
 }
 
 /// <summary>A kind of labyrinth, as written in its file: <c>Content/&lt;Namespace&gt;/Labyrinths/*.json</c>.</summary>
 /// <param name="Count">How many of them a planet has, as far as it has places for them.</param>
 /// <param name="Columns">Rooms side by side; <paramref name="Rows"/> lead away from the entrance, or through below a rim.</param>
-/// <param name="Top">Height of the floor of the uppermost level; null for <paramref name="Depth"/> blocks below the lowest ground above it.</param>
+/// <param name="Top">Height of the floor of the uppermost level; null for <paramref name="Depth"/> blocks below the lowest ground above it. Without meaning where it leads down to a place of its own.</param>
 /// <param name="Shell">Block of the rock around rooms and corridors; empty for the rock that is there.</param>
 /// <param name="Floor">Block on <paramref name="FloorShare"/> of the floor, in patches, and <paramref name="Wall"/> the same on the walls.</param>
 /// <param name="Light">Block in the walls of <paramref name="Lights"/> of the rooms, and here and there on the way down.</param>
@@ -39,10 +43,15 @@ public sealed record LabyrinthDefinition(string Name, LabyrinthPlace Place, int 
 {
     public const string Folder = "Labyrinths";
     /// <summary>Most rooms in a direction.</summary>
-    public const int MostRooms = 9;
+    public const int MostRooms = 9, MostLevels = 48;
 
     /// <summary>Whether it leads below a rim from one side to the other.</summary>
     public bool IsShortcut => Place is LabyrinthPlace.StartRim or LabyrinthPlace.FarRim;
+
+    /// <summary>Whether it leads from the surface down to a place far below, which decides its depth.</summary>
+    public bool IsDescent => Place is LabyrinthPlace.SeaShore or LabyrinthPlace.DeepWorld;
+    /// <summary>Whether it has an end to come out at, and so no treasure there.</summary>
+    public bool HasTwoEnds => IsShortcut || IsDescent;
 
     /// <summary>All labyrinths of the content folder, loaded once.</summary>
     public static IReadOnlyList<LabyrinthDefinition> Shipped => ContentFolders.Of().Once(() => Load(ContentFolders.Root));
@@ -96,8 +105,9 @@ public sealed record LabyrinthDefinition(string Name, LabyrinthPlace Place, int 
     {
         InvalidDataException Bad(string why) => new($"Labyrinth {name}: {why}");
         var f = JsonSerializer.Deserialize<LabyrinthFile>(json, Options) ?? throw Bad("empty file");
-        foreach (int rooms in new[] { f.Columns, f.Rows, f.Levels })
-            if (rooms is < 1 or > MostRooms) throw Bad($"it has 1 to {MostRooms} columns, rows and levels");
+        foreach (int rooms in new[] { f.Columns, f.Rows })
+            if (rooms is < 1 or > MostRooms) throw Bad($"it has 1 to {MostRooms} columns and rows");
+        if (f.Levels is < 1 or > MostLevels) throw Bad($"it has 1 to {MostLevels} levels");
         if (f.Columns * f.Rows * f.Levels < 2) throw Bad("it needs more than one room");
         if (f.Count is < 0 or > 100) throw Bad("count is 0 to 100");
         foreach (var growth in f.Growths ?? [])

@@ -12,13 +12,17 @@ public sealed class PlanetHaze
     public const float OnSea = 1400, InRain = 1000, InCloud = 55;
     /// <summary>The same in the far, dark lands.</summary>
     public const float InGloom = 750;
+    /// <summary>The same in the deep world. Coarse levels do not show it, so it must end before them.</summary>
+    public const float InDeep = 620;
 
     private const int Size = 128, Blur = 3;
     private readonly PlanetGrid _grid;
     private readonly float[] _sea, _gloom;
+    private readonly Deep.DeepMap? _deep;
 
     public PlanetHaze(PlanetAtlas atlas)
     {
+        _deep = atlas.Deep;
         _grid = new PlanetGrid(Math.Min(Size, atlas.Grid.Size), atlas.Grid.Period);
         int each = atlas.Grid.Size / _grid.Size;
         var sea = new float[_grid.Count];
@@ -45,6 +49,12 @@ public sealed class PlanetHaze
     /// </summary>
     public float GloomAt(Vector3 place) => Between(0.45f, 0.95f, _grid.Sample(_gloom, place.X, place.Z)) * (1 - 0.4f * Between(70, 130, place.Y));
 
+    /// <summary>How far a place lies in the open of the deep world, 0..1, where there is no sky (<see cref="Deep.DeepMap.OpenAt"/>).</summary>
+    public float DeepAt(Vector3 place) => _deep?.OpenAt(place) ?? 0;
+
+    /// <summary>How much light of the sky there can be at a place at all: none below the closed rock and in the hall of the boss sea.</summary>
+    public float SkyAt(Vector3 place) => _deep == null ? 1 : place.Y < Deep.DeepMap.Plate ? 0 : 1 - DeepAt(place);
+
     /// <summary>The part of the surroundings of a place that is sea, 0..1; about one half on a coast.</summary>
     public float SeaAround(float x, float z) => _grid.Sample(_sea, x, z);
 
@@ -58,6 +68,7 @@ public sealed class PlanetHaze
     /// <param name="farthest">On a clear day over land.</param>
     public float ViewFrom(Vector3 place, in SkyOver sky, float farthest)
     {
+        if (DeepAt(place) is var deep and > 0) return Closer(farthest, InDeep, deep);
         // From high up one looks over the haze.
         float sea = Between(0.3f, 0.8f, SeaAround(place.X, place.Z)) * (1 - Between(70, 230, place.Y));
         float rain = sky.Rain * (1 - Between(PlanetWeather.CloudBase, PlanetWeather.CloudBase + 30, place.Y));

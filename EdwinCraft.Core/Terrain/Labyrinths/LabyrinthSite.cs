@@ -285,7 +285,7 @@ public sealed class LabyrinthSite
         foreach (int number in Maze.Rooms)
         {
             var (middle, radius, _) = Rooms[number];
-            if (Roll(number, 20) < _kind.Definition.Lights || number == Maze.Goal && !_kind.Definition.IsShortcut)
+            if (Roll(number, 20) < _kind.Definition.Lights || number == Maze.Goal && !_kind.Definition.HasTwoEnds)
             {
                 // One does not reach across a large hall.
                 int lights = radius > 8 ? 4 : 1;
@@ -293,7 +293,7 @@ public sealed class LabyrinthSite
                 for (int i = 0; i < lights; i++) LightWall(middle, first + i * MathF.Tau / lights);
             }
             bool end = number != Maze.Start && Maze.Next(number).Count == 1 && !Maze.Drops.Contains(number);
-            if (chest != 0 && (number == Maze.Goal && !_kind.Definition.IsShortcut || end && number != Maze.Goal && Roll(number, 22) < _kind.Definition.Chests)) PutChest(number, chest);
+            if (chest != 0 && (number == Maze.Goal && !_kind.Definition.HasTwoEnds || end && number != Maze.Goal && Roll(number, 22) < _kind.Definition.Chests)) PutChest(number, chest);
             Grow(number, middle, radius);
         }
         foreach (var way in Ways)

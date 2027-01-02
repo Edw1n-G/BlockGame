@@ -29,6 +29,7 @@ public sealed class PlanetAtlas
     // Per point whether it is lifted, and whether a rim is so near that columns around it must ask.
     private readonly bool[] _lifted, _nearStep;
     private readonly Lazy<PlanetRelief> _relief;
+    private readonly Lazy<Deep.DeepMap?> _deep;
     private readonly Lazy<bool[]> _broad;
     // From this part of the planet on a lake looks like a sea.
     internal const float LeastBroad = 0.0012f;
@@ -52,6 +53,7 @@ public sealed class PlanetAtlas
             });
         Islands = new PlanetIslands(this);
         _relief = new(() => new PlanetRelief(this));
+        _deep = new(() => Planet.Deep.DeepMap.Of(this));
         _broad = new(Broad);
 
         RimLine? Line(RimShape shape, float[]? radii) => radii == null ? null : new(grid, shape, start!.Value, radii, places);
@@ -72,6 +74,9 @@ public sealed class PlanetAtlas
     internal PlanetIslands Islands { get; }
     /// <summary>Plateaus, gorges and needles, which the heights here know nothing of. Worked out when someone first asks.</summary>
     internal PlanetRelief Relief => _relief.Value;
+
+    /// <summary>The world far below; null on a planet without one.</summary>
+    internal Deep.DeepMap? Deep => _deep.Value;
 
     /// <summary>The ground at a block, below 0 under the sea.</summary>
     public float Height(float x, float z) => Unlifted(x, z) + LiftAt(x, z);

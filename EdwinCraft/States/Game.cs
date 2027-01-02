@@ -219,7 +219,7 @@ public class Game : IStates, IGameHost
         // The requestor subscribes to player chunk changes and schedules terrain requests.
         _visibleChunks = new VisibleChunkLoader(_chunkProvider, _chunkProvider, registry.ViewTable());
         _chunkRequestor = new ChunkRequestor(_player, _visibleChunks, settings);
-        _farTerrain = new LodStreamer(_chunkProvider, settings);
+        _farTerrain = new LodStreamer(_chunkProvider, settings, _context.TerrainGenerator.Deep is not null);
         _chunkRequestor.AllChunksUnloaded += _farTerrain.Forget;
         _playerRenderer.FarTerrain = _farTerrain;
         _resources = new(() => _chunkRequestor.Stop(TimeSpan.Zero) & _visibleChunks.Stop(TimeSpan.Zero), () => _context.Shutdown(TimeSpan.Zero), _playerRenderer, _terrainTexture);

@@ -14,6 +14,7 @@ using EdwinCraft.Core.Terrain.Lod;
 using EdwinCraft.Core.Terrain.Caverns;
 using EdwinCraft.Core.Terrain.Labyrinths;
 using EdwinCraft.Core.Terrain.Planet;
+using EdwinCraft.Core.Terrain.Planet.Deep;
 using EdwinCraft.Core.Vegetation;
 using EdwinCraft.Core.Terrain.Structures;
 
@@ -66,6 +67,9 @@ public class TerrainGenerator
 
     /// <summary>Null in worlds without a planet, where caverns are off, and where the content has none that its blocks can fill.</summary>
     public LabyrinthPlacement? Labyrinths { get; }
+    /// <summary>The world far below a planet; null where there is none.</summary>
+    internal DeepBlocks? Deep { get; }
+
     /// <summary>The floating islands of a planet; null in every other world.</summary>
     internal Planet.PlanetIslands? Islands => _ground?.Islands;
 
@@ -135,6 +139,7 @@ public class TerrainGenerator
             Structures = new StructurePlacement(this, structures, registry.GetRoleBlock(BlockRoles.Path), registry.GetRoleBlock(BlockRoles.Street));
         if (_settings.Caves && _settings.Caverns && Cavern.Resolve(CavernDefinition.Shipped, registry) is { Count: > 0 } caverns)
             Caverns = new CavernPlacement(this, caverns, _stoneId, registry.IsSolid);
+        if (planet is not null && _settings.Caves && _settings.Caverns && _waterId != 0) Deep = DeepBlocks.Of(planet, registry, _waterId);
         if (planet is not null && _settings.Caves && _settings.Caverns && Labyrinth.Resolve(LabyrinthDefinition.Shipped, registry) is { Count: > 0 } labyrinths)
             Labyrinths = new LabyrinthPlacement(this, planet, labyrinths, new LabyrinthBlocks(_stoneId, _waterId, registry.GetRoleBlock(BlockRoles.Chest), registry.IsSolid, registry.IsFluid));
     }
@@ -263,7 +268,8 @@ public class TerrainGenerator
     /// <paramref name="allSolid"/>: whether a far chunk is known to lie deep in rock (true) or up in the air (false), see
     /// <see cref="PlainOctants"/>; that saves sampling the noise.
     /// </summary>
-    public ChunkData GenerateChunk(ChunkCoord coord, IEditedTerrain? edits = null, bool? allSolid = null)
+    /// <param name="side">Which side of the closed rock a far chunk is for; what nobody sees from there is left out.</param>
+    public ChunkData GenerateChunk(ChunkCoord coord, IEditedTerrain? edits = null, bool? allSolid = null, DeepSide side = DeepSide.Both)
     {
         bool far = coord.LodLevel > 0;
         if (IsOutsideMap(coord))
@@ -274,7 +280,9 @@ public class TerrainGenerator
         int chunkStartX = coord.X * stepSize * 16;
         int chunkStartY = coord.Y * stepSize * 16;
         int chunkStartZ = coord.Z * stepSize * 16;
-        if (far) return GenerateFarChunk(coord, chunkStartX, chunkStartY, chunkStartZ, stepSize, coord.LodLevel <= LodMipper.MaxEditLevel ? edits : null, allSolid);
+        if (far && Deep is not null && side.Hides(coord)) return ChunkData.Far(coord, null, null, uniform: true);
+        if (far) return GenerateFarChunk(coord, chunkStartX, chunkStartY, chunkStartZ, stepSize, coord.LodLevel <= LodMipper.MaxEditLevel ? edits : null, allSolid, deep: side != DeepSide.Above);
+        if (Deep is not null && chunkStartY < DeepMap.Plate) return GenerateDeepChunk(coord, chunkStartX, chunkStartY, chunkStartZ);
 
         var chunkBlocks = BuildTerrain(16, chunkStartX, chunkStartY, chunkStartZ, 1, null, out bool solid, out _, out _, out var onRock);
         if (solid && chunkBlocks is not null)
@@ -287,6 +295,8 @@ public class TerrainGenerator
             if (_settings.Caves)
                 CarveCaves(chunkBlocks, 16, chunkStartX, chunkStartY, chunkStartZ, 1);
             Caverns?.Place(coord, chunkBlocks);
+            // Its walls close the caves that run into it.
+            Deep?.Place(chunkBlocks, 16, chunkStartX, chunkStartY, chunkStartZ, 1);
 
             if (_settings.Trees && _logId != 0 && _leavesId != 0)
                 PlaceTrees(chunkBlocks, chunkStartX, chunkStartY, chunkStartZ);
@@ -299,12 +309,25 @@ public class TerrainGenerator
         return chunkBlocks is null ? new ChunkData(coord) : new ChunkData(coord, chunkBlocks);
     }
 
+    // Below the closed rock nothing follows from the land above.
+    private ChunkData GenerateDeepChunk(ChunkCoord coord, int startX, int startY, int startZ)
+    {
+        ushort[]? blocks = new ushort[ChunkData.BlockCount];
+        Deep!.Place(blocks, 16, startX, startY, startZ, 1);
+        if (_ores.Count > 0) OrePlacer.Place(blocks, _ores, _stoneId, _settings.Seed, coord.X, coord.Y, coord.Z, 0);
+        Labyrinths?.Place(coord, ref blocks);
+        return new ChunkData(coord, blocks!);
+    }
+
     private ChunkData GenerateFarChunk(ChunkCoord coord, int startX, int startY, int startZ, int step,
-        IEditedTerrain? edits, bool? allSolid)
+        IEditedTerrain? edits, bool? allSolid, bool deep)
     {
         const int n = RowMasks.Size;
         var cells = BuildTerrain(n, startX - step, startY - step, startZ - step, step, allSolid, out bool solid, out bool uniform, out var plain, out _);
         if (cells is not null && solid && _settings.Caves) CarveCaves(cells, n, startX, startY, startZ, step);
+        if (cells is not null && Deep?.MayShapeIn(startX - step, startY - step, startZ - step, n * step, deep) == true && Deep.Place(cells, n, startX - step, startY - step, startZ - step, step, deep))
+            // The density, from which both follow, knows nothing of it.
+            (uniform, plain) = (false, default);
         // Houses reach far terrain the way edits do: from the real blocks of their chunks. Coarser cells would only
         // show a lump.
         var built = Structures is not null && step <= 8 ? new WithStructures(this, edits) : null;
@@ -735,9 +758,9 @@ public class TerrainGenerator
     /// Edited LOD0 chunks (<paramref name="edits"/>) replace the density by their share of solid blocks up to
     /// <see cref="LodMipper.MaxEditLevel"/>.
     /// </summary>
-    public ChunkData GenerateSmoothChunk(ChunkCoord coord, IEditedTerrain? edits = null, bool? allSolid = null)
+    public ChunkData GenerateSmoothChunk(ChunkCoord coord, IEditedTerrain? edits = null, bool? allSolid = null, DeepSide side = DeepSide.Both)
     {
-        if (IsOutsideMap(coord)) return ChunkData.Smooth(coord, default, uniform: true);
+        if (IsOutsideMap(coord) || Deep is not null && side.Hides(coord)) return ChunkData.Smooth(coord, default, uniform: true);
         int step = 1 << coord.LodLevel;
         int startX = coord.X * step * 16, startY = coord.Y * step * 16, startZ = coord.Z * step * 16;
         const int n = SurfaceNets.Points;
@@ -749,7 +772,9 @@ public class TerrainGenerator
             // Edits are mixed with the real densities around them.
             if (allSolid is { } rock && !editsAround) density.Fill(rock ? -1f : 1f);
             else FillDensity(density, startX - step, startY - step, startZ - step, step, n, n, n, editsAround ? DensityUse.Exact : DensityUse.Surface, water: true);
-            bool floating = _ground?.MayFloatIn(startX - step, startY - step, startZ - step, n * step) == true;
+            bool floating = _ground?.MayFloatIn(startX - step, startY - step, startZ - step, n * step) == true
+                // So coarse a level shows nothing of the deep world, but finer ones do.
+                || Deep?.MayShapeIn(startX - step, startY - step, startZ - step, n * step, side != DeepSide.Above) == true;
             var plain = floating ? default : PlainOctants.From(density, n, n, n);
             bool edited = editsAround &&
                 LodMipper.OverlayDensity(density, n, startX - step, startY - step, startZ - step, step, edits!.Edited);

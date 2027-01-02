@@ -15,6 +15,10 @@ public sealed class SceneLight
 
     /// <summary>Multiplier from the day cycle, weather and lightning; 1 is full daylight.</summary>
     public float Daylight { get; set; } = 1;
+    /// <summary>The faint light everywhere in the deep world of a planet; 0 elsewhere.</summary>
+    public float Glow { get; set; }
+    /// <summary>How much light of the sky there can be at all: none in the deep world.</summary>
+    public float Sky { get; set; } = 1;
     /// <summary>Lights in players' hands relative to the viewing camera; see <see cref="CarriedLights"/>.</summary>
     public Vector4[] Carried { get; init; } = CarriedLights.None;
     /// <summary>Share of the daylight that shade takes; 0 is no shadows.</summary>
@@ -66,6 +70,7 @@ public sealed class SceneLight
     {
         (Daylight, SunShadow, SunDirection) = (other.Daylight, other.SunShadow, other.SunDirection);
         (ShadowCenter, ShadowRadius, ShadowOrigin, FarPlantShadows) = (other.ShadowCenter, other.ShadowRadius, other.ShadowOrigin, other.FarPlantShadows);
+        (Glow, Sky) = (other.Glow, other.Sky);
         (Shine, SunShine, SkyZenith) = (other.Shine, other.SunShine, other.SkyZenith);
         GridCenter = other.GridCenter;
         other.Grids.CopyTo(Grids, 0);
@@ -80,6 +85,8 @@ public sealed class SceneLight
     public void SetOn(Shader shader)
     {
         shader.SetUniform("uDaylight", Daylight);
+        shader.SetUniform("uGlow", Glow);
+        shader.SetUniform("uSky", Sky);
         CarriedLights.SetOn(shader, Carried);
         shader.SetUniform("uSunShadow", SunShadow);
         shader.SetUniform("uSunDirection", SunDirection);

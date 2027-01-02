@@ -1,0 +1,32 @@
+// The hard way into the deep world, past the boss sea: straight down from the far lands through the closed rock.
+// Format: Documentation.md ("Labyrinths").
+{
+  "place": "deepWorld",
+  "count": 2,
+  "columns": 4,
+  "rows": 4,
+  "levels": 42,
+  "climbs": 5,
+  "loops": 0.3,
+  // Many holes: falling is quick, and the way back is long.
+  "drops": 0.2,
+  "shell": "core:hard_rock",
+  "floor": "core:moss",
+  "floorShare": 0.25,
+  "wall": "core:stone",
+  "wallShare": 0.4,
+  "light": "core:violet_crystal",
+  "lights": 0.4,
+  "mark": "core:dripstone",
+  "chests": 0.25,
+  "growths": [
+    { "kind": "spike", "block": "core:dripstone", "chance": 0.07, "minLength": 1, "maxLength": 6, "ceiling": true },
+    { "kind": "spike", "block": "core:violet_crystal", "chance": 0.003, "minLength": 1, "maxLength": 3 }
+  ],
+  "loot": [
+    { "block": "core:lantern", "count": 4, "chance": 0.8 },
+    { "block": "core:berry_pie", "count": 3, "chance": 0.7 },
+    { "block": "core:iron_ingot", "count": 16, "chance": 0.7 },
+    { "block": "core:diamond", "count": 5, "chance": 0.5 }
+  ]
+}

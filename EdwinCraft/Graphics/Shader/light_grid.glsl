@@ -3,6 +3,8 @@
 const float LIGHT_GRID_SIZE = 128.0;
 const vec4 LIGHT_CELLS = vec4(1.0, 8.0, 16.0, 32.0); // Blocks per cell.
 const float DARKEST = 0.1; // What is left of the daylight where the sky does not reach at all, by night as by day.
+uniform float uGlow;       // The faint light everywhere in the deep world; 0 elsewhere.
+uniform float uSky;        // How much light of the sky there can be at all: 1, and 0 in the deep world.
 uniform vec4 uLightGrid[4];    // Lowest corner relative to the viewing camera, and how far the cube counts around the player.
 uniform vec3 uLightGridCenter; // The player relative to the viewing camera.
 uniform sampler3D uLightGridCells;
@@ -42,11 +44,11 @@ vec2 gridLight(vec3 at)
         vec3 cells = textureLod(uLightGridCells, lightCubePlace(0, at), 0.0).rgb;
         light = mix(light, cells.b > 0.01 ? min(cells.gr / cells.b * vec2(63.0 / 60.0, 31.0 / 30.0), 1.0) : vec2(0.0), near);
     }
-    return light;
+    return light * vec2(uSky, 1.0);
 }
 
 // The daylight that gets to a place, by the light of the sky there.
-float daylightAt(float daylight, vec2 grid) { return mix(min(daylight, DARKEST), daylight, grid.x * grid.x); }
+float daylightAt(float daylight, vec2 grid) { return mix(max(min(daylight, DARKEST), uGlow), daylight, grid.x * grid.x); }
 
 // The warm light of a lantern at a level in [0, 1]. Whichever is brighter wins, daylight or lantern light.
 vec3 lanternLight(float level) { return level * level * vec3(1.0, 0.82, 0.55) * 1.1; }

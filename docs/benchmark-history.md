@@ -929,3 +929,22 @@ from an empty session, so the choice of the places and the sites near the start 
 
 A chunk inside a labyrinth takes 0.22 to 0.43 ms. Laying out all sites before the first chunk instead of each when it is needed cost
 1.7 s more. Frame times were not measured.
+
+## 2027-01-02: Deep world and boss sea
+
+Before is commit a4bb3f09 (without labyrinths), measured in turns on the same machine (3 cores, no graphics) with seed 7, two runs each,
+from an empty session. Only the side of the closed rock where the viewer is gets loaded.
+
+| Loading | Before | After |
+|---|---:|---:|
+| Start land, near chunks | 4.6 to 4.8 s | 4.5 s |
+| Start land, all | 10.7 to 10.9 s | 10.6 to 10.8 s |
+| Start land, memory and faces | +71 MB, 9.29 M | +73 MB, 9.29 M |
+| Far lands above the deep world, near chunks | 7.3 to 7.4 s | 7.7 to 8.7 s |
+| Far lands above the deep world, all | 9.3 to 9.7 s | 10.0 to 11.1 s |
+| Far lands above the deep world, memory and faces | +78 MB, 8.56 M | +90 MB, 8.58 M |
+| Shore of the boss sea, all | | 10.0 s, +83 MB, 9.39 M |
+| In the deep world, near chunks | | 6.2 to 6.7 s |
+| In the deep world, all | | 12.1 to 12.2 s, +163 MB, 3.43 M |
+
+Frame times were not measured.

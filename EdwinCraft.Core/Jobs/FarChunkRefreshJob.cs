@@ -14,8 +14,8 @@ public sealed class FarChunkRefreshJob(ChunkCoord coord, ChunkData old) : IJob
         // Unloaded or already replaced meanwhile.
         if (!ReferenceEquals(context.Provider.GetChunkData(coord), old)) return;
         var data = old.IsSmooth
-            ? context.TerrainGen.GenerateSmoothChunk(coord, context.Provider)
-            : context.TerrainGen.GenerateChunk(coord, context.Provider);
+            ? context.TerrainGen.GenerateSmoothChunk(coord, context.Provider, side: context.Provider.Side)
+            : context.TerrainGen.GenerateChunk(coord, context.Provider, side: context.Provider.Side);
         context.Provider.ReplaceFarChunkData(coord, old, data);
     }
 

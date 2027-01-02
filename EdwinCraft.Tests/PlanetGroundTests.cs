@@ -8,6 +8,7 @@ using EdwinCraft.Core.Terrain.Chunks;
 using EdwinCraft.Core.Terrain.Generation;
 using EdwinCraft.Core.Terrain.Generation.Noise;
 using EdwinCraft.Core.Terrain.Planet;
+using EdwinCraft.Core.Terrain.Planet.Deep;
 
 namespace EdwinCraft.Tests;
 
@@ -285,16 +286,17 @@ public sealed class PlanetGroundTests : IClassFixture<PlanetGroundTests.Planet>,
         for (int cx = 0; cx < 6; cx++) for (int cz = 0; cz < 6; cz++)
             Assert.DoesNotContain((ushort)0, Blocks(new ChunkCoord(cx, PlanetGround.Mantle / 16 - 1, cz, 0)));
 
-        var coord = new ChunkCoord(0, PlanetGround.Mantle / 16, 0, 0);
-        foreach (int y in new[] { coord.Y, coord.Y - 1 })
+        // Nobody digs below the deep world, which is the lowest that there is.
+        const int lowest = DeepMap.Bottom;
+        foreach (int y in new[] { lowest >> 4, (lowest >> 4) - 1 })
         {
             var stone = new ushort[ChunkData.BlockCount];
             Array.Fill(stone, _session.BlockRegistry.GetBlockId("core:stone"));
             _session.ChunkProvider.Chunkdata[new ChunkCoord(0, y, 0, 0)] = new ChunkData(new ChunkCoord(0, y, 0, 0), stone);
         }
-        Assert.NotEqual(0, _session.Rules.Break(3, PlanetGround.Mantle, 3));
-        Assert.Equal(0, _session.Rules.Break(3, PlanetGround.Mantle - 1, 3));
-        Assert.NotEqual(0, _session.World.GetBlockAt(3, PlanetGround.Mantle - 1, 3));
+        Assert.NotEqual(0, _session.Rules.Break(3, lowest, 3));
+        Assert.Equal(0, _session.Rules.Break(3, lowest - 1, 3));
+        Assert.NotEqual(0, _session.World.GetBlockAt(3, lowest - 1, 3));
 
         // Without lava and water, so a cave would show.
         ushort[] Blocks(ChunkCoord at)

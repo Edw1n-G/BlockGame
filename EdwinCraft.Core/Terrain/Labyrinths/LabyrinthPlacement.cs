@@ -3,6 +3,7 @@ using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Terrain.Caverns;
 using EdwinCraft.Core.Terrain.Generation;
 using EdwinCraft.Core.Terrain.Planet;
+using EdwinCraft.Core.Terrain.Planet.Deep;
 
 namespace EdwinCraft.Core.Terrain.Labyrinths;
 
@@ -92,8 +93,8 @@ public sealed class LabyrinthPlacement
     {
         var spots = new List<Spot>();
         int seed = terrain.Settings.Seed;
-        // Shortcuts have the fewest places to choose from.
-        foreach (var kind in kinds.OrderByDescending(k => k.Definition.IsShortcut).ThenBy(k => k.Definition.Name, StringComparer.Ordinal))
+        // The way down to the sea has a single place, and shortcuts have the fewest to choose from.
+        foreach (var kind in kinds.OrderByDescending(k => k.Definition.Place == LabyrinthPlace.SeaShore).ThenByDescending(k => k.Definition.IsDescent).ThenByDescending(k => k.Definition.IsShortcut).ThenBy(k => k.Definition.Name, StringComparer.Ordinal))
         {
             // By the name, so that another file does not move them all.
             int salt = kind.Definition.Name.Aggregate(seed ^ 0x1AB7, (hash, c) => hash * 31 + c);
@@ -103,14 +104,16 @@ public sealed class LabyrinthPlacement
                 {
                     int its = (int)TerrainGenerator.TreeHash(salt, number, attempt);
                     bool nearStart = kind.Definition.Place == LabyrinthPlace.StartLand && number == 0 && attempt < TriesPerPlace / 2;
-                    var layOut = kind.Definition.IsShortcut ? BelowRim(kind, its, spots, out var middle) : InLand(kind, its, nearStart, lattice, out middle);
-                    if (layOut == null || spots.Any(s => Distance(s.Middle, middle) < Apart + lattice) || planet.Islands.Middles.Any(i => Distance(new Vector2(i.X, i.Z), middle) < 100 + Shifted + lattice)) continue;
+                    var layOut = kind.Definition.IsDescent ? Down(kind, its, out var middle) : kind.Definition.IsShortcut ? BelowRim(kind, its, spots, out middle) : InLand(kind, its, nearStart, lattice, out middle);
+                    if (layOut == null || !kind.Definition.IsDescent && IsNearSea(middle, lattice) || spots.Any(s => Distance(s.Middle, middle) < Apart + lattice) || planet.Islands.Middles.Any(i => Distance(new Vector2(i.X, i.Z), middle) < 100 + Shifted + lattice)) continue;
                     spots.Add(new Spot(kind, middle, lattice + Shifted + WayReach, new(layOut)));
                     break;
                 }
         }
         return [.. spots];
     }
+
+    private bool IsNearSea(Vector2 at, float lattice) => terrain.Deep is { } deep && Distance(deep.Map.Sea, at) < DeepMap.SeaWidest + Shifted + lattice;
 
     private static float Roll(int seed, int salt) => (TerrainGenerator.TreeHash(seed, salt, 77) >> 40) / (float)(1 << 24);
 
@@ -173,6 +176,35 @@ public sealed class LabyrinthPlacement
         });
     }
 
+    // From the surface to the shore of the boss sea, or through the closed rock into the wall of the deep world.
+    private Func<LabyrinthSite?>? Down(Labyrinth kind, int seed, out Vector2 middle)
+    {
+        middle = default;
+        if (terrain.Deep?.Map is not { } deep) return null;
+        var d = kind.Definition;
+        float length = LabyrinthSite.Spacing * (d.Rows - 1) / 2f;
+        if (d.Place == LabyrinthPlace.SeaShore)
+        {
+            var end = deep.Sea - (DeepMap.ShoreAt - 6) * deep.Outwards;
+            var at = middle = deep.Sea - (DeepMap.SeaWidest + 22 + length) * deep.Outwards;
+            return () => Try(attempt => Build(kind, new Frame(at, deep.Outwards), seed + attempt, (mouth, _) => planet.FarRim!.Across(mouth.X, mouth.Y) < -OutsideRim, end: new Vector3(end.X, DeepMap.Shore, end.Y)));
+        }
+        float angle = Roll(seed, 1) * MathF.Tau;
+        var outwards = new Vector2(MathF.Cos(angle), MathF.Sin(angle));
+        // Where the wall of the hollow begins to rise.
+        float away = DeepMap.Widest;
+        while (away > DeepMap.Radius / 2 && deep.EdgeAt(away * outwards) < 75) away -= 2;
+        var foot = deep.Middle + away * outwards;
+        var around = middle = foot + (110 + length) * outwards;
+        float across = planet.FarRim!.Across(around.X, around.Y);
+        if (!IsLand(around) || across < OutsideRim + length + WayReach / 2 || Distance(deep.Sea, foot) < 2 * DeepMap.SeaWidest) return null;
+        var ground = deep.At(foot.X, foot.Y);
+        if (!ground.IsOpen || ground.Water != PlanetWater.None || ground.Falls || ground.Ceiling - ground.Floor < 12) return null;
+        // Nor may a lake or river lie on the last steps.
+        for (int i = 1; i < 4; i++) if (deep.At(foot.X - 5 * i * outwards.X, foot.Y - 5 * i * outwards.Y).Water != PlanetWater.None) return null;
+        return () => Try(attempt => Build(kind, new Frame(around, -outwards), seed + attempt, (mouth, _) => planet.FarRim.Across(mouth.X, mouth.Y) > OutsideRim, end: new Vector3(foot.X, MathF.Ceiling(ground.Floor - 0.5f), foot.Y)));
+    }
+
     private bool IsLand(Vector2 at) => planet.Height(at.X, at.Y) > 3 && planet.WaterDepth(at.X, at.Y) <= 0;
 
     // A cavern or a house may be in the way, which only the ground itself tells. Then it is turned, moved a little and laid deeper.
@@ -184,7 +216,7 @@ public sealed class LabyrinthPlacement
 
     private float Distance(Vector2 a, Vector2 b) => new Vector2(planet.Islands.Short(a.X - b.X), planet.Islands.Short(a.Y - b.Y)).Length();
 
-    private LabyrinthSite? Build(Labyrinth kind, Frame frame, int seed, Func<Vector2, bool, bool> mayOpen, int deeper = 0)
+    private LabyrinthSite? Build(Labyrinth kind, Frame frame, int seed, Func<Vector2, bool, bool> mayOpen, int deeper = 0, Vector3? end = null)
     {
         var d = kind.Definition;
         var shape = new MazeShape(d.Columns, d.Rows, d.Levels, d.Climbs, d.Loops, d.Drops);
@@ -195,18 +227,19 @@ public sealed class LabyrinthPlacement
             var at = frame.At(shape, column, row);
             lowest = MathF.Min(lowest, planet.Height(at.X, at.Y));
             // Nobody wants a lake for a roof so close above.
-            if (d.Top == null)
+            if (d.Top == null || d.IsDescent)
             {
                 int x = survey.OnMap(at.X), z = survey.OnMap(at.Y);
-                if (terrain.WaterAt(x, z) != PlanetWater.None || planet.WaterDepth(at.X, at.Y) > 0) return null;
+                // One that leads down lies deep below its bed.
+                if (!d.IsDescent && (terrain.WaterAt(x, z) != PlanetWater.None || planet.WaterDepth(at.X, at.Y) > 0)) return null;
                 lowest = MathF.Min(lowest, terrain.GroundAt(x, z));
             }
         }
-        int top = d.Top ?? (int)lowest - d.Depth - deeper, bottom = top - (d.Levels - 1) * LabyrinthSite.LevelHeight;
-        if (top > lowest - 24 || bottom < PlanetGround.Mantle + 16) return null;
+        int top = end is { } lowerEnd ? (int)lowerEnd.Y + (d.Levels - 1) * LabyrinthSite.LevelHeight : d.Top ?? (int)lowest - d.Depth - deeper, bottom = top - (d.Levels - 1) * LabyrinthSite.LevelHeight;
+        if (top > lowest - 24 || end == null && bottom < PlanetGround.Mantle + 16) return null;
 
         int first = shape.Room((int)(Roll(seed, 4) * d.Columns), 0, d.Levels - 1);
-        int? last = d.IsShortcut ? shape.Room((int)(Roll(seed, 5) * d.Columns), d.Rows - 1, d.Levels - 1) : null;
+        int? last = end != null ? shape.Room(d.Columns / 2, d.Rows - 1, 0) : d.IsShortcut ? shape.Room((int)(Roll(seed, 5) * d.Columns), d.Rows - 1, d.Levels - 1) : null;
         if (Maze.Dig(shape, first, last, seed) is not { } maze) return null;
 
         var rooms = new LabyrinthRoom[shape.Count];
@@ -223,15 +256,27 @@ public sealed class LabyrinthPlacement
         if (maze.Rooms.Any(r => IsInCavern(rooms[r].Floor, 24))) return null;
 
         var ways = new List<LabyrinthWay>();
-        foreach (var (room, heading, isLast) in last is { } end ? new[] { (first, -frame.Along, false), (end, frame.Along, true) } : [(first, -frame.Along, false)])
+        foreach (var (room, heading, isLast) in last is { } exit && end == null ? new[] { (first, -frame.Along, false), (exit, frame.Along, true) } : [(first, -frame.Along, false)])
         {
             if (WayUp(rooms[room], heading, seed + room, mouth => mayOpen(mouth, isLast)) is not { } way) return null;
             ways.Add(way);
         }
+        if (end is { } foot) ways.Add(WayTo(rooms[last!.Value], foot, terrain.Deep!.Map));
         return new LabyrinthSite(kind, maze, rooms, ways, seed, blocks.Chest, blocks.Water);
     }
 
     private bool IsInCavern(Vector3 at, float distance) => terrain.Caverns?.IsNear(new Vector3(survey.OnMap(at.X), at.Y, survey.OnMap(at.Z)), distance) == true;
+
+    // Straight on towards a place in the open, and there it ends, or its walls would stand around in it.
+    private static LabyrinthWay WayTo(LabyrinthRoom room, Vector3 end, DeepMap deep)
+    {
+        var from = room.Floor;
+        int steps = (int)MathF.Ceiling(Vector3.Distance(from, end) / WayStep);
+        var points = Enumerable.Range(0, steps + 1).Select(i => Vector3.Lerp(from, end, i / (float)steps)).ToList();
+        // Not where it would come out high above the ground.
+        int open = points.FindIndex(p => deep.IsOpen(p.X, p.Y + 1, p.Z) && deep.IsOpen(p.X, p.Y + 4, p.Z) && !deep.IsOpen(p.X, p.Y - 2, p.Z));
+        return new LabyrinthWay([.. points.Take(open < 0 ? points.Count : open + 2).Select(p => p + new Vector3(0, CavernSite.WayRadius, 0))], [], []);
+    }
 
     /// <summary>Out of a room and then around and up to the first open ground that suits. Null when there is none.</summary>
     private LabyrinthWay? WayUp(LabyrinthRoom room, Vector2 heading, int seed, Func<Vector2, bool> mayOpen)

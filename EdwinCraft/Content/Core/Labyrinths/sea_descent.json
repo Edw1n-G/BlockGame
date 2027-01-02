@@ -1,0 +1,29 @@
+// Leads from the middle lands down to the shore of the boss sea. Format: Documentation.md ("Labyrinths").
+{
+  "place": "seaShore",
+  "count": 1,
+  "columns": 5,
+  "rows": 4,
+  "levels": 12,
+  "climbs": 1.4,
+  "loops": 0.1,
+  "drops": 0.1,
+  "shell": "core:hard_rock",
+  "floor": "core:sand",
+  "floorShare": 0.3,
+  "wall": "core:mossy_stone_bricks",
+  "wallShare": 0.3,
+  "light": "core:teal_crystal",
+  "lights": 0.6,
+  "mark": "core:polished_stone",
+  "chests": 0.3,
+  "growths": [
+    { "kind": "spike", "block": "core:dripstone", "chance": 0.05, "minLength": 1, "maxLength": 5, "ceiling": true }
+  ],
+  "loot": [
+    { "block": "core:lantern", "count": 4, "chance": 0.8 },
+    { "block": "core:berry_pie", "count": 2, "chance": 0.6 },
+    { "block": "core:iron_ingot", "count": 12, "chance": 0.7 },
+    { "block": "core:diamond", "count": 3, "chance": 0.35 }
+  ]
+}

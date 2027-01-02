@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using EdwinCraft.Core.Common;
 using EdwinCraft.Core.Settings;
 using EdwinCraft.Core.Terrain.Chunks;
+using EdwinCraft.Core.Terrain.Planet.Deep;
 
 namespace EdwinCraft.Core.Terrain.Lod;
 
@@ -13,7 +14,8 @@ namespace EdwinCraft.Core.Terrain.Lod;
 /// priority that fits the new camera position. Children load and unload as one group of eight, and a parent stays
 /// loaded while its children are, so there is always a coarser node to draw. Main thread only.
 /// </summary>
-public sealed class LodStreamer(ChunkProvider provider, GameSettings settings)
+/// <param name="hasDeep">Whether there is a deep world, of which only the viewer's side is loaded (<see cref="DeepSide"/>).</param>
+public sealed class LodStreamer(ChunkProvider provider, GameSettings settings, bool hasDeep = false)
 {
     /// <summary>
     /// Nodes that may be loading at once: enough to keep every worker busy until the next frame asks for more, few enough
@@ -70,6 +72,8 @@ public sealed class LodStreamer(ChunkProvider provider, GameSettings settings)
         }
         else if (Vector3.DistanceSquared(WorldWrap.NearestImage(_sweptAt, camera), camera) > SweepDistance * SweepDistance) Sweep(camera);
 
+        if (hasDeep) ChooseSide(DeepSides.Of(camera.Y, provider.Side));
+
         var loaded = provider.LoadedChunks;
         _pending.RemoveWhere(loaded.ContainsKey);
         if (Environment.TickCount64 >= _nextRetry)
@@ -98,6 +102,32 @@ public sealed class LodStreamer(ChunkProvider provider, GameSettings settings)
             if (!_parents.Add(request.Node)) continue;
             LodTree.Children(request.Node, children);
             foreach (var child in children) Load(child);
+        }
+    }
+
+    // Loads the far chunks again that look different from the other side of the closed rock.
+    private void ChooseSide(DeepSide side)
+    {
+        var before = provider.Side;
+        if (side == before) return;
+        provider.Side = side;
+        _scratch.Clear();
+        // Nothing below a node that is hidden now is needed.
+        foreach (var parent in _parents) if (side.Hides(parent)) _scratch.Add(parent);
+        foreach (var parent in _scratch) { _parents.Remove(parent); UnloadChildren(parent); }
+        _scratch.Clear();
+        _scratch.AddRange(_roots);
+        Span<ChunkCoord> children = stackalloc ChunkCoord[8];
+        foreach (var parent in _parents)
+        {
+            LodTree.Children(parent, children);
+            _scratch.AddRange(children);
+        }
+        foreach (var node in _scratch)
+        {
+            if (!DeepSides.Changes(node, before, side)) continue;
+            Unload(node);
+            Load(node);
         }
     }
 

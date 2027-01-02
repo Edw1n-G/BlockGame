@@ -64,6 +64,9 @@ public class Renderer : IDisposable
     public const float RainDarkening = 0.35f;
     // What is lost of the daylight, of the sky and of the direct sun in the far lands of a planet.
     private const float GloomDarkening = 0.3f, GloomSky = 0.5f, GloomSun = 0.7f;
+    // What one sees far away in the deep world, where the sky would be, and how bright the faint light there is.
+    private static readonly System.Numerics.Vector3 DeepColor = new(0.035f, 0.10f, 0.115f);
+    private const float DeepGlow = 0.42f;
     // The sky there is left with this colour.
     private static readonly System.Numerics.Vector3 GloomTint = new(0.8f, 0.9f, 1.15f);
     /// <summary>Light of a lightning flash in [0, 1]; brightens the sky and the terrain light.</summary>
@@ -253,7 +256,7 @@ public class Renderer : IDisposable
         // The LOD tree loads terrain up to its view distance.
         float terrainEnd = Math.Max(FarTerrain?.Tree.ViewDistance ?? 0, FogEndFor(settings.RenderDistance));
         _activeShader.GrassRadius = _grass != null && !CameraInLava ? GrassRadius(settings.GrassDistance, settings.RenderDistance) : 0;
-        _activeShader.FogEnd = CameraInLava ? InLavaFogEnd : CameraInWater ? UnderwaterFogEnd : !settings.Fog ? 0 : Math.Min(Haze?.End ?? terrainEnd, terrainEnd);
+        _activeShader.FogEnd = CameraInLava ? InLavaFogEnd : CameraInWater ? UnderwaterFogEnd : Haze is { Deep: > 0.5f } deep ? Math.Min(deep.End, DeepEnd) : !settings.Fog ? 0 : Math.Min(Haze?.End ?? terrainEnd, terrainEnd);
         ViewEnd = terrainEnd;
         // Depth must reach the whole loaded terrain (far LOD levels reach thousands of blocks).
         float far = FarPlaneFor(terrainEnd);
@@ -271,13 +274,14 @@ public class Renderer : IDisposable
         float time = TimeOfDay ?? 0.5f;
         var zenith = System.Numerics.Vector3.Lerp(DayCycle.ZenithColor(time) * (1 - RainDarkening * Math.Clamp(RainIntensity, 0, 1)), LightningSky, 0.5f * Lightning);
         // Inside a cloud the sky above is as white as the land.
-        if (Haze is { } haze) zenith = System.Numerics.Vector3.Lerp(Gloomy(Grayed(zenith, haze.Gray), haze.Gloom), _activeShader.FogColor, haze.InCloud);
+        if (Haze is { } haze) zenith = System.Numerics.Vector3.Lerp(Gloomy(Grayed(zenith, haze.Gray), haze.Gloom), _activeShader.FogColor, Math.Max(haze.InCloud, haze.Deep));
         // Seen from inside a fluid nothing mirrors the sky.
         _light.Shine = settings.Shine && !CameraInWater && !CameraInLava;
-        _light.SunShine = SceneLight.SunShineAt(time, RainIntensity) * (1 - GloomSun * (Haze?.Gloom ?? 0));
+        _light.SunShine = SceneLight.SunShineAt(time, RainIntensity) * (1 - GloomSun * (Haze?.Gloom ?? 0)) * (1 - (Haze?.Deep ?? 0));
+        (_light.Glow, _light.Sky) = (DeepGlow * (Haze?.Deep ?? 0), Haze?.Sky ?? 1);
         _light.SunDirection = DayCycle.SunDirection(time);
         _light.SkyZenith = zenith;
-        if (settings.SkyGradient && _sky != null && !CameraInWater && !CameraInLava)
+        if (settings.SkyGradient && _sky != null && Haze is not { Deep: > 0.5f } && !CameraInWater && !CameraInLava)
         {
             float cover = settings.Clouds && FlatClouds ? Clouds.Cover(RainIntensity) : 0;
             var cloudColor = System.Numerics.Vector3.Lerp(_activeShader.FogColor, System.Numerics.Vector3.One * _light.Daylight, 0.7f);
@@ -453,6 +457,9 @@ public class Renderer : IDisposable
     /// <summary>Visibility inside lava in blocks.</summary>
     public const float InLavaFogEnd = 3f;
 
+    // Smooth levels know nothing of the deep world, so the view must end before them.
+    private float DeepEnd => FarTerrain?.Tree is { } tree && tree.Top >= GameSettings.FirstSmoothLodLevel ? tree.RefineDistances[GameSettings.FirstSmoothLodLevel] * 0.95f : float.MaxValue;
+
     // The same brightness without the color.
     private static System.Numerics.Vector3 Grayed(System.Numerics.Vector3 color, float part) =>
         System.Numerics.Vector3.Lerp(color, new(0.3f * color.X + 0.5f * color.Y + 0.2f * color.Z), part);
@@ -469,6 +476,7 @@ public class Renderer : IDisposable
         if (CameraInLava) sky = InLavaColor;
         else if (!CameraInWater && Haze is { } haze) sky = System.Numerics.Vector3.Lerp(Gloomy(Grayed(sky, haze.Gray), haze.Gloom), new(0.86f * daylight), haze.InCloud);
         sky *= overcast;
+        if (Haze is { Deep: > 0 } below && !CameraInLava) sky = System.Numerics.Vector3.Lerp(sky, CameraInWater ? UnderwaterColor * DeepGlow : DeepColor, below.Deep);
         daylight *= overcast * (CameraInLava ? 1 : 1 - GloomDarkening * (Haze?.Gloom ?? 0));
         if (Lightning > 0 && !CameraInLava && !CameraInWater)
         {

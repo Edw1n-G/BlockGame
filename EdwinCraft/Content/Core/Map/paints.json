@@ -30,7 +30,7 @@
     {
       "item": "core:paint_grey", "color": "#8d8a85",
       "blocks": [
-        "core:stone", "core:hard_rock", "core:tundra_grass", "core:stone_bricks", "core:cobblestone", "core:mossy_stone_bricks", "core:polished_stone", "core:charred_planks",
+        "core:stone", "core:hard_rock", "core:closed_rock", "core:tundra_grass", "core:stone_bricks", "core:cobblestone", "core:mossy_stone_bricks", "core:polished_stone", "core:charred_planks",
         "core:dripstone", "core:coal_ore", "core:iron_ore", "core:diamond_ore", "core:iron_block", "core:violet_crystal"
       ]
     },

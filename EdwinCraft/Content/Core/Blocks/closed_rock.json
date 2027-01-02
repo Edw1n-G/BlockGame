@@ -1,0 +1,21 @@
+{
+  "name": "Closed Rock",
+  "tags": [
+    "tag:block",
+    "tag:mineable_pickaxe",
+    "tag:not_on_starting_hotbar"
+  ],
+  "properties": {
+    // Above the strength of every tool, so the deep world is only reached by its ways.
+    "hardness": 1000,
+    "isSolid": true,
+    "isTransparent": false,
+    "lightEmission": 0,
+    "sound": "stone"
+  },
+  "textures": {
+    "top": "core:closed_rock",
+    "bottom": "core:closed_rock",
+    "sides": "core:closed_rock"
+  }
+}

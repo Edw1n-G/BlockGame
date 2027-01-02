@@ -98,6 +98,10 @@ public sealed class ChunkProvider : IDisposable, IChunkLoader, IChunkBlocks, Lod
         _settings = settings ?? new GameSettings();
     }
 
+    /// <summary>Which far terrain is worth making on a planet with a deep world; the <see cref="Lod.LodStreamer"/> follows the viewer with it.</summary>
+    public Planet.Deep.DeepSide Side { get => _side; internal set => _side = value; }
+    private volatile Planet.Deep.DeepSide _side;
+
     /// <summary>Requests generation of a chunk unless it is already loaded or pending.</summary>
     public void RequestChunk(ChunkCoord coord) => _requests.Request(coord, JobPriority.Streaming);
 

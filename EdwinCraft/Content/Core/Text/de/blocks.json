@@ -1,6 +1,7 @@
 {
   "block.core:awning": "Markise",
   "block.core:awning_slab": "Markisenstufe",
+  "block.core:closed_rock": "Verschlossener Fels",
   "block.core:cobblestone": "Kopfsteinpflaster",
   "block.core:cobblestone_slab": "Pflasterstufe",
   "block.core:knight_idol": "Ritterfigur",

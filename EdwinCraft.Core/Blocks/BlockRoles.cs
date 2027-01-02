@@ -16,6 +16,10 @@ public static class BlockRoles
     public const string Stone = "stone";
     /// <summary>Rock that only good tools break (see <c>Player.Toolbox</c>), for cliffs that are to bar the way.</summary>
     public const string HardRock = "hard_rock";
+    /// <summary>Rock no tool breaks, which closes the deep world of a planet. Without it there is none.</summary>
+    public const string ClosedRock = "closed_rock";
+    /// <summary>In the deep world: what the ground is covered with, the stem and the cap of its mushrooms, and its glowing crystals.</summary>
+    public const string DeepSoil = "deep_soil", DeepStem = "deep_stem", DeepCap = "deep_cap", DeepCrystal = "deep_crystal";
     /// <summary>Top block above the snow line and in snowy biomes.</summary>
     public const string Snow = "snow";
     /// <summary>Top block of beaches, shallow sea floors and deserts.</summary>
@@ -62,5 +66,5 @@ public static class BlockRoles
     public const string Placeholder = "placeholder";
 
     /// <summary>Every role the engine reads, for checks and documentation.</summary>
-    public static IReadOnlyList<string> All { get; } = [Dirt, Grass, Stone, HardRock, Snow, Sand, Log, Leaves, Cactus, Water, Lava, Bed, Chest, Furnace, FurnaceLit, Sapling, Path, Street, Bridge, SkyCrystal, Field, FishingRod, Fish, StartingBlock, Placeholder];
+    public static IReadOnlyList<string> All { get; } = [Dirt, Grass, Stone, HardRock, ClosedRock, DeepSoil, DeepStem, DeepCap, DeepCrystal, Snow, Sand, Log, Leaves, Cactus, Water, Lava, Bed, Chest, Furnace, FurnaceLit, Sapling, Path, Street, Bridge, SkyCrystal, Field, FishingRod, Fish, StartingBlock, Placeholder];
 }

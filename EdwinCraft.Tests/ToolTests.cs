@@ -84,8 +84,12 @@ public sealed class ToolTests : IDisposable
     [Fact]
     public void EveryBlockCanBeBrokenWithSomeTool_AndWhatToolsAreMadeOfWithAWeakerOne()
     {
+        // But the rock that closes the deep world, which no tool gets through.
+        ushort closed = Registry.GetRoleBlock(BlockRoles.ClosedRock);
+        Assert.False(Toolbox.Breaks(null, closed, Registry));
+        Assert.Null(Toolbox.Needed(closed, Registry));
         for (ushort id = 1; id < Registry.BlockCount; id++)
-            Assert.True(Toolbox.Breaks(null, id, Registry) || Toolbox.Needed(id, Registry) != null, Registry.GetBlockName(id));
+            if (id != closed) Assert.True(Toolbox.Breaks(null, id, Registry) || Toolbox.Needed(id, Registry) != null, Registry.GetBlockName(id));
         Assert.True(Toolbox.Needed(Registry.GetBlockId("core:iron_ore"), Registry)!.Strength < ToolNamed("core:iron_pickaxe").Strength);
         Assert.True(Toolbox.Needed(Registry.GetBlockId("core:diamond_ore"), Registry)!.Strength < ToolNamed("core:diamond_pickaxe").Strength);
     }

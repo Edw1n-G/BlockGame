@@ -32,8 +32,8 @@ public class ChunkLoadOrGenerateJob : IJob
                 bool? solid = ChunkCoord.LodLevel > 0 && context.Provider.Chunkdata.TryGetValue(LodTree.ParentOf(ChunkCoord, ChunkCoord.LodLevel + 1), out var parent)
                     ? parent.PlainOctants.Of(ChunkCoord) : null;
                 newChunk = context.Provider.Settings.IsSmoothLevel(ChunkCoord.LodLevel)
-                    ? context.TerrainGen.GenerateSmoothChunk(ChunkCoord, context.Provider, solid)
-                    : context.TerrainGen.GenerateChunk(ChunkCoord, context.Provider, solid);
+                    ? context.TerrainGen.GenerateSmoothChunk(ChunkCoord, context.Provider, solid, context.Provider.Side)
+                    : context.TerrainGen.GenerateChunk(ChunkCoord, context.Provider, solid, context.Provider.Side);
                 context.Provider.Metrics.GeneratedFromTree(System.Diagnostics.Stopwatch.GetTimestamp() - start);
             }
             context.Provider.Metrics.Generated();

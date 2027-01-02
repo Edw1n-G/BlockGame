@@ -14,7 +14,8 @@ public readonly record struct StandingStone(int X, int Y, int Z, int Height);
 /// <summary>A way from a room up to the surface.</summary>
 /// <param name="Points">Its middle from the room to the mouth, <see cref="CavernSite.WayRadius"/> above its floor.</param>
 /// <param name="Halls">Where it stays level in a small room.</param>
-public sealed record LabyrinthWay(Vector3[] Points, IReadOnlyList<Vector3> Halls, IReadOnlyList<StandingStone> Stones)
+/// <param name="Closed">So many of its points from the room on have closed rock around them; caves may join the rest.</param>
+public sealed record LabyrinthWay(Vector3[] Points, IReadOnlyList<Vector3> Halls, IReadOnlyList<StandingStone> Stones, int Closed)
 {
     public Vector3 Mouth => Points[^1];
 }
@@ -36,7 +37,7 @@ public sealed class LabyrinthSite
     private const float HoleRadius = 1.7f, PoolRadius = 3;
     private const float NearRoom = 1, Overlap = 0.7f;
 
-    private enum Kind : byte { Corridor, Room, Hole, Pool, Way }
+    private enum Kind : byte { Corridor, Room, Hole, Pool, ClosedWay, Way }
 
     /// <summary>A straight piece with a level floor across it; a room or hole starts and ends at the same place.</summary>
     private readonly record struct Piece(Kind Kind, Vector2 From, Vector2 To, float FloorFrom, float FloorTo, float Half, float Height)
@@ -88,9 +89,9 @@ public sealed class LabyrinthSite
             for (int i = 0; i < way.Points.Length - 1; i += together)
             {
                 var (from, to) = (way.Points[i], way.Points[Math.Min(way.Points.Length - 1, i + together)]);
-                Keep(new Piece(Kind.Way, Flat(from), Flat(to), from.Y - CavernSite.WayRadius, to.Y - CavernSite.WayRadius, CavernSite.WayRadius, 2 * CavernSite.WayRadius));
+                Keep(new Piece(i + together < way.Closed ? Kind.ClosedWay : Kind.Way, Flat(from), Flat(to), from.Y - CavernSite.WayRadius, to.Y - CavernSite.WayRadius, CavernSite.WayRadius, 2 * CavernSite.WayRadius));
             }
-            foreach (var hall in way.Halls) Keep(new Piece(Kind.Way, Flat(hall), Flat(hall), hall.Y - CavernSite.WayRadius, hall.Y - CavernSite.WayRadius, 6, 7));
+            foreach (var hall in way.Halls) Keep(new Piece(Kind.ClosedWay, Flat(hall), Flat(hall), hall.Y - CavernSite.WayRadius, hall.Y - CavernSite.WayRadius, 6, 7));
         }
         (Min, Max) = (Whole(low), Whole(high));
         Furnish(chest);
@@ -285,7 +286,7 @@ public sealed class LabyrinthSite
         foreach (int number in Maze.Rooms)
         {
             var (middle, radius, _) = Rooms[number];
-            if (Roll(number, 20) < _kind.Definition.Lights || number == Maze.Goal && !_kind.Definition.IsShortcut)
+            if (Roll(number, 20) < _kind.Definition.Lights || number == Maze.Goal && !_kind.Definition.HasTwoEnds)
             {
                 // One does not reach across a large hall.
                 int lights = radius > 8 ? 4 : 1;
@@ -293,7 +294,7 @@ public sealed class LabyrinthSite
                 for (int i = 0; i < lights; i++) LightWall(middle, first + i * MathF.Tau / lights);
             }
             bool end = number != Maze.Start && Maze.Next(number).Count == 1 && !Maze.Drops.Contains(number);
-            if (chest != 0 && (number == Maze.Goal && !_kind.Definition.IsShortcut || end && number != Maze.Goal && Roll(number, 22) < _kind.Definition.Chests)) PutChest(number, chest);
+            if (chest != 0 && (number == Maze.Goal && !_kind.Definition.HasTwoEnds || end && number != Maze.Goal && Roll(number, 22) < _kind.Definition.Chests)) PutChest(number, chest);
             Grow(number, middle, radius);
         }
         foreach (var way in Ways)

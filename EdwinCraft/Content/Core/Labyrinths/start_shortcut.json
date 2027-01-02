@@ -2,9 +2,9 @@
 {
   "place": "startRim",
   "count": 3,
-  "columns": 4,
+  "columns": 3,
   "rows": 3,
-  "levels": 5,
+  "levels": 8,
   "climbs": 1.2,
   "loops": 0.12,
   "drops": 0.1,

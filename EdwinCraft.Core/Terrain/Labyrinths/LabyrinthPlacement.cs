@@ -345,13 +345,13 @@ public sealed class LabyrinthPlacement
             for (float away = Lead; away <= farthest; away += WayStep)
             {
                 var at = from + away * ahead;
-                float floor = terrain.GroundAt(survey.OnMap(at.X), survey.OnMap(at.Y)) + 1;
+                float floor = Foot(at.X, at.Y) + 1;
                 if (!mayOpen(at) || MathF.Abs(floor - room.Floor.Y) > Climb * (away - 12)) continue;
                 int steps = (int)(away / WayStep);
                 var way = Enumerable.Range(0, steps + 1).Select(i => new Vector3(from.X + i * WayStep * ahead.X,
                     float.Lerp(room.Floor.Y, floor, Math.Clamp((i * WayStep - 12) / (away - 12), 0, 1)) + CavernSite.WayRadius, from.Y + i * WayStep * ahead.Y)).ToList();
                 // Rock all around until shortly before the end, or it would be a trench.
-                if (!way.Take(way.Count - 8).All(p => terrain.GroundAt(survey.OnMap(p.X), survey.OnMap(p.Z)) > p.Y + CavernSite.WayRadius + 2)) break;
+                if (!way.Take(way.Count - 8).All(p => Foot(p.X, p.Z) > p.Y + CavernSite.WayRadius + 2)) break;
                 var mouth = way[^1];
                 if (!IsLevel(mouth) || terrain.Structures is { } houses && houses.Blocks(survey.OnMap(mouth.X), (int)floor, survey.OnMap(mouth.Z), 8)) continue;
                 return new LabyrinthWay([.. way], [], Stones(way, seed), Closed(way));
@@ -360,10 +360,18 @@ public sealed class LabyrinthPlacement
         return null;
     }
 
+    // The ground one stands on, which under an overhang is its foot and not its top.
+    private float Foot(float x, float z)
+    {
+        int mapX = survey.OnMap(x), mapZ = survey.OnMap(z);
+        var land = planet.Relief.At(mapX, mapZ, planet.Unlifted(mapX, mapZ));
+        return land.HasArch ? MathF.Floor(land.Height) : terrain.GroundAt(mapX, mapZ);
+    }
+
     // Up to where a way comes near the open.
     private int Closed(List<Vector3> way)
     {
-        int open = way.FindIndex(p => terrain.GroundAt(survey.OnMap(p.X), survey.OnMap(p.Z)) < p.Y + CavernSite.WayRadius + LabyrinthSite.Shell + 1);
+        int open = way.FindIndex(p => Foot(p.X, p.Z) < p.Y + CavernSite.WayRadius + LabyrinthSite.Shell + 1);
         return open < 0 ? way.Count : open;
     }
 
@@ -375,7 +383,7 @@ public sealed class LabyrinthPlacement
         for (int i = 0; i < sides; i++)
         {
             var (sin, cos) = MathF.SinCos(i * MathF.Tau / sides);
-            int x = survey.OnMap(mouth.X + cos * 8), z = survey.OnMap(mouth.Z + sin * 8), ground = terrain.GroundAt(x, z);
+            int x = survey.OnMap(mouth.X + cos * 8), z = survey.OnMap(mouth.Z + sin * 8), ground = (int)MathF.Floor(Foot(x, z));
             if (MathF.Abs(ground - mouth.Y) < 8 && ground > terrain.WaterAt(x, z) && !terrain.IsCliff(x, z)) level++;
         }
         return level >= sides - 2;

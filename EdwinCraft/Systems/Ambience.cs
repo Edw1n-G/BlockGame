@@ -70,6 +70,12 @@ public sealed class Ambience : IGameFeature
         if (_settings.Sound) _sound.PlayVoice(position, sound);
     }
 
+    /// <summary>Plays a noise out of the dark of a cave (<see cref="Core.Common.CaveScares"/>), which carries farther than other effects.</summary>
+    public void PlayInTheDark(Vector3 position, string sound, bool behindWall)
+    {
+        if (_settings.Sound) _sound.PlayFar(position, sound, behindWall);
+    }
+
     public void Update(float seconds)
     {
         _seconds = seconds;

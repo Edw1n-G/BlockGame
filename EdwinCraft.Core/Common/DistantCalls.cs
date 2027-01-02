@@ -62,11 +62,17 @@ public sealed class DistantCalls
     }
 
     /// <summary>Whether at least <see cref="CaveRoof"/> solid blocks lie above a cell.</summary>
-    public static bool IsCave(int x, int y, int z, Func<int, int, int, bool> isSolid)
+    /// <param name="isSolid">Whether a cell is solid; null where no terrain is loaded.</param>
+    /// <param name="groundAt">Height of the natural ground in a column. Asked only where the roof leads into rock that is
+    /// not loaded because nobody can see it: there it tells a cave from a house.</param>
+    public static bool IsCave(int x, int y, int z, Func<int, int, int, bool?> isSolid, Func<int, int, int> groundAt)
     {
         int roof = 0;
         for (int up = 1; up <= CaveSearch; up++)
-            if (isSolid(x, y + up, z) && ++roof == CaveRoof) return true;
+        {
+            if (isSolid(x, y + up, z) is not { } solid) return roof > 0 && groundAt(x, z) >= y + CaveRoof;
+            if (solid && ++roof == CaveRoof) return true;
+        }
         return false;
     }
 

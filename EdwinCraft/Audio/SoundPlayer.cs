@@ -12,6 +12,8 @@ namespace EdwinCraft.Audio;
 public sealed unsafe class SoundPlayer : IDisposable
 {
     private const int SourceCount = 8;
+    /// <summary>Full volume within this many blocks, then half of it with every doubling of the distance.</summary>
+    private const float Near = 4f, Far = 8f;
     // How many different block sounds go on at the same time; there are only a few kinds.
     private const int HumCount = 3;
     private const float HumGain = 0.8f;
@@ -41,8 +43,6 @@ public sealed unsafe class SoundPlayer : IDisposable
         for (int i = 0; i < SourceCount; i++)
         {
             _sources[i] = al.GenSource();
-            // Full volume within 4 blocks, then fading with distance.
-            al.SetSourceProperty(_sources[i], SourceFloat.ReferenceDistance, 4f);
         }
         for (int i = 0; i < HumCount; i++)
         {
@@ -249,6 +249,16 @@ public sealed unsafe class SoundPlayer : IDisposable
         if (buffers.Length > 0) Play(buffers[_random.Next(buffers.Length)], position, 0.8f);
     }
 
+    /// <summary>
+    /// A random variant of a sound that carries far through a cave; silent when it has none. Behind a wall
+    /// (<paramref name="behindWall"/>) little more than its echo arrives.
+    /// </summary>
+    public void PlayFar(Vector3 position, string sound, bool behindWall)
+    {
+        var buffers = OptionalBuffers(sound);
+        if (buffers.Length > 0) Play(buffers[_random.Next(buffers.Length)], position, 0.8f, Far, behindWall);
+    }
+
     /// <summary>All variants of a sound a content file names; empty when there is no such sound.</summary>
     private uint[] OptionalBuffers(string sound)
     {
@@ -272,17 +282,34 @@ public sealed unsafe class SoundPlayer : IDisposable
         return buffers;
     }
 
-    private void Play(uint buffer, Vector3 position, float gain)
+    private void Play(uint buffer, Vector3 position, float gain, float reference = Near, bool behindWall = false)
     {
-        uint source = _sources[_nextSource];
-        _nextSource = (_nextSource + 1) % SourceCount;
-        // The oldest source is reused even if it still plays; 8 overlapping sounds are plenty.
+        int index = FreeSource();
+        uint source = _sources[index];
         _al.SourceStop(source);
+        _room?.SetBehindWall(index, behindWall);
+        _al.SetSourceProperty(source, SourceFloat.ReferenceDistance, reference);
         _al.SetSourceProperty(source, SourceInteger.Buffer, (int)buffer);
         _al.SetSourceProperty(source, SourceVector3.Position, position.X, position.Y, position.Z);
         _al.SetSourceProperty(source, SourceFloat.Gain, gain);
         _al.SetSourceProperty(source, SourceFloat.Pitch, 0.9f + 0.2f * (float)_random.NextDouble());
         _al.SourcePlay(source);
+    }
+
+    /// <summary>A source that is silent; when all play, the oldest one, since 8 overlapping sounds are plenty.</summary>
+    private int FreeSource()
+    {
+        int index = _nextSource;
+        for (int i = 0; i < SourceCount; i++)
+        {
+            int candidate = (_nextSource + i) % SourceCount;
+            _al.GetSourceProperty(_sources[candidate], GetSourceInteger.SourceState, out int state);
+            if (state == (int)SourceState.Playing) continue;
+            index = candidate;
+            break;
+        }
+        _nextSource = (index + 1) % SourceCount;
+        return index;
     }
 
     private uint Upload(SoundClip clip)

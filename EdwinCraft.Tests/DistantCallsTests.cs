@@ -66,7 +66,14 @@ public class DistantCallsTests
     [InlineData(5, false)]
     [InlineData(6, true)]
     public void ACaveNeedsAThickRoof(int blocks, bool cave) =>
-        Assert.Equal(cave, DistantCalls.IsCave(0, 10, 0, (_, y, _) => y > 13 && y <= 13 + blocks));
+        Assert.Equal(cave, DistantCalls.IsCave(0, 10, 0, (_, y, _) => y > 13 && y <= 13 + blocks, (_, _) => 10));
+
+    [Theory]
+    [InlineData(2, 60, true)] // the rock behind the ceiling is not loaded
+    [InlineData(2, 9, false)] // a house below a chunk of air that is not loaded
+    [InlineData(0, 60, false)] // still loading
+    public void WhereTheRoofIsNotLoadedTheGroundDecides(int loaded, int ground, bool cave) =>
+        Assert.Equal(cave, DistantCalls.IsCave(0, 10, 0, (_, y, _) => y > 13 + loaded ? null : y > 13, (_, _) => ground));
 
     [Theory]
     [InlineData(DistantCalls.Owl, 2)]
